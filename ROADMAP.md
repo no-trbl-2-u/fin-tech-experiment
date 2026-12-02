@@ -1,6 +1,6 @@
 # Roadmap: from research to an aligned, simulator-tested plan
 
-Status on 2026-12-02: Phase 0 is done. Interview rounds 0 and 1 are done. No plan is chosen. A paper-only shakedown engine is being built ahead of the charter (ADR-0008, proposed); its runs do not count as results.
+Status on 2026-12-02: Phase 0 is done. Interview rounds 0 to 2 are done. No plan is chosen. A paper-only shakedown engine is being built ahead of the charter (ADR-0008, proposed); its runs do not count as results.
 
 Each phase does two things: it settles something with the owner, and it leaves the repo with more of the project in it. A phase is done when its "repo gains" exist and the owner has signed off. Rules for what is binding are in `CLAUDE.md`.
 
@@ -78,7 +78,7 @@ Build order, safety first and live trading last:
 7. Cockpit: results against the index fund, limits, STOP.
 8. Live adapter for the Robinhood agentic account.
 
-Start as soon as a news source is chosen: archive the live feed with our own "received at" timestamps. No vendor sells deep history with a trustworthy known-at time.
+News archiving no longer applies: the news idea is dropped (ADR-0012, proposed).
 
 ## Phase 6: Simulator test plan
 

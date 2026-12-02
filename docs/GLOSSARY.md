@@ -20,3 +20,9 @@ Plain meanings, added the first time a term comes up.
 | Shakedown run | A run that tests the plumbing. It does not count as a result (ADR-0008). |
 | Shorting | Selling borrowed shares to profit from a fall. Needs a $2,000 margin account. |
 | Slippage | Difference between the expected price and the price actually filled. |
+| ETF | Exchange-traded fund: one share holds a basket (stocks, bonds or gold) and trades like a stock. SPY is one. |
+| Single stock | A share of one company. It swings more than a basket. |
+| Fan-out | Testing many asset and strategy pairs to find what works. Each pair is one attempt (ADR-0011). |
+| Holdout | The newest stretch of data, kept unseen and used once for a final check. |
+| GitHub Actions | GitHub's service that runs scripts on a schedule. |
+| Risk governor | Plain code outside the AI that can refuse any order that breaks a limit. |

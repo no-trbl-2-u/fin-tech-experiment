@@ -13,3 +13,8 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0007](0007-index-fund-gate.md) | No real money until the system matches the S&P 500 with smaller drops | Proposed |
 | [0008](0008-paper-engine-before-charter.md) | Build a paper-only engine now, before the charter | Proposed |
 | [0009](0009-ai-usage-budget.md) | AI usage up to about half the owner's weekly Claude allowance | Proposed |
+| [0010](0010-simulate-every-asset-class.md) | Simulate and paper-trade every asset class except shorting; real money only where the gate passes | Proposed |
+| [0011](0011-count-attempts-and-holdout.md) | Count every attempt and keep the newest data for one final check | Proposed |
+| [0012](0012-news-idea-dropped.md) | The news-trading idea is dropped | Proposed |
+| [0013](0013-unattended-real-orders.md) | Real-money orders run unattended, with no human approval step | Proposed |
+| [0014](0014-runs-on-github-actions.md) | The paper engine runs on GitHub Actions in this private repo | Proposed |
