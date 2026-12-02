@@ -1,0 +1,187 @@
+import copy
+import os
+import pytest
+from engine.governor import check, load_limits, LimitsError, REQUIRED
+
+CFG = os.path.join(os.path.dirname(__file__), "..", "config", "limits.yaml")
+L = load_limits(CFG)
+SYM = "SPY"
+
+
+def order(**kw):
+    o = dict(symbol=SYM, asset_class=L["allowed_asset_classes"][0], side="buy",
+             qty=1, est_price=1.0, order_type="market")
+    o.update(kw)
+    return o
+
+
+def state(**kw):
+    s = dict(equity=1_000_000.0, cash=1_000_000.0, positions={}, cumulative_loss_usd=0,
+             today_loss_usd=0, orders_today=0)
+    s.update(kw)
+    return s
+
+
+def limits(**kw):
+    d = copy.deepcopy(L)
+    d.update(kw)
+    return d
+
+
+def test_baseline_allowed():
+    d = check(order(), state(), L)
+    assert d.allowed and d.reasons == []
+
+
+def test_config_values_per_adrs():
+    assert L["permanent_stop_usd"] == 2000 and L["mode"] == "paper" and L["armed"] is False
+    assert L["allow_short"] is False
+    assert set(L["allowed_asset_classes"]) == {"us_equity", "crypto", "us_option"}
+
+
+def test_live_requires_armed():
+    assert not check(order(), state(), limits(mode="live", armed=False)).allowed
+    assert check(order(), state(), limits(mode="live", armed=True)).allowed
+    assert not check(order(), state(), limits(mode="live", armed="true")).allowed  # not a bool: invalid limits
+
+
+def test_asset_class_not_allowed():
+    assert not check(order(asset_class="forex"), state(), L).allowed
+    assert not check(order(), state(), limits(allowed_asset_classes=["crypto"])).allowed or \
+        L["allowed_asset_classes"][0] == "crypto"
+
+
+def test_short_refused_unless_allowed():
+    assert not check(order(side="sell"), state(), L).allowed
+    assert not check(order(side="sell", qty=3), state(positions={SYM: 2}), L).allowed
+    assert check(order(side="sell", qty=2), state(positions={SYM: 2}), L).allowed
+    assert check(order(side="sell"), state(), limits(allow_short=True)).allowed
+
+
+def test_permanent_stop_blocks_buys_allows_reducing_sells():
+    st = state(cumulative_loss_usd=L["permanent_stop_usd"], positions={SYM: 5})
+    assert not check(order(), st, L).allowed
+    assert not check(order(side="sell", qty=6), st, L).allowed
+    assert check(order(side="sell", qty=5), st, L).allowed
+    just_under = state(cumulative_loss_usd=L["permanent_stop_usd"] - 0.01)
+    assert check(order(), just_under, L).allowed
+
+
+def test_max_order_usd():
+    over = L["max_order_usd"] / 1.0 + 1
+    assert not check(order(qty=over), state(), L).allowed
+    assert check(order(qty=L["max_order_usd"]), state(), L).allowed
+
+
+def test_option_multiplier():
+    qty = L["max_order_usd"] / 100 + 1  # price 1.0 x100 multiplier exceeds cap
+    assert not check(order(asset_class="us_option", qty=qty), state(), L).allowed
+
+
+def test_max_position_pct():
+    eq = 10_000.0
+    cap = eq * L["max_position_pct"] / 100
+    lim = limits(max_order_usd=10 * eq)
+    assert check(order(qty=cap), state(equity=eq), lim).allowed
+    assert not check(order(qty=cap + 1), state(equity=eq), lim).allowed
+    assert not check(order(qty=1), state(equity=eq, positions={SYM: cap}), lim).allowed  # increase
+    assert not check(order(), state(equity=0), L).allowed
+
+
+def test_daily_loss_stop():
+    st = state(today_loss_usd=L["daily_loss_stop_usd"], positions={SYM: 1})
+    assert not check(order(), st, L).allowed
+    assert check(order(side="sell", qty=1), st, L).allowed  # reducing allowed
+    assert check(order(), state(today_loss_usd=L["daily_loss_stop_usd"] - 0.01), L).allowed
+
+
+def test_orders_per_day():
+    n = L["max_orders_per_day"]
+    assert not check(order(), state(orders_today=n), L).allowed
+    assert check(order(), state(orders_today=n - 1), L).allowed
+
+
+def test_blocklist_case_insensitive():
+    for s in L["blocked_symbols"]:
+        for v in (s, s.lower(), " " + s + " "):
+            d = check(order(symbol=v), state(positions={v: 5}), L)
+            assert not d.allowed and any("blocked" in r for r in d.reasons)
+        assert not check(order(symbol=s, side="sell"), state(positions={s: 5}), L).allowed
+
+
+@pytest.mark.parametrize("kw", [
+    dict(qty=0), dict(qty=-1), dict(qty=None), dict(qty="1"), dict(qty=float("nan")),
+    dict(qty=True), dict(est_price=None), dict(est_price=0), dict(est_price=-5),
+    dict(est_price=float("inf")), dict(side="hold"), dict(side=None), dict(symbol=""),
+    dict(symbol=None), dict(asset_class=None), dict(order_type="weird"), dict(order_type=None),
+])
+def test_bad_order_fails_closed(kw):
+    assert not check(order(**kw), state(), L).allowed
+
+
+def test_missing_order_fields_fail_closed():
+    for k in order():
+        o = order()
+        del o[k]
+        assert not check(o, state(), L).allowed
+
+
+@pytest.mark.parametrize("kw", [
+    dict(equity=None), dict(equity=float("nan")), dict(cash="x"), dict(positions=None),
+    dict(positions={"A": "1"}), dict(cumulative_loss_usd=None), dict(today_loss_usd=None),
+    dict(orders_today=None), dict(orders_today=-1), dict(orders_today=1.5),
+])
+def test_bad_state_fails_closed(kw):
+    assert not check(order(), state(**kw), L).allowed
+
+
+def test_missing_state_keys_fail_closed():
+    for k in state():
+        s = state()
+        del s[k]
+        assert not check(order(), s, L).allowed
+
+
+def test_garbage_inputs_never_raise():
+    for o, s, l in [(None, None, None), ([], {}, L), (order(), [], L), (order(), state(), None),
+                    (order(), state(), {}), ("x", "y", "z")]:
+        d = check(o, s, l)
+        assert d.allowed is False and d.reasons
+
+
+def test_invalid_limits_fail_closed_in_check():
+    for k in REQUIRED:
+        bad = copy.deepcopy(L)
+        del bad[k]
+        assert not check(order(), state(), bad).allowed
+
+
+def test_load_limits_fail_closed(tmp_path):
+    with pytest.raises(LimitsError):
+        load_limits(tmp_path / "nope.yaml")
+    p = tmp_path / "bad.yaml"
+    p.write_text(":\n  - [unclosed")
+    with pytest.raises(LimitsError):
+        load_limits(p)
+    p.write_text("[1, 2]")
+    with pytest.raises(LimitsError):
+        load_limits(p)
+    for k in REQUIRED:
+        d = {kk: vv for kk, vv in L.items() if kk != k}
+        import yaml
+        p.write_text(yaml.safe_dump(d))
+        with pytest.raises(LimitsError):
+            load_limits(p)
+    for k, v in [("max_order_usd", "TBD-round-3"), ("mode", "yolo"), ("armed", "false"),
+                 ("permanent_stop_usd", None), ("max_orders_per_day", -1),
+                 ("max_position_pct", 500), ("blocked_symbols", "ANTH")]:
+        import yaml
+        d = dict(L); d[k] = v
+        p.write_text(yaml.safe_dump(d))
+        with pytest.raises(LimitsError):
+            load_limits(p)
+
+
+def test_reasons_accumulate():
+    d = check(order(asset_class="forex", symbol=L["blocked_symbols"][0]), state(), L)
+    assert len(d.reasons) >= 2

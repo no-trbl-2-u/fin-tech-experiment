@@ -18,3 +18,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0012](0012-news-idea-dropped.md) | The news-trading idea is dropped | Proposed |
 | [0013](0013-unattended-real-orders.md) | Real-money orders run unattended, with no human approval step | Proposed |
 | [0014](0014-runs-on-github-actions.md) | The paper engine runs on GitHub Actions in this private repo | Proposed |
+| [0015](0015-engine-stack.md) | Engine stack is a small Python core of our own plus four light libraries | Proposed |

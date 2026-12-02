@@ -1,0 +1,20 @@
+# PLACEHOLDER limits, valid only until the charter (ADR-0008) supplies real numbers.
+# Runs under these limits are "shakedown" runs and count for no gate.
+# Keys marked TBD-round-3 are NOT owner decisions; their values are stand-ins
+# so the governor can be exercised. Do not treat them as agreed.
+
+permanent_stop_usd: 2000      # ADR-0005, owner's number: cumulative loss across ALL deposits
+mode: paper                   # paper | live
+armed: false                  # live is refused unless this is exactly true (owner arms it, CLAUDE.md)
+allow_short: false            # ADR-0010: shorting excluded for now
+allowed_asset_classes: [us_equity, crypto, us_option]   # ADR-0010
+
+# ADR-0003: owner's Anthropic shares are off limits. Anthropic is private and has no
+# ticker, so these are PLACEHOLDER names; the owner must supply the real symbol(s)
+# (or the broker's identifier) before any live use. Matching is case-insensitive.
+blocked_symbols: [ANTHROPIC, ANTHROPIC-PLACEHOLDER]
+
+max_position_pct: 10          # TBD-round-3 (placeholder value, % of equity)
+max_order_usd: 200            # TBD-round-3 (placeholder value)
+daily_loss_stop_usd: 50       # TBD-round-3 (placeholder value)
+max_orders_per_day: 20        # TBD-round-3 (placeholder value)
