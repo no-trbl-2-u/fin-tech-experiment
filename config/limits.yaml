@@ -9,10 +9,10 @@ armed: false                  # live is refused unless this is exactly true (own
 allow_short: false            # ADR-0010: shorting excluded for now
 allowed_asset_classes: [us_equity, crypto, us_option]   # ADR-0010
 
-# ADR-0003: owner's Anthropic shares are off limits. Anthropic is private and has no
-# ticker, so these are PLACEHOLDER names; the owner must supply the real symbol(s)
-# (or the broker's identifier) before any live use. Matching is case-insensitive.
-blocked_symbols: [ANTHROPIC, ANTHROPIC-PLACEHOLDER]
+# ADR-0003: owner's Anthropic shares are off limits. Owner gave the symbol: ANT
+# (Alpaca: "Anthropic, PBC Class A Common Stock", NASDAQ, checked 2026-12-02).
+# Matching is case-insensitive; option contracts on a blocked underlying are blocked too.
+blocked_symbols: [ANT]
 
 max_position_pct: 10          # TBD-round-3 (placeholder value, % of equity)
 max_order_usd: 200            # TBD-round-3 (placeholder value)

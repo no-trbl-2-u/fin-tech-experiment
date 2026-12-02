@@ -13,6 +13,7 @@ Judgement calls (documented):
 - Position cap uses est_price for the whole resulting position, vs equity.
 """
 import math
+import re
 from dataclasses import dataclass, field
 
 REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset_classes",
@@ -30,6 +31,9 @@ class Decision:
 
 class LimitsError(Exception):
     pass
+
+
+_OCC = re.compile(r"^([A-Z.]{1,6})\d{6}[CP]\d{8}$")
 
 
 def _num(x, positive=False, nonneg=False):
@@ -116,7 +120,9 @@ def _check(order, state, limits, reasons):
         reasons.append("live mode refused: not armed")
     if ac not in limits["allowed_asset_classes"]:
         reasons.append(f"asset class not allowed: {ac}")
-    if sym_u in {s.upper() for s in limits["blocked_symbols"]}:
+    blocked = {s.upper() for s in limits["blocked_symbols"]}
+    occ = _OCC.match(sym_u)              # option contract: block by its underlying too
+    if sym_u in blocked or (occ and occ.group(1) in blocked):
         reasons.append(f"symbol blocked (ADR-0003): {sym}")
     if side == "sell" and qty > held and not limits["allow_short"]:
         reasons.append("would create or increase a short; shorting not allowed")

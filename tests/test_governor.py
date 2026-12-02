@@ -185,3 +185,15 @@ def test_load_limits_fail_closed(tmp_path):
 def test_reasons_accumulate():
     d = check(order(asset_class="forex", symbol=L["blocked_symbols"][0]), state(), L)
     assert len(d.reasons) >= 2
+
+
+def test_blocklist_covers_options_on_blocked_underlying():
+    root = L["blocked_symbols"][0].upper()
+    d = check(order(asset_class="us_option", symbol=f"{root}261218C00100000"), state(), L)
+    assert not d.allowed and any("blocked" in r for r in d.reasons)
+
+
+def test_blocklist_does_not_catch_longer_tickers():
+    root = L["blocked_symbols"][0].upper()
+    d = check(order(symbol=root + "X"), state(), L)
+    assert not any("blocked" in r for r in d.reasons)
