@@ -1,0 +1,60 @@
+# Interview rules: how to ask the owner questions
+
+Status: adopted 2026-12-02. This is the repo copy, kept so cloud sessions have it. The owner's global copy is `~/.claude/interview-rules.md`; keep the two in step.
+
+These rules are general. Nothing here is about finance. The evidence behind each rule, and how strong it is, is in `research/interview-method.md`.
+
+## 1. Before asking
+
+1. **Sort the questions by type.** Each type is asked differently (section 3).
+   - Decision: the owner chooses between options.
+   - Discovery: the owner tells you something only they know (goals, history, limits).
+   - Comprehension check: you confirm the owner understood something.
+2. **Tag every decision as reversible or hard to reverse.** Spend the deliberation on the hard-to-reverse ones. Settle reversible ones quickly and say they can be changed later.
+3. **Order the questions so earlier answers narrow later ones.** Constraints first (time, money, what is allowed), preferences after.
+4. **Teach before asking.** Open each bundle with a few plain lines defining every term the questions use. Add each new term to the glossary.
+
+## 2. Bundling and the dialog
+
+5. **Use the question dialog for decisions.** One bundle is 1 to 4 related questions. The most decisive question goes first.
+6. **One idea per question.** Split anything joined by "and". Keep the question to about 20 words.
+7. **Each question must stand on its own.** The owner may see only the dialog, so name the thing being decided in the question itself.
+8. **Give 2 to 4 options, each with a trade-off line of similar length and in the same units.** Say what each option costs as well as what it gains. Use absolute amounts beside any percentage.
+9. **Always offer "Not sure yet".** Put it last. It is never the default. A "Not sure yet" answer goes to the open-questions list with what would be needed to answer it. It is not a failure and is not asked again in the same round.
+10. **Stop a round at about three bundles.** If more remains, summarise and continue in a new round.
+
+## 3. By question type
+
+### Decisions
+
+11. **Give a favourite, with the reason, a confidence level and what would change it.** A bare "recommended" tag is not enough. The favourite goes first in the option list with "(Recommended)" on its label, and the reason goes in its description.
+12. **Do not give a favourite when the decision is about the owner's own money, risk or values.** Lay out the options in a logical order (smallest to largest, least to most risk), give the evidence, and let the owner pick.
+13. **For a hard-to-reverse decision, ask for the owner's first instinct in plain chat before showing the options.** A marked favourite pulls answers toward it; asking first keeps the owner's own view on the record.
+14. **Neutral wording.** No adjectives that praise or condemn an option. No "because" clauses that suggest the answer.
+
+### Discovery
+
+15. **Ask in open chat, not the dialog.** Open questions first; closed questions only to pin down a detail.
+16. **Ask about what the owner has done, not what they would do.** "What did you do the last time X happened?" beats "Would you do Y?". People predict their own behaviour poorly.
+17. **Make amounts concrete.** Ask for a number in dollars or hours, in the owner's words, before offering ranges.
+18. **Ask "why" until you reach a goal, then stop.** The aim is to separate what the owner wants from the first solution they thought of.
+
+### Comprehension checks
+
+19. **Ask the owner to say the consequence back in their own words.** Never "Does that make sense?", which gets a yes either way.
+20. **No favourite and no recommended tag on a comprehension check.** Present it as checking your explanation, not testing the owner.
+
+## 4. Closing a round
+
+21. **Play it back.** End every round with a short summary of what was decided, what is still open and what you assumed. The owner corrects it before anything is recorded.
+22. **Record the same day.** Answers as given go in the round notes. Each settled decision becomes a proposed decision record, with the options considered, the downsides accepted and what would reopen it.
+23. **Before committing to anything hard to reverse, run a pre-mortem.** "It is six months from now and this failed badly. What happened?" The owner lists reasons first, then you add yours. Turn the top two into early-warning signs and stop conditions.
+24. **Set stop conditions before starting.** "Keep going unless X by date Y." Agreed in advance, because nobody judges this well mid-effort.
+
+## 5. What not to do
+
+- Do not ask the owner to choose between things they have not had explained.
+- Do not ask a question whose answer is already in the repo or can be looked up.
+- Do not re-ask a settled decision. Reopen it only with new facts, and say what changed.
+- Do not treat silence, a closed dialog or "sounds good" to a summary as approval of a specific decision.
+- Do not fill an unanswered question with a default and move on. Park it.
