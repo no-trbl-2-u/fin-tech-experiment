@@ -16,11 +16,11 @@ These rules are general. Nothing here is about finance. The evidence behind each
 
 ## 2. Bundling and the dialog
 
-5. **Use the question dialog for decisions.** One bundle is 1 to 4 related questions. The most decisive question goes first.
+5. **Use the question dialog for every question, of every type.** Never list questions in chat for the owner to answer in prose. One bundle is 1 to 4 related questions. The most decisive question goes first.
 6. **One idea per question.** Split anything joined by "and". Keep the question to about 20 words.
 7. **Each question must stand on its own.** The owner may see only the dialog, so name the thing being decided in the question itself.
 8. **Give 2 to 4 options, each with a trade-off line of similar length and in the same units.** Say what each option costs as well as what it gains. Use absolute amounts beside any percentage.
-9. **Always offer "Not sure yet".** Put it last. It is never the default. A "Not sure yet" answer goes to the open-questions list with what would be needed to answer it. It is not a failure and is not asked again in the same round.
+9. **Offer "Not sure yet" on every question except a plain fact about the owner.** Put it last. It is never the default. A "Not sure yet" answer goes to the open-questions list with what would be needed to answer it. It is not a failure and is not asked again in the same round.
 10. **Stop a round at about three bundles.** If more remains, summarise and continue in a new round.
 
 ## 3. By question type
@@ -28,13 +28,13 @@ These rules are general. Nothing here is about finance. The evidence behind each
 ### Decisions
 
 11. **Give a favourite, with the reason, a confidence level and what would change it.** A bare "recommended" tag is not enough. The favourite goes first in the option list with "(Recommended)" on its label, and the reason goes in its description.
-12. **Do not give a favourite when the decision is about the owner's own money, risk or values.** Lay out the options in a logical order (smallest to largest, least to most risk), give the evidence, and let the owner pick.
+12. **Do not give a favourite when the decision is about the owner's own money, risk or values, or when the question asks for a fact about the owner.** Say in the question that there is no favourite and why. Lay out the options in a logical order (smallest to largest, least to most risk). Every option still says what the evidence shows and what that answer would change in the project, so the owner is never choosing blind.
 13. **For a hard-to-reverse decision, ask for the owner's first instinct in plain chat before showing the options.** A marked favourite pulls answers toward it; asking first keeps the owner's own view on the record.
 14. **Neutral wording.** No adjectives that praise or condemn an option. No "because" clauses that suggest the answer.
 
 ### Discovery
 
-15. **Ask in open chat, not the dialog.** Open questions first; closed questions only to pin down a detail.
+15. **Use the dialog here too.** Offer the common answers as options, each saying what that answer would change in the project. The owner can always type their own answer. Follow up in chat only to pin down a detail of an answer already given.
 16. **Ask about what the owner has done, not what they would do.** "What did you do the last time X happened?" beats "Would you do Y?". People predict their own behaviour poorly.
 17. **Make amounts concrete.** Ask for a number in dollars or hours, in the owner's words, before offering ranges.
 18. **Ask "why" until you reach a goal, then stop.** The aim is to separate what the owner wants from the first solution they thought of.

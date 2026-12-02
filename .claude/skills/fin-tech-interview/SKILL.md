@@ -23,7 +23,7 @@ Follow `docs/interview/RULES.md` for how to ask. This file says what to ask, in 
 
 Each line is a topic, not final wording. Build the options at interview time from current facts.
 
-### Round 0: Situation (discovery, open chat)
+### Round 0: Situation (discovery, through the dialog)
 
 Asked first because the answers constrain everything after. Time horizon comes before any risk question.
 
