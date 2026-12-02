@@ -1,6 +1,6 @@
 # Roadmap: from research to an aligned, simulator-tested plan
 
-Status on 2026-12-02: Phase 0 is done. No plan is chosen. Nothing is built. The interview (Phase 2) has started at round 0; the Phase 1 primer is folded into that round's comprehension check.
+Status on 2026-12-02: Phase 0 is done. Interview rounds 0 and 1 are done. No plan is chosen. A paper-only shakedown engine is being built ahead of the charter (ADR-0008, proposed); its runs do not count as results.
 
 Each phase does two things: it settles something with the owner, and it leaves the repo with more of the project in it. A phase is done when its "repo gains" exist and the owner has signed off. Rules for what is binding are in `CLAUDE.md`.
 

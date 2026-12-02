@@ -58,3 +58,8 @@ These rules are general. Nothing here is about finance. The evidence behind each
 - Do not re-ask a settled decision. Reopen it only with new facts, and say what changed.
 - Do not treat silence, a closed dialog or "sounds good" to a summary as approval of a specific decision.
 - Do not fill an unanswered question with a default and move on. Park it.
+
+## Feedback
+
+- 2026-12-02, round 1: no rule says what to do when a comprehension check is answered wrongly. What worked: a visual explainer, then a simpler re-ask with concrete dollar amounts in the options.
+- 2026-12-02, round 1: the owner answered a cost question in Claude usage, not dollars. Offer usage as a unit when asking about AI costs.

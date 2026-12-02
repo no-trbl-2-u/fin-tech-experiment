@@ -1,0 +1,22 @@
+# Glossary
+
+Plain meanings, added the first time a term comes up.
+
+| Term | Meaning |
+|---|---|
+| ADR | Architecture decision record: one file per decision, in `docs/adr/`. |
+| After costs | Returns with spread, slippage, fees and tax taken off. |
+| Backtest | Running a strategy over past prices to see how it would have done. |
+| Benchmark | What a strategy is compared with. Here an S&P 500 fund (ADR-0007). |
+| Bid-ask spread | Gap between the price to buy and the price to sell. A cost on every trade. |
+| Buy and hold | Buy once, never trade. The "do nothing" yardstick. |
+| Index fund | A fund that holds a whole market index, such as the S&P 500. |
+| Max drawdown | Largest fall from a peak before a new peak. |
+| Paper trading | Trading live prices with simulated money. |
+| Permanent stop | Total loss at which the experiment ends for good. $2,000 (ADR-0005). |
+| Recovery maths | After a fall of L, the gain needed to get back is L / (1 - L). A 50% fall needs a 100% gain. |
+| Risk-adjusted return | Return per unit of swing. Same return with smaller drops counts as better. |
+| S&P 500 | Index of about 500 of the largest US companies. SPY and VOO are funds that track it. |
+| Shakedown run | A run that tests the plumbing. It does not count as a result (ADR-0008). |
+| Shorting | Selling borrowed shares to profit from a fall. Needs a $2,000 margin account. |
+| Slippage | Difference between the expected price and the price actually filled. |
