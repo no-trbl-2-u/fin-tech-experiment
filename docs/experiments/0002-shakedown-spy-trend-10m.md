@@ -27,10 +27,8 @@ None. Shakedown: this run tests the plumbing and counts for no gate (ADR-0008). 
 
 ## Result
 
-Filled in after the run. Leave empty before.
-
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
-- Notes:
+- Date run: 2026-12-03
+- Command: `python3 scripts/run_backtest.py --csv data/raw/spy_daily.csv --strategy trend --start 2016-01-04 --end 2026-12-02 --out results/0002-trend.json --limits config/limits.shakedown.yaml --experiment 0002`
+- Numbers (strategy / SPY benchmark): total return 111.07% / 332.89%; CAGR 7.09% / 14.37%; max drawdown 24.05% / 33.79%; volatility 11.45% / 17.56%; end equity $4,221 / $8,658. 21 fills, 0 refusals. Realised P&L $2,116; estimated tax $508 at a placeholder 24%, not deducted.
+- Pass or fail: hypothesis met (drawdown smaller by 9.75 points). Under ADR-0007's gate it would fail on return (7.29 points a year behind). Shakedown: counts for nothing.
+- Notes: includes the same whole-share idle-cash drag as 0001. One window, one parameter, no tuning. Data unverified.

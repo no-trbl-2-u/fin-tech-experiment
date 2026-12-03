@@ -27,10 +27,8 @@ None. Shakedown: this run tests the plumbing and counts for no gate (ADR-0008). 
 
 ## Result
 
-Filled in after the run. Leave empty before.
-
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
-- Notes:
+- Date run: 2026-12-03
+- Command: `python3 scripts/run_backtest.py --csv data/raw/spy_daily.csv --strategy buyhold --start 2016-01-04 --end 2026-12-02 --out results/0001-buyhold.json --limits config/limits.shakedown.yaml --experiment 0001`
+- Numbers (strategy / SPY benchmark): total return 312.30% / 332.89%; CAGR 13.86% / 14.37%; max drawdown 32.65% / 33.79%; end equity $8,246 / $8,658. 1 fill, 0 refusals.
+- Pass or fail: on CAGR, within 1 point (-0.51). On total return, not within 1 point (-20.59). The hypothesis did not say which; recorded as not met, wording at fault.
+- Notes: the gap is mostly idle cash. The engine buys whole shares only, so about 10% of the $2,000 stayed uninvested at the 2016 price, plus next-open fill and costs. Plumbing finding: use fractional shares (Alpaca supports them from $1) or say so in the benchmark. Data unverified (see Data window).
