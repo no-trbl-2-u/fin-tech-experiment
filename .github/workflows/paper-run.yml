@@ -1,0 +1,199 @@
+name: paper-run
+
+# Manual only for now. The owner has not enabled scheduled runs (ADR-0013/0014/0016).
+# To schedule later, the owner uncomments the cron lines below; do not do it on their behalf.
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: "Registered experiment id (docs/experiments/NNNN-*.md), four digits"
+        required: true
+        default: "0001"
+        type: string
+      submit:
+        description: "Send orders to the Alpaca PAPER account (off = dry run, nothing sent)"
+        required: false
+        default: false
+        type: boolean
+  # schedule:
+  #   - cron: "37 21 * * 1-5"   # NOT ENABLED. Weekdays after the US close; owner's call.
+
+# One run at a time: two jobs must never append to the same ledger.
+concurrency:
+  group: paper-run
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ran: ${{ steps.keys.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check Alpaca paper secrets are present
+        id: keys
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+        run: |
+          if [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: APCA_API_KEY_ID / APCA_API_SECRET_KEY are not set as repository secrets. Nothing was run."
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Alpaca paper secrets are present (values not shown)."
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.keys.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        if: steps.keys.outputs.present == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Fetch the existing ledger from the paper-ledger branch (if any)
+        if: steps.keys.outputs.present == 'true'
+        run: |
+          mkdir -p results/paper
+          if git ls-remote --exit-code --heads origin paper-ledger >/dev/null 2>&1; then
+            git fetch --no-tags origin paper-ledger
+            if git cat-file -e origin/paper-ledger:ledger.jsonl 2>/dev/null; then
+              git show origin/paper-ledger:ledger.jsonl > results/paper/ledger.jsonl
+              cp results/paper/ledger.jsonl results/paper/remote-ledger.jsonl
+              echo "Loaded $(wc -l < results/paper/ledger.jsonl) existing ledger records."
+            fi
+          else
+            echo "No paper-ledger branch yet; starting a new ledger."
+          fi
+
+      - name: Paper session
+        if: steps.keys.outputs.present == 'true'
+        env:
+          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
+          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          EXPERIMENT: ${{ inputs.experiment }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          case "$EXPERIMENT" in
+            [0-9][0-9][0-9][0-9]) ;;
+            *) echo "experiment must be four digits"; exit 1 ;;
+          esac
+          if [ "$SUBMIT" = "true" ]; then MODE="--submit"; else MODE="--dry-run"; fi
+          python scripts/daily_paper_run.py --experiment "$EXPERIMENT" $MODE \
+            --ledger results/paper/ledger.jsonl
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.keys.outputs.present == 'true'
+        with:
+          name: paper-ledger
+          path: results/paper/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  persist-ledger:
+    needs: run
+    if: needs.run.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # this job only: pushes the paper-ledger branch, never main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: paper-ledger
+          path: incoming
+
+      - name: Update the paper-ledger branch (append-only)
+        run: |
+          set -e
+          cd code
+          # A worktree shares this checkout's credentials, so the push below works.
+          if git ls-remote --exit-code --heads origin paper-ledger >/dev/null 2>&1; then
+            git fetch --no-tags origin paper-ledger
+            git worktree add -B paper-ledger ../ledger-branch origin/paper-ledger
+          else
+            git worktree add --detach ../ledger-branch
+            git -C ../ledger-branch checkout --orphan paper-ledger
+            git -C ../ledger-branch rm -rf --quiet . || true
+          fi
+          set +e
+          python -m engine.ledger_branch ../ledger-branch/ledger.jsonl ../incoming/ledger.jsonl
+          RC=$?
+          set -e
+          if [ "$RC" = "3" ]; then echo "Nothing new to record."; exit 0; fi
+          if [ "$RC" != "0" ]; then echo "Ledger update REFUSED; branch left untouched."; exit 1; fi
+          cp ../incoming/ledger.jsonl ../ledger-branch/ledger.jsonl
+          cd ../ledger-branch
+          git config user.name "paper-run[bot]"
+          git config user.email "paper-run@users.noreply.github.com"
+          git add ledger.jsonl
+          git commit --quiet -m "paper-ledger: run ${GITHUB_RUN_ID}"
+          git push origin HEAD:paper-ledger
+
+  alert:
+    # ADR-0022 T7: one GitHub issue per alert; the same alert key on a later run adds a comment.
+    needs: run
+    if: always() && (needs.run.result == 'failure' || needs.run.outputs.ran == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # this job only: opens or comments on alert issues
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before uploading
+        with:
+          name: paper-ledger
+          path: incoming
+
+      - name: Build the alert (nothing is posted when there are no alerts)
+        id: build
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
+          EXPERIMENT: ${{ inputs.experiment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          FAILED=""
+          if [ "$RUN_RESULT" = "failure" ]; then FAILED="--failed"; fi
+          set +e
+          python3 scripts/alerts.py --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
+            --stop-path config/STOP $FAILED --experiment "$EXPERIMENT" --run-url "$RUN_URL" \
+            --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
+          RC=$?
+          set -e
+          if [ "$RC" != "0" ] && [ "$RC" != "10" ]; then exit "$RC"; fi
+
+      - name: Open an issue, or comment on the open one with the same key
+        if: steps.build.outputs.has_alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.build.outputs.alert_key }}
+        run: |
+          set -e
+          TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+          N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                 --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+          fi

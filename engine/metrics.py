@@ -4,7 +4,8 @@ An equity curve is a list of (date, equity) pairs or objects with .date/.equity.
 - total_return: last / first - 1.
 - cagr: (last / first) ** (365.25 / calendar days) - 1.
 - max_drawdown: largest peak-to-trough fall, as a positive fraction (0.25 = 25%).
-- volatility: sample standard deviation of simple daily returns * sqrt(252).
+- volatility: sample standard deviation of simple daily returns * sqrt(periods_per_year);
+  252 by default, 365 for crypto (bars on every calendar day).
 compare() needs both curves to cover IDENTICAL dates, else it raises. It reports
 numbers and differences only; "about equal" and "clearly smaller" (ADR-0007) are set
 in the charter, so no pass/fail is judged here.
@@ -42,7 +43,7 @@ def max_drawdown(values):
     return worst
 
 
-def compute(curve):
+def compute(curve, periods_per_year=TRADING_DAYS):
     pts = _pairs(curve)
     vals = [e for _, e in pts]
     days = (pts[-1][0] - pts[0][0]).days
@@ -55,7 +56,7 @@ def compute(curve):
             "total_return": total,
             "cagr": (vals[-1] / vals[0]) ** (365.25 / days) - 1 if days > 0 else None,
             "max_drawdown": max_drawdown(vals),
-            "volatility": math.sqrt(var) * math.sqrt(TRADING_DAYS)}
+            "volatility": math.sqrt(var) * math.sqrt(periods_per_year)}
 
 
 def benchmark_curve(bars, dates, capital):
@@ -68,11 +69,11 @@ def benchmark_curve(bars, dates, capital):
         raise MetricsError(f"benchmark has no bar for {e}")
 
 
-def compare(strategy_curve, benchmark_curve):
+def compare(strategy_curve, benchmark_curve, periods_per_year=TRADING_DAYS):
     s, b = _pairs(strategy_curve), _pairs(benchmark_curve)
     if [d for d, _ in s] != [d for d, _ in b]:
         raise MetricsError("curves must cover identical dates")
-    ms, mb = compute(s), compute(b)
+    ms, mb = compute(s, periods_per_year), compute(b, periods_per_year)
     keys = ("total_return", "cagr", "max_drawdown", "volatility")
     return {"strategy": ms, "benchmark": mb,
             "difference": {k: ms[k] - mb[k] for k in keys if ms[k] is not None and mb[k] is not None}}

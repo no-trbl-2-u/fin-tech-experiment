@@ -69,7 +69,11 @@ def main(argv=None):
     ap.add_argument("--start", required=True, type=date.fromisoformat)
     ap.add_argument("--end", required=True, type=date.fromisoformat)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--symbol", default="SPY")
+    ap.add_argument("--symbol", default=None, help="default SPY (us_equity) or BTC/USD (crypto)")
+    ap.add_argument("--asset-class", default="us_equity", choices=["us_equity", "crypto"],
+                    help="crypto = 24/7 daily bars known at 00:00 UTC next day, crypto costs")
+    ap.add_argument("--whole-shares", action="store_true",
+                    help="back-compat: whole-share sizing (default is fractional, ADR-0023 D12)")
     ap.add_argument("--capital", type=float, default=2000.0, help="starting cash (default: ADR-0005 budget)")
     ap.add_argument("--months", type=int, default=10, help="trend SMA length in months")
     ap.add_argument("--experiment", default=None)
@@ -77,6 +81,10 @@ def main(argv=None):
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
     ap.add_argument("--costs", default=str(ROOT / "config" / "costs.yaml"))
     a = ap.parse_args(argv)
+    a.symbol = a.symbol or ("BTC/USD" if a.asset_class == "crypto" else "SPY")
+    if a.asset_class == "crypto" and a.whole_shares:
+        print("REFUSED: crypto is always fractional; drop --whole-shares", file=sys.stderr)
+        return 2
 
     exp = status = None
     if a.experiment is not None:
@@ -95,22 +103,26 @@ def main(argv=None):
         print("REFUSED: start is after end", file=sys.stderr)
         return 2
 
-    bars = load_bars_csv(a.csv, symbol=a.symbol)
+    bars = load_bars_csv(a.csv, symbol=a.symbol, asset_class=a.asset_class)
     limits, costs = load_limits(a.limits), load_costs(a.costs)
     out.parent.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(ledger_path)
-    broker = SimBroker(a.capital, limits, costs, ledger)
+    broker = SimBroker(a.capital, limits, costs, ledger, fractional=not a.whole_shares)
     strat = BuyAndHold(a.symbol) if a.strategy == "buyhold" else TrendSMA(a.symbol, a.months)
-    curve = run(strat, bars, broker, ledger, a.start, a.end)
+    curve = run(strat, bars, broker, ledger, a.start, a.end, asset_class=a.asset_class,
+                fractional=not a.whole_shares)
     dates = [p.date for p in curve]
-    cmp_ = compare(curve, benchmark_curve(bars, dates, a.capital))
+    cmp_ = compare(curve, benchmark_curve(bars, dates, a.capital),
+                   periods_per_year=365 if a.asset_class == "crypto" else 252)
     counts = status == "counts"
-    result = {"strategy": a.strategy, "symbol": a.symbol, "capital": a.capital,
+    result = {"strategy": a.strategy, "symbol": a.symbol, "asset_class": a.asset_class,
+              "fractional": not a.whole_shares, "capital": a.capital,
               "start": a.start.isoformat(), "end": a.end.isoformat(),
               "experiment": a.experiment, "experiment_status": status,
               "counts_as_result": counts, "metrics": cmp_, "tax_report": broker.tax_report(),
               "fills": broker.n_fills, "refusals": broker.n_refusals,
-              "session_close_source": ("exchange_calendars XNYS" if importlib.util.find_spec("exchange_calendars")
+              "session_close_source": ("24/7, bar known at 00:00 UTC of the next day" if a.asset_class == "crypto"
+                                       else "exchange_calendars XNYS" if importlib.util.find_spec("exchange_calendars")
                                        else "flat 16:00 America/New_York fallback"),
               "limits_file": a.limits, "costs_file": a.costs,
               "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates"}

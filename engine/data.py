@@ -13,12 +13,19 @@ Judgement calls (documented):
   bar LATER than reality, which can hide data but never leak it (safe direction).
   The fallback does not know holidays, so it cannot reject a bar on one.
 - Naive datetimes are refused everywhere: `now` must be timezone-aware.
+- Crypto (ADR-0023 D10, daily): SessionClock(asset_class="crypto") is a 24/7 calendar.
+  Every calendar date is a session (weekends and holidays included) and a daily bar is
+  taken to cover 00:00-24:00 UTC of its date, so it is known at 00:00 UTC of the NEXT
+  day. This is a choice: Alpaca's crypto daily-bar boundary was not verified here, so
+  the UTC-midnight rule is an assumption to check against fetched data. known_at is
+  therefore strictly ascending, and a backtest fills the next bar at its open, which is
+  that same instant (no lookahead: the signal used only the finished bar).
 """
 import bisect
 import csv
 import math
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
@@ -45,12 +52,21 @@ class Bar:
     known_at: datetime  # timezone-aware UTC
 
 
-class SessionClock:
-    """Maps a session date to the instant its bar is known (the close)."""
+ASSET_CLASSES = ("us_equity", "crypto")
 
-    def __init__(self, first=None, last=None, use_calendar=True):
+
+class SessionClock:
+    """Maps a session date to the instant its bar is known (the close).
+
+    asset_class "us_equity" (default): XNYS close. "crypto": 24/7, known at 00:00 UTC of
+    the next day."""
+
+    def __init__(self, first=None, last=None, use_calendar=True, asset_class="us_equity"):
+        if asset_class not in ASSET_CLASSES:
+            raise DataError(f"asset_class must be one of {ASSET_CLASSES}")
+        self.asset_class = asset_class
         self._cal = None
-        if use_calendar:
+        if use_calendar and asset_class == "us_equity":
             try:
                 import exchange_calendars as xcals
                 import pandas as pd
@@ -67,6 +83,8 @@ class SessionClock:
         return self._cal is not None
 
     def close(self, d):
+        if self.asset_class == "crypto":
+            return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)
         if self._cal is not None:
             ts = self._pd.Timestamp(d)
             try:
@@ -107,7 +125,7 @@ def validate_bars(bars):
     return bars
 
 
-def load_bars_csv(path, symbol="SPY", clock=None):
+def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):
     """Load daily bars from CSV (date,open,high,low,close,volume). Fail closed."""
     rows = []
     try:
@@ -126,7 +144,7 @@ def load_bars_csv(path, symbol="SPY", clock=None):
         raise DataError(f"cannot read {path}: {e}")
     if not rows:
         raise DataError("no rows")
-    clock = clock or SessionClock(rows[0][0], rows[-1][0])
+    clock = clock or SessionClock(rows[0][0], rows[-1][0], asset_class=asset_class)
     bars = [build_bar(symbol, d, *nums, clock) for d, nums in rows]
     return tuple(validate_bars(bars))
 

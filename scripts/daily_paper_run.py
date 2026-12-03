@@ -1,0 +1,171 @@
+"""One Alpaca PAPER session: fetch recent bars, run a strategy, send orders through the governor.
+
+  python3 scripts/daily_paper_run.py --experiment 0001 [--strategy buyhold|trend] [--symbol SPY]
+                                     [--ledger results/paper/ledger.jsonl] [--submit]
+
+Default is a DRY RUN: bars are fetched and read-only account state is read, intended orders are
+printed and logged as a decision, nothing is sent. Orders are sent only with --submit, only to the
+Alpaca PAPER endpoint (AlpacaPaperBroker refuses anything else), and only through the governor.
+
+Refuses (exit 2) when: the experiment file is missing or its status is not shakedown/counts
+(pre-registration, same rule as run_backtest.py); limits mode is not 'paper'; keys are missing;
+the newest bar is stale; or --submit would repeat orders already logged today (UTC).
+Keys come from APCA_API_KEY_ID / APCA_API_SECRET_KEY only and are never printed.
+"""
+import argparse
+import sys
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, AdapterError, AlpacaPaperBroker  # noqa: E402
+from engine.broker import Fill, Pending, Rejection  # noqa: E402
+from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
+from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
+from engine.governor import load_limits  # noqa: E402
+from engine.ledger import Ledger  # noqa: E402
+from engine.stop import is_stopped  # noqa: E402
+from engine.strategies import BuyAndHold, Context, TrendSMA, weights_to_orders  # noqa: E402
+from run_backtest import find_experiment  # noqa: E402
+
+MAX_STALE_DAYS = 5
+
+
+class Refused(Exception):
+    pass
+
+
+VIRTUAL_EQUITY_USD = 2000.0   # ADR-0024
+
+
+def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env):
+    rows = fetch_daily_bars(symbol, today - timedelta(days=lookback_days), today, client=data_client,
+                            feed=feed, request_builder=request_builder, env=env)
+    clock = SessionClock(rows[0].date, rows[-1].date)
+    return tuple(validate_bars([build_bar(symbol, r.date, r.open, r.high, r.low, r.close, r.volume, clock)
+                                for r in rows]))
+
+
+def month_end_flag(visible):
+    """Last visible bar is a month-end iff its own month is over. Never true for a bar
+    from the current month, because the next session is unknown at run time."""
+    last = visible[-1].date
+    today = datetime.now(timezone.utc).date()
+    return (last.year, last.month) != (today.year, today.month)
+
+
+def orders_logged_today(ledger, now):
+    day = now.date().isoformat()
+    return sum(1 for r in ledger if r["kind"] == "order" and r["ts_utc"][:10] == day)
+
+
+def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
+        env=None, now=None, out=print):
+    now = now or datetime.now(timezone.utc)
+    try:
+        find_experiment(a.experiment, a.experiments_dir)
+    except ValueError as e:
+        raise Refused(str(e))
+    limits = load_limits(a.limits)
+    if limits.get("mode") != "paper":
+        raise Refused("limits mode is not 'paper'; this script is paper only")
+
+    bars = recent_bars(a.symbol, now.date(), a.lookback_days, a.feed, data_client, request_builder, env)
+    gate = ClockGate(bars)
+    visible = gate.visible(now)
+    if not visible:
+        raise Refused("no completed bars visible at the current time")
+    last = visible[-1]
+    if (now.date() - last.date).days > MAX_STALE_DAYS:
+        raise Refused(f"newest completed bar {last.date} is older than {MAX_STALE_DAYS} days")
+
+    strat = BuyAndHold(a.symbol) if a.strategy == "buyhold" else TrendSMA(a.symbol, a.months)
+    targets = strat.target_weights(visible, Context(now, month_end_flag(visible)))
+
+    ledger = Ledger(a.ledger)
+    Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
+    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path}
+    if order_builder is not None:
+        kw["request_builder"] = order_builder
+    try:
+        broker = AlpacaPaperBroker(ledger, limits, a.deposited_usd, **kw)
+    except AdapterError as e:
+        raise Refused(str(e))
+
+    stopped = is_stopped(a.stop_path)
+    if stopped and a.submit:
+        raise Refused(f"STOP flag is set ({a.stop_path}); refusing to submit")
+    # Follow up earlier orders first (records late fills in the ledger; never cancels).
+    # hasattr guards keep this script working with an adapter that lacks the method.
+    if hasattr(broker, "refresh_pending"):
+        broker.refresh_pending(a.stale_minutes)
+    if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
+        broker.cancel_stale(a.stale_minutes)
+
+    # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance.
+    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions()
+    orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
+    submit = bool(a.submit)
+    ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
+                               "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
+                               "signal_date": last.date.isoformat(), "dry_run": not submit,
+                               "intended_orders": [o.to_payload() for o in orders]})
+    out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
+        f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
+    out(f"targets {targets}; {len(orders)} intended order(s)")
+    for o in orders:
+        out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
+    if not submit:
+        out("dry run: nothing sent")
+        return 0
+    if orders and orders_logged_today(ledger, now) > 0:
+        # The decision record just written is not an order; any order record today means a repeat.
+        raise Refused("orders were already logged today (UTC); refusing to submit again")
+    n = {"fill": 0, "pending": 0, "rejected": 0}
+    for o in orders:
+        res = broker.submit(o)
+        if isinstance(res, Fill):
+            n["fill"] += 1
+        elif isinstance(res, Pending):
+            n["pending"] += 1
+        elif isinstance(res, Rejection):
+            n["rejected"] += 1
+            out(f"  rejected by {res.source}: {'; '.join(res.reasons)}")
+    out(f"submitted {len(orders)}: filled {n['fill']}, pending {n['pending']}, rejected {n['rejected']}")
+    out(f"ledger {a.ledger}")
+    return 0
+
+
+def main(argv=None, **injected):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--experiment", required=True)
+    ap.add_argument("--strategy", default="buyhold", choices=["buyhold", "trend"])
+    ap.add_argument("--symbol", default="SPY")
+    ap.add_argument("--months", type=int, default=10)
+    ap.add_argument("--feed", default="iex", choices=["iex", "sip"])
+    ap.add_argument("--lookback-days", type=int, default=420)
+    ap.add_argument("--deposited-usd", type=float, default=2000.0,
+                    help="owner's total deposits for the cumulative-loss stop (ADR-0005 budget)")
+    ap.add_argument("--ledger", default=str(ROOT / "results" / "paper" / "ledger.jsonl"))
+    ap.add_argument("--stop-path", default=str(DEFAULT_STOP_PATH), help="STOP flag file (engine.stop)")
+    ap.add_argument("--stale-minutes", type=int, default=60)
+    ap.add_argument("--cancel-stale", action="store_true",
+                    help="with --submit: cancel paper orders still open after --stale-minutes (off by default)")
+    ap.add_argument("--experiments-dir", default=str(ROOT / "docs" / "experiments"))
+    ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="default: print intended orders, send nothing")
+    mode.add_argument("--submit", action="store_true", help="send orders to the Alpaca PAPER endpoint")
+    a = ap.parse_args(argv)
+    try:
+        return run(a, **injected)
+    except (Refused, FetchError, DataError, ValueError) as e:
+        print(f"REFUSED: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,12 @@
+# Spec: check-in simulation grid (ADR-0020)
+
+Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec format: `docs/checkins/README.md`.
+
+- Runs every combination of strategy x dial values on the TUNING window only. tuning_end = last bar on or before (window.end minus holdout_years). Bars after it are removed before any strategy sees them and each curve is re-checked (HoldoutError). holdout_years < 2 is refused (ADR-0019).
+- Each combination is one attempt (ADR-0011). attempt_count = number of results = the "grid size: N" in the registered experiment file. Mismatch or missing = refusal.
+- Per combination, a limits file and a costs file variant are written to a temp dir; `config/limits.yaml` is never modified. Dials: `max_position_pct`, `daily_loss_stop_pct` (removes `daily_loss_stop_usd`), `risk_per_trade_pct`, `cost_multiplier` (scales half_spread_bps, slippage_bps, commission_usd).
+- Metrics: total return, CAGR, max drawdown, benchmark (SPY, frictionless, same dates), dd_ratio = strategy / benchmark drawdown (null if benchmark never fell), return_diff, shortfall = max(0, benchmark return - strategy return), trades (fills), refusals.
+- Gate (ADR-0019): pass iff total return >= benchmark AND dd_ratio <= 0.75. Every verdict is labelled "tuning-window only, not a pass". Return is total return over the window, not per year.
+- Best = max by (gate_pass, total_return). It is a pointer for the check-in, not a selection.
+- Memory: bars loaded once; one combination at a time; curves and ledgers discarded.
+- Limit: refusals under the real limits (for example max_order_usd) can leave a combination in cash; check `refusals`.

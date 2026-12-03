@@ -10,7 +10,7 @@ import json
 import os
 from datetime import datetime, timezone
 
-KINDS = ("decision", "order", "fill", "refusal", "note")
+KINDS = ("decision", "order", "fill", "refusal", "note", "reconcile")
 GENESIS = "0" * 64
 
 

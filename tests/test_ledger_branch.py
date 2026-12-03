@@ -1,0 +1,87 @@
+import shutil
+
+from engine.ledger import Ledger
+from engine.ledger_branch import NO_NEW, main, prepare_update
+
+
+def make(path, n):
+    led = Ledger(path)
+    for i in range(n):
+        led.append("note", {"i": i})
+    return path
+
+
+def test_first_run_with_no_remote_ok(tmp_path):
+    new = make(tmp_path / "new.jsonl", 2)
+    assert prepare_update(None, new)[0]
+    assert prepare_update(tmp_path / "absent.jsonl", new)[0]
+
+
+def test_strict_extension_ok(tmp_path):
+    old = make(tmp_path / "old.jsonl", 2)
+    new = tmp_path / "new.jsonl"
+    shutil.copy(old, new)
+    Ledger(new).append("note", {"more": 1})
+    ok, why = prepare_update(old, new)
+    assert ok and "1 record" in why
+
+
+def test_equal_file_refused_as_no_new(tmp_path):
+    old = make(tmp_path / "old.jsonl", 2)
+    new = tmp_path / "new.jsonl"
+    shutil.copy(old, new)
+    assert prepare_update(old, new) == (False, NO_NEW)
+    assert main([str(old), str(new)]) == 3
+
+
+def test_shorter_new_refused(tmp_path):
+    new = make(tmp_path / "new.jsonl", 2)
+    old = tmp_path / "old.jsonl"
+    shutil.copy(new, old)
+    Ledger(old).append("note", {"x": 1})
+    ok, why = prepare_update(old, new)
+    assert not ok and "extension" in why
+
+
+def test_divergent_history_refused(tmp_path):
+    old = make(tmp_path / "old.jsonl", 2)
+    new = tmp_path / "new.jsonl"
+    Ledger(new).append("note", {"i": "different"})
+    Ledger(new).append("note", {"i": 1})
+    Ledger(new).append("note", {"i": 2})
+    ok, why = prepare_update(old, new)
+    assert not ok and "extension" in why
+    assert main([str(old), str(new)]) == 1
+
+
+def test_broken_remote_chain_refused(tmp_path):
+    old = make(tmp_path / "old.jsonl", 3)
+    new = tmp_path / "new.jsonl"
+    shutil.copy(old, new)
+    Ledger(new).append("note", {"more": 1})
+    old.write_text(old.read_text().replace('"i":1', '"i":9'))
+    ok, why = prepare_update(old, new)
+    assert not ok and "remote" in why and "hash chain" in why
+
+
+def test_broken_new_chain_refused(tmp_path):
+    old = make(tmp_path / "old.jsonl", 1)
+    new = tmp_path / "new.jsonl"
+    shutil.copy(old, new)
+    Ledger(new).append("note", {"more": 1})
+    new.write_text(new.read_text().replace('"more":1', '"more":2'))
+    ok, why = prepare_update(old, new)
+    assert not ok and "new" in why
+
+
+def test_missing_or_empty_new_refused(tmp_path):
+    assert not prepare_update(None, tmp_path / "nope.jsonl")[0]
+    (tmp_path / "e.jsonl").write_text("")
+    assert prepare_update(None, tmp_path / "e.jsonl") == (False, NO_NEW)
+
+
+def test_garbage_remote_refused(tmp_path):
+    old = tmp_path / "old.jsonl"
+    old.write_text("not json\n")
+    new = make(tmp_path / "new.jsonl", 1)
+    assert not prepare_update(old, new)[0]

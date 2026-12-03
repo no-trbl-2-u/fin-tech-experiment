@@ -11,6 +11,14 @@ Judgement calls (documented):
 - max_order_usd and orders_today apply to every order, reducing sells included.
 - us_option notional uses a x100 contract multiplier on est_price (per-share premium).
 - Position cap uses est_price for the whole resulting position, vs equity.
+- ADR-0017 (Proposed): symbols in limits["index_etf_symbols"] are exempt from
+  max_position_pct, but only for asset_class us_equity (then the cap is 100% of equity).
+- risk_per_trade_pct is enforced only for opening orders that carry stop_price:
+  risk = qty * |est_price - stop_price|. No stop_price = no check (buy-and-hold has no
+  planned exit). A stop_price that is present but not a positive finite number is refused.
+  Sells that only reduce a long are not risk-checked (de-risking stays possible).
+- Daily loss stop: daily_loss_stop_pct (% of equity) or legacy daily_loss_stop_usd. Exactly
+  one must be present; both or neither is a LimitsError (ambiguous, fail closed).
 """
 import math
 import re
@@ -18,7 +26,8 @@ from dataclasses import dataclass, field
 
 REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset_classes",
             "blocked_symbols", "max_position_pct", "max_order_usd",
-            "daily_loss_stop_usd", "max_orders_per_day")
+            "max_orders_per_day")
+DAILY_STOP_KEYS = ("daily_loss_stop_pct", "daily_loss_stop_usd")   # exactly one
 ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
 MULTIPLIER = {"us_option": 100}
 
@@ -52,11 +61,22 @@ def validate_limits(d):
         raise LimitsError("mode must be paper or live")
     if not isinstance(d["armed"], bool) or not isinstance(d["allow_short"], bool):
         raise LimitsError("armed and allow_short must be booleans")
-    for k in ("permanent_stop_usd", "max_order_usd", "daily_loss_stop_usd", "max_position_pct"):
+    present = [k for k in DAILY_STOP_KEYS if k in d]
+    if len(present) != 1:
+        raise LimitsError(f"exactly one of {list(DAILY_STOP_KEYS)} required, got {present}")
+    nums = ["permanent_stop_usd", "max_order_usd", "max_position_pct", present[0]]
+    if "risk_per_trade_pct" in d:
+        nums.append("risk_per_trade_pct")
+    for k in nums:
         if not _num(d[k], positive=True):
             raise LimitsError(f"{k} must be a positive number")
-    if d["max_position_pct"] > 100:
-        raise LimitsError("max_position_pct must be <= 100")
+    for k in ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct"):
+        if k in d and d[k] > 100:
+            raise LimitsError(f"{k} must be <= 100")
+    if "index_etf_symbols" in d:
+        v = d["index_etf_symbols"]
+        if not isinstance(v, list) or not all(isinstance(x, str) and x for x in v):
+            raise LimitsError("index_etf_symbols must be a list of non-empty strings")
     m = d["max_orders_per_day"]
     if isinstance(m, bool) or not isinstance(m, int) or m < 0:
         raise LimitsError("max_orders_per_day must be a non-negative integer")
@@ -128,14 +148,29 @@ def _check(order, state, limits, reasons):
         reasons.append("would create or increase a short; shorting not allowed")
     if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
         reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
-    if state["today_loss_usd"] >= limits["daily_loss_stop_usd"] and opens:
+    if "daily_loss_stop_pct" in limits:
+        daily_stop = state["equity"] * limits["daily_loss_stop_pct"] / 100
+    else:
+        daily_stop = limits["daily_loss_stop_usd"]
+    if state["today_loss_usd"] >= daily_stop and opens:
         reasons.append("daily loss stop reached: opening orders refused")
     if notional > limits["max_order_usd"]:
         reasons.append("order notional exceeds max_order_usd")
     if side == "buy":
         eq = state["equity"]
-        if eq <= 0 or (held + qty) * px * mult > eq * limits["max_position_pct"] / 100:
+        etfs = {x.upper() for x in limits.get("index_etf_symbols", [])}
+        exempt = ac == "us_equity" and sym_u in etfs      # ADR-0017
+        cap_pct = 100 if exempt else limits["max_position_pct"]
+        if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100:
             reasons.append("resulting position exceeds max_position_pct of equity")
+    if "stop_price" in order:
+        sp = order["stop_price"]
+        if not _num(sp, positive=True):
+            reasons.append("invalid stop_price")
+        elif opens and "risk_per_trade_pct" in limits:
+            risk = qty * abs(px - sp) * mult
+            if risk > state["equity"] * limits["risk_per_trade_pct"] / 100:
+                reasons.append("planned loss (qty x |est_price - stop_price|) exceeds risk_per_trade_pct of equity")
     if state["orders_today"] >= limits["max_orders_per_day"]:
         reasons.append("max_orders_per_day reached")
 

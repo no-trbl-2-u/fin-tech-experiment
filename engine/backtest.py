@@ -12,6 +12,13 @@ For each session date D in [start, end], in this order:
 So a signal never fills on its own bar. Orders still pending after the last session
 are dropped (noted in the ledger). A refused or rejected order is not retried.
 
+asset_class="crypto" stamps crypto orders (24/7 bars, see engine.data); fractional=True
+(default) sizes in fractional qty, fractional=False in whole shares (us_equity only).
+Sizing buffer = 0.5% (gap allowance) plus broker.sizing_buffer(asset_class) when the broker
+has it (SimBroker: modelled spread, slippage and crypto fee), so a fully invested buy still
+fits in cash once costs are charged.
+Orders skipped for being under $1 notional are written to the ledger as notes.
+
 `bars` is the market feed the runner steps through; strategy code never touches it.
 Month-end flag: the next session date in `bars` falls in a different month
 (calendar knowledge only; the final bar is never flagged).
@@ -29,10 +36,11 @@ class EquityPoint:
     equity: float
 
 
-def run(strategy, bars, broker, ledger, start, end):
+def run(strategy, bars, broker, ledger, start, end, asset_class="us_equity", fractional=True):
     gate = ClockGate(bars)
     all_dates = [b.date for b in bars]
     nxt = {d: all_dates[i + 1] for i, d in enumerate(all_dates[:-1])}
+    extra_buffer = getattr(broker, "sizing_buffer", lambda ac: 0.0)(asset_class)
     curve, pending, last_targets = [], [], None
     sessions = [b for b in bars if start <= b.date <= end]
     if not sessions:
@@ -54,7 +62,11 @@ def run(strategy, bars, broker, ledger, start, end):
                                        "strategy": type(strategy).__name__})
             latest = gate.latest(bar.known_at)     # single-symbol feed
             prices = {latest.symbol: latest.close}
-            pending = weights_to_orders(targets, broker.positions(), broker.equity(), prices, bar.date)
+            pending = weights_to_orders(
+                targets, broker.positions(), broker.equity(), prices, bar.date,
+                fractional=fractional, asset_class=asset_class, buffer=0.005 + extra_buffer,
+                on_skip=lambda info, d=bar.date: ledger.append(
+                    "note", {"msg": "order skipped", "sim_date": d.isoformat(), **info}))
             last_targets = dict(targets)
     if pending:
         ledger.append("note", {"msg": "orders pending after last session were dropped",

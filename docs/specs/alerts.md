@@ -1,0 +1,25 @@
+# Spec: alerts and weekly heartbeat
+
+Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (weekly heartbeat), both Proposed.
+
+## Alerts
+
+`alerts.py` builds an issue title and body from a run summary and writes them to files; the workflow posts them with `gh issue create` using `GITHUB_TOKEN`. Alert kinds: run failure, refusals (governor, adapter, stop), reconciliation mismatches (`reconcile` records with `ok: false`), STOP flag file present.
+
+- `daily_paper_run.py` writes no summary JSON, so the summary is derived from the ledger: records after the last `seq` of the baseline (the ledger as loaded from `paper-ledger`, saved by the workflow as `remote-ledger.jsonl`). `--summary FILE` accepts an equivalent JSON object (`failed`, `failures`, `refusals`, `reconcile`, `stop_flag`) for later use.
+- Exit codes: 0 files written, 10 nothing to report, 2 bad input.
+- Dedupe: title is `paper-run alert [ak-XXXXXXXX]: kinds`. The key hashes the categories, refusal sources, reconcile items and experiment, not counts or dates. The workflow looks for an open issue whose title contains `[key]` (`gh issue list --search`); if found it adds a comment, else it creates an issue.
+- Safety: only whitelisted fields are copied; text is scrubbed of key-like, token-like and long digit strings and truncated; at most 10 items per section. Run logs are linked, not copied.
+- The `alert` job is the only job in the file with `issues: write`. It runs when `run` failed or ran; it needs the `paper-ledger` artifact, which now uploads even on failure.
+
+## Heartbeat
+
+Mondays 14:17 UTC and manual dispatch. Gated by the repo variable `PAPER_RUN_ACTIVE == 'true'`; unset means a notice and exit 0. When active, reads the last record of `ledger.jsonl` on `paper-ledger`; if it is older than 8 days (or the branch/file is missing) it opens, or edits and comments on, the issue `heartbeat: no paper run in N days`. Permissions: contents read, issues write.
+
+## Not covered
+
+SMS or email, auto-closing issues when the problem clears, a failure inside `persist-ledger`, alert on the Actions "no keys" skip.
+
+## Tests (`tests/test_alerts.py`)
+
+Clean run gives no alert; failure, refusal, reconcile and stop-flag alerts; only new records count; key stable across counts, different by category; secrets scrubbed; bounded body; CLI modes and exit codes; workflow YAML parses; permissions scoped; heartbeat gate present.
