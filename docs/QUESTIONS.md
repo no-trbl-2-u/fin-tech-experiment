@@ -9,7 +9,7 @@ A question stays here until an ADR or the charter settles it.
 | Q7 | Monthly ceiling for data and hosting. | Round 1 | Paid data, rented server | The owner, "when we get there". |
 | Q9 | Test window length for the gate (ADR-0019 fixes the numbers and a 2-of-5-year holdout). | Round 1 | Experiment register | Data depth per asset class; Alpaca free history starts 2016. |
 | Q10 | Tax treatment for reports (placeholder 24% in config/costs.yaml). | Shakedown | Charter money section | The owner's choice. |
-| Q11 | Tooling: secrets for live keys (T2), data feed (T4), cockpit hosting (T6), alerts (T7), live runtime (T10), kill switch (T11). | Engine map | Paper runs, live | Round 4. |
+| Q11 | Tooling for live trading: where live keys live (T2), live runtime (T10), SMS alert service, stronger kill switch. T4, T6, T7, T11 settled for paper (ADR-0022). | Engine map | Live trading | Before the first real stake. |
 
 ## Closed
 

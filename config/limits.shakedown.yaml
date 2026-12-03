@@ -2,7 +2,7 @@
 # one-ETF backtest can run. Not owner numbers. Never used for paper or live.
 # PLACEHOLDER limits, valid only until the charter (ADR-0008) supplies real numbers.
 # Runs under these limits are "shakedown" runs and count for no gate.
-# Keys marked TBD-round-3 are NOT owner decisions; their values are stand-ins
+# Keys marked PLACEHOLDER are NOT owner decisions; their values are stand-ins
 # so the governor can be exercised. Do not treat them as agreed.
 
 permanent_stop_usd: 2000      # ADR-0005, owner's number: cumulative loss across ALL deposits
@@ -18,5 +18,7 @@ blocked_symbols: [ANT]
 
 max_position_pct: 100         # SHAKEDOWN ONLY: lets a single-ETF strategy hold 100%
 max_order_usd: 100000        # SHAKEDOWN ONLY: no order-size cap, so re-entry after growth is not refused
-daily_loss_stop_usd: 50       # TBD-round-3 (placeholder value)
-max_orders_per_day: 20        # TBD-round-3 (placeholder value)
+daily_loss_stop_pct: 10       # ADR-0017 (Proposed), same as limits.yaml
+risk_per_trade_pct: 0.5       # ADR-0017 (Proposed), same as limits.yaml; only checked with stop_price
+index_etf_symbols: [SPY, VOO, VTI, IVV]   # ADR-0017, same as limits.yaml
+max_orders_per_day: 20        # PLACEHOLDER TBD

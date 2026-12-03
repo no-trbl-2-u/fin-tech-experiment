@@ -25,3 +25,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0019](0019-gate-numbers.md) | Gate numbers: match the S&P 500, with at most 75% of its largest drop | Proposed |
 | [0020](0020-plan-infrastructure-and-dashboard.md) | Plan: deterministic infrastructure and dial-dashboard check-ins first, AI tried on paper inside sessions | Proposed |
 | [0021](0021-kill-criteria-and-review.md) | Stake stop, review date and early-warning signs | Proposed |
+| [0022](0022-cockpit-alerts-killswitch-data.md) | Cockpit, alerts, kill switch and data feed for the paper stage | Proposed |

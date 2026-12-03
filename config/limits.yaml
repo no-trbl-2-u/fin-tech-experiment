@@ -1,7 +1,8 @@
-# PLACEHOLDER limits, valid only until the charter (ADR-0008) supplies real numbers.
-# Runs under these limits are "shakedown" runs and count for no gate.
-# Keys marked TBD-round-3 are NOT owner decisions; their values are stand-ins
-# so the governor can be exercised. Do not treat them as agreed.
+# LIMITS from interview round 3 (ADR-0017, status Proposed), except the keys marked
+# PLACEHOLDER (TBD), which are NOT owner decisions: stand-ins so the governor can be exercised.
+# The owner wants these as dashboard dials. Any change is locked per experiment before a
+# run (CLAUDE.md: hypothesis and pass/fail numbers written down in docs/experiments/ first).
+# Runs under placeholder keys are "shakedown" runs and count for no gate.
 
 permanent_stop_usd: 2000      # ADR-0005, owner's number: cumulative loss across ALL deposits
 mode: paper                   # paper | live
@@ -14,7 +15,13 @@ allowed_asset_classes: [us_equity, crypto, us_option]   # ADR-0010
 # Matching is case-insensitive; option contracts on a blocked underlying are blocked too.
 blocked_symbols: [ANT]
 
-max_position_pct: 10          # TBD-round-3 (placeholder value, % of equity)
-max_order_usd: 200            # TBD-round-3 (placeholder value)
-daily_loss_stop_usd: 50       # TBD-round-3 (placeholder value)
-max_orders_per_day: 20        # TBD-round-3 (placeholder value)
+max_position_pct: 25          # ADR-0017, owner's number: % of equity per position
+# ADR-0017: exempt from max_position_pct; list is Claude's, owner may edit
+# (exemption applies only to us_equity orders whose symbol is in this list; cap is then 100%)
+index_etf_symbols: [SPY, VOO, VTI, IVV]
+risk_per_trade_pct: 0.5       # ADR-0017: refuse if qty*|est_price-stop_price| > this % of equity.
+                              # Only checked when the order carries stop_price; no stop_price
+                              # (e.g. buy-and-hold has no planned exit) = not checked.
+daily_loss_stop_pct: 10       # ADR-0017: refuse opening orders when today_loss_usd >= this % of equity
+max_order_usd: 200            # PLACEHOLDER TBD (not asked in round 3)
+max_orders_per_day: 20        # PLACEHOLDER TBD (not asked in round 3)

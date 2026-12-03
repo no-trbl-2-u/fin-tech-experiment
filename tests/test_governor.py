@@ -82,17 +82,86 @@ def test_max_position_pct():
     eq = 10_000.0
     cap = eq * L["max_position_pct"] / 100
     lim = limits(max_order_usd=10 * eq)
-    assert check(order(qty=cap), state(equity=eq), lim).allowed
-    assert not check(order(qty=cap + 1), state(equity=eq), lim).allowed
-    assert not check(order(qty=1), state(equity=eq, positions={SYM: cap}), lim).allowed  # increase
+    X = "AAPL"   # not an index ETF (SPY is exempt, see ADR-0017 test)
+    assert check(order(symbol=X, qty=cap), state(equity=eq), lim).allowed
+    assert not check(order(symbol=X, qty=cap + 1), state(equity=eq), lim).allowed
+    assert not check(order(symbol=X, qty=1), state(equity=eq, positions={X: cap}), lim).allowed  # increase
     assert not check(order(), state(equity=0), L).allowed
 
 
-def test_daily_loss_stop():
-    st = state(today_loss_usd=L["daily_loss_stop_usd"], positions={SYM: 1})
+def test_daily_loss_stop_pct():
+    eq = 10_000.0
+    stop = eq * L["daily_loss_stop_pct"] / 100
+    st = state(equity=eq, today_loss_usd=stop, positions={SYM: 1})
     assert not check(order(), st, L).allowed
     assert check(order(side="sell", qty=1), st, L).allowed  # reducing allowed
-    assert check(order(), state(today_loss_usd=L["daily_loss_stop_usd"] - 0.01), L).allowed
+    assert check(order(), state(equity=eq, today_loss_usd=stop - 0.01), L).allowed
+
+
+def test_daily_loss_stop_legacy_usd_only():
+    lim = {k: v for k, v in L.items() if k != "daily_loss_stop_pct"}
+    lim["daily_loss_stop_usd"] = 50
+    assert not check(order(), state(today_loss_usd=50), lim).allowed
+    assert check(order(), state(today_loss_usd=49.99), lim).allowed
+
+
+def test_both_or_neither_daily_stop_key_refused(tmp_path):
+    import yaml
+    both = dict(L, daily_loss_stop_usd=50)
+    neither = {k: v for k, v in L.items() if k != "daily_loss_stop_pct"}
+    for d in (both, neither):
+        p = tmp_path / "l.yaml"
+        p.write_text(yaml.safe_dump(d))
+        with pytest.raises(LimitsError):
+            load_limits(p)
+        assert not check(order(), state(), d).allowed
+
+
+def test_shakedown_limits_still_load():
+    sd = load_limits(os.path.join(os.path.dirname(CFG), "limits.shakedown.yaml"))
+    assert sd["max_position_pct"] == 100 and sd["mode"] == "paper"
+    assert ("daily_loss_stop_pct" in sd) != ("daily_loss_stop_usd" in sd)
+    assert check(order(), state(), sd).allowed
+
+
+def test_index_etf_exempt_from_position_cap_but_not_others():
+    eq = 10_000.0
+    lim = limits(max_order_usd=10 * eq)
+    pct = L["max_position_pct"]
+    assert pct < 100
+    for etf in L["index_etf_symbols"]:
+        assert check(order(symbol=etf, qty=eq), state(equity=eq), lim).allowed          # 100%
+        assert not check(order(symbol=etf, qty=eq + 1), state(equity=eq), lim).allowed  # >100%
+    ac = "us_equity"
+    assert check(order(symbol="AAPL", asset_class=ac, qty=eq * pct / 100), state(equity=eq), lim).allowed
+    assert not check(order(symbol="AAPL", asset_class=ac, qty=eq * pct / 100 + 1), state(equity=eq), lim).allowed
+    # crypto and options never get the exemption, even under an ETF symbol
+    assert not check(order(symbol=L["index_etf_symbols"][0], asset_class="crypto", qty=eq * pct / 100 + 1),
+                     state(equity=eq), lim).allowed
+    assert not check(order(symbol="BTC/USD", asset_class="crypto", qty=eq * pct / 100 + 1),
+                     state(equity=eq), lim).allowed
+
+
+def test_risk_per_trade():
+    eq = 100_000.0
+    cap = eq * L["risk_per_trade_pct"] / 100
+    lim = limits(max_order_usd=1e9, max_position_pct=100)
+    o = dict(symbol="AAPL", asset_class="us_equity", qty=100, est_price=100.0)
+    # risk per share 1 -> risk = qty
+    assert check(order(**{**o, "qty": cap, "stop_price": 99.0}), state(equity=eq), lim).allowed
+    d = check(order(**{**o, "qty": cap + 1, "stop_price": 99.0}), state(equity=eq), lim)
+    assert not d.allowed and any("risk_per_trade" in r for r in d.reasons)
+    # no stop_price: rule not applied
+    assert check(order(**{**o, "qty": cap + 1}), state(equity=eq), lim).allowed
+    # reducing sell with a wide stop is not risk-checked
+    assert check(order(**{**o, "side": "sell", "qty": cap + 1, "stop_price": 1.0}),
+                 state(equity=eq, positions={"AAPL": cap + 1}), lim).allowed
+
+
+@pytest.mark.parametrize("sp", [0, -1, None, "99", float("nan"), float("inf"), True])
+def test_bad_stop_price_refused(sp):
+    d = check(order(stop_price=sp), state(), L)
+    assert not d.allowed and any("stop_price" in r for r in d.reasons)
 
 
 def test_orders_per_day():
@@ -174,7 +243,8 @@ def test_load_limits_fail_closed(tmp_path):
             load_limits(p)
     for k, v in [("max_order_usd", "TBD-round-3"), ("mode", "yolo"), ("armed", "false"),
                  ("permanent_stop_usd", None), ("max_orders_per_day", -1),
-                 ("max_position_pct", 500), ("blocked_symbols", "ANTH")]:
+                 ("max_position_pct", 500), ("blocked_symbols", "ANTH"),
+                 ("risk_per_trade_pct", 0), ("daily_loss_stop_pct", 101), ("index_etf_symbols", "SPY")]:
         import yaml
         d = dict(L); d[k] = v
         p.write_text(yaml.safe_dump(d))

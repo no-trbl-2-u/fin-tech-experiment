@@ -12,7 +12,7 @@ Paper-only trading engine pieces. No broker calls, no network, no orders. Shaked
 - `strategies.py`: `BuyAndHold`, `TrendSMA`, `weights_to_orders`. `backtest.py`: `run`. `metrics.py`: return, CAGR, drawdown, volatility, benchmark compare.
 - `../scripts/run_backtest.py`: backtest CLI (needs a registered experiment id or prints UNREGISTERED). Specs: `../docs/specs/`.
 - `../config/costs.yaml`: PLACEHOLDER costs and tax rate (TBD).
-- `../config/limits.yaml`: PLACEHOLDER limits until the charter. Only `permanent_stop_usd` is the owner's number.
+- `../config/limits.yaml`: limits from round 3 (ADR-0017, Proposed): `max_position_pct` 25 (broad index ETFs in `index_etf_symbols` exempt, us_equity only), `risk_per_trade_pct` (only checked when an order has `stop_price`; bad stop_price is refused), `daily_loss_stop_pct` (% of equity; legacy `daily_loss_stop_usd` still loads, but both keys together is a load error). `max_order_usd` and `max_orders_per_day` are PLACEHOLDER (TBD). Changes are locked per experiment.
 - `../tests/`: pytest tests, built from the limits file values.
 - Run: `python3 -m pytest tests -q` from the repo root. Needs Python 3.12, `pip install -r requirements-dev.txt` (alpaca-py and exchange_calendars are optional for tests).
 - Not covered: detecting deleted trailing ledger records (store the last hash elsewhere).
