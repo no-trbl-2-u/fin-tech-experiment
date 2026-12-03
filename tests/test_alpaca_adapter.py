@@ -6,7 +6,10 @@ import pytest
 
 from engine.alpaca_adapter import AdapterError, AlpacaPaperBroker
 from engine.broker import Fill, Order, Pending, Rejection
+from datetime import datetime, timedelta, timezone
+
 from engine.ledger import Ledger
+from engine.reconcile import record_starting_cash, reconcile
 from helpers import relaxed_limits
 
 ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
@@ -21,6 +24,9 @@ class FakeClient:
         self.pos = positions or []
         self.submitted = []
         self.boom = boom
+        self.orders = {}          # client_order_id -> order object the broker "reports"
+        self.cancelled = []
+        self.cancel_boom = None
         self.result = result or NS(id="abc-1", status=NS(value="accepted"), filled_qty="0",
                                    filled_avg_price=None)
 
@@ -36,11 +42,19 @@ class FakeClient:
         self.submitted.append(order_data)
         return self.result
 
+    def get_order_by_client_id(self, coid):
+        return self.orders[coid]
+
+    def cancel_order_by_id(self, oid):
+        if self.cancel_boom:
+            raise self.cancel_boom
+        self.cancelled.append(oid)
+
 
 def build(tmp_path, client=None, limits=None, env=ENV, **kw):
     led = Ledger(tmp_path / "l.jsonl")
     br = AlpacaPaperBroker(led, limits or relaxed_limits(), 10_000, client=client or FakeClient(),
-                           env=env, request_builder=lambda o: ("REQ", o.symbol, o.side, o.qty), **kw)
+                           env=env, request_builder=lambda o, c: ("REQ", o.symbol, o.side, o.qty, c), **kw)
     return br, led
 
 
@@ -86,7 +100,7 @@ def test_allowed_order_is_sent_and_logged_pending(tmp_path):
     br, led = build(tmp_path, client=c)
     r = br.submit(order())
     assert isinstance(r, Pending) and r.order_id == "abc-1" and r.status == "accepted"
-    assert c.submitted == [("REQ", "SPY", "buy", 1)]
+    assert c.submitted[0][:4] == ("REQ", "SPY", "buy", 1) and len(c.submitted[0][4]) == 36
     assert [x["kind"] for x in led] == ["order", "note"]
 
 
@@ -144,3 +158,169 @@ def test_keys_never_reach_the_ledger(tmp_path):
     br.submit(order())
     text = open(led.path).read()
     assert "dummy-id-for-tests" not in text and "dummy-secret-for-tests" not in text
+
+
+# -- follow-up, cancel, stop, reconcile --------------------------------------
+def api_order(coid, status, qty="0", avg=None, oid="abc-1"):
+    return NS(id=oid, client_order_id=coid, status=NS(value=status), filled_qty=qty, filled_avg_price=avg)
+
+
+def submit_pending(tmp_path, **kw):
+    c = FakeClient()
+    br, led = build(tmp_path, client=c, **kw)
+    assert isinstance(br.submit(order(qty=10)), Pending)
+    coid = next(r for r in led if r["kind"] == "order")["payload"]["client_order_id"]
+    assert c.submitted[0][4] == coid                       # the id we sent is the id we logged
+    return br, led, c, coid
+
+
+def kinds(led):
+    return [(r["kind"], r["payload"].get("msg")) for r in led]
+
+
+def test_pending_then_filled_is_recorded_once(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "new")
+    r = br.refresh_pending(30)
+    assert r.still_open == [coid] and r.updated == []      # nothing new to write
+    c.orders[coid] = api_order(coid, "filled", "10", "100.5")
+    r = br.refresh_pending(30)
+    assert r.updated == [coid]
+    recs = list(led)
+    fill = [x for x in recs if x["kind"] == "fill"][0]["payload"]
+    assert fill["qty"] == 10 and fill["price"] == 100.5 and fill["order_id"] == "abc-1"
+    final = [x for x in recs if x["payload"].get("msg") == "order_final"][0]["payload"]
+    assert final["status"] == "filled" and final["filled_qty"] == 10 and final["avg_price"] == 100.5
+
+
+def test_refresh_is_idempotent(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "filled", "10", "100.5")
+    br.refresh_pending(30)
+    n = len(list(led))
+    r = br.refresh_pending(30)
+    assert len(list(led)) == n and r.updated == [] and r.still_open == []
+    br2, _ = build(tmp_path, client=c)                     # fresh broker object, same ledger path
+    assert len(list(Ledger(led.path))) == n
+
+
+def test_partial_fill_then_cancelled_records_deltas(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "partially_filled", "4", "100.0")
+    br.refresh_pending(30)
+    assert [r["payload"]["qty"] for r in led if r["kind"] == "fill"] == [4]
+    assert not any(r["payload"].get("msg") == "order_final" for r in led)   # still open
+    c.orders[coid] = api_order(coid, "partially_filled", "7", "101.0")      # cum avg 101 over 7
+    br.refresh_pending(30)
+    c.orders[coid] = api_order(coid, "canceled", "7", "101.0")
+    br.refresh_pending(30)
+    br.refresh_pending(30)
+    fills = [r["payload"] for r in led if r["kind"] == "fill"]
+    assert [f["qty"] for f in fills] == [4, 3]
+    assert sum(f["qty"] * f["price"] for f in fills) == pytest.approx(7 * 101.0)   # avg price preserved
+    finals = [r["payload"] for r in led if r["payload"].get("msg") == "order_final"]
+    assert len(finals) == 1 and finals[0]["status"] == "canceled" and finals[0]["filled_qty"] == 7
+
+
+def test_immediately_filled_order_is_not_pending(tmp_path):
+    c = FakeClient(result=NS(id="z9", status=NS(value="filled"), filled_qty="2", filled_avg_price="101.5"))
+    br, led = build(tmp_path, client=c)
+    br.submit(order(qty=2))
+    assert br.refresh_pending(30).still_open == [] and len(list(led)) == 2
+
+
+def test_lookup_error_reports_type_only_and_writes_nothing(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)            # fake has no entry -> KeyError
+    n = len(list(led))
+    r = br.refresh_pending(30)
+    assert r.errors == [(coid, "KeyError")] and len(list(led)) == n
+
+
+def test_stale_orders_are_reported_by_refresh(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "new")
+    later = datetime.now(timezone.utc) + timedelta(minutes=45)
+    assert br.refresh_pending(30, now=later).stale == [coid]
+    assert br.refresh_pending(30).stale == []
+
+
+def test_cancel_stale_cancels_old_only_and_logs(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "partially_filled", "3", "100.0")
+    br.cancel_stale(30)                                    # too young: nothing happens
+    assert c.cancelled == []
+    later = datetime.now(timezone.utc) + timedelta(minutes=45)
+    c.orders[coid] = api_order(coid, "canceled", "3", "100.0")
+    r = br.cancel_stale(30, now=later)
+    assert c.cancelled == ["abc-1"] and r.errors == []
+    msgs = [x["payload"].get("msg") for x in led]
+    assert msgs.index("cancel_requested") < msgs.index("cancel_result") < msgs.index("order_final")
+    assert [x["payload"]["qty"] for x in led if x["kind"] == "fill"] == [3]
+    assert br.cancel_stale(30, now=later).updated == []    # finished: not cancelled again
+    assert c.cancelled == ["abc-1"]
+
+
+def test_cancel_failure_is_logged_without_message(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "new")
+    c.cancel_boom = RuntimeError("dummy-secret-for-tests")
+    r = br.cancel_stale(30, now=datetime.now(timezone.utc) + timedelta(minutes=45))
+    res = [x["payload"] for x in led if x["payload"].get("msg") == "cancel_result"][0]
+    assert res["result"] == "cancel failed: RuntimeError" and r.errors
+    assert "dummy-secret" not in open(led.path).read()
+
+
+def test_cancel_bypasses_governor_and_stop_flag(tmp_path):
+    flag = tmp_path / "STOP"
+    br, led, c, coid = submit_pending(tmp_path, stop_path=flag)
+    flag.write_text("")
+    c.orders[coid] = api_order(coid, "canceled")
+    br.cancel_stale(30, now=datetime.now(timezone.utc) + timedelta(minutes=45))
+    assert c.cancelled == ["abc-1"]
+
+
+def test_stop_flag_refuses_new_orders(tmp_path):
+    flag = tmp_path / "STOP"
+    c = FakeClient()
+    br, led = build(tmp_path, client=c, stop_path=flag)
+    assert isinstance(br.submit(order()), Pending)
+    flag.write_text("")
+    r = br.submit(order())
+    assert isinstance(r, Rejection) and r.source == "stop"
+    assert len(c.submitted) == 1
+    assert list(led)[-1]["kind"] == "refusal"
+    flag.unlink()
+    assert isinstance(br.submit(order()), Pending)
+
+
+def test_unreadable_stop_flag_counts_as_stopped(tmp_path, monkeypatch):
+    from engine import stop
+    assert stop.is_stopped(tmp_path / "nope") is False
+    assert stop.is_stopped(None) is True
+    (tmp_path / "f").write_text("")
+    assert stop.is_stopped(tmp_path / "f" / "STOP") is True        # parent is a file: cannot tell
+    def deny(p):
+        raise PermissionError
+    monkeypatch.setattr(stop.os, "stat", deny)
+    br, led = build(tmp_path, stop_path=tmp_path / "STOP")
+    assert isinstance(br.submit(order()), Rejection)
+
+
+def test_default_stop_path_is_config_stop():
+    from engine.alpaca_adapter import DEFAULT_STOP_PATH
+    assert DEFAULT_STOP_PATH.parts[-2:] == ("config", "STOP")
+
+
+def test_reconcile_match_and_mismatch_with_alpaca_fills(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    record_starting_cash(led, 10_000)
+    c.orders[coid] = api_order(coid, "filled", "10", "100.0")
+    br.refresh_pending(30)
+    ok = reconcile(led, {"SPY": 10.0}, 9_000.0, tolerance=0.01)
+    assert ok.ok and ok.ledger_cash == 9_000.0
+    bad = reconcile(led, {"SPY": 9.0}, 8_990.0, tolerance=0.01)
+    assert not bad.ok and {d["item"] for d in bad.differences} == {"cash", "position:SPY"}
+    assert reconcile(led, {"SPY": 10.0}, 9_000.5, tolerance=1.0).ok       # inside tolerance
+    recs = [r for r in led if r["kind"] == "reconcile"]
+    assert [r["payload"]["ok"] for r in recs] == [True, False, True]
+    assert led.verify() == (True, None)

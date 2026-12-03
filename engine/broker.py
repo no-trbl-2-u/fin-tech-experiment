@@ -159,6 +159,10 @@ class SimBroker:
                 "orders_today": self._orders_today}
 
     @property
+    def starting_cash(self):
+        return self._start
+
+    @property
     def n_fills(self):
         return self._n_fills
 
