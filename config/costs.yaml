@@ -1,0 +1,12 @@
+# PLACEHOLDER costs for the simulated broker. Shakedown only (ADR-0008): no run under
+# these numbers counts for any gate. None of these values is an owner decision.
+# Sources are TBD until measured (ADR-0010 evidence says Alpaca stock/ETF commission is $0;
+# the spread and slippage figures below are guesses, not measurements).
+
+half_spread_bps: 1.0          # SOURCE: TBD. Paid on every fill, in the unfavourable direction.
+slippage_bps: 1.0             # SOURCE: TBD. Extra adverse move per fill.
+commission_usd: 0.0           # SOURCE: TBD (ADR-0010 evidence: $0 on Alpaca stocks/ETFs).
+
+# Flat short-term tax rate applied in REPORTING only, never to cash.
+# TBD-owner: tax treatment is an owner question. 0.24 is a stand-in, not advice.
+short_term_tax_rate: 0.24

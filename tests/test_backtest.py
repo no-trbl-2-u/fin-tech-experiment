@@ -1,0 +1,124 @@
+from datetime import date
+
+import pytest
+
+from engine.backtest import run
+from engine.broker import SimBroker
+from engine.data import ClockGate
+from engine.governor import load_limits
+from engine.ledger import Ledger
+from engine.strategies import BuyAndHold, TrendSMA
+from helpers import LIMITS_PATH, costs, relaxed_limits
+from synth import make_bars, monthly_dates, weekdays
+
+MD = monthly_dates(14)                                    # 15th and 28th of 14 months
+CLOSES = []
+for m in range(14):                                       # up for 6 months, then down
+    c = round(100 + 0.2 * m if m < 6 else 101 - 0.6 * (m - 5), 2)
+    CLOSES += [c, c]
+OPENS = [round(c + 0.1, 2) for c in CLOSES]   # small gap: sizing buffer covers it
+BARS = make_bars(MD, CLOSES, opens=OPENS)
+
+
+def setup(tmp_path, limits=None, cost=None, cash=10_000):
+    led = Ledger(tmp_path / "l.jsonl")
+    return SimBroker(cash, limits or relaxed_limits(), cost or costs(), led), led
+
+
+def fills(led):
+    return [r["payload"] for r in led if r["kind"] == "fill"]
+
+
+def test_buy_and_hold_fills_at_second_session_open_not_first(tmp_path):
+    b, led = setup(tmp_path)
+    curve = run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[-1])
+    f = fills(led)
+    assert len(f) == 1
+    assert f[0]["date"] == MD[1].isoformat() and f[0]["signal_date"] == MD[0].isoformat()
+    assert f[0]["price"] == OPENS[1] == f[0]["bar_open"]
+    assert len(curve) == len(BARS) and curve[0].equity == 10_000
+    assert led.verify() == (True, None)
+
+
+def test_equity_curve_tracks_holdings(tmp_path):
+    b, led = setup(tmp_path)
+    curve = run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[-1])
+    shares = fills(led)[0]["qty"]
+    cash = 10_000 - shares * OPENS[1]
+    assert curve[-1].equity == pytest.approx(cash + shares * CLOSES[-1])
+
+
+def test_start_end_window_is_respected(tmp_path):
+    b, led = setup(tmp_path)
+    curve = run(BuyAndHold("SPY"), BARS, b, led, MD[4], MD[9])
+    assert curve[0].date == MD[4] and curve[-1].date == MD[9] and len(curve) == 6
+    with pytest.raises(ValueError):
+        run(BuyAndHold("SPY"), BARS, b, led, date(2030, 1, 1), date(2030, 2, 1))
+
+
+def test_trend_buys_next_open_after_third_month_end_and_only_after_month_ends(tmp_path):
+    b, led = setup(tmp_path)
+    run(TrendSMA("SPY", months=3), BARS, b, led, MD[0], MD[-1])
+    f = fills(led)
+    assert f[0]["side"] == "buy" and f[0]["signal_date"] == "2020-03-28"
+    assert f[0]["date"] == "2020-04-15" and f[0]["price"] == OPENS[MD.index(date(2020, 4, 15))]
+    assert len(f) >= 2 and f[-1]["side"] == "sell"        # downtrend takes it back to cash
+    for x in f:                                           # signals only on month-end sessions
+        assert x["signal_date"].endswith("-28") and x["date"].endswith("-15")
+    assert b.positions() == {}
+
+
+def test_strategy_only_sees_bars_known_at_the_simulated_time(tmp_path):
+    seen = []
+
+    class Spy:
+        def target_weights(self, bars, ctx):
+            seen.append((bars[-1].date, max(x.known_at for x in bars), ctx.now, len(bars)))
+            return {"SPY": 0.0}
+
+    b, led = setup(tmp_path)
+    run(Spy(), BARS, b, led, MD[0], MD[-1])
+    assert [s[0] for s in seen] == MD                     # on day k the newest bar it sees is day k
+    assert all(newest <= now for _, newest, now, _ in seen)
+    assert [s[3] for s in seen] == list(range(1, len(MD) + 1))
+
+
+def test_month_end_flag_given_to_strategy(tmp_path):
+    flags = {}
+
+    class Spy:
+        def target_weights(self, bars, ctx):
+            flags[bars[-1].date] = ctx.is_month_end
+            return {"SPY": 0.0}
+
+    b, led = setup(tmp_path)
+    run(Spy(), BARS, b, led, MD[0], MD[-1])
+    assert flags[date(2020, 1, 28)] and not flags[date(2020, 1, 15)]
+    assert not flags[MD[-1]]                              # last bar of data is never flagged
+
+
+def test_governor_refusals_in_a_run_are_logged_and_no_trade_happens(tmp_path):
+    limits = load_limits(LIMITS_PATH)                     # placeholder caps: 10% position, $200 order
+    b, led = setup(tmp_path, limits=limits)
+    curve = run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[-1])
+    kinds = [r["kind"] for r in led]
+    assert "refusal" in kinds and "fill" not in kinds
+    assert b.n_refusals == 1 and b.n_fills == 0
+    assert curve[-1].equity == 10_000 == b.cash()
+
+
+def test_costs_reduce_ending_equity(tmp_path):
+    (tmp_path / "a").mkdir()
+    b0, l0 = setup(tmp_path / "a")
+    c0 = run(BuyAndHold("SPY"), BARS, b0, l0, MD[0], MD[-1])
+    (tmp_path / "b").mkdir()
+    b1, l1 = setup(tmp_path / "b", cost=costs(half_spread_bps=25, slippage_bps=25))
+    c1 = run(BuyAndHold("SPY"), BARS, b1, l1, MD[0], MD[-1])
+    assert c1[-1].equity < c0[-1].equity
+
+
+def test_pending_orders_after_last_session_are_noted_not_filled(tmp_path):
+    b, led = setup(tmp_path)
+    run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[0])    # single session: signal, no next open
+    kinds = [r["kind"] for r in led]
+    assert kinds == ["decision", "note"] and b.positions() == {}

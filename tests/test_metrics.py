@@ -1,0 +1,62 @@
+import math
+from datetime import date, timedelta
+
+import pytest
+
+from engine.metrics import MetricsError, benchmark_curve, compare, compute, max_drawdown
+from synth import make_bars
+
+
+def curve(vals, start=date(2020, 1, 1)):
+    return [(start + timedelta(days=i), v) for i, v in enumerate(vals)]
+
+
+def test_max_drawdown_hand_computed():
+    # peak 120 -> trough 90 is 25%; later peak 120 -> trough 80 is 1/3. Worst is 1/3.
+    assert max_drawdown([100, 120, 90, 110, 80, 100]) == pytest.approx(1 / 3)
+    assert max_drawdown([100, 50, 100]) == pytest.approx(0.5)
+    assert max_drawdown([1, 2, 3, 4]) == 0.0
+    assert max_drawdown([100, 90, 95, 99]) == pytest.approx(0.10)
+
+
+def test_total_return_cagr_vol_hand_computed():
+    m = compute([(date(2020, 1, 1), 100.0), (date(2021, 1, 1), 121.0)])    # 366 days
+    assert m["total_return"] == pytest.approx(0.21)
+    assert m["cagr"] == pytest.approx(1.21 ** (365.25 / 366) - 1)
+    # returns +10% then -10%: sample sd = sqrt(0.02) ; annualised by sqrt(252)
+    m = compute(curve([100, 110, 99]))
+    assert m["volatility"] == pytest.approx(math.sqrt(0.02) * math.sqrt(252))
+    assert m["max_drawdown"] == pytest.approx(0.10)
+
+
+def test_compute_rejects_bad_curves():
+    with pytest.raises(MetricsError):
+        compute(curve([100]))
+    with pytest.raises(MetricsError):
+        compute(curve([100, 0, 5]))
+    with pytest.raises(MetricsError):
+        compute([(date(2020, 1, 2), 1.0), (date(2020, 1, 1), 1.0)])
+
+
+def test_compare_over_identical_dates_gives_differences():
+    s, b = curve([100, 110, 120]), curve([100, 90, 100])
+    c = compare(s, b)
+    assert c["strategy"]["total_return"] == pytest.approx(0.2)
+    assert c["benchmark"]["total_return"] == pytest.approx(0.0)
+    assert c["difference"]["total_return"] == pytest.approx(0.2)
+    assert c["difference"]["max_drawdown"] == pytest.approx(0.0 - 0.1)
+
+
+def test_compare_refuses_different_dates():
+    with pytest.raises(MetricsError):
+        compare(curve([100, 110, 120]), curve([100, 110, 120], start=date(2020, 1, 2)))
+    with pytest.raises(MetricsError):
+        compare(curve([100, 110, 120]), curve([100, 110]))
+
+
+def test_benchmark_curve_is_scaled_buy_and_hold():
+    dates = [date(2020, 1, 6), date(2020, 1, 7), date(2020, 1, 8)]
+    bars = make_bars(dates, [50, 100, 75])
+    assert benchmark_curve(bars, dates, 1000) == [(dates[0], 1000), (dates[1], 2000), (dates[2], 1500)]
+    with pytest.raises(MetricsError):
+        benchmark_curve(bars, [date(2020, 2, 1)], 1000)

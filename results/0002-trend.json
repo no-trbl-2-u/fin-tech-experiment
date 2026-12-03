@@ -1,0 +1,52 @@
+{
+  "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates",
+  "capital": 2000.0,
+  "costs_file": "/home/user/fin-tech-experiment/config/costs.yaml",
+  "counts_as_result": false,
+  "end": "2026-12-02",
+  "experiment": "0002",
+  "experiment_status": "shakedown",
+  "fills": 21,
+  "limits_file": "config/limits.shakedown.yaml",
+  "metrics": {
+    "benchmark": {
+      "cagr": 0.14374217429286928,
+      "days": 3985,
+      "end": "2026-12-02",
+      "end_equity": 8657.839231310054,
+      "max_drawdown": 0.33793888166449937,
+      "start": "2016-01-04",
+      "start_equity": 2000.0,
+      "total_return": 3.3289196156550274,
+      "volatility": 0.17556686706938096
+    },
+    "difference": {
+      "cagr": -0.07287542521423718,
+      "max_drawdown": -0.09746311209092445,
+      "total_return": -2.2182339786550265,
+      "volatility": -0.06102757558139553
+    },
+    "strategy": {
+      "cagr": 0.07086674907863211,
+      "days": 3985,
+      "end": "2026-12-02",
+      "end_equity": 4221.371274000002,
+      "max_drawdown": 0.24047576957357492,
+      "start": "2016-01-04",
+      "start_equity": 2000.0,
+      "total_return": 1.110685637000001,
+      "volatility": 0.11453929148798543
+    }
+  },
+  "refusals": 0,
+  "session_close_source": "exchange_calendars XNYS",
+  "start": "2016-01-04",
+  "strategy": "trend",
+  "symbol": "SPY",
+  "tax_report": {
+    "estimated_tax": 507.8133345600003,
+    "realised_pnl": 2115.8888940000015,
+    "realised_pnl_after_tax": 1608.0755594400011,
+    "short_term_tax_rate": 0.24
+  }
+}
