@@ -1,2 +1,4 @@
-pyyaml>=6
+# CI installs this. Tests run without alpaca-py (fake client); the calendar test uses
+# exchange_calendars when present, so install the runtime set too.
+-r requirements.txt
 pytest>=8

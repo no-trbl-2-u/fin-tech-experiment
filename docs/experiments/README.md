@@ -1,0 +1,29 @@
+# Experiment register
+
+Every backtest or paper run is written down here BEFORE it is run (CLAUDE.md: no test result counts unless its hypothesis and pass/fail numbers were written first; ADR-0011: every attempt is counted).
+
+## How it works
+
+1. Copy `0000-template.md` to `NNNN-short-name.md` (next free four-digit number). Fill in everything above "Result". Do this before the run.
+2. Run with `scripts/run_backtest.py ... --experiment NNNN`. The script refuses to run if the file does not exist or its status is not `shakedown` or `counts`. It checks that the file exists, not that the window you run matches the one you wrote: keep them the same.
+3. After the run, fill in "Result" with the numbers. Never change the hypothesis, metric, pass/fail numbers or window after seeing a result. A changed idea is a new entry, and it raises the attempt count.
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| id | Four digits, matches the file name. |
+| date written | When the entry was written (must be before the run). |
+| hypothesis | One sentence that can be wrong. |
+| metric | Exactly what is measured, over which dates, against which benchmark (ADR-0007: SPY or VOO, same dates). |
+| pass/fail numbers | The numbers that decide it, written as numbers. Before the charter, there are none to take from it: say so, and the entry stays `shakedown`. |
+| data window | Tuning window and holdout window, with dates (ADR-0011: the newest data is held back and used once). |
+| attempt count so far | How many asset-and-strategy tries (including this one and all failures and tuning tries) before the result is read. |
+| status | `shakedown` (plumbing check, counts for nothing; the only valid status until the charter exists) or `counts` (pass/fail numbers come from the signed charter). |
+| result | Filled in after the run. |
+
+Only the owner decides a run's status is `counts`.
+
+## Index
+
+None yet.

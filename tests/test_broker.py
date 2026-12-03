@@ -1,0 +1,158 @@
+from datetime import date
+
+import pytest
+import yaml
+
+from engine.broker import BrokerError, Fill, Order, Rejection, SimBroker, load_costs, validate_costs
+from engine.ledger import Ledger
+from helpers import COSTS_PATH, costs, relaxed_limits
+from synth import make_bars, weekdays
+
+D = weekdays(date(2020, 1, 6), 3)
+# day1 close 100, day2 open 110 close 120
+BARS = make_bars(D, closes=[100, 120, 130], opens=[99, 110, 125])
+
+
+def mk(tmp_path, cost=None, limits=None, cash=10_000):
+    led = Ledger(tmp_path / "l.jsonl")
+    return SimBroker(cash, limits or relaxed_limits(), cost or costs(), led), led
+
+
+def kinds(led):
+    return [r["kind"] for r in led]
+
+
+def test_fill_at_next_bar_open_not_signal_bar_close(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])           # signal bar (day 1, close 100)
+    b.begin_session(BARS[1])
+    f = b.submit(Order("SPY", "buy", 10, est_price=100, signal_date=D[0]))
+    assert isinstance(f, Fill)
+    assert f.price == 110 and f.date == D[1]                  # day 2 OPEN, not 100 and not 120
+    assert b.cash() == 10_000 - 1100 and b.positions() == {"SPY": 10}
+
+
+def test_order_cannot_fill_on_its_own_signal_bar(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0])
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "broker"
+    assert b.positions() == {} and b.cash() == 10_000
+    assert "refusal" in kinds(led)
+    r2 = b.submit(Order("SPY", "buy", 1, est_price=100))      # no signal_date at all
+    assert isinstance(r2, Rejection)
+
+
+def test_costs_are_deducted_both_ways(tmp_path):
+    c = costs(half_spread_bps=10, slippage_bps=5, commission_usd=1.0)
+    b, led = mk(tmp_path, cost=c)
+    b.begin_session(BARS[1])
+    buy = b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0]))
+    assert buy.price == pytest.approx(110 * 1.0015)
+    assert b.cash() == pytest.approx(10_000 - 10 * 110 * 1.0015 - 1.0)
+    b.begin_session(BARS[2])
+    sell = b.submit(Order("SPY", "sell", 10, est_price=125, signal_date=D[1]))
+    assert sell.price == pytest.approx(125 * 0.9985)
+    assert b.cash() == pytest.approx(10_000 - 10 * 110 * 1.0015 - 1 + 10 * 125 * 0.9985 - 1)
+    # realised P&L is net of both fees and both spreads, average-cost basis
+    expected = (10 * 125 * 0.9985 - 1) - (10 * 110 * 1.0015 + 1)
+    assert b.realised_pnl == pytest.approx(expected)
+    assert sell.realised_pnl == pytest.approx(expected)
+
+
+def test_tax_is_reporting_only_not_cash(tmp_path):
+    b, _ = mk(tmp_path, cost=costs(short_term_tax_rate=0.25))
+    b.begin_session(BARS[1]); b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0]))
+    b.begin_session(BARS[2]); b.submit(Order("SPY", "sell", 10, est_price=125, signal_date=D[1]))
+    assert b.cash() == 10_000 + 10 * (125 - 110)              # cash untouched by tax
+    t = b.tax_report()
+    assert t["realised_pnl"] == 150 and t["estimated_tax"] == 37.5 and t["realised_pnl_after_tax"] == 112.5
+
+
+def test_tax_zero_on_net_loss(tmp_path):
+    b, _ = mk(tmp_path, cost=costs(short_term_tax_rate=0.25))
+    b.begin_session(BARS[1]); b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0]))
+    b.begin_session(make_bars([D[2]], [90], opens=[100])[0])
+    b.submit(Order("SPY", "sell", 10, est_price=100, signal_date=D[1]))
+    assert b.tax_report()["estimated_tax"] == 0 and b.realised_pnl == -100
+
+
+def test_governor_refusal_is_written_to_ledger_as_refusal(tmp_path):
+    b, led = mk(tmp_path, limits=relaxed_limits(blocked_symbols=["SPY"]))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "governor"
+    recs = list(led)
+    assert [x["kind"] for x in recs] == ["refusal"]
+    assert recs[0]["payload"]["source"] == "governor" and any("blocked" in s for s in recs[0]["payload"]["reasons"])
+    assert b.cash() == 10_000 and b.n_refusals == 1 and b.n_fills == 0
+
+
+def test_governor_position_cap_applies(tmp_path):
+    b, led = mk(tmp_path, limits=relaxed_limits(max_position_pct=10))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 100, est_price=110, signal_date=D[0]))   # 11,000 > 10% of 10,000
+    assert isinstance(r, Rejection) and r.source == "governor"
+    assert kinds(led) == ["refusal"]
+
+
+def test_permanent_stop_after_losses_refuses_buys_allows_reducing_sell(tmp_path):
+    b, led = mk(tmp_path, limits=relaxed_limits(permanent_stop_usd=100), cash=10_000)
+    b.begin_session(BARS[1]); b.submit(Order("SPY", "buy", 90, est_price=110, signal_date=D[0]))
+    crash = make_bars([D[2]], [80], opens=[80])[0]
+    b.begin_session(crash); b.mark_close(crash)               # equity 10_000 - 90*30 = 7_300: lost 2,700
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=80, signal_date=D[1])), Rejection)
+    assert isinstance(b.submit(Order("SPY", "sell", 50, est_price=80, signal_date=D[1])), Fill)
+
+
+def test_accepted_order_and_fill_are_logged(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[1]); b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0]))
+    assert kinds(led) == ["order", "fill"] and led.verify() == (True, None)
+
+
+def test_insufficient_cash_and_no_short(tmp_path):
+    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=100))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 4, est_price=110, signal_date=D[0]))     # 440 + 100 fee > 500
+    assert isinstance(r, Rejection) and r.source == "broker" and "cash" in r.reasons[0]
+    r = b.submit(Order("SPY", "sell", 1, est_price=110, signal_date=D[0]))
+    assert isinstance(r, Rejection)                           # governor: would short
+    assert b.positions() == {} and b.cash() == 500
+
+
+def test_equity_marks_to_close(tmp_path):
+    b, _ = mk(tmp_path)
+    b.begin_session(BARS[1]); b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0]))
+    assert b.equity() == 10_000                               # marked at open 110
+    b.mark_close(BARS[1])
+    assert b.equity() == 10_000 + 10 * 10                     # close 120
+
+
+def test_orders_today_resets_each_session(tmp_path):
+    b, _ = mk(tmp_path, limits=relaxed_limits(max_orders_per_day=1))
+    b.begin_session(BARS[1])
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0])), Fill)
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0])), Rejection)
+    b.begin_session(BARS[2])
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=125, signal_date=D[1])), Fill)
+
+
+def test_costs_file_loads_and_is_marked_placeholder():
+    c = load_costs(COSTS_PATH)
+    assert c["short_term_tax_rate"] >= 0
+    text = open(COSTS_PATH).read()
+    assert "TBD-owner" in text and "TBD" in text
+
+
+@pytest.mark.parametrize("bad", [{}, {"half_spread_bps": -1, "slippage_bps": 0, "commission_usd": 0, "short_term_tax_rate": 0},
+                                 {"half_spread_bps": 0, "slippage_bps": 0, "commission_usd": 0, "short_term_tax_rate": 2},
+                                 {"half_spread_bps": "1", "slippage_bps": 0, "commission_usd": 0, "short_term_tax_rate": 0}])
+def test_bad_costs_rejected(bad):
+    with pytest.raises(BrokerError):
+        validate_costs(bad)
+
+
+def test_load_costs_missing_file():
+    with pytest.raises(BrokerError):
+        load_costs("/nonexistent/costs.yaml")

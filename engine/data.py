@@ -1,0 +1,165 @@
+"""Data layer with a clock gate (ADR-0008 / ROADMAP build order step 4).
+
+Bar: one daily bar with a `known_at` stamp (when the whole bar became public).
+load_bars_csv(path): validated load (ascending, no duplicates, positive prices).
+ClockGate(bars): given a simulated "now", returns only bars with known_at <= now.
+Strategy code gets data only through the gate; asking for a future bar raises.
+
+Judgement calls (documented):
+- A daily bar is known at that day's regular close, 16:00 America/New_York.
+- SessionClock uses exchange_calendars (XNYS) when installed, so early closes
+  (13:00) are right and a bar dated on a non-session day is an error. Without it
+  the fallback is a flat 16:00 on every date. On an early-close day that stamps the
+  bar LATER than reality, which can hide data but never leak it (safe direction).
+  The fallback does not know holidays, so it cannot reject a bar on one.
+- Naive datetimes are refused everywhere: `now` must be timezone-aware.
+"""
+import bisect
+import csv
+import math
+from dataclasses import dataclass
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
+COLUMNS = ("date", "open", "high", "low", "close", "volume")
+
+
+class DataError(Exception):
+    pass
+
+
+class LookaheadError(DataError):
+    """Raised when code asks for data that is not yet known at the simulated time."""
+
+
+@dataclass(frozen=True)
+class Bar:
+    symbol: str
+    date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    known_at: datetime  # timezone-aware UTC
+
+
+class SessionClock:
+    """Maps a session date to the instant its bar is known (the close)."""
+
+    def __init__(self, first=None, last=None, use_calendar=True):
+        self._cal = None
+        if use_calendar:
+            try:
+                import exchange_calendars as xcals
+                import pandas as pd
+            except ImportError:
+                xcals = None
+            if xcals is not None:
+                lo = pd.Timestamp(first or date(2000, 1, 1)) - pd.Timedelta(days=7)
+                hi = pd.Timestamp(last or date.today()) + pd.Timedelta(days=7)
+                self._cal = xcals.get_calendar("XNYS", start=lo, end=hi)
+                self._pd = pd
+
+    @property
+    def uses_calendar(self):
+        return self._cal is not None
+
+    def close(self, d):
+        if self._cal is not None:
+            ts = self._pd.Timestamp(d)
+            try:
+                if not self._cal.is_session(ts):
+                    raise DataError(f"{d} is not an XNYS session")
+                return self._cal.session_close(ts).to_pydatetime().astimezone(timezone.utc)
+            except DataError:
+                raise
+            except Exception as e:  # date outside calendar range etc.: fail closed
+                raise DataError(f"calendar lookup failed for {d}: {e}")
+        return datetime.combine(d, time(16, 0), tzinfo=NY).astimezone(timezone.utc)
+
+
+def build_bar(symbol, d, o, h, l, c, v, clock):
+    return Bar(symbol, d, float(o), float(h), float(l), float(c), float(v), clock.close(d))
+
+
+def _pos(x):
+    return isinstance(x, float) and math.isfinite(x) and x > 0
+
+
+def validate_bars(bars):
+    """Raise DataError unless bars are strictly ascending by date with positive prices."""
+    prev = None
+    for b in bars:
+        for name in ("open", "high", "low", "close"):
+            if not _pos(getattr(b, name)):
+                raise DataError(f"{b.date}: {name} must be a positive finite number")
+        v = b.volume
+        if not (isinstance(v, float) and math.isfinite(v) and v >= 0):
+            raise DataError(f"{b.date}: volume must be a non-negative finite number")
+        if prev is not None:
+            if b.date == prev.date:
+                raise DataError(f"duplicate date {b.date}")
+            if b.date < prev.date:
+                raise DataError(f"dates not ascending: {prev.date} then {b.date}")
+        prev = b
+    return bars
+
+
+def load_bars_csv(path, symbol="SPY", clock=None):
+    """Load daily bars from CSV (date,open,high,low,close,volume). Fail closed."""
+    rows = []
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS):
+                raise DataError(f"header must be exactly {','.join(COLUMNS)}")
+            for n, r in enumerate(reader, start=2):
+                try:
+                    d = date.fromisoformat(r["date"].strip())
+                    nums = [float(r[k]) for k in COLUMNS[1:]]
+                except (ValueError, TypeError, AttributeError, KeyError) as e:
+                    raise DataError(f"line {n}: unparseable row ({e})")
+                rows.append((d, nums))
+    except OSError as e:
+        raise DataError(f"cannot read {path}: {e}")
+    if not rows:
+        raise DataError("no rows")
+    clock = clock or SessionClock(rows[0][0], rows[-1][0])
+    bars = [build_bar(symbol, d, *nums, clock) for d, nums in rows]
+    return tuple(validate_bars(bars))
+
+
+def _aware(now):
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise DataError("simulated now must be a timezone-aware datetime")
+    return now
+
+
+class ClockGate:
+    """The only door strategy code may use to see bars."""
+
+    def __init__(self, bars):
+        self._bars = tuple(validate_bars(list(bars)))
+        self._known = [b.known_at for b in self._bars]
+        if any(self._known[i] >= self._known[i + 1] for i in range(len(self._known) - 1)):
+            raise DataError("known_at must be strictly ascending")
+
+    def visible(self, now):
+        """Bars with known_at <= now, oldest first."""
+        n = bisect.bisect_right(self._known, _aware(now))
+        return self._bars[:n]
+
+    def latest(self, now):
+        v = self.visible(now)
+        return v[-1] if v else None
+
+    def bar_on(self, d, now):
+        """The bar for date d, or LookaheadError if it is not yet known at `now`."""
+        for b in self._bars:
+            if b.date == d:
+                if b.known_at > _aware(now):
+                    raise LookaheadError(f"bar {d} is known at {b.known_at}, after {now}")
+                return b
+        raise DataError(f"no bar for {d}")

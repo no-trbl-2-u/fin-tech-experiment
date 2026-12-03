@@ -1,0 +1,6 @@
+# Runtime dependencies (ADR-0015). alpaca-py is imported lazily; tests do not need it.
+pyyaml>=6
+pandas>=2
+alpaca-py>=0.40
+exchange_calendars>=4.5
+tzdata
