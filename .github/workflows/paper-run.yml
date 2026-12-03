@@ -92,11 +92,12 @@ jobs:
             --ledger results/paper/ledger.jsonl
 
       - uses: actions/upload-artifact@v4
-        if: steps.keys.outputs.present == 'true'
+        if: always() && steps.keys.outputs.present == 'true'
         with:
           name: paper-ledger
           path: results/paper/
           retention-days: 7
+          if-no-files-found: ignore
 
   persist-ledger:
     needs: run
@@ -145,3 +146,54 @@ jobs:
           git add ledger.jsonl
           git commit --quiet -m "paper-ledger: run ${GITHUB_RUN_ID}"
           git push origin HEAD:paper-ledger
+
+  alert:
+    # ADR-0022 T7: one GitHub issue per alert; the same alert key on a later run adds a comment.
+    needs: run
+    if: always() && (needs.run.result == 'failure' || needs.run.outputs.ran == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # this job only: opens or comments on alert issues
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before uploading
+        with:
+          name: paper-ledger
+          path: incoming
+
+      - name: Build the alert (nothing is posted when there are no alerts)
+        id: build
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
+          EXPERIMENT: ${{ inputs.experiment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          FAILED=""
+          if [ "$RUN_RESULT" = "failure" ]; then FAILED="--failed"; fi
+          set +e
+          python3 scripts/alerts.py --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
+            --stop-path config/STOP $FAILED --experiment "$EXPERIMENT" --run-url "$RUN_URL" \
+            --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
+          RC=$?
+          set -e
+          if [ "$RC" != "0" ] && [ "$RC" != "10" ]; then exit "$RC"; fi
+
+      - name: Open an issue, or comment on the open one with the same key
+        if: steps.build.outputs.has_alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.build.outputs.alert_key }}
+        run: |
+          set -e
+          TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+          N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                 --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+          fi

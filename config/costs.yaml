@@ -10,3 +10,14 @@ commission_usd: 0.0           # SOURCE: TBD (ADR-0010 evidence: $0 on Alpaca sto
 # Flat short-term tax rate applied in REPORTING only, never to cash.
 # TBD-owner: tax treatment is an owner question. 0.24 is a stand-in, not advice.
 short_term_tax_rate: 0.24
+
+# Crypto (ADR-0010 paper only, ADR-0023 D10). Used when an order's asset_class is crypto.
+# fee_*_bps: SOURCE docs/ACCOUNT-FACTS.md, Alpaca section "Crypto fees" (https://docs.alpaca.markets/us/docs/crypto-fees,
+# checked 2026-12-03, confidence 90): tier 1 (30-day volume under $100,000) maker 0.15%, taker 0.25%.
+# A market order is a taker, so SimBroker charges fee_taker_bps of the notional per side.
+# half_spread_bps and slippage_bps are PLACEHOLDERS (SOURCE: TBD, not measured).
+crypto:
+  fee_taker_bps: 25
+  fee_maker_bps: 15
+  half_spread_bps: 5          # SOURCE: TBD. Guess; crypto spreads are wider than SPY.
+  slippage_bps: 5             # SOURCE: TBD. Guess.

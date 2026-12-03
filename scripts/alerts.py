@@ -1,0 +1,200 @@
+"""Build a GitHub-issue alert (title + body) from one paper-run (ADR-0022 T7).
+
+  python3 scripts/alerts.py --ledger results/paper/ledger.jsonl \
+      --baseline results/paper/remote-ledger.jsonl --stop-path config/STOP [--failed] \
+      --experiment 0001 --run-url URL --title-out title.txt --body-out body.txt
+  python3 scripts/alerts.py --summary summary.json --title-out ... --body-out ...
+
+Exit 0: alert files written. Exit 10: nothing to alert on (no files written). Exit 2: bad input.
+Also writes has_alert=true|false and alert_key=... to $GITHUB_OUTPUT when that is set.
+
+daily_paper_run.py writes no summary JSON, so the summary is derived from the ledger: the
+records appended by this run are those after the last record of --baseline (the ledger as it
+was loaded from the paper-ledger branch). The workflow posts the files with `gh issue create`.
+
+Alerts: job failure, governor/adapter refusals, reconciliation mismatches, STOP flag present.
+The title carries a stable key (hash of alert categories, not counts or dates), so the same alert
+on consecutive runs is found by the workflow and commented on instead of opening a new issue.
+Bodies list only whitelisted fields and are scrubbed of key- and account-number-like strings.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+
+NO_ALERT = 10
+TITLE_PREFIX = "paper-run alert"
+MAX_ITEMS = 10
+MAX_TEXT = 200
+
+_SECRETS = [
+    re.compile(r"\b(?:PK|AK|CK)[A-Z0-9]{14,}\b"),                 # Alpaca key ids
+    re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}\b"),  # GitHub tokens
+    re.compile(r"\b[A-Za-z0-9+/_=-]{32,}\b"),                     # long opaque tokens
+    re.compile(r"\b\d{7,}\b"),                                    # account-number-like digit runs
+]
+
+
+def scrub(text, limit=MAX_TEXT):
+    s = " ".join(str(text).split())
+    for rx in _SECRETS:
+        s = rx.sub("[redacted]", s)
+    return s if len(s) <= limit else s[:limit - 3] + "..."
+
+
+def read_records(path):
+    if not path or not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    pass
+    return out
+
+
+def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False,
+                     experiment=None, run_url=None):
+    """Summary dict from ledger records new since baseline_records (by seq)."""
+    last = max((r.get("seq", 0) for r in baseline_records), default=0)
+    new = [r for r in records if r.get("seq", 0) > last]
+    refusals, recs = [], []
+    for r in new:
+        p = r.get("payload") or {}
+        if r.get("kind") == "refusal":
+            refusals.append({"source": p.get("source"), "reasons": list(p.get("reasons") or [])})
+        elif r.get("kind") == "reconcile" and p.get("ok") is False:
+            recs.extend({k: d.get(k) for k in ("item", "ledger", "broker", "diff")}
+                        for d in (p.get("differences") or []))
+    return {"failed": bool(failed), "failures": [], "refusals": refusals, "reconcile": recs,
+            "stop_flag": bool(stop_flag), "experiment": experiment, "run_url": run_url,
+            "new_records": len(new)}
+
+
+def alert_kinds(s):
+    kinds = []
+    if s.get("failed") or s.get("failures"):
+        kinds.append("failure")
+    if s.get("refusals"):
+        kinds.append("refusal")
+    if s.get("reconcile"):
+        kinds.append("reconcile-mismatch")
+    if s.get("stop_flag"):
+        kinds.append("stop-flag")
+    return kinds
+
+
+def alert_key(s):
+    """Stable across runs: categories, refusal sources and reconcile items; no counts or dates."""
+    parts = list(alert_kinds(s))
+    parts += sorted({"src:" + str(r.get("source")) for r in s.get("refusals") or []})
+    parts += sorted({"item:" + str(d.get("item")) for d in s.get("reconcile") or []})
+    parts.append("exp:" + str(s.get("experiment")))
+    return "ak-" + hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
+
+
+def build(summary):
+    """Return (title, body, key), or None when there is nothing to alert on."""
+    kinds = alert_kinds(summary)
+    if not kinds:
+        return None
+    key = alert_key(summary)
+    title = f"{TITLE_PREFIX} [{key}]: {', '.join(kinds)}"
+    exp = scrub(summary.get("experiment") or "unknown", 40)
+    lines = [f"Alert key: `{key}` (same key on a later run adds a comment, not a new issue).",
+             f"Experiment: {exp}"]
+    if summary.get("run_url"):
+        lines.append(f"Run: {scrub(summary['run_url'], 300)}")
+    lines.append("")
+    if "failure" in kinds:
+        lines.append("## Run failed")
+        for f in (summary.get("failures") or [])[:MAX_ITEMS]:
+            lines.append(f"- {scrub(f)}")
+        lines.append("- See the run log for details (not copied here).")
+        lines.append("")
+    if "refusal" in kinds:
+        refs = summary["refusals"]
+        lines.append(f"## Refusals ({len(refs)})")
+        for r in refs[:MAX_ITEMS]:
+            reasons = "; ".join(scrub(x, 120) for x in r.get("reasons") or [])
+            lines.append(f"- {scrub(r.get('source') or 'unknown', 40)}: {reasons}")
+        if len(refs) > MAX_ITEMS:
+            lines.append(f"- ... and {len(refs) - MAX_ITEMS} more")
+        lines.append("")
+    if "reconcile-mismatch" in kinds:
+        diffs = summary["reconcile"]
+        lines.append(f"## Reconciliation mismatches ({len(diffs)})")
+        for d in diffs[:MAX_ITEMS]:
+            lines.append(f"- {scrub(d.get('item'), 60)}: ledger {scrub(d.get('ledger'), 40)}, "
+                         f"broker {scrub(d.get('broker'), 40)}, diff {scrub(d.get('diff'), 80)}")
+        lines.append("")
+    if "stop-flag" in kinds:
+        lines.append("## STOP flag is present")
+        lines.append("New orders are refused while `config/STOP` exists. "
+                     "Open paper orders and positions stay at the broker.")
+        lines.append("")
+    lines.append("Paper account only. No credentials or account numbers appear in this issue.")
+    return title, "\n".join(lines) + "\n", key
+
+
+def _gh_output(**kv):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            for k, v in kv.items():
+                f.write(f"{k}={v}\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--summary", help="run summary JSON (keys: failed, failures, refusals, reconcile, stop_flag)")
+    ap.add_argument("--ledger", help="ledger after the run (used when --summary is absent)")
+    ap.add_argument("--baseline", help="ledger as loaded before the run")
+    ap.add_argument("--stop-path", help="STOP flag file; alert if it exists")
+    ap.add_argument("--failed", action="store_true", help="the run job failed")
+    ap.add_argument("--experiment")
+    ap.add_argument("--run-url")
+    ap.add_argument("--title-out", required=True)
+    ap.add_argument("--body-out", required=True)
+    a = ap.parse_args(argv)
+    try:
+        if a.summary:
+            with open(a.summary, encoding="utf-8") as f:
+                s = json.load(f)
+            if not isinstance(s, dict):
+                raise ValueError("summary must be a JSON object")
+            s.setdefault("experiment", a.experiment)
+            s.setdefault("run_url", a.run_url)
+            if a.failed:
+                s["failed"] = True
+            if a.stop_path and os.path.exists(a.stop_path):
+                s["stop_flag"] = True
+        else:
+            s = summarize_ledger(read_records(a.ledger), read_records(a.baseline),
+                                 stop_flag=bool(a.stop_path and os.path.exists(a.stop_path)),
+                                 failed=a.failed, experiment=a.experiment, run_url=a.run_url)
+    except (OSError, ValueError) as e:
+        print(f"alerts: bad input: {type(e).__name__}", file=sys.stderr)
+        return 2
+    built = build(s)
+    if built is None:
+        print("alerts: nothing to report")
+        _gh_output(has_alert="false")
+        return NO_ALERT
+    title, body, key = built
+    for path, text in ((a.title_out, title), (a.body_out, body)):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    print(f"alerts: {title}")
+    _gh_output(has_alert="true", alert_key=key)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

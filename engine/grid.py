@@ -1,0 +1,255 @@
+"""Check-in simulation grid (ADR-0020). Rules-only backtests over a grid of dials. Paper only.
+
+See docs/specs/grid.md. Public: load_spec, tuning_end_for, expand, run_grid, verdict.
+
+Binding choices (ADR-0019, ADR-0011):
+- The grid runs ONLY on the tuning window: [window.start, tuning_end], where tuning_end is the
+  last bar on or before (window.end minus holdout_years). Bars after tuning_end are dropped
+  before any strategy sees them, and every curve is re-checked; a curve touching a holdout date
+  raises HoldoutError. holdout_years below 2 is refused (loosening needs a new ADR).
+- Every combination is one attempt. attempt_count == len(results) == the grid size the
+  experiment file states.
+- Gate verdict: pass iff strategy total return >= benchmark total return AND
+  max drawdown <= 0.75 * benchmark max drawdown. Labelled tuning-window only, not a pass.
+- config/limits.yaml is never modified: each combo gets a variant file in a temp dir.
+- Memory: one combo at a time; bars are loaded once, curves and ledgers are discarded.
+"""
+import copy
+import itertools
+import json
+import shutil
+import tempfile
+from datetime import date, timedelta
+from pathlib import Path
+
+from engine.backtest import run
+from engine.broker import SimBroker, load_costs
+from engine.data import load_bars_csv
+from engine.governor import load_limits
+from engine.ledger import Ledger
+from engine.metrics import benchmark_curve, compare
+from engine.strategies import BuyAndHold, TrendSMA
+
+DD_RATIO_MAX = 0.75
+MIN_HOLDOUT_YEARS = 2
+VERDICT_LABEL = "tuning-window only, not a pass"
+LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct")
+DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
+TOP_KEYS = {"symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
+            "capital", "limits", "costs"}
+
+
+class GridError(Exception):
+    pass
+
+
+class HoldoutError(GridError):
+    pass
+
+
+def _years_back(d, years):
+    try:
+        return d.replace(year=d.year - years)
+    except ValueError:                      # Feb 29
+        return d.replace(year=d.year - years, day=28)
+
+
+def _date(x, what):
+    if isinstance(x, date):
+        return x
+    try:
+        return date.fromisoformat(str(x))
+    except ValueError:
+        raise GridError(f"{what}: not an ISO date: {x!r}")
+
+
+def _nums(vals, name):
+    if not isinstance(vals, list) or not vals:
+        raise GridError(f"dial {name}: needs a non-empty list")
+    for v in vals:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 or v != v:
+            raise GridError(f"dial {name}: bad value {v!r}")
+    if len(set(vals)) != len(vals):
+        raise GridError(f"dial {name}: duplicate values")
+    return list(vals)
+
+
+def load_spec(path_or_dict, root=None):
+    """Validate a grid spec (YAML path or dict). Returns a normalised dict. Fails closed."""
+    if isinstance(path_or_dict, dict):
+        raw = copy.deepcopy(path_or_dict)
+    else:
+        import yaml
+        try:
+            raw = yaml.safe_load(Path(path_or_dict).read_text(encoding="utf-8"))
+        except Exception as e:
+            raise GridError(f"cannot load spec: {e}")
+    if not isinstance(raw, dict):
+        raise GridError("spec must be a mapping")
+    extra = set(raw) - TOP_KEYS
+    if extra:
+        raise GridError(f"unknown spec keys: {sorted(extra)}")
+    symbols = raw.get("symbols")
+    if not isinstance(symbols, list) or not symbols or not all(isinstance(s, str) for s in symbols):
+        raise GridError("symbols: non-empty list of strings")
+    csv = raw.get("csv")
+    if isinstance(csv, str):
+        if len(symbols) != 1:
+            raise GridError("csv as a string needs exactly one symbol; use a mapping symbol -> path")
+        csv = {symbols[0]: csv}
+    if not isinstance(csv, dict) or any(s not in csv for s in symbols):
+        raise GridError("csv: a path, or a mapping with every symbol")
+    bench = raw.get("benchmark") or {"symbol": "SPY", "csv": csv.get("SPY")}
+    if not isinstance(bench, dict) or not bench.get("csv") or not bench.get("symbol"):
+        raise GridError("benchmark: needs symbol and csv (SPY csv is not in the csv mapping)")
+    win = raw.get("window")
+    if not isinstance(win, dict) or "start" not in win or "end" not in win:
+        raise GridError("window: needs start and end")
+    start, end = _date(win["start"], "window.start"), _date(win["end"], "window.end")
+    hy = raw.get("holdout_years", MIN_HOLDOUT_YEARS)
+    if isinstance(hy, bool) or not isinstance(hy, int) or hy < MIN_HOLDOUT_YEARS:
+        raise GridError(f"holdout_years must be an integer >= {MIN_HOLDOUT_YEARS} (ADR-0019)")
+    strategies = []
+    for s in raw.get("strategies") or []:
+        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend"):
+            raise GridError("strategies: entries are {name: buyhold} or {name: trend, months: [..]}")
+        if s["name"] == "buyhold":
+            strategies.append(("buyhold", None))
+        else:
+            ms = s.get("months")
+            if not isinstance(ms, list) or not ms or any(isinstance(m, bool) or not isinstance(m, int) or m < 1 for m in ms):
+                raise GridError("trend: months must be a non-empty list of positive integers")
+            strategies += [("trend", m) for m in ms]
+    if not strategies:
+        raise GridError("strategies: at least one")
+    dials = raw.get("dials") or {}
+    if not isinstance(dials, dict) or set(dials) - set(DIAL_NAMES):
+        raise GridError(f"dials: allowed names {DIAL_NAMES}")
+    dials = {k: _nums(v, k) for k, v in dials.items()}
+    if any(v <= 0 for v in dials.get("cost_multiplier", [])):
+        raise GridError("cost_multiplier must be > 0")
+    base = Path(root) if root else Path.cwd()
+    return {"symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+            "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
+            "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
+            "capital": float(raw.get("capital", 2000.0)),
+            "limits": str(raw.get("limits") or base / "config" / "limits.yaml"),
+            "costs": str(raw.get("costs") or base / "config" / "costs.yaml")}
+
+
+def tuning_end_for(spec, bar_dates):
+    """Last bar date on or before (window.end minus holdout_years). Raises if no usable window."""
+    cutoff = _years_back(spec["end"], spec["holdout_years"])
+    ok = [d for d in bar_dates if spec["start"] <= d <= cutoff]
+    if len(ok) < 30:
+        raise GridError(f"tuning window {spec['start']}..{cutoff} has {len(ok)} sessions; need at least 30")
+    return ok[-1]
+
+
+def expand(spec):
+    """All combinations as dicts, in a stable order. Length is the attempt count."""
+    names = sorted(spec["dials"])
+    combos = []
+    for sym, (strat, months), vals in itertools.product(
+            spec["symbols"], spec["strategies"], itertools.product(*[spec["dials"][n] for n in names])):
+        c = {"symbol": sym, "strategy": strat}
+        if months is not None:
+            c["months"] = months
+        c.update(dict(zip(names, vals)))
+        combos.append(c)
+    return combos
+
+
+def verdict(strategy_metrics, bench_metrics):
+    """ADR-0019 gate on one window. Always labelled tuning-window only."""
+    bmdd = bench_metrics["max_drawdown"]
+    ratio = strategy_metrics["max_drawdown"] / bmdd if bmdd > 0 else None
+    ret_ok = strategy_metrics["total_return"] >= bench_metrics["total_return"]
+    dd_ok = ratio is not None and ratio <= DD_RATIO_MAX
+    return {"dd_ratio": ratio, "return_ok": ret_ok, "drawdown_ok": dd_ok, "gate_pass": bool(ret_ok and dd_ok),
+            "label": VERDICT_LABEL}
+
+
+def _write_variants(tmp, combo, spec, base_limits, base_costs):
+    lim = copy.deepcopy(base_limits)
+    for k in LIMIT_DIALS:
+        if k in combo:
+            lim[k] = combo[k]
+    if "daily_loss_stop_pct" in combo:
+        lim.pop("daily_loss_stop_usd", None)      # exactly one daily-stop key allowed
+    cost = dict(base_costs)
+    m = combo.get("cost_multiplier", 1.0)
+    for k in ("half_spread_bps", "slippage_bps", "commission_usd"):
+        cost[k] = cost[k] * m
+    import yaml
+    lp, cp = Path(tmp) / "limits.yaml", Path(tmp) / "costs.yaml"
+    lp.write_text(yaml.safe_dump(lim), encoding="utf-8")
+    cp.write_text(yaml.safe_dump(cost), encoding="utf-8")
+    return lp, cp
+
+
+def run_grid(spec, experiment=None, progress=None):
+    """Run every combination on the tuning window. Returns the dashboard dict."""
+    combos = expand(spec)
+    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s) for s in spec["symbols"]}
+    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"])
+    base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
+    windows = {}
+    for s, bars in bars_by.items():
+        te = tuning_end_for(spec, [b.date for b in bars])
+        windows[s] = (te, tuple(b for b in bars if b.date <= te))     # holdout bars dropped here
+    bench_cut = max(te for te, _ in windows.values())
+    bench_bars = tuple(b for b in bench_bars if b.date <= bench_cut)
+    hold_from = min(te for te, _ in windows.values())
+    results, work = [], tempfile.mkdtemp(prefix="grid-")
+    try:
+        for i, combo in enumerate(combos):
+            te, bars = windows[combo["symbol"]]
+            tmp = Path(work) / "c"
+            tmp.mkdir()
+            lp, cp = _write_variants(tmp, combo, spec, base_limits, base_costs)
+            ledger = Ledger(tmp / "ledger.jsonl")
+            broker = SimBroker(spec["capital"], load_limits(lp), load_costs(cp), ledger)
+            strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
+                     else TrendSMA(combo["symbol"], combo["months"]))
+            curve = run(strat, bars, broker, ledger, spec["start"], te)
+            if curve[-1].date > te:
+                raise HoldoutError(f"combo {combo} touched {curve[-1].date}, after tuning end {te}")
+            dates = [p.date for p in curve]
+            try:
+                cmp_ = compare(curve, benchmark_curve(bench_bars, dates, spec["capital"]))
+            except Exception as e:
+                raise GridError(f"benchmark does not cover {combo['symbol']} dates: {e}")
+            s, b = cmp_["strategy"], cmp_["benchmark"]
+            v = verdict(s, b)
+            results.append({"combo": combo, "metrics": {
+                "total_return": s["total_return"], "cagr": s["cagr"], "max_drawdown": s["max_drawdown"],
+                "benchmark_total_return": b["total_return"], "benchmark_cagr": b["cagr"],
+                "benchmark_max_drawdown": b["max_drawdown"], "dd_ratio": v["dd_ratio"],
+                "return_diff": s["total_return"] - b["total_return"],
+                "shortfall": max(0.0, b["total_return"] - s["total_return"]),
+                "trades": broker.n_fills, "refusals": broker.n_refusals,
+                "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
+                "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
+            del curve, broker, ledger
+            shutil.rmtree(tmp)
+            if progress:
+                progress(i + 1, len(combos))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    best = max(results, key=lambda r: (r["metrics"]["gate_pass"], r["metrics"]["total_return"]))
+    return {"meta": {"experiment": experiment, "attempt_count": len(results), "grid_size": len(combos),
+                     "symbols": spec["symbols"], "window_start": spec["start"].isoformat(),
+                     "window_end_full": spec["end"].isoformat(), "holdout_years": spec["holdout_years"],
+                     "tuning_end": {s: te.isoformat() for s, (te, _) in windows.items()},
+                     "holdout_untouched": True, "holdout_starts_after": hold_from.isoformat(),
+                     "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX}",
+                     "verdict_label": VERDICT_LABEL,
+                     "note": "Precomputed results for the check-in dashboard. Every combination is one "
+                             "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
+            "dials": {"symbol": spec["symbols"],
+                      "strategy": [f"trend{m}" if m else "buyhold" for _, m in spec["strategies"]],
+                      **spec["dials"]},
+            "results": results,
+            "best": {"by": "gate then return", "combo": best["combo"], "metrics": best["metrics"],
+                     "verdict_label": VERDICT_LABEL}}

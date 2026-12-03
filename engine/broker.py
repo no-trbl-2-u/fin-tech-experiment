@@ -11,8 +11,16 @@ SimBroker rules:
   must be strictly later, or it is rejected.
 - Cost: buys fill at open * (1 + (half_spread + slippage) bps), sells at
   open * (1 - ...). Optional flat commission per order. Values from config/costs.yaml
-  (placeholders, sources TBD).
-- Long only, whole or fractional qty, no margin: insufficient cash or shares is a rejection.
+  (placeholders, sources TBD). Costs are per asset class: us_equity uses the top-level
+  keys (flat commission); crypto uses the `crypto:` section (half_spread_bps,
+  slippage_bps, and a TAKER fee of fee_taker_bps of the notional, because a market
+  order is a taker, docs/ACCOUNT-FACTS.md). A crypto order with no crypto section is
+  refused (fail closed). fee_maker_bps is loaded and validated but unused: no limit orders.
+- Long only, no margin: insufficient cash or shares is a rejection.
+- Fractional (ADR-0023 D12, default fractional=True): qty is rounded DOWN to 6 decimals
+  before the governor sees it; an order under $1 notional (at the fill price) is refused
+  and logged as a refusal. fractional=False (back-compat) refuses non-whole us_equity
+  qty. Crypto is always fractional.
 - Realised P&L uses average cost, net of commission, recorded on each sell fill.
 - Tax: a flat short-term rate (TBD-owner) applied to net positive realised P&L in
   tax_report() ONLY. It never touches cash or equity, so metrics are pre-tax and
@@ -25,7 +33,7 @@ SimBroker rules:
   after mark_close().
 """
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from typing import Optional, Protocol, Union
 
@@ -88,6 +96,11 @@ class Broker(Protocol):
     def equity(self) -> float: ...
 
 
+CRYPTO_KEYS = ("fee_taker_bps", "fee_maker_bps", "half_spread_bps", "slippage_bps")
+MIN_NOTIONAL_USD = 1.0
+QTY_SCALE = 10 ** 6
+
+
 def _fnn(x, name):
     if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < 0:
         raise BrokerError(f"{name} must be a non-negative number")
@@ -103,6 +116,16 @@ def validate_costs(d):
         _fnn(d[k], k)
     if d["short_term_tax_rate"] > 1:
         raise BrokerError("short_term_tax_rate must be <= 1")
+    if "crypto" in d:
+        c = d["crypto"]
+        if not isinstance(c, dict):
+            raise BrokerError("costs.crypto must be a mapping")
+        for k in CRYPTO_KEYS:
+            if k not in c:
+                raise BrokerError(f"missing crypto cost key: {k}")
+            _fnn(c[k], f"crypto.{k}")
+        if c["fee_taker_bps"] > 10_000 or c["fee_maker_bps"] > 10_000:
+            raise BrokerError("crypto fees must be <= 10000 bps")
     return d
 
 
@@ -118,7 +141,8 @@ def load_costs(path):
 
 
 class SimBroker:
-    def __init__(self, starting_cash, limits, costs, ledger):
+    def __init__(self, starting_cash, limits, costs, ledger, fractional=True):
+        self._fractional = bool(fractional)
         self._start = _fnn(starting_cash, "starting_cash")
         if self._start <= 0:
             raise BrokerError("starting_cash must be positive")
@@ -181,6 +205,16 @@ class SimBroker:
         return {"realised_pnl": self._realised, "short_term_tax_rate": rate,
                 "estimated_tax": tax, "realised_pnl_after_tax": self._realised - tax}
 
+    def sizing_buffer(self, asset_class="us_equity"):
+        """Fraction of price the runner should add when sizing an all-in buy so the modelled
+        costs (spread, slippage, percentage fee) do not push the buy over the cash held.
+        0 for us_equity with flat commission only (the flat fee is not a fraction of price)."""
+        c = self._costs.get("crypto") if asset_class == "crypto" else self._costs
+        if c is None:
+            return 0.0
+        fee = c["fee_taker_bps"] if asset_class == "crypto" else 0.0
+        return (c["half_spread_bps"] + c["slippage_bps"] + fee) / 10_000.0
+
     # -- time ---------------------------------------------------------------
     def begin_session(self, bar):
         """The runner calls this at the open of `bar`. Orders submitted now fill at bar.open."""
@@ -205,8 +239,25 @@ class SimBroker:
                                         "sim_date": self._today.isoformat() if self._today else None})
         return Rejection(source, tuple(reasons))
 
+    def _normalise(self, order):
+        """Apply the qty rules. Returns (order, None) or (order, refusal reason)."""
+        if self._fractional or order.asset_class == "crypto":
+            q = math.floor(order.qty * QTY_SCALE + 1e-6) / QTY_SCALE
+            px = order.est_price if order.est_price is not None else self._marks.get(order.symbol)
+            if q <= 0:
+                return order, "qty rounds down to zero at 6 decimals"
+            if px is not None and q * px < MIN_NOTIONAL_USD:
+                return order, f"notional under ${MIN_NOTIONAL_USD:g} (fractional minimum)"
+            return replace(order, qty=q), None
+        if order.qty != int(order.qty):
+            return order, "whole-shares mode: qty must be a whole number"
+        return order, None
+
     def submit(self, order):
         try:
+            order, why = self._normalise(order)
+            if why:
+                return self._refuse("broker", [why], order)
             gov_order = order.to_governor()
             if gov_order["est_price"] is None and order.symbol in self._marks:
                 gov_order["est_price"] = self._marks[order.symbol]
@@ -223,10 +274,13 @@ class SimBroker:
             return self._refuse("broker", ["no session in progress for this symbol"], order)
         if order.signal_date is None or bar.date <= order.signal_date:
             return self._refuse("broker", ["fill bar must be later than the signal bar"], order)
-        c = self._costs
+        crypto = order.asset_class == "crypto"
+        c = self._costs.get("crypto") if crypto else self._costs
+        if c is None:
+            return self._refuse("broker", ["no crypto costs configured"], order)
         adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
         price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)
-        fee = c["commission_usd"]
+        fee = order.qty * price * c["fee_taker_bps"] / 10_000.0 if crypto else c["commission_usd"]
         held = self._pos.get(order.symbol, 0.0)
         pnl = 0.0
         if order.side == "buy":
@@ -235,14 +289,14 @@ class SimBroker:
                 return self._refuse("broker", ["insufficient cash"], order)
             self._cash -= cost
             self._avg[order.symbol] = (self._avg.get(order.symbol, 0.0) * held + cost) / (held + order.qty)
-            self._pos[order.symbol] = held + order.qty
+            self._pos[order.symbol] = round(held + order.qty, 9)
         else:
-            if order.qty > held:
+            if order.qty > held + 1e-9:
                 return self._refuse("broker", ["insufficient shares (no shorting)"], order)
             proceeds = order.qty * price - fee
             pnl = proceeds - self._avg[order.symbol] * order.qty
             self._cash += proceeds
-            self._pos[order.symbol] = held - order.qty
+            self._pos[order.symbol] = round(max(held - order.qty, 0.0), 9)
             if self._pos[order.symbol] == 0:
                 self._avg.pop(order.symbol, None)
             self._realised += pnl

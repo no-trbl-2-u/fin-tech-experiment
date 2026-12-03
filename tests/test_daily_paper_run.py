@@ -104,7 +104,7 @@ def test_second_submit_same_day_refused(env, capsys):
 
 
 def test_already_holding_means_no_orders(env, capsys):
-    t = FakeTrading(positions=[NS(symbol="SPY", qty="18")])
+    t = FakeTrading(positions=[NS(symbol="SPY", qty="18.777597")])   # fractional target (ADR-0023 D12)
     assert go(env, "--submit", trading=t) == 0
     assert t.submitted == [] and "0 intended" in capsys.readouterr().out
 

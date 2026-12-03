@@ -139,9 +139,9 @@ def test_daily_order_count_comes_from_ledger(tmp_path):
     assert isinstance(br2.submit(order()), Rejection)
 
 
-def test_only_us_equity_market_orders(tmp_path):
+def test_only_us_equity_and_crypto_market_orders(tmp_path):
     br, led = build(tmp_path)
-    assert isinstance(br.submit(order(asset_class="crypto")), Rejection)
+    assert isinstance(br.submit(order(asset_class="us_option")), Rejection)
     assert isinstance(br.submit(order(order_type="limit")), Rejection)
 
 

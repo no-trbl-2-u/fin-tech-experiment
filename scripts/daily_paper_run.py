@@ -113,7 +113,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
-        out(f"  {o.side} {o.qty:g} {o.symbol} @ est {o.est_price:.2f}")
+        out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
     if not submit:
         out("dry run: nothing sent")
         return 0

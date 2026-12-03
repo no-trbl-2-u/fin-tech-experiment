@@ -15,16 +15,32 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   Limit: a month whose true last session is missing from the data uses its last
   available bar.
 
-weights_to_orders is the small runner step: turns target weights into whole-share
-orders against current positions. Sizing uses last close * (1 + buffer) so a gap up
-at the open is less likely to overspend cash; any shortfall is a broker rejection.
+weights_to_orders is the small runner step: turns target weights into orders against
+current positions. Sizing uses last close * (1 + buffer) so a gap up at the open is less
+likely to overspend cash; any shortfall is a broker rejection.
+Fractional shares (ADR-0023 D12) are the DEFAULT: qty is rounded DOWN to 6 decimals
+(QTY_DECIMALS), and an order whose notional (qty * price) is under MIN_NOTIONAL_USD ($1,
+Alpaca's fractional minimum) is skipped and reported through `on_skip` and the logger,
+never silently. A target of 0 sells the whole held quantity (not rounded) unless that is
+under $1. fractional=False restores the old whole-share sizing (back-compat flag).
 """
+import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
 from engine.broker import Order
+
+log = logging.getLogger(__name__)
+QTY_DECIMALS = 6
+MIN_NOTIONAL_USD = 1.0
+_SCALE = 10 ** QTY_DECIMALS
+
+
+def floor_qty(x):
+    """Round a quantity DOWN to QTY_DECIMALS (tiny epsilon guards float noise like 0.29999999)."""
+    return math.floor(x * _SCALE + 1e-6) / _SCALE
 
 
 @dataclass(frozen=True)
@@ -70,22 +86,48 @@ class TrendSMA:
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.months else 0.0}
 
 
-def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005):
-    """Whole-share orders to move from `positions` to `targets`; sells first."""
+def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005,
+                      fractional=True, asset_class="us_equity", min_notional=MIN_NOTIONAL_USD,
+                      on_skip=None):
+    """Orders to move from `positions` to `targets`; sells first.
+
+    fractional=True (default): qty rounded down to 6 decimals; orders under `min_notional`
+    dollars are skipped and reported as on_skip({"symbol", "side", "qty", "notional", "reason"}).
+    fractional=False: whole shares, as before (no minimum-notional skip).
+    asset_class is stamped on every Order (crypto is always fractional)."""
     if not all(isinstance(w, (int, float)) and math.isfinite(w) and 0 <= w <= 1 for w in targets.values()):
         raise ValueError("weights must be in [0, 1]")
     if sum(targets.values()) > 1 + 1e-9:
         raise ValueError("weights sum above 1 (no leverage)")
+    whole = (not fractional) and asset_class == "us_equity"
     orders = []
     for sym in sorted(set(targets) | set(positions)):
         px = prices.get(sym)
         if px is None or not px > 0:
             raise ValueError(f"no price for {sym}")
         held = positions.get(sym, 0)
-        want = math.floor(targets.get(sym, 0.0) * equity / (px * (1 + buffer)))
-        delta = want - held
-        if delta:
-            orders.append(Order(sym, "buy" if delta > 0 else "sell", abs(delta), est_price=px,
-                                signal_date=signal_date))
+        w = targets.get(sym, 0.0)
+        raw = w * equity / (px * (1 + buffer))
+        liquidate = w == 0 and held > 0
+        if whole:
+            delta = math.floor(raw) - held
+        elif liquidate:
+            delta = -held
+        else:
+            want = floor_qty(raw)
+            diff = want - held
+            delta = floor_qty(abs(diff)) * (1 if diff > 0 else -1)
+        if not delta:
+            continue
+        qty = abs(delta)
+        if not whole and qty * px < min_notional:
+            info = {"symbol": sym, "side": "buy" if delta > 0 else "sell", "qty": qty,
+                    "notional": qty * px, "reason": f"notional under ${min_notional:g}"}
+            log.warning("skipped order %s", info)
+            if on_skip is not None:
+                on_skip(info)
+            continue
+        orders.append(Order(sym, "buy" if delta > 0 else "sell", qty, est_price=px,
+                            asset_class=asset_class, signal_date=signal_date))
     orders.sort(key=lambda o: o.side != "sell")
     return orders

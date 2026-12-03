@@ -7,7 +7,17 @@ Rules (fail closed):
 - The alpaca-py package is imported lazily, only when no client is injected (tests
   inject a fake client and never need alpaca-py or the network).
 - Every submit goes through engine.governor.check first; refusals, orders and fills
-  are written to the ledger. Only us_equity market orders are supported here.
+  are written to the ledger. Only us_equity and crypto MARKET orders are supported here.
+- Fractional equity (ADR-0023 D12): qty may be fractional (we send up to 6 decimals; Alpaca
+  allows 9). Alpaca accepts fractional orders only as time_in_force=day market orders in
+  regular hours, so every us_equity order is sent as DAY; an order under $1 notional
+  (qty * est_price) is refused here before it reaches Alpaca.
+- Crypto (ADR-0010 paper only, ADR-0023 D10): symbol like BTC/USD, sent as a market order
+  with time_in_force=gtc (Alpaca crypto accepts gtc or ioc, not day). Still governor-checked.
+  Shorting is refused by the adapter itself (crypto cannot be sold short on any Alpaca
+  account, docs/ACCOUNT-FACTS.md): a crypto sell must be <= the held qty. Alpaca reports
+  crypto positions as "BTCUSD"; positions() maps them back to "BTC/USD" so the governor and
+  the runner see the same symbol they order with.
 - A client exception becomes a Rejection naming only the exception type (no message,
   in case it echoes request details).
 - Governor state: equity/cash/positions from the account; cumulative_loss =
@@ -50,6 +60,7 @@ DEFAULT_STOP_PATH = Path(__file__).resolve().parent.parent / "config" / "STOP"
 FINAL_STATUSES = ("filled", "canceled", "expired", "rejected", "replaced")
 BROKER = "alpaca_paper"
 _EPS = 1e-9
+MIN_FRACTIONAL_USD = 1.0
 
 
 class AdapterError(Exception):
@@ -61,7 +72,27 @@ def _alpaca_request(order, client_order_id=None):  # pragma: no cover - needs al
     from alpaca.trading.requests import MarketOrderRequest
     return MarketOrderRequest(symbol=order.symbol, qty=order.qty,
                               side=OrderSide.BUY if order.side == "buy" else OrderSide.SELL,
-                              time_in_force=TimeInForce.DAY, client_order_id=client_order_id)
+                              time_in_force=time_in_force_for(order, TimeInForce),
+                              client_order_id=client_order_id)
+
+
+def time_in_force_for(order, enum):
+    """DAY for us_equity (required for fractional qty), GTC for crypto. `enum` is TimeInForce."""
+    return enum.GTC if order.asset_class == "crypto" else enum.DAY
+
+
+_QUOTES = ("USDT", "USDC", "USD", "BTC")
+
+
+def _norm_symbol(p):
+    """Alpaca position symbol -> the symbol we order with (BTCUSD -> BTC/USD for crypto)."""
+    sym = str(p.symbol)
+    ac = str(getattr(getattr(p, "asset_class", ""), "value", getattr(p, "asset_class", ""))).lower()
+    if "crypto" in ac and "/" not in sym:
+        for q in _QUOTES:
+            if sym.endswith(q) and len(sym) > len(q):
+                return f"{sym[:-len(q)]}/{q}"
+    return sym
 
 
 def _status(x):
@@ -105,7 +136,7 @@ class AlpacaPaperBroker:
 
     # -- state --------------------------------------------------------------
     def positions(self):
-        return {p.symbol: float(p.qty) for p in self._client.get_all_positions()}
+        return {_norm_symbol(p): float(p.qty) for p in self._client.get_all_positions()}
 
     def cash(self):
         return float(self._client.get_account().cash)
@@ -138,8 +169,14 @@ class AlpacaPaperBroker:
         if is_stopped(self._stop_path):   # fail closed; cancels are not affected
             return self._refuse("stop", ["stop flag is set (or unreadable): no new orders"], order)
         try:
-            if order.asset_class != "us_equity" or order.order_type != "market":
-                return self._refuse("broker", ["adapter supports us_equity market orders only"], order)
+            if order.asset_class not in ("us_equity", "crypto") or order.order_type != "market":
+                return self._refuse("broker", ["adapter supports us_equity and crypto market orders only"], order)
+            if (order.est_price is not None and order.qty != int(order.qty)
+                    and order.qty * order.est_price < MIN_FRACTIONAL_USD):
+                return self._refuse("broker", [f"fractional order under ${MIN_FRACTIONAL_USD:g} notional"], order)
+            if order.asset_class == "crypto" and order.side == "sell" \
+                    and order.qty > self.positions().get(order.symbol, 0.0) + _EPS:
+                return self._refuse("broker", ["crypto cannot be sold short: qty exceeds held"], order)
             decision = check(order.to_governor(), self._gov_state(), self._limits)
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order)

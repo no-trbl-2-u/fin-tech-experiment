@@ -6,7 +6,7 @@ Code: `scripts/daily_paper_run.py`, `.github/workflows/paper-run.yml`. Status: d
 
 1. Needs `--experiment ID` whose file in `docs/experiments/` has status `shakedown` or `counts` (same rule as `run_backtest.py`). Refuses if `config/limits.yaml` (or `--limits`) has `mode` other than `paper`.
 2. Fetches about 420 days of daily bars (IEX by default), builds bars through the clock gate, so a partial bar for today is never seen. Refuses if the newest completed bar is over 5 days old.
-3. Runs the strategy (default `buyhold` SPY; `trend` available) to get target weights; sizes whole-share orders from account equity and positions.
+3. Runs the strategy (default `buyhold` SPY; `trend` available) to get target weights; sizes orders from account equity and positions (fractional by default, ADR-0023 D12; us_equity only: the daily run has no crypto option yet).
 4. Default is a dry run: read-only account calls, a `decision` record in the ledger (`dry_run: true`, intended orders), nothing sent. `--submit` sends through `AlpacaPaperBroker` (governor first). `--submit` refuses when the STOP flag file exists, or when an order was already logged today (UTC), so a repeat cannot double-send.
 5. Before orders it calls `broker.refresh_pending` (records late fills; never cancels). Cancelling stale paper orders happens only with `--submit --cancel-stale`.
 6. Ledger default `results/paper/ledger.jsonl`. The workflow loads the stored ledger from the `paper-ledger` branch first so the hash chain continues, then the `persist-ledger` job (the only job with `contents: write`) checks the new file with `engine.ledger_branch` and pushes to `paper-ledger`, never `main`.

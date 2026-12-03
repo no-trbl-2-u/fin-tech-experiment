@@ -80,12 +80,12 @@ def test_trend_ignores_other_symbols_and_validates_months():
 
 
 def test_weights_to_orders_whole_shares_sells_first():
-    o = weights_to_orders({"SPY": 1.0}, {}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6))
+    o = weights_to_orders({"SPY": 1.0}, {}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6), fractional=False)
     assert len(o) == 1 and o[0].side == "buy" and o[0].qty == 9        # 1000/(100*1.005) = 9.95 -> 9
     assert o[0].signal_date == date(2020, 1, 6) and o[0].est_price == 100.0
-    o = weights_to_orders({"SPY": 0.0}, {"SPY": 9}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6))
+    o = weights_to_orders({"SPY": 0.0}, {"SPY": 9}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6), fractional=False)
     assert [(x.side, x.qty) for x in o] == [("sell", 9)]
-    o = weights_to_orders({"B": 1.0}, {"A": 5}, 1000.0, {"A": 100.0, "B": 50.0}, date(2020, 1, 6))
+    o = weights_to_orders({"B": 1.0}, {"A": 5}, 1000.0, {"A": 100.0, "B": 50.0}, date(2020, 1, 6), fractional=False)
     assert [x.side for x in o] == ["sell", "buy"]
 
 
@@ -93,3 +93,37 @@ def test_weights_to_orders_whole_shares_sells_first():
 def test_weights_to_orders_rejects_leverage_and_shorts(w):
     with pytest.raises(ValueError):
         weights_to_orders(w, {}, 1000.0, {"SPY": 100.0, "QQQ": 100.0}, date(2020, 1, 6))
+
+
+def test_weights_to_orders_fractional_default_rounds_down_to_6_decimals():
+    o = weights_to_orders({"SPY": 1.0}, {}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6))
+    assert len(o) == 1 and o[0].qty == 9.950248            # 9.9502487... floored, not rounded up
+    assert o[0].asset_class == "us_equity"
+
+
+def test_weights_to_orders_fractional_delta_and_liquidation():
+    # holding 5, want 9.950248 -> buy the difference; target 0 sells the exact held qty
+    o = weights_to_orders({"SPY": 1.0}, {"SPY": 5}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6))
+    assert [(x.side, x.qty) for x in o] == [("buy", 4.950248)]
+    o = weights_to_orders({"SPY": 0.0}, {"SPY": 1.23456789}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6))
+    assert [(x.side, x.qty) for x in o] == [("sell", 1.23456789)]
+
+
+def test_weights_to_orders_skips_under_one_dollar_and_reports_it():
+    skipped = []
+    # already holding almost the target: a 0.005-share (about $0.50) top-up is skipped
+    o = weights_to_orders({"SPY": 1.0}, {"SPY": 9.945248}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6),
+                          on_skip=skipped.append)
+    assert o == [] and len(skipped) == 1
+    assert skipped[0]["symbol"] == "SPY" and skipped[0]["side"] == "buy" and skipped[0]["notional"] < 1
+    # a $0.50 position cannot be sold either (under the $1 minimum)
+    skipped.clear()
+    o = weights_to_orders({"SPY": 0.0}, {"SPY": 0.005}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6),
+                          on_skip=skipped.append)
+    assert o == [] and len(skipped) == 1
+
+
+def test_weights_to_orders_asset_class_is_stamped():
+    o = weights_to_orders({"BTC/USD": 0.5}, {}, 1000.0, {"BTC/USD": 50000.0}, date(2020, 1, 6),
+                          asset_class="crypto")
+    assert o[0].asset_class == "crypto" and o[0].qty == 0.009950

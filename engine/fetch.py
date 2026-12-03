@@ -12,6 +12,10 @@ Rules:
   at the session's start, 04:00 or 05:00 UTC).
 - Output is validated (ascending, no duplicates, positive prices) and fails closed.
 - write_bars refuses to overwrite an existing file unless overwrite=True.
+- Crypto (asset_class="crypto"): alpaca-py CryptoHistoricalDataClient.get_crypto_bars, symbol
+  like BTC/USD, 1Day bars. A bar's date is its timestamp in UTC (24/7 market, daily bars
+  are taken to cover a UTC day; see engine.data). feed and adjustment do not apply and are
+  ignored. Crypto data needs no key; keys are passed only if both env vars are set.
 - Free plan: IEX feed only for recent data, 200 historical calls a minute
   (docs/ACCOUNT-FACTS.md). One fetch is one paginated request, far below that.
 - IEX prices and volume differ from SIP (data/raw/spy_daily.csv is SIP): --compare
@@ -47,11 +51,11 @@ class Row:
     volume: float
 
 
-def _to_date(ts):
+def _to_date(ts, tz=NY):
     if isinstance(ts, datetime):
         if ts.tzinfo is None:
             raise FetchError("bar timestamp must be timezone-aware")
-        return ts.astimezone(NY).date()
+        return ts.astimezone(tz).date()
     if isinstance(ts, date):
         return ts
     raise FetchError(f"bad bar timestamp: {type(ts).__name__}")
@@ -65,6 +69,20 @@ def _alpaca_request(symbol, start, end, feed, adjustment):  # pragma: no cover -
                             start=datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc),
                             end=datetime.combine(end, datetime.max.time(), tzinfo=timezone.utc),
                             adjustment=Adjustment(adjustment), feed=DataFeed(feed))
+
+
+def _alpaca_crypto_request(symbol, start, end, feed=None, adjustment=None):  # pragma: no cover - needs alpaca-py
+    from alpaca.data.requests import CryptoBarsRequest
+    from alpaca.data.timeframe import TimeFrame
+    return CryptoBarsRequest(symbol_or_symbols=symbol, timeframe=TimeFrame.Day,
+                             start=datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc),
+                             end=datetime.combine(end, datetime.max.time(), tzinfo=timezone.utc))
+
+
+def _alpaca_crypto_client(env):  # pragma: no cover - needs alpaca-py
+    from alpaca.data.historical import CryptoHistoricalDataClient
+    key, secret = env.get(ENV_KEY), env.get(ENV_SECRET)
+    return CryptoHistoricalDataClient(key, secret) if key and secret else CryptoHistoricalDataClient()
 
 
 def _alpaca_client(env):  # pragma: no cover - needs alpaca-py
@@ -91,8 +109,11 @@ def validate_rows(rows):
 
 
 def fetch_daily_bars(symbol, start, end, client=None, feed="iex", adjustment="all",
-                     env=None, request_builder=None):
+                     env=None, request_builder=None, asset_class="us_equity"):
     """Return validated daily Rows for symbol in [start, end] (dates). Mechanical only."""
+    if asset_class not in ("us_equity", "crypto"):
+        raise FetchError("asset_class must be us_equity or crypto")
+    crypto = asset_class == "crypto"
     if feed not in FEEDS:
         raise FetchError(f"feed must be one of {FEEDS}")
     if adjustment not in ADJUSTMENTS:
@@ -101,12 +122,14 @@ def fetch_daily_bars(symbol, start, end, client=None, feed="iex", adjustment="al
         raise FetchError("start and end must be dates with start <= end")
     env = os.environ if env is None else env
     if client is None:
-        client = _alpaca_client(env)
-    build = request_builder or _alpaca_request
+        client = _alpaca_crypto_client(env) if crypto else _alpaca_client(env)
+    build = request_builder or (_alpaca_crypto_request if crypto else _alpaca_request)
+    tz = timezone.utc if crypto else NY
     try:
-        res = client.get_stock_bars(build(symbol, start, end, feed, adjustment))
+        get = client.get_crypto_bars if crypto else client.get_stock_bars
+        res = get(build(symbol, start, end, feed, adjustment))
         series = res.data.get(symbol, []) if hasattr(res, "data") else res[symbol]
-        rows = [Row(_to_date(b.timestamp), float(b.open), float(b.high), float(b.low),
+        rows = [Row(_to_date(b.timestamp, tz), float(b.open), float(b.high), float(b.low),
                     float(b.close), float(b.volume)) for b in series]
     except FetchError:
         raise
@@ -127,7 +150,8 @@ def meta_path(csv_path):
     return (p[:-4] if p.endswith(".csv") else p) + ".meta.json"
 
 
-def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=False):
+def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=False,
+               asset_class="us_equity"):
     """Write rows as CSV (same format as data/raw/spy_daily.csv) and a meta JSON."""
     validate_rows(rows)
     mp = meta_path(csv_path)
@@ -145,7 +169,9 @@ def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=Fal
             w.writerow([r.date.isoformat(), _num(r.open), _num(r.high), _num(r.low),
                         _num(r.close), _num(r.volume)])
     now = now or datetime.now(timezone.utc)
-    meta = {"source": "alpaca-py StockHistoricalDataClient.get_stock_bars", "symbol": symbol,
+    src = ("alpaca-py CryptoHistoricalDataClient.get_crypto_bars" if asset_class == "crypto"
+           else "alpaca-py StockHistoricalDataClient.get_stock_bars")
+    meta = {"source": src, "asset_class": asset_class, "symbol": symbol,
             "timeframe": "1Day", "feed": feed, "adjustment": adjustment,
             "fetched_at_utc": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "first_date": rows[0].date.isoformat(), "last_date": rows[-1].date.isoformat(),

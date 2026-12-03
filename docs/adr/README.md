@@ -27,3 +27,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0021](0021-kill-criteria-and-review.md) | Stake stop, review date and early-warning signs | Proposed |
 | [0022](0022-cockpit-alerts-killswitch-data.md) | Cockpit, alerts, kill switch and data feed for the paper stage | Proposed |
 | [0023](0023-engineering-choices-round-3.md) | Fractional shares, stored price data, weekly heartbeat, daily crypto, simple options model | Proposed |
+| [0024](0024-paper-size-window-daily-stop-attempt-cap.md) | Paper size $2,000, all available history, daily stop blocks buys, 50 attempts per check-in | Proposed |

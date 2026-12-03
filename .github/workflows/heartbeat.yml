@@ -1,0 +1,69 @@
+name: heartbeat
+
+# ADR-0023 T12: weekly check that an expected paper run happened.
+# Gated by the repository variable PAPER_RUN_ACTIVE == 'true' (the owner sets it when paper-run is
+# scheduled). paper-run is manual-only today, so by default this exits 0 with a notice.
+on:
+  schedule:
+    - cron: "17 14 * * 1"   # Mondays 14:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PAPER_RUN_ACTIVE: ${{ vars.PAPER_RUN_ACTIVE }}
+      MAX_AGE_DAYS: "8"
+    steps:
+      - name: Gate on PAPER_RUN_ACTIVE
+        id: gate
+        run: |
+          if [ "$PAPER_RUN_ACTIVE" != "true" ]; then
+            echo "::notice::PAPER_RUN_ACTIVE is not 'true'; paper-run is not expected to be running. Nothing checked."
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.active == 'true'
+        with:
+          ref: paper-ledger
+        continue-on-error: true     # branch may not exist yet
+
+      - name: Check the last ledger record and open or update an issue
+        if: steps.gate.outputs.active == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          NOW=$(date -u +%s)
+          if [ -f ledger.jsonl ]; then
+            TS=$(tail -n 1 ledger.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["ts_utc"])')
+            LAST=$(date -u -d "$TS" +%s)
+            DAYS=$(( (NOW - LAST) / 86400 ))
+            DETAIL="Last ledger record on the paper-ledger branch: $TS."
+          else
+            DAYS=-1
+            DETAIL="The paper-ledger branch has no ledger.jsonl yet."
+          fi
+          if [ "$DAYS" -ge 0 ] && [ "$DAYS" -le "$MAX_AGE_DAYS" ]; then
+            echo "Last record is $DAYS day(s) old; fine."
+            exit 0
+          fi
+          if [ "$DAYS" -ge 0 ]; then WHAT="$DAYS days"; else WHAT="$MAX_AGE_DAYS+ days (no ledger)"; fi
+          TITLE="heartbeat: no paper run in $WHAT"
+          BODY="$DETAIL PAPER_RUN_ACTIVE is true, so a run was expected within $MAX_AGE_DAYS days. Check the paper-run workflow (disabled? failing? secrets missing?). Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          N=$(gh issue list --state open --search "heartbeat: no paper run in:title" --json number,title \
+                --jq '[.[] | select(.title | startswith("heartbeat: no paper run"))][0].number // empty')
+          if [ -n "$N" ]; then
+            gh issue edit "$N" --title "$TITLE"
+            gh issue comment "$N" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi

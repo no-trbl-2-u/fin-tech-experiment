@@ -35,7 +35,8 @@ def report(res, a_name, b_name, limit=50):
 
 def main(argv=None, client=None, request_builder=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--symbol", default="SPY")
+    ap.add_argument("--symbol", default=None, help="default SPY, or BTC/USD with --asset-class crypto")
+    ap.add_argument("--asset-class", default="us_equity", choices=["us_equity", "crypto"])
     ap.add_argument("--start", type=date.fromisoformat)
     ap.add_argument("--end", type=date.fromisoformat)
     ap.add_argument("--out")
@@ -46,6 +47,7 @@ def main(argv=None, client=None, request_builder=None):
     ap.add_argument("--ignore-volume", action="store_true")
     ap.add_argument("--price-tol", type=float, default=0.0051)
     a = ap.parse_args(argv)
+    a.symbol = a.symbol or ("BTC/USD" if a.asset_class == "crypto" else "SPY")
     try:
         if a.compare_only:
             res = compare_csv(*a.compare_only, price_tol=a.price_tol, ignore_volume=a.ignore_volume)
@@ -54,8 +56,9 @@ def main(argv=None, client=None, request_builder=None):
         if not (a.start and a.end and a.out):
             ap.error("--start, --end and --out are required unless --compare-only")
         rows = fetch_daily_bars(a.symbol, a.start, a.end, client=client, feed=a.feed,
-                                adjustment=a.adjustment, request_builder=request_builder)
-        meta = write_bars(rows, a.out, a.symbol, a.feed, a.adjustment)
+                                adjustment=a.adjustment, request_builder=request_builder,
+                                asset_class=a.asset_class)
+        meta = write_bars(rows, a.out, a.symbol, a.feed, a.adjustment, asset_class=a.asset_class)
         print(f"wrote {a.out}: {meta['row_count']} rows {meta['first_date']}..{meta['last_date']} "
               f"({a.feed}, {a.adjustment})")
         if a.compare:
