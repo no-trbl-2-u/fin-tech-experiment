@@ -17,6 +17,6 @@ allowed_asset_classes: [us_equity, crypto, us_option]   # ADR-0010
 blocked_symbols: [ANT]
 
 max_position_pct: 100         # SHAKEDOWN ONLY: lets a single-ETF strategy hold 100%
-max_order_usd: 2000          # SHAKEDOWN ONLY: one full-budget order
+max_order_usd: 100000        # SHAKEDOWN ONLY: no order-size cap, so re-entry after growth is not refused
 daily_loss_stop_usd: 50       # TBD-round-3 (placeholder value)
 max_orders_per_day: 20        # TBD-round-3 (placeholder value)
