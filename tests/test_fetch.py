@@ -103,8 +103,20 @@ def test_csv_format_matches_existing_file_and_meta(tmp_path):
 
 
 def test_existing_file_roundtrips_through_the_writer(tmp_path):
+    # data/raw/ is gitignored, so build a hand-copied-style file here (mixed "197" / "197.0" spellings)
     from engine.fetch import Row, read_csv_rows
-    src = os.path.join(ROOT, "data", "raw", "spy_daily.csv")
+    src = tmp_path / "hand.csv"
+    src.write_text("date,open,high,low,close,volume\n"
+                   "2019-01-02,245.98,251.21,245.95,250.18,126925200\n"
+                   "2019-01-03,248.23,248.57,243.67,244.21,144140700\n"
+                   "2019-01-04,247.59,253.11,247.17,252.39,142628800\n"
+                   "2019-01-07,252.69,255.95,251.69,254.38,103139100\n"
+                   "2019-01-08,256.82,257.31,254,256.77,102512600\n"
+                   "2019-01-09,257.56,258.91,256.19,257.97,95006600\n"
+                   "2019-01-10,256.26,259.16,255.5,258.88,96823900\n"
+                   "2019-01-11,257.68,259.01,257.03,258.98,73858100\n"
+                   "2019-01-14,256.86,258.3,256.41,256.92,65553300\n"
+                   "2019-01-15,257.82,260.94,257.21,260.35,85209000\n")
     old = read_csv_rows(src)
     rows = [Row(d, *v) for d, v in sorted(old.items())]
     p = tmp_path / "copy.csv"
