@@ -7,8 +7,9 @@ A question stays here until an ADR or the charter settles it.
 | Q4 | Is shorting in scope for version 1? It needs a margin account with $2,000 at any broker. Budget is $2,000 (ADR-0005) but the first stake is $500 (ADR-0006), so shorting is out at first. Round 2: excluded "for now" (ADR-0010); owner not sure when to decide. | Round 0 follow-up | Shorting strategies | The shakedown testing shorting on Alpaca paper, then the owner's choice. |
 | Q6 | Does Alpaca's customer agreement allow AI-driven trading, and does its practice account allow shorting? | ADR-0004 | Live adapter | Phase 3: read the agreement and test in the practice account. |
 | Q7 | Monthly ceiling for data and hosting. | Round 1 | Paid data, rented server | The owner, "when we get there". |
-| Q8 | ADR-0002 measures success against a savings account; ADR-0007 sets a stricter index gate. Supersede ADR-0002's yardstick? | Round 1 | Charter | The owner's choice. |
-| Q9 | Exact gate numbers: how close is "about equal" return, how much smaller is "clearly smaller" drawdown, over what test window. | Round 1 | Charter, experiment register | Phase 4, with the simulator's first runs as reference. |
+| Q9 | Test window length for the gate (ADR-0019 fixes the numbers and a 2-of-5-year holdout). | Round 1 | Experiment register | Data depth per asset class; Alpaca free history starts 2016. |
+| Q10 | Tax treatment for reports (placeholder 24% in config/costs.yaml). | Shakedown | Charter money section | The owner's choice. |
+| Q11 | Tooling: secrets for live keys (T2), data feed (T4), cockpit hosting (T6), alerts (T7), live runtime (T10), kill switch (T11). | Engine map | Paper runs, live | Round 4. |
 
 ## Closed
 
@@ -18,3 +19,4 @@ A question stays here until an ADR or the charter settles it.
 | Q3 | Approval mode | ADR-0013 (proposed): unattended from the start. |
 | Q5 | Is crypto in scope, and through which venue? | ADR-0010 (proposed): paper only at first, on Alpaca. |
 | Q1 | How are the Anthropic shares kept out of the bot's reach? | Owner gave the symbol ANT (2026-12-02). Governor blocks ANT and options on ANT (`config/limits.yaml`). The bot is never connected to the account holding the shares (ADR-0004). |
+| Q8 | Which yardstick rules? | ADR-0018 (proposed): S&P 500 only. |

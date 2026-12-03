@@ -26,3 +26,15 @@ Plain meanings, added the first time a term comes up.
 | Holdout | The newest stretch of data, kept unseen and used once for a final check. |
 | GitHub Actions | GitHub's service that runs scripts on a schedule. |
 | Risk governor | Plain code outside the AI that can refuse any order that breaks a limit. |
+| Stake | Money actually placed in the account. $500 first. |
+| Equity | The account's current value. |
+| Risk per trade | Most one trade loses if exited at its planned exit. |
+| Daily loss stop | Loss in one day after which no new opening orders are placed that day. |
+| Yardstick | What results are compared with. Here the S&P 500 fund only (ADR-0018). |
+| Shortfall | Points a year a strategy earns below the index, after costs. |
+| Drawdown ratio | Strategy's largest drop divided by the index's largest drop, same dates. |
+| Pre-mortem | Imagining the project has failed, then listing why. |
+| Early-warning sign | Something visible before a failure. |
+| Kill criteria | Stop conditions agreed in advance. |
+| Governor | Same as risk governor: code, not a person. |
+| Dial | A dashboard control for one variable, such as the position cap. |
