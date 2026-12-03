@@ -38,6 +38,9 @@ class Refused(Exception):
     pass
 
 
+VIRTUAL_EQUITY_USD = 2000.0   # ADR-0024
+
+
 def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env):
     rows = fetch_daily_bars(symbol, today - timedelta(days=lookback_days), today, client=data_client,
                             feed=feed, request_builder=request_builder, env=env)
@@ -102,7 +105,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
         broker.cancel_stale(a.stale_minutes)
 
-    equity, positions = broker.equity(), broker.positions()
+    # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance.
+    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions()
     orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
     submit = bool(a.submit)
     ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,

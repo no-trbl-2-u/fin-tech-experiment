@@ -188,9 +188,14 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
     return lp, cp
 
 
+MAX_COMBOS = 50   # ADR-0024: at most 50 attempts per check-in grid
+
+
 def run_grid(spec, experiment=None, progress=None):
     """Run every combination on the tuning window. Returns the dashboard dict."""
     combos = expand(spec)
+    if len(combos) > MAX_COMBOS:
+        raise ValueError(f"grid has {len(combos)} combinations; ADR-0024 caps a check-in at {MAX_COMBOS}")
     bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s) for s in spec["symbols"]}
     bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"])
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])

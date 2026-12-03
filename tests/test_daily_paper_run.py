@@ -104,7 +104,7 @@ def test_second_submit_same_day_refused(env, capsys):
 
 
 def test_already_holding_means_no_orders(env, capsys):
-    t = FakeTrading(positions=[NS(symbol="SPY", qty="18.777597")])   # fractional target (ADR-0023 D12)
+    t = FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(round(18.777597 * 0.2, 6)))])   # fractional target at the $2,000 virtual size (ADR-0023, ADR-0024)
     assert go(env, "--submit", trading=t) == 0
     assert t.submitted == [] and "0 intended" in capsys.readouterr().out
 
@@ -170,3 +170,10 @@ def test_refresh_pending_called_and_cancel_only_when_asked(env, monkeypatch):
     (env / "p" / "ledger.jsonl").unlink()
     assert go(env, "--submit", "--cancel-stale", "--stale-minutes", "30") == 0
     assert calls[-2:] == [("r", 30), ("c", 30)]
+
+
+def test_virtual_equity_caps_sizing_at_2000(env, capsys):
+    t = FakeTrading(equity=100_000.0)
+    assert go(env, "--dry-run", trading=t) == 0
+    out = capsys.readouterr().out
+    assert "equity 2000.00" in out
