@@ -67,6 +67,9 @@ python scripts/run_grid.py
 python scripts/daily_paper_run.py
 python scripts/fetch_bars.py
 python scripts/forward_sim.py
+python scripts/loop_scorecard.py
+python scripts/loop_decision.py
+python scripts/pr_hold.py
 python scripts/alerts.py
 python scripts/analyze_checkin.py
 python scripts/build_dashboard.py
