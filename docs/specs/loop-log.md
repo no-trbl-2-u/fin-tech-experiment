@@ -1,6 +1,6 @@
 # Spec: the daily loop's decision record
 
-Code: `engine/loop_log.py`, `scripts/loop_decision.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 to 08.5, acceptance A1 to A7). ADR-0030 (the daily loop changes the paper rules freely and logs why).
+Code: `engine/loop_log.py`, `scripts/loop_decision.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: spec 08 (complete 2026-12-04, `plan/ARCHIVE.md`) (chunks 08.1 to 08.5, acceptance A1 to A7). ADR-0030 (the daily loop changes the paper rules freely and logs why).
 
 ## What it does
 
@@ -201,7 +201,7 @@ The benchmark is whatever the forward file names in `benchmark` (today `SPY`, ru
 
 ### Price series (chunk 08.4, acceptance A5)
 
-The benchmark is meant to be SPY with dividends reinvested (`plan/08-loop-scorecard.md`). The scorecard does not assume it: it reports which price series the forward file says it used.
+The benchmark is meant to be SPY with dividends reinvested (spec 08 (complete 2026-12-04, `plan/ARCHIVE.md`)). The scorecard does not assume it: it reports which price series the forward file says it used.
 
 **Where the fact comes from.** `scripts/fetch_bars.py` writes `<SYMBOL>.meta.json` beside each `<SYMBOL>.csv` with the `feed` and `adjustment` it asked Alpaca for (`docs/specs/fetch.md`). `scripts/forward_sim.py` reads that file for every symbol it loads and adds two fields to the forward file. Every other field of the forward file is as before.
 
