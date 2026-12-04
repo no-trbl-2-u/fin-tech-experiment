@@ -23,6 +23,13 @@ Judgement calls (documented):
   Sells that only reduce a long are not risk-checked (de-risking stays possible).
 - Daily loss stop: daily_loss_stop_pct (% of equity) or legacy daily_loss_stop_usd. Exactly
   one must be present; both or neither is a LimitsError (ambiguous, fail closed).
+- Blocked symbols (CHARTER.md s2, ADR-0003): ANT is refused whatever the limits hold
+  (ALWAYS_BLOCKED), so an empty or edited block list cannot unblock it. The symbol is compared
+  with every whitespace character removed and in capitals, so the OCC padded option form
+  ("ANT   261218C00100000") is the same contract as the compact one. A symbol that starts
+  with a blocked ticker followed by anything that is not a letter is blocked as well.
+- A us_option order whose symbol is not an OCC contract symbol is refused: its underlying
+  cannot be worked out, so the block list cannot be applied to it.
 """
 import math
 import re
@@ -47,7 +54,14 @@ class LimitsError(Exception):
     pass
 
 
-_OCC = re.compile(r"^([A-Z.]{1,6})\d{6}[CP]\d{8}$")
+ALWAYS_BLOCKED = frozenset({"ANT"})   # CHARTER.md s2, ADR-0003: not a setting, no limits file can lift it
+_OCC = re.compile(r"^([A-Z.]{1,6})\d{6}[CP]\d{8}$")   # OCC contract symbol, whitespace already removed
+_ROOT = re.compile(r"^([A-Z]+)[^A-Z]")                 # leading ticker followed by a non-letter
+
+
+def _key(s):
+    """A symbol as the block list compares it: no whitespace anywhere, capitals."""
+    return "".join(s.split()).upper()
 
 
 def _num(x, positive=False, nonneg=False):
@@ -149,10 +163,14 @@ def _check(order, state, limits, reasons):
         reasons.append("live mode refused: not armed")
     if ac not in limits["allowed_asset_classes"]:
         reasons.append(f"asset class not allowed: {ac}")
-    blocked = {s.upper() for s in limits["blocked_symbols"]}
-    occ = _OCC.match(sym_u)              # option contract: block by its underlying too
-    if sym_u in blocked or (occ and occ.group(1) in blocked):
+    blocked = {_key(s) for s in limits["blocked_symbols"]} | ALWAYS_BLOCKED
+    key = _key(sym)                      # OCC pads the root with spaces: compare without them
+    occ = _OCC.match(key)                # option contract: block by its underlying too
+    root = _ROOT.match(key)              # any other spelling that starts with a blocked ticker
+    if key in blocked or (occ and occ.group(1) in blocked) or (root and root.group(1) in blocked):
         reasons.append(f"symbol blocked (ADR-0003): {sym}")
+    if ac == "us_option" and not occ:    # underlying unknown: the block list cannot be applied
+        reasons.append(f"option symbol not recognised, underlying unknown: {sym}")
     if side == "sell" and qty > held and not limits["allow_short"]:
         reasons.append("would create or increase a short; shorting not allowed")
     if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
