@@ -26,4 +26,13 @@ Only the owner decides a run's status is `counts`.
 
 ## Index
 
-None yet.
+| id | What | Status | Result |
+|---|---|---|---|
+| 0001 | Shakedown, SPY buy-and-hold | shakedown | plumbing only |
+| 0002 | Shakedown, SPY trend 10 | shakedown | plumbing only |
+| 0003 | SPY trend grid | counts | fail, confounded by order cap on sells |
+| 0004 | Re-run, sells exempt | counts | fail, confounded by order cap on re-entry |
+| 0005 | Re-run, cap 100% of equity | counts | fail, partly confounded by short-cash buys |
+| 0006 | Re-run, clean | counts | fail; best trend 6: 159.5% vs SPY 245.7%, drop ratio 0.47 |
+
+Attempt count: 86. Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0006.
