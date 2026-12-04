@@ -11,12 +11,17 @@ the five workflows that existed before the loop:
 - one chunk per tick, in pull-request mode: no owner job, no merge, no push from a run script;
 - each job has the least permissions it needs, a timeout, and a hosted runner;
 - the three branches the paper run and the daily simulation own are never named;
+- the fence over ADR-0032 point 4 (`scripts/loop_fence.py`, chunk 09.2) runs next to the kit's
+  fence before anything can push, and nothing lets a run go on after either one fails;
 - `scripts/workflow-lint.mjs` passes on all of them, the five existing ones included.
 
 The five existing workflows are pinned by their git blob id. A person who changes one on purpose
 updates its id in EXISTING below, in the same commit. The loop may not (ADR-0032 point 4).
 """
+import ast
 import hashlib
+import importlib.util
+import io
 import json
 import re
 import shutil
@@ -319,6 +324,155 @@ def test_the_fence_runs_before_any_token_that_can_push_exists():
     assert checkout["with"]["persist-credentials"] is False
 
 
+# ---- the fence over ADR-0032 point 4 (chunk 09.2, acceptance A2) --------------------------------
+#
+# The rule itself, with a test for each path group, is tests/test_loop_fence.py. These tests hold
+# the step that runs it in place.
+
+ADR_FENCE = "scripts/loop_fence.py"
+
+
+def step_index(steps, needle):
+    hits = [i for i, s in enumerate(steps) if needle in s.get("run", "")]
+    assert len(hits) == 1, f"{needle!r} is run by {len(hits)} step(s)"
+    return hits[0]
+
+
+def first_push_capable(steps):
+    """The first step that holds a token, mints one, or pushes."""
+    def can_push(step):
+        text = json.dumps({k: v for k, v in step.items() if k != "run"})
+        run = step.get("run", "")
+        return ("github.token" in text or "secrets." in text or "create-github-app-token" in text
+                or "tick.mjs land" in run or "resolve.mjs" in run and "cp " not in run)
+    return min(i for i, s in enumerate(steps) if can_push(s))
+
+
+def assert_a_failed_fence_stops_the_job(wf, job_id, step):
+    job = wf["jobs"][job_id]
+    assert "continue-on-error" not in step and "continue-on-error" not in job
+    assert "if" not in step, "a fence step always runs"
+    assert "||" not in step["run"] and "set +e" not in step["run"], "the fence's exit code is the step's"
+    assert "; true" not in step["run"] and "exit 0" not in step["run"]
+    assert step.get("shell") in (None, "bash")
+    for later in job["steps"][job["steps"].index(step) + 1:]:
+        cond = str(later.get("if", ""))
+        assert "always()" not in cond and "failure()" not in cond and "cancelled()" not in cond, \
+            f"{later.get('name')} would run after a refused fence"
+
+
+@pytest.mark.parametrize("path", new_files(), ids=names)
+def test_no_loop_file_lets_a_step_fail_quietly(path):
+    assert "continue-on-error" not in read(path), f"{names(path)}: a failed step must stop its job"
+
+
+def test_the_adr_fence_runs_in_land_after_the_kits_fence_and_before_any_push_capable_token():
+    wf = load("march.yml")
+    steps = wf["jobs"]["land"]["steps"]
+    kit = step_index(steps, "tick.mjs fence")
+    adr = step_index(steps, ADR_FENCE)
+    push = step_index(steps, "tick.mjs land")
+    assert kit < adr < first_push_capable(steps) <= push, "fetch and the kit's fence, then this repo's fence, then the token"
+    for i in (kit, adr):
+        assert_a_failed_fence_stops_the_job(wf, "land", steps[i])
+        assert "GH_TOKEN" not in steps[i].get("env", {}) and "token" not in json.dumps(steps[i]).lower()
+    # No other job runs either fence: the build job's checkout is the tick's own, edited copy.
+    for job_id, job, step in steps_of(wf):
+        if ADR_FENCE in json.dumps(step) or "tick.mjs fence" in json.dumps(step):
+            assert job_id == "land"
+
+
+def test_the_adr_fence_compares_the_ticks_branch_with_the_default_branch_and_names_both():
+    step = next(s for _, _, s in steps_of(load("march.yml")) if ADR_FENCE in s.get("run", ""))
+    assert step["env"] == {"BRANCH": "nexus/${{ github.run_id }}", "MAIN": "${{ github.event.repository.default_branch }}"}
+    # Group 4: the head and the base are both handed over as branch names, so a run whose branch
+    # or default branch is one of the three protected ones is refused by the script.
+    assert step["run"].split() == ["python3", ADR_FENCE, '"origin/$MAIN"', '"$BRANCH"', "--branch", '"$BRANCH"', "--branch", '"$MAIN"']
+
+
+def test_the_fence_scripts_are_the_default_branchs_copies():
+    """The land job checks out the default branch and only fetches the tick's branch: a tick that
+    edited scripts/loop_fence.py is still judged by the copy on main."""
+    for name, job_id in (("march.yml", "land"), ("pr-resolve.yml", "resolve")):
+        steps = load(name)["jobs"][job_id]["steps"]
+        checkouts = [s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")]
+        assert len(checkouts) == 1 and "ref" not in checkouts[0].get("with", {}), name
+        before_fence = steps[: step_index(steps, ADR_FENCE)]
+        for step in before_fence:
+            run = step.get("run", "")
+            assert not re.search(r"git (switch|checkout|reset|merge|pull|restore)\b", run), f"{name}: {step.get('name')}"
+
+
+def test_the_kits_fence_is_not_opened():
+    """Every other file under .github/workflows/ and .github/actions/ stays the kit's fence's to
+    refuse. `--allow` and `--only` are its two flags that let a path through."""
+    for path in new_files():
+        text = read(path)
+        if path.suffix in (".yml", ".yaml"):
+            for script in run_scripts(text):
+                assert "--allow" not in script and "--only" not in script, names(path)
+    tick = read(ROOT / "scripts" / "cloud" / "tick.mjs")
+    assert "p.startsWith('.github/workflows/') || p.startsWith('.github/actions/')" in tick
+
+
+def test_pr_resolve_fences_the_branch_before_the_app_token_and_the_model():
+    wf = load("pr-resolve.yml")
+    steps = wf["jobs"]["resolve"]["steps"]
+    guard = next(i for i, s in enumerate(steps) if "nexus/*)" in s.get("run", ""))
+    fetch = step_index(steps, ":refs/remotes/fence/head")
+    adr = step_index(steps, ADR_FENCE)
+    app = next(i for i, s in enumerate(steps) if "create-github-app-token" in str(s.get("uses", "")))
+    model = next(i for i, s in enumerate(steps) if MODEL_SECRET in json.dumps(s))
+    resolver = next(i for i, s in enumerate(steps) if 'resolve.mjs" "$PR"' in s.get("run", ""))
+    assert guard < fetch < adr < app < model and adr < resolver
+    assert_a_failed_fence_stops_the_job(wf, "resolve", steps[adr])
+    assert "token" not in json.dumps(steps[adr]).lower(), "the fence step holds no token"
+    assert steps[guard]["id"] == "guard" and 'echo "head=$head" >> "$GITHUB_OUTPUT"' in steps[guard]["run"]
+    assert steps[adr]["env"] == {"HEAD_REF": "${{ steps.guard.outputs.head }}", "MAIN": "${{ github.event.repository.default_branch }}"}
+    # What the branch itself changed since it left the default branch: the script takes the merge
+    # base, so the owner's own changes to fenced files, which the merge of main brings, pass.
+    assert steps[adr]["run"].split() == ["python3", ADR_FENCE, '"origin/$MAIN"', "refs/remotes/fence/head",
+                                         "--branch", '"$HEAD_REF"', "--branch", '"$MAIN"']
+    # The fetch reads the branch the guard named, into a ref of its own, and writes no credential down.
+    assert steps[fetch]["env"]["HEAD_REF"] == "${{ steps.guard.outputs.head }}"
+    assert '"+refs/heads/$HEAD_REF:refs/remotes/fence/head"' in steps[fetch]["run"]
+    assert "git config" not in steps[fetch]["run"]
+
+
+def test_group_4_no_loop_workflow_can_run_on_or_target_a_protected_branch():
+    """The branch group of ADR-0032 point 4. Three things hold it: the loop's files never name the
+    branches (test_the_protected_branches_are_never_named), the only branch pattern the kit pushes
+    cannot match them, and the fence refuses them as a head or a base."""
+    spec = importlib.util.spec_from_file_location("loop_fence_for_workflows", ROOT / "scripts" / "loop_fence.py")
+    fence = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fence)
+    assert tuple(fence.PROTECTED_BRANCHES) == PROTECTED_BRANCHES
+    loop_branch = re.compile(r"^nexus/[\w.-]+$")  # tick.mjs LOOP_BRANCH, pinned by the test above
+    for branch in PROTECTED_BRANCHES:
+        assert not loop_branch.match(branch)
+        assert fence.main(["--stdin", "--branch", branch], stdin=io.BytesIO(b"")) == 1
+        assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", f"origin/{branch}"], stdin=io.BytesIO(b"")) == 1
+    assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", "main"], stdin=io.BytesIO(b"")) == 0
+    # Each workflow that pushes hands the fence its head and its base.
+    for name in ("march.yml", "pr-resolve.yml"):
+        step = next(s for _, _, s in steps_of(load(name)) if ADR_FENCE in s.get("run", ""))
+        assert step["run"].count("--branch") == 2 and step["run"].rstrip().endswith('--branch "$MAIN"'), name
+    # pr-flow.yml pushes nothing a tick wrote: it deletes a merged nexus/ branch and frees a claim.
+    assert ADR_FENCE not in read(WORKFLOWS / "pr-flow.yml")
+
+
+def test_the_adr_fence_needs_nothing_installed():
+    """The land job installs Node and no Python package: the script is standard library only."""
+    tree = ast.parse(read(ROOT / "scripts" / "loop_fence.py"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module.split(".")[0])
+    assert imported <= {"argparse", "re", "subprocess", "sys", "unicodedata", "typing"}, imported
+
+
 # ---- the idle stop comes before the model -------------------------------------------------------
 
 
@@ -452,3 +606,13 @@ def test_the_operators_notes_say_how_to_run_one_tick_and_how_to_stop():
     assert "<!-- 09.4: minutes measured -->" in doc, "chunk 09.4 writes its measurement at this mark"
     assert "ADR-0032" in doc
     assert not re.search(r"(sk-ant-|ghp_|github_pat_)\w", doc), "no token value in the notes"
+
+
+def test_the_operators_notes_say_what_the_loop_may_not_touch():
+    doc = read(ROOT / ".github" / "CLOUD_LOOP.md")
+    section = doc.split("## What the loop may not touch")[1].split("\n## ")[0]
+    for name in ("config/limits.yaml", "config/paper_rules.yaml", "config/candidates.yaml", "CHARTER.md", "docs/adr/",
+                 ".claude/settings.json", "scripts/loop_fence.py", "scripts/cloud/tick.mjs fence", "ADR-0032 point 4",
+                 "docs/specs/loop-fence.md", *PROTECTED_BRANCHES, *(n.removesuffix(".yml") for n in EXISTING)):
+        assert name in section, name
+    assert "09.2 adds" not in doc, "the fence is built: the notes no longer promise it"

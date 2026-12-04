@@ -16,8 +16,9 @@ name: march
 #   build    runs /next top on that chunk, on the branch nexus/<run id>.
 #            The job is read-only and the agent's step holds the model
 #            token and nothing else: it has nothing to push with.
-#   land     fences the diff, then pushes nexus/<run id> and opens the
-#            pull request (with the app's token when NEXUS_APP_ID is set).
+#   land     fences the diff twice (the kit's fence, then ADR-0032 point
+#            4's), then pushes nexus/<run id> and opens the pull request
+#            (with the app's token when NEXUS_APP_ID is set).
 #   release  drops the claim when nothing landed.
 #   quota    opens one pause issue when the Claude weekly quota is used up.
 #
@@ -334,8 +335,8 @@ jobs:
           path: ${{ runner.temp }}/tick
 
       # The kit's fence: a loop branch may not touch a shared plan file
-      # or anything under .github/workflows/ or .github/actions/. Chunk
-      # 09.2 adds the rest of ADR-0032 point 4.
+      # or anything under .github/workflows/ or .github/actions/. It
+      # takes no flag here: --allow and --only would open it.
       - name: Fetch the tick's branch, then fence it
         env:
           BRANCH: nexus/${{ github.run_id }}
@@ -344,11 +345,25 @@ jobs:
           git fetch -q "$RUNNER_TEMP/tick/tick.bundle" "$BRANCH:$BRANCH"
           node scripts/cloud/tick.mjs fence "origin/$MAIN" "$BRANCH"
 
+      # This repo's fence (scripts/loop_fence.py, docs/specs/loop-fence.md):
+      # the rest of ADR-0032 point 4. The three config files, CHARTER.md,
+      # docs/adr/, the five workflows that existed before the loop,
+      # .claude/settings.json, and the three branches the paper run and
+      # the daily simulation write. Both fences must pass. Any exit code
+      # but 0 fails the job: 1 is a refused path, 2 is "could not tell".
+      # It is the default branch's copy of the script, run by the
+      # runner's own python3, and the step holds no token.
+      - name: Fence the paths ADR-0032 point 4 protects
+        env:
+          BRANCH: nexus/${{ github.run_id }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: python3 scripts/loop_fence.py "origin/$MAIN" "$BRANCH" --branch "$BRANCH" --branch "$MAIN"
+
       # Optional: a GitHub App (Contents and Pull requests on this repo
       # only), so the pull request's `tests` check runs. A pull request
       # opened with the workflow's own token starts no other workflow.
-      # Minted only now, after the agent's job has ended and the fence
-      # has passed. Without NEXUS_APP_ID the tick still opens its pull
+      # Minted only now, after the agent's job has ended and both fences
+      # have passed. Without NEXUS_APP_ID the tick still opens its pull
       # request; see .github/CLOUD_LOOP.md for how to start its check.
       - name: The loop's app token
         id: app
