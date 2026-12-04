@@ -1,0 +1,223 @@
+{
+ "forward_start": "2026-12-03",
+ "last_date": "2026-12-04",
+ "days": 2,
+ "benchmark": "SPY",
+ "results": [
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold",
+    "vol_target": 0.15
+   },
+   "label": "QQQ hold + vol target 15%",
+   "current": true,
+   "total_return": -0.0016501614673125609,
+   "max_drawdown": 0.0016501614673126142,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1996.7
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "buyhold"
+   },
+   "label": "SPY hold",
+   "current": false,
+   "total_return": -0.0039175957442482146,
+   "max_drawdown": 0.003917595744248161,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1992.16
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold"
+   },
+   "label": "QQQ hold",
+   "current": false,
+   "total_return": -0.006600652557918973,
+   "max_drawdown": 0.0066006525579189205,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1986.8
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "buyhold",
+    "vol_target": 0.15
+   },
+   "label": "SPY hold + vol target 15%",
+   "current": false,
+   "total_return": -0.0009793989360620259,
+   "max_drawdown": 0.0009793989360620116,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1998.04
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 26
+   },
+   "label": "QQQ weekly 26",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "trend_weekly",
+    "weeks": 26
+   },
+   "label": "SPY weekly 26",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 26,
+    "vol_target": 0.15
+   },
+   "label": "QQQ weekly 26 + vol target 15%",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "tsmom",
+    "months": 12
+   },
+   "label": "QQQ momentum 12m",
+   "current": false,
+   "total_return": -0.006600652557918973,
+   "max_drawdown": 0.0066006525579189205,
+   "benchmark_return": -0.0103108128222128,
+   "benchmark_max_drawdown": 0.010310812822212825,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1986.8
+    ]
+   ]
+  }
+ ]
+}
