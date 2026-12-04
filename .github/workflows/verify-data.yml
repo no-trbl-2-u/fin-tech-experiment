@@ -47,14 +47,20 @@ jobs:
             echo "NOTICE: repository secrets ALPACA_API_KEY / ALPACA_API_SECRET are not set. Nothing was run."
             exit 0
           fi
+          case "$SYMBOL" in
+            */*) CLASS=crypto ;;          # e.g. BTC/USD; feed does not apply to crypto
+            *)   CLASS=us_equity ;;
+          esac
           lower=$(echo "$SYMBOL" | tr 'A-Z/' 'a-z_')
+          echo "SAFE_NAME=$lower" >> "$GITHUB_ENV"
           mkdir -p data/fetched
           cmp=""
           if [ -f "data/verified/${lower}_daily.csv" ]; then cmp="--compare data/verified/${lower}_daily.csv"; fi
-          python scripts/fetch_bars.py --symbol "$SYMBOL" --start "$START" --end "$(date -u -d yesterday +%F)" \
-            --feed "$FEED" --adjustment all --ignore-volume --out "data/fetched/${lower}_daily.csv" $cmp
+          if [ "$CLASS" = "crypto" ]; then FEEDARG=""; else FEEDARG="--feed $FEED"; fi
+          python scripts/fetch_bars.py --symbol "$SYMBOL" --asset-class "$CLASS" --start "$START" \
+            --end "$(date -u -d yesterday +%F)" $FEEDARG --adjustment all --ignore-volume --out "data/fetched/${lower}_daily.csv" $cmp
       - uses: actions/upload-artifact@v4
         with:
-          name: bars-${{ inputs.symbol }}
+          name: bars-${{ env.SAFE_NAME }}
           path: data/fetched/
           retention-days: 30

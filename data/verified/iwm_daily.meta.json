@@ -1,0 +1,18 @@
+{
+  "adjustment": "all",
+  "asset_class": "us_equity",
+  "feed": "sip",
+  "fetched_at_utc": "2026-12-04T08:27:22Z",
+  "first_date": "2016-01-04",
+  "last_date": "2026-12-03",
+  "row_count": 2746,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "IWM",
+  "timeframe": "1Day",
+  "verification": {
+    "status": "single source, sanity-checked; no second-source compare",
+    "source_run": "GitHub Actions verify-data run 47297626760 (artifact downloaded 2026-12-04)",
+    "checks": "no non-positive prices; high >= open/close >= low on every row; same trading dates as SPY (plus 2026-12-03); largest daily moves fall on known market days (2020-03, 2021-05, 2025-04-09)",
+    "caveat": "adjustment=all prices shift after each dividend; re-fetch rather than append"
+  }
+}
