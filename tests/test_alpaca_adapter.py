@@ -299,6 +299,12 @@ def test_unreadable_stop_flag_counts_as_stopped(tmp_path, monkeypatch):
     assert stop.is_stopped(None) is True
     (tmp_path / "f").write_text("")
     assert stop.is_stopped(tmp_path / "f" / "STOP") is True        # parent is a file: cannot tell
+    assert stop.is_stopped(tmp_path / "nodir" / "STOP") is True    # parent does not exist: cannot tell
+    monkeypatch.chdir(tmp_path)
+    assert stop.is_stopped("STOP") is False                        # bare name: parent is the current directory
+    (tmp_path / "STOP").write_text("")
+    assert stop.is_stopped("STOP") is True
+    (tmp_path / "STOP").unlink()
     def deny(p):
         raise PermissionError
     monkeypatch.setattr(stop.os, "stat", deny)
