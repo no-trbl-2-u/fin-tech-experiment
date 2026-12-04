@@ -1,0 +1,103 @@
+name: pr-resolve
+run-name: resolve conflicts in PR ${{ inputs.pr }}
+
+# Makes one loop pull request mergeable again after main has moved
+# (scripts/pr/resolve.mjs): git merges main into the pull request's
+# branch, where .gitattributes' union driver settles the append-only
+# plan/ARCHIVE.md, and a model resolves what is left with Read and Edit
+# only. The pull request's code is never run here; the merge is pushed,
+# never forced, and nothing is merged into main.
+#
+# Adapted from the nexus kit's pr-resolve.yml, with two limits
+# (ADR-0032, plan/09-cloud-build-loop.md):
+#
+# - By hand only. The kit also runs it on every push to main, where it
+#   may start the model. This repo is private and each run spends
+#   Actions minutes the paper run needs first (ADR-0032 point 7), so
+#   the push trigger is left out. The owner may add it back after the
+#   dry run (chunk 09.4):
+#     push:
+#       branches: [main]
+# - Loop pull requests only. It takes one pull request number and
+#   stops unless that pull request's branch is nexus/<run id>. The kit
+#   would merge main into every conflicted pull request; a person's
+#   branch, or any other branch of this repo, is left alone.
+#
+# With NEXUS_APP_ID set (the same app march.yml's land job uses), the
+# push runs the pull request's checks again; with the workflow's own
+# token it does not, so re-run them from the pull request. Hosted
+# runner (credentials are held). No broker or alert key is named.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The loop pull request's number
+        required: true
+        type: string
+
+concurrency:
+  group: pr-resolve
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # push the merge onto the loop pull request's branch
+      pull-requests: write   # comment, label
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # Before the resolver, the app token and the model: the number
+      # must be a pull request from a loop branch of this repository.
+      - name: Loop pull requests only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          case "$PR" in
+            ''|*[!0-9]*) echo "pr-resolve: give one pull request number"; exit 1 ;;
+          esac
+          head=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
+          case "$head" in
+            nexus/*) echo "pr-resolve: PR $PR is on $head" ;;
+            *) echo "pr-resolve: PR $PR is not a loop pull request (its branch is not nexus/<run id>); left alone"; exit 1 ;;
+          esac
+
+      # The resolver runs from the default branch's copy, read
+      # before any pull request branch is checked out.
+      - name: Copy the resolver out of the checkout
+        run: mkdir -p "$RUNNER_TEMP/tools/pr" && cp scripts/pr/resolve.mjs "$RUNNER_TEMP/tools/pr/"
+
+      - name: The loop's app token
+        id: app
+        if: vars.NEXUS_APP_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.NEXUS_APP_ID }}
+          private-key: ${{ secrets.NEXUS_APP_PRIVATE_KEY }}
+
+      # The resolver hands git the token per fetch and push, never in
+      # .git/config, where the model (it may Read) could find it, and
+      # starts the model with no GitHub token in its environment.
+      - name: Resolve
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          NEXUS_CLAUDE_CODE: '@anthropic-ai/claude-code@2.1.285'
+          NEXUS_MAIN_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ inputs.pr }}
+          GIT_AUTHOR_NAME: nexus-resolve
+          GIT_AUTHOR_EMAIL: nexus-resolve@users.noreply.github.com
+          GIT_COMMITTER_NAME: nexus-resolve
+          GIT_COMMITTER_EMAIL: nexus-resolve@users.noreply.github.com
+        run: node "$RUNNER_TEMP/tools/pr/resolve.mjs" "$PR"
