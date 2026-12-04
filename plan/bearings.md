@@ -170,11 +170,6 @@ echoes.)
 7. **`config/limits.yaml` is the owner's.** ANT is off limits.
 8. **The holdout stays sealed.**
 9. **The charter and the ADRs are the law.**
-10. **The gate is red on the owner's PC until chunks 01.1 and
-    01.2 ship**: one test fails on Windows and pytest is not
-    installed there. Until then the loop cannot commit on its
-    own from this PC; chunks are run by hand and checked by
-    CI's `tests` workflow on the pull request.
 
 ## Verify gate + deploy gate
 
@@ -187,6 +182,8 @@ pnpm test:run       # python -m pytest -q tests
 
 Each leg is a hard gate, run in the foreground. CI runs the
 second leg on every pull request (`.github/workflows/tests.yml`).
+On the owner's PC the gate needs the `.venv` set up in
+`engine/README.md` "Run the gate on Windows".
 The pre-commit git hook is not armed, so the daily loop's
 commits on this PC are not slowed or blocked; skills run the
 gate themselves.
