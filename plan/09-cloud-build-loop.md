@@ -1,0 +1,109 @@
+# 09 — The build loop runs unattended on GitHub Actions
+
+> A scheduled job builds one chunk per tick and opens a pull
+> request, with no session open, and cannot reach trading.
+
+**Not built until ADR-0032 is Accepted.** ADR-0020 point 5
+(accepted) forbids unattended AI; ADR-0032 (proposed) lifts
+that for building only. The roadmap row reads `plan only`
+until the owner accepts it.
+
+## Why
+
+The owner, 2026-12-04: "once I put my claude oAuth key in the
+GH secrets, this can continuously build itself." Checked the
+same day:
+
+- The kit's cloud scripts are in `scripts/cloud/`. No workflow
+  runs them: `.github/workflows/` holds `tests`, `paper-run`,
+  `daily-sim`, `heartbeat` and `verify-data` only.
+- The repo is private, so every tick spends Actions minutes
+  that the paper run and the daily simulation also need.
+- `main` is not protected (`plan/AUDIT.md`), though ADR-0016
+  says a merge needs the `tests` check.
+- This repo lands changes as pull requests (ADR-0031). The
+  kit calls that pull-request mode: `NEXUS_LOOP_MODE` unset.
+
+## Design
+
+- **Follow the kit's playbook for a repo with its own
+  workflows:** `nexus/playbooks/cloud-loop-existing-actions.md`
+  (kit v2.0.0), pull-request mode. Add `march.yml`,
+  `pr-flow.yml`, `pr-resolve.yml`,
+  `.github/actions/setup/action.yml` (Python 3.12, Node, pnpm,
+  `requirements-dev.txt`), `.github/CLOUD_LOOP.md`,
+  `scripts/workflow-lint.mjs`, `scripts/pr/resolve.mjs`. Leave
+  `nudge.yml` out: there is no support queue.
+- **This spec may add those workflow files** (`agents.md` rule
+  7 asks a spec to say so). It does not edit the five existing
+  workflows.
+- **No trading secrets.** The new workflows name no `ALPACA_*`
+  secret and no alert secret. A test parses them and fails if
+  one appears.
+- **Fence.** A pull request from the loop is refused if it
+  touches a path in ADR-0032 point 4. Use the kit's fence in
+  `scripts/cloud/tick.mjs land` if it takes a path list;
+  otherwise a test in the gate over the branch's diff.
+- **One chunk per tick, `/next top`.** Not `/march`: no
+  critique, expand or iterate passes until the owner asks.
+- **Cadence.** Start at one tick a day, after the paper run
+  and the daily simulation. A tick with nothing ready stops
+  before the model starts (`scripts/cloud/idle.mjs`).
+- **Protection.** `main` requires the `tests` check, as
+  ADR-0016 says, before the schedule is switched on.
+
+Decisions made upfront (do not ask):
+
+- The schedule ships switched off (`workflow_dispatch` only).
+  The owner switches the cron on after the dry run.
+- `scripts/workflow-lint.mjs` joins `pnpm verify`.
+- The owner settles (`node scripts/plan/settle.mjs`). The loop
+  stops picking at 15 unsettled closes (`pending_cap`).
+
+## Contracts
+
+- Secret name: `CLAUDE_CODE_OAUTH_TOKEN`. The owner sets it in
+  GitHub. No chunk, log or chat ever holds its value.
+- ADR-0032 point 4 is the fence's path list.
+- The five existing workflows and their schedules.
+
+## Acceptance
+
+- **A1** The workflow files above exist, pass
+  `scripts/workflow-lint.mjs` in the gate, and a test proves
+  they name no broker or alert secret.
+- **A2** A loop branch that touches a fenced path is refused,
+  shown by a test for each path group.
+- **A3** One manual run builds one chunk and opens a pull
+  request whose `tests` check runs and passes.
+- **A4** `.github/CLOUD_LOOP.md` records the minutes that run
+  used, the monthly cost at one tick a day, and how to stop
+  the loop.
+- **A5** GitHub reports `main` as protected with `tests`
+  required, or the owner's reason why not is recorded.
+
+## Open questions
+
+- How many Actions minutes a month may the loop use? Not
+  decided: money and limits are the owner's. The dry run (A4)
+  gives the number to decide from.
+- Pull requests opened with the workflow's own token do not
+  start other workflows, so `tests` would not run on them. The
+  playbook's answer is a GitHub App or a personal access
+  token. Which one is the owner's to create. Default: the
+  GitHub App the playbook names.
+- Branch protection on a private repo may need a paid GitHub
+  plan. Pay, make the repo public, or accept no protection?
+  The owner's call.
+
+## Chunks
+Measure: 5 open · 0 closed · next A6
+
+- [ ] **09.1** Loop workflows, setup action and lint, with no
+  trading secret · M · closes A1 · needs —
+- [ ] **09.2** Fence over the paths ADR-0032 protects · S ·
+  closes A2 · needs 09.1
+- [ ] **09.3** Main requires the tests check · S · closes A5 ·
+  needs —
+- [ ] **09.4** Dry run, minutes measured, operator notes · S ·
+  closes A3, A4 · needs 09.2, 09.3
