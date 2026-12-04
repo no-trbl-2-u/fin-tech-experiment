@@ -24,7 +24,7 @@ from pathlib import Path
 
 from engine.backtest import run, run_multi
 from engine.broker import SimBroker, load_costs
-from engine.data import load_bars_csv
+from engine.data import SessionClock, load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
 from engine.metrics import after_tax_return, benchmark_curve, compare
@@ -36,7 +36,7 @@ MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
 LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
-TOP_KEYS = {"symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
+TOP_KEYS = {"calendar", "symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
             "capital", "limits", "costs", "montecarlo"}
 
 
@@ -144,7 +144,10 @@ def load_spec(path_or_dict, root=None):
             raise GridError("montecarlo: {n: int, block: int, seed: int} (all optional)")
         mc = {"n": mc.get("n", 1000), "block": mc.get("block", 21), "seed": mc.get("seed", 0)}
     base = Path(root) if root else Path.cwd()
-    return {"montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+    cal = raw.get("calendar", True)
+    if not isinstance(cal, bool):
+        raise GridError("calendar must be true or false")
+    return {"calendar": cal, "montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
             "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
             "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
             "capital": float(raw.get("capital", 2000.0)),
@@ -246,9 +249,12 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     def _ac(sym):
         return "crypto" if "/" in sym else "us_equity"     # BTC/USD style symbols are crypto
     outs = {c["out"] for c in combos if "out" in c}
-    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s))
+    def _clock(sym):     # calendar: false -> long-history files with pre-1952 Saturdays (data/long/)
+        return None if spec.get("calendar", True) else SessionClock(use_calendar=False, asset_class=_ac(sym))
+    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
                for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
-    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"])
+    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
+                               clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
     windows = {}
     for s, bars in bars_by.items():

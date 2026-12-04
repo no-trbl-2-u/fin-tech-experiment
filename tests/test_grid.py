@@ -225,3 +225,23 @@ def test_tsmom_and_vol_target_in_grid(env):
     assert all(x["metrics"]["refusals"] == 0 for x in r["results"])
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "strategies": [{"name": "buyhold", "vol_target": 5}]})
+
+
+def test_calendar_false_loads_saturday_bars(tmp_path):
+    rows = ["date,open,high,low,close,volume"]
+    import datetime as dt
+    d, px = dt.date(1930, 1, 2), 100.0
+    while d < dt.date(1934, 12, 31):
+        if d.weekday() < 6:
+            rows.append(f"{d},{px:.4f},{px*1.001:.4f},{px:.4f},{px*1.001:.4f},0"); px *= 1.001
+        d += dt.timedelta(days=1)
+    f = tmp_path / "m.csv"; f.write_text("\n".join(rows) + "\n")
+    raw = {"symbols": ["SPY"], "csv": {"SPY": str(f)}, "benchmark": {"symbol": "SPY", "csv": str(f)},
+           "window": {"start": "1930-01-02", "end": "1934-12-31"}, "holdout_years": 2,
+           "strategies": [{"name": "buyhold"}], "dials": {}}
+    with pytest.raises(Exception):
+        grid.run_grid(grid.load_spec(raw))
+    r = grid.run_grid(grid.load_spec({**raw, "calendar": False}))
+    assert r["results"][0]["metrics"]["refusals"] == 0
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "calendar": "no"})

@@ -1,0 +1,19 @@
+# Experiment 0015 part B: best QQQ settings unchanged on the 1986-2015 Nasdaq-100 (QQQ stand-in, price only). Check-in 3.
+# "QQQ" labels data/long/nasdaq100_daily.csv; "SPY" labels data/long/us_market_daily.csv (benchmark).
+calendar: false
+symbols: [QQQ]
+csv: {QQQ: data/long/nasdaq100_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/us_market_daily.csv}
+window: {start: 1986-01-02, end: 2017-12-31}
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold}                               # reference
+  - {name: trend_weekly, weeks: [26]}             # 0010, the only gate pass
+  - {name: trend_weekly, weeks: [26], vol_target: 0.15}   # 0014
+  - {name: buyhold, vol_target: 0.15}             # 0014, best Sharpe
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}

@@ -1,0 +1,16 @@
+# Experiment 0015 part A: best settings unchanged on the 1926-2015 US market (SPY stand-in). Check-in 3.
+# "SPY" here is a label for data/long/us_market_daily.csv (CRSP market, Ken French), so the index-fund cap exemption applies.
+calendar: false                                   # Saturdays traded until 1952
+symbols: [SPY]
+csv: {SPY: data/long/us_market_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/us_market_daily.csv}
+window: {start: 1926-07-01, end: 2017-12-31}     # tuning end <= 2015-12-31; no 2016+ data used
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: trend_weekly, weeks: [26]}             # 0008 best Sharpe
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}
