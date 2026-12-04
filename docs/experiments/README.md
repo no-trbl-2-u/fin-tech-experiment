@@ -37,5 +37,6 @@ Only the owner decides a run's status is `counts`.
 | 0007 | Paper control, SPY buy-and-hold | counts | running once the owner sets the repo variables |
 | 0008 | SPY weekly trend grid | shakedown (owner may promote) | fail; best weekly 26: 175.7% vs SPY 245.7%, drop ratio 0.59 |
 | 0009 | QQQ, IWM grid | shakedown | fail, confounded: 25% position cap refused every buy |
+| 0010 | QQQ, IWM re-run (ADR-0029) | shakedown | tuning-window pass: QQQ weekly 26, 280.9% vs SPY 245.7%, drop ratio 0.68; fails after tax |
 
-Attempt count: 119. Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0009.
+Attempt count: 127. Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0010.
