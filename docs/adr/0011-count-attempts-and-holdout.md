@@ -1,6 +1,6 @@
 # ADR-0011: Count every attempt and keep the newest data for one final check
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

@@ -6,7 +6,7 @@ Read this before doing anything in this repo. The current phase is in `ROADMAP.m
 
 When two documents disagree, the one higher in this list wins.
 
-1. `CHARTER.md` (goal, scope, money, hard limits, kill criteria). Does not exist until the owner signs it.
+1. `CHARTER.md` (goal, scope, money, hard limits, kill criteria). Signed by the owner merging the pull request that added it.
 2. Accepted ADRs in `docs/adr/`.
 3. Specs in `docs/specs/`.
 4. `PLAN.md` and `TEST-PLAN.md`.

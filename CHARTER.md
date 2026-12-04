@@ -1,0 +1,100 @@
+# Charter
+
+Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request that added this file; GitHub records who merged it and when. Changes need a new ADR and a re-signed charter.
+
+## 1. Goal and benchmark
+
+| Field | Value | Source |
+|---|---|---|
+| Goal | Find a strategy that beats the S&P 500 in simulation and paper trading before any real money moves. In the owner's words: "I'm not trading a dime until we beat the index funds". | ADR-0007, ADR-0018 |
+| Benchmark | An S&P 500 fund (SPY). The S&P 500 test is the only yardstick; the savings-account goal of ADR-0002 is superseded. | ADR-0018 |
+| Meaning of "beat" | After costs, over the same dates: return at least the fund's (0 points behind), and largest drop at most 75% of the fund's largest drop. | ADR-0019 |
+| The money | Spare. Never needed back. Losing all of it would affect nothing else. | ADR-0002 |
+
+## 2. Scope
+
+| Field | Value | Source |
+|---|---|---|
+| Simulator and paper | ETFs, single stocks, crypto, options. | ADR-0010 |
+| Shorting | Out. Parked until a buy-only strategy passes stage 1. | ADR-0010; Q4 (round 4) |
+| Real-money assets | Only an asset and strategy that passed the gate, each chosen by a later ADR. None chosen yet. | ADR-0010 |
+| News trading | Dropped. Prices only. | ADR-0012 |
+| Off limits | The owner's Anthropic shares (ANT) and options on them. The governor refuses them. | ADR-0003 |
+| Broker for build and test | Alpaca paper account. Real-money broker: a later ADR. | ADR-0004 |
+| Where it runs | GitHub Actions in this private repo; heavy runs may use the owner's machine. | ADR-0014 |
+| Plan | Deterministic infrastructure and dial-dashboard check-ins first. Buy-and-hold and a trend rule as controls. AI tried on paper only, inside sessions; no unattended AI and no API key. | ADR-0020 |
+| Second backtester | Finalists only are re-run on QuantConnect, with no account link. No outside app gets order permission. | ADR-0026 |
+
+## 3. Money
+
+| Field | Value | Source |
+|---|---|---|
+| Budget | $2,000. Refills at the owner's discretion. | ADR-0005 |
+| Paper size | A virtual $2,000 inside the Alpaca paper account. | ADR-0024 |
+| First live stake | $500, after at least 1 month of paper trading and a passed gate. | ADR-0006 |
+| AI usage | About half of the owner's weekly Claude allowance. | ADR-0009 |
+| Data and hosting | Free only (IEX data, GitHub Actions). Paid data or hosting needs a new ADR. | ADR-0009, ADR-0022 |
+| Reports | Return before tax and after tax. The tax rate is a dashboard dial, starting at 24%. | ADR-0025 |
+
+## 4. Hard limits
+
+All live in `config/limits.yaml`, which the risk governor reads. The first three are dashboard dials, locked per experiment before it runs.
+
+| Limit | Value | Source |
+|---|---|---|
+| Largest single position | 25% of equity. Broad index ETFs (SPY, VOO, VTI, IVV) exempt. | ADR-0017 |
+| Risk per trade | 0.5% of equity to the trade's planned exit. | ADR-0017 |
+| Daily loss stop | 10% of equity. When hit, new buys are blocked for the day; sells still allowed. | ADR-0017, ADR-0024 |
+| Permanent stop | $2,000 total real losses, ever, ends the experiment. | ADR-0005 |
+| Live-stake stop | $125 lost on the first $500 stake sends trading back to paper. | ADR-0021 |
+| Order check | The risk governor, plain code outside the AI, checks every order and fails closed. | ADR-0013 |
+| Live trading | Unattended once armed. Armed by the owner only. Not armed. | ADR-0013 |
+| Kill switch | Disabling the workflow in GitHub; also the `config/STOP` flag. | ADR-0022 |
+
+## 5. Stages and gates
+
+Each stage uses the gate in section 1. Pass and fail numbers are written in `docs/experiments/` before a run counts (CLAUDE.md).
+
+| Stage | What | Source |
+|---|---|---|
+| 1. Backtest | Rules only, costs included, all available history. Newest 2 years held back, used once on the finalist the owner picks. At most 50 knob combinations per check-in; every one counts as an attempt. | ADR-0011, ADR-0019, ADR-0024, ADR-0025 |
+| 2. AI on paper | Scored on data after the model's training cutoff only. | ADR-0020 |
+| 3. Paper trading | At least 1 month on live prices. | ADR-0006 |
+| 4. Small live stake | $500. Broker statement matches the ledger. | ADR-0006 |
+| A failed gate | Back one stage. The failure counts as an attempt. | ADR-0025 |
+
+## 6. Kill criteria and review
+
+| Field | Value | Source |
+|---|---|---|
+| Review date | 3 months after signing. If nothing has passed by then, re-scope by a new ADR. | ADR-0021 |
+| Early warning 1: engine or AI not good enough | Sign: no engine or AI improvement shipped in a month. Stop: pause new strategies until fixed. | ADR-0021 |
+| Early warning 2: drift | Signs: a check-in week with no review; no pass by the review date. Stop: forced review — continue, re-scope or stop. | ADR-0021 |
+| Missed runs | A weekly checker opens a GitHub issue if an expected run did not happen. | ADR-0023 |
+
+## 7. Check-ins
+
+| Field | Value | Source |
+|---|---|---|
+| Cadence | Daily at first, then weekly, then monthly. | ADR-0020 |
+| Format | Claude runs the grid beforehand, publishes a dashboard artifact with knobs and a "what did best and why" section, and asks questions. | ADR-0020 |
+| Owner time | About 1 hour a week once runs are weekly. | Round 4 |
+| Alerts | One GitHub issue per alert. SMS before real money. | ADR-0022 |
+
+## 8. Roles
+
+| Role | Duty | Source |
+|---|---|---|
+| Owner | Chooses strategy and limits, accepts ADRs, arms live trading, holds the keys as GitHub secrets. | CLAUDE.md, ADR-0013 |
+| Claude | Builds, backtests, paper-tests. Never places, cancels or modifies real orders. Never moves money. | CLAUDE.md |
+| Risk governor | Code that refuses any order breaking `config/limits.yaml`. Not a person. | ADR-0013 |
+
+## 9. Not decided (not limits until an ADR says so)
+
+- Maximum order size and orders per day: stand-ins in `config/limits.yaml`.
+- A drawdown halt (stop at a fall from peak).
+- Real-money broker, live keys, live runtime, SMS service, taxes for filing (Q6, Q10 filing side, Q11).
+
+## 10. Signature
+
+Signed by the owner: the merge of the pull request that added this file is the signature. Date: the merge date. Review date: 3 months after it (ADR-0021).

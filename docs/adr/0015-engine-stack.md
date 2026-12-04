@@ -1,6 +1,6 @@
 # ADR-0015: Engine stack is a small Python core of our own plus four light libraries
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

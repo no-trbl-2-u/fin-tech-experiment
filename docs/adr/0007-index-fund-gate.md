@@ -1,6 +1,6 @@
 # ADR-0007: No real money until the system matches the S&P 500 with smaller drops
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

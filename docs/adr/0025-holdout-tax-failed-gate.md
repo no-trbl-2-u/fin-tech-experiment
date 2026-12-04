@@ -1,6 +1,6 @@
 # ADR-0025: Two-year holdout, pre- and after-tax reports, failed gate goes back one stage
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-04
 - Decided by: owner
 

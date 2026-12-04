@@ -1,6 +1,6 @@
 # ADR-0005: Budget $2,000, refills at the owner's discretion, permanent stop at $2,000 lost
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

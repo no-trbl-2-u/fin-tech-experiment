@@ -1,6 +1,6 @@
 # ADR-0026: Finalists are re-run on QuantConnect as an independent backtest
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-04
 - Decided by: owner
 

@@ -1,6 +1,6 @@
 # ADR-0012: The news-trading idea is dropped
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

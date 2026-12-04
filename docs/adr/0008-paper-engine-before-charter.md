@@ -1,6 +1,6 @@
 # ADR-0008: Build a paper-only engine now, before the charter
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

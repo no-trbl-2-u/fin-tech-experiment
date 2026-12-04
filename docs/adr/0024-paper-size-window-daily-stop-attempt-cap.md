@@ -1,6 +1,6 @@
 # ADR-0024: Paper size $2,000, all available history, daily stop blocks buys, 50 attempts per check-in
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-03
 - Decided by: owner
 

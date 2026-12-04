@@ -1,6 +1,6 @@
 # ADR-0014: The paper engine runs on GitHub Actions in this private repo
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 
