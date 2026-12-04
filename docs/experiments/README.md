@@ -35,6 +35,6 @@ Only the owner decides a run's status is `counts`.
 | 0005 | Re-run, cap 100% of equity | counts | fail, partly confounded by short-cash buys |
 | 0006 | Re-run, clean | counts | fail; best trend 6: 159.5% vs SPY 245.7%, drop ratio 0.47 |
 | 0007 | Paper control, SPY buy-and-hold | counts | running once the owner sets the repo variables |
-| 0008 | SPY weekly trend grid | pending owner | fail; best weekly 26: 175.7% vs SPY 245.7%, drop ratio 0.59 |
+| 0008 | SPY weekly trend grid | shakedown (owner may promote) | fail; best weekly 26: 175.7% vs SPY 245.7%, drop ratio 0.59 |
 
 Attempt count: 111. Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0008.

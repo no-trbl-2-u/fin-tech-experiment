@@ -2,7 +2,7 @@
 
 - id: 0008
 - date written: 2026-12-04 (before the run)
-- status: counts if the owner confirms at check-in 2; until then, pending owner (only the owner decides `counts`)
+- status: shakedown (the owner may promote it to `counts` at check-in 2; only the owner decides `counts`)
 - grid size: 24
 - attempt count so far: 111 (87 before, plus these 24)
 
@@ -47,5 +47,5 @@ Filled in after the run. Leave empty before.
   - Shorter windows trade more and lose more: weekly 4 made 123 fills for 62.84%.
   - At 4x costs weekly 26 still returns 172.64%; costs are not the problem.
   - Monte Carlo: even the best setting passes the gate on only about 1 in 5 reshuffled paths.
-  - `run_grid.py` printed "(counts)" because it reads the first status word; the owner has not yet confirmed this status.
+  - `run_grid.py` printed "(counts)" because the status line then began "counts if the owner confirms"; status corrected to shakedown after the run, pending the owner.
   - Holdout untouched. Attempt count now 111.

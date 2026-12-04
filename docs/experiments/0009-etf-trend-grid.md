@@ -2,7 +2,7 @@
 
 - id: 0009
 - date written: 2026-12-04 (before the run)
-- status: pending owner (only the owner decides `counts`)
+- status: shakedown (the owner may promote it to `counts` at check-in 2; only the owner decides `counts`)
 - grid size: 8
 - attempt count so far: 119 (111 before, plus these 8). Check-in 2 so far: 0008 (24) + 0009 (8) = 32 of the 50 cap (ADR-0024).
 
