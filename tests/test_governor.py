@@ -267,3 +267,16 @@ def test_blocklist_does_not_catch_longer_tickers():
     root = L["blocked_symbols"][0].upper()
     d = check(order(symbol=root + "X"), state(), L)
     assert not any("blocked" in r for r in d.reasons)
+
+
+def test_reducing_sell_is_exempt_from_max_order_usd():
+    # ADR-0027: a position that grew past the cap can still be closed in one order.
+    big = L["max_order_usd"] * 3
+    held = state(positions={SYM: big})
+    assert check(order(side="sell", qty=big), held, L).allowed
+
+
+def test_buy_over_max_order_usd_still_refused_when_holding():
+    big = L["max_order_usd"] * 3
+    held = state(positions={SYM: big})
+    assert not check(order(side="buy", qty=L["max_order_usd"] + 1), held, L).allowed

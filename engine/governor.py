@@ -8,7 +8,8 @@ Judgement calls (documented):
   including all buys. A sell that only reduces an existing long (qty <= held) is
   ALLOWED, so the system can de-risk after the stop.
 - Daily loss stop: same treatment (opening orders refused, reducing sells allowed).
-- max_order_usd and orders_today apply to every order, reducing sells included.
+- max_order_usd applies to opening orders only (ADR-0027): a sell that only reduces an
+  existing long is exempt, so exits are never blocked by size. orders_today applies to every order.
 - us_option notional uses a x100 contract multiplier on est_price (per-share premium).
 - Position cap uses est_price for the whole resulting position, vs equity.
 - ADR-0017 (Proposed): symbols in limits["index_etf_symbols"] are exempt from
@@ -154,7 +155,7 @@ def _check(order, state, limits, reasons):
         daily_stop = limits["daily_loss_stop_usd"]
     if state["today_loss_usd"] >= daily_stop and opens:
         reasons.append("daily loss stop reached: opening orders refused")
-    if notional > limits["max_order_usd"]:
+    if notional > limits["max_order_usd"] and opens:       # ADR-0027: reducing sells exempt
         reasons.append("order notional exceeds max_order_usd")
     if side == "buy":
         eq = state["equity"]

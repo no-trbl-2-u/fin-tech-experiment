@@ -35,8 +35,23 @@ From `CHARTER.md` section 1 and ADR-0019: a combination meets the gate if total 
 
 Filled in after the run. Leave empty before.
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04-grid.yaml --experiment 0003 --out results/grid-0003.json`
+- Numbers (cost multiplier 1, tuning window 2016-01-04 to 2024-12-02; SPY benchmark: return 245.67%, max drawdown 33.79%):
+
+| Setting | Return | Max drawdown | Drawdown ratio | Refused orders |
+|---|---|---|---|---|
+| Buy and hold | 244.21% | 33.74% | 0.998 | 0 |
+| Trend 3 months | 237.95% | 33.65% | 0.996 | 15 |
+| Trend 4 | 233.97% | 33.65% | 0.996 | 13 |
+| Trend 6 | 228.41% | 33.66% | 0.996 | 8 |
+| Trend 8 | 216.39% | 33.65% | 0.996 | 6 |
+| Trend 10 | 221.49% | 33.65% | 0.996 | 8 |
+| Trend 12 | 111.60% | 24.38% | 0.721 | 6 |
+
+- Pass or fail: **Fail.** No trend setting met the gate (none matched SPY's return; only trend 12 met the drawdown test).
 - Notes:
+  - **Confounded by a limit.** `max_order_usd` was a fixed $2,000 (ADR-0027, Proposed) and the governor applies it to sells. Once the position grew past $2,000, every full exit was refused, for example the sell signal of 2020-02-28. Diagnostic on trend 10, cost x1 (same combination, not a new attempt): 8 refusals, all "order notional exceeds max_order_usd", all sells. So these numbers mostly measure the limit, not the trend rule.
+  - Recorded as it ran. A re-run with a corrected limit is a new entry with its own attempts.
+  - After-tax return (24% dial) differs from pre-tax by under 0.2 points for every setting: few sells went through.
+  - Holdout untouched (tuning end 2024-12-02).
