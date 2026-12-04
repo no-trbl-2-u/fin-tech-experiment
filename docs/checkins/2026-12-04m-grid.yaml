@@ -1,4 +1,4 @@
-# Experiment 0015 part B: best QQQ settings unchanged on the 1986-2015 Nasdaq-100 (QQQ stand-in, price only). Check-in 3.
+# Experiment 0016 (part B of 0015): best QQQ settings unchanged on the 1986-2015 Nasdaq-100 (QQQ stand-in, price only). Check-in 3.
 # "QQQ" labels data/long/nasdaq100_daily.csv; "SPY" labels data/long/us_market_daily.csv (benchmark).
 calendar: false
 symbols: [QQQ]

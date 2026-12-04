@@ -3,8 +3,8 @@
 - id: 0015
 - date written: 2026-12-04 (before the run)
 - status: shakedown (only the owner decides `counts`)
-- grid size: 5 (part A: 1; part B: 4)
-- attempt count so far: 154 (149 before, plus these 5). Check-in 3: 17 of 50.
+- grid size: 1 (part A; part B is 0016)
+- attempt count so far: 150 (149 before, plus this 1). Check-in 3: 13 of 50.
 
 ## Hypothesis
 
@@ -34,7 +34,7 @@ Same gate as every run (`CHARTER.md` s1, ADR-0019): total return >= benchmark's 
 - `data/long/us_market_daily.csv`: Ken French daily factors, Mkt-RF + RF, CRSP value-weighted market with dividends.
 - `data/long/nasdaq100_daily.csv`: FRED NASDAQ100.
 - `data/long/rf_daily.csv`: Ken French RF.
-- Specs: `docs/checkins/2026-12-04l-grid.yaml` (part A), `docs/checkins/2026-12-04m-grid.yaml` (part B).
+- Spec: `docs/checkins/2026-12-04l-grid.yaml` (part A). Part B is experiment 0016.
 
 ## Result
 
