@@ -38,3 +38,7 @@ Plain meanings, added the first time a term comes up.
 | Kill criteria | Stop conditions agreed in advance. |
 | Governor | Same as risk governor: code, not a person. |
 | Dial | A dashboard control for one variable, such as the position cap. |
+| Alpaca Connect | Alpaca's marketplace where outside apps reach an Alpaca account by OAuth, with scopes you grant. |
+| OAuth scope | One permission an outside app is granted, such as read data or place orders (`trading`). |
+| QuantConnect | A cloud backtesting service; used here only to re-run finalists as a cross-check (ADR-0026). |
+| After-tax return | Return after subtracting tax at the dashboard's tax dial rate. Reports only. |
