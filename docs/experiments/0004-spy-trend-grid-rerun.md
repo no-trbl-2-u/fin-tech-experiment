@@ -26,8 +26,22 @@ Same as 0003: `data/verified/spy_daily.csv` (spot-checked; full compare pending)
 
 Filled in after the run. Leave empty before.
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04b-grid.yaml --experiment 0004 --out results/grid-0004.json`
+- Numbers (cost multiplier 1; SPY: return 245.67%, max drawdown 33.79%):
+
+| Setting | Return | Max drawdown | Drawdown ratio | Fills | Refused |
+|---|---|---|---|---|---|
+| Buy and hold | 244.21% | 33.74% | 0.998 | 1 | 0 |
+| Trend 3 | 5.19% | 5.47% | 0.162 | 2 | 14 |
+| Trend 4 | 3.92% | 5.51% | 0.163 | 2 | 12 |
+| Trend 6 | 2.18% | 2.71% | 0.080 | 2 | 8 |
+| Trend 8 | 29.69% | 10.01% | 0.296 | 2 | 6 |
+| Trend 10 | 31.78% | 10.02% | 0.297 | 2 | 8 |
+| Trend 12 | 39.36% | 13.42% | 0.397 | 2 | 6 |
+
+- Pass or fail: **Fail.** No setting matched SPY's return.
 - Notes:
+  - **Confounded again, the other way.** Exits now go through, but after the first profitable exit the cash exceeds $2,000, so the full re-entry buy is over `max_order_usd` and refused. Each trend setting bought once and sold once, then sat in cash. Low drawdowns here come from sitting in cash, not from the rule.
+  - No more grids until the owner settles how the $2,000 buy cap applies to a grown account.
+  - Holdout untouched.
