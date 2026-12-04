@@ -22,3 +22,14 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-04 · 01.2 · pnpm verify runs green on Windows from .venv · 77f35e14..77f35e14
 - 2026-12-04 · 09.3 · Main requires the tests check; auto-merge allowed · 33888838..33888838
 - 2026-12-04 · 01 · spec complete: The gate is green on the owner's PC · absorbed into bearings · deleted in the settle commit after 424e8a1
+- 2026-12-04 · 08.2 · Scorecard scores each rule change against old rule, SPY · 14bdb823..14bdb823
+- 2026-12-04 · 08.3 · Daily loop logs decisions, reads scorecard before deciding · 732265b8..bd21aade
+- 2026-12-04 · 08.4 · Scorecard names the benchmark series; no beat without dividends · bdf678e1..bdf678e1
+- 2026-12-04 · 09.1 · Loop workflows exist, switched off, with no trading secret · 6ff02c8b..fa1dd704
+- 2026-12-04 · 10.2 · Review skill posts the check, labels plots, switches auto-merge · 685a704d..685a704d
+- 2026-12-04 · 02.2 · Stop-flag spec covers the flag, its readers, the kill switch · ac4a5a16..868aff4d
+- 2026-12-04 · 02.3 · Alerts report an uncheckable stop flag as set · 3bb42447..3bb42447
+- 2026-12-04 · 02.4 · ANT stays blocked however the symbol is written · 84a8bc21..45e327a7
+- 2026-12-04 · 08.5 · Scorecard and dashboard show the luck panel · 630de3d3..f2ef87cd
+- 2026-12-04 · 02 · spec complete: Specs for the governor and the stop flag · absorbed into bearings · deleted in the settle commit after e86b15e
+- 2026-12-04 · 08 · spec complete: The daily loop keeps score of its own rule changes · absorbed into bearings · deleted in the settle commit after e86b15e
