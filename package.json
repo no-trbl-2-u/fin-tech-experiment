@@ -6,7 +6,8 @@
   "scripts": {
     "plan:check": "node scripts/plan-check.mjs --since HEAD",
     "test:run": "python -m pytest -q tests",
-    "verify": "pnpm plan:check && pnpm test:run",
+    "workflow:lint": "node scripts/workflow-lint.mjs",
+    "verify": "pnpm plan:check && pnpm workflow:lint && pnpm test:run",
     "deploy:check": "node scripts/deploy-none.mjs"
   }
 }

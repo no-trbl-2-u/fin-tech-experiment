@@ -1,0 +1,66 @@
+name: pr-flow
+run-name: pr-flow ${{ github.event.action }} PR ${{ github.event.pull_request.number }}
+
+# A loop pull request's claim (scripts/claims.mjs): when a pull request
+# from a nexus/<run id> branch closes, merged or not, every claim whose
+# pull request has closed leaves the claims branch (`claims prune` asks
+# GitHub for each claimed pull request's state), and a merged loop
+# branch is deleted. The owner's settle folds a merged pull request's
+# pending file in afterwards (ADR-0032, plan/09-cloud-build-loop.md).
+#
+# Adapted from the nexus kit's pr-flow.yml. The kit runs the job for
+# every closed pull request. Here the job's `if` passes only for a loop
+# branch pushed to this same repository: a job whose `if` is false
+# takes no runner, so every other pull request costs no Actions
+# minutes (ADR-0032 point 7), and nothing runs before the first tick.
+#
+# pull_request_target runs this file from the default branch with a
+# write token, and never checks out the pull request's code: it reads
+# only the default branch's scripts. Hosted runner (a token is held).
+# No model starts here and no broker or alert key is named.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+concurrency:
+  group: pr-flow-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      startsWith(github.event.pull_request.head.ref, 'nexus/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # the claims branch, and a merged loop pull request's own branch
+      pull-requests: read    # each claimed pull request's state
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Release the closed pull request's claims
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXUS_GH_LOGIN: nexus-claims
+          GIT_AUTHOR_NAME: nexus-claims
+          GIT_AUTHOR_EMAIL: nexus-claims@users.noreply.github.com
+          GIT_COMMITTER_NAME: nexus-claims
+          GIT_COMMITTER_EMAIL: nexus-claims@users.noreply.github.com
+        run: node scripts/claims.mjs prune
+
+      # Only a branch named nexus/... is ever deleted (the job's `if`).
+      - name: Delete the merged loop branch
+        if: github.event.pull_request.merged == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_REF" || true
