@@ -27,3 +27,21 @@ Disclosure: the tuning window is short, 2021-01-01 to 2024-12-02 (Alpaca's crypt
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04i-grid.yaml --experiment 0012 --out results/grid-0012.json`
+- Numbers (cost multiplier 1; compared on SPY sessions 2021-01-04 to 2024-12-02; SPY over that window: return 72.64%, max drawdown 24.50%; 0 refusals):
+
+| Setting | Return | CAGR | Max drawdown | Drawdown ratio | After tax (24%) | Fills | Gate | MC gate pass |
+|---|---|---|---|---|---|---|---|---|
+| BTC buy and hold | 198.35% | 32.26% | 76.51% | 3.123 | 198.35% | 1 | fail (drawdown) | 0.0% |
+| BTC weekly 26 | 114.50% | 21.55% | 38.96% | 1.591 | 101.27% | 15 | fail (drawdown) | 0.4% |
+| ETH buy and hold | 248.58% | 37.63% | 78.39% | 3.200 | 248.58% | 1 | fail (drawdown) | 0.0% |
+| ETH weekly 26 | 57.62% | 12.34% | 59.28% | 2.420 | 48.38% | 15 | fail | 0.1% |
+
+- Pass or fail: **Fail.** Every setting beat or matched SPY on return except ETH weekly 26, but every drawdown was 1.6x to 3.2x SPY's (limit 0.75x).
+- Notes:
+  - Buy-and-hold crypto fell 76-78% peak to trough inside the window.
+  - The weekly rule halved BTC's drawdown but not enough.
+  - Short window (about 4 years); weak evidence either way.
+  - Attempt count now 137. Check-in 2 cap (50) reached.

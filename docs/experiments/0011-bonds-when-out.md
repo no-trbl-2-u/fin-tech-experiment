@@ -25,3 +25,24 @@ SPY, QQQ, IEF from `data/verified/`. Tuning 2016-01-04 to 2024-12-02; holdout un
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04h-grid.yaml --experiment 0011 --out results/grid-0011.json`
+- Numbers (cost multiplier 1; SPY: return 245.67%, max drawdown 33.79%):
+
+| Setting | Return | Max drawdown | Drawdown ratio | After tax (24%) | Fills | Refusals | Gate | MC gate pass |
+|---|---|---|---|---|---|---|---|---|
+| SPY trend 6 > IEF | 164.97% | 24.57% | 0.727 | 141.52% | 35 | 0 | fail | 16.8% |
+| SPY weekly 26 > IEF | 154.04% | 19.49% | 0.577 | 134.64% | 41 | 5 | fail | 16.1% |
+| SPY weekly 40 > IEF | 192.38% | 20.17% | 0.597 | 166.43% | 37 | 3 | fail | 20.5% |
+| QQQ trend 6 > IEF | 331.25% | 29.15% | 0.863 | 277.75% | 25 | 1 | fail (drawdown) | 12.5% |
+| QQQ weekly 26 > IEF | 370.55% | 23.21% | 0.687 | 290.89% | 39 | 4 | pass | 39.0% |
+| QQQ weekly 40 > IEF | 382.76% | 26.44% | 0.782 | 341.15% | 15 | 2 | fail (drawdown) | 20.2% |
+
+- Pass or fail: **Confounded.** 5 of 6 combinations had refused orders.
+- Notes:
+  - Cause: on a switch day the buy (e.g. IEF) was sized from the prior close. When the sold asset gapped down at the open, the buy came to over 100% of equity and the governor refused it whole; the account then sat in cash until the next switch. Diagnosed by re-running SPY weekly 26 > IEF with its ledger (same settings). All 5 refusals were buys after a sell on the same day.
+  - Engine fixed after the run (`engine/backtest.py` `run_multi`: switch-day buys are cut to the cash left after the sells; test `test_switch_buy_not_refused_after_gap_down`). The figures above are from before the fix.
+  - Even confounded, QQQ weekly 26 > IEF passed: 370.55% vs SPY 245.67%, drawdown ratio 0.687, and 290.89% after tax (above SPY's 245.67%). Same QQQ hindsight caveat as 0010.
+  - A clean re-run needs 6 more attempts; check-in 2 has used 50 of 50. The owner decides.
+  - Attempt count now 133.

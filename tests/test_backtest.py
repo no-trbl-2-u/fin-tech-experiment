@@ -156,3 +156,17 @@ def test_run_multi_refuses_missing_bar(tmp_path):
 def test_rotate_rejects_same_symbol():
     with pytest.raises(ValueError):
         Rotate(TrendSMA("SPY", 3), "SPY")
+
+
+def test_switch_buy_not_refused_after_gap_down(tmp_path):
+    # SPY rises then falls; on every session open SPY gaps 5% below the prior close.
+    closes = [c for c in CLOSES]
+    opens = [round(c * 0.95, 2) for c in closes]
+    spy = make_bars(MD, closes, opens=opens)
+    lim = dict(relaxed_limits())
+    lim["max_position_pct"] = 25
+    lim["index_etf_symbols"] = ["SPY", "IEF"]
+    b, led = setup(tmp_path, limits=lim)
+    run_multi(Rotate(TrendSMA("SPY", 3), "IEF"), {"SPY": spy, "IEF": IEF}, b, led, MD[0], MD[-1])
+    assert not [r for r in led if r["kind"] == "refusal"]
+    assert b.positions().get("IEF", 0) > 0

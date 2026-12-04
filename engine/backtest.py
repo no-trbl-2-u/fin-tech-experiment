@@ -28,12 +28,16 @@ out"). feeds = {symbol: bars}; the FIRST symbol's dates are the sessions, and ev
 feed must have a bar on each of those dates (else DataError: no silent forward-fill). The
 strategy sees the visible bars of all symbols, oldest first; prices for sizing are each
 symbol's latest visible close.
+On a day with both sells and buys (a switch), sells are submitted first; each buy is then
+cut to what the cash after those sells pays for at its sized price (noted in the ledger).
+A live runner would do the same: wait for the sell fills, then buy. Without this, a gap
+down in the sold asset makes the buy exceed 100% of equity and the governor refuses it.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from engine.data import ClockGate, DataError
-from engine.strategies import Context, weights_to_orders
+from engine.strategies import Context, floor_qty, weights_to_orders
 
 
 @dataclass(frozen=True)
@@ -104,7 +108,18 @@ def run_multi(strategy, feeds, broker, ledger, start, end, asset_class="us_equit
             day.append(by_date[s][d])
         for bar in day:
             broker.begin_session(bar)
+        sold = False
         for order in pending:
+            if order.side == "sell":
+                sold = True
+            elif sold:
+                room = floor_qty(broker.cash() / (order.est_price * (1 + 0.005 + extra_buffer)))
+                if order.qty > room:
+                    ledger.append("note", {"msg": "switch buy cut to cash after sells", "sim_date": d.isoformat(),
+                                           "symbol": order.symbol, "sized_qty": order.qty, "qty": room})
+                    if room <= 0:
+                        continue
+                    order = replace(order, qty=room)
             broker.submit(order)
         pending = []
         for bar in day:
