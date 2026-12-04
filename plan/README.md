@@ -34,12 +34,12 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 7 | The check-in dashboard as a page in the repo | [07-dashboard-in-repo.md](07-dashboard-in-repo.md) | planned | not chunked |
 | 9 | The build loop runs unattended on GitHub Actions | [09-cloud-build-loop.md](09-cloud-build-loop.md) | planned | 2 left |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
-| 11 | Claude proposes new trading rules from the daily results | [11-agent-analyst.md](11-agent-analyst.md) | planned | not chunked |
-| 12 | An AI paper trader competes in the forward simulation | [12-agent-paper-trader.md](12-agent-paper-trader.md) | planned | not chunked |
+| 11 | Claude proposes new trading rules from the daily results | [11-agent-analyst.md](11-agent-analyst.md) | planned | 4 left |
+| 12 | An AI paper trader competes in the forward simulation | [12-agent-paper-trader.md](12-agent-paper-trader.md) | planned | 6 left |
 | 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | not chunked |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | not chunked |
 | 15 | Published simple rules as baselines to beat | [15-baselines.md](15-baselines.md) | planned | not chunked |
-| 16 | The luck panel's "months needed" is an estimate, not a floor | [16-luck-test-honest.md](16-luck-test-honest.md) | planned | not chunked |
+| 16 | The luck panel's "months needed" is an estimate, not a floor | [16-luck-test-honest.md](16-luck-test-honest.md) | planned | 3 left |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).
