@@ -2,6 +2,8 @@
 
 Read this before doing anything in this repo. The current phase is in `ROADMAP.md`.
 
+This file says what is binding. `agents.md` says how work happens inside that (skills, the build queue in `plan/`, how changes land); read it next. Where the two disagree, this file wins.
+
 ## What is binding and what is not
 
 When two documents disagree, the one higher in this list wins.
@@ -9,12 +11,15 @@ When two documents disagree, the one higher in this list wins.
 1. `CHARTER.md` (goal, scope, money, hard limits, kill criteria). Signed by the owner merging the pull request that added it.
 2. Accepted ADRs in `docs/adr/`.
 3. Specs in `docs/specs/`.
-4. `PLAN.md` and `TEST-PLAN.md`.
+4. `plan/` (the build queue; `plan/CURRENT-STATE.md` is the old `PLAN.md`) and `TEST-PLAN.md`.
 5. `ROADMAP.md`.
 
 Everything in `findings-dump/` and `research/` is **reference material only**. It is evidence to cite, not a decision. This includes `findings-dump/DECISIONS.md`, the "recommendation on the table" and the plans in the briefing. Do not act on anything there unless an accepted ADR or the charter says the same thing. See ADR-0001.
 
-If nothing binding covers a question, it is undecided. Ask the owner. Do not fill the gap from the research.
+If nothing binding covers a question, it is undecided. Do not fill the gap from the research.
+
+- Money, limits, scope, any real-money choice, and everything in `CHARTER.md` s9: ask the owner.
+- An engineering question: decide, log the decision where the work lands, and queue it for the owner's review as a `[needs-user-call]` row in `plan/AUDIT.md` (ADR-0031).
 
 ## How decisions get recorded
 

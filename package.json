@@ -1,0 +1,12 @@
+{
+  "name": "fintech",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The nexus kit's scripts and the verify gate for fin-tech-experiment. The engine itself is Python: see requirements.txt and engine/README.md.",
+  "scripts": {
+    "plan:check": "node scripts/plan-check.mjs --since HEAD",
+    "test:run": "python -m pytest -q tests",
+    "verify": "pnpm plan:check && pnpm test:run",
+    "deploy:check": "node scripts/deploy-none.mjs"
+  }
+}
