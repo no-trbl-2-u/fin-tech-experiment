@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(daily-loop)",
+      "Artifact",
+      "mcp__claude-code-remote__add_repo",
+      "mcp__claude-code-remote__register_repo_root",
+      "Bash(git fetch:*)",
+      "Bash(git show:*)",
+      "Bash(git ls-tree:*)",
+      "Bash(git ls-remote:*)",
+      "Bash(git log:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git worktree:*)",
+      "Bash(git checkout:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git config user.name:*)",
+      "Bash(git config user.email:*)",
+      "Bash(git push origin paper-config:*)",
+      "Bash(git push origin HEAD:paper-config:*)",
+      "Bash(git push -u origin paper-config:*)",
+      "Bash(gh api repos/no-trbl-2-u/fin-tech-experiment/actions/:*)",
+      "Bash(gh api -X POST repos/no-trbl-2-u/fin-tech-experiment/actions/workflows/daily-sim.yml/dispatches:*)",
+      "Bash(python3 scripts/:*)",
+      "Bash(python scripts/:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(sleep:*)",
+      "Bash(mkdir:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(date:*)"
+    ]
+  }
+}
