@@ -168,3 +168,34 @@ def test_weekly_strategy_and_montecarlo_view(env):
         grid.load_spec({**raw, "strategies": [{"name": "trend_weekly", "weeks": []}]})
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "montecarlo": {"n": "x"}})
+
+
+def test_rotate_out_and_crypto_on_benchmark_dates(env):
+    from datetime import timedelta
+    from synth import write_csv
+    t, dates = env
+    write_csv(t / "ief.csv", dates, [50 + (i % 7) * 0.1 for i in range(len(dates))])
+    days = [dates[0] + timedelta(days=i) for i in range((dates[-1] - dates[0]).days + 1)]   # 7 days a week
+    write_csv(t / "btc.csv", days, [1000 + (i % 300) * 2 + i * 0.5 for i in range(len(days))])
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["symbols"] = ["SPY", "BTC/USD"]
+    raw["csv"] = {"SPY": str(t / "spy.csv"), "IEF": str(t / "ief.csv"), "BTC/USD": str(t / "btc.csv")}
+    raw["benchmark"] = {"symbol": "SPY", "csv": str(t / "spy.csv")}
+    raw["strategies"] = [{"name": "trend", "months": [3], "out": "IEF"}, {"name": "buyhold"}]
+    raw["dials"] = {}
+    lim = yaml.safe_load((t / "limits.yaml").read_text())
+    lim["crypto_exempt_symbols"] = ["BTC/USD"]
+    (t / "limits.yaml").write_text(yaml.safe_dump(lim))
+    with pytest.raises(grid.GridError):                    # BTC rotating into IEF mixes asset classes
+        grid.run_grid(grid.load_spec(raw))
+    raw["symbols"] = ["SPY"]
+    r = grid.run_grid(grid.load_spec(raw))
+    (rot,) = [x for x in r["results"] if x["combo"].get("out") == "IEF"]
+    assert rot["metrics"]["trades"] > 0 and r["dials"]["strategy"] == ["trend3>IEF", "buyhold"]
+    raw["symbols"] = ["BTC/USD"]
+    raw["strategies"] = [{"name": "buyhold"}]
+    r = grid.run_grid(grid.load_spec(raw))
+    m = r["results"][0]["metrics"]
+    assert m["trades"] == 1 and m["refusals"] == 0
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [{"name": "trend", "months": [3], "out": "TLT"}]})

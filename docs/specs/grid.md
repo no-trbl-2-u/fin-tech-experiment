@@ -16,3 +16,8 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 
 - `strategies` also takes `{name: trend_weekly, weeks: [..]}`: the trend rule on completed ISO-week closes. Dashboard label `trendw<N>`. The week-end flag is lookahead-free: in backtests it comes from the next bar's ISO week; in paper runs from the run time.
 - Optional top-level `montecarlo: {n, block, seed}` (defaults 1000, 21, 0) adds a `montecarlo` block to each result: a seeded, paired block-bootstrap of the tuning-window strategy and benchmark curves (`engine/montecarlo.py`). It reports how often the gate would still pass if the same daily returns came in another order. It is a dashboard view only, never a gate, and never sees the holdout.
+
+## Bonds when out and crypto (ADR-0028)
+
+- A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
+- A symbol with `/` (e.g. `BTC/USD`) is loaded and traded as crypto. Crypto trades every day; its curve is compared with SPY on SPY's session dates only.

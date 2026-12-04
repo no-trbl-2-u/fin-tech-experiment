@@ -22,11 +22,17 @@ Orders skipped for being under $1 notional are written to the ledger as notes.
 `bars` is the market feed the runner steps through; strategy code never touches it.
 Month-end flag: the next session date in `bars` falls in a different month
 (calendar knowledge only; the final bar is never flagged).
+
+run_multi(strategy, feeds, ...) is the same loop for several symbols (ADR-0028 "bonds when
+out"). feeds = {symbol: bars}; the FIRST symbol's dates are the sessions, and every other
+feed must have a bar on each of those dates (else DataError: no silent forward-fill). The
+strategy sees the visible bars of all symbols, oldest first; prices for sizing are each
+symbol's latest visible close.
 """
 from dataclasses import dataclass
 from datetime import date
 
-from engine.data import ClockGate
+from engine.data import ClockGate, DataError
 from engine.strategies import Context, weights_to_orders
 
 
@@ -73,4 +79,57 @@ def run(strategy, bars, broker, ledger, start, end, asset_class="us_equity", fra
     if pending:
         ledger.append("note", {"msg": "orders pending after last session were dropped",
                                "count": len(pending), "sim_date": sessions[-1].date.isoformat()})
+    return curve
+
+
+def run_multi(strategy, feeds, broker, ledger, start, end, asset_class="us_equity", fractional=True):
+    if not feeds:
+        raise ValueError("feeds: at least one symbol")
+    syms = list(feeds)
+    gates = {s: ClockGate(b) for s, b in feeds.items()}
+    by_date = {s: {b.date: b for b in feeds[s]} for s in syms}
+    primary = feeds[syms[0]]
+    all_dates = [b.date for b in primary]
+    nxt = {d: all_dates[i + 1] for i, d in enumerate(all_dates[:-1])}
+    extra_buffer = getattr(broker, "sizing_buffer", lambda ac: 0.0)(asset_class)
+    curve, pending, last_targets = [], [], None
+    sessions = [b.date for b in primary if start <= b.date <= end]
+    if not sessions:
+        raise ValueError("no sessions between start and end")
+    for d in sessions:
+        day = []
+        for s in syms:
+            if d not in by_date[s]:
+                raise DataError(f"{s} has no bar on {d} (session of {syms[0]})")
+            day.append(by_date[s][d])
+        for bar in day:
+            broker.begin_session(bar)
+        for order in pending:
+            broker.submit(order)
+        pending = []
+        for bar in day:
+            broker.mark_close(bar)
+        curve.append(EquityPoint(d, broker.equity()))
+
+        now = day[0].known_at
+        visible = tuple(sorted((b for s in syms for b in gates[s].visible(now)),
+                               key=lambda b: (b.date, b.symbol)))
+        n = nxt.get(d)
+        ctx = Context(now,
+                      n is not None and (n.year, n.month) != (d.year, d.month),
+                      n is not None and n.isocalendar()[:2] != d.isocalendar()[:2])
+        targets = strategy.target_weights(visible, ctx)
+        if targets != last_targets:
+            ledger.append("decision", {"sim_date": d.isoformat(), "targets": targets,
+                                       "strategy": type(strategy).__name__})
+            prices = {s: gates[s].latest(now).close for s in syms if gates[s].latest(now)}
+            pending = weights_to_orders(
+                targets, broker.positions(), broker.equity(), prices, d,
+                fractional=fractional, asset_class=asset_class, buffer=0.005 + extra_buffer,
+                on_skip=lambda info, dd=d: ledger.append(
+                    "note", {"msg": "order skipped", "sim_date": dd.isoformat(), **info}))
+            last_targets = dict(targets)
+    if pending:
+        ledger.append("note", {"msg": "orders pending after last session were dropped",
+                               "count": len(pending), "sim_date": sessions[-1].isoformat()})
     return curve

@@ -14,6 +14,8 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   fewer than `months` completed month-ends the answer is cash.
   Limit: a month whose true last session is missing from the data uses its last
   available bar.
+- Rotate(inner, alt): wraps a one-symbol rule; when the rule says cash, hold `alt` instead
+  (ADR-0028 "bonds when out", e.g. alt=IEF). Weights always sum to 1.
 - TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
   check-in 1 "weekly signals"). Uses ctx.is_week_end the way TrendSMA uses is_month_end.
 
@@ -112,6 +114,17 @@ class TrendSMAWeekly:
             return {self.symbol: 0.0}
         window = closes[-self.weeks:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.weeks else 0.0}
+
+
+class Rotate:
+    def __init__(self, inner, alt):
+        if alt == inner.symbol:
+            raise ValueError("alt must differ from the rule's symbol")
+        self.inner, self.symbol, self.alt = inner, inner.symbol, alt
+
+    def target_weights(self, bars, ctx):
+        w = self.inner.target_weights(bars, ctx).get(self.symbol, 0.0)
+        return {self.symbol: w, self.alt: 1.0 - w}
 
 
 def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005,

@@ -22,14 +22,14 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
-from engine.backtest import run
+from engine.backtest import run, run_multi
 from engine.broker import SimBroker, load_costs
 from engine.data import load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
 from engine.metrics import after_tax_return, benchmark_curve, compare
 from engine.montecarlo import replay
-from engine.strategies import BuyAndHold, TrendSMA, TrendSMAWeekly
+from engine.strategies import BuyAndHold, Rotate, TrendSMA, TrendSMAWeekly
 
 DD_RATIO_MAX = 0.75
 MIN_HOLDOUT_YEARS = 2
@@ -116,13 +116,16 @@ def load_spec(path_or_dict, root=None):
             raise GridError("strategies: entries are {name: buyhold}, {name: trend, months: [..]} "
                             "or {name: trend_weekly, weeks: [..]}")
         if s["name"] == "buyhold":
-            strategies.append(("buyhold", None))
+            strategies.append(("buyhold", None, None))
         else:
             key = "months" if s["name"] == "trend" else "weeks"
             ms = s.get(key)
             if not isinstance(ms, list) or not ms or any(isinstance(m, bool) or not isinstance(m, int) or m < 1 for m in ms):
                 raise GridError(f"{s['name']}: {key} must be a non-empty list of positive integers")
-            strategies += [(s["name"], m) for m in ms]
+            out = s.get("out")
+            if out is not None and (not isinstance(out, str) or out not in csv):
+                raise GridError(f"{s['name']}: out must be a symbol in the csv mapping")
+            strategies += [(s["name"], m, out) for m in ms]
     if not strategies:
         raise GridError("strategies: at least one")
     dials = raw.get("dials") or {}
@@ -159,11 +162,15 @@ def expand(spec):
     """All combinations as dicts, in a stable order. Length is the attempt count."""
     names = sorted(spec["dials"])
     combos = []
-    for sym, (strat, months), vals in itertools.product(
+    for sym, (strat, months, out), vals in itertools.product(
             spec["symbols"], spec["strategies"], itertools.product(*[spec["dials"][n] for n in names])):
+        if out == sym:
+            continue                                  # rotating into itself is not a strategy
         c = {"symbol": sym, "strategy": strat}
         if months is not None:
             c["weeks" if strat == "trend_weekly" else "months"] = months
+        if out is not None:
+            c["out"] = out
         c.update(dict(zip(names, vals)))
         combos.append(c)
     return combos
@@ -207,11 +214,17 @@ def run_grid(spec, experiment=None, progress=None):
     combos = expand(spec)
     if len(combos) > MAX_COMBOS:
         raise ValueError(f"grid has {len(combos)} combinations; ADR-0024 caps a check-in at {MAX_COMBOS}")
-    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s) for s in spec["symbols"]}
+    def _ac(sym):
+        return "crypto" if "/" in sym else "us_equity"     # BTC/USD style symbols are crypto
+    outs = {c["out"] for c in combos if "out" in c}
+    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s))
+               for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
     bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"])
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
     windows = {}
     for s, bars in bars_by.items():
+        if s not in spec["symbols"]:
+            continue
         te = tuning_end_for(spec, [b.date for b in bars])
         windows[s] = (te, tuple(b for b in bars if b.date <= te))     # holdout bars dropped here
     bench_cut = max(te for te, _ in windows.values())
@@ -230,7 +243,20 @@ def run_grid(spec, experiment=None, progress=None):
             strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
                      else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
                      else TrendSMA(combo["symbol"], combo["months"]))
-            curve = run(strat, bars, broker, ledger, spec["start"], te)
+            ac = _ac(combo["symbol"])
+            if "out" in combo:
+                if _ac(combo["out"]) != ac:
+                    raise GridError("out symbol must be the same asset class as the symbol")
+                strat = Rotate(strat, combo["out"])
+                out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped
+                curve = run_multi(strat, {combo["symbol"]: bars, combo["out"]: out_bars}, broker, ledger,
+                                  spec["start"], te, asset_class=ac)
+            else:
+                curve = run(strat, bars, broker, ledger, spec["start"], te, asset_class=ac)
+            if ac == "crypto":
+                # Crypto trades every day; the SPY yardstick only on sessions. Compare on SPY dates.
+                bdates = {b.date for b in bench_bars}
+                curve = [p for p in curve if p.date in bdates]
             if curve[-1].date > te:
                 raise HoldoutError(f"combo {combo} touched {curve[-1].date}, after tuning end {te}")
             dates = [p.date for p in curve]
@@ -276,7 +302,7 @@ def run_grid(spec, experiment=None, progress=None):
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],
                       "strategy": [("buyhold" if m is None else f"trendw{m}" if n == "trend_weekly" else f"trend{m}")
-                                   for n, m in spec["strategies"]],
+                                   + (f">{o}" if o else "") for n, m, o in spec["strategies"]],
                       **spec["dials"]},
             "tax_dial": {"default": tax_rate, "min": 0.0, "max": 0.5, "step": 0.01,
                          "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
