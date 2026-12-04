@@ -22,21 +22,21 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
-from engine.backtest import run
+from engine.backtest import run, run_multi
 from engine.broker import SimBroker, load_costs
-from engine.data import load_bars_csv
+from engine.data import SessionClock, load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
 from engine.metrics import after_tax_return, benchmark_curve, compare
 from engine.montecarlo import replay
-from engine.strategies import BuyAndHold, TrendSMA, TrendSMAWeekly
+from engine.strategies import TSMOM, BuyAndHold, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
 
 DD_RATIO_MAX = 0.75
 MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
 LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
-TOP_KEYS = {"symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
+TOP_KEYS = {"calendar", "symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
             "capital", "limits", "costs", "montecarlo"}
 
 
@@ -112,17 +112,23 @@ def load_spec(path_or_dict, root=None):
         raise GridError(f"holdout_years must be an integer >= {MIN_HOLDOUT_YEARS} (ADR-0019)")
     strategies = []
     for s in raw.get("strategies") or []:
-        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend", "trend_weekly"):
-            raise GridError("strategies: entries are {name: buyhold}, {name: trend, months: [..]} "
-                            "or {name: trend_weekly, weeks: [..]}")
+        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend", "trend_weekly", "tsmom"):
+            raise GridError("strategies: entries are {name: buyhold}, {name: trend, months: [..]}, "
+                            "{name: trend_weekly, weeks: [..]} or {name: tsmom, months: [..]}")
+        vt = s.get("vol_target")
+        if vt is not None and (isinstance(vt, bool) or not isinstance(vt, (int, float)) or not 0 < vt <= 2):
+            raise GridError(f"{s['name']}: vol_target must be a number in (0, 2] (annualised, e.g. 0.15)")
         if s["name"] == "buyhold":
-            strategies.append(("buyhold", None))
+            strategies.append(("buyhold", None, None, vt))
         else:
-            key = "months" if s["name"] == "trend" else "weeks"
+            key = "weeks" if s["name"] == "trend_weekly" else "months"
             ms = s.get(key)
             if not isinstance(ms, list) or not ms or any(isinstance(m, bool) or not isinstance(m, int) or m < 1 for m in ms):
                 raise GridError(f"{s['name']}: {key} must be a non-empty list of positive integers")
-            strategies += [(s["name"], m) for m in ms]
+            out = s.get("out")
+            if out is not None and (not isinstance(out, str) or out not in csv):
+                raise GridError(f"{s['name']}: out must be a symbol in the csv mapping")
+            strategies += [(s["name"], m, out, vt) for m in ms]
     if not strategies:
         raise GridError("strategies: at least one")
     dials = raw.get("dials") or {}
@@ -138,7 +144,10 @@ def load_spec(path_or_dict, root=None):
             raise GridError("montecarlo: {n: int, block: int, seed: int} (all optional)")
         mc = {"n": mc.get("n", 1000), "block": mc.get("block", 21), "seed": mc.get("seed", 0)}
     base = Path(root) if root else Path.cwd()
-    return {"montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+    cal = raw.get("calendar", True)
+    if not isinstance(cal, bool):
+        raise GridError("calendar must be true or false")
+    return {"calendar": cal, "montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
             "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
             "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
             "capital": float(raw.get("capital", 2000.0)),
@@ -159,11 +168,17 @@ def expand(spec):
     """All combinations as dicts, in a stable order. Length is the attempt count."""
     names = sorted(spec["dials"])
     combos = []
-    for sym, (strat, months), vals in itertools.product(
+    for sym, (strat, months, out, vt), vals in itertools.product(
             spec["symbols"], spec["strategies"], itertools.product(*[spec["dials"][n] for n in names])):
+        if out == sym:
+            continue                                  # rotating into itself is not a strategy
         c = {"symbol": sym, "strategy": strat}
         if months is not None:
             c["weeks" if strat == "trend_weekly" else "months"] = months
+        if out is not None:
+            c["out"] = out
+        if vt is not None:
+            c["vol_target"] = vt
         c.update(dict(zip(names, vals)))
         combos.append(c)
     return combos
@@ -199,19 +214,52 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
     return lp, cp
 
 
+def _weekly_curve(curve, bcurve, ledger):
+    """Dashboard drill-down: last point of each ISO week (plus the final day), with what was held.
+    Holding comes from the ledger's fills: the symbol with a non-zero position, or "cash"."""
+    held, fills = {}, {}
+    for r in ledger:
+        if r["kind"] == "fill":
+            fills.setdefault(r["payload"]["date"], []).append(r["payload"])
+    bench = dict(bcurve)
+    out, last_week = [], None
+    rows = []
+    for i, p in enumerate(curve):
+        for f in fills.get(p.date.isoformat(), []):
+            q = held.get(f["symbol"], 0.0) + (f["qty"] if f["side"] == "buy" else -f["qty"])
+            held[f["symbol"]] = q if q > 1e-9 else 0.0
+        hold = "+".join(sorted(s for s, q in held.items() if q > 0)) or "cash"
+        rows.append((p.date, p.equity, bench[p.date], hold))
+    for i, (d, e, b, h) in enumerate(rows):
+        wk = d.isocalendar()[:2]
+        nxt = rows[i + 1][0].isocalendar()[:2] if i + 1 < len(rows) else None
+        if nxt != wk:
+            out.append([d.isoformat(), round(e, 2), round(b, 2), h])
+    return out
+
+
 MAX_COMBOS = 50   # ADR-0024: at most 50 attempts per check-in grid
 
 
-def run_grid(spec, experiment=None, progress=None):
+def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     """Run every combination on the tuning window. Returns the dashboard dict."""
     combos = expand(spec)
     if len(combos) > MAX_COMBOS:
         raise ValueError(f"grid has {len(combos)} combinations; ADR-0024 caps a check-in at {MAX_COMBOS}")
-    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s) for s in spec["symbols"]}
-    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"])
+    def _ac(sym):
+        return "crypto" if "/" in sym else "us_equity"     # BTC/USD style symbols are crypto
+    outs = {c["out"] for c in combos if "out" in c}
+    def _clock(sym):     # calendar: false -> long-history files with pre-1952 Saturdays (data/long/)
+        return None if spec.get("calendar", True) else SessionClock(use_calendar=False, asset_class=_ac(sym))
+    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
+               for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
+    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
+                               clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
     windows = {}
     for s, bars in bars_by.items():
+        if s not in spec["symbols"]:
+            continue
         te = tuning_end_for(spec, [b.date for b in bars])
         windows[s] = (te, tuple(b for b in bars if b.date <= te))     # holdout bars dropped here
     bench_cut = max(te for te, _ in windows.values())
@@ -229,8 +277,24 @@ def run_grid(spec, experiment=None, progress=None):
             broker = SimBroker(spec["capital"], load_limits(lp), load_costs(cp), ledger)
             strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
                      else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
+                     else TSMOM(combo["symbol"], combo["months"]) if combo["strategy"] == "tsmom"
                      else TrendSMA(combo["symbol"], combo["months"]))
-            curve = run(strat, bars, broker, ledger, spec["start"], te)
+            if "vol_target" in combo:
+                strat = VolTarget(strat, combo["vol_target"])
+            ac = _ac(combo["symbol"])
+            if "out" in combo:
+                if _ac(combo["out"]) != ac:
+                    raise GridError("out symbol must be the same asset class as the symbol")
+                strat = Rotate(strat, combo["out"])
+                out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped
+                curve = run_multi(strat, {combo["symbol"]: bars, combo["out"]: out_bars}, broker, ledger,
+                                  spec["start"], te, asset_class=ac)
+            else:
+                curve = run(strat, bars, broker, ledger, spec["start"], te, asset_class=ac)
+            if ac == "crypto":
+                # Crypto trades every day; the SPY yardstick only on sessions. Compare on SPY dates.
+                bdates = {b.date for b in bench_bars}
+                curve = [p for p in curve if p.date in bdates]
             if curve[-1].date > te:
                 raise HoldoutError(f"combo {combo} touched {curve[-1].date}, after tuning end {te}")
             dates = [p.date for p in curve]
@@ -258,6 +322,8 @@ def run_grid(spec, experiment=None, progress=None):
                 # ADR-0028: robustness VIEW for the dashboard (tuning window only), never a gate.
                 results[-1]["montecarlo"] = replay([p.equity for p in curve], [v for _, v in bcurve],
                                                    dd_ratio_max=DD_RATIO_MAX, **spec["montecarlo"])
+            if keep_curves:
+                results[-1]["curve"] = _weekly_curve(curve, bcurve, ledger)
             del curve, broker, ledger
             shutil.rmtree(tmp)
             if progress:
@@ -275,8 +341,10 @@ def run_grid(spec, experiment=None, progress=None):
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],
-                      "strategy": [("buyhold" if m is None else f"trendw{m}" if n == "trend_weekly" else f"trend{m}")
-                                   for n, m in spec["strategies"]],
+                      "strategy": [("buyhold" if m is None else f"trendw{m}" if n == "trend_weekly"
+                                    else f"tsmom{m}" if n == "tsmom" else f"trend{m}")
+                                   + (f">{o}" if o else "") + (f"+vt{round(v * 100)}" if v else "")
+                                   for n, m, o, v in spec["strategies"]],
                       **spec["dials"]},
             "tax_dial": {"default": tax_rate, "min": 0.0, "max": 0.5, "step": 0.01,
                          "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",

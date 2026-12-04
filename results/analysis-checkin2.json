@@ -1,0 +1,430 @@
+{
+ "window": [
+  "2016-01-04",
+  "2024-12-02"
+ ],
+ "holdout_untouched": true,
+ "verified_against_stored": [
+  "0006 SPY buyhold",
+  "0006 SPY trend3",
+  "0006 SPY trend4",
+  "0006 SPY trend6",
+  "0006 SPY trend8",
+  "0006 SPY trend10",
+  "0006 SPY trend12",
+  "0008 SPY buyhold",
+  "0008 SPY trend_weekly4",
+  "0008 SPY trend_weekly8",
+  "0008 SPY trend_weekly13",
+  "0008 SPY trend_weekly20",
+  "0008 SPY trend_weekly26",
+  "0008 SPY trend_weekly40",
+  "0008 SPY trend_weekly52",
+  "0010 QQQ buyhold",
+  "0010 QQQ trend6",
+  "0010 QQQ trend_weekly26",
+  "0010 QQQ trend_weekly40",
+  "0010 IWM buyhold",
+  "0010 IWM trend6",
+  "0010 IWM trend_weekly26",
+  "0010 IWM trend_weekly40",
+  "0013 SPY trend6>IEF",
+  "0013 SPY trend_weekly26>IEF",
+  "0013 SPY trend_weekly40>IEF",
+  "0013 QQQ trend6>IEF",
+  "0013 QQQ trend_weekly26>IEF",
+  "0013 QQQ trend_weekly40>IEF"
+ ],
+ "part1": {
+  "time_in_market_pct": 77.27272727272727,
+  "switches": 23,
+  "days": 2244,
+  "beta_vs_spy": 0.6029321953062945,
+  "alpha_daily_vs_spy": 0.00027842340251997436,
+  "corr_vs_spy": 0.6521994505640065,
+  "beta_vs_qqq": 0.5449802918340935,
+  "alpha_daily_vs_qqq": 0.00020215894194718586,
+  "corr_vs_qqq": 0.745980708932897,
+  "up_capture_vs_spy_monthly": 0.8586677671376796,
+  "down_capture_vs_spy_monthly": 0.6412387713689897,
+  "months": 108,
+  "calendar_years": {
+   "2016": {
+    "strategy": 0.10645242380042097,
+    "spy": 0.12995078509491442,
+    "qqq": 0.09439557180982505
+   },
+   "2017": {
+    "strategy": 0.3234177780467744,
+    "spy": 0.21746344498600023,
+    "qqq": 0.3262283236994219
+   },
+   "2018": {
+    "strategy": 0.09012519345667735,
+    "spy": -0.04961669505962529,
+    "qqq": -0.0012258240261510123
+   },
+   "2019": {
+    "strategy": 0.23381740403994744,
+    "spy": 0.3113600717006497,
+    "qqq": 0.3896086185735719
+   },
+   "2020": {
+    "strategy": 0.31161608297634236,
+    "spy": 0.18453336978436918,
+    "qqq": 0.48621197252208015
+   },
+   "2021": {
+    "strategy": 0.27152564674007396,
+    "spy": 0.28601102039638815,
+    "qqq": 0.27419195087325443
+   },
+   "2022": {
+    "strategy": -0.20162783025426056,
+    "spy": -0.18175292191040215,
+    "qqq": -0.32455822148520497
+   },
+   "2023": {
+    "strategy": 0.34468308889448873,
+    "spy": 0.2617683344756683,
+    "qqq": 0.54852692956882
+   },
+   "2024": {
+    "strategy": 0.08010780343295698,
+    "spy": 0.281945983529974,
+    "qqq": 0.26373027472935795
+   }
+  },
+  "crisis_windows": [
+   {
+    "window": "2018-09-21..2019-04-30",
+    "strategy": 0.04254297791840389,
+    "spy": 0.016008949581452603,
+    "qqq": 0.032780320366132765
+   },
+   {
+    "window": "2020-02-14..2020-08-31",
+    "strategy": 0.11833346765936059,
+    "spy": 0.04821242171189977,
+    "qqq": 0.2652160342444374
+   },
+   {
+    "window": "2022-01-01..2023-01-31",
+    "strategy": -0.19722691242113832,
+    "spy": -0.13029140588195698,
+    "qqq": -0.2526817640047676
+   }
+  ],
+  "totals": {
+   "strategy": 2.8087395143996354,
+   "spy": 2.4567026013592685,
+   "qqq": 4.042305031135712,
+   "strategy_max_dd": 0.2305567172003222,
+   "spy_max_dd": 0.33793888166449937,
+   "qqq_max_dd": 0.35002554931016855
+  },
+  "leave_one_year_out": [
+   {
+    "year_replaced_by_spy": 2016,
+    "total_return": 2.889627888143319,
+    "max_drawdown": 0.23055671720032214,
+    "dd_ratio": 0.6822438307919104,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2017,
+    "total_return": 2.50380749539197,
+    "max_drawdown": 0.23055671720032198,
+    "dd_ratio": 0.6822438307919099,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2018,
+    "total_return": 2.3205015984212065,
+    "max_drawdown": 0.23055671720032206,
+    "dd_ratio": 0.6822438307919102,
+    "return_ok": false,
+    "drawdown_ok": true,
+    "gate_pass": false
+   },
+   {
+    "year_replaced_by_spy": 2019,
+    "total_return": 3.0481102846645296,
+    "max_drawdown": 0.23055671720032223,
+    "dd_ratio": 0.6822438307919106,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2020,
+    "total_return": 2.4397100723139387,
+    "max_drawdown": 0.3379388816644995,
+    "dd_ratio": 1.0000000000000002,
+    "return_ok": false,
+    "drawdown_ok": false,
+    "gate_pass": false
+   },
+   {
+    "year_replaced_by_spy": 2021,
+    "total_return": 2.852129134708984,
+    "max_drawdown": 0.2305567172003223,
+    "dd_ratio": 0.6822438307919109,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2022,
+    "total_return": 2.9035553805118455,
+    "max_drawdown": 0.25110867305275075,
+    "dd_ratio": 0.7430594307939021,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2023,
+    "total_return": 2.5738881177472623,
+    "max_drawdown": 0.2305567172003223,
+    "dd_ratio": 0.6822438307919109,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   },
+   {
+    "year_replaced_by_spy": 2024,
+    "total_return": 3.5204731484005043,
+    "max_drawdown": 0.2305567172003223,
+    "dd_ratio": 0.6822438307919109,
+    "return_ok": true,
+    "drawdown_ok": true,
+    "gate_pass": true
+   }
+  ]
+ },
+ "part2": {
+  "n_trials": 29,
+  "n_unique_curves": 28,
+  "T_days": 2243,
+  "trials": [
+   {
+    "id": "0006",
+    "label": "SPY buyhold",
+    "sharpe_ann": 0.8803405400189173,
+    "total_return": 2.4421004617863
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend3",
+    "sharpe_ann": 0.779794819912156,
+    "total_return": 1.1293030103067574
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend4",
+    "sharpe_ann": 0.8620089623649181,
+    "total_return": 1.246659889499767
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend6",
+    "sharpe_ann": 1.0279194626953077,
+    "total_return": 1.5952356999938004
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend8",
+    "sharpe_ann": 0.9263236804806488,
+    "total_return": 1.476669482344795
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend10",
+    "sharpe_ann": 0.7356142744010867,
+    "total_return": 1.0503239611531279
+   },
+   {
+    "id": "0006",
+    "label": "SPY trend12",
+    "sharpe_ann": 0.8210697413273494,
+    "total_return": 1.2387135836011094
+   },
+   {
+    "id": "0008",
+    "label": "SPY buyhold",
+    "sharpe_ann": 0.8803405400189173,
+    "total_return": 2.4421004617863
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly4",
+    "sharpe_ann": 0.5566738557539916,
+    "total_return": 0.6283926601831336
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly8",
+    "sharpe_ann": 0.6736863329546058,
+    "total_return": 0.8226681313699724
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly13",
+    "sharpe_ann": 0.5966479343018218,
+    "total_return": 0.7266948048186348
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly20",
+    "sharpe_ann": 0.8563835080882904,
+    "total_return": 1.2448608443773619
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly26",
+    "sharpe_ann": 1.0762036805746098,
+    "total_return": 1.7570298476873405
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly40",
+    "sharpe_ann": 1.0203839275492141,
+    "total_return": 1.6735483133444786
+   },
+   {
+    "id": "0008",
+    "label": "SPY trend_weekly52",
+    "sharpe_ann": 0.9287649494006273,
+    "total_return": 1.431050728252028
+   },
+   {
+    "id": "0010",
+    "label": "QQQ buyhold",
+    "sharpe_ann": 0.9269059090327291,
+    "total_return": 4.016526809160895
+   },
+   {
+    "id": "0010",
+    "label": "QQQ trend6",
+    "sharpe_ann": 0.989364534409394,
+    "total_return": 3.1103141983297364
+   },
+   {
+    "id": "0010",
+    "label": "QQQ trend_weekly26",
+    "sharpe_ann": 1.007114798330658,
+    "total_return": 2.8087395143996354
+   },
+   {
+    "id": "0010",
+    "label": "QQQ trend_weekly40",
+    "sharpe_ann": 1.06753638363682,
+    "total_return": 3.38361941158795
+   },
+   {
+    "id": "0010",
+    "label": "IWM buyhold",
+    "sharpe_ann": 0.5556978927099899,
+    "total_return": 1.4552157774634376
+   },
+   {
+    "id": "0010",
+    "label": "IWM trend6",
+    "sharpe_ann": 0.2371338498468192,
+    "total_return": 0.23781179276744258
+   },
+   {
+    "id": "0010",
+    "label": "IWM trend_weekly26",
+    "sharpe_ann": 0.3081063142145804,
+    "total_return": 0.3612689295139804
+   },
+   {
+    "id": "0010",
+    "label": "IWM trend_weekly40",
+    "sharpe_ann": 0.41206856332978165,
+    "total_return": 0.5487428757432395
+   },
+   {
+    "id": "0013",
+    "label": "SPY trend6>IEF",
+    "sharpe_ann": 0.9768667561376476,
+    "total_return": 1.6464110160830958
+   },
+   {
+    "id": "0013",
+    "label": "SPY trend_weekly26>IEF",
+    "sharpe_ann": 1.0398171969548655,
+    "total_return": 1.8462560919706772
+   },
+   {
+    "id": "0013",
+    "label": "SPY trend_weekly40>IEF",
+    "sharpe_ann": 1.0254484807340931,
+    "total_return": 1.8588828368649675
+   },
+   {
+    "id": "0013",
+    "label": "QQQ trend6>IEF",
+    "sharpe_ann": 0.9978592910329799,
+    "total_return": 3.299849098422814
+   },
+   {
+    "id": "0013",
+    "label": "QQQ trend_weekly26>IEF",
+    "sharpe_ann": 1.0554182454120964,
+    "total_return": 3.247716286920806
+   },
+   {
+    "id": "0013",
+    "label": "QQQ trend_weekly40>IEF",
+    "sharpe_ann": 1.0298232847483506,
+    "total_return": 3.288185175607534
+   }
+  ],
+  "spy_sharpe_ann": 0.8817191882387014,
+  "best": "SPY trend_weekly26",
+  "best_exp": "0008",
+  "best_sharpe_ann": 1.0762036805746098,
+  "best_skew": -0.9936429627466614,
+  "best_kurtosis": 9.264950625399267,
+  "var_trial_sharpes_daily": 0.00021894715433773835,
+  "psr_vs_zero": 0.9990105255750608,
+  "psr_vs_spy": 0.7119239980607774,
+  "dsr": {
+   "N=143": {
+    "expected_max_sharpe_ann": 0.6234009409560922,
+    "dsr": 0.9034577346687127
+   },
+   "N=29": {
+    "expected_max_sharpe_ann": 0.4837337171134502,
+    "dsr": 0.955712142737976
+   }
+  },
+  "focus": {
+   "label": "0010 QQQ trend_weekly26",
+   "sharpe_ann": 1.007114798330658,
+   "skew": -0.8731430946537385,
+   "kurtosis": 11.927969245914136,
+   "psr_vs_spy": 0.6413966353498722,
+   "dsr": {
+    "N=143": 0.8661391531497273,
+    "N=29": 0.9347001545498046
+   }
+  },
+  "cscv": {
+   "pbo": 0.7573426573426574,
+   "pbo_le_median": 0.8266511266511266,
+   "median_logit": -0.4054651081081643,
+   "n_combos": 12870,
+   "block_days": 140,
+   "days_used": 2240,
+   "days_dropped": 3
+  }
+ }
+}

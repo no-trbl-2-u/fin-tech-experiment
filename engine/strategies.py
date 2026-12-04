@@ -14,6 +14,15 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   fewer than `months` completed month-ends the answer is cash.
   Limit: a month whose true last session is missing from the data uses its last
   available bar.
+- TSMOM(symbol, months=12): time-series momentum (Moskowitz, Ooi, Pedersen 2012): at each
+  completed month-end, hold if that close is above the close `months` month-ends earlier
+  (adjusted prices, so dividends count), else cash.
+- VolTarget(inner, target=0.15, lookback=21, step=0.25): scales the inner rule's weight by
+  min(1, target / realised volatility), volatility measured on daily closes over `lookback`
+  sessions ending at the last completed week-end (Moreira & Muir 2017, volatility-managed
+  portfolios). Rounded DOWN to `step` so the weight changes rarely; long only, never above 1.
+- Rotate(inner, alt): wraps a one-symbol rule; when the rule says cash, hold `alt` instead
+  (ADR-0028 "bonds when out", e.g. alt=IEF). Weights always sum to 1.
 - TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
   check-in 1 "weekly signals"). Uses ctx.is_week_end the way TrendSMA uses is_month_end.
 
@@ -112,6 +121,60 @@ class TrendSMAWeekly:
             return {self.symbol: 0.0}
         window = closes[-self.weeks:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.weeks else 0.0}
+
+
+class TSMOM(TrendSMA):
+    def target_weights(self, bars, ctx):
+        closes = self.month_end_closes(bars, ctx)
+        if len(closes) < self.months + 1:
+            return {self.symbol: 0.0}
+        return {self.symbol: 1.0 if closes[-1] > closes[-1 - self.months] else 0.0}
+
+
+class VolTarget:
+    def __init__(self, inner, target=0.15, lookback=21, step=0.25):
+        if not (isinstance(target, (int, float)) and 0 < target <= 2):
+            raise ValueError("target must be in (0, 2]")
+        if not isinstance(lookback, int) or isinstance(lookback, bool) or lookback < 5:
+            raise ValueError("lookback must be an integer >= 5")
+        if not (0 < step <= 1):
+            raise ValueError("step must be in (0, 1]")
+        self.inner, self.symbol = inner, inner.symbol
+        self.target, self.lookback, self.step = float(target), lookback, float(step)
+
+    def scale(self, bars, ctx):
+        mine = [b for b in bars if b.symbol == self.symbol]
+        if not mine:
+            return 0.0
+        end = len(mine)
+        if not ctx.is_week_end:                      # use the last COMPLETED week only
+            wk = mine[-1].date.isocalendar()[:2]
+            while end > 0 and mine[end - 1].date.isocalendar()[:2] == wk:
+                end -= 1
+        closes = [b.close for b in mine[max(0, end - self.lookback - 1):end]]
+        if len(closes) < self.lookback + 1:
+            return 0.0
+        rets = [closes[i] / closes[i - 1] - 1 for i in range(1, len(closes))]
+        mean = sum(rets) / len(rets)
+        vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / (len(rets) - 1) * 252)
+        raw = 1.0 if vol <= 0 else min(1.0, self.target / vol)
+        return math.floor(raw / self.step + 1e-9) * self.step
+
+    def target_weights(self, bars, ctx):
+        w = self.inner.target_weights(bars, ctx)
+        k = self.scale(bars, ctx)
+        return {s: v * k for s, v in w.items()}
+
+
+class Rotate:
+    def __init__(self, inner, alt):
+        if alt == inner.symbol:
+            raise ValueError("alt must differ from the rule's symbol")
+        self.inner, self.symbol, self.alt = inner, inner.symbol, alt
+
+    def target_weights(self, bars, ctx):
+        w = self.inner.target_weights(bars, ctx).get(self.symbol, 0.0)
+        return {self.symbol: w, self.alt: 1.0 - w}
 
 
 def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005,

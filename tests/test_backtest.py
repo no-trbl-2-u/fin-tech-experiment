@@ -124,3 +124,49 @@ def test_pending_orders_after_last_session_are_noted_not_filled(tmp_path):
     run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[0])    # single session: signal, no next open
     kinds = [r["kind"] for r in led]
     assert kinds == ["decision", "note"] and b.positions() == {}
+
+
+# --- run_multi + Rotate (ADR-0028 "bonds when out") ---
+from engine.backtest import run_multi  # noqa: E402
+from engine.data import DataError  # noqa: E402
+from engine.strategies import Rotate  # noqa: E402
+
+IEF = make_bars(MD, [50.0] * len(MD), symbol="IEF")
+
+
+def test_rotate_holds_alt_when_rule_says_cash(tmp_path):
+    b, led = setup(tmp_path)
+    curve = run_multi(Rotate(TrendSMA("SPY", 3), "IEF"), {"SPY": BARS, "IEF": IEF}, b, led, MD[0], MD[-1])
+    f = fills(led)
+    syms = [(x["symbol"], x["side"]) for x in f]
+    assert ("IEF", "buy") in syms and ("SPY", "buy") in syms and ("SPY", "sell") in syms
+    assert all(x["date"] > x["signal_date"] for x in f)                   # never fills on its own bar
+    assert len(curve) == len(MD)
+    pos = b.positions()
+    assert pos.get("IEF", 0) > 0 and pos.get("SPY", 0) == 0               # ends in the down leg: bonds
+    assert led.verify() == (True, None)
+
+
+def test_run_multi_refuses_missing_bar(tmp_path):
+    b, led = setup(tmp_path)
+    with pytest.raises(DataError):
+        run_multi(BuyAndHold("SPY"), {"SPY": BARS, "IEF": IEF[:-3]}, b, led, MD[0], MD[-1])
+
+
+def test_rotate_rejects_same_symbol():
+    with pytest.raises(ValueError):
+        Rotate(TrendSMA("SPY", 3), "SPY")
+
+
+def test_switch_buy_not_refused_after_gap_down(tmp_path):
+    # SPY rises then falls; on every session open SPY gaps 5% below the prior close.
+    closes = [c for c in CLOSES]
+    opens = [round(c * 0.95, 2) for c in closes]
+    spy = make_bars(MD, closes, opens=opens)
+    lim = dict(relaxed_limits())
+    lim["max_position_pct"] = 25
+    lim["index_etf_symbols"] = ["SPY", "IEF"]
+    b, led = setup(tmp_path, limits=lim)
+    run_multi(Rotate(TrendSMA("SPY", 3), "IEF"), {"SPY": spy, "IEF": IEF}, b, led, MD[0], MD[-1])
+    assert not [r for r in led if r["kind"] == "refusal"]
+    assert b.positions().get("IEF", 0) > 0

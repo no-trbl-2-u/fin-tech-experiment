@@ -168,3 +168,80 @@ def test_weekly_strategy_and_montecarlo_view(env):
         grid.load_spec({**raw, "strategies": [{"name": "trend_weekly", "weeks": []}]})
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "montecarlo": {"n": "x"}})
+
+
+def test_rotate_out_and_crypto_on_benchmark_dates(env):
+    from datetime import timedelta
+    from synth import write_csv
+    t, dates = env
+    write_csv(t / "ief.csv", dates, [50 + (i % 7) * 0.1 for i in range(len(dates))])
+    days = [dates[0] + timedelta(days=i) for i in range((dates[-1] - dates[0]).days + 1)]   # 7 days a week
+    write_csv(t / "btc.csv", days, [1000 + (i % 300) * 2 + i * 0.5 for i in range(len(days))])
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["symbols"] = ["SPY", "BTC/USD"]
+    raw["csv"] = {"SPY": str(t / "spy.csv"), "IEF": str(t / "ief.csv"), "BTC/USD": str(t / "btc.csv")}
+    raw["benchmark"] = {"symbol": "SPY", "csv": str(t / "spy.csv")}
+    raw["strategies"] = [{"name": "trend", "months": [3], "out": "IEF"}, {"name": "buyhold"}]
+    raw["dials"] = {}
+    lim = yaml.safe_load((t / "limits.yaml").read_text())
+    lim["crypto_exempt_symbols"] = ["BTC/USD"]
+    (t / "limits.yaml").write_text(yaml.safe_dump(lim))
+    with pytest.raises(grid.GridError):                    # BTC rotating into IEF mixes asset classes
+        grid.run_grid(grid.load_spec(raw))
+    raw["symbols"] = ["SPY"]
+    r = grid.run_grid(grid.load_spec(raw))
+    (rot,) = [x for x in r["results"] if x["combo"].get("out") == "IEF"]
+    assert rot["metrics"]["trades"] > 0 and r["dials"]["strategy"] == ["trend3>IEF", "buyhold"]
+    raw["symbols"] = ["BTC/USD"]
+    raw["strategies"] = [{"name": "buyhold"}]
+    r = grid.run_grid(grid.load_spec(raw))
+    m = r["results"][0]["metrics"]
+    assert m["trades"] == 1 and m["refusals"] == 0
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [{"name": "trend", "months": [3], "out": "TLT"}]})
+
+
+def test_keep_curves_weekly_with_holdings(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "trend", "months": [3]}]
+    raw["dials"] = {}
+    (x,) = grid.run_grid(grid.load_spec(raw), keep_curves=True)["results"]
+    c = x["curve"]
+    assert c[0][3] == "cash" and {h for *_, h in c} >= {"cash", "SPY"}
+    assert c[-1][1] == pytest.approx(x["metrics"]["end_equity"], abs=0.01)
+    assert all(c[i][0] < c[i + 1][0] for i in range(len(c) - 1))
+
+
+def test_tsmom_and_vol_target_in_grid(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "tsmom", "months": [3]}, {"name": "buyhold", "vol_target": 0.15},
+                         {"name": "trend_weekly", "weeks": [10], "vol_target": 0.15}]
+    raw["dials"] = {}
+    r = grid.run_grid(grid.load_spec(raw))
+    assert r["dials"]["strategy"] == ["tsmom3", "buyhold+vt15", "trendw10+vt15"]
+    assert [x["combo"].get("vol_target") for x in r["results"]] == [None, 0.15, 0.15]
+    assert all(x["metrics"]["refusals"] == 0 for x in r["results"])
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [{"name": "buyhold", "vol_target": 5}]})
+
+
+def test_calendar_false_loads_saturday_bars(tmp_path):
+    rows = ["date,open,high,low,close,volume"]
+    import datetime as dt
+    d, px = dt.date(1930, 1, 2), 100.0
+    while d < dt.date(1934, 12, 31):
+        if d.weekday() < 6:
+            rows.append(f"{d},{px:.4f},{px*1.001:.4f},{px:.4f},{px*1.001:.4f},0"); px *= 1.001
+        d += dt.timedelta(days=1)
+    f = tmp_path / "m.csv"; f.write_text("\n".join(rows) + "\n")
+    raw = {"symbols": ["SPY"], "csv": {"SPY": str(f)}, "benchmark": {"symbol": "SPY", "csv": str(f)},
+           "window": {"start": "1930-01-02", "end": "1934-12-31"}, "holdout_years": 2,
+           "strategies": [{"name": "buyhold"}], "dials": {}}
+    with pytest.raises(Exception):
+        grid.run_grid(grid.load_spec(raw))
+    r = grid.run_grid(grid.load_spec({**raw, "calendar": False}))
+    assert r["results"][0]["metrics"]["refusals"] == 0
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "calendar": "no"})

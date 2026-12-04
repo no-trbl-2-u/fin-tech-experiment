@@ -1,0 +1,15 @@
+# Experiment 0012 grid: crypto BTC/ETH (ADR-0028), registered before the run.
+symbols: [BTC/USD, ETH/USD]
+csv: {BTC/USD: data/verified/btc_usd_daily.csv, ETH/USD: data/verified/eth_usd_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2021-01-01, end: 2026-12-02}     # Alpaca crypto history starts 2021-01-01
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold}
+  - {name: trend_weekly, weeks: [26]}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}         # dashboard view only, not a gate (ADR-0028)

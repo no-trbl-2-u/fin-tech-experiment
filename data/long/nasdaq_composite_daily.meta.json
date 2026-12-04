@@ -1,0 +1,19 @@
+{
+  "name": "Nasdaq Composite price index (QQQ proxy, price only)",
+  "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NASDAQCOM",
+  "fetched_at_utc": "2026-12-04T15:14:48Z",
+  "row_count": 14076,
+  "first_date": "1971-02-05",
+  "last_date": "2026-12-03",
+  "construction_method": "FRED series NASDAQCOM daily closing index level, rows with missing values ('.') dropped, used as close unchanged. open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+  "limitations": [
+    "PRICE ONLY: no dividends, understates total return by the dividend yield (roughly 1%/yr for Nasdaq-100, ~1-1.5%/yr historically for the Composite; more in early decades). QQQ in data/verified is dividend-adjusted (adjustment=all).",
+    "Index points, not QQQ price level. Composite includes all Nasdaq-listed common stocks (not the Nasdaq-100 that QQQ tracks); heavy in small/illiquid stocks pre-1990s.",
+    "No intraday data: open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+    "Volume is 0 on every row.",
+    "FRED redistributes Nasdaq OMX data; check FRED's terms of use for the series before relying on or redistributing it.",
+    "Dates follow FRED's calendar; dropped missing-value days mean some returns span more than one trading day.",
+    "Calendar: 2019-04-19 (Good Friday, market closed) has a stale FRED value (7998.063) and is not an XNYS session: default SessionClock load fails; load with clock=SessionClock(use_calendar=False) or drop that row."
+  ],
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+}

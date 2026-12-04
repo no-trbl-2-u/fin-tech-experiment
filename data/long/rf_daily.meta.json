@@ -1,0 +1,14 @@
+{
+  "name": "Daily risk-free rate (1-month T-bill, simple daily rate)",
+  "source_url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip",
+  "fetched_at_utc": "2026-12-04T15:14:48Z",
+  "row_count": 26338,
+  "first_date": "1926-07-01",
+  "last_date": "2026-09-30",
+  "construction_method": "RF column of the French daily factors file divided by 100; rf is a decimal simple daily return (0.0001 = 0.01%).",
+  "limitations": [
+    "Daily rate is derived by the source from the monthly T-bill rate (Ibbotson until 2024-05, ICE BofA 1M index after), so it is nearly constant within a month and rounded to 0.01 percent (2 decimals in percent) -> coarse in low-rate eras.",
+    "Not in OHLCV format; not loadable by load_bars_csv."
+  ],
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+}

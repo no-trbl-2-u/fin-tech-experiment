@@ -1,0 +1,20 @@
+{
+  "name": "US stock market total return index (SPY proxy)",
+  "source_url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_daily_CSV.zip",
+  "fetched_at_utc": "2026-12-04T15:14:48Z",
+  "row_count": 26338,
+  "first_date": "1926-07-01",
+  "last_date": "2026-09-30",
+  "construction_method": "Index base 100 before the first day. Daily return = (Mkt-RF + RF)/100 from the Ken French daily Fama/French factors file (CRSP value-weighted market of NYSE/AMEX/NASDAQ common stocks, dividends included). close[t] = close[t-1]*(1+return). open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+  "limitations": [
+    "Total return index in index points, NOT a SPY price level; scale differs from SPY.",
+    "CRSP value-weighted all-US market (thousands of stocks incl. small caps) is not SPY (S&P 500, large caps).",
+    "No intraday data: open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+    "Gross of fees/taxes/trading costs; no ETF tracking error or expense ratio.",
+    "Source file is revised on each CRSP update (this one built from the 202609 CRSP database); re-fetch rather than append.",
+    "Volume is 0 on every row (no volume data); strategies using volume cannot use this file.",
+    "Source data begins 1926-07-01 and has gaps only on non-trading days; early years included Saturday trading days in the CRSP calendar and are NOT XNYS sessions per exchange_calendars (see load check).",
+    "Calendar: 1158 rows (1926-07-10..1952-05-24) are Saturdays, a real CRSP trading day then but not an XNYS session in exchange_calendars: load_bars_csv with the default SessionClock fails; load with clock=SessionClock(use_calendar=False) (known_at then 16:00 New York on every date, incl. 1926-52 Saturday half-days, slightly late, i.e. safe direction)."
+  ],
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+}

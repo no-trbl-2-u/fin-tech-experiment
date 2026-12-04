@@ -1,0 +1,301 @@
+{
+ "best": {
+  "by": "gate then return",
+  "combo": {
+   "cost_multiplier": 1,
+   "strategy": "buyhold",
+   "symbol": "QQQ",
+   "vol_target": 0.15
+  },
+  "metrics": {
+   "after_tax_total_return": 14.112030072334647,
+   "benchmark_cagr": 0.10241478803833948,
+   "benchmark_max_drawdown": 0.5456553593408312,
+   "benchmark_total_return": 17.62349016129967,
+   "cagr": 0.10410164194911564,
+   "dd_ratio": 0.5812667194385243,
+   "drawdown_ok": true,
+   "end": "2015-12-31",
+   "end_equity": 38994.852934684866,
+   "gate_pass": true,
+   "max_drawdown": 0.31717130066809407,
+   "realised_pnl": 36544.9699583982,
+   "refusals": 0,
+   "return_diff": 0.8739363060427614,
+   "return_ok": true,
+   "shortfall": 0.0,
+   "start": "1986-01-02",
+   "start_equity": 2000.0,
+   "total_return": 18.497426467342432,
+   "trades": 346,
+   "verdict_label": "tuning-window only, not a pass"
+  },
+  "verdict_label": "tuning-window only, not a pass"
+ },
+ "dials": {
+  "cost_multiplier": [
+   1
+  ],
+  "strategy": [
+   "buyhold",
+   "trendw26",
+   "trendw26+vt15",
+   "buyhold+vt15"
+  ],
+  "symbol": [
+   "QQQ"
+  ]
+ },
+ "meta": {
+  "attempt_count": 4,
+  "capital": 2000.0,
+  "counts_as_result": false,
+  "experiment": "0016",
+  "experiment_status": "shakedown",
+  "gate": "return >= benchmark AND dd_ratio <= 0.75",
+  "grid_size": 4,
+  "holdout_starts_after": "2015-12-31",
+  "holdout_untouched": true,
+  "holdout_years": 2,
+  "note": "Precomputed results for the check-in dashboard. Every combination is one attempt (ADR-0011). Verdicts are tuning-window only and are not a pass.",
+  "symbols": [
+   "QQQ"
+  ],
+  "tuning_end": {
+   "QQQ": "2015-12-31"
+  },
+  "verdict_label": "tuning-window only, not a pass",
+  "window_end_full": "2017-12-31",
+  "window_start": "1986-01-02"
+ },
+ "results": [
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ"
+   },
+   "metrics": {
+    "after_tax_total_return": 33.822009219753284,
+    "benchmark_cagr": 0.10241478803833948,
+    "benchmark_max_drawdown": 0.5456553593408312,
+    "benchmark_total_return": 17.62349016129967,
+    "cagr": 0.12565902127647988,
+    "dd_ratio": 1.519011020820786,
+    "drawdown_ok": false,
+    "end": "2015-12-31",
+    "end_equity": 69644.01843950657,
+    "gate_pass": false,
+    "max_drawdown": 0.8288565044086489,
+    "realised_pnl": 0.0,
+    "refusals": 0,
+    "return_diff": 16.198519058453613,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1986-01-02",
+    "start_equity": 2000.0,
+    "total_return": 33.822009219753284,
+    "trades": 1,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.787,
+    "benchmark_return_pct": {
+     "p5": 3.180373561600925,
+     "p50": 18.12926984553341,
+     "p95": 78.01758739894184
+    },
+    "block": 21,
+    "dd_ok_rate": 0.0,
+    "gate_pass_rate": 0.0,
+    "n": 1000,
+    "return_gap_p50": 12.774722041550383,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.4302610201133434,
+     "p50": 0.5845324508591814,
+     "p95": 0.7836236928835468
+    },
+    "strategy_return_pct": {
+     "p5": 2.441115813211387,
+     "p50": 32.47727641093431,
+     "p95": 298.39846342968565
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "QQQ",
+    "weeks": 26
+   },
+   "metrics": {
+    "after_tax_total_return": 10.661876969084208,
+    "benchmark_cagr": 0.10241478803833948,
+    "benchmark_max_drawdown": 0.5456553593408312,
+    "benchmark_total_return": 17.62349016129967,
+    "cagr": 0.09417803912795697,
+    "dd_ratio": 1.0707411205283313,
+    "drawdown_ok": false,
+    "end": "2015-12-31",
+    "end_equity": 29744.19855446945,
+    "gate_pass": false,
+    "max_drawdown": 0.5842556308828909,
+    "realised_pnl": 26751.85256792099,
+    "refusals": 0,
+    "return_diff": -3.7513908840649446,
+    "return_ok": false,
+    "shortfall": 3.7513908840649446,
+    "start": "1986-01-02",
+    "start_equity": 2000.0,
+    "total_return": 13.872099277234726,
+    "trades": 131,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.383,
+    "benchmark_return_pct": {
+     "p5": 3.180373561600925,
+     "p50": 18.12926984553341,
+     "p95": 78.01758739894184
+    },
+    "block": 21,
+    "dd_ok_rate": 0.123,
+    "gate_pass_rate": 0.086,
+    "n": 1000,
+    "return_gap_p50": -2.8514439495720056,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.29324122888994514,
+     "p50": 0.4279603478817946,
+     "p95": 0.6352314844178819
+    },
+    "strategy_return_pct": {
+     "p5": 1.790599291418816,
+     "p50": 13.483630708078449,
+     "p95": 67.36395487278001
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "QQQ",
+    "vol_target": 0.15,
+    "weeks": 26
+   },
+   "metrics": {
+    "after_tax_total_return": 4.388657900864018,
+    "benchmark_cagr": 0.10241478803833948,
+    "benchmark_max_drawdown": 0.5456553593408312,
+    "benchmark_total_return": 17.62349016129967,
+    "cagr": 0.06585592025820408,
+    "dd_ratio": 0.4357046194113845,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 13545.513211052494,
+    "gate_pass": false,
+    "max_drawdown": 0.2377445606713791,
+    "realised_pnl": 11534.155872185234,
+    "refusals": 0,
+    "return_diff": -11.850733555773424,
+    "return_ok": false,
+    "shortfall": 11.850733555773424,
+    "start": "1986-01-02",
+    "start_equity": 2000.0,
+    "total_return": 5.772756605526247,
+    "trades": 345,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.097,
+    "benchmark_return_pct": {
+     "p5": 3.180373561600925,
+     "p50": 18.12926984553341,
+     "p95": 78.01758739894184
+    },
+    "block": 21,
+    "dd_ok_rate": 0.661,
+    "gate_pass_rate": 0.088,
+    "n": 1000,
+    "return_gap_p50": -11.788750554495484,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.18765831177923986,
+     "p50": 0.2749197585492029,
+     "p95": 0.42522875355164114
+    },
+    "strategy_return_pct": {
+     "p5": 1.3685483626364547,
+     "p50": 5.650863998376791,
+     "p95": 16.92248450513202
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ",
+    "vol_target": 0.15
+   },
+   "metrics": {
+    "after_tax_total_return": 14.112030072334647,
+    "benchmark_cagr": 0.10241478803833948,
+    "benchmark_max_drawdown": 0.5456553593408312,
+    "benchmark_total_return": 17.62349016129967,
+    "cagr": 0.10410164194911564,
+    "dd_ratio": 0.5812667194385243,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 38994.852934684866,
+    "gate_pass": true,
+    "max_drawdown": 0.31717130066809407,
+    "realised_pnl": 36544.9699583982,
+    "refusals": 0,
+    "return_diff": 0.8739363060427614,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1986-01-02",
+    "start_equity": 2000.0,
+    "total_return": 18.497426467342432,
+    "trades": 346,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.521,
+    "benchmark_return_pct": {
+     "p5": 3.180373561600925,
+     "p50": 18.12926984553341,
+     "p95": 78.01758739894184
+    },
+    "block": 21,
+    "dd_ok_rate": 0.594,
+    "gate_pass_rate": 0.38,
+    "n": 1000,
+    "return_gap_p50": 0.40856568739882704,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.21065885448767485,
+     "p50": 0.2967561696783237,
+     "p95": 0.44913480339632583
+    },
+    "strategy_return_pct": {
+     "p5": 4.7377423711455275,
+     "p50": 18.585196756830896,
+     "p95": 64.17558069625079
+    }
+   }
+  }
+ ],
+ "tax_dial": {
+  "default": 0.24,
+  "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
+  "max": 0.5,
+  "min": 0.0,
+  "note": "ADR-0025: reports only. Gate verdicts are pre-tax. Open positions untaxed.",
+  "step": 0.01
+ }
+}
