@@ -3,10 +3,8 @@
 > A scheduled job builds one chunk per tick and opens a pull
 > request, with no session open, and cannot reach trading.
 
-**Not built until ADR-0032 is Accepted.** ADR-0020 point 5
-(accepted) forbids unattended AI; ADR-0032 (proposed) lifts
-that for building only. The roadmap row reads `plan only`
-until the owner accepts it.
+ADR-0032 (accepted 2026-12-04) allows this, for building
+only, and sets its limits.
 
 ## Why
 
@@ -19,8 +17,8 @@ same day:
   `daily-sim`, `heartbeat` and `verify-data` only.
 - The repo is private, so every tick spends Actions minutes
   that the paper run and the daily simulation also need.
-- `main` is not protected (`plan/AUDIT.md`), though ADR-0016
-  says a merge needs the `tests` check.
+- `main` was protected on 2026-12-04: a merge needs the
+  `tests` check (ADR-0016), and the repo allows auto-merge.
 - This repo lands changes as pull requests (ADR-0031). The
   kit calls that pull-request mode: `NEXUS_LOOP_MODE` unset.
 
@@ -51,6 +49,12 @@ same day:
   before the model starts (`scripts/cloud/idle.mjs`).
 - **Protection.** `main` requires the `tests` check, as
   ADR-0016 says, before the schedule is switched on.
+- **Merging.** The loop's pull requests merge when green, as
+  spec 10 sets out (ADR-0032 point 2). The loop itself never
+  merges.
+- **Budget.** At most 80% of the account's monthly Actions
+  minutes (ADR-0032 point 7). The cadence is set from the dry
+  run's measurement to stay under it.
 
 Decisions made upfront (do not ask):
 
@@ -77,24 +81,20 @@ Decisions made upfront (do not ask):
 - **A3** One manual run builds one chunk and opens a pull
   request whose `tests` check runs and passes.
 - **A4** `.github/CLOUD_LOOP.md` records the minutes that run
-  used, the monthly cost at one tick a day, and how to stop
-  the loop.
+  used, the monthly cost at one tick a day as a share of the
+  80% budget, and how to stop the loop.
 - **A5** GitHub reports `main` as protected with `tests`
   required, or the owner's reason why not is recorded.
 
 ## Open questions
 
-- How many Actions minutes a month may the loop use? Not
-  decided: money and limits are the owner's. The dry run (A4)
-  gives the number to decide from.
 - Pull requests opened with the workflow's own token do not
   start other workflows, so `tests` would not run on them. The
   playbook's answer is a GitHub App or a personal access
-  token. Which one is the owner's to create. Default: the
+  token, stored as a GitHub secret. The keys in the PC's
+  `.env` cannot do this: GitHub's runners cannot read that
+  file. Which one is the owner's to create. Default: the
   GitHub App the playbook names.
-- Branch protection on a private repo may need a paid GitHub
-  plan. Pay, make the repo public, or accept no protection?
-  The owner's call.
 
 ## Chunks
 Measure: 5 open · 0 closed · next A6
