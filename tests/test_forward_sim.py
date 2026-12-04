@@ -26,8 +26,8 @@ def setup(tmp_path, last_n_forward=10):
     return ds
 
 
-def run(tmp_path, *extra):
-    return fs.main(["--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"), "--candidates",
+def run(tmp_path, *extra, now="2027-06-01T00:00:00"):
+    return fs.main(["--now", now, "--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"), "--candidates",
                     str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"), "--limits",
                     str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml"), *extra])
 
@@ -43,6 +43,18 @@ def test_scores_only_after_holdout(tmp_path):
     for x in r["results"]:
         assert x["curve"][0][0] >= "2026-12-03"
     assert r["results"][0]["total_return"] > r["results"][1]["total_return"]
+    spy = r["results"][1]                       # SPY hold is the benchmark, run the same way
+    assert spy["total_return"] == spy["benchmark_return"]
+    assert r["benchmark_curve"][0][0] == "2026-12-03"
+
+
+def test_incomplete_bar_is_dropped(tmp_path):
+    import json
+    ds = setup(tmp_path, last_n_forward=3)
+    last = ds[-1]
+    assert run(tmp_path, now=f"{last.isoformat()}T15:00:00") == 0      # mid-session on the last day
+    r = json.loads((tmp_path / "o.json").read_text())
+    assert r["days"] == 2 and r["last_date"] == ds[-2].isoformat()
 
 
 def test_no_forward_days_yet(tmp_path):
