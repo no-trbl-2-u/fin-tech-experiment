@@ -77,3 +77,14 @@ def compare(strategy_curve, benchmark_curve, periods_per_year=TRADING_DAYS):
     keys = ("total_return", "cagr", "max_drawdown", "volatility")
     return {"strategy": ms, "benchmark": mb,
             "difference": {k: ms[k] - mb[k] for k in keys if ms[k] is not None and mb[k] is not None}}
+
+
+def after_tax_return(start_equity, end_equity, realised_pnl, tax_rate):
+    """ADR-0025: reports-only after-tax total return. Tax is charged on net realised gains
+    at `tax_rate`; open positions are untaxed (the same rule applies to the benchmark,
+    which never sells). Losses give no credit. Never touches cash or the gate."""
+    if not 0 <= tax_rate <= 1:
+        raise MetricsError("tax_rate must be between 0 and 1")
+    if start_equity <= 0:
+        raise MetricsError("start_equity must be positive")
+    return (end_equity - tax_rate * max(0.0, realised_pnl)) / start_equity - 1

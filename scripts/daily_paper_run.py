@@ -28,7 +28,7 @@ from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
-from engine.strategies import BuyAndHold, Context, TrendSMA, weights_to_orders  # noqa: E402
+from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, weights_to_orders  # noqa: E402
 from run_backtest import find_experiment  # noqa: E402
 
 MAX_STALE_DAYS = 5
@@ -57,6 +57,11 @@ def month_end_flag(visible, now):
     return (last.year, last.month) != (today.year, today.month)
 
 
+def week_end_flag(visible, now):
+    """Last visible bar is a week-end iff its ISO week is over at `now` (same idea as month_end_flag)."""
+    return visible[-1].date.isocalendar()[:2] != now.date().isocalendar()[:2]
+
+
 def orders_logged_today(ledger, now):
     day = now.date().isoformat()
     return sum(1 for r in ledger if r["kind"] == "order" and r["ts_utc"][:10] == day)
@@ -82,8 +87,14 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if (now.date() - last.date).days > MAX_STALE_DAYS:
         raise Refused(f"newest completed bar {last.date} is older than {MAX_STALE_DAYS} days")
 
-    strat = BuyAndHold(a.symbol) if a.strategy == "buyhold" else TrendSMA(a.symbol, a.months)
-    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, now)))
+    if a.strategy == "buyhold":
+        strat = BuyAndHold(a.symbol)
+    elif a.strategy == "trend_weekly":
+        strat = TrendSMAWeekly(a.symbol, a.weeks)
+    else:
+        strat = TrendSMA(a.symbol, a.months)
+    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, now),
+                                                    week_end_flag(visible, now)))
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
@@ -142,9 +153,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
 def main(argv=None, **injected):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--experiment", required=True)
-    ap.add_argument("--strategy", default="buyhold", choices=["buyhold", "trend"])
+    ap.add_argument("--strategy", default="buyhold", choices=["buyhold", "trend", "trend_weekly"])
     ap.add_argument("--symbol", default="SPY")
     ap.add_argument("--months", type=int, default=10)
+    ap.add_argument("--weeks", type=int, default=40)
     ap.add_argument("--feed", default="iex", choices=["iex", "sip"])
     ap.add_argument("--lookback-days", type=int, default=420)
     ap.add_argument("--deposited-usd", type=float, default=2000.0,

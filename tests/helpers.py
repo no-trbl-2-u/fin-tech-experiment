@@ -12,6 +12,7 @@ def relaxed_limits(**kw):
     """Real limits file with the size caps opened so sim runs can trade. Test use only."""
     d = copy.deepcopy(load_limits(LIMITS_PATH))
     d.pop("daily_loss_stop_pct", None)    # exactly one daily-stop key allowed
+    d.pop("max_order_pct", None)          # exactly one order-cap key allowed
     d.update(max_position_pct=100, max_order_usd=1e9, daily_loss_stop_usd=1e9,
              max_orders_per_day=1000, permanent_stop_usd=1e9)
     d.update(kw)

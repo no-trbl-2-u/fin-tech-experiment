@@ -112,7 +112,8 @@ def test_accepted_order_and_fill_are_logged(tmp_path):
 
 
 def test_insufficient_cash_and_no_short(tmp_path):
-    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=100))
+    led = Ledger(tmp_path / "l.jsonl")
+    b = SimBroker(500, relaxed_limits(), costs(commission_usd=100), led, fractional=False)
     b.begin_session(BARS[1])
     r = b.submit(Order("SPY", "buy", 4, est_price=110, signal_date=D[0]))     # 440 + 100 fee > 500
     assert isinstance(r, Rejection) and r.source == "broker" and "cash" in r.reasons[0]
@@ -138,11 +139,17 @@ def test_orders_today_resets_each_session(tmp_path):
     assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=125, signal_date=D[1])), Fill)
 
 
-def test_costs_file_loads_and_is_marked_placeholder():
+def test_costs_file_loads_and_every_cost_states_its_source():
     c = load_costs(COSTS_PATH)
     assert c["short_term_tax_rate"] >= 0
-    text = open(COSTS_PATH).read()
-    assert "TBD-owner" in text and "TBD" in text
+    for line in open(COSTS_PATH).read().splitlines():
+        key = line.split("#")[0].strip()
+        if key.split(":")[0].strip() in ("half_spread_bps", "slippage_bps", "commission_usd",
+                                          "fee_taker_bps", "fee_maker_bps"):
+            assert "#" in line, f"unlabelled cost: {line}"
+            note = line.split("#", 1)[1]
+            assert any(w in note for w in ("SOURCE", "ASSUMPTION")), f"cost without source: {line}"
+            assert "TBD" not in note, f"cost still TBD: {line}"
 
 
 @pytest.mark.parametrize("bad", [{}, {"half_spread_bps": -1, "slippage_bps": 0, "commission_usd": 0, "short_term_tax_rate": 0},
@@ -156,3 +163,22 @@ def test_bad_costs_rejected(bad):
 def test_load_costs_missing_file():
     with pytest.raises(BrokerError):
         load_costs("/nonexistent/costs.yaml")
+
+
+def test_fractional_buy_short_of_cash_fills_what_cash_buys(tmp_path):
+    # Sized at the signal close; the open is higher, so the full qty is unaffordable.
+    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=0))
+    b.begin_session(BARS[1])
+    price = BARS[1].open
+    r = b.submit(Order("SPY", "buy", 500 / price * 1.02, est_price=price * 0.98, signal_date=D[0]))
+    assert isinstance(r, Fill) and r.qty <= 500 / price and r.qty > 500 / price - 1e-5
+    assert b.cash() >= 0 and b.cash() < 0.01
+    notes = [x for x in led if x["kind"] == "note" and "clipped_buy" in x["payload"]]
+    assert len(notes) == 1 and notes[0]["payload"]["filled_qty"] == r.qty
+
+
+def test_buy_with_no_affordable_qty_still_rejected(tmp_path):
+    b, _ = mk(tmp_path, cash=50, cost=costs(commission_usd=100))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 0.4, est_price=BARS[1].open, signal_date=D[0]))   # fee alone > cash
+    assert isinstance(r, Rejection) and "cash" in r.reasons[0]

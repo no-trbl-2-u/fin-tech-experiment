@@ -1,6 +1,6 @@
 # Spec: alerts and weekly heartbeat
 
-Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (weekly heartbeat), both Proposed.
+Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (weekly heartbeat), both Accepted.
 
 ## Alerts
 

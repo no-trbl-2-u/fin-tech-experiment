@@ -82,6 +82,21 @@ Read on 2026-12-03 from Alpaca's docs (through the Alpaca docs tool), the Custom
 - Whether Alpaca's practice account allows shorting in practice: the docs say yes; no test order was placed (not allowed for agents here). The shakedown in Q4 tests it.
 - The Alpaca status history before 19 Nov was seen only through search snippets.
 
+### Re-check 2026-12-04 (Q6 pass)
+
+| Fact | Source | Quote | Confidence |
+|---|---|---|---|
+| Account is self-directed; trading through the API is a stated service | files.alpaca.markets/disclosures/library/AcctAppMarginAndCustAgmt.pdf (v25 2026.06), s.4 | "My Account is self-directed." | 90 |
+| Third-party access is at the customer's risk; a third party trading needs a POA | same, s.4 | "My use or My grant of access to My Account to any third party ... is solely at My risk." | 85 |
+| Fractional orders cannot be shorted | docs.alpaca.markets/docs/fractional-trading | "We do not support short sales in fractional orders." | 90 |
+| Crypto cannot be shorted or bought on margin | docs.alpaca.markets/docs/crypto-trading | "Cryptocurrencies can not be sold short." | 90 |
+| Options need account approval; levels 0 to 3 (3 adds spreads) | docs.alpaca.markets/docs/options-trading-overview | "Each customer account has to be approved for options before the first options trade is made." | 80 |
+| The $25,000 day-trading minimum is replaced by an intraday margin rule | docs.alpaca.markets/us/docs/the-intraday-margin-rule | "The specific $25,000 equity minimum required to day trade has been removed." | 75 (recent change; effective date not verified) |
+
+Not read: the "Risks of Automated Trading" disclosure, the Terms and Conditions PDF, the options agreement. Reading of the agreement is not a legal opinion.
+
+Consequences for the engine: shorting is impossible with fractional shares (ADR-0023) and on crypto, and needs $2,000 equity live, so the parked shorting switch (Q4) would need whole-share orders. Our own code with our own keys reads as the customer acting; no outside app gets trading access (ADR-0026).
+
 ### Questions in `docs/QUESTIONS.md` these facts bear on
 
 - Q6: agreement text read; no ban found; AI-as-third-party reading still open; shorting on paper documented as supported but not tested.

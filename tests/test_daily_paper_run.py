@@ -192,3 +192,10 @@ def test_month_end_flag_uses_run_time_not_wall_clock():
     bars = [NS(date=date(2026, 11, 30))]
     assert month_end_flag(bars, datetime(2026, 12, 3, 15, tzinfo=UTC))
     assert not month_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))
+
+
+def test_week_end_flag_uses_run_time():
+    week_end_flag = cli.week_end_flag
+    bars = [type("B", (), {"date": date(2026, 11, 27)})()]       # a Friday
+    assert week_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))     # next Monday
+    assert not week_end_flag(bars, datetime(2026, 11, 27, 22, tzinfo=UTC))  # same day

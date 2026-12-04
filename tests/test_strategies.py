@@ -127,3 +127,41 @@ def test_weights_to_orders_asset_class_is_stamped():
     o = weights_to_orders({"BTC/USD": 0.5}, {}, 1000.0, {"BTC/USD": 50000.0}, date(2020, 1, 6),
                           asset_class="crypto")
     assert o[0].asset_class == "crypto" and o[0].qty == 0.009950
+
+
+# --- weekly trend (ADR-0028 "weekly signals") ---
+from engine.strategies import TrendSMAWeekly  # noqa: E402
+
+
+def weekly_bars(week_end_closes, mid=100.0):
+    """Mon (mid) and Fri (close) bars of consecutive ISO weeks from 2024-01-01 (a Monday)."""
+    from datetime import timedelta
+    dates, closes = [], []
+    for i, c in enumerate(week_end_closes):
+        mon = date(2024, 1, 1) + timedelta(weeks=i)
+        dates += [mon, mon + timedelta(days=4)]
+        closes += [mid, c]
+    return make_bars(dates, closes)
+
+
+def test_weekly_trend_holds_above_and_cash_below():
+    s = TrendSMAWeekly("SPY", weeks=3)
+    assert s.target_weights(weekly_bars([10, 12, 14]), Context(NOW, False, True)) == {"SPY": 1.0}
+    assert s.target_weights(weekly_bars([14, 12, 10]), Context(NOW, False, True)) == {"SPY": 0.0}
+
+
+def test_weekly_trend_ignores_running_week():
+    s = TrendSMAWeekly("SPY", weeks=3)
+    # not week-end: the last week (close 30) is still running, so only [14, 12] are complete -> cash
+    assert s.target_weights(weekly_bars([14, 12, 30]), Context(NOW, False, False)) == {"SPY": 0.0}
+    assert s.target_weights(weekly_bars([14, 12, 30]), Context(NOW, False, True)) == {"SPY": 1.0}
+
+
+def test_weekly_trend_rejects_bad_weeks():
+    for w in (0, -1, 2.5, True):
+        with pytest.raises(ValueError):
+            TrendSMAWeekly("SPY", weeks=w)
+
+
+def test_context_week_end_defaults_false():
+    assert Context(NOW, True).is_week_end is False

@@ -1,23 +1,25 @@
-# PLACEHOLDER costs for the simulated broker. Shakedown only (ADR-0008): no run under
-# these numbers counts for any gate. None of these values is an owner decision.
-# Sources are TBD until measured (ADR-0010 evidence says Alpaca stock/ETF commission is $0;
-# the spread and slippage figures below are guesses, not measurements).
+# Costs for the simulated broker. Engineering estimates, not owner decisions.
+# US equities measured 2026-12-04 (see half_spread_bps); slippage is a stated assumption.
+# Runs that count must say which values they used (docs/experiments/).
 
-half_spread_bps: 1.0          # SOURCE: TBD. Paid on every fill, in the unfavourable direction.
-slippage_bps: 1.0             # SOURCE: TBD. Extra adverse move per fill.
-commission_usd: 0.0           # SOURCE: TBD (ADR-0010 evidence: $0 on Alpaca stocks/ETFs).
+half_spread_bps: 0.5          # SOURCE: Alpaca SIP SPY quotes, 120 quotes at 2026-12-02 14:31Z, 2026-12-03 14:31Z,
+                              # 2026-11-25 17:00Z: spread $0.01-$0.06 on ~$735 = at most 0.41 bps half-spread;
+                              # rounded up to 0.5. Small sample, SPY only; confidence 60. Paid on every fill.
+slippage_bps: 1.0             # ASSUMPTION (not measured): extra adverse move per fill for a <=$2,000 order.
+                              # Conservative; re-measure from paper fills (reconcile) once paper runs.
+commission_usd: 0.0           # SOURCE: docs/ACCOUNT-FACTS.md ($0 commission on Alpaca stocks/ETFs).
 
 # Flat short-term tax rate applied in REPORTING only, never to cash.
-# TBD-owner: tax treatment is an owner question. 0.24 is a stand-in, not advice.
+# ADR-0025: default of the dashboard tax dial. Reports only; the gate is pre-tax. Not tax advice.
 short_term_tax_rate: 0.24
 
 # Crypto (ADR-0010 paper only, ADR-0023 D10). Used when an order's asset_class is crypto.
 # fee_*_bps: SOURCE docs/ACCOUNT-FACTS.md, Alpaca section "Crypto fees" (https://docs.alpaca.markets/us/docs/crypto-fees,
 # checked 2026-12-03, confidence 90): tier 1 (30-day volume under $100,000) maker 0.15%, taker 0.25%.
 # A market order is a taker, so SimBroker charges fee_taker_bps of the notional per side.
-# half_spread_bps and slippage_bps are PLACEHOLDERS (SOURCE: TBD, not measured).
+# Crypto half_spread_bps and slippage_bps are assumptions, not measured. No crypto run counts until measured.
 crypto:
-  fee_taker_bps: 25
-  fee_maker_bps: 15
-  half_spread_bps: 5          # SOURCE: TBD. Guess; crypto spreads are wider than SPY.
-  slippage_bps: 5             # SOURCE: TBD. Guess.
+  fee_taker_bps: 25           # SOURCE: docs/ACCOUNT-FACTS.md, Alpaca crypto fees tier 1 (checked 2026-12-03)
+  fee_maker_bps: 15           # SOURCE: same as fee_taker_bps
+  half_spread_bps: 5          # ASSUMPTION (guess, not measured); crypto spreads are wider than SPY.
+  slippage_bps: 5             # ASSUMPTION (guess, not measured).

@@ -76,9 +76,9 @@ Build order, safety first and live trading last:
 5. Two control strategies: buy and hold, and a simple trend rule.
 6. The chosen strategy.
 7. Cockpit: results against the index fund, limits, STOP.
-8. Live adapter for the Robinhood agentic account.
+8. Live adapter for the real-money broker, chosen by a later ADR (ADR-0004; charter section 2).
 
-News archiving no longer applies: the news idea is dropped (ADR-0012, proposed).
+News archiving no longer applies: the news idea is dropped (ADR-0012, accepted).
 
 ## Phase 6: Simulator test plan
 
@@ -90,9 +90,9 @@ News archiving no longer applies: the news idea is dropped (ADR-0012, proposed).
 
 Stages:
 
-1. **Historical backtest, rules only.** No AI in the loop. Costs included. Compared with buy and hold. The most recent data is held back and used once. Tuning attempts are capped (about 45 tries on 5 years of data is enough to produce a good-looking result from noise).
+1. **Historical backtest, rules only.** No AI in the loop. Costs included. Compared with buy and hold. The most recent data is held back and used once. Tuning attempts are capped: at most 50 combinations per check-in, each counted (ADR-0024). Newest 2 years held out (ADR-0025).
 2. **AI component, post-cutoff data only.** A model already knows what happened before its training cutoff, and date fences in the prompt do not reliably stop that. AI decisions are scored only on data after the cutoff and on live data.
-3. **Paper trading.** The full system on live prices with simulated money for the agreed period.
-4. **Small live stake.** Phone approval on. The broker statement is reconciled with the log.
+3. **Paper trading.** The full system on live prices with simulated money for at least 1 month (ADR-0006).
+4. **Small live stake.** $500, unattended once the owner arms it (ADR-0013). The broker statement is reconciled with the log.
 
 A failed gate sends the work back a stage or triggers the kill criteria. It is not tuned around.

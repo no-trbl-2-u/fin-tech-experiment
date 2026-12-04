@@ -74,9 +74,15 @@ def test_refuses_to_overwrite_existing_results(env):
     assert cli.main(args(env, "r4")) == 2
 
 
-def test_placeholder_limits_refuse_orders_and_say_so(env, capsys):
+def test_small_order_cap_refuses_orders_and_says_so(env, capsys):
+    import yaml
+    lim = yaml.safe_load(open(os.path.join(os.path.dirname(COSTS_PATH), "limits.yaml")))
+    lim.pop("max_order_pct", None)
+    lim["max_order_usd"] = 200                      # far below a full-weight buy of the capital
+    p = env / "small-cap-limits.yaml"
+    p.write_text(yaml.safe_dump(lim))
     a = args(env, "r5")
-    a[a.index("--limits") + 1] = os.path.join(os.path.dirname(COSTS_PATH), "limits.yaml")
+    a[a.index("--limits") + 1] = str(p)
     assert cli.main(a) == 0
     res = json.loads((env / "results" / "r5.json").read_text())
     assert res["fills"] == 0 and res["refusals"] >= 1

@@ -27,16 +27,17 @@ from engine.broker import SimBroker, load_costs
 from engine.data import load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
-from engine.metrics import benchmark_curve, compare
-from engine.strategies import BuyAndHold, TrendSMA
+from engine.metrics import after_tax_return, benchmark_curve, compare
+from engine.montecarlo import replay
+from engine.strategies import BuyAndHold, TrendSMA, TrendSMAWeekly
 
 DD_RATIO_MAX = 0.75
 MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
-LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct")
+LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
 TOP_KEYS = {"symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
-            "capital", "limits", "costs"}
+            "capital", "limits", "costs", "montecarlo"}
 
 
 class GridError(Exception):
@@ -111,15 +112,17 @@ def load_spec(path_or_dict, root=None):
         raise GridError(f"holdout_years must be an integer >= {MIN_HOLDOUT_YEARS} (ADR-0019)")
     strategies = []
     for s in raw.get("strategies") or []:
-        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend"):
-            raise GridError("strategies: entries are {name: buyhold} or {name: trend, months: [..]}")
+        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend", "trend_weekly"):
+            raise GridError("strategies: entries are {name: buyhold}, {name: trend, months: [..]} "
+                            "or {name: trend_weekly, weeks: [..]}")
         if s["name"] == "buyhold":
             strategies.append(("buyhold", None))
         else:
-            ms = s.get("months")
+            key = "months" if s["name"] == "trend" else "weeks"
+            ms = s.get(key)
             if not isinstance(ms, list) or not ms or any(isinstance(m, bool) or not isinstance(m, int) or m < 1 for m in ms):
-                raise GridError("trend: months must be a non-empty list of positive integers")
-            strategies += [("trend", m) for m in ms]
+                raise GridError(f"{s['name']}: {key} must be a non-empty list of positive integers")
+            strategies += [(s["name"], m) for m in ms]
     if not strategies:
         raise GridError("strategies: at least one")
     dials = raw.get("dials") or {}
@@ -128,8 +131,14 @@ def load_spec(path_or_dict, root=None):
     dials = {k: _nums(v, k) for k, v in dials.items()}
     if any(v <= 0 for v in dials.get("cost_multiplier", [])):
         raise GridError("cost_multiplier must be > 0")
+    mc = raw.get("montecarlo")
+    if mc is not None:
+        if not isinstance(mc, dict) or set(mc) - {"n", "block", "seed"} or any(
+                isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in mc.values()):
+            raise GridError("montecarlo: {n: int, block: int, seed: int} (all optional)")
+        mc = {"n": mc.get("n", 1000), "block": mc.get("block", 21), "seed": mc.get("seed", 0)}
     base = Path(root) if root else Path.cwd()
-    return {"symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+    return {"montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
             "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
             "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
             "capital": float(raw.get("capital", 2000.0)),
@@ -154,7 +163,7 @@ def expand(spec):
             spec["symbols"], spec["strategies"], itertools.product(*[spec["dials"][n] for n in names])):
         c = {"symbol": sym, "strategy": strat}
         if months is not None:
-            c["months"] = months
+            c["weeks" if strat == "trend_weekly" else "months"] = months
         c.update(dict(zip(names, vals)))
         combos.append(c)
     return combos
@@ -177,6 +186,8 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
             lim[k] = combo[k]
     if "daily_loss_stop_pct" in combo:
         lim.pop("daily_loss_stop_usd", None)      # exactly one daily-stop key allowed
+    if "max_order_pct" in combo:
+        lim.pop("max_order_usd", None)            # exactly one order-cap key allowed
     cost = dict(base_costs)
     m = combo.get("cost_multiplier", 1.0)
     for k in ("half_spread_bps", "slippage_bps", "commission_usd"):
@@ -206,6 +217,7 @@ def run_grid(spec, experiment=None, progress=None):
     bench_cut = max(te for te, _ in windows.values())
     bench_bars = tuple(b for b in bench_bars if b.date <= bench_cut)
     hold_from = min(te for te, _ in windows.values())
+    tax_rate = base_costs["short_term_tax_rate"]          # ADR-0025: dial default, reports only
     results, work = [], tempfile.mkdtemp(prefix="grid-")
     try:
         for i, combo in enumerate(combos):
@@ -216,13 +228,15 @@ def run_grid(spec, experiment=None, progress=None):
             ledger = Ledger(tmp / "ledger.jsonl")
             broker = SimBroker(spec["capital"], load_limits(lp), load_costs(cp), ledger)
             strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
+                     else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
                      else TrendSMA(combo["symbol"], combo["months"]))
             curve = run(strat, bars, broker, ledger, spec["start"], te)
             if curve[-1].date > te:
                 raise HoldoutError(f"combo {combo} touched {curve[-1].date}, after tuning end {te}")
             dates = [p.date for p in curve]
             try:
-                cmp_ = compare(curve, benchmark_curve(bench_bars, dates, spec["capital"]))
+                bcurve = benchmark_curve(bench_bars, dates, spec["capital"])
+                cmp_ = compare(curve, bcurve)
             except Exception as e:
                 raise GridError(f"benchmark does not cover {combo['symbol']} dates: {e}")
             s, b = cmp_["strategy"], cmp_["benchmark"]
@@ -230,12 +244,20 @@ def run_grid(spec, experiment=None, progress=None):
             results.append({"combo": combo, "metrics": {
                 "total_return": s["total_return"], "cagr": s["cagr"], "max_drawdown": s["max_drawdown"],
                 "benchmark_total_return": b["total_return"], "benchmark_cagr": b["cagr"],
-                "benchmark_max_drawdown": b["max_drawdown"], "dd_ratio": v["dd_ratio"],
+                "benchmark_max_drawdown": b["max_drawdown"],
+                "start_equity": s["start_equity"], "end_equity": s["end_equity"], "dd_ratio": v["dd_ratio"],
                 "return_diff": s["total_return"] - b["total_return"],
                 "shortfall": max(0.0, b["total_return"] - s["total_return"]),
+                "realised_pnl": broker.tax_report()["realised_pnl"],
+                "after_tax_total_return": after_tax_return(s["start_equity"], s["end_equity"],
+                                                           broker.tax_report()["realised_pnl"], tax_rate),
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
                 "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
+            if spec.get("montecarlo"):
+                # ADR-0028: robustness VIEW for the dashboard (tuning window only), never a gate.
+                results[-1]["montecarlo"] = replay([p.equity for p in curve], [v for _, v in bcurve],
+                                                   dd_ratio_max=DD_RATIO_MAX, **spec["montecarlo"])
             del curve, broker, ledger
             shutil.rmtree(tmp)
             if progress:
@@ -253,8 +275,12 @@ def run_grid(spec, experiment=None, progress=None):
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],
-                      "strategy": [f"trend{m}" if m else "buyhold" for _, m in spec["strategies"]],
+                      "strategy": [("buyhold" if m is None else f"trendw{m}" if n == "trend_weekly" else f"trend{m}")
+                                   for n, m in spec["strategies"]],
                       **spec["dials"]},
+            "tax_dial": {"default": tax_rate, "min": 0.0, "max": 0.5, "step": 0.01,
+                         "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
+                         "note": "ADR-0025: reports only. Gate verdicts are pre-tax. Open positions untaxed."},
             "results": results,
             "best": {"by": "gate then return", "combo": best["combo"], "metrics": best["metrics"],
                      "verdict_label": VERDICT_LABEL}}

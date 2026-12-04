@@ -1,0 +1,60 @@
+name: verify-data
+
+# ADR-0023 T3: fetch daily bars with the owner's paper keys and compare them with the stored CSV.
+# Read-only market data. No orders. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Symbol"
+        required: true
+        default: "SPY"
+        type: string
+      start:
+        description: "First date (YYYY-MM-DD)"
+        required: true
+        default: "2016-01-01"
+        type: string
+      feed:
+        description: "Data feed (iex is free; sip may need a paid plan)"
+        required: true
+        default: "sip"
+        type: choice
+        options: [iex, sip]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Fetch and compare
+        env:
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
+          SYMBOL: ${{ inputs.symbol }}
+          START: ${{ inputs.start }}
+          FEED: ${{ inputs.feed }}
+        run: |
+          if [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
+            echo "NOTICE: repository secrets ALPACA_API_KEY / ALPACA_API_SECRET are not set. Nothing was run."
+            exit 0
+          fi
+          lower=$(echo "$SYMBOL" | tr 'A-Z/' 'a-z_')
+          mkdir -p data/fetched
+          cmp=""
+          if [ -f "data/verified/${lower}_daily.csv" ]; then cmp="--compare data/verified/${lower}_daily.csv"; fi
+          python scripts/fetch_bars.py --symbol "$SYMBOL" --start "$START" --end "$(date -u -d yesterday +%F)" \
+            --feed "$FEED" --adjustment all --ignore-volume --out "data/fetched/${lower}_daily.csv" $cmp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bars-${{ inputs.symbol }}
+          path: data/fetched/
+          retention-days: 30

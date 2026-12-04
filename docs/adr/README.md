@@ -30,3 +30,5 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0024](0024-paper-size-window-daily-stop-attempt-cap.md) | Paper size $2,000, all available history, daily stop blocks buys, 50 attempts per check-in | Accepted |
 | [0025](0025-holdout-tax-failed-gate.md) | Two-year holdout, pre- and after-tax reports, failed gate goes back one stage | Accepted |
 | [0026](0026-quantconnect-finalist-crosscheck.md) | Finalists are re-run on QuantConnect as an independent backtest | Accepted |
+| [0027](0027-order-size-and-count-limits.md) | A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day | Proposed |
+| [0028](0028-checkin-1-decisions.md) | Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob | Proposed |
