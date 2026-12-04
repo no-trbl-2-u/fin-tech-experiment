@@ -1,0 +1,1403 @@
+{
+ "best": {
+  "by": "gate then return",
+  "combo": {
+   "cost_multiplier": 1,
+   "strategy": "buyhold",
+   "symbol": "SPY"
+  },
+  "metrics": {
+   "after_tax_total_return": 2.4421004617863,
+   "benchmark_cagr": 0.1493289133401774,
+   "benchmark_max_drawdown": 0.33793888166449937,
+   "benchmark_total_return": 2.4567026013592685,
+   "cagr": 0.14878308785363115,
+   "dd_ratio": 0.9982690446388113,
+   "drawdown_ok": false,
+   "end": "2024-12-02",
+   "end_equity": 6884.2009235726,
+   "gate_pass": false,
+   "max_drawdown": 0.3373539245455281,
+   "realised_pnl": 0.0,
+   "refusals": 0,
+   "return_diff": -0.014602139572968742,
+   "return_ok": false,
+   "shortfall": 0.014602139572968742,
+   "start": "2016-01-04",
+   "start_equity": 2000.0,
+   "total_return": 2.4421004617863,
+   "trades": 1,
+   "verdict_label": "tuning-window only, not a pass"
+  },
+  "verdict_label": "tuning-window only, not a pass"
+ },
+ "dials": {
+  "cost_multiplier": [
+   1,
+   2,
+   4
+  ],
+  "strategy": [
+   "buyhold",
+   "trendw4",
+   "trendw8",
+   "trendw13",
+   "trendw20",
+   "trendw26",
+   "trendw40",
+   "trendw52"
+  ],
+  "symbol": [
+   "SPY"
+  ]
+ },
+ "meta": {
+  "attempt_count": 24,
+  "capital": 2000.0,
+  "counts_as_result": true,
+  "experiment": "0008",
+  "experiment_status": "counts",
+  "gate": "return >= benchmark AND dd_ratio <= 0.75",
+  "grid_size": 24,
+  "holdout_starts_after": "2024-12-02",
+  "holdout_untouched": true,
+  "holdout_years": 2,
+  "note": "Precomputed results for the check-in dashboard. Every combination is one attempt (ADR-0011). Verdicts are tuning-window only and are not a pass.",
+  "symbols": [
+   "SPY"
+  ],
+  "tuning_end": {
+   "SPY": "2024-12-02"
+  },
+  "verdict_label": "tuning-window only, not a pass",
+  "window_end_full": "2026-12-02",
+  "window_start": "2016-01-04"
+ },
+ "results": [
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "SPY"
+   },
+   "metrics": {
+    "after_tax_total_return": 2.4421004617863,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.14878308785363115,
+    "dd_ratio": 0.9982690446388113,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 6884.2009235726,
+    "gate_pass": false,
+    "max_drawdown": 0.3373539245455281,
+    "realised_pnl": 0.0,
+    "refusals": 0,
+    "return_diff": -0.014602139572968742,
+    "return_ok": false,
+    "shortfall": 0.014602139572968742,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 2.4421004617863,
+    "trades": 1,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.008,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.0,
+    "gate_pass_rate": 0.0,
+    "n": 1000,
+    "return_gap_p50": -0.008714716246304821,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.1624686023004404,
+     "p50": 0.29139858134791796,
+     "p95": 0.48527176557715856
+    },
+    "strategy_return_pct": {
+     "p5": 0.5387046250641767,
+     "p50": 2.5757480409359275,
+     "p95": 6.419427828923187
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "buyhold",
+    "symbol": "SPY"
+   },
+   "metrics": {
+    "after_tax_total_return": 2.44158668335295,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.14876384549208432,
+    "dd_ratio": 0.9982692216154212,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 6883.1733667059,
+    "gate_pass": false,
+    "max_drawdown": 0.3373539843528057,
+    "realised_pnl": 0.0,
+    "refusals": 0,
+    "return_diff": -0.01511591800631873,
+    "return_ok": false,
+    "shortfall": 0.01511591800631873,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 2.44158668335295,
+    "trades": 1,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.008,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.0,
+    "gate_pass_rate": 0.0,
+    "n": 1000,
+    "return_gap_p50": -0.008713826925348389,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.16246862376564952,
+     "p50": 0.2913986259308572,
+     "p95": 0.48527183580423716
+    },
+    "strategy_return_pct": {
+     "p5": 0.5387047346096685,
+     "p50": 2.5757489512501026,
+     "p95": 6.419430365876834
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "buyhold",
+    "symbol": "SPY"
+   },
+   "metrics": {
+    "after_tax_total_return": 2.4405594697460002,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.14872536597722497,
+    "dd_ratio": 0.9982695490377198,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 6881.118939492,
+    "gate_pass": false,
+    "max_drawdown": 0.33735409500153113,
+    "realised_pnl": 0.0,
+    "refusals": 0,
+    "return_diff": -0.016143131613268302,
+    "return_ok": false,
+    "shortfall": 0.016143131613268302,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 2.4405594697460002,
+    "trades": 1,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.008,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.0,
+    "gate_pass_rate": 0.0,
+    "n": 1000,
+    "return_gap_p50": -0.00873268595795551,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.16246866347816483,
+     "p50": 0.2913987084132162,
+     "p95": 0.4852719657305076
+    },
+    "strategy_return_pct": {
+     "p5": 0.5387049372784871,
+     "p50": 2.575750635412125,
+     "p95": 6.4194350594670295
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 4
+   },
+   "metrics": {
+    "after_tax_total_return": 0.47999208299285656,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.05623830243281058,
+    "dd_ratio": 0.6157137646496506,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3256.785320366267,
+    "gate_pass": false,
+    "max_drawdown": 0.20807362105114166,
+    "realised_pnl": 1236.6714765856425,
+    "refusals": 0,
+    "return_diff": -1.828309941176135,
+    "return_ok": false,
+    "shortfall": 1.828309941176135,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.6283926601831336,
+    "trades": 123,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.011,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.392,
+    "gate_pass_rate": 0.011,
+    "n": 1000,
+    "return_gap_p50": -1.9416503024603045,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.14328903094844478,
+     "p50": 0.2379922819498534,
+     "p95": 0.4120801269670701
+    },
+    "strategy_return_pct": {
+     "p5": -0.1271843914260392,
+     "p50": 0.6143599877240693,
+     "p95": 1.780255165617481
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 4
+   },
+   "metrics": {
+    "after_tax_total_return": 0.4573618765878018,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.05406304789103289,
+    "dd_ratio": 0.6213033851281549,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3197.4979299730576,
+    "gate_pass": false,
+    "max_drawdown": 0.20996257114457642,
+    "realised_pnl": 1178.2257366560573,
+    "refusals": 0,
+    "return_diff": -1.8579536363727398,
+    "return_ok": false,
+    "shortfall": 1.8579536363727398,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.5987489649865287,
+    "trades": 123,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.009,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.377,
+    "gate_pass_rate": 0.009,
+    "n": 1000,
+    "return_gap_p50": -1.9710712886390163,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.14546929480285423,
+     "p50": 0.24089713740630253,
+     "p95": 0.4168532864532482
+    },
+    "strategy_return_pct": {
+     "p5": -0.142174988817389,
+     "p50": 0.5856299684229527,
+     "p95": 1.7337084229256572
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 4
+   },
+   "metrics": {
+    "after_tax_total_return": 0.41333296470761893,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.04972597135608936,
+    "dd_ratio": 0.6324426876632621,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3082.141414551023,
+    "gate_pass": false,
+    "max_drawdown": 0.21372697458581305,
+    "realised_pnl": 1064.481188065772,
+    "refusals": 0,
+    "return_diff": -1.9156318940837571,
+    "return_ok": false,
+    "shortfall": 1.9156318940837571,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.5410707072755114,
+    "trades": 123,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.007,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.355,
+    "gate_pass_rate": 0.007,
+    "n": 1000,
+    "return_gap_p50": -2.0322219428987114,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.1480709212540012,
+     "p50": 0.24650885217015497,
+     "p95": 0.4268692085721338
+    },
+    "strategy_return_pct": {
+     "p5": -0.1713884794652928,
+     "p50": 0.5313356895761381,
+     "p95": 1.6429411697490908
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 8
+   },
+   "metrics": {
+    "after_tax_total_return": 0.6279294034474114,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06968157788569185,
+    "dd_ratio": 0.585896851766606,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3645.3362627399447,
+    "gate_pass": false,
+    "max_drawdown": 0.1979973268567578,
+    "realised_pnl": 1622.8227326880074,
+    "refusals": 0,
+    "return_diff": -1.6340344699892961,
+    "return_ok": false,
+    "shortfall": 1.6340344699892961,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.8226681313699724,
+    "trades": 75,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.028,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.523,
+    "gate_pass_rate": 0.025,
+    "n": 1000,
+    "return_gap_p50": -1.7897369818594304,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.13103837307772437,
+     "p50": 0.21189734021652432,
+     "p95": 0.37527355438234056
+    },
+    "strategy_return_pct": {
+     "p5": 0.035304497793183565,
+     "p50": 0.8018003910539273,
+     "p95": 2.11467936652227
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 8
+   },
+   "metrics": {
+    "after_tax_total_return": 0.612404182084092,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06833782845320768,
+    "dd_ratio": 0.5915544891240191,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3604.7288944241627,
+    "gate_pass": false,
+    "max_drawdown": 0.19990926249818528,
+    "realised_pnl": 1583.002209399913,
+    "refusals": 0,
+    "return_diff": -1.654338154147187,
+    "return_ok": false,
+    "shortfall": 1.654338154147187,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.8023644472120814,
+    "trades": 75,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.027,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.513,
+    "gate_pass_rate": 0.024,
+    "n": 1000,
+    "return_gap_p50": -1.8102322401424429,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.13142819867222846,
+     "p50": 0.21332244078469947,
+     "p95": 0.3797228437203271
+    },
+    "strategy_return_pct": {
+     "p5": 0.0219317080724426,
+     "p50": 0.7813898241710737,
+     "p95": 2.078624481452738
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 8
+   },
+   "metrics": {
+    "after_tax_total_return": 0.5818729275281562,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06565540487149724,
+    "dd_ratio": 0.6028293223738753,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 3524.8665528322003,
+    "gate_pass": false,
+    "max_drawdown": 0.2037194670375954,
+    "realised_pnl": 1504.6695740661999,
+    "refusals": 0,
+    "return_diff": -1.6942693249431684,
+    "return_ok": false,
+    "shortfall": 1.6942693249431684,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.7624332764161001,
+    "trades": 75,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.023,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.491,
+    "gate_pass_rate": 0.021,
+    "n": 1000,
+    "return_gap_p50": -1.853974808184557,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.13294654251241936,
+     "p50": 0.21690986609704194,
+     "p95": 0.38746739312659595
+    },
+    "strategy_return_pct": {
+     "p5": -0.004876026110931075,
+     "p50": 0.7432129626486152,
+     "p95": 2.013735296583079
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 13
+   },
+   "metrics": {
+    "after_tax_total_return": 0.582015439737952,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06320847689587605,
+    "dd_ratio": 0.7685574393474975,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 3453.3896096372696,
+    "gate_pass": false,
+    "max_drawdown": 0.2597254415480246,
+    "realised_pnl": 1205.661375672358,
+    "refusals": 0,
+    "return_diff": -1.7300077965406337,
+    "return_ok": false,
+    "shortfall": 1.7300077965406337,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.7266948048186348,
+    "trades": 57,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.018,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.375,
+    "gate_pass_rate": 0.014,
+    "n": 1000,
+    "return_gap_p50": -1.8663521637580216,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.14761330585984547,
+     "p50": 0.2428916406519899,
+     "p95": 0.4140069887826747
+    },
+    "strategy_return_pct": {
+     "p5": -0.07587964152706428,
+     "p50": 0.6810570522811812,
+     "p95": 2.017575267358607
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 13
+   },
+   "metrics": {
+    "after_tax_total_return": 0.5705868622448991,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06219371510163563,
+    "dd_ratio": 0.773780717013943,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 3424.127016229445,
+    "gate_pass": false,
+    "max_drawdown": 0.2614905901612464,
+    "realised_pnl": 1178.9720489151944,
+    "refusals": 0,
+    "return_diff": -1.7446390932445461,
+    "return_ok": false,
+    "shortfall": 1.7446390932445461,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.7120635081147224,
+    "trades": 57,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.017,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.366,
+    "gate_pass_rate": 0.013,
+    "n": 1000,
+    "return_gap_p50": -1.881886304587538,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.14799482776533723,
+     "p50": 0.2445234608648177,
+     "p95": 0.4169027431752273
+    },
+    "strategy_return_pct": {
+     "p5": -0.08559986457162061,
+     "p50": 0.6660912742036929,
+     "p95": 1.9924831622861303
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 13
+   },
+   "metrics": {
+    "after_tax_total_return": 0.5480209177592976,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.06016710261835723,
+    "dd_ratio": 0.7841899011905815,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 3366.3437884517434,
+    "gate_pass": false,
+    "max_drawdown": 0.2650082582209394,
+    "realised_pnl": 1126.2581372214509,
+    "refusals": 0,
+    "return_diff": -1.7735307071333968,
+    "return_ok": false,
+    "shortfall": 1.7735307071333968,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 0.6831718942258718,
+    "trades": 57,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.013,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.354,
+    "gate_pass_rate": 0.011,
+    "n": 1000,
+    "return_gap_p50": -1.908492622069861,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.14897878821145386,
+     "p50": 0.24687251048656805,
+     "p95": 0.4216841610597955
+    },
+    "strategy_return_pct": {
+     "p5": -0.10209596049120784,
+     "p50": 0.636569965289421,
+     "p95": 1.9429257221822045
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 20
+   },
+   "metrics": {
+    "after_tax_total_return": 1.0971140606269394,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.09498371761190016,
+    "dd_ratio": 0.7728886768250601,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 4489.721688754724,
+    "gate_pass": false,
+    "max_drawdown": 0.2611891350974155,
+    "realised_pnl": 1231.2231979201867,
+    "refusals": 0,
+    "return_diff": -1.2118417569819067,
+    "return_ok": false,
+    "shortfall": 1.2118417569819067,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.2448608443773619,
+    "trades": 35,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.075,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.567,
+    "gate_pass_rate": 0.065,
+    "n": 1000,
+    "return_gap_p50": -1.3666637793823189,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.12919187941547006,
+     "p50": 0.202234125301402,
+     "p95": 0.33772952809177326
+    },
+    "strategy_return_pct": {
+     "p5": 0.20244550703354447,
+     "p50": 1.2040219503456524,
+     "p95": 2.811964336214626
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 20
+   },
+   "metrics": {
+    "after_tax_total_return": 1.08737594961066,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.09434173846309424,
+    "dd_ratio": 0.7774485960380443,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 4466.317888004588,
+    "gate_pass": false,
+    "max_drawdown": 0.26273010909673183,
+    "realised_pnl": 1214.8582865969515,
+    "refusals": 0,
+    "return_diff": -1.2235436573569745,
+    "return_ok": false,
+    "shortfall": 1.2235436573569745,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.233158944002294,
+    "trades": 35,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.071,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.562,
+    "gate_pass_rate": 0.061,
+    "n": 1000,
+    "return_gap_p50": -1.3803992446736237,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.1294917418404661,
+     "p50": 0.20333918650023972,
+     "p95": 0.338749212224756
+    },
+    "strategy_return_pct": {
+     "p5": 0.19314768245488034,
+     "p50": 1.1943952931467137,
+     "p95": 2.796073635402107
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 20
+   },
+   "metrics": {
+    "after_tax_total_return": 1.0680528016073891,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.0930589186956774,
+    "dd_ratio": 0.7865399057569846,
+    "drawdown_ok": false,
+    "end": "2024-12-02",
+    "end_equity": 4419.875990721488,
+    "gate_pass": false,
+    "max_drawdown": 0.26580241613601613,
+    "realised_pnl": 1182.3766146112916,
+    "refusals": 0,
+    "return_diff": -1.2467646059985245,
+    "return_ok": false,
+    "shortfall": 1.2467646059985245,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.209937995360744,
+    "trades": 35,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.068,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.557,
+    "gate_pass_rate": 0.059,
+    "n": 1000,
+    "return_gap_p50": -1.4029260149546081,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.12977036235070613,
+     "p50": 0.20468976843189365,
+     "p95": 0.3420972254702017
+    },
+    "strategy_return_pct": {
+     "p5": 0.17728153599364704,
+     "p50": 1.1755237638241915,
+     "p95": 2.764490272001949
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 26
+   },
+   "metrics": {
+    "after_tax_total_return": 1.5255418563246534,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.12052824927797068,
+    "dd_ratio": 0.5899471904240465,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5514.059695374681,
+    "gate_pass": false,
+    "max_drawdown": 0.19936609377301573,
+    "realised_pnl": 1929.0665946890563,
+    "refusals": 0,
+    "return_diff": -0.699672753671928,
+    "return_ok": false,
+    "shortfall": 0.699672753671928,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.7570298476873405,
+    "trades": 25,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.211,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.755,
+    "gate_pass_rate": 0.201,
+    "n": 1000,
+    "return_gap_p50": -0.8516636734521184,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.11290890082525436,
+     "p50": 0.16864474845952124,
+     "p95": 0.27089575125250015
+    },
+    "strategy_return_pct": {
+     "p5": 0.578751224445323,
+     "p50": 1.690245153310305,
+     "p95": 3.4580676333280183
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 26
+   },
+   "metrics": {
+    "after_tax_total_return": 1.5169640630552097,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.12005943676191144,
+    "dd_ratio": 0.5931258877078858,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5493.534375701511,
+    "gate_pass": false,
+    "max_drawdown": 0.20044029917826636,
+    "realised_pnl": 1915.02603996288,
+    "refusals": 0,
+    "return_diff": -0.709935413508513,
+    "return_ok": false,
+    "shortfall": 0.709935413508513,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.7467671878507556,
+    "trades": 25,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.21,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.754,
+    "gate_pass_rate": 0.2,
+    "n": 1000,
+    "return_gap_p50": -0.8624988464122048,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.112908867830305,
+     "p50": 0.16903205777548405,
+     "p95": 0.2718738412980618
+    },
+    "strategy_return_pct": {
+     "p5": 0.5735824513957979,
+     "p50": 1.6820164786526663,
+     "p95": 3.440136111492188
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 26
+   },
+   "metrics": {
+    "after_tax_total_return": 1.4999050692615805,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.11912240872768054,
+    "dd_ratio": 0.5994706697213408,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5452.713035359615,
+    "gate_pass": false,
+    "max_drawdown": 0.20258444771629835,
+    "realised_pnl": 1887.0954034852243,
+    "refusals": 0,
+    "return_diff": -0.7303460836794611,
+    "return_ok": false,
+    "shortfall": 0.7303460836794611,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.7263565176798075,
+    "trades": 25,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.204,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.749,
+    "gate_pass_rate": 0.195,
+    "n": 1000,
+    "return_gap_p50": -0.877901381552936,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.11316661082643606,
+     "p50": 0.170044541486139,
+     "p95": 0.272909950663666
+    },
+    "strategy_return_pct": {
+     "p5": 0.5577340020021044,
+     "p50": 1.6612320108574603,
+     "p95": 3.4172387844691885
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 40
+   },
+   "metrics": {
+    "after_tax_total_return": 1.4563367496532047,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.11666883310590914,
+    "dd_ratio": 0.47810548039306905,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5347.096626688957,
+    "gate_pass": false,
+    "max_drawdown": 0.161570431361702,
+    "realised_pnl": 1810.0963640939503,
+    "refusals": 0,
+    "return_diff": -0.7831542880147899,
+    "return_ok": false,
+    "shortfall": 0.7831542880147899,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.6735483133444786,
+    "trades": 21,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.169,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.706,
+    "gate_pass_rate": 0.158,
+    "n": 1000,
+    "return_gap_p50": -0.9610943797773701,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.11733391474278974,
+     "p50": 0.17670408013001557,
+     "p95": 0.27935213474797105
+    },
+    "strategy_return_pct": {
+     "p5": 0.5390182658063434,
+     "p50": 1.587846026374558,
+     "p95": 3.3733077593355114
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 40
+   },
+   "metrics": {
+    "after_tax_total_return": 1.4493355691060477,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.11627631622194312,
+    "dd_ratio": 0.48142809862247815,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5330.369978337046,
+    "gate_pass": false,
+    "max_drawdown": 0.16269327325034658,
+    "realised_pnl": 1798.745167187291,
+    "refusals": 0,
+    "return_diff": -0.7915176121907459,
+    "return_ok": false,
+    "shortfall": 0.7915176121907459,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.6651849891685226,
+    "trades": 21,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.167,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.703,
+    "gate_pass_rate": 0.156,
+    "n": 1000,
+    "return_gap_p50": -0.9680267837158123,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.11768289607620668,
+     "p50": 0.17712426731089354,
+     "p95": 0.28002671900098103
+    },
+    "strategy_return_pct": {
+     "p5": 0.5339316640196479,
+     "p50": 1.5807918720673264,
+     "p95": 3.3661405918772997
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 40
+   },
+   "metrics": {
+    "after_tax_total_return": 1.4353993771176063,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.11549169137300752,
+    "dd_ratio": 0.4880601218179976,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 5297.073280084736,
+    "gate_pass": false,
+    "max_drawdown": 0.16493449175221345,
+    "realised_pnl": 1776.1438577063457,
+    "refusals": 0,
+    "return_diff": -0.8081659613169005,
+    "return_ok": false,
+    "shortfall": 0.8081659613169005,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.648536640042368,
+    "trades": 21,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.164,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.699,
+    "gate_pass_rate": 0.152,
+    "n": 1000,
+    "return_gap_p50": -0.9875776782823511,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.11802193211272678,
+     "p50": 0.17822600109049838,
+     "p95": 0.2821840323016581
+    },
+    "strategy_return_pct": {
+     "p5": 0.5225479064809968,
+     "p50": 1.5687621712478608,
+     "p95": 3.3518401998900638
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 52
+   },
+   "metrics": {
+    "after_tax_total_return": 1.2553094207084707,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.10481792452131788,
+    "dd_ratio": 0.5163438744669627,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 4862.101456504056,
+    "gate_pass": false,
+    "max_drawdown": 0.17449267149168005,
+    "realised_pnl": 1464.5108961963087,
+    "refusals": 0,
+    "return_diff": -1.0256518731072406,
+    "return_ok": false,
+    "shortfall": 1.0256518731072406,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.431050728252028,
+    "trades": 19,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.111,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.645,
+    "gate_pass_rate": 0.101,
+    "n": 1000,
+    "return_gap_p50": -1.2081826544798038,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.12335108485392546,
+     "p50": 0.18812003984138803,
+     "p95": 0.29963557302337274
+    },
+    "strategy_return_pct": {
+     "p5": 0.3551197529321175,
+     "p50": 1.3460949348550106,
+     "p95": 3.019713337674398
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 2,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 52
+   },
+   "metrics": {
+    "after_tax_total_return": 1.2495352412531289,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.10446608808485425,
+    "dd_ratio": 0.5192564531865909,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 4848.320231164043,
+    "gate_pass": false,
+    "max_drawdown": 0.175476945086951,
+    "realised_pnl": 1455.2072860741087,
+    "refusals": 0,
+    "return_diff": -1.0325424857772467,
+    "return_ok": false,
+    "shortfall": 1.0325424857772467,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.4241601155820218,
+    "trades": 19,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.11,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.645,
+    "gate_pass_rate": 0.1,
+    "n": 1000,
+    "return_gap_p50": -1.2136394587809356,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.12374532553510534,
+     "p50": 0.18869142773512862,
+     "p95": 0.3007646526584145
+    },
+    "strategy_return_pct": {
+     "p5": 0.3498726588211487,
+     "p50": 1.339768156367667,
+     "p95": 3.0065492640216815
+    }
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 4,
+    "strategy": "trend_weekly",
+    "symbol": "SPY",
+    "weeks": 52
+   },
+   "metrics": {
+    "after_tax_total_return": 1.238036595653646,
+    "benchmark_cagr": 0.1493289133401774,
+    "benchmark_max_drawdown": 0.33793888166449937,
+    "benchmark_total_return": 2.4567026013592685,
+    "cagr": 0.10376275898445986,
+    "dd_ratio": 0.5250712126259796,
+    "drawdown_ok": true,
+    "end": "2024-12-02",
+    "end_equity": 4820.875153719406,
+    "gate_pass": false,
+    "max_drawdown": 0.17744197838904607,
+    "realised_pnl": 1436.6748433838054,
+    "refusals": 0,
+    "return_diff": -1.0462650244995655,
+    "return_ok": false,
+    "shortfall": 1.0462650244995655,
+    "start": "2016-01-04",
+    "start_equity": 2000.0,
+    "total_return": 1.410437576859703,
+    "trades": 19,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.106,
+    "benchmark_return_pct": {
+     "p5": 0.5397770198528395,
+     "p50": 2.584666598931407,
+     "p95": 6.444287457924343
+    },
+    "block": 21,
+    "dd_ok_rate": 0.64,
+    "gate_pass_rate": 0.097,
+    "n": 1000,
+    "return_gap_p50": -1.2266539363194076,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.12410099914701232,
+     "p50": 0.18958754598473007,
+     "p95": 0.3022243455063896
+    },
+    "strategy_return_pct": {
+     "p5": 0.33918147030165735,
+     "p50": 1.3271050149457273,
+     "p95": 2.980351203720171
+    }
+   }
+  }
+ ],
+ "tax_dial": {
+  "default": 0.24,
+  "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
+  "max": 0.5,
+  "min": 0.0,
+  "note": "ADR-0025: reports only. Gate verdicts are pre-tax. Open positions untaxed.",
+  "step": 0.01
+ }
+}
