@@ -1,0 +1,195 @@
+<title>Check-in 2 Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work
+   IDEA a station timetable board: each strategy is a departure, the gate is the platform it must reach
+   PICTURE gate map: every grid combination as a dot, return against drawdown ratio, pass zone boxed; selection in red
+   COLOUR white, black, signal red for the selection, green for the pass zone, one grey; night #0e0e0e
+   TYPE Archivo wide 800 + Archivo
+   LAYOUT laptop: title row, knobs bar, map left with readout right; phone: title, map, knobs, readout */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#0b0b0b,#f2f2f2);--red:light-dark(#e4002b,#ff3b55);--grey:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#d9d9d9,#2c2c2c);--green:light-dark(#0a7a3d,#3ecf7a);--zone:light-dark(#e9f6ee,#11261a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3.5vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0 0 8px;border-top:6px solid var(--ink);padding-top:14px;max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,28px);line-height:1.1;letter-spacing:-.02em;font-weight:800;font-stretch:112%;margin:0 0 12px}
+p{margin:0 0 10px;max-width:70ch}
+.lead{color:var(--grey);font-size:17px}
+.knobs{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) minmax(0,.8fr) minmax(0,1fr);gap:20px;align-items:end;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);padding:14px 0;margin-top:18px}
+.knobs label,.kl{display:block;font-size:14px;color:var(--grey);margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:600 15px Archivo,sans-serif;min-height:44px;min-width:44px;padding:0 12px;border:1.5px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--red);height:44px}
+.tx{display:flex;justify-content:space-between;align-items:baseline}
+.tx b{font-size:20px;font-variant-numeric:tabular-nums}
+.main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:18px}
+.fig{position:relative;min-height:380px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Archivo,sans-serif;font-size:13px;fill:var(--grey);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.read{border-top:2px solid var(--ink);padding-top:10px}
+.big{font-size:clamp(34px,5vw,54px);font-weight:800;font-stretch:112%;letter-spacing:-.02em;line-height:1}
+.verdict{display:inline-block;font-weight:700;padding:4px 10px;margin:8px 0 12px;border:2px solid currentColor}
+.v-fail{color:var(--red)}.v-pass{color:var(--green)}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.2em;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule);font-size:15px}
+.row .val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bars{display:grid;gap:3px}
+.bar{height:10px;background:var(--rule)}
+.bar i{display:block;height:100%}
+.bar .s{background:var(--red)}.bar .b{background:var(--ink)}
+.checks{margin-top:10px;font-size:15px}
+.checks div{padding:4px 0}
+.ok{color:var(--green);font-weight:700}.no{color:var(--red);font-weight:700}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.why li{margin-bottom:8px}
+.why{padding-left:20px;margin:0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;color:var(--grey);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:8px 8px 8px 0;vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.src{font-size:13px;color:var(--grey);overflow-wrap:anywhere}
+@media(max-width:860px){.main,.grid2{grid-template-columns:minmax(0,1fr)}.knobs{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.fig{min-height:320px}}
+@media(prefers-reduced-motion:no-preference){.sel{transition:cx .4s,cy .4s}}
+</style>
+
+
+<div class="band"><div class="wrap">
+  <h1>One setting passes before tax: QQQ with the weekly 26 rule. After tax it loses to SPY.</h1>
+  <p class="lead">Check-in 2, experiments 0008 to 0013. Tuning years only (2016-01-04 to 2024-12-02; crypto from 2021). The newest 2 years stay hidden. 50 attempts at check-in 2 (137 counted in total), plus 6 already charged to check-in 3.</p>
+
+  <div class="knobs">
+    <div><span class="kl">Symbol</span><div class="seg" id="kSym" role="group" aria-label="Symbol"></div></div>
+    <div><span class="kl">Signal</span><div class="seg" id="kStrat" role="group" aria-label="Signal"></div></div>
+    <div><span class="kl">When the rule is out</span><div class="seg" id="kOut" role="group" aria-label="When out"></div></div>
+    <div><div class="tx"><label for="kTax">Tax dial (reports only)</label><b id="taxv">24%</b></div><input type="range" id="kTax" min="0" max="50" step="1" value="24"></div>
+  </div>
+
+  <div class="main">
+    <div>
+      <div class="fig" id="map" aria-label="Gate map: return gap to SPY against drawdown ratio for every setting"></div>
+      <p class="src">Each dot is one setting at normal costs. Up = more return than SPY over the same days. Left = smaller worst drop than SPY's. A pass needs a dot inside the green box: return at least SPY's, drop at most 75% of SPY's (charter section 1). Dots past the right edge (crypto) are pinned to it.</p>
+    </div>
+    <aside class="read" id="read" aria-live="polite"></aside>
+  </div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap grid2">
+  <section>
+    <h2>What check-in 2 showed</h2>
+    <ul class="why">
+      <li><b>Weekly signals</b> (0008): weekly 26 got closest on SPY, 175.7% against SPY's 245.7%, with a drop ratio of 0.59. That is closer than monthly 6 (159.5%), but still short.</li>
+      <li><b>More ETFs</b> (0010): QQQ held all along made 401.7%, but its worst drop was larger than SPY's. QQQ with the weekly 26 rule met both tests (280.9%, ratio 0.68), but it falls to 221.0% after tax, below SPY. QQQ's lead in these years was known in advance (hindsight). IWM lost to SPY in every setting.</li>
+      <li><b>Bonds when out</b> (0013): holding IEF instead of cash did not help. In 2022 stocks and bonds fell together. 0011 first showed a pass; that pass came from an engine bug and went away when the bug was fixed.</li>
+      <li><b>Crypto</b> (0012): BTC and ETH beat SPY on return, but fell 76–78% from peak, more than 3 times SPY's worst drop. The weekly rule halved BTC's drop, which was not enough.</li>
+      <li><b>Robustness</b>: "Shuffle pass" is the share of 1,000 reshuffled orderings of the same daily returns that still pass. The best is 28.6% (QQQ weekly 26 with IEF). No setting passes reliably.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>How this check-in got here</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Run</th><th>What happened</th><th>Attempts</th></tr></thead>
+      <tbody>
+        <tr><td class="n">0008</td><td>SPY weekly trend, 7 lengths. Clean.</td><td class="n">24, fail</td></tr>
+        <tr><td class="n">0009</td><td>QQQ, IWM: the 25% position cap refused every buy. Nothing measured.</td><td class="n">8, confounded</td></tr>
+        <tr><td class="n">0010</td><td>Re-run after you exempted QQQ, IWM, IEF, BTC, ETH (ADR-0029).</td><td class="n">8, pass before tax</td></tr>
+        <tr><td class="n">0011</td><td>Bonds when out: switch-day buys refused after price gaps. Engine fixed.</td><td class="n">6, confounded</td></tr>
+        <tr><td class="n">0012</td><td>BTC, ETH, compared with SPY on SPY's trading days.</td><td class="n">4, fail</td></tr>
+        <tr><td class="n">0013</td><td>Clean re-run of 0011, charged to check-in 3 (your choice).</td><td class="n">6, fail</td></tr>
+      </tbody>
+    </table></div>
+    <p class="src" style="margin-top:10px">All runs are shakedown until you promote them. Costs: half-spread 0.5 bps measured; slippage 1 bp assumed. Data: Alpaca; SPY opens and closes checked against a second download on all 2,745 days; QQQ, IWM, IEF, BTC and ETH come from one download and were sanity-checked only. Benchmark: SPY buy-and-hold over the same days, no costs. Sources: <span>results/grid-0006.json, results/grid-0008.json, results/grid-0010.json, results/grid-0012.json, results/grid-0013.json</span>; <span>docs/experiments/</span>.</p>
+  </section>
+</div></div>
+
+<script>
+{
+const D={"rows": [{"sym": "SPY", "s": "bh", "out": "cash", "exp": "0006", "ret": 2.4421, "cagr": 0.14878, "dd": 0.33735, "ddr": 0.9983, "se": 2000.0, "ee": 6884.2, "rp": 0.0, "tr": 1, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": null}, {"sym": "SPY", "s": "m6", "out": "cash", "exp": "0006", "ret": 1.59524, "cagr": 0.11295, "dd": 0.15795, "ddr": 0.4674, "se": 2000.0, "ee": 5190.47, "rp": 1873.62, "tr": 17, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": null}, {"sym": "SPY", "s": "w4", "out": "cash", "exp": "0008", "ret": 0.62839, "cagr": 0.05624, "dd": 0.20807, "ddr": 0.6157, "se": 2000.0, "ee": 3256.79, "rp": 1236.67, "tr": 123, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.011}, {"sym": "SPY", "s": "w8", "out": "cash", "exp": "0008", "ret": 0.82267, "cagr": 0.06968, "dd": 0.198, "ddr": 0.5859, "se": 2000.0, "ee": 3645.34, "rp": 1622.82, "tr": 75, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.025}, {"sym": "SPY", "s": "w13", "out": "cash", "exp": "0008", "ret": 0.72669, "cagr": 0.06321, "dd": 0.25973, "ddr": 0.7686, "se": 2000.0, "ee": 3453.39, "rp": 1205.66, "tr": 57, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.014}, {"sym": "SPY", "s": "w20", "out": "cash", "exp": "0008", "ret": 1.24486, "cagr": 0.09498, "dd": 0.26119, "ddr": 0.7729, "se": 2000.0, "ee": 4489.72, "rp": 1231.22, "tr": 35, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.065}, {"sym": "SPY", "s": "w26", "out": "cash", "exp": "0008", "ret": 1.75703, "cagr": 0.12053, "dd": 0.19937, "ddr": 0.5899, "se": 2000.0, "ee": 5514.06, "rp": 1929.07, "tr": 25, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.201}, {"sym": "SPY", "s": "w40", "out": "cash", "exp": "0008", "ret": 1.67355, "cagr": 0.11667, "dd": 0.16157, "ddr": 0.4781, "se": 2000.0, "ee": 5347.1, "rp": 1810.1, "tr": 21, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.158}, {"sym": "SPY", "s": "w52", "out": "cash", "exp": "0008", "ret": 1.43105, "cagr": 0.10482, "dd": 0.17449, "ddr": 0.5163, "se": 2000.0, "ee": 4862.1, "rp": 1464.51, "tr": 19, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.101}, {"sym": "QQQ", "s": "bh", "out": "cash", "exp": "0010", "ret": 4.01653, "cagr": 0.19838, "dd": 0.35002, "ddr": 1.0358, "se": 2000.0, "ee": 10033.05, "rp": 0.0, "tr": 1, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.009}, {"sym": "QQQ", "s": "m6", "out": "cash", "exp": "0010", "ret": 3.11031, "cagr": 0.17188, "dd": 0.28558, "ddr": 0.8451, "se": 2000.0, "ee": 8220.63, "rp": 4156.7, "tr": 13, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.141}, {"sym": "QQQ", "s": "w26", "out": "cash", "exp": "0010", "ret": 2.80874, "cagr": 0.1619, "dd": 0.23056, "ddr": 0.6822, "se": 2000.0, "ee": 7617.48, "rp": 4991.78, "tr": 23, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.256}, {"sym": "QQQ", "s": "w40", "out": "cash", "exp": "0010", "ret": 3.38362, "cagr": 0.18038, "dd": 0.26415, "ddr": 0.7817, "se": 2000.0, "ee": 8767.24, "rp": 2964.37, "tr": 9, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.188}, {"sym": "IWM", "s": "bh", "out": "cash", "exp": "0010", "ret": 1.45522, "cagr": 0.10604, "dd": 0.41236, "ddr": 1.2202, "se": 2000.0, "ee": 4910.43, "rp": 0.0, "tr": 1, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.0}, {"sym": "IWM", "s": "m6", "out": "cash", "exp": "0010", "ret": 0.23781, "cagr": 0.02423, "dd": 0.34796, "ddr": 1.0297, "se": 2000.0, "ee": 2475.62, "rp": 112.36, "tr": 31, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.009}, {"sym": "IWM", "s": "w26", "out": "cash", "exp": "0010", "ret": 0.36127, "cagr": 0.03521, "dd": 0.32254, "ddr": 0.9544, "se": 2000.0, "ee": 2722.54, "rp": 254.05, "tr": 43, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.01}, {"sym": "IWM", "s": "w40", "out": "cash", "exp": "0010", "ret": 0.54874, "cagr": 0.05031, "dd": 0.35286, "ddr": 1.0441, "se": 2000.0, "ee": 3097.49, "rp": 265.08, "tr": 31, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.024}, {"sym": "SPY", "s": "m6", "out": "IEF", "exp": "0013", "ret": 1.64641, "cagr": 0.11539, "dd": 0.24559, "ddr": 0.7267, "se": 2000.0, "ee": 5292.82, "rp": 1950.01, "tr": 35, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.168}, {"sym": "SPY", "s": "w26", "out": "IEF", "exp": "0013", "ret": 1.84626, "cagr": 0.12454, "dd": 0.28623, "ddr": 0.847, "se": 2000.0, "ee": 5692.51, "rp": 2056.22, "tr": 51, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.199}, {"sym": "SPY", "s": "w40", "out": "IEF", "exp": "0013", "ret": 1.85888, "cagr": 0.1251, "dd": 0.23236, "ddr": 0.6876, "se": 2000.0, "ee": 5717.77, "rp": 2074.22, "tr": 43, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.178}, {"sym": "QQQ", "s": "m6", "out": "IEF", "exp": "0013", "ret": 3.29985, "cagr": 0.17783, "dd": 0.29144, "ddr": 0.8624, "se": 2000.0, "ee": 8599.7, "rp": 4440.6, "tr": 27, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.126}, {"sym": "QQQ", "s": "w26", "out": "IEF", "exp": "0013", "ret": 3.24772, "cagr": 0.17621, "dd": 0.31034, "ddr": 0.9183, "se": 2000.0, "ee": 8495.43, "rp": 5798.22, "tr": 47, "ref": 0, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.286}, {"sym": "QQQ", "s": "w40", "out": "IEF", "exp": "0013", "ret": 3.28819, "cagr": 0.17747, "dd": 0.28702, "ddr": 0.8493, "se": 2000.0, "ee": 8576.37, "rp": 2856.29, "tr": 17, "ref": 1, "bret": 2.4567, "bdd": 0.33794, "start": "2016-01-04", "end": "2024-12-02", "mc": 0.133}, {"sym": "BTC", "s": "bh", "out": "cash", "exp": "0012", "ret": 1.98353, "cagr": 0.32259, "dd": 0.76512, "ddr": 3.1234, "se": 2168.857062457123, "ee": 6470.84, "rp": 0.0, "tr": 1, "ref": 0, "bret": 0.72643, "bdd": 0.24496, "start": "2021-01-04", "end": "2024-12-02", "mc": 0.0}, {"sym": "BTC", "s": "w26", "out": "cash", "exp": "0012", "ret": 1.14498, "cagr": 0.21554, "dd": 0.38962, "ddr": 1.5905, "se": 2000.0, "ee": 4289.96, "rp": 1102.34, "tr": 15, "ref": 0, "bret": 0.72643, "bdd": 0.24496, "start": "2021-01-04", "end": "2024-12-02", "mc": 0.004}, {"sym": "ETH", "s": "bh", "out": "cash", "exp": "0012", "ret": 2.48583, "cagr": 0.37629, "dd": 0.78389, "ddr": 3.2, "se": 2839.499346502819, "ee": 9898.0, "rp": 0.0, "tr": 1, "ref": 0, "bret": 0.72643, "bdd": 0.24496, "start": "2021-01-04", "end": "2024-12-02", "mc": 0.0}, {"sym": "ETH", "s": "w26", "out": "cash", "exp": "0012", "ret": 0.5762, "cagr": 0.12343, "dd": 0.59277, "ddr": 2.4198, "se": 2000.0, "ee": 3152.41, "rp": 769.99, "tr": 15, "ref": 0, "bret": 0.72643, "bdd": 0.24496, "start": "2021-01-04", "end": "2024-12-02", "mc": 0.001}], "tax": 0.24};
+const SYMS=["SPY","QQQ","IWM","BTC","ETH"];
+const STRATS=[["bh","Hold"],["m6","Monthly 6"],["w4","Weekly 4"],["w8","Weekly 8"],["w13","Weekly 13"],["w20","Weekly 20"],["w26","Weekly 26"],["w40","Weekly 40"],["w52","Weekly 52"]];
+const OUTS=[["cash","Cash"],["IEF","IEF bonds"]];
+let st={sym:"QQQ",s:"w26",out:"cash",tax:D.tax};
+try{const v=JSON.parse(localStorage.getItem("ck2")||"null");if(v&&v.sym)st=Object.assign(st,v)}catch(e){}
+const pct=(x,d=1)=>(x*100).toFixed(d)+"%";
+const sname=k=>STRATS.find(s=>s[0]===k)[1];
+const has=(sym,s,out)=>D.rows.some(r=>r.sym===sym&&r.s===s&&r.out===out);
+const find=()=>D.rows.find(r=>r.sym===st.sym&&r.s===st.s&&r.out===st.out);
+function fix(){
+  if(find())return;
+  if(!D.rows.some(r=>r.sym===st.sym&&r.s===st.s))st.s=D.rows.find(r=>r.sym===st.sym).s;
+  if(!has(st.sym,st.s,st.out))st.out=has(st.sym,st.s,"cash")?"cash":"IEF";
+}
+const atax=r=>(r.ee-st.tax*Math.max(0,r.rp))/r.se-1;
+const $=id=>document.getElementById(id);
+const kY=$("kSym"),kS=$("kStrat"),kO=$("kOut"),kT=$("kTax");
+kY.innerHTML=SYMS.map(k=>`<button type="button" data-k="${k}">${k}</button>`).join("");
+kS.innerHTML=STRATS.map(([k,l])=>`<button type="button" data-k="${k}">${l}</button>`).join("");
+kO.innerHTML=OUTS.map(([k,l])=>`<button type="button" data-k="${k}">${l}</button>`).join("");
+kY.addEventListener("click",e=>{const b=e.target.closest("button");if(b){st.sym=b.dataset.k;fix();upd()}});
+kS.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.disabled){st.s=b.dataset.k;fix();upd()}});
+kO.addEventListener("click",e=>{const b=e.target.closest("button");if(b&&!b.disabled){st.out=b.dataset.k;upd()}});
+kT.value=Math.round(st.tax*100);
+kT.addEventListener("input",()=>{st.tax=kT.value/100;upd()});
+const map=$("map");
+const XMAX=1.3,YMIN=-2.4,YMAX=1.8;
+function draw(){
+  const W=map.clientWidth,H=map.clientHeight,ml=58,mr=16,mt=18,mb=40;
+  const cx=v=>Math.min(v,XMAX),x=v=>ml+(cx(v)/XMAX)*(W-ml-mr),y=v=>mt+(1-(v-YMIN)/(YMAX-YMIN))*(H-mt-mb);
+  const r=find();
+  let h=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  h+=`<rect x="${ml}" y="${y(YMAX)}" width="${x(.75)-ml}" height="${y(0)-y(YMAX)}" fill="var(--zone)" stroke="var(--green)" stroke-width="1.5"/>`;
+  h+=`<text x="${ml+8}" y="${y(YMAX)+18}" style="fill:var(--green);font-weight:700">Pass zone</text>`;
+  for(const t of [-2,-1.5,-1,-.5,0,.5,1,1.5]){h+=`<line x1="${ml}" x2="${W-mr}" y1="${y(t)}" y2="${y(t)}" stroke="var(--rule)"/><text x="${ml-8}" y="${y(t)+4}" text-anchor="end">${t>0?"+":""}${Math.round(t*100)}</text>`}
+  for(const t of [0,.25,.5,.75,1,1.25]){h+=`<text x="${x(t)}" y="${H-mb+20}" text-anchor="middle">${t.toFixed(2)}</text>`}
+  h+=`<text x="${W-mr}" y="${H-6}" text-anchor="end">drop vs SPY's (ratio) →</text>`;
+  h+=`<text x="${ml+8}" y="${H-mb-8}">return minus SPY's (points)</text>`;
+  h+=`<line x1="${x(.75)}" x2="${x(.75)}" y1="${mt}" y2="${H-mb}" stroke="var(--green)" stroke-dasharray="4 4"/>`;
+  h+=`<line x1="${ml}" x2="${W-mr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  h+=`<text x="${W-mr}" y="${y(0)-8}" text-anchor="end" style="fill:var(--ink);font-weight:700">SPY</text>`;
+  for(const d of D.rows){if(d===r)continue;h+=`<circle cx="${x(d.ddr)}" cy="${y(d.ret-d.bret)}" r="5" fill="var(--grey)" opacity=".55"/>`}
+  const px=x(r.ddr),py=y(r.ret-r.bret);
+  h+=`<circle class="sel" cx="${px}" cy="${py}" r="9" fill="var(--red)" stroke="var(--bg)" stroke-width="2"/>`;
+  const lx=px>W*.7?px-14:px+14,anc=px>W*.7?"end":"start";
+  h+=`<text x="${lx}" y="${py+4}" text-anchor="${anc}" style="fill:var(--ink);font-weight:700">${r.sym} ${sname(r.s)}${r.out!=="cash"?" > "+r.out:""}</text>`;
+  map.innerHTML=h+"</svg>";
+}
+new ResizeObserver(draw).observe(map);
+function bar(a,b,max){return `<div class="bars"><div class="bar"><i class="s" style="width:${Math.max(0,Math.min(100,a/max*100))}%"></i></div><div class="bar"><i class="b" style="width:${Math.max(0,Math.min(100,b/max*100))}%"></i></div></div>`}
+function upd(){
+  fix();
+  const r=find(),retOk=r.ret>=r.bret,ddOk=r.ddr<=.75,pass=retOk&&ddOk,at=atax(r),atOk=at>=r.bret;
+  $("taxv").textContent=Math.round(st.tax*100)+"%";
+  [...kY.children].forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===st.sym));
+  [...kS.children].forEach(b=>{b.disabled=!D.rows.some(x=>x.sym===st.sym&&x.s===b.dataset.k);b.setAttribute("aria-pressed",b.dataset.k===st.s)});
+  [...kO.children].forEach(b=>{b.disabled=!has(st.sym,st.s,b.dataset.k);b.setAttribute("aria-pressed",b.dataset.k===st.out)});
+  const gap=(r.ret-r.bret)*100,mx=Math.max(4.1,r.ret,r.bret)*1.02;
+  $("read").innerHTML=`
+    <div class="kl">${r.sym}, ${sname(r.s)}${r.out!=="cash"?", "+r.out+" when out":""} · ${r.tr} fill${r.tr===1?"":"s"} · run ${r.exp}</div>
+    <div class="big">${pct(r.ret)}</div>
+    <div class="kl">total return, before tax · SPY ${pct(r.bret)} over ${r.start} to ${r.end}</div>
+    <div class="verdict ${pass?"v-pass":"v-fail"}">${pass?"Meets the gate before tax (tuning years only)":"Does not meet the gate"}</div>
+    <div class="row"><span>Return</span>${bar(r.ret,r.bret,mx)}<span class="val">${gap>=0?"+":""}${gap.toFixed(1)} pts</span></div>
+    <div class="row"><span>Worst drop</span>${bar(r.dd,r.bdd,.8)}<span class="val">${pct(r.dd)}</span></div>
+    <div class="row"><span>After tax</span>${bar(at,r.bret,mx)}<span class="val">${pct(at)}</span></div>
+    <div class="row"><span>Per year</span><span></span><span class="val">${pct(r.cagr)}</span></div>
+    <div class="row"><span>Shuffle pass</span><span class="src">share of 1,000 reshuffled orderings that pass</span><span class="val">${r.mc===null?"not run":pct(r.mc)}</span></div>
+    <div class="checks">
+      <div class="${retOk?"ok":"no"}">${retOk?"✓":"✗"} Return at least SPY's</div>
+      <div class="${ddOk?"ok":"no"}">${ddOk?"✓":"✗"} Drop at most 75% of SPY's (ratio ${r.ddr.toFixed(2)})</div>
+      <div class="${atOk?"ok":"no"}">${atOk?"✓":"✗"} After tax, still at least SPY's (report only)</div>
+    </div>
+    <p class="src" style="margin-top:8px">Red bar: this setting. Black bar: SPY. After tax uses the dial on realised gains only; SPY never sells, so its after-tax return equals its return.${r.ref?` ${r.ref} order${r.ref>1?"s":""} refused by the daily loss stop.`:""}</p>`;
+  draw();
+  try{localStorage.setItem("ck2",JSON.stringify(st))}catch(e){}
+}
+upd();
+}
+</script>
