@@ -23,6 +23,14 @@ run-name: resolve conflicts in PR ${{ inputs.pr }}
 #   would merge main into every conflicted pull request; a person's
 #   branch, or any other branch of this repo, is left alone.
 #
+# - Fenced first. Before the app token and the model, the pull
+#   request's branch is checked against ADR-0032 point 4
+#   (scripts/loop_fence.py): only what the branch itself changed since
+#   it left main counts, so the owner's own changes to a fenced file,
+#   which the merge brings in, are not refused. A branch that touched
+#   no fenced file cannot conflict in one, so the model, which may
+#   edit conflicted files only, cannot reach one either.
+#
 # With NEXUS_APP_ID set (the same app march.yml's land job uses), the
 # push runs the pull request's checks again; with the workflow's own
 # token it does not, so re-run them from the pull request. Hosted
@@ -60,6 +68,7 @@ jobs:
       # Before the resolver, the app token and the model: the number
       # must be a pull request from a loop branch of this repository.
       - name: Loop pull requests only
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
@@ -69,9 +78,31 @@ jobs:
           esac
           head=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefName --jq .headRefName)
           case "$head" in
-            nexus/*) echo "pr-resolve: PR $PR is on $head" ;;
+            nexus/*) echo "pr-resolve: PR $PR is on $head"; echo "head=$head" >> "$GITHUB_OUTPUT" ;;
             *) echo "pr-resolve: PR $PR is not a loop pull request (its branch is not nexus/<run id>); left alone"; exit 1 ;;
           esac
+
+      # The pull request's branch, fetched to a ref of its own and never
+      # checked out here. The token rides on this one command and is not
+      # written to .git/config.
+      - name: Fetch the pull request's branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ steps.guard.outputs.head }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch -q origin "+refs/heads/$HEAD_REF:refs/remotes/fence/head"
+
+      # ADR-0032 point 4, as in march.yml's land job: a branch that
+      # touched a fenced path is refused before the app token is minted
+      # and before the model starts. The default branch's copy of the
+      # script; the step holds no token. Any exit code but 0 stops the job.
+      - name: Fence the paths ADR-0032 point 4 protects
+        env:
+          HEAD_REF: ${{ steps.guard.outputs.head }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: python3 scripts/loop_fence.py "origin/$MAIN" refs/remotes/fence/head --branch "$HEAD_REF" --branch "$MAIN"
 
       # The resolver runs from the default branch's copy, read
       # before any pull request branch is checked out.

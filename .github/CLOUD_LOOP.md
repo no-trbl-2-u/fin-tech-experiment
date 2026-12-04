@@ -5,10 +5,9 @@
 > trade. ADR-0032 allows it and sets its limits;
 > `plan/09-cloud-build-loop.md` is the spec.
 
-This is a first version (chunk 09.1). The schedule is switched off:
-a tick runs only when someone starts one by hand. Chunk 09.2 adds
-the rest of the fence, and chunk 09.4 does the dry run and fills in
-the minutes below.
+This is a first version (chunks 09.1 and 09.2). The schedule is
+switched off: a tick runs only when someone starts one by hand.
+Chunk 09.4 does the dry run and fills in the minutes below.
 
 ## What it is
 
@@ -34,10 +33,11 @@ One tick of `march.yml`, job by job:
    `nexus/<run id>`, and runs the gate (`pnpm verify`). This job can
    only read the repo. The step that runs Claude holds the model
    token and nothing else, so it cannot push, comment or merge.
-3. **land** checks the branch against the fence
-   (`scripts/cloud/tick.mjs fence`), then pushes `nexus/<run id>`
-   and opens the pull request. It never pushes `main` and never
-   merges.
+3. **land** checks the branch against two fences, the kit's
+   (`scripts/cloud/tick.mjs fence`) and this repo's
+   (`scripts/loop_fence.py`), then pushes `nexus/<run id>` and
+   opens the pull request. It never pushes `main` and never
+   merges. See "What the loop may not touch" below.
 4. **release** gives the claim back when nothing landed, and opens
    one issue if a job crashed.
 5. **quota** opens one "Loop paused" issue when the Claude weekly
@@ -66,10 +66,54 @@ runs in the `tests` check on every pull request.
 - **One tick at a time** (`concurrency: march`), and every job has
   a time limit. The build job stops after 60 minutes.
 
-The paths a loop pull request may not touch are ADR-0032 point 4.
-Today the kit's fence refuses shared plan files and anything under
-`.github/workflows/` or `.github/actions/`. Chunk 09.2 adds the
-rest of point 4.
+## What the loop may not touch
+
+Two checks run in the land job, one after the other, before any
+token that can push exists. Both must pass. If either fails, the
+job stops: nothing is pushed, no pull request opens, the claim is
+released and one "Cloud build tick crashed" issue opens.
+
+**This repo's fence**, `scripts/loop_fence.py` (contract:
+`docs/specs/loop-fence.md`). It refuses a branch that touches
+anything in ADR-0032 point 4:
+
+| Group | Refused |
+|---|---|
+| 1 | `config/limits.yaml`, `config/paper_rules.yaml`, `config/candidates.yaml` |
+| 2 | `CHARTER.md`, and everything under `docs/adr/`, a new ADR file included |
+| 3 | the workflows `tests`, `paper-run`, `daily-sim`, `heartbeat` and `verify-data`, and `.claude/settings.json` |
+| 4 | the branches `paper-ledger`, `paper-config` and `daily-sim`, as the branch pushed or the branch targeted |
+
+Adding, changing, deleting, renaming and copying all count, on
+both the old and the new name. So does a name that differs only in
+letter case (`Config/Limits.yaml`), since the PC's disk treats it
+as the same file. A file that only has a fenced name inside its
+own name (`docs/adr-notes.md`, `tests/config/limits.yaml`) is not
+refused. It prints one `loop-fence: refused:` line for each path,
+with the group. If it cannot tell (git fails, or a path it cannot
+read), it also stops the job.
+
+**The kit's fence**, `scripts/cloud/tick.mjs fence`. It refuses
+shared plan files (a tick closes a chunk with a file in
+`plan/pending/`), and every file under `.github/workflows/` and
+`.github/actions/`, so the loop cannot change its own workflows
+either.
+
+`pr-resolve.yml` runs this repo's fence too, on the pull request's
+branch, before it starts. It counts only what the branch itself
+changed since it left `main`. Your own change to a fenced file on
+`main` comes in with the merge and is not refused.
+
+To try the fence on any branch from the PC:
+
+```powershell
+python scripts/loop_fence.py origin/main <branch>
+```
+
+What the fence does not do: it does not protect a fenced file from
+a pull request a person opens, and it does not read file contents.
+A loop pull request that needs a fenced change cannot be built by
+the loop. The tick stops and says so; make the change in a session.
 
 ## Before the first run
 
@@ -171,7 +215,8 @@ Repo variables, all optional (`gh variable set <NAME> --body <value>`):
 |---|---|---|
 | The run ends at pick with "no ready chunk" | nothing in `plan/` is ready, or every ready chunk is claimed | nothing; plot or chunk more work |
 | "nothing claimed until the owner merges or closes one" | `NEXUS_PR_LIMIT` loop pull requests are open | merge or close them |
-| `fence:` lines and a failed land job | the tick touched a path it may not | read the lines; the claim was released |
+| `fence:` or `loop-fence: refused:` lines and a failed land job | the tick touched a path it may not | read the lines; the claim was released. If the change is needed, make it in a session |
+| `loop-fence: cannot tell, so refused` and a failed land job | git failed, or a path the fence cannot read | read the line; run the fence on the PC as shown above |
 | The pull request's `tests` check never starts | it was opened with the workflow's own token | set up the app, or close and reopen the pull request |
 | "GitHub Actions is not permitted to create or approve pull requests" | no app, and the repo setting is off | step 2 above |
 | A "Cloud build tick crashed" issue | a job failed | open the run from the issue, fix the cause, close the issue |

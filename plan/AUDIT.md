@@ -82,4 +82,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `.github/CLOUD_LOOP.md`. (1) The loop's commits carry a `Cloud-Run: <run url>` trailer, which the kit needs to find a lost tick's work; `agents.md` rule 2 forbids trailers and has no exception for it. (2) The build job runs Claude with all permission prompts off and open network on GitHub's runner; it holds no broker key and no GitHub token, only the Claude token. (3) The kit in the sibling checkout is about 414 commits past the v2.0.0 that `plan/nexus.lock` names; the workflows were adapted from that newer state because the repo's cloud scripts already match it. (4) A test pins the five existing workflows byte for byte, so a deliberate change to one needs its id updated in `tests/test_cloud_loop_workflows.py` in the same commit.
 - default taken: the trailer is kept for loop commits only; the schedule is off (`workflow_dispatch` only); `pr-resolve` is by hand only and limited to the loop's own branches; the owner-mode and chained-tick jobs are left out. Before a first run the owner sets `CLAUDE_CODE_OAUTH_TOKEN` and chooses the GitHub App or the no-app route (chunk 09.4, parked).
 
+### [ ] [needs-user-call] The loop's fence does not protect itself (09.2)
+- category: tooling
+- context: `docs/specs/loop-fence.md`. `scripts/loop_fence.py` refuses a loop branch that touches a path or branch in ADR-0032 point 4, and nothing else: its list equals the ADR's. The fence script, its tests and its spec are not in that list, so a loop pull request could weaken them; only the `tests` check and the review stand in the way. Also not caught: a link elsewhere that points at a fenced file, and Windows short names.
+- default taken: the list is kept equal to the ADR. Adding the fence's own files (and `scripts/pr_hold.py`, the review skill) to the list needs a new ADR, since ADR-0032 is Accepted.
+
 (no audit findings yet — run `/iterate audit` to populate)
