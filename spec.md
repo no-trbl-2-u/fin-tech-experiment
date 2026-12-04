@@ -1,6 +1,6 @@
 # fintech: spec
 
-Status: v0 draft, foundation batch only (2026-12-04). Spine and surface sections are added by the next two pre-spec batches.
+Status: v1 of the spec, from the pre-spec interview of 2026-12-04 (two batches: foundation, then spine and surface merged).
 
 Pre-spec interview ran on 2026-12-04; AskUserQuestion was permitted under the pre-spec carve-out. From the final pre-spec commit forward, autonomy resumes.
 
@@ -45,6 +45,38 @@ Built and tested against the project's own simulator, with Alpaca's practice acc
 
 Local files on the owner's PC: the append-only log and price data as files or SQLite, kept outside git. No hosted database. In nexus's terms the data variant is `none`.
 
+## Stack
+
+- Language: Python. Alpaca's official SDK (`alpaca-py`) is Python.
+- The nexus kit's own scripts run on Node and pnpm, so the repo carries two toolchains.
+- Framework, test runner, backtesting library and data vendors are not pinned. They are tooling ADRs (ROADMAP phase 5) and the first build chunks.
+
+## Where it runs
+
+In the owner's words: "This PC for now, but the GH repo is configured to handle GH actions, so we can do it there as well. We also have cloudflare if we need an intermediary for data storage. The GH repo is private, so we'll just have to be cognizant of the action minutes."
+
+- Now: the owner's PC, on a schedule, beside the local log and price files.
+- Later options, not built in version 1: GitHub Actions for the runs (private repo, so action minutes are a budget), Cloudflare as a data store between the two.
+- No public deploy. Nothing is hosted.
+
+## The tuning loop (after version 1)
+
+Asked how daily simulator results may change the agent, the owner answered:
+
+> Everything, literally everything, the nexus harness, the rules engine, everything. (The only caveat is that if the agent discovers a "law" to add to the ADR, it needs to be run past me first)
+
+- The agent may change any part of the system from simulator results, including the nexus harness and the rules engine.
+- A new "law", meaning anything that would be recorded as an ADR, is proposed to the owner first.
+
+Claude's reading, not the owner's words, and logged for confirmation in `plan/AUDIT.md`:
+
+- Existing ADRs and the CLAUDE.md boundaries are already laws, so the loop does not change them on its own: the Anthropic-share block, no real orders by agents, no credentials in the repo.
+- Free tuning and counted tests can coexist. The loop tunes freely; a result only counts toward a stage gate if its hypothesis and pass/fail numbers were written before the run and it is scored on data the agent was not tuned on.
+
+## Not applicable to this product
+
+No sign-in, no user tiers, no user-generated content, no moderation, no hosting provider, no visual system in version 1 (the cockpit is later), no content cadence. Voice for anything written to the owner: plain words, short sentences, every term defined the first time it appears.
+
 ## Open, and not decided by this spec
 
 These belong to the owner's interview (`ROADMAP.md` phase 2) and `docs/QUESTIONS.md`. The spec does not fill them.
@@ -53,7 +85,7 @@ These belong to the owner's interview (`ROADMAP.md` phase 2) and `docs/QUESTIONS
 - Asset scope, shorting (Q4) and crypto (Q5).
 - Approval mode: unattended from the start, or after the test gates (Q3).
 - Which strategy the agent trades.
-- How "recursively tune" is kept from fitting noise. ROADMAP foundation 2 says every tuning attempt is counted and capped, and that AI decisions are scored only on data after the model's training cutoff. The pitch asks for continuous tuning. The two have to be reconciled before the tuning loop is specced.
+- Whether "everything" in the tuning answer covers the risk governor's limits (see Claude's reading above).
 
 ## Boundaries carried from CLAUDE.md
 
