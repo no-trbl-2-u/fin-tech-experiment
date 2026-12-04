@@ -49,11 +49,11 @@ def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder
                                 for r in rows]))
 
 
-def month_end_flag(visible):
-    """Last visible bar is a month-end iff its own month is over. Never true for a bar
+def month_end_flag(visible, now):
+    """Last visible bar is a month-end iff its own month is over at `now`. Never true for a bar
     from the current month, because the next session is unknown at run time."""
     last = visible[-1].date
-    today = datetime.now(timezone.utc).date()
+    today = now.date()
     return (last.year, last.month) != (today.year, today.month)
 
 
@@ -83,7 +83,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         raise Refused(f"newest completed bar {last.date} is older than {MAX_STALE_DAYS} days")
 
     strat = BuyAndHold(a.symbol) if a.strategy == "buyhold" else TrendSMA(a.symbol, a.months)
-    targets = strat.target_weights(visible, Context(now, month_end_flag(visible)))
+    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, now)))
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)

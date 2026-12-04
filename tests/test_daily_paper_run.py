@@ -96,7 +96,15 @@ def test_submit_sends_through_adapter_and_ledger(env, capsys):
     assert Ledger(env / "p" / "ledger.jsonl").verify()[0]
 
 
-def test_second_submit_same_day_refused(env, capsys):
+def test_second_submit_same_day_refused(env, capsys, monkeypatch):
+    # The ledger stamps records with the wall clock; pin it to the run's NOW so "today" matches.
+    import engine.ledger as ledger_mod
+
+    class FrozenDT(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+    monkeypatch.setattr(ledger_mod, "datetime", FrozenDT)
     assert go(env, "--submit") == 0
     t2 = FakeTrading()
     assert go(env, "--submit", trading=t2) == 2
@@ -177,3 +185,10 @@ def test_virtual_equity_caps_sizing_at_2000(env, capsys):
     assert go(env, "--dry-run", trading=t) == 0
     out = capsys.readouterr().out
     assert "equity 2000.00" in out
+
+
+def test_month_end_flag_uses_run_time_not_wall_clock():
+    from daily_paper_run import month_end_flag
+    bars = [NS(date=date(2026, 11, 30))]
+    assert month_end_flag(bars, datetime(2026, 12, 3, 15, tzinfo=UTC))
+    assert not month_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))
