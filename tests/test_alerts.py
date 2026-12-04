@@ -111,6 +111,105 @@ def test_cli_summary_mode_and_bad_input(tmp_path):
     assert alerts.main(["--summary", str(sm), "--title-out", str(t), "--body-out", str(b)]) == 2
 
 
+def _run_cli(tmp_path, mode, stop_path):
+    """Run alerts.main on a clean run in ledger or summary mode; return (rc, title or None)."""
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    if mode == "summary":
+        sm = tmp_path / "s.json"
+        sm.write_text(json.dumps({}))
+        argv = ["--summary", str(sm)]
+    else:
+        led = tmp_path / "ledger.jsonl"
+        write(led, [rec(1, "decision", {})])
+        argv = ["--ledger", str(led)]
+    if stop_path is not None:
+        argv += ["--stop-path", str(stop_path)]
+    rc = alerts.main(argv + ["--title-out", str(t), "--body-out", str(b)])
+    return rc, (t.read_text() if t.exists() else None)
+
+
+CLI_MODES = ["ledger", "summary"]
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_stop_flag_present_is_reported(tmp_path, mode):
+    flag = tmp_path / "STOP"
+    flag.write_text("")
+    rc, title = _run_cli(tmp_path, mode, flag)
+    assert rc == 0 and "stop-flag" in title
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_stop_flag_absent_is_not_reported(tmp_path, mode):
+    rc, title = _run_cli(tmp_path, mode, tmp_path / "STOP")
+    assert rc == alerts.NO_ALERT and title is None
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_stop_flag_that_cannot_be_checked_is_reported(tmp_path, monkeypatch, mode):
+    # Same simulation as the is_stopped test in tests/test_alpaca_adapter.py: the stat fails.
+    from engine import stop
+    flag = tmp_path / "STOP"
+    real_stat = os.stat
+
+    def deny(p, *args, **kwargs):
+        if os.fspath(p) == str(flag):
+            raise PermissionError
+        return real_stat(p, *args, **kwargs)
+    monkeypatch.setattr(stop.os, "stat", deny)
+    assert not os.path.exists(flag)          # the old check would have said "no flag"
+    rc, title = _run_cli(tmp_path, mode, flag)
+    assert rc == 0 and "stop-flag" in title
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_stop_flag_with_missing_parent_is_reported(tmp_path, mode):
+    # is_stopped cannot tell when the flag's directory is missing, so it answers stopped.
+    rc, title = _run_cli(tmp_path, mode, tmp_path / "nodir" / "STOP")
+    assert rc == 0 and "stop-flag" in title
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_without_stop_path_never_checks_the_flag(tmp_path, monkeypatch, mode):
+    from engine import stop
+
+    def boom(path):
+        raise AssertionError("is_stopped called without --stop-path")
+    monkeypatch.setattr(stop, "is_stopped", boom)
+    monkeypatch.setattr(alerts, "is_stopped", boom, raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "STOP").write_text("")
+    rc, title = _run_cli(tmp_path, mode, None)
+    assert rc == alerts.NO_ALERT and title is None
+
+
+def test_cli_summary_stop_flag_true_survives_an_absent_flag_file(tmp_path):
+    sm = tmp_path / "s.json"
+    sm.write_text(json.dumps({"stop_flag": True}))
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    rc = alerts.main(["--summary", str(sm), "--stop-path", str(tmp_path / "STOP"),
+                      "--title-out", str(t), "--body-out", str(b)])
+    assert rc == 0 and "stop-flag" in t.read_text()
+
+
+def test_stop_flag_body_says_it_may_be_uncheckable():
+    body = alerts.build(alerts.summarize_ledger([], stop_flag=True))[1]
+    assert "cannot be checked" in body
+
+
+def test_alerts_script_runs_standalone_from_the_repo_root(tmp_path):
+    # The workflow runs `python3 scripts/alerts.py` from the checkout root; engine must import.
+    import subprocess
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "GITHUB_OUTPUT")}
+    r = subprocess.run([sys.executable, "scripts/alerts.py", "--ledger", str(tmp_path / "none.jsonl"),
+                        "--stop-path", str(tmp_path / "nodir" / "STOP"),
+                        "--title-out", str(t), "--body-out", str(b)],
+                       cwd=str(ROOT), env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "stop-flag" in t.read_text()
+
+
 @pytest.mark.parametrize("name", ["paper-run.yml", "heartbeat.yml", "tests.yml"])
 def test_workflows_parse(name):
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text())
