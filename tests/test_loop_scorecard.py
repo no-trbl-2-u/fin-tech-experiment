@@ -251,7 +251,7 @@ def test_too_few_days_is_under_twenty_forward_days(n, too_few):
 
 def test_shape_is_named_sections_with_a_schema_number():
     out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
-    assert list(out) == ["schema", "forward", "totals", "changes"]
+    assert list(out) == ["schema", "forward", "totals", "luck", "changes"]     # `luck` since 08.5
     assert out["schema"] == 2 and isinstance(out["schema"], int)     # 2 since 08.4: see the spec, "Schema"
     assert out["forward"] == {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5,
                               "benchmark": "SPY", "min_days": 20,
