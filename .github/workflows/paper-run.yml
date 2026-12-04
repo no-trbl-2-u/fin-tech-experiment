@@ -1,7 +1,8 @@
 name: paper-run
 
-# Manual only for now. The owner has not enabled scheduled runs (ADR-0013/0014/0016).
-# To schedule later, the owner uncomments the cron lines below; do not do it on their behalf.
+# Manual runs any time. Scheduled runs (ADR-0028, owner said yes at check-in 1) do nothing
+# unless the owner sets repository variable PAPER_RUN_ACTIVE=true; they then SUBMIT paper
+# orders for experiment vars.PAPER_EXPERIMENT. Disabling the workflow is the kill switch (ADR-0022).
 on:
   workflow_dispatch:
     inputs:
@@ -15,8 +16,8 @@ on:
         required: false
         default: false
         type: boolean
-  # schedule:
-  #   - cron: "37 21 * * 1-5"   # NOT ENABLED. Weekdays after the US close; owner's call.
+  schedule:
+    - cron: "37 21 * * 1-5"     # weekdays after the US close; gated by vars.PAPER_RUN_ACTIVE
 
 # One run at a time: two jobs must never append to the same ledger.
 concurrency:
@@ -40,10 +41,15 @@ jobs:
       - name: Check Alpaca paper secrets are present
         id: keys
         env:
+          IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
+          ACTIVE: ${{ vars.PAPER_RUN_ACTIVE }}
           APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
           APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
         run: |
-          if [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
+          if [ "$IS_SCHEDULE" = "true" ] && [ "$ACTIVE" != "true" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: scheduled run skipped: repository variable PAPER_RUN_ACTIVE is not true."
+          elif [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "NOTICE: repository secrets ALPACA_API_KEY / ALPACA_API_SECRET are not set. Nothing was run."
           else
@@ -80,8 +86,8 @@ jobs:
         env:
           APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
           APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
-          EXPERIMENT: ${{ inputs.experiment }}
-          SUBMIT: ${{ inputs.submit }}
+          EXPERIMENT: ${{ inputs.experiment || vars.PAPER_EXPERIMENT }}
+          SUBMIT: ${{ inputs.submit || (github.event_name == 'schedule' && vars.PAPER_RUN_ACTIVE == 'true') }}
         run: |
           case "$EXPERIMENT" in
             [0-9][0-9][0-9][0-9]) ;;
