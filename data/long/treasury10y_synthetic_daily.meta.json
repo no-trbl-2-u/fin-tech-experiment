@@ -1,0 +1,19 @@
+{
+  "name": "Synthetic constant-maturity 10-year Treasury total return index (IEF proxy)",
+  "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10",
+  "fetched_at_utc": "2026-12-04T15:14:48Z",
+  "row_count": 16213,
+  "first_date": "1962-01-03",
+  "last_date": "2026-12-02",
+  "construction_method": "Index base 100. Daily return = carry + price change on a 10y semiannual par bond: y[t-1]*calendar_days/365 - D*dy + 0.5*C*dy^2, where y is the FRED DGS10 constant-maturity yield (decimal), D and C are the modified duration and convexity of a 10y par bond at y[t-1] (numerical). Days with missing yields dropped. open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+  "limitations": [
+    "APPROXIMATION, not a traded fund: assumes a fresh 10y par bond every day (no roll-down, no coupon reinvestment detail, constant maturity).",
+    "IEF holds 7-10y Treasuries (duration ~7.5) versus ~8-9 here; this file has more rate sensitivity than IEF and a different carry.",
+    "Uses end-of-day constant-maturity yields as estimated by the Fed, not tradable prices; no bid/ask, fees or ETF tracking error.",
+    "Returns on days after missing-yield days span several days; first row dated 1962-01-03.",
+    "No intraday data: open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
+    "Volume is 0 on every row.",
+    "Calendar: 42 rows fall on days the NYSE was closed (bond market open; e.g. 26 Wednesdays in 1968 and various holidays) and 167 XNYS sessions are absent (bond-market holidays): default SessionClock load fails; load with clock=SessionClock(use_calendar=False)."
+  ],
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+}
