@@ -16,6 +16,12 @@ Information only (ADR-0030): it never blocks a change. Spec: docs/specs/loop-log
 A decision's rule is matched to a curve with `engine.loop_log.rule_key`. A return is the ratio of
 two points on a curve: every forward curve starts on 2026-12-03, so the file's `total_return` is
 the return since that day, not since the change, and is not read.
+
+Benchmark series (chunk 08.4): `forward.benchmark_series` and `forward.benchmark_note` say which
+price series the benchmark is and whether it counts dividends in, from the forward file's
+`benchmark_series`. Unless that says dividends are in, every `beat_benchmark` is null: no beat is
+claimed against a benchmark without dividends or of an unknown series (a forward file from before
+the field reads as unknown). A symbol fetched with another adjustment than the benchmark's is bad input.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -32,8 +38,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import loop_log, paper_rules  # noqa: E402
+from engine.fetch import includes_dividends  # noqa: E402
 
-SCHEMA = 1
+SCHEMA = 2               # 2 since 08.4: `beat_benchmark` true or false now also says the benchmark has dividends
+UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
 PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
@@ -124,6 +132,67 @@ def load_forward(f):
     return ds, bench, curves
 
 
+def _one_series(field, s, symbol):
+    """A checked copy of one price-series object: symbol, feed, adjustment, dividends, in that order."""
+    if not isinstance(s, dict):
+        raise _bad(field, "must be an object with symbol, feed, adjustment and dividends")
+    for k in ("symbol", "feed", "adjustment", "dividends"):
+        if k not in s:
+            raise _bad(field, f"{k} is missing")
+    if s["symbol"] != symbol:
+        raise _bad(field, f"is for {s['symbol']!r}, not {symbol!r}")
+    for k in ("feed", "adjustment"):
+        if not isinstance(s[k], str) or not s[k]:
+            raise _bad(field, f"{k} must be a word")
+    if s["dividends"] is not includes_dividends(s["adjustment"]):
+        raise _bad(field, f"dividends is {s['dividends']!r}, but adjustment {s['adjustment']!r} means "
+                          f"{includes_dividends(s['adjustment'])!r} (true, false, or null for unknown)")
+    return {k: s[k] for k in ("symbol", "feed", "adjustment", "dividends")}
+
+
+def benchmark_series(f):
+    """The benchmark's price series from a forward file, checked. Call after `load_forward`.
+
+    A file without `benchmark_series` and `series` (written before chunk 08.4) reads as unknown.
+    Raises ScorecardError when a symbol in `series` was fetched with another adjustment than the
+    benchmark's: its rules' returns and the benchmark's would not be the same kind of number.
+    """
+    bench = f["benchmark"]
+    if "benchmark_series" not in f:
+        if "series" in f:
+            raise _bad("benchmark_series", "missing, but series is there")
+        return {"symbol": bench, "feed": UNKNOWN, "adjustment": UNKNOWN, "dividends": None}
+    bs = _one_series("benchmark_series", f["benchmark_series"], bench)
+    if "series" not in f:
+        return bs
+    series = f["series"]
+    if not isinstance(series, dict):
+        raise _bad("series", "must be an object, one price series per symbol")
+    if bench not in series:
+        raise _bad("series", f"has no entry for the benchmark, {bench}")
+    if _one_series("series", series[bench], bench) != bs:
+        raise _bad("series", f"its entry for {bench} is not benchmark_series")
+    for r in f["results"]:
+        if r["rule"]["symbol"] not in series:
+            raise _bad("series", f"has no entry for {r['rule']['symbol']}, a rule's symbol")
+    for sym in sorted(series):
+        s = _one_series(f"series.{sym}", series[sym], sym)
+        if s["adjustment"] != bs["adjustment"]:
+            raise _bad(f"series.{sym}", f"adjustment is {s['adjustment']!r} but the benchmark's ({bench}) is "
+                                        f"{bs['adjustment']!r}: fetch every symbol with the same adjustment")
+    return bs
+
+
+def benchmark_note(bs):
+    """One plain sentence on the benchmark's price series."""
+    how = f"({bs['feed']}, adjustment {bs['adjustment']})"
+    if bs["dividends"] is True:
+        return f"{bs['symbol']} with dividends reinvested {how}"
+    if bs["dividends"] is False:
+        return f"{bs['symbol']} without dividends {how}: this understates the benchmark, so no beat is claimed"
+    return f"{bs['symbol']}, price series unknown: no beat is claimed"
+
+
 def _ret(eq, i):
     return round(eq[-1] / eq[i] - 1, PLACES)
 
@@ -144,6 +213,8 @@ def score(decisions, forward):
     Raises ScorecardError on a bad forward file. Does not change its arguments.
     """
     ds, bench, curves = load_forward(forward)
+    bs = benchmark_series(forward)
+    claim = bs["dividends"] is True                  # a beat is claimed only against a benchmark with dividends
     changes, counts = [], {SCORED: 0, NOT_TRACKED: 0, NOT_SCORED_YET: 0}
     helped = 0
     for d in decisions:
@@ -161,7 +232,7 @@ def score(decisions, forward):
              "from_date": None if i is None else ds[i], "to_date": None if i is None else ds[-1],
              "days_scored": after, "new_rule": new, "old_rule": old,
              "benchmark": {"symbol": forward["benchmark"], "return": b},
-             "helped": _beat(new["return"], old["return"]), "beat_benchmark": _beat(new["return"], b)}
+             "helped": _beat(new["return"], old["return"]), "beat_benchmark": _beat(new["return"], b) if claim else None}
         counts[status] += 1
         helped += c["helped"] is True
         changes.append(c)
@@ -169,7 +240,8 @@ def score(decisions, forward):
     return {
         "schema": SCHEMA,
         "forward": {"forward_start": forward["forward_start"], "last_date": forward["last_date"], "days": n,
-                    "benchmark": forward["benchmark"], "min_days": MIN_DAYS},
+                    "benchmark": forward["benchmark"], "min_days": MIN_DAYS,
+                    "benchmark_series": bs, "benchmark_note": benchmark_note(bs)},
         "totals": {"decisions": len(decisions), "kept": len(decisions) - len(changes),
                    "changes_made": len(changes), "changes_scored": counts[SCORED], "changes_helped": helped,
                    "changes_not_tracked": counts[NOT_TRACKED], "changes_not_scored_yet": counts[NOT_SCORED_YET],
@@ -221,11 +293,13 @@ def main(argv=None):
         print(f"loop_scorecard: bad input: {e}", file=sys.stderr)
         return 2
     write(a.out, text)
-    t = json.loads(text)["totals"]
+    card = json.loads(text)
+    t = card["totals"]
     print(f"loop_scorecard: {t['changes_helped']} of {t['changes_scored']} scored changes helped; "
           f"{t['changes_made']} made, {t['changes_not_tracked']} not tracked, "
           f"{t['changes_not_scored_yet']} not scored yet; {t['forward_days']} forward days"
           f"{' (too few to judge)' if t['too_few_days'] else ''} -> {a.out}")
+    print(f"loop_scorecard: benchmark: {card['forward']['benchmark_note']}")
     return 0
 
 

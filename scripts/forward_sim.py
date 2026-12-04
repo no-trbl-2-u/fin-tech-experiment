@@ -8,6 +8,9 @@ Scoring starts on FORWARD_START (2026-12-03), the first session after the holdou
 Each candidate starts with a fresh virtual $2,000 on FORWARD_START. Benchmark: the rule
 "SPY hold" run through the same engine (same next-open fill and costs), so every rule and the
 benchmark start the same way. Bars not yet complete at run time (known_at after now) are dropped. Bars come from <bars-dir>/<SYMBOL>.csv (scripts/fetch_bars.py output).
+The output names the price series of every symbol loaded (`series`, and `benchmark_series` for the
+benchmark): feed, adjustment and whether that adjustment counts dividends in, read from the
+<SYMBOL>.meta.json that fetch_bars.py writes beside each CSV. No readable meta: "unknown", never true.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -26,6 +29,7 @@ from engine import paper_rules  # noqa: E402
 from engine.backtest import run  # noqa: E402
 from engine.broker import SimBroker, load_costs  # noqa: E402
 from engine.data import load_bars_csv  # noqa: E402
+from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.metrics import compare  # noqa: E402
@@ -33,6 +37,7 @@ from engine.metrics import compare  # noqa: E402
 FORWARD_START = date(2026, 12, 3)
 CAPITAL = 2000.0
 GATE_DD = 0.75
+UNKNOWN = "unknown"
 
 
 def candidates(path, rules_path):
@@ -57,12 +62,36 @@ def _curve(rule, bars, end, limits, costs):
         return curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"])
 
 
+def price_series(csv_path, sym):
+    """Which price series a bars file holds, from the meta JSON engine.fetch.write_bars wrote beside it.
+
+    {"symbol", "feed", "adjustment", "dividends"}. `dividends` is True or False for an adjustment
+    fetch_bars.py takes, and None with adjustment "unknown" when the meta file is missing, is not
+    JSON, describes another symbol or a crypto fetch (no adjustment applies there), or names no
+    such adjustment. Unknown is never reported as True.
+    """
+    out = {"symbol": sym, "feed": UNKNOWN, "adjustment": UNKNOWN, "dividends": None}
+    try:
+        meta = json.loads(Path(meta_path(csv_path)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if not isinstance(meta, dict) or meta.get("symbol") != sym or meta.get("asset_class", "us_equity") != "us_equity":
+        return out
+    div = includes_dividends(meta.get("adjustment"))
+    if div is None:
+        return out
+    feed = meta.get("feed")
+    return {**out, "feed": feed if isinstance(feed, str) and feed else UNKNOWN,
+            "adjustment": meta["adjustment"], "dividends": div}
+
+
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
     now = now or datetime.now(timezone.utc)
-    load = {}
+    load, series = {}, {}
 
     def bars(sym):
         if sym not in load:
+            series[sym] = price_series(Path(bars_dir) / f"{sym}.csv", sym)
             load[sym] = tuple(x for x in load_bars_csv(str(Path(bars_dir) / f"{sym}.csv"), symbol=sym)
                               if x.known_at <= now)       # drop today's bar before it is complete
         return load[sym]
@@ -70,7 +99,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
     b = bars(bench)
     fwd = [x.date for x in b if x.date >= FORWARD_START]
     res = {"forward_start": FORWARD_START.isoformat(), "last_date": fwd[-1].isoformat() if fwd else None,
-           "days": len(fwd), "benchmark": bench, "results": []}
+           "days": len(fwd), "benchmark": bench, "benchmark_series": series[bench], "series": series,
+           "results": []}
     if not fwd:
         return res
     bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
@@ -107,6 +137,9 @@ def main(argv=None):
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(f"forward days {res['days']} (from {res['forward_start']} to {res['last_date']}); "
           f"{len(res['results'])} rules scored -> {a.out}")
+    bs = res["benchmark_series"]
+    print(f"benchmark {bs['symbol']}: feed {bs['feed']}, adjustment {bs['adjustment']}, "
+          f"dividends {({True: 'yes', False: 'no'}).get(bs['dividends'], 'unknown')}")
     for r in res["results"]:
         print(f"  {'*' if r['current'] else ' '} {r['label']}: {r['total_return']:+.2%} vs SPY "
               f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}")

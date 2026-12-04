@@ -162,3 +162,11 @@ def test_cli_fetch_and_compare_exit_codes(tmp_path, capsys):
     assert cli.main(["--symbol", "SPY", "--start", "2024-01-01", "--end", "2024-12-31", "--out", str(out2),
                      "--compare", str(out)], client=FakeData(SAMPLE), request_builder=rb) == 0
     assert "MATCH" in capsys.readouterr().out
+
+
+def test_which_adjustments_count_dividends_in():
+    from engine.fetch import ADJUSTMENTS, includes_dividends
+    assert {a: includes_dividends(a) for a in ADJUSTMENTS} == {"raw": False, "split": False,
+                                                               "dividend": True, "all": True}
+    for other in ("unknown", "ALL", "", None, ["all"], True):
+        assert includes_dividends(other) is None            # unknown is never true

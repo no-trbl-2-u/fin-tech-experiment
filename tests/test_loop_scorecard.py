@@ -32,14 +32,26 @@ def days(n, start=date(2026, 12, 3)):
     return out
 
 
-def forward(curves, bench, ds=None, symbol="SPY"):
+def series(symbol, adjustment="all", feed="iex"):
+    """One price series as scripts/forward_sim.py describes it (08.4). `adjustment` None is unknown."""
+    if adjustment is None:
+        return {"symbol": symbol, "feed": "unknown", "adjustment": "unknown", "dividends": None}
+    return {"symbol": symbol, "feed": feed, "adjustment": adjustment, "dividends": adjustment in ("dividend", "all")}
+
+
+def forward(curves, bench, ds=None, symbol="SPY", adjustment="all"):
     """A forward file as scripts/forward_sim.py writes it, with only the fields the scorecard reads
-    plus two it must ignore. `curves` is [(rule, [equity...])]; `bench` is the benchmark's equities."""
+    plus two it must ignore. `curves` is [(rule, [equity...])]; `bench` is the benchmark's equities.
+    Every symbol's bars were fetched with `adjustment` (default: with dividends); "old" leaves the
+    two series fields out, as a file written before 08.4 does."""
     ds = ds or days(len(bench))
     res = [{"rule": r, "label": "x", "current": i == 0, "total_return": 9.99, "fills": 1,
             "curve": [[d, e] for d, e in zip(ds, eq)]} for i, (r, eq) in enumerate(curves)]
     out = {"forward_start": "2026-12-03", "last_date": ds[-1] if ds else None, "days": len(ds),
            "benchmark": symbol, "results": res}
+    if adjustment != "old":
+        out["benchmark_series"] = series(symbol, adjustment)
+        out["series"] = {s: series(s, adjustment) for s in sorted({symbol} | {r["symbol"] for r, _ in curves})}
     if ds:
         out["benchmark_curve"] = [[d, e] for d, e in zip(ds, bench)]
     return out
@@ -240,9 +252,12 @@ def test_too_few_days_is_under_twenty_forward_days(n, too_few):
 def test_shape_is_named_sections_with_a_schema_number():
     out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
     assert list(out) == ["schema", "forward", "totals", "changes"]
-    assert out["schema"] == 1 and isinstance(out["schema"], int)
+    assert out["schema"] == 2 and isinstance(out["schema"], int)     # 2 since 08.4: see the spec, "Schema"
     assert out["forward"] == {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5,
-                              "benchmark": "SPY", "min_days": 20}
+                              "benchmark": "SPY", "min_days": 20,
+                              "benchmark_series": {"symbol": "SPY", "feed": "iex", "adjustment": "all",
+                                                   "dividends": True},
+                              "benchmark_note": "SPY with dividends reinvested (iex, adjustment all)"}
     assert list(out["changes"][0]) == ["date", "reason", "status", "from_date", "to_date", "days_scored",
                                        "new_rule", "old_rule", "benchmark", "helped", "beat_benchmark"]
 
@@ -430,6 +445,8 @@ def test_reads_a_file_that_forward_sim_wrote(tmp_path):
     ds = weekdays(fs.FORWARD_START, 6)                      # buy and hold needs no bars before the start
     for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):
         write_csv(tmp_path / f"{sym}.csv", ds, [100 + k * i * 0.1 for i in range(len(ds))])
+        (tmp_path / f"{sym}.meta.json").write_text(json.dumps(     # what write_bars records beside the CSV
+            {"symbol": sym, "feed": "iex", "adjustment": "all"}))
     (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "SPY", "strategy": "buyhold"}]))
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
@@ -444,3 +461,176 @@ def test_reads_a_file_that_forward_sim_wrote(tmp_path):
     assert c["status"] == "scored" and c["days_scored"] == 4 and out["totals"]["forward_days"] == 6
     assert c["old_rule"]["return"] == c["benchmark"]["return"]        # SPY hold is the benchmark
     assert c["helped"] is True and c["beat_benchmark"] is True        # QQQ rises faster in these made-up bars
+
+
+# ---- 08.4, A5: the benchmark's price series, and no beat claimed without dividends --------------
+
+RAW, OLD, UNKNOWN = (forward([(r, [p[1] for p in x["curve"]]) for r, x in zip((QQQ, WEEKLY, TREND), FIVE["results"])],
+                             [p[1] for p in FIVE["benchmark_curve"]], adjustment=a) for a in ("raw", "old", None))
+
+
+def test_benchmark_with_dividends_is_named_as_such():
+    f = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)["forward"]
+    assert f["benchmark_series"] == {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": True}
+    assert f["benchmark_note"] == "SPY with dividends reinvested (iex, adjustment all)"
+    div = forward([(QQQ, [2000, 2100])], [2000, 2020], adjustment="dividend")
+    assert sc.score([], div)["forward"]["benchmark_note"] == "SPY with dividends reinvested (iex, adjustment dividend)"
+
+
+@pytest.mark.parametrize("adjustment", ["raw", "split"])
+def test_benchmark_without_dividends_says_so_and_claims_no_beat(adjustment):
+    f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310]), (WEEKLY, [2000, 1000, 1000, 1100, 1210])],
+                [2000, 4000, 4000, 4000, 4200], adjustment=adjustment)
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], f)
+    assert out["forward"]["benchmark_series"] == {"symbol": "SPY", "feed": "iex", "adjustment": adjustment,
+                                                  "dividends": False}
+    assert out["forward"]["benchmark_note"] == (f"SPY without dividends (iex, adjustment {adjustment}): "
+                                                "this understates the benchmark, so no beat is claimed")
+    c = out["changes"][0]
+    assert c["beat_benchmark"] is None                      # +21% against +5% would read true with dividends
+    assert c["benchmark"] == {"symbol": "SPY", "return": 0.05}       # the number stays, labelled by the note
+
+
+def test_rule_against_rule_numbers_do_not_depend_on_the_benchmark_series():
+    lines = [line("2026-12-03", QQQ, WEEKLY), line("2026-12-06", WEEKLY, QQQ, 32), line("2026-12-07", QQQ, MOM, 33)]
+    with_div = sc.score(lines, FIVE)
+    assert [c["beat_benchmark"] for c in with_div["changes"]] == [False, True, None]
+    for f in (RAW, OLD, UNKNOWN):
+        got = sc.score(lines, f)
+        assert got["totals"] == with_div["totals"]
+        assert [c["beat_benchmark"] for c in got["changes"]] == [None, None, None]
+        for c, w in zip(got["changes"], with_div["changes"]):
+            assert {k: v for k, v in c.items() if k != "beat_benchmark"} == \
+                   {k: v for k, v in w.items() if k != "beat_benchmark"}
+
+
+def test_unknown_series_is_never_reported_as_dividends_true():
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], UNKNOWN)
+    assert out["forward"]["benchmark_series"] == {"symbol": "SPY", "feed": "unknown", "adjustment": "unknown",
+                                                  "dividends": None}
+    assert out["forward"]["benchmark_note"] == "SPY, price series unknown: no beat is claimed"
+    assert out["changes"][0]["beat_benchmark"] is None and out["changes"][0]["helped"] is True
+
+
+def test_forward_file_from_before_the_series_fields_still_scores_and_reads_unknown():
+    assert "benchmark_series" not in OLD and "series" not in OLD
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], OLD)
+    assert out["forward"]["benchmark_series"] == {"symbol": "SPY", "feed": "unknown", "adjustment": "unknown",
+                                                  "dividends": None}
+    assert out["forward"]["benchmark_note"] == "SPY, price series unknown: no beat is claimed"
+    c = out["changes"][0]
+    assert c["status"] == "scored" and c["helped"] is True and c["beat_benchmark"] is None
+    assert c["new_rule"]["return"] == 0.21 and c["benchmark"]["return"] == 0.05
+
+
+def _series(**kv):
+    f = json.loads(json.dumps(FIVE))
+    for k, v in kv.items():
+        if v is None:
+            del f[k]
+        else:
+            f[k] = v
+    return f
+
+
+def test_candidate_fetched_with_another_adjustment_than_the_benchmark_is_refused():
+    f = _series(series={"SPY": series("SPY", "all"), "QQQ": series("QQQ", "raw")})
+    with pytest.raises(sc.ScorecardError) as e:
+        sc.score([], f)                                     # also when no decision uses the rule
+    assert str(e.value).startswith("series.QQQ") and "raw" in str(e.value) and "all" in str(e.value)
+    for other in (None, "split", "dividend"):               # unknown beside known is a mismatch too
+        with pytest.raises(sc.ScorecardError, match="series.QQQ"):
+            sc.score([], _series(series={"SPY": series("SPY", "all"), "QQQ": series("QQQ", other)}))
+    both_raw = _series(benchmark_series=series("SPY", "raw"),
+                       series={"SPY": series("SPY", "raw"), "QQQ": series("QQQ", "raw")})
+    assert sc.score([], both_raw)["forward"]["benchmark_series"]["dividends"] is False     # same series: fine
+
+
+BAD_SERIES = [
+    ("benchmark_series", _series(benchmark_series="all")),
+    ("benchmark_series", _series(benchmark_series={"symbol": "SPY", "feed": "iex", "adjustment": "all"})),
+    ("benchmark_series", _series(benchmark_series={**series("SPY"), "dividends": "yes"})),
+    ("benchmark_series", _series(benchmark_series={**series("SPY"), "feed": 3})),
+    ("benchmark_series", _series(benchmark_series={**series("SPY", "raw"), "dividends": True})),   # raw has none
+    ("benchmark_series", _series(benchmark_series={**series("SPY", None), "dividends": True})),    # unknown is not true
+    ("benchmark_series", _series(benchmark_series={**series("SPY"), "dividends": None})),
+    ("benchmark_series", _series(benchmark_series=series("QQQ"))),                  # not the benchmark's symbol
+    ("benchmark_series", _series(benchmark_series=None)),                           # a series map without it
+    ("series", _series(series=[series("SPY")])),
+    ("series", _series(series={"QQQ": series("QQQ")})),                             # no entry for the benchmark
+    ("series", _series(series={"SPY": series("SPY", "split"), "QQQ": series("QQQ", "split")})),    # not benchmark_series
+    ("series", _series(series={"SPY": series("SPY")})),                             # no entry for a rule's symbol
+    ("series.QQQ", _series(series={"SPY": series("SPY"), "QQQ": series("SPY")})),   # entry names another symbol
+    ("series.QQQ", _series(series={"SPY": series("SPY"), "QQQ": "all"})),
+]
+
+
+@pytest.mark.parametrize("field, f", BAD_SERIES, ids=[f"{i}-{b[0]}" for i, b in enumerate(BAD_SERIES)])
+def test_bad_series_fields_are_refused_by_field_name(field, f):
+    with pytest.raises(sc.ScorecardError) as e:
+        sc.score([line("2026-12-04", QQQ, WEEKLY)], f)
+    assert str(e.value).startswith(field)
+
+
+def test_benchmark_series_alone_is_enough():
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], _series(series=None))
+    assert out["forward"]["benchmark_series"]["dividends"] is True and out["changes"][0]["beat_benchmark"] is True
+
+
+def test_cli_series_mismatch_exits_two(tmp_path, capsys):
+    f = _series(series={"SPY": series("SPY", "all"), "QQQ": series("QQQ", "raw")})
+    dec, fwd, out = files(tmp_path, [line("2026-12-04", QQQ, WEEKLY)], f)
+    bad_run(tmp_path, capsys, dec, fwd, out, "series.QQQ")
+
+
+def test_cli_prints_the_benchmark_note(tmp_path, capsys):
+    dec, fwd, out = files(tmp_path, [line("2026-12-04", QQQ, WEEKLY)], RAW)
+    assert cli(dec, fwd, out) == 0
+    assert "SPY without dividends (iex, adjustment raw)" in capsys.readouterr().out
+
+
+def _fetched_run(tmp_path, adjustment):
+    """Made-up bars written by the repo's own write_bars (CSV and meta), run through forward_sim.py."""
+    import yaml
+    import forward_sim as fs
+    from engine.fetch import Row, write_bars
+    from helpers import costs, relaxed_limits
+    from synth import weekdays
+    ds = weekdays(fs.FORWARD_START, 6)
+    tmp_path.mkdir(exist_ok=True)
+    for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):
+        if adjustment:
+            write_bars([Row(d, c, c + 1, c - 1, c, 1000.0) for d, c in ((d, 100 + k * i * 0.1) for i, d in enumerate(ds))],
+                       tmp_path / f"{sym}.csv", sym, "iex", adjustment)
+        else:
+            from synth import write_csv
+            write_csv(tmp_path / f"{sym}.csv", ds, [100 + k * i * 0.1 for i in range(len(ds))])     # no meta file
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "SPY", "strategy": "buyhold"}]))
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
+    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
+                    "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
+                    "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
+    f = json.loads((tmp_path / "f.json").read_text())
+    return sc.score([line(f["benchmark_curve"][1][0], {"symbol": "SPY", "strategy": "buyhold"}, QQQ)], f)
+
+
+def test_a_data_file_without_dividends_is_reported_as_such(tmp_path):
+    """A5. The bars file says `raw`; the forward file and then the scorecard say no dividends, no beat."""
+    out = _fetched_run(tmp_path, "raw")
+    assert out["forward"]["benchmark_series"] == {"symbol": "SPY", "feed": "iex", "adjustment": "raw",
+                                                  "dividends": False}
+    assert "without dividends" in out["forward"]["benchmark_note"]
+    assert "no beat is claimed" in out["forward"]["benchmark_note"]
+    c = out["changes"][0]
+    assert c["status"] == "scored" and c["helped"] is True and c["beat_benchmark"] is None
+
+
+def test_a_data_file_with_dividends_and_one_with_no_metadata(tmp_path):
+    with_div = _fetched_run(tmp_path / "all", "all")
+    assert with_div["forward"]["benchmark_note"] == "SPY with dividends reinvested (iex, adjustment all)"
+    assert with_div["changes"][0]["beat_benchmark"] is True
+    bare = _fetched_run(tmp_path / "bare", None)
+    assert bare["forward"]["benchmark_note"] == "SPY, price series unknown: no beat is claimed"
+    assert bare["changes"][0]["beat_benchmark"] is None and bare["changes"][0]["helped"] is True

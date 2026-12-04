@@ -35,6 +35,9 @@ NY = ZoneInfo("America/New_York")
 ENV_KEY, ENV_SECRET = "APCA_API_KEY_ID", "APCA_API_SECRET_KEY"
 FEEDS = ("iex", "sip", "otc")
 ADJUSTMENTS = ("raw", "split", "dividend", "all")
+# alpaca-py's Adjustment enum: raw = unadjusted, split = stock splits only, dividend = dividends
+# only, all = every corporate action. So these two give prices with dividends counted in.
+DIVIDEND_ADJUSTMENTS = ("dividend", "all")
 
 
 class FetchError(Exception):
@@ -139,6 +142,13 @@ def fetch_daily_bars(symbol, start, end, client=None, feed="iex", adjustment="al
         raise FetchError(f"no bars returned for {symbol} {start}..{end}")
     rows.sort(key=lambda r: r.date)
     return validate_rows(rows)
+
+
+def includes_dividends(adjustment):
+    """True or False for one of ADJUSTMENTS; None for anything else (unknown is never True)."""
+    if not isinstance(adjustment, str) or adjustment not in ADJUSTMENTS:
+        return None
+    return adjustment in DIVIDEND_ADJUSTMENTS
 
 
 def _num(x):
