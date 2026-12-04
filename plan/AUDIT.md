@@ -67,4 +67,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-log.md`, "Luck panel". The test is two-sided at 5%, divided by the rules tried (Bonferroni), with the normal distribution's bar rather than the t distribution's (the bar is 7 to 16% too low near 20 days). "Months needed" has no power allowance, so it is a floor: with 90% power it would be about 1.8 to 2.7 times longer. The backtest figure is read only from a `scripts/run_grid.py` output, and a window ending after 2024-12-02 is never shown. On a day the loop changes the rule, the panel is still about the replaced rule.
 - default taken: built as described. A stricter test (power allowance, the minimum-track-record-length formula, which could not be opened and is not implemented) would be a new chunk.
 
+### [ ] [needs-user-call] Seven gaps between the stop flag and what the charter and ADR-0022 say
+- category: product
+- context: listed in `docs/specs/stop-flag.md`, "Differences from the ADRs". The ones that matter most: `is_stopped("")` answers "not stopped", so an empty `--stop-path` switches the check off; `CHARTER.md` s4 calls `config/STOP` a second kill switch, but the scheduled run sees it only if the file is committed on the branch it checks out; disabling the workflow (ADR-0022) does not stop a run started by hand with `--submit`; a stopped scheduled run exits before it records late fills or cancels stale orders, and writes nothing to the ledger; comments and two specs still say the kill-switch design is not chosen, though ADR-0022 is Accepted. Nothing says who may create or remove the flag.
+- default taken: nothing changed; described only. The empty-path corner is a candidate for spec 13 (safety rails) when it is chunked.
+
 (no audit findings yet — run `/iterate audit` to populate)
