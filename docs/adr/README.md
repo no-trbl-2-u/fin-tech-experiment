@@ -33,3 +33,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0027](0027-order-size-and-count-limits.md) | A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day | Proposed |
 | [0028](0028-checkin-1-decisions.md) | Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob | Proposed |
 | [0029](0029-position-cap-exemptions.md) | QQQ, IWM, IEF, BTC and ETH may each be 100% of the account | Proposed |
+| [0030](0030-daily-self-improving-paper-loop.md) | Daily self-improving paper loop: Claude changes paper rules freely; no attempt cap or pre-registration; holdout sealed | Proposed |

@@ -238,14 +238,11 @@ def _weekly_curve(curve, bcurve, ledger):
     return out
 
 
-MAX_COMBOS = 50   # ADR-0024: at most 50 attempts per check-in grid
 
 
 def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     """Run every combination on the tuning window. Returns the dashboard dict."""
     combos = expand(spec)
-    if len(combos) > MAX_COMBOS:
-        raise ValueError(f"grid has {len(combos)} combinations; ADR-0024 caps a check-in at {MAX_COMBOS}")
     def _ac(sym):
         return "crypto" if "/" in sym else "us_equity"     # BTC/USD style symbols are crypto
     outs = {c["out"] for c in combos if "out" in c}

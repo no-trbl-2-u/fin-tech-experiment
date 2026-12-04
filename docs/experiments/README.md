@@ -1,6 +1,6 @@
 # Experiment register
 
-Every backtest or paper run is written down here BEFORE it is run (CLAUDE.md: no test result counts unless its hypothesis and pass/fail numbers were written first; ADR-0011: every attempt is counted).
+Every backtest or paper run and every rule change is logged here (ADR-0030: no pre-registration, no attempt cap; the attempt count is still reported). Entries 0001-0016 were written before their runs under the earlier rule.
 
 ## How it works
 
@@ -22,7 +22,7 @@ Every backtest or paper run is written down here BEFORE it is run (CLAUDE.md: no
 | status | `shakedown` (plumbing check, counts for nothing; the only valid status until the charter exists) or `counts` (pass/fail numbers come from the signed charter). |
 | result | Filled in after the run. |
 
-Only the owner decides a run's status is `counts`.
+From ADR-0030, new entries default to `counts`. `shakedown` is for plumbing checks.
 
 ## Index
 

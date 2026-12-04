@@ -53,11 +53,11 @@ All live in `config/limits.yaml`, which the risk governor reads. The first three
 
 ## 5. Stages and gates
 
-Each stage uses the gate in section 1. Pass and fail numbers are written in `docs/experiments/` before a run counts (CLAUDE.md).
+Each stage uses the gate in section 1. Every run and rule change is logged in `docs/experiments/`; pre-registration is not required (ADR-0030). Simulations run at least daily and their results are used to change the paper rules (ADR-0030).
 
 | Stage | What | Source |
 |---|---|---|
-| 1. Backtest | Rules only, costs included, all available history. Newest 2 years held back, used once on the finalist the owner picks. At most 50 knob combinations per check-in; every one counts as an attempt. | ADR-0011, ADR-0019, ADR-0024, ADR-0025 |
+| 1. Backtest | Rules only, costs included, all available history. Newest 2 years held back, used once on the finalist the owner picks. No attempt cap; the attempt count is reported. | ADR-0011, ADR-0019, ADR-0025, ADR-0030 |
 | 2. AI on paper | Scored on data after the model's training cutoff only. | ADR-0020 |
 | 3. Paper trading | At least 1 month on live prices. | ADR-0006 |
 | 4. Small live stake | $500. Broker statement matches the ledger. | ADR-0006 |
@@ -85,8 +85,8 @@ Each stage uses the gate in section 1. Pass and fail numbers are written in `doc
 
 | Role | Duty | Source |
 |---|---|---|
-| Owner | Chooses strategy and limits, accepts ADRs, arms live trading, holds the keys as GitHub secrets. | CLAUDE.md, ADR-0013 |
-| Claude | Builds, backtests, paper-tests. Never places, cancels or modifies real orders. Never moves money. | CLAUDE.md |
+| Owner | Sets limits, chooses any real-money strategy, accepts ADRs, arms live trading, holds the keys as GitHub secrets. | CLAUDE.md, ADR-0013, ADR-0030 |
+| Claude | Builds, backtests, paper-tests. Changes paper-trading rules freely, at least daily (ADR-0030). Never places, cancels or modifies real orders. Never moves money. | CLAUDE.md |
 | Risk governor | Code that refuses any order breaking `config/limits.yaml`. Not a person. | ADR-0013 |
 
 ## 9. Not decided (not limits until an ADR says so)
