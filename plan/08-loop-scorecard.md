@@ -83,6 +83,28 @@ Decisions made upfront (do not ask):
   tried. The formula and its source go in `docs/specs/loop-log.md`,
   looked up and cited when 08.5 is built, not written from memory.
 
+- **Using the decision record** (learned in 08.1; binds 08.2
+  and 08.3):
+  - Match a decision's rule to a forward curve with
+    `engine.loop_log.rule_key`, never by comparing dicts. Two
+    forward results can share one key; they have the same
+    curve.
+  - Every forward curve starts fresh on 2026-12-03, so a return
+    since a change is the ratio of two points on the curve,
+    not the file's `total_return`.
+  - A change dated after the curve's last day, or on a day the
+    curve lacks, is "not scored yet". It is never counted as
+    not helping.
+  - The module has no command line. 08.3 adds a small script
+    the skill calls; the skill never writes a line by hand.
+  - A second line for the same day is refused. The skill reads
+    that as "already logged today".
+  - One bad line stops reading. The skill then reports the
+    line number and makes no decision line that day.
+  - `attempt_count` comes from the previous line, plus the new
+    rules tried that day; the first line starts from the count
+    in `docs/experiments/README.md`.
+
 ## Contracts
 
 - `docs/specs/loop-log.md`: the decision line and the
@@ -94,9 +116,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** `engine/loop_log.py` appends and reads decision
-  lines, refuses a malformed line by field name, and
-  `docs/specs/loop-log.md` describes the format.
 - **A2** `scripts/loop_scorecard.py` gives each `changed`
   decision the new rule's, old rule's and SPY's return since
   the change, and `helped`; a rule without a curve reads
@@ -123,12 +142,10 @@ Decisions made upfront (do not ask):
   its reason (ADR-0030: information, not a gate).
 
 ## Chunks
-Measure: 7 open · 0 closed · next A8
+Measure: 6 open · 1 closed · next A8
 
-- [ ] **08.1** Decision record: format, reader and writer ·
-  S · closes A1 · needs —
 - [ ] **08.2** Scorecard script over decisions and the forward
-  file · M · closes A2, A3 · needs 08.1
+  file · M · closes A2, A3 · needs —
 - [ ] **08.3** Daily loop writes decisions and reads the
   scorecard · S · closes A4 · needs 08.2
 - [ ] **08.4** Benchmark is SPY with dividends, and says so ·

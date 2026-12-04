@@ -34,20 +34,20 @@ most.
 
 ## Acceptance
 
-- **A1** `docs/specs/governor.md` covers every rule in
-  `engine/governor.py` and every key `load_limits` accepts,
-  each with its source ADR and its test.
 - **A2** `docs/specs/stop-flag.md` covers `engine/stop.py`,
   where the flag is read, and the kill switch of ADR-0022.
+- **A3** `scripts/alerts.py` reports the STOP flag through `engine.stop.is_stopped`, so a flag that cannot be checked is reported as set, as the adapter treats it.
+- **A4** A test proves the real `config/limits.yaml` blocks ANT, and the governor refuses an option on a blocked symbol written with padding spaces (`ANT   261218C00100000`), as `CHARTER.md` s2 requires.
 
 ## Open questions
 
 (None.)
 
 ## Chunks
-Measure: 2 open · 0 closed · next A3
+Measure: 3 open · 1 closed · next A5
 
-- [ ] **02.1** Governor spec written from code, tests and
-  ADRs · S · closes A1 · needs —
 - [ ] **02.2** Stop-flag spec, after the Windows fix · S ·
-  closes A2 · needs 01.1
+  closes A2 · needs —
+- [ ] **02.3** Alerts read the stop flag through is_stopped · S · closes A3 · needs —
+- [ ] **02.4** ANT stays blocked: config test and padded option symbols · S · closes A4 · needs —
+  - Reads `config/limits.yaml`; never edits it.
