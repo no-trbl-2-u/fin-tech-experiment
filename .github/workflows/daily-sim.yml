@@ -1,0 +1,108 @@
+name: daily-sim
+
+# ADR-0030: every weekday after the US close, fetch recent bars and score the candidate paper
+# rules on days after the sealed holdout (scripts/forward_sim.py). Results go to the daily-sim
+# branch for the daily loop (.claude/skills/daily-loop). No orders; read-only market data.
+on:
+  schedule:
+    - cron: "23 21 * * 1-5"    # 4:23 pm EST / 5:23 pm EDT, before the 5:40 pm ET loop
+  workflow_dispatch:
+
+concurrency:
+  group: daily-sim
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ran: ${{ steps.keys.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check Alpaca secrets are present
+        id: keys
+        env:
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
+        run: |
+          if [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: ALPACA_API_KEY / ALPACA_API_SECRET not set. Nothing was run."
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.keys.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+      - if: steps.keys.outputs.present == 'true'
+        run: pip install -r requirements.txt
+      - name: Use the loop's current rules if the paper-config branch has them
+        if: steps.keys.outputs.present == 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then
+            git fetch --no-tags origin paper-config
+            git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml || true
+            git show origin/paper-config:candidates.yaml > config/candidates.yaml || true
+          fi
+      - name: Fetch bars and run the forward simulation
+        if: steps.keys.outputs.present == 'true'
+        env:
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
+        run: |
+          set -e
+          mkdir -p data/forward results/forward
+          SYMS=$(python -c "import yaml;s={'SPY'};s|={c['symbol'] for c in yaml.safe_load(open('config/candidates.yaml')) or []};s.add(yaml.safe_load(open('config/paper_rules.yaml'))['symbol']);print(' '.join(sorted(s)))")
+          for S in $SYMS; do
+            case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac
+            python scripts/fetch_bars.py --symbol "$S" --asset-class us_equity --start 2025-01-01 \
+              --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$S.csv"
+          done
+          python scripts/forward_sim.py --bars-dir data/forward --out "results/forward/$(date -u +%F).json"
+      - uses: actions/upload-artifact@v4
+        if: steps.keys.outputs.present == 'true'
+        with:
+          name: forward
+          path: results/forward/
+          retention-days: 30
+
+  persist:
+    needs: sim
+    if: needs.sim.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # this job only: pushes the daily-sim branch, never main
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: forward
+          path: incoming
+      - name: Add today's result to the daily-sim branch
+        run: |
+          set -e
+          if git ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1; then
+            git fetch --no-tags origin daily-sim
+            git worktree add -B daily-sim ../sim origin/daily-sim
+          else
+            git worktree add --detach ../sim
+            git -C ../sim checkout --orphan daily-sim
+            git -C ../sim rm -rf --quiet . || true
+          fi
+          mkdir -p ../sim/forward
+          cp incoming/*.json ../sim/forward/
+          cd ../sim
+          git config user.name "daily-sim[bot]"
+          git config user.email "daily-sim@users.noreply.github.com"
+          git add forward
+          git diff --cached --quiet && { echo "Nothing new."; exit 0; }
+          git commit --quiet -m "daily-sim: run ${GITHUB_RUN_ID}"
+          git push origin HEAD:daily-sim

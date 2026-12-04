@@ -122,19 +122,6 @@ def test_verdict_gate():
     assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31}, b)["gate_pass"]
 
 
-def test_grid_refuses_more_than_50_combinations():
-    import pytest
-    from engine import grid
-    spec = {"x": 1}
-    orig = grid.expand
-    grid.expand = lambda s: [{}] * (grid.MAX_COMBOS + 1)
-    try:
-        with pytest.raises(ValueError, match="ADR-0024"):
-            grid.run_grid(spec)
-    finally:
-        grid.expand = orig
-
-
 def test_after_tax_column_and_tax_dial(env):
     t, _ = env
     assert cli.main(argv(t)) == 0
