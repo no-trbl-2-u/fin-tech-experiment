@@ -13,6 +13,9 @@ records appended by this run are those after the last record of --baseline (the 
 was loaded from the paper-ledger branch). The workflow posts the files with `gh issue create`.
 
 Alerts: job failure, governor/adapter refusals, reconciliation mismatches, STOP flag present.
+The flag is read through engine.stop.is_stopped, as the adapter reads it: a --stop-path that
+cannot be checked (permission error, missing parent directory) is reported as set. Without
+--stop-path the flag is not checked.
 The title carries a stable key (hash of alert categories, not counts or dates), so the same alert
 on consecutive runs is found by the workflow and commented on instead of opening a new issue.
 Bodies list only whitelisted fields and are scrubbed of key- and account-number-like strings.
@@ -23,6 +26,11 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from engine.stop import is_stopped  # noqa: E402
 
 NO_ALERT = 10
 TITLE_PREFIX = "paper-run alert"
@@ -136,7 +144,7 @@ def build(summary):
         lines.append("")
     if "stop-flag" in kinds:
         lines.append("## STOP flag is present")
-        lines.append("New orders are refused while `config/STOP` exists. "
+        lines.append("New orders are refused while `config/STOP` exists or cannot be checked. "
                      "Open paper orders and positions stay at the broker.")
         lines.append("")
     lines.append("Paper account only. No credentials or account numbers appear in this issue.")
@@ -156,7 +164,7 @@ def main(argv=None):
     ap.add_argument("--summary", help="run summary JSON (keys: failed, failures, refusals, reconcile, stop_flag)")
     ap.add_argument("--ledger", help="ledger after the run (used when --summary is absent)")
     ap.add_argument("--baseline", help="ledger as loaded before the run")
-    ap.add_argument("--stop-path", help="STOP flag file; alert if it exists")
+    ap.add_argument("--stop-path", help="STOP flag file; alert if it exists or cannot be checked")
     ap.add_argument("--failed", action="store_true", help="the run job failed")
     ap.add_argument("--experiment")
     ap.add_argument("--run-url")
@@ -173,11 +181,11 @@ def main(argv=None):
             s.setdefault("run_url", a.run_url)
             if a.failed:
                 s["failed"] = True
-            if a.stop_path and os.path.exists(a.stop_path):
+            if a.stop_path and is_stopped(a.stop_path):
                 s["stop_flag"] = True
         else:
             s = summarize_ledger(read_records(a.ledger), read_records(a.baseline),
-                                 stop_flag=bool(a.stop_path and os.path.exists(a.stop_path)),
+                                 stop_flag=bool(a.stop_path and is_stopped(a.stop_path)),
                                  failed=a.failed, experiment=a.experiment, run_url=a.run_url)
     except (OSError, ValueError) as e:
         print(f"alerts: bad input: {type(e).__name__}", file=sys.stderr)
