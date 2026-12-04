@@ -26,8 +26,21 @@ Same as 0003: `data/verified/spy_daily.csv` (spot-checked; full compare pending)
 
 Filled in after the run. Leave empty before.
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04c-grid.yaml --experiment 0005 --out results/grid-0005.json`
+- Numbers (cost multiplier 1; SPY: return 245.67%, max drawdown 33.79%):
+
+| Setting | Return | Max drawdown | Drawdown ratio | After tax (24%) | Fills | Refused |
+|---|---|---|---|---|---|---|
+| Buy and hold | 244.21% | 33.74% | 0.998 | 244.21% | 1 | 0 |
+| Trend 3 | 83.67% | 28.53% | 0.844 | 69.27% | 21 | 4 |
+| Trend 4 | 85.07% | 18.97% | 0.561 | 70.37% | 19 | 3 |
+| Trend 6 | 139.29% | 15.79% | 0.467 | 120.43% | 13 | 2 |
+| Trend 8 | 128.64% | 25.61% | 0.758 | 111.69% | 11 | 1 |
+| Trend 10 | 132.32% | 25.61% | 0.758 | 114.71% | 11 | 3 |
+| Trend 12 | 104.48% | 16.46% | 0.487 | 95.85% | 5 | 4 |
+
+- Pass or fail: **Fail.** No trend setting matched SPY's return. Trend 4, 6 and 12 met the drawdown test (ratio under 0.75); trend 8 and 10 missed it narrowly (0.758).
 - Notes:
+  - **Partly confounded.** 1 to 4 re-entry buys per setting were refused for "insufficient cash": the buy was sized at the signal close and the next open (plus costs) was higher. Each refusal left the strategy in cash for a month. Fixed after this run: the sim fills what the cash buys (`engine/broker.py`, logged as a note). A re-run is a new entry.
+  - Holdout untouched.

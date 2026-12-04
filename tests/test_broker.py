@@ -112,7 +112,8 @@ def test_accepted_order_and_fill_are_logged(tmp_path):
 
 
 def test_insufficient_cash_and_no_short(tmp_path):
-    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=100))
+    led = Ledger(tmp_path / "l.jsonl")
+    b = SimBroker(500, relaxed_limits(), costs(commission_usd=100), led, fractional=False)
     b.begin_session(BARS[1])
     r = b.submit(Order("SPY", "buy", 4, est_price=110, signal_date=D[0]))     # 440 + 100 fee > 500
     assert isinstance(r, Rejection) and r.source == "broker" and "cash" in r.reasons[0]
@@ -162,3 +163,22 @@ def test_bad_costs_rejected(bad):
 def test_load_costs_missing_file():
     with pytest.raises(BrokerError):
         load_costs("/nonexistent/costs.yaml")
+
+
+def test_fractional_buy_short_of_cash_fills_what_cash_buys(tmp_path):
+    # Sized at the signal close; the open is higher, so the full qty is unaffordable.
+    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=0))
+    b.begin_session(BARS[1])
+    price = BARS[1].open
+    r = b.submit(Order("SPY", "buy", 500 / price * 1.02, est_price=price * 0.98, signal_date=D[0]))
+    assert isinstance(r, Fill) and r.qty <= 500 / price and r.qty > 500 / price - 1e-5
+    assert b.cash() >= 0 and b.cash() < 0.01
+    notes = [x for x in led if x["kind"] == "note" and "clipped_buy" in x["payload"]]
+    assert len(notes) == 1 and notes[0]["payload"]["filled_qty"] == r.qty
+
+
+def test_buy_with_no_affordable_qty_still_rejected(tmp_path):
+    b, _ = mk(tmp_path, cash=50, cost=costs(commission_usd=100))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 0.4, est_price=BARS[1].open, signal_date=D[0]))   # fee alone > cash
+    assert isinstance(r, Rejection) and "cash" in r.reasons[0]
