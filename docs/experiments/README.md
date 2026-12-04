@@ -40,5 +40,6 @@ Only the owner decides a run's status is `counts`.
 | 0010 | QQQ, IWM re-run (ADR-0029) | shakedown | tuning-window pass: QQQ weekly 26, 280.9% vs SPY 245.7%, drop ratio 0.68; fails after tax |
 | 0011 | Bonds when out (IEF), SPY and QQQ | shakedown | confounded: switch-day buys refused (fixed after); QQQ weekly 26 > IEF still passed, 370.6%, ratio 0.69 |
 | 0012 | BTC, ETH | shakedown | fail: drawdowns 1.6x-3.2x SPY's |
+| 0013 | 0011 clean re-run (check-in 3 budget) | shakedown | fail: the 0011 pass was the bug; best QQQ > IEF ratio 0.85-0.92 |
 
-Attempt count: 137. Check-in 2 used 50 of 50. Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0012.
+Attempt count: 143. Check-in 2 used 50 of 50; check-in 3 has used 6 (0013). Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0012.
