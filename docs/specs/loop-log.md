@@ -1,6 +1,6 @@
 # Spec: the daily loop's decision record
 
-Code: `engine/loop_log.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 and 08.2, acceptance A1 to A3). ADR-0030 (the daily loop changes the paper rules freely and logs why).
+Code: `engine/loop_log.py`, `scripts/loop_decision.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 to 08.3, acceptance A1 to A4). ADR-0030 (the daily loop changes the paper rules freely and logs why).
 
 ## What it does
 
@@ -89,10 +89,50 @@ Checked against the line before, by `check(line, prev)`, on every read and every
 - It writes exactly one line: the seven fields in the order of the table, text as UTF-8 (not `\u` escapes), one LF at the end. It creates the folder if it is missing. The file is opened for append only.
 - Two conveniences, so the loop can pass what it has loaded: a `date` that is a `datetime.date` is stored as its ISO string, and a rule that is a full paper rules object (from `paper_rules.load`) is stored as its trading keys. `check` and `read` do not do this: a stored line must already be in the stored form.
 
+## Writing a line
+
+Code: `scripts/loop_decision.py` (chunk 08.3, acceptance A4). The module above has no command line, and the daily-loop skill never writes a line by hand: it calls this script once a day, after it has decided.
+
+```
+python3 scripts/loop_decision.py --log log/decisions.jsonl --date 2026-12-07 --before before.yaml --after paper_rules.yaml --reason "one line" --forward results/forward/2026-12-07.json --new-rules-tried 2 --first-count 154
+```
+
+| Flag | Meaning |
+|---|---|
+| `--log` | The decision record. Made, with its folder, if it does not exist. |
+| `--date` | The loop day, `YYYY-MM-DD`. |
+| `--before` | The rules file in use when the loop started: a copy the loop takes before it edits anything. |
+| `--after` | The rules file in use now. |
+| `--reason` | One line. |
+| `--forward` or `--forward-days` | Exactly one of the two. `--forward` is the forward file read that day, and its `days` is logged; `--forward-days N` is for a day with no forward file. |
+| `--new-rules-tried` | How many rules were tried that day that had never been tried before. 0 or more. |
+| `--first-count` | The attempt count before the record's first line: the number in `docs/experiments/README.md`, 154 on 2026-12-04. |
+
+A rules file is `config/paper_rules.yaml`'s shape; `set_on`, `set_by` and `reason` are dropped, so the line stores the trading keys only. One candidate-style mapping without them is accepted too. Each is checked with `rule_key`.
+
+The script works out two fields itself:
+
+- `action` is `kept` when the two files have the same `rule_key`, else `changed`. A new `reason` or `set_on`, or a default written out, is not a change.
+- `attempt_count` is the last line's count plus `--new-rules-tried`. On the first line it is `--first-count` plus `--new-rules-tried`, and `--first-count` is required. On every later line `--first-count` is ignored and the output says so, so the loop can pass the same command every day.
+
+Exit codes (the convention of `scripts/alerts.py`):
+
+- **0**: one line written, by `loop_log.append`. One line on stdout says what was logged, for example `loop_decision: logged 2026-12-07 changed: QQQ hold + vol target 15% -> QQQ weekly 26; attempt count 156 (154 + 2); 3 forward days -> log/decisions.jsonl`.
+- **10**: already logged today. The record's last line has this date. Nothing is written and the line that is there is not altered. The loop treats this as fine.
+- **2**: bad input, one line on stderr starting `loop_decision: bad input:`, nothing written and no folder made. The message names the flag or field at fault (`before:`, `after:`, `forward:`, `forward-days:`, `new-rules-tried:`, `first-count:`, `date:`, `reason:`). A corrupt record reads `decisions file: line N: ...`; this is checked first, so a corrupt record is exit 2 even on a day that has a line. A record whose last line has no newline is refused the same way. A missing flag, or both of `--forward` and `--forward-days`, is also exit 2 (the argument parser's).
+
+On a corrupt record the loop reports the line number, writes no decision line that day and leaves the file for the owner.
+
+### Tests (`tests/test_loop_decision.py`, `tests/test_daily_loop_skill.py`)
+
+Made-up rules files and lines in a temporary folder; no network, no git. A kept first line and its count from `--first-count`; `changed` derived from two different rules; a full rules file stored as trading keys only and read back by `loop_log.read`; the same rule written differently is `kept`; a candidate-style rule; a later line counts from the line before; `--first-count` ignored on a later line; `days` taken from a forward file; the pure function writes nothing. Exit 10 with the file unchanged. Exit 2 with nothing written and the flag named for: no `--first-count` on the first line, a bad date, reason, count, rules file or forward file, a date before the last line, a corrupt third line (also on a day that has a line), a record with no final newline. The script run as a command.
+
+`tests/test_daily_loop_skill.py` reads the skill's text and checks that it still holds every hard limit and valid front matter; that the scorecard step comes before the deciding step, names the exit code, "no scorecard today" and never reading an older file; that it says the scorecard is information, not a gate; that a replaced rule stays in `candidates.yaml`; that the decision line is written by the script, never by hand, with exit 10 and the corrupt-record rule; that every flag the skill passes exists in the two scripts; and that the dashboard step shows the scorecard. It checks words, not what an agent then does.
+
 ## Not covered
 
 - The benchmark note (08.4) and the luck panel's formula (08.5). Each gets its own section in this file when it is built. The scorecard is described under "Scorecard" below.
-- Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (chunk 08.3).
+- Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (`.claude/skills/daily-loop/SKILL.md`).
 - Whether `rule_before` equals the previous line's `rule_after`. The rules can be changed between loop runs by hand, so a break in that chain is allowed.
 - Whether `date` is a trading day, is on or after the forward start (2026-12-03), or is today.
 - Whether `forward_days` goes down, or whether `attempt_count` is the true count. They are recorded as given.
@@ -230,7 +270,7 @@ The scorecard is built in memory first. It is then written to a temporary file i
 ### Not covered by the scorecard
 
 - Whether the benchmark series includes dividends (08.4), and the luck panel: rules tried, the backtest-to-forward gap, months needed (08.5).
-- Calling it each day and showing it on the dashboard (08.3). Until the loop keeps replaced rules in `config/candidates.yaml`, an old rule drops out of the forward file and its changes read `not tracked`.
+- Calling it each day and showing it on the dashboard. That is the daily-loop skill's text (steps 5 and 8), which also keeps a replaced rule in `candidates.yaml`; a rule dropped from that file leaves the forward file and its changes read `not tracked`.
 - A change whose old or new rule was tracked on some earlier day but is not in this forward file. Only the one file given is read.
 - Whether a decision's date is a trading day or is before `forward_start`. A date before the first curve day reads `not scored yet`.
 - Risk. `helped` compares returns only, not drawdown.
