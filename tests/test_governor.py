@@ -161,8 +161,20 @@ def test_index_etf_exempt_from_position_cap_but_not_others():
     # crypto and options never get the exemption, even under an ETF symbol
     assert not check(order(symbol=L["index_etf_symbols"][0], asset_class="crypto", qty=eq * pct / 100 + 1),
                      state(equity=eq), lim).allowed
-    assert not check(order(symbol="BTC/USD", asset_class="crypto", qty=eq * pct / 100 + 1),
+    assert not check(order(symbol="DOGE/USD", asset_class="crypto", qty=eq * pct / 100 + 1),
                      state(equity=eq), lim).allowed
+
+
+def test_crypto_exempt_symbols_only_for_crypto():
+    eq = 10_000.0
+    lim = limits(max_order_usd=10 * eq)
+    pct = L["max_position_pct"]
+    for coin in L["crypto_exempt_symbols"]:                                              # ADR-0029
+        assert check(order(symbol=coin, asset_class="crypto", qty=eq), state(equity=eq), lim).allowed
+        assert not check(order(symbol=coin, asset_class="crypto", qty=eq + 1), state(equity=eq), lim).allowed
+        assert not check(order(symbol=coin, asset_class="us_equity", qty=eq * pct / 100 + 1),
+                         state(equity=eq), lim).allowed
+
 
 
 def test_risk_per_trade():
@@ -267,7 +279,8 @@ def test_load_limits_fail_closed(tmp_path):
     for k, v in [("max_order_usd", "TBD-round-3"), ("mode", "yolo"), ("armed", "false"),
                  ("permanent_stop_usd", None), ("max_orders_per_day", -1),
                  ("max_position_pct", 500), ("blocked_symbols", "ANTH"),
-                 ("risk_per_trade_pct", 0), ("daily_loss_stop_pct", 101), ("index_etf_symbols", "SPY")]:
+                 ("risk_per_trade_pct", 0), ("daily_loss_stop_pct", 101), ("index_etf_symbols", "SPY"),
+                 ("crypto_exempt_symbols", "BTC/USD")]:
         import yaml
         d = dict(L); d[k] = v
         p.write_text(yaml.safe_dump(d))

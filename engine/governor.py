@@ -15,6 +15,8 @@ Judgement calls (documented):
 - Position cap uses est_price for the whole resulting position, vs equity.
 - ADR-0017 (Proposed): symbols in limits["index_etf_symbols"] are exempt from
   max_position_pct, but only for asset_class us_equity (then the cap is 100% of equity).
+  ADR-0029 (Proposed): symbols in limits["crypto_exempt_symbols"] get the same exemption,
+  but only for asset_class crypto.
 - risk_per_trade_pct is enforced only for opening orders that carry stop_price:
   risk = qty * |est_price - stop_price|. No stop_price = no check (buy-and-hold has no
   planned exit). A stop_price that is present but not a positive finite number is refused.
@@ -79,10 +81,11 @@ def validate_limits(d):
     for k in ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct"):
         if k in d and d[k] > 100:
             raise LimitsError(f"{k} must be <= 100")
-    if "index_etf_symbols" in d:
-        v = d["index_etf_symbols"]
-        if not isinstance(v, list) or not all(isinstance(x, str) and x for x in v):
-            raise LimitsError("index_etf_symbols must be a list of non-empty strings")
+    for k in ("index_etf_symbols", "crypto_exempt_symbols"):
+        if k in d:
+            v = d[k]
+            if not isinstance(v, list) or not all(isinstance(x, str) and x for x in v):
+                raise LimitsError(f"{k} must be a list of non-empty strings")
     m = d["max_orders_per_day"]
     if isinstance(m, bool) or not isinstance(m, int) or m < 0:
         raise LimitsError("max_orders_per_day must be a non-negative integer")
@@ -169,7 +172,8 @@ def _check(order, state, limits, reasons):
     if side == "buy":
         eq = state["equity"]
         etfs = {x.upper() for x in limits.get("index_etf_symbols", [])}
-        exempt = ac == "us_equity" and sym_u in etfs      # ADR-0017
+        coins = {x.upper() for x in limits.get("crypto_exempt_symbols", [])}
+        exempt = (ac == "us_equity" and sym_u in etfs) or (ac == "crypto" and sym_u in coins)  # ADR-0017, ADR-0029
         cap_pct = 100 if exempt else limits["max_position_pct"]
         if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100:
             reasons.append("resulting position exceeds max_position_pct of equity")
