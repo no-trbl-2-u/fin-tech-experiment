@@ -121,7 +121,7 @@ Listed plainly; nothing here was changed. Each is for the owner to rule on.
 10. **Orders per day: the day is not defined by an ADR.** ADR-0027 says "every order sent ... filled or not". The governor only compares a number it is given. The simulated broker counts per session; the Alpaca adapter counts per UTC date, not per market day.
 11. **Comments name the wrong status.** `engine/governor.py` and both limits files call ADR-0017 "Proposed"; `docs/adr/README.md` lists it as Accepted. The header of `config/limits.yaml` says stand-in keys are "marked PLACEHOLDER", but no key in that file carries the mark.
 
-ADR-0022 (Accepted) sets the kill switch (disabling the workflow; the `config/STOP` flag also exists). The governor takes no part in it: it reads no flag. The stop flag is checked by the Alpaca adapter and the daily run, and is to be described in `docs/specs/stop-flag.md` (not yet written).
+ADR-0022 (Accepted) sets the kill switch (disabling the workflow; the `config/STOP` flag also exists). The governor takes no part in it: it reads no flag. The stop flag is checked by the Alpaca adapter and the daily run, and is described in `stop-flag.md`.
 
 ## Not covered
 
