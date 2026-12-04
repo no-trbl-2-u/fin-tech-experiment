@@ -21,7 +21,11 @@ line goes; each line is a lock that times out:
 `- **<NN.k>** · <reason> · since: <date> · until: <date or
 condition> · max_age: 14d`, an optional `· fallback: release`):
 
-- (none yet)
+- **10.3** · the required check and the scheduled task are set with the owner present · since: 2026-12-04 · until: the owner is at the PC · max_age: 14d
+- **09.4** · the dry run needs the owner's Claude token and GitHub App in GitHub · since: 2026-12-04 · until: the owner sets them · max_age: 14d
+- **13.3** · the owner decides whether order-path changes are held (widens ADR-0033 point 3) · since: 2026-12-04 · until: the owner answers · max_age: 14d
+- **13.4** · the owner is not sure yet whether the permanent stop latches · since: 2026-12-04 · until: the owner answers · max_age: 14d
+- **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
 
 ## Specs
 
