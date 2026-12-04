@@ -165,3 +165,44 @@ def test_weekly_trend_rejects_bad_weeks():
 
 def test_context_week_end_defaults_false():
     assert Context(NOW, True).is_week_end is False
+
+
+# --- TSMOM and VolTarget (check-in 3 rule changes) ---
+from engine.strategies import TSMOM, VolTarget  # noqa: E402
+
+
+def test_tsmom_compares_with_n_month_ends_ago():
+    s = TSMOM("SPY", months=3)
+    assert s.target_weights(bars_for([10, 11, 12]), ctx(True)) == {"SPY": 0.0}        # needs 4 month-ends
+    assert s.target_weights(bars_for([10, 11, 12, 13]), ctx(True)) == {"SPY": 1.0}    # 13 > 10
+    assert s.target_weights(bars_for([13, 14, 15, 12]), ctx(True)) == {"SPY": 0.0}    # 12 < 13
+
+
+def daily(closes, start=date(2024, 1, 1)):
+    from synth import weekdays
+    return make_bars(weekdays(start, len(closes)), closes)
+
+
+def test_vol_target_scales_down_in_volatile_markets_and_rounds_down():
+    calm = [100 * (1.0005 ** i) for i in range(60)]                       # ~0 vol
+    wild = [100 * (1.03 if i % 2 else 0.97) ** 1 * (1 + 0.0001 * i) for i in range(60)]   # ~48% vol
+    v = VolTarget(BuyAndHold("SPY"), target=0.15, lookback=21, step=0.25)
+    assert v.target_weights(daily(calm), Context(NOW, False, True)) == {"SPY": 1.0}
+    w = v.target_weights(daily(wild), Context(NOW, False, True))["SPY"]
+    assert w in (0.0, 0.25) and w < 1.0
+    assert v.target_weights(daily(calm[:10]), Context(NOW, False, True)) == {"SPY": 0.0}   # not enough history
+
+
+def test_vol_target_uses_last_completed_week_only():
+    calm = [100 * (1.0005 ** i) for i in range(60)]
+    bars = daily(calm)
+    v = VolTarget(BuyAndHold("SPY"))
+    mid = v.scale(bars, Context(NOW, False, False))
+    cut = [b for b in bars if b.date.isocalendar()[:2] != bars[-1].date.isocalendar()[:2]]
+    assert mid == v.scale(cut, Context(NOW, False, True))
+
+
+def test_vol_target_rejects_bad_params():
+    for kw in ({"target": 0}, {"target": 3}, {"lookback": 2}, {"step": 0}):
+        with pytest.raises(ValueError):
+            VolTarget(BuyAndHold("SPY"), **kw)

@@ -211,3 +211,17 @@ def test_keep_curves_weekly_with_holdings(env):
     assert c[0][3] == "cash" and {h for *_, h in c} >= {"cash", "SPY"}
     assert c[-1][1] == pytest.approx(x["metrics"]["end_equity"], abs=0.01)
     assert all(c[i][0] < c[i + 1][0] for i in range(len(c) - 1))
+
+
+def test_tsmom_and_vol_target_in_grid(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "tsmom", "months": [3]}, {"name": "buyhold", "vol_target": 0.15},
+                         {"name": "trend_weekly", "weeks": [10], "vol_target": 0.15}]
+    raw["dials"] = {}
+    r = grid.run_grid(grid.load_spec(raw))
+    assert r["dials"]["strategy"] == ["tsmom3", "buyhold+vt15", "trendw10+vt15"]
+    assert [x["combo"].get("vol_target") for x in r["results"]] == [None, 0.15, 0.15]
+    assert all(x["metrics"]["refusals"] == 0 for x in r["results"])
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [{"name": "buyhold", "vol_target": 5}]})
