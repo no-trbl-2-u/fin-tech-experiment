@@ -1,0 +1,55 @@
+# Audit
+
+> Last pass: never
+> Pass count: 0
+
+Findings from `/iterate audit`: the Top 5 is rewritten each
+pass, durable rows kept. The header above holds only these
+lines (and a `> Bias:` line); what a pass did goes in its
+commit body.
+
+## Needs the owner
+
+Logged at adoption, 2026-12-04. Answer through `/oversight`.
+
+### [ ] [needs-user-call] ADR-0031 (nexus adopted, PLAN.md retired) is Proposed
+- category: product
+- context: it records your answers of 2026-12-04 and changes `CLAUDE.md` rank 4 and the "ask the owner" paragraph. Only you set it to Accepted.
+- default taken: the pull request applies it as written. Rejecting it means reverting the `CLAUDE.md` edit and restoring `PLAN.md` from `plan/CURRENT-STATE.md`.
+
+### [ ] [needs-user-call] `main` is not protected on GitHub
+- category: tooling
+- context: ADR-0016 (accepted) says a merge to `main` needs the `tests` check to pass. The GitHub API answered "Branch not protected" on 2026-12-04. On a private repo, protection may need a paid plan.
+- default taken: nothing changed on GitHub. The `tests` workflow still runs on every pull request; it is just not required.
+
+### [ ] [needs-user-call] The guard hook is out, so one flag is needed to claim a chunk
+- category: tooling
+- context: you chose to leave the kit's guard hook out so free-form commits and the daily loop keep working. `scripts/claims.mjs` refuses to run under Claude Code without that hook unless `NEXUS_NO_HOOK_CHECK=1` is set.
+- default taken: `/next` on this PC needs `NEXUS_NO_HOOK_CHECK=1` in its environment. Nothing blocks a force-push except the rules in `agents.md`.
+
+### [ ] [needs-user-call] The pre-commit hook is not armed
+- category: tooling
+- context: the kit's pre-commit hook runs `pnpm verify` before every commit in this checkout. pytest is not installed on this PC, so it would block every commit here, the daily loop's included.
+- default taken: only the pre-push hook is armed (it refuses a push to `main` from this checkout). Arm pre-commit with `node scripts/install-hooks.mjs` after chunk 01.2, if wanted.
+
+### [ ] [needs-user-call] Contributor mode with one owner: who settles the plan?
+- category: tooling
+- context: a branch closes a chunk with a `plan/pending/<id>.md` file, and only an owner-mode checkout runs `node scripts/plan/settle.mjs` on `main`. No checkout is in owner mode.
+- default taken: pending files accumulate and every reader counts them as closed. To settle, create an untracked `.owner` file, run settle on `main`, and remove the file.
+
+### [ ] [needs-user-call] The kit shares `scripts/` with the engine's runners
+- category: tooling
+- context: the kit's scripts must live in `scripts/`. They are `*.mjs` files and subfolders; the engine's runners are the top-level `*.py` files. About 120 files were added there.
+- default taken: left side by side. Nothing of the engine's was moved or renamed.
+
+### [ ] [needs-user-call] Spec 05 and spec 06 wait on your answers
+- category: product
+- context: the options fill details and QuantConnect's cost are listed as undecided in the old `PLAN.md`. Both specs carry them as open questions.
+- default taken: both specs are unchunked and will not be built until answered.
+
+### [ ] [needs-user-call] ADR-0027 to ADR-0030 are Proposed, yet `CLAUDE.md` and `CHARTER.md` already cite ADR-0030
+- category: product
+- context: `docs/adr/README.md` lists 0027 to 0030 as Proposed. The charter and `CLAUDE.md` on `main` already apply ADR-0030.
+- default taken: the plan and `agents.md` follow `CLAUDE.md` and the charter as merged. Setting the four ADRs to Accepted would close the gap.
+
+(no audit findings yet — run `/iterate audit` to populate)

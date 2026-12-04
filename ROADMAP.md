@@ -62,7 +62,7 @@ Four rounds, run with the `fin-tech-interview` skill under the rules in `docs/in
 
 - **Align:** what gets built, in what order, with what tools.
 - **Repo gains:**
-  - `PLAN.md`: the build order below, with milestones.
+  - `PLAN.md`: the build order below, with milestones. Since 2026-12-04 this is `plan/CURRENT-STATE.md` (what was built) and the specs in `plan/` (what is left); see ADR-0031.
   - `docs/specs/`: one spec per component, each with the tests that prove it works.
   - ADRs for tooling: language, backtesting framework, data vendors, cockpit stack.
   - The code skeleton and a test runner, with the risk governor's tests written from `config/limits.yaml` before the governor itself.

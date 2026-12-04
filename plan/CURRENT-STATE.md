@@ -1,6 +1,32 @@
-# Plan: build order and status
+# Current state — 2026-12-04
 
-Rank 4 in `CLAUDE.md`. If this file disagrees with the charter, an accepted ADR or a spec, they win. Status judged from the code and tests in the repo on 2026-12-04. Build order comes from `ROADMAP.md` phase 5 (rank 5; the order is not a decision by itself, so each row also cites a binding source).
+> Baseline at nexus adoption. This was `PLAN.md` until
+> 2026-12-04 (ADR-0031, proposed); its tables are kept below as
+> written. It is history: the loop does not maintain it. What
+> is still to build lives in `plan/README.md` and the specs
+> beside it. If this file disagrees with the charter, an
+> accepted ADR or a spec, they win.
+
+## Checked at adoption
+
+- Stack: Python 3.12, a small core of our own in `engine/` plus pyyaml, pandas, alpaca-py and exchange_calendars (ADR-0015). Tests: pytest.
+- Tests: 326. On the owner's PC (Windows, Python 3.14) 325 pass and 1 fails: `test_unreadable_stop_flag_counts_as_stopped`. The stop flag reads as "not stopped" on Windows when its parent path is a file. Spec 01 fixes it.
+- CI: `tests.yml` runs pytest on every pull request and push to `main` (ADR-0016). The GitHub API reports `main` as not protected, so the check is not required to merge.
+- Runs: GitHub Actions workflows `paper-run`, `daily-sim`, `heartbeat`, `verify-data`. The daily loop skill (ADR-0030, proposed) tunes the paper rules on the `paper-config` branch.
+- Data: 6 verified symbols in `data/verified/`, 5 long-history series in `data/long/`.
+- Experiments: 17 entries in `docs/experiments/`; attempt count 154.
+- Rows below that have gone stale since they were written: grids have been run (`results/grid-0003.json` to `grid-0016.json`); more than SPY is stored; ADR-0030 removed pre-registration and the attempt cap.
+
+## Conventions worth keeping
+
+- One module per component in `engine/`, one spec per component in `docs/specs/`, one test file per module.
+- Amounts and limits come from `config/`, never from code. The governor fails closed.
+- Commit subjects are free-form sentences. Each run is logged in `docs/experiments/`.
+- No network and no broker calls in tests.
+
+## The plan as it stood (from PLAN.md)
+
+Status judged from the code and tests in the repo on 2026-12-04. Build order comes from `ROADMAP.md` phase 5.
 
 ## Ground rules (from the charter)
 

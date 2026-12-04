@@ -8,3 +8,7 @@ __pycache__/
 .venv/
 node_modules/
 .pytest_cache/
+.owner
+.nexus/
+.announcements.md
+plan/messy/

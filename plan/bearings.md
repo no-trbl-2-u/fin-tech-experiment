@@ -1,0 +1,206 @@
+# Bearings — fintech
+
+> Standing context for every command invocation. Read this
+> alongside the relevant skill file (`skills/<name>.md`) and
+> the matching spec. If anything here changes, update in
+> the same commit.
+
+## What we're building
+
+`spec.md` at the repo root describes the product. `CHARTER.md`
+is the owner's signed goal, scope, money and limits, and it
+wins over everything here. The TL;DR:
+
+> A paper-trading engine and a daily loop that tunes its
+> rules, built to find a strategy that beats the S&P 500
+> before any real money moves.
+
+The engine exists and is tested (`plan/CURRENT-STATE.md`). The
+plan queues what is left. Paper only.
+
+**Live at:** nowhere. Nothing is deployed.
+
+## Surface
+
+**Surface:** `service`
+
+Scheduled jobs and command-line runners. No pages.
+
+## Auth
+
+**Auth:** `none`
+
+## UI walk
+
+**UI:** `none`
+
+## Stack (locked — do not re-litigate)
+
+Set by ADR-0015 and ADR-0014. A change needs a new ADR.
+
+| Layer | Choice | Why |
+|---|---|---|
+| Repo | single repo; `engine/` package, `scripts/` runners, `tests/` | as built |
+| Language | Python 3.12 | ADR-0015; CI pins 3.12 |
+| Libraries | pyyaml, pandas, alpaca-py, exchange_calendars, tzdata | ADR-0015; `requirements.txt` |
+| Test | pytest (`python -m pytest -q tests`) | as built; `tests.yml` |
+| Lint, types | none wired | not decided; do not add without a spec |
+| Structured data | `none` | CSV and JSON files in the repo and on branches |
+| Scheduled runs | GitHub Actions | ADR-0014 |
+| Kit scripts | Node 20+ and pnpm | the nexus kit's scripts and gate |
+| Hosting | none | nothing is deployed |
+
+## AI usage map
+
+| Surface | AI's role | Human gate | Model |
+|---|---|---|---|
+| Build loop (`/next`, `/march`) | writes code, tests and plan | pull requests the owner merges | Claude |
+| Daily loop (`daily-loop` skill) | changes paper rules from results | `config/limits.yaml`; the governor | Claude, in sessions only |
+| Engine, governor, paper run | none: plain code | — | — |
+| Real-money orders | none | the owner arms live trading; not armed | — |
+
+## CLI contract (locked)
+
+```
+python scripts/run_backtest.py
+python scripts/run_grid.py
+python scripts/daily_paper_run.py
+python scripts/fetch_bars.py
+python scripts/forward_sim.py
+python scripts/alerts.py
+python scripts/analyze_checkin.py
+python scripts/build_dashboard.py
+python scripts/export_curves.py
+```
+
+Existing flags do not change except by a spec. Each runner's
+flags are in its `docs/specs/` file.
+
+## Repository shape
+
+See `agents.md` "Repo shape". Two things share `scripts/`: the
+engine's runners (`*.py`, top level) and the nexus kit
+(`*.mjs` and every subfolder).
+
+## Sub-agents
+
+| Agent | When to spawn | Returns |
+|---|---|---|
+| `scout` | External fact, spec, URL, date, signal | Structured findings with citations |
+
+## Voice
+
+Anything written for the owner uses plain words and short
+sentences, and defines each term the first time it appears
+(`docs/GLOSSARY.md`).
+
+## Plan expansion posture
+
+The kit's defaults for a new adoption. Skills read them through
+`node scripts/plan/improve.mjs`.
+
+- Improve: steady
+
+- **Mode: bold** — `/expand` files candidates to
+  `plan/CANDIDATES.md`; `/oversight` promotes them into specs.
+
+- Promote: aged
+- promote_after_days: 21
+- promote_floor: 6.0
+- promote_per_week: 1
+- veto_days: 3
+- promote_queue_depth: 0
+- promote_prefer: none
+- pending_cap: 15
+- Motion floor: 50%
+- stall_action: alert
+- Lanes off: none
+- Lock max age: 14d
+- loop: on
+- Research topics: (none)
+
+## Support
+
+- Support: triage-only
+- sla_hours: 24
+- escalate_days: 7
+- asap_cap: 3
+
+## Generators
+
+- (none)
+
+## Decisions standing for the autonomous loop
+
+- **The order of authority is in `CLAUDE.md`.** Charter,
+  accepted ADRs, `docs/specs/`, then `plan/`.
+- **Money, limits, scope and real-money choices are the
+  owner's**, as is everything in `CHARTER.md` s9 and
+  `plan/CURRENT-STATE.md` "Undecided". Never decided by a
+  chunk. Ask under `docs/interview/RULES.md`.
+- **A new law is a `Proposed` ADR first.**
+- **The daily loop owns the paper rules.** A build chunk does
+  not edit `config/paper_rules.yaml`, `config/candidates.yaml`
+  or `config/limits.yaml`, and never pushes `paper-config`,
+  `paper-ledger` or `daily-sim`.
+- **The holdout is sealed** (2024-12-03 to 2026-12-02). No
+  chunk and no test loads it.
+- **A component change updates its `docs/specs/` file** in the
+  same pull request.
+- **No network and no broker calls in tests.**
+- **Commit subjects are free-form sentences**, as the repo
+  already writes them. The kit's `verb: subject` vocabulary is
+  not enforced here: the guard hook is not installed.
+- **Tooling a spec does not pin:** choose, look up current docs
+  first, record the pick in the commit body.
+
+## Hard rules
+
+(Mirrors `agents.md` Standing Rules. Update there first; this
+echoes.)
+
+1. **Land per owner mode.** This repo is in contributor mode:
+   every change is a pull request the owner merges.
+2. **No `Co-Authored-By:` trailers, no emojis.**
+3. **No `--no-verify`, no force-push, no destructive resets.**
+4. **The verify gate is non-negotiable.**
+5. **Tests alongside code.**
+6. **Paper only.** No real orders, no money moved, no
+   credentials in the repo, in logs or in chat.
+7. **`config/limits.yaml` is the owner's.** ANT is off limits.
+8. **The holdout stays sealed.**
+9. **The charter and the ADRs are the law.**
+10. **The gate is red on the owner's PC until chunks 01.1 and
+    01.2 ship**: one test fails on Windows and pytest is not
+    installed there. Until then the loop cannot commit on its
+    own from this PC; chunks are run by hand and checked by
+    CI's `tests` workflow on the pull request.
+
+## Verify gate + deploy gate
+
+### Pre-commit: `pnpm verify`
+
+```
+pnpm plan:check     # node scripts/plan-check.mjs --since HEAD
+pnpm test:run       # python -m pytest -q tests
+```
+
+Each leg is a hard gate, run in the foreground. CI runs the
+second leg on every pull request (`.github/workflows/tests.yml`).
+The pre-commit git hook is not armed, so the daily loop's
+commits on this PC are not slowed or blocked; skills run the
+gate themselves.
+
+### Post-push: `pnpm deploy:check`
+
+Nothing is deployed, so the script runs with
+`DEPLOY_PROVIDER=none`, prints a skip note and exits 0.
+
+## Useful commands
+
+```bash
+pnpm verify                        # the gate
+python -m pytest -q tests          # the engine's tests
+node scripts/plan-check.mjs        # is the plan true?
+node scripts/claims.mjs whoami     # prints contributor (set NEXUS_NO_HOOK_CHECK=1 under Claude Code)
+```
