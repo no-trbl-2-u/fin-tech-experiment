@@ -83,8 +83,6 @@ Decisions made upfront (do not ask):
 - **A4** `.github/CLOUD_LOOP.md` records the minutes that run
   used, the monthly cost at one tick a day as a share of the
   80% budget, and how to stop the loop.
-- **A5** GitHub reports `main` as protected with `tests`
-  required, or the owner's reason why not is recorded.
 
 ## Open questions
 
@@ -97,13 +95,11 @@ Decisions made upfront (do not ask):
   GitHub App the playbook names.
 
 ## Chunks
-Measure: 5 open · 0 closed · next A6
+Measure: 4 open · 1 closed · next A6
 
 - [ ] **09.1** Loop workflows, setup action and lint, with no
   trading secret · M · closes A1 · needs —
 - [ ] **09.2** Fence over the paths ADR-0032 protects · S ·
   closes A2 · needs 09.1
-- [ ] **09.3** Main requires the tests check · S · closes A5 ·
-  needs —
 - [ ] **09.4** Dry run, minutes measured, operator notes · S ·
-  closes A3, A4 · needs 09.2, 09.3
+  closes A3, A4 · needs 09.2

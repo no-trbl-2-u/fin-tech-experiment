@@ -63,6 +63,21 @@ Decisions made upfront (do not ask):
 - Pull requests from the daily loop's branches do not exist:
   it pushes branches, not pull requests. Nothing changes there.
 
+- **Calling the hold rule** (learned in 10.1; binds 10.2):
+  - Feed it `gh api repos/{owner}/{repo}/pulls/{n}/files`,
+    every page joined into one flat list. `gh pr view --json
+    files` has no status and is refused. A cut-short list can
+    hide a plot.
+  - For each modified `plan/NN-*.md`, add the file's full text
+    at the base and head commits as `old` and `new`. Without
+    them the answer is `hold`.
+  - Pass the JSON from a UTF-8 file or Git Bash, never a
+    PowerShell 5.1 pipe.
+  - Any exit code but 0 counts as `hold`.
+  - A pending close is `auto`, yet it can carry `## Edit` or
+    `## Add` blocks that change a spec at settle. The review
+    reads those blocks as plan changes.
+
 ## Contracts
 
 - Status name: `claude-review`. Label name: `plot`.
@@ -72,9 +87,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** `scripts/pr_hold.py` answers `hold` for each kind of
-  plot change and `auto` for code, tests, `docs/` and a
-  pending close, each shown by a test.
 - **A2** The review skill posts a `claude-review` status and
   one findings comment on a pull request's newest commit, and
   its text forbids checking out or running the branch.
@@ -97,12 +109,10 @@ Decisions made upfront (do not ask):
   answered.
 
 ## Chunks
-Measure: 4 open · 0 closed · next A5
+Measure: 3 open · 1 closed · next A5
 
-- [ ] **10.1** Hold rule: plot or auto, from the changed
-  files · S · closes A1 · needs —
 - [ ] **10.2** Review skill posts the check, labels plots and
-  switches auto-merge on · M · closes A2, A3 · needs 10.1
+  switches auto-merge on · M · closes A2, A3 · needs —
 - [ ] **10.3** Main requires the review check; the scheduled
   task runs it · S · closes A4 · needs 10.2
   - Adding the required check and creating the scheduled task

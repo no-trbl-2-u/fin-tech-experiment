@@ -147,6 +147,11 @@ The kit's defaults for a new adoption. Skills read them through
   chunk and no test loads it.
 - **A component change updates its `docs/specs/` file** in the
   same pull request.
+- **The stop flag fails closed on every OS.** `is_stopped` reads
+  "not stopped" only when the flag is absent and its parent is
+  a real directory (spec 01, complete 2026-12-04).
+- **The gate runs on Windows from `.venv`** (`engine/README.md`,
+  "Run the gate on Windows").
 - **No network and no broker calls in tests.**
 - **Commit subjects are free-form sentences**, as the repo
   already writes them. The kit's `verb: subject` vocabulary is
