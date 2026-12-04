@@ -1,0 +1,182 @@
+"""Decision record of the daily loop (plan/08, ADR-0030): one JSON line per loop day.
+
+The loop keeps or changes the paper rules each day and appends one line to `log/decisions.jsonl`
+on the `paper-config` branch. This module is given a file path; it never touches git.
+Spec: docs/specs/loop-log.md.
+
+    {"date": "2026-12-07", "action": "changed",
+     "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15},
+     "rule_after": {"strategy": "trend_weekly", "symbol": "QQQ", "weeks": 26},
+     "reason": "one line", "forward_days": 3, "attempt_count": 32}
+
+Contract:
+- `check(line, prev=None)` refuses a bad line with a LoopLogError whose message starts with the
+  field's name (`e.field`). All seven fields are required and no other field is allowed.
+- A rule holds the trading keys only (symbol, strategy, months, weeks, vol_target), the shape of
+  `results[].rule` in a forward file. `rule_key(rule)` is the one way to compare two rules.
+- `read(path)` returns every line, checked, oldest first. A missing file is an empty list. A bad
+  line raises with its line number (`e.line`); no line is ever skipped.
+- `append(path, decision)` checks the whole file and the new line before it writes anything, then
+  writes exactly one UTF-8 line ending in a newline.
+"""
+import json
+import os
+from datetime import date, datetime
+
+from engine import paper_rules
+
+FIELDS = ("date", "action", "rule_before", "rule_after", "reason", "forward_days", "attempt_count")
+ACTIONS = ("kept", "changed")
+RULE_META = ("set_on", "set_by", "reason")           # who, when, why: the decision line carries these itself
+RULE_KEYS = tuple(sorted(paper_rules.KEYS - set(RULE_META)))
+
+
+class LoopLogError(ValueError):
+    def __init__(self, message, field=None, line=None):
+        super().__init__(message)
+        self.field = field
+        self.line = line
+
+
+def _bad(field, why):
+    return LoopLogError(f"{field}: {why}", field=field)
+
+
+def trading_rule(rule):
+    """A rules object without set_on, set_by and reason: what a decision line stores."""
+    return {k: v for k, v in rule.items() if k not in RULE_META}
+
+
+def _key(rule):
+    name = paper_rules.label({k: v for k, v in rule.items() if k != "vol_target"})
+    return name + (f" + vol target {round(float(rule['vol_target']), 6):g}" if "vol_target" in rule else "")
+
+
+def _check_rule(field, rule):
+    if not isinstance(rule, dict):
+        raise _bad(field, "must be a rule object")
+    meta = sorted(set(rule) & set(RULE_META))
+    if meta:
+        raise _bad(field, f"holds trading keys only, not {meta}")
+    try:
+        paper_rules.check({**rule, "set_on": date.min, "reason": "-"})
+    except paper_rules.RulesError as e:
+        raise _bad(field, str(e)) from None
+    return _key(rule)
+
+
+def rule_key(rule):
+    """A string that is equal for two rules exactly when they trade the same way.
+
+    Takes a decision's rule, a forward file's `results[].rule` or a full paper rules object.
+    Key order, set_on/set_by/reason, a default written out (trend 10 months, momentum 12 months,
+    weekly 40 weeks), a key the strategy does not read and the spelling of a number (0.15, 0.150,
+    1, 1.0) make no difference. The names and defaults are `paper_rules.label`'s.
+    """
+    return _check_rule("rule", trading_rule(rule) if isinstance(rule, dict) else rule)
+
+
+def _check_count(d, field):
+    v = d[field]
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise _bad(field, "must be an integer, 0 or more")
+
+
+def check(d, prev=None):
+    """Return `d` if it is a valid decision line, and a valid next line after `prev` when given."""
+    if not isinstance(d, dict):
+        raise LoopLogError("a decision line must be a JSON object")
+    extra = sorted(set(d) - set(FIELDS), key=str)
+    if extra:
+        raise LoopLogError(f"unknown fields: {extra}", field=str(extra[0]))
+    for f in FIELDS:
+        if f not in d:
+            raise _bad(f, "missing")
+    day = d["date"]
+    try:
+        ok = isinstance(day, str) and date.fromisoformat(day).isoformat() == day
+    except ValueError:
+        ok = False
+    if not ok:
+        raise _bad("date", "must be a date as a string, YYYY-MM-DD")
+    if not isinstance(d["action"], str) or d["action"] not in ACTIONS:
+        raise _bad("action", f"must be one of {list(ACTIONS)}")
+    before, after = _check_rule("rule_before", d["rule_before"]), _check_rule("rule_after", d["rule_after"])
+    if d["action"] == "kept" and before != after:
+        raise _bad("action", f"kept, but the rule went from {before!r} to {after!r}")
+    if d["action"] == "changed" and before == after:
+        raise _bad("action", f"changed, but rule_before and rule_after are the same rule, {before!r}")
+    r = d["reason"]
+    if not isinstance(r, str) or not r.strip() or "\n" in r or "\r" in r:
+        raise _bad("reason", "must be one line of text, not empty")
+    try:
+        r.encode("utf-8")
+    except UnicodeEncodeError:
+        raise _bad("reason", "must be text that UTF-8 can hold") from None
+    _check_count(d, "forward_days")
+    _check_count(d, "attempt_count")
+    if prev is not None:
+        if day == prev["date"]:
+            raise _bad("date", f"{day} already has a line; one line per loop day")
+        if day < prev["date"]:                      # ISO dates sort as text
+            raise _bad("date", f"{day} is before the last line's date, {prev['date']}")
+        if d["attempt_count"] < prev["attempt_count"]:
+            raise _bad("attempt_count", f"{d['attempt_count']} is less than the last line's {prev['attempt_count']}")
+    return d
+
+
+def _load(path):
+    """(checked lines, True unless the file's last line has no newline)."""
+    if not os.path.exists(path):
+        return [], True
+    with open(path, "rb") as f:
+        raw = f.read()
+    parts = raw.split(b"\n")
+    complete = parts[-1] == b""
+    if complete:
+        parts.pop()
+    out = []
+    for n, part in enumerate(parts, 1):
+        try:
+            try:
+                d = json.loads(part.decode("utf-8"))
+            except ValueError as e:                  # bad JSON, a blank line, or not UTF-8
+                raise LoopLogError(f"not a JSON line ({e})") from None
+            out.append(check(d, out[-1] if out else None))
+        except LoopLogError as e:
+            raise LoopLogError(f"line {n}: {e}", field=e.field, line=n) from None
+    return out, complete
+
+
+def read(path):
+    """Every decision in the file, oldest first. No file: an empty list. A bad line: LoopLogError."""
+    return _load(path)[0]
+
+
+def append(path, decision):
+    """Check `decision` against the file, then add it as one line. Returns the line as stored.
+
+    For the caller's ease, `date` may be a `datetime.date` and a rule may be a full paper rules
+    object: they are stored as an ISO string and as the trading keys. Nothing else is altered.
+    """
+    d = decision
+    if isinstance(d, dict):
+        d = dict(d)
+        if isinstance(d.get("date"), date) and not isinstance(d["date"], datetime):
+            d["date"] = d["date"].isoformat()
+        for f in ("rule_before", "rule_after"):
+            if isinstance(d.get(f), dict):
+                d[f] = dict(sorted(trading_rule(d[f]).items()))
+    existing, complete = _load(path)
+    check(d, existing[-1] if existing else None)
+    if not complete:
+        raise LoopLogError("the file's last line does not end in a newline; fix the file first")
+    rec = {f: d[f] for f in FIELDS}
+    text = json.dumps(rec, ensure_ascii=False, allow_nan=False) + "\n"
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    with open(path, "ab") as f:
+        f.write(text.encode("utf-8"))
+        f.flush()
+        os.fsync(f.fileno())
+    return rec
