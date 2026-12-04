@@ -15,7 +15,7 @@ Paper-only trading engine pieces. No broker calls, no network, no orders. Shaked
 - Crypto (paper only, daily): `SessionClock(asset_class="crypto")` is 24/7, a daily bar is known at 00:00 UTC of the next day; `run_backtest.py --asset-class crypto` (symbol default `BTC/USD`, `--whole-shares` is equity-only back-compat); `fetch_bars.py --asset-class crypto`; `AlpacaPaperBroker` sends crypto as `gtc` and equity as `day` (needed for fractional), refuses crypto shorts. Specs: `../docs/specs/`.
 - `../config/limits.yaml`: limits from round 3 (ADR-0017, Accepted): `max_position_pct` 25 (broad index ETFs in `index_etf_symbols` exempt, us_equity only), `risk_per_trade_pct` (only checked when an order has `stop_price`; bad stop_price is refused), `daily_loss_stop_pct` (% of equity; legacy `daily_loss_stop_usd` still loads, but both keys together is a load error). `max_order_usd` and `max_orders_per_day` are PLACEHOLDER (TBD). Changes are locked per experiment.
 - `../tests/`: pytest tests, built from the limits file values.
-- Run: `python3 -m pytest tests -q` from the repo root. Needs Python 3.12, `pip install -r requirements-dev.txt` (alpaca-py and exchange_calendars are optional for tests).
+- Run: `python3 -m pytest tests -q` from the repo root. Needs Python 3.12, `pip install -r requirements-dev.txt` (alpaca-py and exchange_calendars are optional for tests). On Windows, follow "Run the gate on Windows" below.
 - Not covered: detecting deleted trailing ledger records (store the last hash elsewhere).
 
 ## Fetch, daily paper run, ledger branch
@@ -24,3 +24,51 @@ Paper-only trading engine pieces. No broker calls, no network, no orders. Shaked
 - `ledger_branch.py`: `prepare_update(old, new) -> (ok, reason)`, the append-only check before the workflow pushes the ledger to the `paper-ledger` branch (ADR-0016). No git inside.
 - `../scripts/daily_paper_run.py`: one paper session, dry run by default, `--submit` for real paper orders, `--experiment` required, refuses non-paper limits. Spec: `../docs/specs/daily-run.md`.
 - `../.github/workflows/paper-run.yml`: manual dispatch only (cron commented out until the owner enables it).
+
+## Run the gate on Windows
+
+The gate is `pnpm verify`. It checks the plan, then runs the tests. The tests need Python packages. They go in a folder named `.venv` inside the repo, so nothing is installed into the system Python. Git ignores that folder.
+
+Open PowerShell in the repo root. Checked on Windows 11 with Python 3.14 (CI uses 3.12; both pass).
+
+**Once.** Make the `.venv` folder:
+
+```powershell
+python -m venv .venv
+```
+
+**In every new PowerShell window.** Tell this window to use the Python in `.venv`:
+
+```powershell
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
+```
+
+**Once, and again when `requirements-dev.txt` changes.** Install the packages (run the line above first):
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+**Run the gate:**
+
+```powershell
+pnpm.cmd verify
+```
+
+A green run ends with a line like `326 passed`. The gate is two commands, and each can be run alone. The plan check:
+
+```powershell
+pnpm.cmd plan:check
+```
+
+The tests:
+
+```powershell
+pnpm.cmd test:run
+```
+
+Notes:
+
+- Type `pnpm.cmd`, not `pnpm`. On this PC PowerShell does not allow scripts (its execution policy is Restricted), so plain `pnpm` stops with "running scripts is disabled". For the same reason `.venv\Scripts\Activate.ps1` does not work here; the `$env:Path` line does the same job. No setting on the PC needs to change.
+- If the tests stop with `No module named pytest`, this window is not using `.venv`. Run the `$env:Path` line again.
+- To start over, delete the `.venv` folder and repeat the steps.
