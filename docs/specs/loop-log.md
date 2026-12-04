@@ -1,6 +1,6 @@
 # Spec: the daily loop's decision record
 
-Code: `engine/loop_log.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunk 08.1, acceptance A1). ADR-0030 (the daily loop changes the paper rules freely and logs why).
+Code: `engine/loop_log.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 and 08.2, acceptance A1 to A3). ADR-0030 (the daily loop changes the paper rules freely and logs why).
 
 ## What it does
 
@@ -91,7 +91,7 @@ Checked against the line before, by `check(line, prev)`, on every read and every
 
 ## Not covered
 
-- The scorecard (`scripts/loop_scorecard.py`, chunk 08.2) and its output. It gets its own section in this file when it is built, as do the benchmark note (08.4) and the luck panel's formula (08.5).
+- The benchmark note (08.4) and the luck panel's formula (08.5). Each gets its own section in this file when it is built. The scorecard is described under "Scorecard" below.
 - Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (chunk 08.3).
 - Whether `rule_before` equals the previous line's `rule_after`. The rules can be changed between loop runs by hand, so a break in that chain is allowed.
 - Whether `date` is a trading day, is on or after the forward start (2026-12-03), or is today.
@@ -102,3 +102,139 @@ Checked against the line before, by `check(line, prev)`, on every read and every
 ## Tests (`tests/test_loop_log.py`)
 
 Small made-up lines and files in a temporary folder; no network, no git, no market data. Append then read gives the lines back; one UTF-8 line with a newline, fields in order, dates as strings; a missing file is empty; the repo's own `config/paper_rules.yaml` and a candidate can be logged. `trading_rule` drops who, when and why. `rule_key`: order, number spelling, defaults and unread keys make no difference; different rules differ; a forward file's `results[].rule` matches a decision's rule; a bad rule is refused. Each field missing, an unknown field, a line that is not an object; bad dates, actions, rules (under `rule_before` and `rule_after`, stored `set_on` included), reasons and counts, each refused by field name. `kept` with different rules and `changed` with equal ones. A second line for a date, a date going backwards, an `attempt_count` going down. A corrupt third line fails reading with `line 3` and stops an append with the file unchanged; a corrupt first line; a line that is not UTF-8; a file with no final newline reads but is not appended to; CRLF reads; a refused decision writes nothing; `append` leaves its argument alone.
+
+## Scorecard
+
+Code: `scripts/loop_scorecard.py` (chunk 08.2, acceptance A2 and A3). It answers one question for each change the loop made: on the forward days since, did the new rule do better than the rule it replaced?
+
+```
+python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json
+```
+
+It is information only (ADR-0030). It never blocks a change, and it exits 0 on every valid run, including one where no change helped. It reads no network, no git and no market data.
+
+### Inputs
+
+- `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`. A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
+- `--out`: where the scorecard is written. The folder is created if it is missing.
+
+### What a curve point is
+
+`forward_sim.py` takes its curves from `engine.backtest.run`, which records one point per session: the equity at that day's close, after that day's fills at the open. So `[D, e]` means "worth `e` at the close of D". Every curve starts with a fresh $2,000 on 2026-12-03, whatever day the rule was adopted. The file's `total_return` is therefore the return since 2026-12-03, not since a change, and the scorecard never reads it.
+
+### Since the change
+
+A decision dated D is made after D's close. Its returns run from the close of D to the close of the file's last day:
+
+- **Base point**: the curve's value on the last curve day on or before D. For a trading day that is D itself. For a decision made on a weekend or holiday it is the close before it, which is what the rule was worth when the decision was made.
+- **End point**: the curve's value on its last day.
+- **Return**: `end / base - 1`, a plain fraction (`0.0123` is 1.23%), rounded to 6 decimals.
+- `days_scored` is the number of curve days after the base day. `from_date` and `to_date` are the two days used.
+
+This matches the plan's "from the day after the change to the last day": the first day counted is the first close after the decision. D's own move is left out because both rules' curves already held it when the loop chose.
+
+The same two days are used for the new rule, the old rule and the benchmark. That is only sound when all three curves have the same dates, so a forward file where any result's curve dates differ from the benchmark curve's is refused (see "Bad input").
+
+The returns compare the two rules' own forward simulations over the same days. They are not the paper account's return: each simulated curve trades as if the rule had been in use since 2026-12-03.
+
+### The three outcomes of a change
+
+Each `changed` decision gets exactly one `status`, tested in this order:
+
+1. `not scored yet`: there is no forward day after the decision. That is: D is the curve's last day or later, D is before the curve's first day (no base point), or the forward file has no days. `days_scored` is 0, and every return, `helped` and `beat_benchmark` are `null`.
+2. `not tracked`: the old rule, the new rule or both have no curve in the forward file. A rule is matched to a curve with `loop_log.rule_key`, never by comparing objects. The missing rule's `return` is `null`, never zero; the rule that has a curve, and the benchmark, still get their returns.
+3. `scored`: both rules have curves and at least one day has passed.
+
+A change that is both too recent and has an untracked rule counts once, as `not scored yet`. Its `new_rule.status` and `old_rule.status` still say which rule has no curve.
+
+Two entries in `results` can have the same `rule_key` (a default written out in one and left out in the other). They are one rule and must have the same curve; the first is used. If their curves differ, the file is refused.
+
+### `helped` and `beat_benchmark`
+
+- `helped` is `true` when the new rule's return is strictly greater than the old rule's, `false` when it is equal or lower, and `null` when the change is not `scored`. `null` means unknown. It is never counted as not helping.
+- `beat_benchmark` is `true` when the new rule's return is strictly greater than the benchmark's, `false` when equal or lower, and `null` when the new rule is not tracked or the change is not scored yet. It can be known when `helped` is not (old rule untracked).
+- Both compare the rounded returns that are printed, so the file never shows two equal numbers with `helped: true`.
+
+The benchmark is whatever the forward file names in `benchmark` (today `SPY`, run as "SPY hold" through the same engine). The symbol is copied from the file, not written into the script. Whether that series includes dividends is not stated yet (chunk 08.4).
+
+### Output
+
+One JSON object with four named sections, in this order. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
+
+| Field | Meaning |
+|---|---|
+| `schema` | Integer, `1`. |
+| `forward.forward_start`, `forward.last_date`, `forward.days`, `forward.benchmark` | Copied from the forward file. |
+| `forward.min_days` | `20`: the number of forward days under which `too_few_days` is true. |
+| `totals.decisions` | Lines in the decision record. |
+| `totals.kept` | Lines with `action` `kept`. Counted, never scored. |
+| `totals.changes_made` | Lines with `action` `changed`. |
+| `totals.changes_scored` | Changes with status `scored`. |
+| `totals.changes_helped` | Changes with `helped` `true`. Always out of `changes_scored`. |
+| `totals.changes_not_tracked` | Changes with status `not tracked`. |
+| `totals.changes_not_scored_yet` | Changes with status `not scored yet`. |
+| `totals.forward_days` | The forward file's `days`. |
+| `totals.too_few_days` | `true` when `forward_days` is under 20. 20 trading days is about one month, the minimum paper period in `CHARTER.md` stage 3. |
+| `changes` | One object per `changed` decision, oldest first. |
+| `changes[].date`, `changes[].reason` | Copied from the decision line. |
+| `changes[].status` | `scored`, `not tracked` or `not scored yet`. |
+| `changes[].from_date`, `changes[].to_date` | The base day and the end day. Both `null` when not scored yet. |
+| `changes[].days_scored` | Forward days after the base day. 0 when not scored yet. |
+| `changes[].new_rule`, `changes[].old_rule` | `rule` (the decision's rule object), `label` (`paper_rules.label`, for display), `status` (`tracked` or `not tracked`), `return` (fraction or `null`). |
+| `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
+| `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
+
+The totals always add up: `decisions = kept + changes_made`, and `changes_made = changes_scored + changes_not_tracked + changes_not_scored_yet`.
+
+Example, one change on 2026-12-04 and a forward file ending 2026-12-09:
+
+```json
+{
+ "schema": 1,
+ "forward": {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5, "benchmark": "SPY", "min_days": 20},
+ "totals": {"decisions": 2, "kept": 1, "changes_made": 1, "changes_scored": 1, "changes_helped": 1,
+  "changes_not_tracked": 0, "changes_not_scored_yet": 0, "forward_days": 5, "too_few_days": true},
+ "changes": [
+  {"date": "2026-12-04", "reason": "weekly trend led on every forward day", "status": "scored",
+   "from_date": "2026-12-04", "to_date": "2026-12-09", "days_scored": 3,
+   "new_rule": {"rule": {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 26}, "label": "QQQ weekly 26", "status": "tracked", "return": 0.21},
+   "old_rule": {"rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "status": "tracked", "return": 0.155},
+   "benchmark": {"symbol": "SPY", "return": 0.05},
+   "helped": true, "beat_benchmark": true}
+ ]
+}
+```
+
+(The file itself is written with one key per line; it is folded here to fit.)
+
+The output is deterministic: keys in the order above, LF line ends, one final newline, no timestamp, no file path. The same inputs give the same bytes.
+
+### Bad input
+
+Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output file is neither written nor changed (the convention of `scripts/alerts.py`). An earlier scorecard at `--out` stays as it was. These are bad input:
+
+- The decisions file exists but cannot be read, or `loop_log.read` refuses a line. The message carries its `line N`.
+- The forward file is missing, unreadable, not JSON or not an object.
+- A required field is missing or of the wrong type: `forward_start`, `last_date`, `days`, `benchmark`, `results`; `benchmark_curve` when `days` is above 0; `rule` and `curve` in each result. The message starts with the field, for example `results[1].curve: ...`.
+- A curve that is not a list of `[date, equity]` pairs with ISO dates going forward and each equity a finite number above 0.
+- `days` is not the benchmark curve's length, or `last_date` is not its last day.
+- A result's curve whose dates are not exactly the benchmark curve's. This is checked for every result, also one no decision uses.
+- A result's `rule` that `rule_key` refuses.
+- Two results with one `rule_key` and different curves.
+
+A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
+
+The scorecard is built in memory first. It is then written to a temporary file in the output folder and renamed over `--out`, so a run that fails leaves no half-written file.
+
+### Not covered by the scorecard
+
+- Whether the benchmark series includes dividends (08.4), and the luck panel: rules tried, the backtest-to-forward gap, months needed (08.5).
+- Calling it each day and showing it on the dashboard (08.3). Until the loop keeps replaced rules in `config/candidates.yaml`, an old rule drops out of the forward file and its changes read `not tracked`.
+- A change whose old or new rule was tracked on some earlier day but is not in this forward file. Only the one file given is read.
+- Whether a decision's date is a trading day or is before `forward_start`. A date before the first curve day reads `not scored yet`.
+- Risk. `helped` compares returns only, not drawdown.
+
+### Tests (`tests/test_loop_scorecard.py`)
+
+Made-up decision lines and forward dicts built in the test; no network, no market data, no dates inside the holdout. One change with its three returns, `helped` and `beat_benchmark`; the return is the ratio of two curve points and the file's `total_return` never appears; a tie is not a help; the benchmark symbol comes from the file. An old rule without a curve and a new rule without one read `not tracked` with `null`, never zero. A change on the last day, after it, before the first day, and a forward file with no days are `not scored yet`. A change on a Saturday scores from Friday's close. Two results with one key are one curve, and are refused when their curves differ. Totals with zero, one and several changes, and that they add up; `too_few_days` at 0, 19, 20 and 21 days. The section order, the schema number and the field order; rounding to 6 decimals; the inputs are not altered. Each kind of bad forward file is refused by field name. The command line: the happy path, exit 0 when nothing helped, byte-identical output on a second run, an absent decisions file, and exit 2 with the old output untouched and no temporary file for a malformed decisions file, an unreadable one, a missing field, mismatched curve dates, and a forward file that is not JSON or not there. One test scores a file that `forward_sim.py` itself wrote, so the field names are the real ones.
