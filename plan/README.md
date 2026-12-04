@@ -21,7 +21,13 @@ line goes; each line is a lock that times out:
 `- **<NN.k>** · <reason> · since: <date> · until: <date or
 condition> · max_age: 14d`, an optional `· fallback: release`):
 
-- (none yet)
+- **10.3** · the required check and the scheduled task are set with the owner present · since: 2026-12-04 · until: the owner is at the PC · max_age: 14d
+- **09.4** · the dry run needs the owner's Claude token and GitHub App in GitHub · since: 2026-12-04 · until: the owner sets them · max_age: 14d
+- **13.3** · the owner decides whether order-path changes are held (widens ADR-0033 point 3) · since: 2026-12-04 · until: the owner answers · max_age: 14d
+- **13.4** · the owner is not sure yet whether the permanent stop latches · since: 2026-12-04 · until: the owner answers · max_age: 14d
+- **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
+- **12.4** · the owner decides whether a scheduled run may write the AI trader's decision (ADR-0020 points 4 and 5) · since: 2026-12-04 · until: the owner answers · max_age: 14d
+- **12.6** · needs one edit to `daily-sim.yml`, which is the owner's to allow · since: 2026-12-04 · until: the owner answers · max_age: 14d
 
 ## Specs
 
@@ -36,9 +42,9 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 11 | Claude proposes new trading rules from the daily results | [11-agent-analyst.md](11-agent-analyst.md) | planned | 4 left |
 | 12 | An AI paper trader competes in the forward simulation | [12-agent-paper-trader.md](12-agent-paper-trader.md) | planned | 6 left |
-| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | not chunked |
-| 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | not chunked |
-| 15 | Published simple rules as baselines to beat | [15-baselines.md](15-baselines.md) | planned | not chunked |
+| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 4 left |
+| 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 6 left |
+| 15 | Published simple rules as baselines to beat | [15-baselines.md](15-baselines.md) | planned | 4 left |
 | 16 | The luck panel's "months needed" is an estimate, not a floor | [16-luck-test-honest.md](16-luck-test-honest.md) | planned | 3 left |
 
 > What was built before adoption is in
