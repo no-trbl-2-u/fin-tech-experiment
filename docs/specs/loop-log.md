@@ -131,7 +131,7 @@ Made-up rules files and lines in a temporary folder; no network, no git. A kept 
 
 ## Not covered
 
-- The benchmark note (08.4) and the luck panel's formula (08.5). Each gets its own section in this file when it is built. The scorecard is described under "Scorecard" below.
+- The luck panel's formula (08.5). It gets its own section in this file when it is built. The scorecard is described under "Scorecard" below, the benchmark's price series under "Price series".
 - Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (`.claude/skills/daily-loop/SKILL.md`).
 - Whether `rule_before` equals the previous line's `rule_after`. The rules can be changed between loop runs by hand, so a break in that chain is allowed.
 - Whether `date` is a trading day, is on or after the forward start (2026-12-03), or is today.
@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`. A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 
 ### What a curve point is
@@ -193,10 +193,45 @@ Two entries in `results` can have the same `rule_key` (a default written out in 
 ### `helped` and `beat_benchmark`
 
 - `helped` is `true` when the new rule's return is strictly greater than the old rule's, `false` when it is equal or lower, and `null` when the change is not `scored`. `null` means unknown. It is never counted as not helping.
-- `beat_benchmark` is `true` when the new rule's return is strictly greater than the benchmark's, `false` when equal or lower, and `null` when the new rule is not tracked or the change is not scored yet. It can be known when `helped` is not (old rule untracked).
+- `beat_benchmark` is `true` when the new rule's return is strictly greater than the benchmark's, `false` when equal or lower, and `null` when the new rule is not tracked or the change is not scored yet. It can be known when `helped` is not (old rule untracked). It is also `null` on every change when the benchmark's price series is not known to include dividends (see "Price series"): `true` or `false` is only ever said against a benchmark with dividends.
 - Both compare the rounded returns that are printed, so the file never shows two equal numbers with `helped: true`.
 
-The benchmark is whatever the forward file names in `benchmark` (today `SPY`, run as "SPY hold" through the same engine). The symbol is copied from the file, not written into the script. Whether that series includes dividends is not stated yet (chunk 08.4).
+The benchmark is whatever the forward file names in `benchmark` (today `SPY`, run as "SPY hold" through the same engine). The symbol is copied from the file, not written into the script.
+
+### Price series (chunk 08.4, acceptance A5)
+
+The benchmark is meant to be SPY with dividends reinvested (`plan/08-loop-scorecard.md`). The scorecard does not assume it: it reports which price series the forward file says it used.
+
+**Where the fact comes from.** `scripts/fetch_bars.py` writes `<SYMBOL>.meta.json` beside each `<SYMBOL>.csv` with the `feed` and `adjustment` it asked Alpaca for (`docs/specs/fetch.md`). `scripts/forward_sim.py` reads that file for every symbol it loads and adds two fields to the forward file. Every other field of the forward file is as before.
+
+```json
+"benchmark_series": {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": true},
+"series": {"SPY": {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": true},
+           "QQQ": {"symbol": "QQQ", "feed": "iex", "adjustment": "all", "dividends": true}}
+```
+
+- `series` has one entry per symbol loaded: the benchmark and every candidate's symbol. `benchmark_series` is the benchmark's entry. Both are written also when there are no forward days yet.
+- `dividends` is `true` for adjustment `dividend` or `all`, `false` for `raw` or `split` (`engine.fetch.includes_dividends`).
+- With no meta file, one that is not JSON, one for another symbol or a crypto fetch, or one whose adjustment is not one of the four, the entry is `{"symbol": ..., "feed": "unknown", "adjustment": "unknown", "dividends": null}`. Unknown is never reported as true. A meta file with a good adjustment and no feed keeps the adjustment and reads `feed` `"unknown"`.
+- The simulation also prints one line, for example `benchmark SPY: feed iex, adjustment all, dividends yes`.
+
+"With dividends reinvested" means the bars are dividend-adjusted prices: Alpaca scales earlier prices down by each dividend, so a return between two days of the series is close to the return with each dividend put back into the shares. It is not a separate cash-dividend simulation.
+
+**Rules and the benchmark use the same series.** A rule that holds a dividend-paying symbol is simulated on that symbol's bars, and the daily simulation fetches every symbol in one loop with the same flags (`.github/workflows/daily-sim.yml`: `--feed iex --adjustment all`). So a rule's return and the benchmark's are the same kind of number. The scorecard checks this instead of trusting it: if any entry of `series` has another `adjustment` than the benchmark's, the forward file is bad input (exit 2, message starting `series.<SYMBOL>`). An unknown series beside a known one counts as different. All unknown, or all the same adjustment without dividends, is not a mismatch: the scorecard is written and no beat is claimed. Feeds are not compared.
+
+**What the scorecard reports.** `forward.benchmark_series` (the checked object: `symbol`, `feed`, `adjustment`, `dividends`) and `forward.benchmark_note`, one of three sentences:
+
+| `dividends` | `benchmark_note` | `beat_benchmark` |
+|---|---|---|
+| `true` | `SPY with dividends reinvested (iex, adjustment all)` | `true`, `false` or `null`, as above |
+| `false` | `SPY without dividends (iex, adjustment raw): this understates the benchmark, so no beat is claimed` | `null` on every change |
+| `null` | `SPY, price series unknown: no beat is claimed` | `null` on every change |
+
+Only `beat_benchmark` changes. The returns, `changes[].benchmark.return` included, `helped`, every status and the totals are the same whatever the series: they compare the rules' own curves. The command also prints `loop_scorecard: benchmark: <note>`.
+
+A forward file from before this chunk has neither field. It is still valid input and reads as unknown.
+
+**Schema.** These are new fields, which alone would not raise `schema`. But `beat_benchmark` changed meaning: under schema 1, `true` meant "the new rule's return is above the benchmark's, whatever series that was"; from schema 2, `true` or `false` also says the benchmark includes dividends, and the same inputs that gave `true` under 1 can give `null`. So `schema` is `2`. Nothing in the repo read `schema` 1 by number.
 
 ### Output
 
@@ -204,9 +239,11 @@ One JSON object with four named sections, in this order. Later chunks add sectio
 
 | Field | Meaning |
 |---|---|
-| `schema` | Integer, `1`. |
+| `schema` | Integer, `2` (see "Price series", Schema). |
 | `forward.forward_start`, `forward.last_date`, `forward.days`, `forward.benchmark` | Copied from the forward file. |
 | `forward.min_days` | `20`: the number of forward days under which `too_few_days` is true. |
+| `forward.benchmark_series` | `symbol`, `feed`, `adjustment`, `dividends` (`true`, `false` or `null`) of the benchmark's bars, from the forward file; all unknown when the file does not say. |
+| `forward.benchmark_note` | One sentence saying the same, and that no beat is claimed when `dividends` is not `true`. |
 | `totals.decisions` | Lines in the decision record. |
 | `totals.kept` | Lines with `action` `kept`. Counted, never scored. |
 | `totals.changes_made` | Lines with `action` `changed`. |
@@ -231,8 +268,10 @@ Example, one change on 2026-12-04 and a forward file ending 2026-12-09:
 
 ```json
 {
- "schema": 1,
- "forward": {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5, "benchmark": "SPY", "min_days": 20},
+ "schema": 2,
+ "forward": {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5, "benchmark": "SPY", "min_days": 20,
+  "benchmark_series": {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": true},
+  "benchmark_note": "SPY with dividends reinvested (iex, adjustment all)"},
  "totals": {"decisions": 2, "kept": 1, "changes_made": 1, "changes_scored": 1, "changes_helped": 1,
   "changes_not_tracked": 0, "changes_not_scored_yet": 0, "forward_days": 5, "too_few_days": true},
  "changes": [
@@ -262,6 +301,9 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 - A result's curve whose dates are not exactly the benchmark curve's. This is checked for every result, also one no decision uses.
 - A result's `rule` that `rule_key` refuses.
 - Two results with one `rule_key` and different curves.
+- `benchmark_series` or an entry of `series` that is not an object with `symbol`, `feed`, `adjustment` and `dividends`; that names another symbol than its place says; or whose `dividends` is not what its `adjustment` means (`true` beside `raw` or `unknown` is refused, so a hand-made file cannot claim dividends).
+- `series` without `benchmark_series`, without an entry for the benchmark or for a result's symbol, or whose benchmark entry is not `benchmark_series`.
+- An entry of `series` with another `adjustment` than the benchmark's (see "Price series"). Like a curve with other dates, it means "fix the data": there is no scorecard until every symbol is fetched the same way.
 
 A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
 
@@ -269,7 +311,9 @@ The scorecard is built in memory first. It is then written to a temporary file i
 
 ### Not covered by the scorecard
 
-- Whether the benchmark series includes dividends (08.4), and the luck panel: rules tried, the backtest-to-forward gap, months needed (08.5).
+- The luck panel: rules tried, the backtest-to-forward gap, months needed (08.5).
+- Whether the bars really are what their meta file says. The series is the fetch's own record of what it asked for; a CSV replaced by hand beside an old meta file is not detected. Splits: adjustment `dividend` counts dividends in but not splits.
+- Showing `benchmark_note` on the dashboard. The skill's text does not name it yet (08.5 revisits the dashboard).
 - Calling it each day and showing it on the dashboard. That is the daily-loop skill's text (steps 5 and 8), which also keeps a replaced rule in `candidates.yaml`; a rule dropped from that file leaves the forward file and its changes read `not tracked`.
 - A change whose old or new rule was tracked on some earlier day but is not in this forward file. Only the one file given is read.
 - Whether a decision's date is a trading day or is before `forward_start`. A date before the first curve day reads `not scored yet`.
@@ -278,3 +322,5 @@ The scorecard is built in memory first. It is then written to a temporary file i
 ### Tests (`tests/test_loop_scorecard.py`)
 
 Made-up decision lines and forward dicts built in the test; no network, no market data, no dates inside the holdout. One change with its three returns, `helped` and `beat_benchmark`; the return is the ratio of two curve points and the file's `total_return` never appears; a tie is not a help; the benchmark symbol comes from the file. An old rule without a curve and a new rule without one read `not tracked` with `null`, never zero. A change on the last day, after it, before the first day, and a forward file with no days are `not scored yet`. A change on a Saturday scores from Friday's close. Two results with one key are one curve, and are refused when their curves differ. Totals with zero, one and several changes, and that they add up; `too_few_days` at 0, 19, 20 and 21 days. The section order, the schema number and the field order; rounding to 6 decimals; the inputs are not altered. Each kind of bad forward file is refused by field name. The command line: the happy path, exit 0 when nothing helped, byte-identical output on a second run, an absent decisions file, and exit 2 with the old output untouched and no temporary file for a malformed decisions file, an unreadable one, a missing field, mismatched curve dates, and a forward file that is not JSON or not there. One test scores a file that `forward_sim.py` itself wrote, so the field names are the real ones.
+
+Price series (08.4): the note and the series for a benchmark with dividends (`all`, `dividend`), without (`raw`, `split`) and unknown; without dividends or unknown, every `beat_benchmark` is `null` while returns, `helped`, statuses and totals equal the with-dividends run; a forward file without the two fields still scores and reads unknown; a symbol with another adjustment than the benchmark's (unknown included) is refused by `series.<SYMBOL>` and exits 2 from the command line; each malformed series field is refused by name; `benchmark_series` alone is enough; the command prints the note. A5: `test_a_data_file_without_dividends_is_reported_as_such` writes bars and meta with `engine.fetch.write_bars` as adjustment `raw`, runs `forward_sim.py` on them and scores the result: no dividends, the note says so, no beat. `tests/test_forward_sim.py` covers the forward file's side: true for `all` and `dividend`, false for `raw` and `split`, unknown for a missing or unreadable meta file, one entry per symbol loaded, the fields present with no forward days, and every earlier field unchanged.
