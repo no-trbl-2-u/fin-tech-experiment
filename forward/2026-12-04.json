@@ -12,10 +12,10 @@
    },
    "label": "QQQ hold + vol target 15%",
    "current": true,
-   "total_return": -0.0016501614673125609,
-   "max_drawdown": 0.0016501614673126142,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "total_return": -0.0023236797673125142,
+   "max_drawdown": 0.0023236797673125693,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
    "drawdown_ok": true,
    "fills": 1,
@@ -27,7 +27,7 @@
     ],
     [
      "2026-12-04",
-     1996.7
+     1995.35
     ]
    ]
   },
@@ -38,12 +38,12 @@
    },
    "label": "SPY hold",
    "current": false,
-   "total_return": -0.0039175957442482146,
-   "max_drawdown": 0.003917595744248161,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "total_return": -0.008292719744248167,
+   "max_drawdown": 0.008292719744248188,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
-   "drawdown_ok": true,
+   "drawdown_ok": false,
    "fills": 1,
    "refusals": 0,
    "curve": [
@@ -53,7 +53,7 @@
     ],
     [
      "2026-12-04",
-     1992.16
+     1983.41
     ]
    ]
   },
@@ -64,12 +64,12 @@
    },
    "label": "QQQ hold",
    "current": false,
-   "total_return": -0.006600652557918973,
-   "max_drawdown": 0.0066006525579189205,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
-   "beats_return": true,
-   "drawdown_ok": true,
+   "total_return": -0.00929472848791879,
+   "max_drawdown": 0.009294728487918746,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
+   "beats_return": false,
+   "drawdown_ok": false,
    "fills": 1,
    "refusals": 0,
    "curve": [
@@ -79,7 +79,7 @@
     ],
     [
      "2026-12-04",
-     1986.8
+     1981.41
     ]
    ]
   },
@@ -91,10 +91,10 @@
    },
    "label": "SPY hold + vol target 15%",
    "current": false,
-   "total_return": -0.0009793989360620259,
-   "max_drawdown": 0.0009793989360620116,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "total_return": -0.0020731799360620418,
+   "max_drawdown": 0.002073179936062047,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
    "drawdown_ok": true,
    "fills": 1,
@@ -106,7 +106,7 @@
     ],
     [
      "2026-12-04",
-     1998.04
+     1995.85
     ]
    ]
   },
@@ -120,8 +120,8 @@
    "current": false,
    "total_return": 0.0,
    "max_drawdown": 0.0,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
    "drawdown_ok": true,
    "fills": 0,
@@ -147,8 +147,8 @@
    "current": false,
    "total_return": 0.0,
    "max_drawdown": 0.0,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
    "drawdown_ok": true,
    "fills": 0,
@@ -175,8 +175,8 @@
    "current": false,
    "total_return": 0.0,
    "max_drawdown": 0.0,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
    "beats_return": true,
    "drawdown_ok": true,
    "fills": 0,
@@ -200,12 +200,12 @@
    },
    "label": "QQQ momentum 12m",
    "current": false,
-   "total_return": -0.006600652557918973,
-   "max_drawdown": 0.0066006525579189205,
-   "benchmark_return": -0.0103108128222128,
-   "benchmark_max_drawdown": 0.010310812822212825,
-   "beats_return": true,
-   "drawdown_ok": true,
+   "total_return": -0.00929472848791879,
+   "max_drawdown": 0.009294728487918746,
+   "benchmark_return": -0.008292719744248167,
+   "benchmark_max_drawdown": 0.008292719744248188,
+   "beats_return": false,
+   "drawdown_ok": false,
    "fills": 1,
    "refusals": 0,
    "curve": [
@@ -215,9 +215,19 @@
     ],
     [
      "2026-12-04",
-     1986.8
+     1981.41
     ]
    ]
   }
+ ],
+ "benchmark_curve": [
+  [
+   "2026-12-03",
+   2000.0
+  ],
+  [
+   "2026-12-04",
+   1983.41
+  ]
  ]
 }
