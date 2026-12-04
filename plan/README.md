@@ -36,9 +36,9 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 11 | Claude proposes new trading rules from the daily results | [11-agent-analyst.md](11-agent-analyst.md) | planned | not chunked |
 | 12 | An AI paper trader competes in the forward simulation | [12-agent-paper-trader.md](12-agent-paper-trader.md) | planned | not chunked |
-| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | not chunked |
-| 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | not chunked |
-| 15 | Published simple rules as baselines to beat | [15-baselines.md](15-baselines.md) | planned | not chunked |
+| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 4 left |
+| 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 6 left |
+| 15 | Published simple rules as baselines to beat | [15-baselines.md](15-baselines.md) | planned | 4 left |
 | 16 | The luck panel's "months needed" is an estimate, not a floor | [16-luck-test-honest.md](16-luck-test-honest.md) | planned | not chunked |
 
 > What was built before adoption is in
