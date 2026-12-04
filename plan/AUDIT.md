@@ -52,4 +52,14 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/adr/README.md` lists 0027 to 0030 as Proposed. The charter and `CLAUDE.md` on `main` already apply ADR-0030.
 - default taken: the plan and `agents.md` follow `CLAUDE.md` and the charter as merged. Setting the four ADRs to Accepted would close the gap.
 
+### [ ] [needs-user-call] The permanent stop does not latch
+- category: product
+- context: ADR-0005 says the experiment "stops for good" at the permanent stop. The governor keeps no memory: if the account recovers above the line, buys are allowed again. Sells that reduce a position are allowed after the stop; ADR-0005 does not say. Details: `docs/specs/governor.md`, "Differences from the ADRs".
+- default taken: nothing changed. The spec describes the code as it is.
+
+### [ ] [needs-user-call] Eight smaller gaps between the governor and its ADRs
+- category: product
+- context: listed in `docs/specs/governor.md`, "Differences from the ADRs": the daily stop is a percent of current equity, not start-of-day; a fixed-dollar daily stop still loads; the daily stop blocks all opening orders, not only buys; the exempt list follows ADR-0029, which is Proposed; the position cap covers buys only; the "day" for the order count differs between the simulator (session) and Alpaca (UTC date); comments call ADR-0017 Proposed though it is Accepted.
+- default taken: nothing changed. The ANT gaps (an empty block list loads; a space-padded option symbol on ANT passes) are queued as a chunk in spec 02, because `CHARTER.md` s2 already decides them.
+
 (no audit findings yet — run `/iterate audit` to populate)
