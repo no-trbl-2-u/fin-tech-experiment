@@ -98,7 +98,9 @@ def test_month_end_flag_given_to_strategy(tmp_path):
 
 
 def test_governor_refusals_in_a_run_are_logged_and_no_trade_happens(tmp_path):
-    limits = load_limits(LIMITS_PATH)                     # placeholder max_order_usd ($200) refuses the buy
+    limits = dict(load_limits(LIMITS_PATH))
+    limits.pop("max_order_pct", None)
+    limits["max_order_usd"] = 200                         # small dollar cap refuses the full-weight buy
     b, led = setup(tmp_path, limits=limits)
     curve = run(BuyAndHold("SPY"), BARS, b, led, MD[0], MD[-1])
     kinds = [r["kind"] for r in led]

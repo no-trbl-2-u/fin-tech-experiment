@@ -8,7 +8,8 @@ Judgement calls (documented):
   including all buys. A sell that only reduces an existing long (qty <= held) is
   ALLOWED, so the system can de-risk after the stop.
 - Daily loss stop: same treatment (opening orders refused, reducing sells allowed).
-- max_order_usd applies to opening orders only (ADR-0027): a sell that only reduces an
+- Order size cap (ADR-0027): exactly one of max_order_pct (% of current equity) or
+  max_order_usd. It applies to opening orders only: a sell that only reduces an
   existing long is exempt, so exits are never blocked by size. orders_today applies to every order.
 - us_option notional uses a x100 contract multiplier on est_price (per-share premium).
 - Position cap uses est_price for the whole resulting position, vs equity.
@@ -26,9 +27,10 @@ import re
 from dataclasses import dataclass, field
 
 REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset_classes",
-            "blocked_symbols", "max_position_pct", "max_order_usd",
+            "blocked_symbols", "max_position_pct",
             "max_orders_per_day")
 DAILY_STOP_KEYS = ("daily_loss_stop_pct", "daily_loss_stop_usd")   # exactly one
+ORDER_CAP_KEYS = ("max_order_pct", "max_order_usd")                # exactly one (ADR-0027)
 ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
 MULTIPLIER = {"us_option": 100}
 
@@ -65,13 +67,16 @@ def validate_limits(d):
     present = [k for k in DAILY_STOP_KEYS if k in d]
     if len(present) != 1:
         raise LimitsError(f"exactly one of {list(DAILY_STOP_KEYS)} required, got {present}")
-    nums = ["permanent_stop_usd", "max_order_usd", "max_position_pct", present[0]]
+    caps = [k for k in ORDER_CAP_KEYS if k in d]
+    if len(caps) != 1:
+        raise LimitsError(f"exactly one of {list(ORDER_CAP_KEYS)} required, got {caps}")
+    nums = ["permanent_stop_usd", caps[0], "max_position_pct", present[0]]
     if "risk_per_trade_pct" in d:
         nums.append("risk_per_trade_pct")
     for k in nums:
         if not _num(d[k], positive=True):
             raise LimitsError(f"{k} must be a positive number")
-    for k in ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct"):
+    for k in ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct"):
         if k in d and d[k] > 100:
             raise LimitsError(f"{k} must be <= 100")
     if "index_etf_symbols" in d:
@@ -155,8 +160,12 @@ def _check(order, state, limits, reasons):
         daily_stop = limits["daily_loss_stop_usd"]
     if state["today_loss_usd"] >= daily_stop and opens:
         reasons.append("daily loss stop reached: opening orders refused")
-    if notional > limits["max_order_usd"] and opens:       # ADR-0027: reducing sells exempt
-        reasons.append("order notional exceeds max_order_usd")
+    if "max_order_pct" in limits:                          # ADR-0027: share of current equity
+        order_cap, cap_name = state["equity"] * limits["max_order_pct"] / 100, "max_order_pct of equity"
+    else:
+        order_cap, cap_name = limits["max_order_usd"], "max_order_usd"
+    if notional > order_cap and opens:                     # ADR-0027: reducing sells exempt
+        reasons.append(f"order notional exceeds {cap_name}")
     if side == "buy":
         eq = state["equity"]
         etfs = {x.upper() for x in limits.get("index_etf_symbols", [])}

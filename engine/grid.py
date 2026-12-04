@@ -33,7 +33,7 @@ from engine.strategies import BuyAndHold, TrendSMA
 DD_RATIO_MAX = 0.75
 MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
-LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct")
+LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
 TOP_KEYS = {"symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
             "capital", "limits", "costs"}
@@ -177,6 +177,8 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
             lim[k] = combo[k]
     if "daily_loss_stop_pct" in combo:
         lim.pop("daily_loss_stop_usd", None)      # exactly one daily-stop key allowed
+    if "max_order_pct" in combo:
+        lim.pop("max_order_usd", None)            # exactly one order-cap key allowed
     cost = dict(base_costs)
     m = combo.get("cost_multiplier", 1.0)
     for k in ("half_spread_bps", "slippage_bps", "commission_usd"):

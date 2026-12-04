@@ -1,0 +1,14 @@
+# Experiment 0005 grid: re-run with max_order_pct 100 (ADR-0027), registered before the run.
+symbols: [SPY]
+csv: data/verified/spy_daily.csv
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2016-01-04, end: 2026-12-02}     # full window; newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold}
+  - {name: trend, months: [3, 4, 6, 8, 10, 12]}
+dials:
+  cost_multiplier: [1, 2, 4]

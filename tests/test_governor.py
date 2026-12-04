@@ -24,8 +24,15 @@ def state(**kw):
 
 def limits(**kw):
     d = copy.deepcopy(L)
+    if "max_order_usd" in kw:           # exactly one order-cap key allowed (ADR-0027)
+        d.pop("max_order_pct", None)
+    if "max_order_pct" in kw:
+        d.pop("max_order_usd", None)
     d.update(kw)
     return d
+
+
+LU = limits(max_order_usd=200)          # dollar-cap variant for the dollar-cap tests
 
 
 def test_baseline_allowed():
@@ -68,14 +75,30 @@ def test_permanent_stop_blocks_buys_allows_reducing_sells():
 
 
 def test_max_order_usd():
-    over = L["max_order_usd"] / 1.0 + 1
-    assert not check(order(qty=over), state(), L).allowed
-    assert check(order(qty=L["max_order_usd"]), state(), L).allowed
+    over = LU["max_order_usd"] / 1.0 + 1
+    assert not check(order(qty=over), state(), LU).allowed
+    assert check(order(qty=LU["max_order_usd"]), state(), LU).allowed
+
+
+def test_config_order_cap_is_100_pct_of_equity():
+    assert L["max_order_pct"] == 100 and "max_order_usd" not in L          # ADR-0027
+    assert check(order(qty=2000), state(equity=2000.0), L).allowed
+    assert not check(order(qty=2001), state(equity=2000.0), L).allowed
+    assert check(order(qty=2600), state(equity=2600.0), L).allowed           # grows with the account
+
+
+def test_both_or_neither_order_cap_key_refused():
+    both = limits(max_order_pct=100)
+    both["max_order_usd"] = 2000
+    assert not check(order(), state(), both).allowed
+    neither = limits()
+    neither.pop("max_order_pct")
+    assert not check(order(), state(), neither).allowed
 
 
 def test_option_multiplier():
-    qty = L["max_order_usd"] / 100 + 1  # price 1.0 x100 multiplier exceeds cap
-    assert not check(order(asset_class="us_option", qty=qty), state(), L).allowed
+    qty = LU["max_order_usd"] / 100 + 1  # price 1.0 x100 multiplier exceeds cap
+    assert not check(order(asset_class="us_option", qty=qty), state(), LU).allowed
 
 
 def test_max_position_pct():
@@ -271,12 +294,14 @@ def test_blocklist_does_not_catch_longer_tickers():
 
 def test_reducing_sell_is_exempt_from_max_order_usd():
     # ADR-0027: a position that grew past the cap can still be closed in one order.
-    big = L["max_order_usd"] * 3
+    big = LU["max_order_usd"] * 3
     held = state(positions={SYM: big})
-    assert check(order(side="sell", qty=big), held, L).allowed
+    assert check(order(side="sell", qty=big), held, LU).allowed
+    eq_held = state(equity=2000.0, positions={SYM: 2600})                    # pct cap: same exemption
+    assert check(order(side="sell", qty=2600), eq_held, L).allowed
 
 
 def test_buy_over_max_order_usd_still_refused_when_holding():
-    big = L["max_order_usd"] * 3
+    big = LU["max_order_usd"] * 3
     held = state(positions={SYM: big})
-    assert not check(order(side="buy", qty=L["max_order_usd"] + 1), held, L).allowed
+    assert not check(order(side="buy", qty=LU["max_order_usd"] + 1), held, LU).allowed
