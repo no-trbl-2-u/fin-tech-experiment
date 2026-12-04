@@ -10,3 +10,4 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 - Best = max by (gate_pass, total_return). It is a pointer for the check-in, not a selection.
 - Memory: bars loaded once; one combination at a time; curves and ledgers discarded.
 - Limit: refusals under the real limits (for example max_order_usd) can leave a combination in cash; check `refusals`.
+- Tax (ADR-0025): each result also carries `realised_pnl`, `start_equity`, `end_equity` and `after_tax_total_return` at the default rate from `config/costs.yaml`. The output's `tax_dial` gives default, range 0–0.5 and the formula `(end_equity - rate * max(0, realised_pnl)) / start_equity - 1`, so the dashboard recomputes it for any rate. Net realised gains only; open positions untaxed (benchmark included); losses give no credit. Reports only: the gate stays pre-tax.

@@ -45,7 +45,7 @@ def test_runs_counts_attempts_and_json_shape(env, capsys):
     assert cli.main(argv(t)) == 0
     assert open(t / 'limits.yaml').read() == before
     r = json.loads((t / "g.json").read_text())
-    assert set(r) == {"meta", "dials", "results", "best"}
+    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}
     assert r["meta"]["attempt_count"] == len(r["results"]) == 12
     assert r["dials"]["max_position_pct"] == [25, 100] and r["dials"]["strategy"] == ["buyhold", "trend3", "trend6"]
     for k in ("combo", "metrics"):
@@ -133,3 +133,18 @@ def test_grid_refuses_more_than_50_combinations():
             grid.run_grid(spec)
     finally:
         grid.expand = orig
+
+
+def test_after_tax_column_and_tax_dial(env):
+    t, _ = env
+    assert cli.main(argv(t)) == 0
+    r = json.loads((t / "g.json").read_text())
+    rate = yaml.safe_load(open(COSTS_PATH))["short_term_tax_rate"]
+    assert r["tax_dial"]["default"] == rate and r["tax_dial"]["min"] == 0.0
+    for x in r["results"]:
+        m = x["metrics"]
+        expect = (m["end_equity"] - rate * max(0.0, m["realised_pnl"])) / m["start_equity"] - 1
+        assert m["after_tax_total_return"] == pytest.approx(expect)
+        assert m["after_tax_total_return"] <= m["total_return"] + 1e-12
+    trend = [x for x in r["results"] if x["combo"]["strategy"] != "buyhold"]
+    assert any(x["metrics"]["realised_pnl"] != 0 for x in trend)

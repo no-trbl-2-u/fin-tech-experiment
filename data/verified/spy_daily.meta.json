@@ -1,0 +1,50 @@
+{
+  "source_tool": "mcp__Alpaca_Paper_Trading__get_stock_bars",
+  "symbol": "SPY",
+  "timeframe": "1Day",
+  "feed": "sip",
+  "adjustment": "all",
+  "requested_range": [
+    "2016-01-01",
+    "2026-12-02"
+  ],
+  "chunking": "one calendar year per tool call (2016-2026)",
+  "first_date": "2016-01-04",
+  "last_date": "2026-12-02",
+  "row_count": 2745,
+  "rows_per_year_from_tool": {
+    "2016": 252,
+    "2017": 251,
+    "2018": 251,
+    "2019": 252,
+    "2020": 253,
+    "2021": 252,
+    "2022": 251,
+    "2023": 250,
+    "2024": 252,
+    "2025": 250,
+    "2026": 231
+  },
+  "rows_per_calendar_year_in_file": {
+    "2016": 252,
+    "2017": 251,
+    "2018": 251,
+    "2019": 252,
+    "2020": 253,
+    "2021": 252,
+    "2022": 251,
+    "2023": 250,
+    "2024": 252,
+    "2025": 250,
+    "2026": 231
+  },
+  "gaps_over_5_calendar_days": [],
+  "fetched_at_utc": "2026-12-03T06:59:17Z",
+  "note": "Rows were copied from the tool's JSON output into scratchpad files (2016 as raw JSON, 2017-2026 as CSV) and converted by build_spy.py; they were not parsed by script directly from the API response.",
+  "verification": {
+    "status": "spot-checked, full compare pending",
+    "spot_check": "25 of 25 bars (OHLC) matched Alpaca SIP adjustment=all on 2016-06-20..27, 2020-03-12..19, 2023-10-25..31, 2026-11-20..12-02; checked 2026-12-04 via the Alpaca MCP tool",
+    "full_check": "run workflow verify-data (symbol SPY, start 2016-01-01, feed sip); a clean compare makes this file verified",
+    "caveat": "adjustment=all prices are back-adjusted for dividends, so the whole file shifts after each SPY dividend; re-fetch rather than append"
+  }
+}

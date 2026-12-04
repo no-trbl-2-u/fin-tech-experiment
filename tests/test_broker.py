@@ -138,11 +138,17 @@ def test_orders_today_resets_each_session(tmp_path):
     assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=125, signal_date=D[1])), Fill)
 
 
-def test_costs_file_loads_and_is_marked_placeholder():
+def test_costs_file_loads_and_every_cost_states_its_source():
     c = load_costs(COSTS_PATH)
     assert c["short_term_tax_rate"] >= 0
-    text = open(COSTS_PATH).read()
-    assert "TBD-owner" in text and "TBD" in text
+    for line in open(COSTS_PATH).read().splitlines():
+        key = line.split("#")[0].strip()
+        if key.split(":")[0].strip() in ("half_spread_bps", "slippage_bps", "commission_usd",
+                                          "fee_taker_bps", "fee_maker_bps"):
+            assert "#" in line, f"unlabelled cost: {line}"
+            note = line.split("#", 1)[1]
+            assert any(w in note for w in ("SOURCE", "ASSUMPTION")), f"cost without source: {line}"
+            assert "TBD" not in note, f"cost still TBD: {line}"
 
 
 @pytest.mark.parametrize("bad", [{}, {"half_spread_bps": -1, "slippage_bps": 0, "commission_usd": 0, "short_term_tax_rate": 0},

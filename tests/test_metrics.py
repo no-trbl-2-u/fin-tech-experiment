@@ -60,3 +60,17 @@ def test_benchmark_curve_is_scaled_buy_and_hold():
     assert benchmark_curve(bars, dates, 1000) == [(dates[0], 1000), (dates[1], 2000), (dates[2], 1500)]
     with pytest.raises(MetricsError):
         benchmark_curve(bars, [date(2020, 2, 1)], 1000)
+
+
+def test_after_tax_return_taxes_realised_gains_only():
+    from engine.metrics import after_tax_return
+    assert after_tax_return(1000, 1200, 200, 0.24) == pytest.approx((1200 - 48) / 1000 - 1)
+    assert after_tax_return(1000, 1200, 0, 0.24) == pytest.approx(0.2)      # buy-and-hold: nothing sold
+    assert after_tax_return(1000, 900, -100, 0.24) == pytest.approx(-0.1)   # losses give no credit
+    assert after_tax_return(1000, 1200, 200, 0.0) == pytest.approx(0.2)
+
+
+def test_after_tax_return_rejects_bad_rate():
+    from engine.metrics import MetricsError, after_tax_return
+    with pytest.raises(MetricsError):
+        after_tax_return(1000, 1200, 200, 1.5)

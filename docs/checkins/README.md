@@ -9,8 +9,8 @@ The dashboard artifact only reads that JSON; its knobs pick among saved results.
 ## Spec YAML
 
     symbols: [SPY]                    # list
-    csv: data/raw/spy_daily.csv       # path, or {SPY: path, ...} for several symbols
-    benchmark: {symbol: SPY, csv: data/raw/spy_daily.csv}   # optional if SPY is in csv
+    csv: data/verified/spy_daily.csv       # path, or {SPY: path, ...} for several symbols
+    benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}   # optional if SPY is in csv
     window: {start: 2016-01-04, end: 2026-12-02}            # FULL window including holdout
     holdout_years: 2                  # default and minimum 2 (ADR-0019)
     capital: 2000

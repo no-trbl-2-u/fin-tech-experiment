@@ -27,7 +27,7 @@ from engine.broker import SimBroker, load_costs
 from engine.data import load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
-from engine.metrics import benchmark_curve, compare
+from engine.metrics import after_tax_return, benchmark_curve, compare
 from engine.strategies import BuyAndHold, TrendSMA
 
 DD_RATIO_MAX = 0.75
@@ -206,6 +206,7 @@ def run_grid(spec, experiment=None, progress=None):
     bench_cut = max(te for te, _ in windows.values())
     bench_bars = tuple(b for b in bench_bars if b.date <= bench_cut)
     hold_from = min(te for te, _ in windows.values())
+    tax_rate = base_costs["short_term_tax_rate"]          # ADR-0025: dial default, reports only
     results, work = [], tempfile.mkdtemp(prefix="grid-")
     try:
         for i, combo in enumerate(combos):
@@ -230,9 +231,13 @@ def run_grid(spec, experiment=None, progress=None):
             results.append({"combo": combo, "metrics": {
                 "total_return": s["total_return"], "cagr": s["cagr"], "max_drawdown": s["max_drawdown"],
                 "benchmark_total_return": b["total_return"], "benchmark_cagr": b["cagr"],
-                "benchmark_max_drawdown": b["max_drawdown"], "dd_ratio": v["dd_ratio"],
+                "benchmark_max_drawdown": b["max_drawdown"],
+                "start_equity": s["start_equity"], "end_equity": s["end_equity"], "dd_ratio": v["dd_ratio"],
                 "return_diff": s["total_return"] - b["total_return"],
                 "shortfall": max(0.0, b["total_return"] - s["total_return"]),
+                "realised_pnl": broker.tax_report()["realised_pnl"],
+                "after_tax_total_return": after_tax_return(s["start_equity"], s["end_equity"],
+                                                           broker.tax_report()["realised_pnl"], tax_rate),
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
                 "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
@@ -255,6 +260,9 @@ def run_grid(spec, experiment=None, progress=None):
             "dials": {"symbol": spec["symbols"],
                       "strategy": [f"trend{m}" if m else "buyhold" for _, m in spec["strategies"]],
                       **spec["dials"]},
+            "tax_dial": {"default": tax_rate, "min": 0.0, "max": 0.5, "step": 0.01,
+                         "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
+                         "note": "ADR-0025: reports only. Gate verdicts are pre-tax. Open positions untaxed."},
             "results": results,
             "best": {"by": "gate then return", "combo": best["combo"], "metrics": best["metrics"],
                      "verdict_label": VERDICT_LABEL}}
