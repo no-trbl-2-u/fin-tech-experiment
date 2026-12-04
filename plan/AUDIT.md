@@ -72,4 +72,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: listed in `docs/specs/stop-flag.md`, "Differences from the ADRs". The ones that matter most: `is_stopped("")` answers "not stopped", so an empty `--stop-path` switches the check off; `CHARTER.md` s4 calls `config/STOP` a second kill switch, but the scheduled run sees it only if the file is committed on the branch it checks out; disabling the workflow (ADR-0022) does not stop a run started by hand with `--submit`; a stopped scheduled run exits before it records late fills or cancels stale orders, and writes nothing to the ledger; comments and two specs still say the kill-switch design is not chosen, though ADR-0022 is Accepted. Nothing says who may create or remove the flag.
 - default taken: nothing changed; described only. The empty-path corner is a candidate for spec 13 (safety rails) when it is chunked.
 
+### [ ] [needs-user-call] The governor now blocks ANT in code, and refuses option symbols it cannot read (02.4)
+- category: product
+- context: `docs/specs/governor.md`, rules 3 and 3a. Three choices made by the builder: ANT is refused whatever `config/limits.yaml` says (a constant in `engine/governor.py`, because `CHARTER.md` s2 is not a setting); any symbol that starts with a blocked ticker followed by a non-letter is blocked (`ANT.W`, `ANT/USD`); an order marked as an option whose symbol is not in the standard 21-character form is refused. Not caught: look-alike letters (full-width or Cyrillic "ANT") and a vendor prefix such as `O:ANT...` on an order marked as a stock.
+- default taken: built as described; each choice only refuses more. The ANT gaps in the "Eight smaller gaps" row above are closed by this chunk.
+
 (no audit findings yet — run `/iterate audit` to populate)
