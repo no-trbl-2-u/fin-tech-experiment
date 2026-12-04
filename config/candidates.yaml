@@ -1,0 +1,11 @@
+# Candidate paper rules scored every day on data after the sealed holdout (ADR-0030).
+# Claude may add, remove or change entries freely. Same keys as config/paper_rules.yaml,
+# minus set_on/set_by/reason. Every symbol here is fetched daily by .github/workflows/daily-sim.yml.
+- {symbol: SPY, strategy: buyhold}
+- {symbol: QQQ, strategy: buyhold}
+- {symbol: QQQ, strategy: buyhold, vol_target: 0.15}
+- {symbol: SPY, strategy: buyhold, vol_target: 0.15}
+- {symbol: QQQ, strategy: trend_weekly, weeks: 26}
+- {symbol: SPY, strategy: trend_weekly, weeks: 26}
+- {symbol: QQQ, strategy: trend_weekly, weeks: 26, vol_target: 0.15}
+- {symbol: QQQ, strategy: tsmom, months: 12}

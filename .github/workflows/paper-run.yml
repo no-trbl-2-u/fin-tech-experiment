@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
   schedule:
-    - cron: "37 21 * * 1-5"     # weekdays after the US close; gated by vars.PAPER_RUN_ACTIVE
+    - cron: "43 23 * * 1-5"     # 6:43 pm EST / 7:43 pm EDT, after the 5:40 pm ET daily loop (ADR-0030); gated by vars.PAPER_RUN_ACTIVE
 
 # One run at a time: two jobs must never append to the same ledger.
 concurrency:
@@ -81,6 +81,18 @@ jobs:
             echo "No paper-ledger branch yet; starting a new ledger."
           fi
 
+      - name: Use the daily loop's rules (paper-config branch), else config/paper_rules.yaml
+        if: steps.keys.outputs.present == 'true'
+        run: |
+          if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then
+            git fetch --no-tags origin paper-config
+            git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml
+            echo "Rules from the paper-config branch."
+          else
+            echo "No paper-config branch yet; using config/paper_rules.yaml from this commit."
+          fi
+          cat config/paper_rules.yaml
+
       - name: Paper session
         if: steps.keys.outputs.present == 'true'
         env:
@@ -95,7 +107,7 @@ jobs:
           esac
           if [ "$SUBMIT" = "true" ]; then MODE="--submit"; else MODE="--dry-run"; fi
           python scripts/daily_paper_run.py --experiment "$EXPERIMENT" $MODE \
-            --ledger results/paper/ledger.jsonl
+            --rules config/paper_rules.yaml --ledger results/paper/ledger.jsonl
 
       - uses: actions/upload-artifact@v4
         if: always() && steps.keys.outputs.present == 'true'

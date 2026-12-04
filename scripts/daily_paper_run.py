@@ -1,6 +1,7 @@
 """One Alpaca PAPER session: fetch recent bars, run a strategy, send orders through the governor.
 
   python3 scripts/daily_paper_run.py --experiment 0001 [--strategy buyhold|trend] [--symbol SPY]
+                                     [--rules config/paper_rules.yaml]
                                      [--ledger results/paper/ledger.jsonl] [--submit]
 
 Default is a DRY RUN: bars are fetched and read-only account state is read, intended orders are
@@ -29,6 +30,7 @@ from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, weights_to_orders  # noqa: E402
+from engine import paper_rules  # noqa: E402
 from run_backtest import find_experiment  # noqa: E402
 
 MAX_STALE_DAYS = 5
@@ -74,6 +76,13 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         find_experiment(a.experiment, a.experiments_dir)
     except ValueError as e:
         raise Refused(str(e))
+    rules = None
+    if getattr(a, "rules", None):            # ADR-0030: the rules file decides symbol and strategy
+        try:
+            rules = paper_rules.load(a.rules)
+        except (OSError, paper_rules.RulesError) as e:
+            raise Refused(f"rules file {a.rules}: {e}")
+        a.symbol = rules["symbol"]
     limits = load_limits(a.limits)
     if limits.get("mode") != "paper":
         raise Refused("limits mode is not 'paper'; this script is paper only")
@@ -87,7 +96,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if (now.date() - last.date).days > MAX_STALE_DAYS:
         raise Refused(f"newest completed bar {last.date} is older than {MAX_STALE_DAYS} days")
 
-    if a.strategy == "buyhold":
+    if rules is not None:
+        strat = paper_rules.build(rules)
+    elif a.strategy == "buyhold":
         strat = BuyAndHold(a.symbol)
     elif a.strategy == "trend_weekly":
         strat = TrendSMAWeekly(a.symbol, a.weeks)
@@ -122,6 +133,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     submit = bool(a.submit)
     ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
                                "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
+                               "rules": paper_rules.label(rules) if rules else None,
                                "signal_date": last.date.isoformat(), "dry_run": not submit,
                                "intended_orders": [o.to_payload() for o in orders]})
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
@@ -155,6 +167,7 @@ def main(argv=None, **injected):
     ap.add_argument("--experiment", required=True)
     ap.add_argument("--strategy", default="buyhold", choices=["buyhold", "trend", "trend_weekly"])
     ap.add_argument("--symbol", default="SPY")
+    ap.add_argument("--rules", help="paper rules YAML (ADR-0030); overrides --strategy/--symbol")
     ap.add_argument("--months", type=int, default=10)
     ap.add_argument("--weeks", type=int, default=40)
     ap.add_argument("--feed", default="iex", choices=["iex", "sip"])

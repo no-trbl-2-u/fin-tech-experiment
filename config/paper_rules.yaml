@@ -1,0 +1,9 @@
+# Paper-trading rules (ADR-0030). Claude may change this daily; the paper bot reads it each session.
+# The scheduled loop writes its current choice to the paper-config branch, which the paper bot
+# prefers over this file. This file is the starting choice.
+symbol: QQQ
+strategy: buyhold
+vol_target: 0.15
+set_on: 2026-12-04
+set_by: claude
+reason: "Best Sharpe 2016-24 (1.09 vs SPY 0.88, 0014) and the only setting to pass the gate on 1986-2015 (0016)."
