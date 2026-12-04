@@ -5,15 +5,16 @@
 
 Scoring starts on FORWARD_START (2026-12-03), the first session after the holdout (2024-12-03 to
 2026-12-02, ADR-0019/0030). Bars before that date are used only to warm up signals, never scored.
-Each candidate starts with a fresh virtual $2,000 on FORWARD_START. Benchmark: SPY bought and
-held over the same dates. Bars come from <bars-dir>/<SYMBOL>.csv (scripts/fetch_bars.py output).
+Each candidate starts with a fresh virtual $2,000 on FORWARD_START. Benchmark: the rule
+"SPY hold" run through the same engine (same next-open fill and costs), so every rule and the
+benchmark start the same way. Bars not yet complete at run time (known_at after now) are dropped. Bars come from <bars-dir>/<SYMBOL>.csv (scripts/fetch_bars.py output).
 Paper simulation only; no orders, no keys.
 """
 import argparse
 import json
 import sys
 import tempfile
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,7 +28,7 @@ from engine.broker import SimBroker, load_costs  # noqa: E402
 from engine.data import load_bars_csv  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
-from engine.metrics import benchmark_curve, compare  # noqa: E402
+from engine.metrics import compare  # noqa: E402
 
 FORWARD_START = date(2026, 12, 3)
 CAPITAL = 2000.0
@@ -46,12 +47,24 @@ def candidates(path, rules_path):
     return out
 
 
-def simulate(cands, bars_dir, limits, costs, bench="SPY"):
+def _curve(rule, bars, end, limits, costs):
+    with tempfile.TemporaryDirectory() as tmp:
+        led = Ledger(Path(tmp) / "l.jsonl")
+        curve = run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars,
+                    SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
+        if curve[0].date < FORWARD_START:
+            raise RuntimeError("scored a date inside the holdout")
+        return curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"])
+
+
+def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
+    now = now or datetime.now(timezone.utc)
     load = {}
 
     def bars(sym):
         if sym not in load:
-            load[sym] = load_bars_csv(str(Path(bars_dir) / f"{sym}.csv"), symbol=sym)
+            load[sym] = tuple(x for x in load_bars_csv(str(Path(bars_dir) / f"{sym}.csv"), symbol=sym)
+                              if x.known_at <= now)       # drop today's bar before it is complete
         return load[sym]
 
     b = bars(bench)
@@ -60,17 +73,11 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY"):
            "days": len(fwd), "benchmark": bench, "results": []}
     if not fwd:
         return res
+    bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
+    res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
     for c, current in cands:
-        with tempfile.TemporaryDirectory() as tmp:
-            led = Ledger(Path(tmp) / "l.jsonl")
-            broker = SimBroker(CAPITAL, limits, costs, led)
-            curve = run(paper_rules.build({**c, "set_on": FORWARD_START, "reason": "-"}), bars(c["symbol"]),
-                        broker, led, FORWARD_START, fwd[-1])
-            if curve[0].date < FORWARD_START:
-                raise RuntimeError("scored a date inside the holdout")
-            m = compare(curve, benchmark_curve(b, [p.date for p in curve], CAPITAL))
-            fills = sum(1 for r in led if r["kind"] == "fill")
-            refusals = sum(1 for r in led if "refus" in r["kind"])
+        curve, fills, refusals = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs)
+        m = compare(curve, [(p.date, p.equity) for p in bcurve])
         s, bm = m["strategy"], m["benchmark"]
         res["results"].append({
             "rule": c, "label": paper_rules.label(c), "current": current,
@@ -91,8 +98,11 @@ def main(argv=None):
     ap.add_argument("--rules", default=str(ROOT / "config" / "paper_rules.yaml"))
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
     ap.add_argument("--costs", default=str(ROOT / "config" / "costs.yaml"))
+    ap.add_argument("--now", type=datetime.fromisoformat, help="replay as of this UTC time (default: now)")
     a = ap.parse_args(argv)
-    res = simulate(candidates(a.candidates, a.rules), a.bars_dir, load_limits(a.limits), load_costs(a.costs))
+    now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
+    res = simulate(candidates(a.candidates, a.rules), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
+                   now=now)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(f"forward days {res['days']} (from {res['forward_start']} to {res['last_date']}); "
