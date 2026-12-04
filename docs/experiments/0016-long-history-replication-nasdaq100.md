@@ -36,6 +36,8 @@ Same gate as every run (`CHARTER.md` s1, ADR-0019): total return >= benchmark's 
 - `data/long/rf_daily.csv`: Ken French RF.
 - Spec: `docs/checkins/2026-12-04m-grid.yaml`. Same hypothesis, gate and biases as 0015; written at the same time.
 
+- Data note added before the run: 3 NYSE-holiday rows with stale values dropped from `data/long/nasdaq100_daily.csv` (see its meta); the runner refused the spec because the benchmark has no bar on those dates.
+
 ## Result
 
 Filled in after the run. Leave empty before.

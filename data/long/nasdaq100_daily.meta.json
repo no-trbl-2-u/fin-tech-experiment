@@ -2,7 +2,7 @@
   "name": "Nasdaq-100 price index (QQQ proxy, price only)",
   "source_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NASDAQ100",
   "fetched_at_utc": "2026-12-04T15:14:48Z",
-  "row_count": 10312,
+  "row_count": 10309,
   "first_date": "1986-01-02",
   "last_date": "2026-12-03",
   "construction_method": "FRED series NASDAQ100 daily closing index level, rows with missing values ('.') dropped, used as close unchanged. open = previous day's close (first row: open = base level), high = max(open,close), low = min(open,close), volume = 0. No intraday data exists in the source. Consequence: next-open fills equal prior-close fills, so an engine that fills at the next open behaves as if it traded at the signal bar's close (no overnight gap between signal and fill, and no realistic open price). High/low carry no intraday information.",
@@ -15,5 +15,6 @@
     "Dates follow FRED's calendar; dropped missing-value days mean some returns span more than one trading day.",
     "Calendar: Rows 1998-07-03, 2001-01-01 and 2019-04-19 are market holidays with FRED values and not XNYS sessions: default SessionClock load fails; load with clock=SessionClock(use_calendar=False) or drop those rows."
   ],
-  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
+  "cleaning_2026_12_04": "Dropped 3 rows on NYSE holidays (1998-07-03, 2001-01-01, 2019-04-19) carrying stale FRED values, before experiment 0016 ran. open of the next row still equals the previous kept close only approximately; values unchanged otherwise."
 }
