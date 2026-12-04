@@ -1,6 +1,6 @@
 # ADR-0016: Tests gate every merge to main; the paper-run log lives on its own branch
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

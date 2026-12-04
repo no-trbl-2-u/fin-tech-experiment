@@ -1,6 +1,6 @@
 # ADR-0021: Stake stop, review date and early-warning signs
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-03
 - Decided by: owner
 

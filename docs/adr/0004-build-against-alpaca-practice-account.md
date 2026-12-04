@@ -1,6 +1,6 @@
 # ADR-0004: Build and test against Alpaca's practice account first
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

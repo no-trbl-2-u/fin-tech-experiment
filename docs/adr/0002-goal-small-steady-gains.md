@@ -1,6 +1,6 @@
 # ADR-0002: The goal is small, steady gains
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04); its yardstick (savings account) is superseded by ADR-0018
 - Date: 2026-12-02
 - Decided by: owner
 

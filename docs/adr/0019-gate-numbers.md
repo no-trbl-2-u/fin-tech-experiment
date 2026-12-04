@@ -1,6 +1,6 @@
 # ADR-0019: Gate numbers: match the S&P 500, with at most 75% of its largest drop
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-03
 - Decided by: owner
 

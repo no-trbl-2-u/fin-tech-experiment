@@ -1,6 +1,6 @@
 # ADR-0010: Simulate and paper-trade every asset class except shorting; real money only where the gate passes
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

@@ -1,6 +1,6 @@
 # ADR-0009: AI usage up to about half the owner's weekly Claude allowance
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-02
 - Decided by: owner
 

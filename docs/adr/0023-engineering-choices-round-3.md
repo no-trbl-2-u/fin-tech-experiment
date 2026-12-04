@@ -1,6 +1,6 @@
 # ADR-0023: Fractional shares, stored price data, weekly heartbeat, daily crypto, simple options model
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-04)
 - Date: 2026-12-03
 - Decided by: owner, on Claude's proposals
 
