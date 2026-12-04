@@ -27,3 +27,12 @@ Disclosure: QQQ beating SPY over 2016-2024 is widely known (hindsight); a buy-an
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04f-grid.yaml --experiment 0009 --out results/grid-0009.json`
+- Numbers: every combination made 0 fills; the governor refused every buy (1 to 22 refusals each). Return 0.00% for all 8.
+- Pass or fail: **Fail, confounded.** Nothing about QQQ or IWM was measured.
+- Notes:
+  - Cause: `max_position_pct: 25` (ADR-0017). Only SPY, VOO, VTI and IVV are exempt, so a 100% QQQ or IWM buy is over the cap and refused whole. The same cap would block IEF ("bonds when out") and BTC/ETH at 100%.
+  - The exemption list is the owner's to widen; not changed here. Question for check-in 2.
+  - The 8 attempts still count. Attempt count now 119; check-in 2 has used 32 of 50.
