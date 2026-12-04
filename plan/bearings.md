@@ -153,6 +153,21 @@ The kit's defaults for a new adoption. Skills read them through
 - **The stop flag fails closed on every OS.** `is_stopped` reads
   "not stopped" only when the flag is absent and its parent is
   a real directory (spec 01, complete 2026-12-04).
+- **ANT is refused in code, however the symbol is written**
+  (`docs/specs/governor.md`, rules 3 and 3a). The governor and
+  the stop flag each have a spec; a change to either updates it
+  (spec 02, complete 2026-12-04).
+- **The daily loop keeps score of itself.** One decision line a
+  day through `scripts/loop_decision.py`, never by hand; the
+  scorecard (`scripts/loop_scorecard.py`) is information, not a
+  gate (ADR-0030). Contract: `docs/specs/loop-log.md` (spec 08,
+  complete 2026-12-04).
+- **No beat of SPY is claimed unless the benchmark includes
+  dividends**, and a backtest number is always labelled "not
+  evidence": only forward days count.
+- **Match rules with `engine.loop_log.rule_key`**, never by
+  comparing dicts; compare returns, never price levels, across
+  forward files.
 - **The gate runs on Windows from `.venv`** (`engine/README.md`,
   "Run the gate on Windows").
 - **No network and no broker calls in tests.**

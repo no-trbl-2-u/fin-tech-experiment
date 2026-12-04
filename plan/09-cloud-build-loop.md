@@ -64,6 +64,23 @@ Decisions made upfront (do not ask):
 - The owner settles (`node scripts/plan/settle.mjs`). The loop
   stops picking at 15 unsettled closes (`pending_cap`).
 
+- **From 09.1** (binds 09.2 and 09.4):
+  - The kit's fence in `scripts/cloud/tick.mjs land` covers
+    the shared plan files, `.github/workflows/`,
+    `.github/actions/`, `.owner` and `.nexus/`. It does not
+    cover `config/*.yaml`, `CHARTER.md`, `docs/adr/` or
+    `.claude/settings.json`. 09.2 adds those.
+  - Loop branches are `nexus/<run id>`; `tick.mjs land`
+    refuses any other name.
+  - `tests/test_cloud_loop_workflows.py` allows three secret
+    names only and pins the five existing workflows by blob
+    id.
+  - `tests.yml` installs no Node. The lint test skips if
+    `node` is missing; 09.4 checks the dry run's `tests` log
+    for a skip line.
+  - Without the GitHub App, a loop pull request's `tests`
+    does not start until it is closed and reopened.
+
 ## Contracts
 
 - Secret name: `CLAUDE_CODE_OAUTH_TOKEN`. The owner sets it in
@@ -73,9 +90,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** The workflow files above exist, pass
-  `scripts/workflow-lint.mjs` in the gate, and a test proves
-  they name no broker or alert secret.
 - **A2** A loop branch that touches a fenced path is refused,
   shown by a test for each path group.
 - **A3** One manual run builds one chunk and opens a pull
@@ -95,11 +109,9 @@ Decisions made upfront (do not ask):
   GitHub App the playbook names.
 
 ## Chunks
-Measure: 4 open · 1 closed · next A6
+Measure: 3 open · 2 closed · next A6
 
-- [ ] **09.1** Loop workflows, setup action and lint, with no
-  trading secret · M · closes A1 · needs —
 - [ ] **09.2** Fence over the paths ADR-0032 protects · S ·
-  closes A2 · needs 09.1
+  closes A2 · needs —
 - [ ] **09.4** Dry run, minutes measured, operator notes · S ·
   closes A3, A4 · needs 09.2

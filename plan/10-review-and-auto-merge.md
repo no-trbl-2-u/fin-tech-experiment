@@ -78,6 +78,19 @@ Decisions made upfront (do not ask):
     `## Add` blocks that change a spec at settle. The review
     reads those blocks as plan changes.
 
+- **From 10.2** (binds 10.3):
+  - The skill switches auto-merge on before it posts the
+    status. Once `claude-review` is required, a pull request
+    whose `tests` passed first would be green the moment the
+    status lands, and GitHub refuses auto-merge on a green
+    pull request.
+  - The hold rule calls a settle pull request `hold`: it
+    removes a spec and changes others outside `## Chunks`.
+    With the reviewer scheduled, settles wait for the owner
+    unless the rule or the settle path changes.
+  - Until `claude-review` is required, auto-merge merges on
+    `tests` alone, even with a newer unreviewed commit.
+
 ## Contracts
 
 - Status name: `claude-review`. Label name: `plot`.
@@ -87,13 +100,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A2** The review skill posts a `claude-review` status and
-  one findings comment on a pull request's newest commit, and
-  its text forbids checking out or running the branch.
-- **A3** A passing pull request the hold rule calls `auto` has
-  auto-merge on; one it calls `hold` has the `plot` label and
-  auto-merge off. Shown once on a real pull request of each
-  kind.
 - **A4** `main` requires `tests` and `claude-review`, and a
   scheduled task on the PC runs the review skill.
 
@@ -109,11 +115,9 @@ Decisions made upfront (do not ask):
   answered.
 
 ## Chunks
-Measure: 3 open · 1 closed · next A5
+Measure: 1 open · 3 closed · next A5
 
-- [ ] **10.2** Review skill posts the check, labels plots and
-  switches auto-merge on · M · closes A2, A3 · needs —
 - [ ] **10.3** Main requires the review check; the scheduled
-  task runs it · S · closes A4 · needs 10.2
+  task runs it · S · closes A4 · needs —
   - Adding the required check and creating the scheduled task
     are done in a session with the owner present.
