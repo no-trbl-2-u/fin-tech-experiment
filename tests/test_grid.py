@@ -199,3 +199,15 @@ def test_rotate_out_and_crypto_on_benchmark_dates(env):
     assert m["trades"] == 1 and m["refusals"] == 0
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "strategies": [{"name": "trend", "months": [3], "out": "TLT"}]})
+
+
+def test_keep_curves_weekly_with_holdings(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "trend", "months": [3]}]
+    raw["dials"] = {}
+    (x,) = grid.run_grid(grid.load_spec(raw), keep_curves=True)["results"]
+    c = x["curve"]
+    assert c[0][3] == "cash" and {h for *_, h in c} >= {"cash", "SPY"}
+    assert c[-1][1] == pytest.approx(x["metrics"]["end_equity"], abs=0.01)
+    assert all(c[i][0] < c[i + 1][0] for i in range(len(c) - 1))

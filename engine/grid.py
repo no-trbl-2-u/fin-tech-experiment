@@ -206,10 +206,34 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
     return lp, cp
 
 
+def _weekly_curve(curve, bcurve, ledger):
+    """Dashboard drill-down: last point of each ISO week (plus the final day), with what was held.
+    Holding comes from the ledger's fills: the symbol with a non-zero position, or "cash"."""
+    held, fills = {}, {}
+    for r in ledger:
+        if r["kind"] == "fill":
+            fills.setdefault(r["payload"]["date"], []).append(r["payload"])
+    bench = dict(bcurve)
+    out, last_week = [], None
+    rows = []
+    for i, p in enumerate(curve):
+        for f in fills.get(p.date.isoformat(), []):
+            q = held.get(f["symbol"], 0.0) + (f["qty"] if f["side"] == "buy" else -f["qty"])
+            held[f["symbol"]] = q if q > 1e-9 else 0.0
+        hold = "+".join(sorted(s for s, q in held.items() if q > 0)) or "cash"
+        rows.append((p.date, p.equity, bench[p.date], hold))
+    for i, (d, e, b, h) in enumerate(rows):
+        wk = d.isocalendar()[:2]
+        nxt = rows[i + 1][0].isocalendar()[:2] if i + 1 < len(rows) else None
+        if nxt != wk:
+            out.append([d.isoformat(), round(e, 2), round(b, 2), h])
+    return out
+
+
 MAX_COMBOS = 50   # ADR-0024: at most 50 attempts per check-in grid
 
 
-def run_grid(spec, experiment=None, progress=None):
+def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     """Run every combination on the tuning window. Returns the dashboard dict."""
     combos = expand(spec)
     if len(combos) > MAX_COMBOS:
@@ -284,6 +308,8 @@ def run_grid(spec, experiment=None, progress=None):
                 # ADR-0028: robustness VIEW for the dashboard (tuning window only), never a gate.
                 results[-1]["montecarlo"] = replay([p.equity for p in curve], [v for _, v in bcurve],
                                                    dd_ratio_max=DD_RATIO_MAX, **spec["montecarlo"])
+            if keep_curves:
+                results[-1]["curve"] = _weekly_curve(curve, bcurve, ledger)
             del curve, broker, ledger
             shutil.rmtree(tmp)
             if progress:
