@@ -148,3 +148,23 @@ def test_after_tax_column_and_tax_dial(env):
         assert m["after_tax_total_return"] <= m["total_return"] + 1e-12
     trend = [x for x in r["results"] if x["combo"]["strategy"] != "buyhold"]
     assert any(x["metrics"]["realised_pnl"] != 0 for x in trend)
+
+
+def test_weekly_strategy_and_montecarlo_view(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "trend_weekly", "weeks": [10]}]
+    raw["dials"] = {}
+    raw["montecarlo"] = {"n": 50, "block": 21, "seed": 1}
+    r = grid.run_grid(grid.load_spec(raw))
+    assert r["dials"]["strategy"] == ["trendw10"]
+    (x,) = r["results"]
+    assert x["combo"]["weeks"] == 10 and x["metrics"]["trades"] > 0
+    mc = x["montecarlo"]
+    assert mc["n"] == 50 and 0.0 <= mc["gate_pass_rate"] <= 1.0
+    again = grid.run_grid(grid.load_spec(raw))["results"][0]["montecarlo"]
+    assert again == mc                                   # seeded: same output
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [{"name": "trend_weekly", "weeks": []}]})
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "montecarlo": {"n": "x"}})

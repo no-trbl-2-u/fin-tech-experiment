@@ -14,6 +14,8 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   fewer than `months` completed month-ends the answer is cash.
   Limit: a month whose true last session is missing from the data uses its last
   available bar.
+- TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
+  check-in 1 "weekly signals"). Uses ctx.is_week_end the way TrendSMA uses is_month_end.
 
 weights_to_orders is the small runner step: turns target weights into orders against
 current positions. Sizing uses last close * (1 + buffer) so a gap up at the open is less
@@ -47,6 +49,7 @@ def floor_qty(x):
 class Context:
     now: datetime
     is_month_end: bool
+    is_week_end: bool = False     # latest visible bar is the last session of its ISO week
 
 
 class Strategy(Protocol):
@@ -84,6 +87,31 @@ class TrendSMA:
             return {self.symbol: 0.0}
         window = closes[-self.months:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.months else 0.0}
+
+
+class TrendSMAWeekly:
+    def __init__(self, symbol, weeks=40):
+        if not isinstance(weeks, int) or isinstance(weeks, bool) or weeks < 1:
+            raise ValueError("weeks must be a positive integer")
+        self.symbol, self.weeks = symbol, weeks
+
+    def week_end_closes(self, bars, ctx):
+        """Closes of completed ISO-week ends among the visible bars, oldest first."""
+        last_of = {}
+        for b in bars:
+            if b.symbol == self.symbol:
+                last_of[tuple(b.date.isocalendar())[:2]] = b
+        ends = [last_of[k] for k in sorted(last_of)]
+        if ends and not ctx.is_week_end:
+            ends = ends[:-1]            # latest week is still running
+        return [b.close for b in ends]
+
+    def target_weights(self, bars, ctx):
+        closes = self.week_end_closes(bars, ctx)
+        if len(closes) < self.weeks:
+            return {self.symbol: 0.0}
+        window = closes[-self.weeks:]
+        return {self.symbol: 1.0 if window[-1] > sum(window) / self.weeks else 0.0}
 
 
 def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005,

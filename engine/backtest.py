@@ -55,7 +55,9 @@ def run(strategy, bars, broker, ledger, start, end, asset_class="us_equity", fra
 
         visible = gate.visible(bar.known_at)
         n = nxt.get(bar.date)
-        ctx = Context(bar.known_at, n is not None and (n.year, n.month) != (bar.date.year, bar.date.month))
+        ctx = Context(bar.known_at,
+                      n is not None and (n.year, n.month) != (bar.date.year, bar.date.month),
+                      n is not None and n.isocalendar()[:2] != bar.date.isocalendar()[:2])
         targets = strategy.target_weights(visible, ctx)
         if targets != last_targets:
             ledger.append("decision", {"sim_date": bar.date.isoformat(), "targets": targets,
