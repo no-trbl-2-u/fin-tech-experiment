@@ -41,3 +41,21 @@ Same gate as every run (`CHARTER.md` s1, ADR-0019): total return >= benchmark's 
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04m-grid.yaml --experiment 0016 --out results/grid-0016.json`. Extra views: `results/analysis-long-history.json`.
+- Window: 1986-01-02 to 2015-12-31. Benchmark: US market (SPY stand-in), 10.2%/yr, max drawdown 54.6%, Sharpe 0.63.
+
+| Setting | Return/yr | Max drawdown | Ratio | After tax total | Sharpe | Time in market | Trades | Gate | MC gate pass |
+|---|---|---|---|---|---|---|---|---|---|
+| QQQ hold (reference) | 12.6% | 82.9% | 1.519 | 3,382% | 0.57 | 100% | 1 | fail (drawdown) | 0.0% |
+| QQQ weekly 26 | 9.4% | 58.4% | 1.071 | 1,066% | 0.59 | 69% | 131 | fail (both) | 8.6% |
+| QQQ weekly 26 +vt15 | 6.6% | 23.8% | 0.436 | 439% | 0.64 | 69% | 345 | fail (return) | 8.8% |
+| QQQ hold +vt15 | 10.4% | 31.7% | 0.581 | 1,411% | 0.83 | 97% | 346 | **pass** | 38.0% |
+
+(Benchmark total 1,762%.)
+
+- Pass or fail: **QQQ weekly 26, the only 2016-2024 gate pass, does not replicate**: it lost 58% in 2000-2002, more than the market's 55%. **QQQ hold +vt15 passes** here, but failed the 2016-2024 gate on return (0014), and fails after tax here (1,411% vs 1,762%).
+- Biases written before the run (price-only Nasdaq-100, 0% cash) both work against these settings. Fills at prior close work for them.
+- With T-bill interest on cash days: QQQ weekly 26 10.7%/yr, weekly 26 +vt15 7.8%/yr, hold +vt15 10.6%/yr.
+- Attempt count now 154 (check-in 3: 17 of 50).

@@ -39,3 +39,17 @@ Same gate as every run (`CHARTER.md` s1, ADR-0019): total return >= benchmark's 
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04l-grid.yaml --experiment 0015 --out results/grid-0015.json`. Extra views: `results/analysis-long-history.json`.
+- Window: 1926-07-01 to 2015-12-31 (tuning end set by the 2-year fence; no 2016+ data used).
+
+| Setting | Return/yr | Market/yr | Max drawdown | Market drawdown | Ratio | Sharpe (market) | Time in market | Trades | Gate | MC gate pass |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SPY weekly 26 (on US market) | 9.5% | 9.7% | 45.0% | 84.1% | 0.535 | 0.85 (0.61) | 69% | 385 | fail (return) | 41.4% |
+
+- Pass or fail: **Fail (does not replicate), narrowly.** Return 9.5%/yr vs 9.7%/yr; drawdown about half the market's.
+- Reported views, not gated:
+  - With T-bill interest on cash days: 10.2%/yr, which would beat the market. The 0% cash in the engine decides the result.
+  - After tax at 24%: lower again (total 258,617% vs 403,199%).
+  - By decade (return test and drawdown test both): passes 1920s, 1930s, 1940s, 1960s, 1970s; fails 1950s, 1980s, 1990s, 2000s, 2010s. All five decades since 1980 fail, mostly on return.
