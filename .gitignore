@@ -4,6 +4,11 @@
 *.pem
 secrets/
 data/raw/
+var/
 __pycache__/
 .venv/
 node_modules/
+.owner
+.nexus/
+.announcements.md
+plan/messy/

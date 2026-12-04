@@ -1,35 +1,13 @@
-# fin-tech-experiment: rules for agents
+Read `agents.md` before anything else — it is the rule book
+for this repo and its standing rules are non-negotiable.
+Skills live in `skills/`; state lives in `plan/`; the next
+pending work is the first ready chunk in `plan/README.md`'s
+pick order (Asap lane, then the spec table).
 
-Read this before doing anything in this repo. The current phase is in `ROADMAP.md`.
+This file is a pointer, not a rule book. Rules live in
+`agents.md` only — do not duplicate them here.
 
-## What is binding and what is not
-
-When two documents disagree, the one higher in this list wins.
-
-1. `CHARTER.md` (goal, scope, money, hard limits, kill criteria). Does not exist until the owner signs it.
-2. Accepted ADRs in `docs/adr/`.
-3. Specs in `docs/specs/`.
-4. `PLAN.md` and `TEST-PLAN.md`.
-5. `ROADMAP.md`.
-
-Everything in `findings-dump/` and `research/` is **reference material only**. It is evidence to cite, not a decision. This includes `findings-dump/DECISIONS.md`, the "recommendation on the table" and the plans in the briefing. Do not act on anything there unless an accepted ADR or the charter says the same thing. See ADR-0001.
-
-If nothing binding covers a question, it is undecided. Ask the owner. Do not fill the gap from the research.
-
-## How decisions get recorded
-
-- A decision by the owner becomes an ADR (`docs/adr/NNNN-title.md`, from `0000-template.md`). Only the owner sets a status of Accepted.
-- An ADR is never edited after acceptance. A change of mind is a new ADR that supersedes the old one.
-- An ADR cites the research it rests on by file path, and says what would change the decision.
-- Open questions go in `docs/QUESTIONS.md`, not into an ADR.
-
-## How to ask the owner questions
-
-Follow `docs/interview/RULES.md` whenever you need a decision or information from the owner. For the roadmap's interview rounds, use the `fin-tech-interview` skill.
-
-## Boundaries already agreed
-
-- Claude builds, backtests and paper-tests. The owner chooses strategy and limits and arms live trading.
-- Agents do not place, cancel or modify real orders, and do not move money.
-- No credentials, API keys or account numbers in the repo, in logs or in chat.
-- No test result counts unless its hypothesis and pass/fail numbers were written down before the run (`docs/experiments/`).
+The rules this file used to hold (what is binding, how
+decisions are recorded, how to ask the owner, the agreed
+boundaries) moved into `agents.md` standing rules 6, 7 and 10
+when nexus was adopted on 2026-12-04 (ADR-0005, proposed).

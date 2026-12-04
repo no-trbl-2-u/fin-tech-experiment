@@ -1,0 +1,11 @@
+{
+  "name": "fintech",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kit scripts and the verify gate for fin-tech-experiment. The trading system itself is Python (see plan/01-bootstrap.md).",
+  "scripts": {
+    "plan:check": "node scripts/plan-check.mjs --since HEAD",
+    "verify": "pnpm plan:check",
+    "deploy:check": "node scripts/deploy-none.mjs"
+  }
+}
