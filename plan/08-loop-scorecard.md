@@ -53,6 +53,19 @@ Terms: a **decision** is one day's outcome, "kept" or
   scorecard on the daily dashboard.
 - **Information, not a gate** (ADR-0030). The scorecard never
   blocks a change.
+- **Luck panel** (pitch P1,
+  `research/pitch-sweep-2026-12-04/README.md`). The scorecard
+  also reports, for the rule in use: forward days so far; the
+  running count of rules ever tried; the gap between its
+  backtest return and its forward return, each per year; and a
+  plain sentence, "too early to tell" until 20 forward days,
+  then how many more months of the same lead over SPY would be
+  needed before luck is an unlikely explanation. Backtest
+  numbers are labelled "not evidence": only forward days count.
+- **Benchmark with dividends.** The benchmark is SPY with
+  dividends reinvested. The scorecard states which price series
+  it used; if the data has no dividends, it says so in its
+  output and does not claim a beat on that basis.
 
 Decisions made upfront (do not ask):
 
@@ -65,6 +78,10 @@ Decisions made upfront (do not ask):
 - Tests use small made-up decision and forward files. No
   network. Nothing dated inside the holdout.
 - No new dependency.
+- "Months needed" uses the standard test of a mean daily lead
+  against zero at the 5% level, raised for the number of rules
+  tried. The formula and its source go in `docs/specs/loop-log.md`,
+  looked up and cited when 08.5 is built, not written from memory.
 
 ## Contracts
 
@@ -90,6 +107,15 @@ Decisions made upfront (do not ask):
   reads the scorecard before deciding, keeps replaced rules as
   candidates, and puts the scorecard on the dashboard.
 
+- **A5** The scorecard names its benchmark series and whether
+  it includes dividends, and a test proves a data file without
+  dividends is reported as such.
+- **A6** The scorecard reports forward days, rules tried, the
+  backtest-to-forward gap, and the "too early" or "months
+  needed" sentence, each checked by a test on made-up files.
+- **A7** The daily dashboard shows the luck panel beside every
+  result, and labels backtests "not evidence".
+
 ## Open questions
 
 - Should a change ever be refused while `too_few_days` is
@@ -97,7 +123,7 @@ Decisions made upfront (do not ask):
   its reason (ADR-0030: information, not a gate).
 
 ## Chunks
-Measure: 4 open · 0 closed · next A5
+Measure: 7 open · 0 closed · next A8
 
 - [ ] **08.1** Decision record: format, reader and writer ·
   S · closes A1 · needs —
@@ -105,3 +131,7 @@ Measure: 4 open · 0 closed · next A5
   file · M · closes A2, A3 · needs 08.1
 - [ ] **08.3** Daily loop writes decisions and reads the
   scorecard · S · closes A4 · needs 08.2
+- [ ] **08.4** Benchmark is SPY with dividends, and says so ·
+  S · closes A5 · needs 08.2
+- [ ] **08.5** Luck panel: days, rules tried, gap, months
+  needed · M · closes A6, A7 · needs 08.4, 08.3

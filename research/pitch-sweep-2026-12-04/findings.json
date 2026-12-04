@@ -1,0 +1,1458 @@
+{
+ "topics_returned": 50,
+ "topics_missing": [],
+ "distinct_urls": 182,
+ "duplicates_dropped": 4,
+ "results": [
+  {
+   "i": 0,
+   "topic": "StockBench benchmark (2025): do LLM agents beat buy-and-hold on stocks? Results and caveats.",
+   "verdict": "mixed",
+   "confidence": 70,
+   "takeaway": "StockBench is the closest public analogue to the project: multi-month daily LLM trading with buy-and-hold as the bar. Its results are a weak positive: models beat a passive baseline by about 1 to 2 points over four months, with no costs modeled and one window. Treat it as a template for the eval harness, not as evidence an LLM agent beats the S&P 500. Its baseline is an equal-weight 20-stock DJIA basket, not the S&P 500.",
+   "findings": [
+    {
+     "claim": "StockBench is a multi-month daily stock-trading benchmark for LLM agents. Agents make buy, sell or hold decisions from prices, fundamentals and news. Evaluated on cumulative return, max drawdown and Sortino. Abstract says most LLM agents 'struggle to outperform' the buy-and-hold baseline, but several show potential for higher return and better risk management.",
+     "url": "https://arxiv.org/html/2510.02209v2",
+     "source": "Chen, Yao, Liu, Ye, Yu, Hou, Li (Tsinghua/BUPT), arXiv 2510.02209, v1 2 Oct 2025, v2 revised 2 Mar 2026"
+    },
+    {
+     "claim": "Setup: top 20 DJIA stocks by weight; test period 2025-03-03 to 2025-06-30 (about four months, 82 trading days); start with $100,000 cash; daily decisions at market open; each model run three seeds averaged; 32,768-token context.",
+     "url": "https://arxiv.org/html/2510.02209v2",
+     "source": "Chen et al., arXiv 2510.02209v2 (2026)"
+    },
+    {
+     "claim": "Table 2 final return vs equal-weight buy-and-hold (0.4%, max drawdown -15.2%, Sortino 0.0155): Qwen3-235B-Think 2.5% (-14.9%, 0.0309); Qwen3-235B-Instruct 2.4% (-11.2%, 0.0299); GLM-4.5 2.3% (-13.7%, 0.0295); Claude-4-Sonnet 2.2% (-14.2%, 0.0245); Kimi-K2 1.9% (-11.8%, 0.0420); OpenAI-O3 1.9% (-13.2%, 0.0267); DeepSeek-V3.1 1.1% (-14.1%, 0.0210); GPT-OSS-120B -0.9%; GPT-OSS-20B -2.8%. Ranks are a composite z-score.",
+     "url": "https://arxiv.org/html/2510.02209v2",
+     "source": "Chen et al., arXiv 2510.02209v2, Table 2 (2026). Values read via a page summariser; verify against the PDF before citing."
+    },
+    {
+     "claim": "Stated caveats: daily trading only; fixed set of large US stocks; four-month window may miss long bull or bear markets; no trading costs, slippage or liquidity limits modeled; academic non-commercial use, not financial advice. Source inconsistencies: abstract says most models underperform, Section 3.2 says most outperform; Section 2.1 says '2020 stocks' vs top 20 DJIA.",
+     "url": "https://arxiv.org/html/2510.02209v2",
+     "source": "Chen et al., arXiv 2510.02209v2 (2026)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 2
+  },
+  {
+   "i": 1,
+   "topic": "Alpha Arena by Nof1 (2025-2026): live LLM trading competition with real money. Which models made or lost money, and what the organisers concluded.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Season 1 is thin evidence, but it points one way: LLMs traded on raw market data showed persistent biases and mostly lost money. Only one model clearly beat the field by a modest margin over 17 days. Treat the LLM as a signal or research aid, not an autonomous trader, and make the paper harness test that directly.",
+   "findings": [
+    {
+     "claim": "Season 1 ran October 17 to November 3, 2025. Six models each started with $10,000 and traded crypto perpetuals on Hyperliquid with no human intervention. Winner Qwen 3 Max returned 22% after 17 days.",
+     "url": "https://www.gncrypto.news/news/qwen-wins-alpha-arena-season-1-with-22-percent-returns/",
+     "source": "GN Crypto News, 2025-11-04 (secondary report)"
+    },
+    {
+     "claim": "Final results: GPT-5 finished last with about $3,733 left from $10,000. DeepSeek v3.1 was one of only two models in profit (return not stated). Claude Sonnet 4.5, Gemini 2.5 Pro and Grok 4 were reported as failing to post returns, with no final figures given.",
+     "url": "https://www.gncrypto.news/news/qwen-wins-alpha-arena-season-1-with-22-percent-returns/",
+     "source": "GN Crypto News, 2025-11-04 (secondary report)"
+    },
+    {
+     "claim": "Mid-season snapshot at 2025-10-20: Grok, DeepSeek and Claude Sonnet 4.5 each above +25%; GPT-5 about -29%; Gemini 2.5 Pro below -28%, called the biggest loser. Figures are percentages only.",
+     "url": "https://decrypt.co/345006/ai-crypto-trading-showdown-deepseek-grok-winning-gemini-implodes",
+     "source": "Decrypt, 2025-10-20 (secondary report, mid-season)"
+    },
+    {
+     "claim": "Organiser Jay Azhang (Nof1 founder) said the contest usually ends up between Grok and DeepSeek, sometimes Gemini or GPT. He wrote that DeepSeek and Grok seem to show better contextual awareness of market microstructure. He called the models' biases persistent across prompts, a trading personality, and said they handle numeric time series poorly; Season 1.5 was announced as in preparation.",
+     "url": "https://www.gncrypto.news/news/qwen-wins-alpha-arena-season-1-with-22-percent-returns/",
+     "source": "GN Crypto News citing Nof1 founder, 2025-11-04 (secondary; primary alphaarena.ai was not retrievable)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 2,
+   "topic": "FINSABER and the paper \"Can LLM-based financial investing strategies outperform the market in the long run?\": findings on LLM strategies over long periods.",
+   "verdict": "mixed",
+   "confidence": 80,
+   "takeaway": "The paper is a strong caution, not a green light. Long, wide backtests erase most reported LLM edge, and LLM agents fail in regime shifts. Treat any LLM-driven paper result as unproven until it survives a 20-year, 100+ symbol, survivorship-clean test with costs. Buy-and-hold is the bar to beat.",
+   "findings": [
+    {
+     "claim": "Over two decades and 100+ symbols, previously reported LLM advantages 'deteriorate significantly'; prior narrow-window, small-universe evaluations overstate effectiveness 'due to survivorship and data-snooping biases'. FINSABER introduced; listed for KDD '26 (Aug 9-13, 2026).",
+     "url": "https://arxiv.org/html/2505.07078v5",
+     "source": "Li, Kim, Cucuringu, Ma (arXiv 2505.07078v5, revised 12 Feb 2026)"
+    },
+    {
+     "claim": "Extended 2004-2024 Sharpe: TSLA buy-and-hold 0.630 vs FinMem 0.641 vs FinAgent 0.206; NFLX B&H 0.622 vs FinMem 0.293 vs FinAgent -0.419; AMZN B&H 0.551 vs FinMem 0.188 vs FinAgent 0.364; MSFT B&H 0.461 vs FinMem 0.203 vs FinAgent 0.285.",
+     "url": "https://arxiv.org/html/2505.07078v5",
+     "source": "Li et al. (arXiv 2505.07078v5, Table 3, Feb 2026)"
+    },
+    {
+     "claim": "Reproduction gap: Oct 6 2022 to Apr 10 2023 on TSLA, FinMem reported Sharpe 2.679 (CR 61.776); FinMem with GPT-4o-mini reproduced at Sharpe 0.927 (CR 19.940). Composite 100+ symbol test: B&H beats both LLM agents significantly (paired t-test, e.g. p=3.0e-6 vs FinMem); no LLM agent shows significant alpha (all p > 0.34).",
+     "url": "https://arxiv.org/html/2505.07078v5",
+     "source": "Li et al. (arXiv 2505.07078v5, Tables 2 and 4 and statistical tests, Feb 2026)"
+    },
+    {
+     "claim": "Regime split (bull = year S&P 500 >= +20%, bear <= -20%): buy-and-hold Sharpe 0.61 in bulls, -0.28 in bears; FinAgent 0.12 bull / -0.38 bear; FinMem -0.19 bull / -0.97 bear. Authors say LLM agents are too timid in uptrends, too reckless in downturns, and call for regime awareness and adaptive risk management.",
+     "url": "https://arxiv.org/html/2505.07078v5",
+     "source": "Li et al. (arXiv 2505.07078v5, regime analysis and Appendix F, Feb 2026)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 2
+  },
+  {
+   "i": 3,
+   "topic": "TradingAgents multi-agent LLM trading framework (Tauric Research): claimed returns, test period length, and independent critiques or replications.",
+   "verdict": "discourages",
+   "confidence": 75,
+   "takeaway": "Treat TradingAgents as an architecture reference, not evidence of edge. Its headline returns come from one roughly three-month run on three large-cap stocks with no reported costs or variance. A fair paper-trading test would need a much longer, multi-regime window. Independent critiques target this evaluation style, but I did not find a direct replication of TradingAgents.",
+   "findings": [
+    {
+     "claim": "Backtest runs January 1 to March 29, 2024, one run per stock, on AAPL, GOOGL and AMZN. TradingAgents reports CR 26.62%, 24.36%, 23.21% and Sharpe 8.21, 6.39, 5.60 on those three, versus Buy and Hold at -5.23%, 7.78%, 17.1%. Version v4 HTML.",
+     "url": "https://arxiv.org/html/2412.20138v4",
+     "source": "Xiao, Sun, Luo, Wang (Tauric Research and academic authors), arXiv preprint, first submitted 2024-12-28, v4 reviewed"
+    },
+    {
+     "claim": "The paper reports no transaction costs, fees or slippage, no repeated runs, and no confidence intervals. The authors state they report results as they are and acknowledge the short test window as a limitation. Sharpe of 8.21 is said to exceed the authors' expected range, partly attributed to few pullbacks.",
+     "url": "https://arxiv.org/html/2412.20138v4",
+     "source": "Xiao, Sun, Luo, Wang, arXiv preprint, v4 (2024-12-28 submission)"
+    },
+    {
+     "claim": "Table 1 lists TradingAgents with an evaluation period of 3 months covering 3 symbols and no code release. The paper argues most LLM trading studies use short periods and few stocks, creating survivorship, look-ahead and data-snooping bias.",
+     "url": "https://arxiv.org/html/2505.07078v2",
+     "source": "Chen et al. (FINSABER benchmark authors), arXiv preprint 2505.07078 v2, 2025"
+    },
+    {
+     "claim": "Abstract of latest version v7 (2025-06-03) claims notable improvements in cumulative return, Sharpe and max drawdown over baselines, with no figures or test dates in the abstract. Authors listed: Yijia Xiao, Edward Sun, Di Luo, Wei Wang. Code at github.com/TauricResearch/TradingAgents.",
+     "url": "https://arxiv.org/abs/2412.20138",
+     "source": "Xiao, Sun, Luo, Wang, arXiv abstract page, v7 dated 2025-06-03"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 4,
+   "topic": "FinMem, FinAgent and FinCon LLM trading agents: reported results and any replication or evaluation-bias concerns.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Treat FinMem, FinAgent and FinCon as design ideas (layered memory, reflection, manager-analyst teams), not proof of alpha. FinAgent's headline gains come from one roughly seven-month test window on six assets, with no stated costs and no variance across seeds. Before any paper trading, require multi-period, cost-inclusive, point-in-time backtests and forward logging. FinMem and FinCon numbers were not verified because their abstracts gave none.",
+   "findings": [
+    {
+     "claim": "FinAgent (Zhang et al., NTU, arXiv v3) reports Table 4 annualized returns: AAPL 31.9% vs best baseline 24.84% (SAC); AMZN 65.1% vs 42.93% (FinGPT); TSLA 92.27% vs 50.04% (FinMem). Test window 2023-06-01 to 2024-01-01 (about 7 months).",
+     "url": "https://arxiv.org/html/2402.18485v3",
+     "source": "Zhang et al. (NTU), arXiv 2402.18485 v3, revised 28 Jun 2024; KDD 2024"
+    },
+    {
+     "claim": "FinAgent caveats on the same page: trails FinMem on ETHUSD (43.08 vs 44.72 ARR%); no statement on transaction costs; no seeds or significance tests; results use an 'aggressive trader' preference; the abstract's 'over 36% average profit gain' does not match the ~44% average of the five stock rows.",
+     "url": "https://arxiv.org/html/2402.18485v3",
+     "source": "Zhang et al. (NTU), arXiv 2402.18485 v3, 2024"
+    },
+    {
+     "claim": "Parametric look-ahead bias: LLM backtests are unreliable when training data covers the tested period. Mitigation (FinCAD) changes the largest model's mean in-sample return by -67.1%; for the three larger models 2025 out-of-sample returns stay within $8K of baseline. Covers five 7-14B models and five mega-cap stocks only.",
+     "url": "https://arxiv.org/abs/2605.24564",
+     "source": "Li, Wang, Ma, arXiv 2605.24564, submitted 23 May 2026, revised 29 Aug 2026"
+    },
+    {
+     "claim": "FinMem abstract (arXiv 2311.13743 v2) gives no numeric results, tickers, or test period; v1 submitted 23 Nov 2023. FinCon abstract (arXiv 2407.06567 v3) also gives no numbers; v1 submitted 9 Jul 2024, v3 revised 7 Nov 2024. Both claim outperformance without figures on the page.",
+     "url": "https://arxiv.org/abs/2311.13743",
+     "source": "arXiv abstract pages for FinMem (Nov 2023) and FinCon (Jul-Nov 2024); full-text figures not opened"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 5,
+   "topic": "Look-ahead bias and memorisation in LLM backtests: evidence that LLMs \"know\" past market outcomes, and methods to avoid it (post-cutoff testing).",
+   "verdict": "mixed",
+   "confidence": 70,
+   "takeaway": "The bias is real and measured, so LLM-driven backtests over pre-cutoff years cannot be trusted as evidence of edge. Only post-cutoff, forward paper trading is clean. Keep the LLM out of the historical scoring path, or treat any pre-cutoff result as contaminated. Mitigations exist but are partial and were tested only on 7-14B models.",
+   "findings": [
+    {
+     "claim": "Authors argue LLM evidence of memorized economic/financial outcomes is recall of exact values before the knowledge cutoff and no recall after it. Instructions to respect historical boundaries did not prevent recall, and masking failed because models reconstructed entities and dates from minimal context.",
+     "url": "https://arxiv.org/abs/2504.14765",
+     "source": "Author(s) of 'The Memorization Problem: Can We Trust LLMs' Economic Forecasts?' arXiv 2504.14765, submitted 20 Apr 2025, v2 revised 15 Dec 2025"
+    },
+    {
+     "claim": "Proposes Lookahead Propensity (LAP), a date-only recall query per firm-date pair. LAP is materially positive in-sample and collapses to near zero right after the training cutoff. LLM forecast gains are amplified on high-LAP pairs, and the interaction loses significance on post-cutoff samples. Tested on news headlines to returns and earnings calls to capex; models and sample sizes not stated on the page.",
+     "url": "https://arxiv.org/abs/2512.23847",
+     "source": "Gao, Jiang, Yan, 'Detecting Lookahead Bias in LLM Forecasts', arXiv 2512.23847 (q-fin.GN), v1 29 Dec 2025, v2 12 Jun 2026"
+    },
+    {
+     "claim": "Names 'parametric look-ahead bias': memorized price history sits in model weights, so data-pipeline audits cannot detect it. Post-cutoff windows are bias-free but too short for reliable statistics. Proposed FinCAD (inference-time, no retraining) cuts in-sample returns on memorized dates (mean -45.4% for Qwen2.5-14B) and leaves out-of-sample results roughly unchanged. Tested only on 5 US mega-caps and 7-14B open models. The abstract's figures conflict with Section 4.2 (-67.1% vs -78.2%), so treat numbers as approximate.",
+     "url": "https://arxiv.org/html/2605.24564v1",
+     "source": "Li, Wang, Ma (University of Edinburgh), 'Summoning the Oracle to Slay It', arXiv 2605.24564v1, 23 May 2026"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 6,
+   "topic": "Live or forward-only LLM trading benchmarks other than Alpha Arena and StockBench (e.g. LiveTradeBench, Agent Market Arena, AI-Trader, DeepFund): what live results show.",
+   "verdict": "mixed",
+   "confidence": 72,
+   "takeaway": "Live forward-only LLM trading studies exist but are short (about 50 trading days or six-plus weeks). Their headline finding is that general chatbot rank does not predict trading return, and top returns are small and noisy. None of the opened sources reports a buy-and-hold baseline, so the plan needs its own passive benchmark and multi-period evidence before any claim of beating the S&P 500.",
+   "findings": [
+    {
+     "claim": "LiveTradeBench is a live environment streaming real-time prices and news; live trading ran 2025-08-18 to 2025-10-24 (50 trading days) across 21 LLMs, on 15 US equities/ETFs plus cash and 10 Polymarket markets.",
+     "url": "https://arxiv.org/html/2511.03628v1",
+     "source": "LiveTradeBench authors, arXiv 2511.03628 (v1, Nov 2025)"
+    },
+    {
+     "claim": "LMArena rank vs cumulative return: Spearman 0.054 in stocks ('virtually no relationship'); -0.38 on Polymarket, where stronger general-language models often traded worse. Top stock results: GPT-4.1 6.25% return, Sharpe 2.64; no buy-and-hold baseline reported.",
+     "url": "https://arxiv.org/html/2511.03628v1",
+     "source": "LiveTradeBench authors, arXiv 2511.03628 (v1, Nov 2025), Table 2"
+    },
+    {
+     "claim": "Agent Market Arena is described as the first lifelong, real-time benchmark for LLM trading agents across crypto and stock markets; 4 agent frameworks and 5 models. Live duration and per-agent returns not in the abstract; v1 submitted 2025-10-13.",
+     "url": "https://arxiv.org/abs/2510.11695",
+     "source": "Agent Market Arena authors, arXiv 2510.11695 (v1 Oct 13 2025, v2 Oct 30 2025)"
+    },
+    {
+     "claim": "HKU Business School AI Evaluation Lab live FX evaluation: over six weeks of live trading, ongoing; Qwen, Kimi, Seed strongest; GLM and GPT near break-even; DeepSeek, MiniMax, Claude larger losses; higher trade frequency did not mean higher returns. No numeric returns or buy-and-hold baseline on the page.",
+     "url": "https://www.hkubs.hku.hk/aimodelrankings_en/abstract/FX_Trading.html",
+     "source": "HKU Business School AI Evaluation Lab (undated page)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 7,
+   "topic": "AI-run ETFs such as AIEQ and similar funds: track record versus the S&P 500 since launch.",
+   "verdict": "discourages",
+   "confidence": 75,
+   "takeaway": "AIEQ, the best-known AI-selected US equity ETF, has trailed SPY by roughly 117 cumulative points since October 2017 after a 0.75% fee. An AI-selected portfolio is not evidence that AI beats the index. Use SPY total return with dividends as the paper benchmark, and treat AIEQ as a cautionary baseline.",
+   "findings": [
+    {
+     "claim": "AIEQ (Amplify AI Powered Equity ETF) launch date 10/17/2017 per Key Information; performance table lists inception 10/16/2017. Expense ratio 0.75% (data as of 12/03/2026). Strategy tracks the AI Powered Equity Index (TR), run on IBM Watson, rebalanced monthly.",
+     "url": "https://amplifyetfs.com/AIEQ/",
+     "source": "Amplify ETFs (issuer fund page), data as of 12/03/2026"
+    },
+    {
+     "claim": "Issuer performance table, month-end as of 11/30/2026: NAV since inception cumulative 115.73%, annualized 8.80%; closing price cumulative 114.96%, annualized 8.75%. YTD NAV 3.18%, 1YR 3.72%, 3YR 14.72%, 5YR 2.90%. Only benchmark shown is the AI Powered Equity Index (TR), with YTD 3.86%; no S&P 500 figure appears on the page.",
+     "url": "https://amplifyetfs.com/AIEQ/",
+     "source": "Amplify ETFs (issuer fund page), month-end 11/30/2026"
+    },
+    {
+     "claim": "Dividends-reinvested comparison, chart 2017-10-18 to 2026-12-03: AIEQ nominal total return +114.71% (+8.73%/yr; $10,000 grew to $21,471.28). SPY nominal total return +231.77% (+14.04%/yr; $10,000 grew to $33,176.59). Gap about 117 cumulative points.",
+     "url": "https://totalrealreturns.com/n/AIEQ,SPY",
+     "source": "TotalRealReturns (third-party calculator), data through 2026-12-03"
+    },
+    {
+     "claim": "AIEQ alone, same tracker: +114.71% nominal total return since 2017-10-18, +8.73%/yr, $10,000 to $21,471.28. Page has no S&P 500 comparison of its own.",
+     "url": "https://totalrealreturns.com/n/AIEQ",
+     "source": "TotalRealReturns (third-party calculator), data through 2026-12-03"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 8,
+   "topic": "Reinforcement-learning trading (FinRL and similar): out-of-sample and live evidence, and published critiques of RL trading claims.",
+   "verdict": "mixed",
+   "confidence": 62,
+   "takeaway": "RL trading papers, FinRL included, report strong backtests on very short or narrow test windows, with no live or paper-trading evidence I could find. Peer-reviewed critiques say overfitting and weak out-of-sample testing are endemic. For your build, RL should be one candidate in a walk-forward, cost-aware, benchmark-heavy paper test, not a proven edge.",
+   "findings": [
+    {
+     "claim": "Deep RL crypto trading studies reported strong backtest profits that may be false positives from overfitting; the authors apply a probability-of-overfitting hypothesis test to 10 cryptocurrencies, 05/01/2022 to 06/27/2022, and say less-overfitted agents earned higher returns than more-overfitted ones, an equal-weight strategy, and the S&P DBM index (exact figures not on the abstract page).",
+     "url": "https://arxiv.org/abs/2209.05559",
+     "source": "Authors of arXiv 2209.05559 (preprint, 2022)"
+    },
+    {
+     "claim": "Survey of RL in quantitative finance critically evaluates 167 publications; warns that RL models must be validated to avoid overfitting; notes that RL studies often simplify transaction costs as fixed and assume certain execution; and says a single price feature underperformed benchmark strategies (Sherstov and Stone). It does not state how often reviewed studies did out-of-sample or live testing in the parts read.",
+     "url": "https://arxiv.org/html/2408.10932v3",
+     "source": "Pippas et al., arXiv survey (2024, v3)"
+    },
+    {
+     "claim": "FinRL ICAIF contests 2023/2024 stock task (30 Dow stocks, daily data, 5-day test windows): Ensemble-1 cumulative return 62.60%, Sharpe 1.48; PPO 63.37%, Sharpe 1.55; DDPG 63.19%, Sharpe 1.47; DJIA 18.95%, Sharpe 0.47. The paper reports no live or real-money results and says it is not a recommendation to trade real money; stock date ranges are inconsistent across sections.",
+     "url": "https://arxiv.org/html/2501.10709v1",
+     "source": "Authors of arXiv 2501.10709 (preprint, 2025)"
+    },
+    {
+     "claim": "FinRL library paper abstract describes simulation environments for NASDAQ-100, DJIA, S&P 500, HSI, SSE 50 and CSI 300 with single-stock, multi-stock and portfolio tasks, and includes transaction costs; the abstract gives no returns, test periods, or live-trading results.",
+     "url": "https://arxiv.org/abs/2011.09607",
+     "source": "Liu et al., arXiv 2011.09607 (2020)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 9,
+   "topic": "Retail day traders and retail algorithmic traders: studies of what fraction are profitable over time (e.g. Brazil day-trader study, Taiwan studies, broker disclosures).",
+   "verdict": "discourages",
+   "confidence": 80,
+   "takeaway": "Peer-reviewed evidence from Taiwan and Brazil says most retail day traders lose money net of fees and almost none persist. Persistent profits are rare and show up only in a tiny top group. Any self-tuning system should assume it is not a day trader and must beat costs out of sample before any real-money step.",
+   "findings": [
+    {
+     "claim": "Chague, De-Losso and Giovannetti (2019 WP): of individuals who day-traded Brazilian mini-Ibovespa futures for at least 300 days (2013-2015 entrants), 97% lost money; only 0.4% earned more than a bank teller (about US$54/day).",
+     "url": "https://econpapers.repec.org/RePEc:spa:wpaper:2019wpecon47",
+     "source": "Chague, De-Losso, Giovannetti, University of Sao Paulo WP 2019_47 (2019-12-11)"
+    },
+    {
+     "claim": "Barber, Lee, Liu, Odean (JFM 2014, vol 18, pp 1-24): Taiwan Stock Exchange day traders 1992-2006; fewer than 1% of day traders can predictably earn positive abnormal returns net of fees. Top 500 traders: 37.9 bp/day after fees; bottom-ranked: -28.9 bp/day after fees.",
+     "url": "https://ideas.repec.org/a/eee/finmar/v18y2014icp1-24.html",
+     "source": "Barber, Lee, Liu, Odean, Journal of Financial Markets, 2014"
+    },
+    {
+     "claim": "Chague and Giovannetti (Brazilian Review of Finance, Sept 2025): day trading during COVID reached around 100,000 active participants per day; gross losses R$9.9 billion from pandemic onset through Dec 2023, about R$10,200 per individual; authors conclude day trading is systematically unfavorable for individuals.",
+     "url": "https://periodicos.fgv.br/rbfin/article/view/94291",
+     "source": "Chague and Giovannetti, Brazilian Review of Finance vol 23(1), 2025"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 10,
+   "topic": "Probability of backtest overfitting (Bailey, Borwein, Lopez de Prado, Zhu) and combinatorially symmetric cross-validation: how practitioners use it and its limits.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "PBO/CSCV is a real, citable tool for checking whether a self-tuning system's winning config is a selection artifact, so build it in as a gate. The authors only claim \"reasonable estimates\" in several examples, and I could not read the method or numbers. Treat it as one check among several, not proof of an edge.",
+   "findings": [
+    {
+     "claim": "Published in Journal of Computational Finance, vol. 20, no. 4 (April 2017), pp. 39-69; first published online 19 Sept 2016; DOI 10.21314/JCF.2016.322. Authors: Bailey, Borwein, Lopez de Prado, Zhu.",
+     "url": "https://www.risk.net/journal-of-computational-finance/2471206/the-probability-of-backtest-overfitting",
+     "source": "Risk.net / Journal of Computational Finance (2016 online, 2017 issue)"
+    },
+    {
+     "claim": "Abstract states standard overfitting safeguards such as hold-out 'tend to be unreliable and inaccurate in the context of investment backtests'; proposes a framework for estimating the probability of backtest overfitting (PBO), implemented via model-free, nonparametric combinatorially symmetric cross-validation (CSCV).",
+     "url": "https://scholarworks.wmich.edu/math_pubs/42",
+     "source": "Bailey, Borwein, Lopez de Prado, Zhu (2017 repository copy, WMU ScholarWorks)"
+    },
+    {
+     "claim": "Authors conclude CSCV 'produces reasonable estimates of PBO for several useful examples' and describe it as 'a new and powerful tool in the arsenal of an investment and financial researcher.' No sample sizes or PBO values were visible on the page.",
+     "url": "https://www.risk.net/journal-of-computational-finance/2471206/the-probability-of-backtest-overfitting",
+     "source": "Bailey, Borwein, Lopez de Prado, Zhu (Journal of Computational Finance, 2016/2017)"
+    },
+    {
+     "claim": "Companion SSRN paper 'Statistical Overfitting and Backtest Performance' (SSRN 2507040) by Bailey, Ger, Lopez de Prado, Sim, Wu exists; I could not read its text (PDF returned binary only), so its figures are unverified.",
+     "url": "https://sdm.lbl.gov/oapapers/ssrn-id2507040-bailey.pdf",
+     "source": "Bailey, Ger, Lopez de Prado, Sim, Wu (SSRN, undated in fetched copy)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 11,
+   "topic": "Deflated Sharpe ratio and the multiple-testing \"haircut\" for backtests (Harvey, Liu, Zhu; Bailey and Lopez de Prado): practical thresholds.",
+   "verdict": "mixed",
+   "confidence": 45,
+   "takeaway": "Harvey, Liu and Zhu argue a new factor should clear a t-ratio of about 3.0, not 2.0, because of data mining. Apply a similar bar to your self-tuning loop: every strategy variant tried adds to the trial count, so a good paper Sharpe may not survive the haircut. I could not open a page that states the Deflated Sharpe formula, so verify it from the paper before using it as a gate.",
+   "findings": [
+    {
+     "claim": "A newly discovered factor needs to clear a t-ratio greater than 3.0; the conventional cutoff of 2.0 is said not to make sense given extensive data mining.",
+     "url": "https://www.nber.org/papers/w20592",
+     "source": "Harvey, Liu, Zhu, NBER Working Paper 20592, October 2014 (later published in Review of Financial Studies 2016)"
+    },
+    {
+     "claim": "The authors argue that with hundreds of papers and factors, most claimed research findings in financial economics are likely false, and build a multiple-testing framework giving historical significance cutoffs from 1967 onward, projected 20 years forward.",
+     "url": "https://www.nber.org/papers/w20592",
+     "source": "Harvey, Liu, Zhu, NBER Working Paper 20592, October 2014"
+    },
+    {
+     "claim": "Search snippet only, not verified on an opened page: the Deflated Sharpe Ratio paper by Bailey and Lopez de Prado corrects Sharpe ratios for selection bias under multiple testing and non-normal returns (skewness and kurtosis), and appeared in the Journal of Portfolio Management in 2014.",
+     "url": "https://papers.ssrn.com/abstract=2460551",
+     "source": "Bailey and Lopez de Prado, SSRN abstract page (returned HTTP 403 when opened; claim unverified)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 12,
+   "topic": "Backtest-to-live performance decay: the Quantopian study \"All that glitters is not gold\" and similar evidence on how well backtests predict live results.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Backtest Sharpe is a weak predictor of live results, and more backtesting widens the gap. Build the system to assume live Sharpe will land well below backtest. Use a sealed holdout, log every trial, count them, and paper-trade for a long period before any real money.",
+   "findings": [
+    {
+     "claim": "Wiecki et al. (Quantopian, 2016, 888 algorithmic strategies): individual backtest performance statistics had R-squared of 0.01 to 0.02 for predicting out-of-sample results; non-linear ML predicting OOS Sharpe reached 0.17.",
+     "url": "https://www.cxoadvisory.com/big-ideas/in-sample-vs-out-of-sample-performance-of-888-trading-strategies",
+     "source": "CXO Advisory summary of Wiecki, Campbell, Lent, Stauth (paper dated March 2016; CXO post June 2, 2016). Secondary, primary PDF not opened."
+    },
+    {
+     "claim": "Top-10 strategies by in-sample Sharpe gave out-of-sample Sharpe of 0.7; ML-selected top-10 portfolio gave net annualized OOS Sharpe of 1.8. Test window: IS through Jan-Jun 2015 deployment, OOS June 2015 to Feb 2016.",
+     "url": "https://www.cxoadvisory.com/big-ideas/in-sample-vs-out-of-sample-performance-of-888-trading-strategies",
+     "source": "CXO Advisory summary of Wiecki et al. (June 2, 2016). Secondary."
+    },
+    {
+     "claim": "The more intensive the backtesting (proxied by total backtest days used), the larger the in-sample vs out-of-sample performance gap. No single numeric effect size is given on the page.",
+     "url": "https://www.cxoadvisory.com/big-ideas/in-sample-vs-out-of-sample-performance-of-888-trading-strategies",
+     "source": "CXO Advisory summary of Wiecki et al. (June 2, 2016). Secondary."
+    },
+    {
+     "claim": "Falck, Rej, Thesmar, 'Why and how systematic strategies decay' (arXiv, submitted 4 May 2021): publication year explains 30% of variance in Sharpe decay; Sharpe decay of newly published factors rises about 5 ppt per year; overfitting variables add about 15% explanatory power; arbitrage variables significant but marginal.",
+     "url": "https://arxiv.org/abs/2105.01380",
+     "source": "Falck, Rej, Thesmar (arXiv:2105.01380, May 2021). Abstract page read; full PDF text not parsed."
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 13,
+   "topic": "Walk-forward optimisation in trading system design: evidence it helps, and its known pitfalls.",
+   "verdict": "mixed",
+   "confidence": 45,
+   "takeaway": "Walk-forward is a useful gate against curve-fitting, not proof of edge. Pre-register window sizes, count every variant tried, keep a sealed final holdout, and benchmark against buy-and-hold or SPY. The one study I opened found walk-forward EMA strategies trailed buy-and-hold on unseen data, so expect that outcome to be common.",
+   "findings": [
+    {
+     "claim": "Study of EMA crossover on BTC 60-minute data, walk-forward with 81 train/test window combinations. On unseen data (Nov 2019 to Aug 2021), BTC buy-and-hold Sharpe 1.1281 vs train 14/test 10 Sharpe 1.1064 and train 7/test 28 Sharpe 0.8307. ETH buy-and-hold 1.5365 vs strategy 1.3371; BNB 1.4644 vs 1.1982. Buy-and-hold had the highest Sharpe for all three.",
+     "url": "https://arxiv.org/html/2602.10785v1",
+     "source": "arXiv preprint 2602.10785 (authors not confirmed on page), 2026"
+    },
+    {
+     "claim": "The same paper says analysing many window combinations while also selecting the best EMA raises data-mining and overfitting concerns; the train/unseen split can influence parameter selection; the optimisation does not consider that chosen parameters may decay over time; the 7/28 choice sits on the edge of the grid; and the parameter choice was somewhat subjective.",
+     "url": "https://arxiv.org/html/2602.10785v1",
+     "source": "arXiv preprint 2602.10785, 2026"
+    },
+    {
+     "claim": "Walk-forward protocol on USDJPY M5: in-sample plateau selection (keep configs with Sharpe at least 0.9 x optimum), 3 rolling folds with a 5-trading-day purge gap, then a locked holdout. Per-fold test Sharpe 3.81, 1.36, 6.20 (mean 3.79). One train Sharpe reported: -4.81 for fold 1, flagged as an audit item. Results are backtest only, with ideal execution and no live or paper trading.",
+     "url": "https://arxiv.org/html/2603.09219",
+     "source": "arXiv preprint 2603.09219, 2026"
+    },
+    {
+     "claim": "Not verified from the source. A search snippet describes the Bailey, Borwein, Lopez de Prado and Zhu Probability of Backtest Overfitting framework as showing that hold-out and walk-forward evaluations can underestimate selection risk. I could not open the paper: the PDF returned binary only and the SSRN abstract returned HTTP 403.",
+     "url": "https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf",
+     "source": "Bailey, Borwein, Lopez de Prado, Zhu (PBO paper, year not verified on page)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 14,
+   "topic": "Online learning for choosing among trading strategies (multi-armed bandits, Hedge / multiplicative weights, universal portfolios): does frequent re-selection beat a fixed choice in practice?",
+   "verdict": "not_found",
+   "confidence": 25,
+   "takeaway": "No open source I could read directly tests whether frequent strategy re-selection beats a fixed choice on trading returns. The adjacent evidence is about regret against the best fixed option in hindsight, and about rebalancing a fixed stock set, not profit. Treat re-selection frequency as a parameter to test out of sample with costs, against a fixed-strategy baseline, before building it into the unattended system.",
+   "findings": [
+    {
+     "claim": "Helmbold, Schapire, Singer, Warmuth (Mathematical Finance 8(4):325-347, 1998) present an on-line algorithm achieving almost the same wealth as the best constant-rebalanced portfolio in hindsight; it is a multiplicative update with constant storage per stock. This is a rebalancing rule over a fixed stock set, not a selector among trading strategies.",
+     "url": "https://www.cis.upenn.edu/~mkearns/finread/portfolio.pdf",
+     "source": "Helmbold, Schapire, Singer, Warmuth, Mathematical Finance, 1998"
+    },
+    {
+     "claim": "Same paper: on NYSE data accumulated over a 22-year period, the algorithm clearly outperforms the best single stock and Cover's universal portfolio algorithm. The abstract gives no numeric wealth figures.",
+     "url": "https://www.cis.upenn.edu/~mkearns/finread/portfolio.pdf",
+     "source": "Helmbold, Schapire, Singer, Warmuth, Mathematical Finance, 1998"
+    },
+    {
+     "claim": "Liu, Downe, Reid (arXiv 1902.08593v3, CORS 2019) compare epsilon-greedy, UCB1 and Thompson Sampling under non-stationary rewards and delayed feedback, using simulated grocery e-commerce inventory availability, not trading. They report their new Bayesian AG1 method performs better than traditional bandit strategies on regret; no trading returns are reported in the abstract.",
+     "url": "https://arxiv.org/pdf/1902.08593",
+     "source": "Liu, Downe, Reid, arXiv preprint / CORS 2019"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 15,
+   "topic": "Decay of published trading anomalies after publication (McLean and Pontiff and follow-ups): how fast do edges disappear?",
+   "verdict": "mixed",
+   "confidence": 45,
+   "takeaway": "Published anomalies appear to lose a large share of their return after publication, with about half as a common benchmark. Do not assume a famous factor will keep its backtest return. Judge the system on out-of-sample, post-publication paper results. The specific decay numbers here are from search snippets, not verified page text, so confirm them before relying on them.",
+   "findings": [
+    {
+     "claim": "McLean and Pontiff, 'Does Academic Research Destroy Stock Return Predictability?', Journal of Finance vol. 71, issue 1 (2016), pp. 5-32. Verified metadata only; abstract and full text were not readable.",
+     "url": "https://econpapers.repec.org/RePEc:bla:jfinan:v:71:y:2016:i:1:p:5-32",
+     "source": "McLean and Pontiff, Journal of Finance, 2016 (RePEc listing)"
+    },
+    {
+     "claim": "Search snippet only, not verified by an opened page: the paper studies 97 return predictors; portfolio returns are about 26% lower out-of-sample and about 58% lower post-publication, with about 32 points of the gap attributed to publication-informed trading. Predictability does not vanish entirely.",
+     "url": "https://ivey.uwo.ca/media/3775549/pontiff.pdf",
+     "source": "McLean and Pontiff, 2016 (via search result; PDF copy did not render in my fetch)"
+    },
+    {
+     "claim": "Search snippet only: Gonçalves, Loudis and Ogden (Feb 2025) argue that real-time capital allocation to an anomaly after its publication has been less rewarding than post-publication in-sample alphas suggest. Paper PDF was blocked by a proof-of-work page and not read.",
+     "url": "https://finance-conference.wpcarey.asu.edu/sites/default/files/2025-02/Out-of-Sample_Alphas_%282025-02-12%29_with_link.pdf",
+     "source": "Goncalves, Loudis and Ogden, Feb 2025 (ASU finance conference paper; not read)"
+    },
+    {
+     "claim": "Search snippet only: Jacobs and Muller find the US is the only market with a statistically significant, robust post-publication decline in anomaly profitability; international markets show no reliable decline. Paper not read (access page failed).",
+     "url": "https://www.wiwi.hu-berlin.de/en/Professorships/bwl/finance/seminars/papers-fin-acc-res-seminars/17s/jacobs.pdf",
+     "source": "Jacobs and Muller (seminar paper, date not confirmed; not read)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 16,
+   "topic": "Minimum track record length and the statistics of Sharpe ratios: how many months or years are needed to tell skill from luck when comparing a strategy to an index?",
+   "verdict": "discourages",
+   "confidence": 45,
+   "takeaway": "A few years of paper results cannot statistically prove a strategy beats the S&P 500, and a handful of noisy years can look like skill. Plan the validation window in years, not months. Count every strategy the self-tuning loop tries, since trying many variants inflates the apparent edge. Treat the paper-trading phase as a long, multiple-testing-aware test, not a quick proof.",
+   "findings": [
+    {
+     "claim": "Fama and French (2010), as summarized by IFA: roughly 50 to 60 years of monthly data are needed to reach a t-statistic of 2, assuming an annual alpha of 2% and realistic volatility.",
+     "url": "https://www.ifa.com/articles/long_long_enough_-_most_hards_dont_clear_skill",
+     "source": "Robin Powell, IFA.com, published 2025-10-16, updated 2025-10-20 (secondary summary of Fama and French 2010)"
+    },
+    {
+     "claim": "IFA states a t-statistic of 2 means about a 5% chance the result is due to luck, but calls that bar far too lenient when dozens or hundreds of variations are tried, citing Harvey, Liu and Zhu (2016).",
+     "url": "https://www.ifa.com/articles/long_long_enough_-_most_hands_dont_clear_skill",
+     "source": "Robin Powell, IFA.com, 2025-10-16 (updated 2025-10-20)"
+    },
+    {
+     "claim": "IFA cites Kosowski et al. (2006): a small minority of managers may show skill over 30 to 40 years, but the results were fragile. Barras et al. (2010): about 1% of managers showed genuine skill. SPIVA US Scorecard: 89% to 97% of active US equity funds lagged on a risk-adjusted basis over 3 to 20 years.",
+     "url": "https://www.ifa.com/articles/long_long_enough_-_most_hands_dont_clear_skill",
+     "source": "Robin Powell, IFA.com, 2025-10-16 (secondary citations of Kosowski et al. 2006, Barras et al. 2010, SPIVA)"
+    },
+    {
+     "claim": "IFA says proving consistent outperformance would require a track record exceeding most managers' entire careers. No Sharpe-ratio-based worked examples appear on the page.",
+     "url": "https://www.ifa.com/articles/long_long_enough_-_most_hands_dont_clear_skill",
+     "source": "Robin Powell, IFA.com, 2025-10-16 (updated 2025-10-20)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 17,
+   "topic": "Self-improving LLM agents through reflection and memory (Reflexion, self-evolving agents, memory-augmented agents): evidence of durable gains versus drift or regression.",
+   "verdict": "mixed",
+   "confidence": 62,
+   "takeaway": "Reflection and memory can lift agent scores on fixed benchmarks, but memory is a double-edged sword: unfiltered experience stores compound errors and erode old skills. For a self-tuning trader, gate what gets stored and what gets learned, and track regression on a frozen holdout. Evidence is from non-finance benchmarks, so it does not show trading alpha.",
+   "findings": [
+    {
+     "claim": "Reflexion (NeurIPS 2023) improves language agents via verbal self-reflection stored in an episodic memory buffer, not weight updates; abstract reports 91% pass@1 on HumanEval vs 80% for GPT-4. AlfWorld/HotPotQA numbers and trial counts were not on the abstract page.",
+     "url": "https://arxiv.org/abs/2303.11366",
+     "source": "Shinn et al., arXiv preprint submitted 2023-03-20, v4 2023-10-10"
+    },
+    {
+     "claim": "Memory study: storing every execution (add-all) hurt performance in all four agents tested; e.g., RegAgent success rate 67.53 fixed memory vs 55.48 add-all vs 70.95 strict addition; CIC-IoT accuracy 71.50 vs 59.90 vs 85.40.",
+     "url": "https://arxiv.org/html/2505.16067v2",
+     "source": "Xiong et al., arXiv 2505.16067v2, revised 2025-10-10"
+    },
+    {
+     "claim": "Errors in retrieved memories get copied into new executions and future tasks; add-all widened the gap to an error-free baseline over time. Uncalibrated LLM-judge filtering sometimes did worse than fixed memory and could cause more harm than a small hand-curated set.",
+     "url": "https://arxiv.org/html/2505.16067v2",
+     "source": "Xiong et al., arXiv 2505.16067v2, revised 2025-10-10"
+    },
+    {
+     "claim": "Self-evolving agents show capability erosion: new adaptation degrades previously acquired skills across workflow, skill, model and memory evolution. Workflow evolution under GPT-5.1 had retained simple-task performance of 41.8%; a Capability-Preserving Evolution principle raised it to 52.8% (+11 points). Figures only given for workflow evolution.",
+     "url": "https://arxiv.org/abs/2605.09315",
+     "source": "Yu et al., arXiv 2605.09315 v1, submitted 2026-05-10"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 18,
+   "topic": "LLM-driven automated alpha or strategy discovery (Microsoft RD-Agent for quant, AlphaAgent, QuantAgent, Alpha-GPT): reported out-of-sample results.",
+   "verdict": "mixed",
+   "confidence": 55,
+   "takeaway": "Encouraging on paper: LLM-driven factor mining papers report strong out-of-sample backtests with fees. But every number is authors' own backtest, mostly gross or on short windows, with no live or real-money record and no independent replication. Treat them as hypotheses to reproduce in your own paper-trading harness, with net costs and a sealed holdout, before any capital.",
+   "findings": [
+    {
+     "claim": "RD-Agent(Q) on CSI 300, test 2017-01 to 2020-08: o3-mini config ARR 14.21%, IR 1.7382, MDD -7.42%; baselines Alpha 158 ARR 5.70% IR 0.8459; iTransformer ARR 9.79%. Authors say 'realistic transaction costs' but rates are in an appendix not read.",
+     "url": "https://arxiv.org/html/2505.15155v2",
+     "source": "Li, Yang, Yang, Xu, Wang, Liu, Bian (Microsoft Research), arXiv 2505.15155 v2, 2025; NeurIPS 2025 per search snippet"
+    },
+    {
+     "claim": "RD-Agent(Q) out-of-sample 2024 to June 2025 (training 2008-2021, validation 2022-2023): CSI 500 IR 2.1721, MDD -6.56% vs best baseline LSTM IR 0.6900; NASDAQ 100 IR 1.7737 vs Alpha 360 IR 0.5890. ARR not reported for these markets.",
+     "url": "https://arxiv.org/html/2505.15155v2",
+     "source": "Li et al. (Microsoft Research), arXiv 2505.15155 v2, 2025"
+    },
+    {
+     "claim": "AlphaAgent (KDD 2025), test 2021-01 to 2024-12 per Table 2 header (Table 1 says to 2025-01): CSI 500 annualized excess return 11.00%, IR 1.488, MDD -9.36%, vs best baseline LSTM 4.96%, IR 0.6225. S&P 500 AR 8.74%, IR 1.0545, MDD -9.10%. Backtests include buy fee 0.0005 and sell fee 0.0015 (CSI 500); sell 0.0005 only (S&P 500).",
+     "url": "https://arxiv.org/html/2502.16789v2",
+     "source": "Tang et al., arXiv 2502.16789 v2, 2025 (KDD 2025 per search snippet)"
+    },
+    {
+     "claim": "Agentic factor-investing draft (preliminary label): 2021.01-2024.12 OOS long-short gross annualized return 59.53%, Sharpe 3.11, MDD -10.84%. Net-of-cost figures are not in the visible text; the paper says only a 'relatively small gap' between gross and net. Internal inconsistencies: Factor 5 t-stat ~2.1-2.2 is described as significant despite a stated |t|>3.0 hurdle; no deflated Sharpe numbers reported.",
+     "url": "https://arxiv.org/html/2603.14288v1",
+     "source": "arXiv 2603.14288 v1, March 2026 (preliminary draft, 'Beyond Prompting')"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 19,
+   "topic": "Self-modifying coding agents (Darwin Godel Machine, AlphaEvolve, self-improving coding agent papers 2025-2026): what improved, what went wrong, safety lessons.",
+   "verdict": "mixed",
+   "confidence": 55,
+   "takeaway": "Self-modifying agents work when a reliable automatic evaluator scores each change and an archive keeps every variant auditable. The published gains are benchmark gains on coding tasks, not trading returns. Treat self-modification as a bounded, sandboxed search loop. Do not let the system rewrite its own evaluator or risk limits, and do not treat these results as evidence that a self-tuning trader will beat the S&P 500.",
+   "findings": [
+    {
+     "claim": "Darwin Godel Machine raised SWE-bench performance from 20.0% to 50.0% and Polyglot from 14.2% to 30.7%, per the abstract. Submitted 29 May 2025 (v1); latest revision 12 March 2026 (v3). Abstract also says experiments used safety precautions such as sandboxing and human oversight.",
+     "url": "https://arxiv.org/abs/2505.22954",
+     "source": "Zhang, Hu, Lu, Lange, Clune (arXiv, 2025; rev. 2026-03-12)"
+    },
+    {
+     "claim": "DGM body warns that modifications optimized solely for benchmark performance might introduce vulnerabilities, and that without safety in the benchmark the self-improvement loop could amplify misalignment. It reports no evidence of harmful behavior at that stage and no count of gaming or tampering incidents. Run scale: 80 iterations; one SWE-bench run takes about 2 weeks.",
+     "url": "https://arxiv.org/html/2505.22954v3",
+     "source": "Zhang et al. (arXiv HTML v3, 2026 revision; first ~100k chars read)"
+    },
+    {
+     "claim": "DGM mitigations listed: isolated sandboxed self-modification, monitoring of performance and code changes, a complete auditable archive of code changes and evaluations, limited network access, no ability to modify host environment, per-run time limits, and self-modification confined to the agent's own codebase and eval harness.",
+     "url": "https://arxiv.org/html/2505.22954v3",
+     "source": "Zhang et al. (arXiv HTML v3, 2026 revision)"
+    },
+    {
+     "claim": "AlphaEvolve 2026 impact post (dated 2026-05-07) self-reports: 30% fewer variant detection errors (DeepConsensus); AC optimal power flow feasible rate for a GNN from 14% to over 88%; 20% lower write amplification in Google Spanner; 10x lower error for suggested quantum circuits vs conventionally optimized baselines. All are Google's own claims with no independent verification on the page.",
+     "url": "https://deepmind.google/blog/alphaevolve-impact/",
+     "source": "Google DeepMind (blog, 2026-05-07)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 20,
+   "topic": "SPIVA scorecards (latest available): share of active US equity funds that underperform the S&P 500 over 1, 5, 10 and 20 years.",
+   "verdict": "not_found",
+   "confidence": 10,
+   "takeaway": "No SPIVA figure was verified. All four SPIVA pages I tried returned HTTP 403 to the fetcher. Search snippets point to the Year-End 2025 U.S. scorecard (about 79% of active large-cap funds trailing the S&P 500 in 2025, versus 65% in 2024) and a Mid-Year 2026 update, but these are unverified and must be checked on the SPIVA site before use. Retry from a browser or another route.",
+   "findings": [],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 21,
+   "topic": "Trend following on equity indexes with moving averages (Faber 10-month / 200-day rule): long-run evidence and performance since 2010.",
+   "verdict": "mixed",
+   "confidence": 35,
+   "takeaway": "Treat a 10-month or 200-day MA rule as a cheap baseline to beat, not an edge. The one post-2010 figure I could open is a gross, next-day signal, not a net strategy return. I could not open Faber's primary paper, so the rule's long-run record rests on unverified snippets. Build the baseline in the paper-trading harness with costs and taxes before counting it as evidence.",
+   "findings": [
+    {
+     "claim": "Study by Derek Horstmeyer, Amine El Boury and Drew Hardin, published 8 Feb 2022 on CFA Institute Enterprising Investor. Index: S&P 500. Article says it surveys six decades, with tables from 1960-1969 through 2010-present; exact start and end dates not stated.",
+     "url": "https://rpc.cfainstitute.org/blogs/enterprising-investor/2022/technical-analysis-revisited-moving-averages-above-average-returns",
+     "source": "Horstmeyer, El Boury, Hardin (CFA Institute Research and Policy Center), 2022"
+    },
+    {
+     "claim": "Since 2010, average next-day return after the S&P 500 crosses above its 200-day moving average: 0.12%. After crossing below: -0.36%. Difference: 0.48% per day (daily-return statistic, not a strategy return).",
+     "url": "https://rpc.cfainstitute.org/blogs/enterprising-investor/2022/technical-analysis-revisited-moving-averages-above-average-returns",
+     "source": "Horstmeyer, El Boury, Hardin (CFA Institute Research and Policy Center), 2022"
+    },
+    {
+     "claim": "Crossing-over strategy: difference in returns after crossing above vs below the 200-day ranged from 0.20% (1960s) to 0.71% (1990s). Average daily returns on 'buying above moving average' days ranged 0.06% to 0.10%.",
+     "url": "https://rpc.cfainstitute.org/blogs/enterprising-investor/2022/technical-analysis-revisited-moving-averages-above-average-returns",
+     "source": "Horstmeyer, El Boury, Hardin (CFA Institute Research and Policy Center), 2022"
+    },
+    {
+     "claim": "Per a reply in the article's comments, the reported returns exclude transaction costs and fees.",
+     "url": "https://rpc.cfainstitute.org/blogs/enterprising-investor/2022/technical-analysis-revisited-moving-averages-above-average-returns",
+     "source": "CFA Institute Enterprising Investor comments, 2022"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 22,
+   "topic": "Volatility targeting / volatility-managed portfolios (Moreira and Muir; Harvey et al.): evidence and the critiques (e.g. Cederburg et al.).",
+   "verdict": "mixed",
+   "confidence": 72,
+   "takeaway": "Volatility targeting is a real, published effect, but the strongest critique (Cederburg et al., JFE 2020) says the in-sample alpha does not survive real-time implementation. Before building on it, the system should test vol-managed versions against the unmanaged baseline out-of-sample and net of costs, not just against the in-sample alpha.",
+   "findings": [
+    {
+     "claim": "Moreira and Muir: scaling exposure by inverse prior-month realized variance produces large alphas and substantially higher factor Sharpe ratios; the abstract gives no numeric values for alpha, Sharpe gain, or utility gain. Published JF 2017, vol. 72(4), pp. 1611-1644.",
+     "url": "https://www.nber.org/papers/w22208",
+     "source": "Moreira and Muir, NBER Working Paper 22208 (April 2016, rev. June 2016); JF 2017"
+    },
+    {
+     "claim": "Cederburg, O'Doherty, Wang, Yan (JFE 2020, vol. 138(1), pp. 95-117): study 103 equity strategies. In direct comparisons, vol-managed portfolios do not systematically outperform unmanaged counterparts. Spanning-regression implied trading rules cannot be run in real time; out-of-sample versions generally earn lower certainty-equivalent returns and lower Sharpe ratios than unmanaged portfolios. Weakness attributed mainly to instability in the underlying regressions.",
+     "url": "https://econpapers.repec.org/RePEc:eee:jfinec:v:138:y:2020:i:1:p:95-117",
+     "source": "Cederburg, O'Doherty, Wang, Yan, JFE 2020 (EconPapers/RePEc record; abstract paraphrased by fetch tool)"
+    },
+    {
+     "claim": "DeMiguel, Martin-Utrera, Uppal, 'A Multifactor Perspective on Volatility-Managed Portfolios', Journal of Finance 2024, DOI 10.1111/jofi.13395, created 2024-10-27. Abstract text could not be read from the PDF; per secondary search summary the multifactor conditional portfolio beats unconditional out-of-sample and net of costs (not verified on the page).",
+     "url": "https://lbsresearch.london.edu/id/eprint/3716/1/The%20Journal%20of%20Finance%20-%202024%20-%20DeMIGUEL%20-%20A%20Multifactor%20Perspective%20on%20Volatility%E2%80%90Managed%20Portfolios.pdf",
+     "source": "DeMiguel, Martin-Utrera, Uppal, JF 2024 (LBS repository PDF; text unreadable)"
+    },
+    {
+     "claim": "Cederburg et al. report that in-sample spanning-regression alphas are significantly positive, and that these fade in real-time tests; momentum, profitability and betting-against-beta were exceptions where vol management helped (secondary summaries only, not opened).",
+     "url": "https://econpapers.repec.org/RePEc:eee:jfinec:v:138:y:2020:i:1:p:95-117",
+     "source": "Cederburg et al. (2020) abstract as summarized in search results; not verified on a primary page"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 23,
+   "topic": "Dual momentum and tactical asset allocation strategies: out-of-sample performance after publication (e.g. Allocate Smartly analyses) versus the S&P 500 and 60/40.",
+   "verdict": "mixed",
+   "confidence": 45,
+   "takeaway": "Dual momentum is a simple, rule-based, monthly-rebalanced benchmark worth beating. The best out-of-sample evidence (1993-2015, PAA2 vs 60/40) is from the strategy's authors, and it had costs and snooping caveats. No independent post-publication or live S&P 500 comparison was found, so treat it as a baseline to replicate, not proof of edge.",
+   "findings": [
+    {
+     "claim": "PAA2 (dual-momentum variant, 13-ETF universe, monthly rebalance, 0.1% one-way costs) returned 10.4% CAGR vs 8.2% for 60/40 in out-of-sample 1993-2015; Sharpe 1.00; max drawdown -8.8%. Paper by Keller and Keuning, April 2016.",
+     "url": "https://www.cxoadvisory.com/technical-trading/dual-momentum-with-multi-market-breadth-crash-protection",
+     "source": "CXO Advisory (Steve LeCompte), posted 2016-04-26, summarizing Keller and Keuning (2016)"
+    },
+    {
+     "claim": "Article says PAA2 underperformed 60/40 during the 1990s and since 2008. The 0.1% cost assumption is likely too low early in the sample. Snooping bias and universe dependence are possible; the article has an SPY table as an image with no text figures.",
+     "url": "https://www.cxoadvisory.com/technical-trading/dual-momentum-with-multi-market-breadth-crash-protection",
+     "source": "CXO Advisory (Steve LeCompte), 2016-04-26"
+    },
+    {
+     "claim": "Allocate Smartly says it tracks Antonacci-style TAA strategies with up-to-date backtests. The page gives no dual-momentum CAGR, drawdown, or benchmark figures; those are on a separate strategy list page that was not opened.",
+     "url": "https://allocatesmartly.com/",
+     "source": "Allocate Smartly (vendor site, undated page)"
+    },
+    {
+     "claim": "Not opened (403 Forbidden), so not verified: Alpha Architect's 2015 horserace claims RAA is similar to or stronger than dual momentum on drawdown. Search snippets also cite Antonacci slides: dual momentum 16.7% CAGR, 0.87 Sharpe, -17.8% max DD, 1971-2016, unverified.",
+     "url": "https://alphaarchitect.com/asset-allocation-horserace-robust-asset-allocation-raa-vs-dual-momentum/",
+     "source": "Alpha Architect (2015-02-13); Antonacci slides (2016), not opened"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 24,
+   "topic": "Leveraged-ETF rotation strategies (\"Leverage for the Long Run\", 200-day rule with TQQQ/UPRO): evidence, drawdowns and risks.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "The 200-day rotation idea has a real, simulated edge on 1928-2015 S&P 500 data, but at 2x the full-sample drawdown was still -78%, and the sim ignored switching costs and taxes. Treat it as a backtest hypothesis to paper-test with full cost and tax modeling, not as a drawdown fix. Its risk is that the paper result is gross.",
+   "findings": [
+    {
+     "claim": "Gayed and Bilello's 200-day SMA rotation on S&P 500 TR, daily closes Oct 1928 to Oct 2015: 2X SMA rotation Sharpe 0.51 with -78% max drawdown; 1X buy-and-hold Sharpe 0.30 with -86%; constant 2X buy-and-hold Sharpe 0.27 with -99%; unlevered SMA200 timing Sharpe 0.60 with -50%. Sharpes are gross.",
+     "url": "https://www.cxoadvisory.com/volatility-effects/leveraging-the-u-s-stock-market-based-on-sma-rules/",
+     "source": "Steve LeCompte, CXO Advisory, 2016-04-01 (summarizing Gayed and Bilello, March 2016)"
+    },
+    {
+     "claim": "Assumptions: 1% per year leverage cost (authors say real costs were higher for much of the sample); switching costs ignored; fund expenses ignored for index results; taxes not mentioned. Early start date just before the Depression is noted as favoring SMA rules. 2X rotation beat unlevered buy-and-hold in over 80% of rolling 3-year periods on a gross basis; about 5 switches per year.",
+     "url": "https://www.cxoadvisory.com/volatility-effects/leveraging-the-u-s-stock-market-based-on-sma-rules/",
+     "source": "Steve LeCompte, CXO Advisory, 2016-04-01"
+    },
+    {
+     "claim": "Preprint 'Compounding Effects in Leveraged ETFs: Beyond the Volatility Drag Paradigm' (arXiv:2504.20116): LETF performance depends on return autocorrelation; trends enhance returns, mean reversion causes underperformance; in independent-return markets LETFs show positive expected compounding effects. Uses about 20 years of SPY and QQQ data. Submitted 2025-04-28, v1 only, not peer-reviewed.",
+     "url": "https://arxiv.org/abs/2504.20116",
+     "source": "Hsieh, Chang, Chen, arXiv preprint, 2025-04-28"
+    },
+    {
+     "claim": "Nasdaq Dorsey Wright study (2026-02-09): S&P 500 average one-year max drawdown 13.3% since 1950; triple-leveraged fund 34.1% within a year; triple-leverage holders 'should expect a 90% drawdown on average compared to only 50% for the index' (horizon not stated, likely multi-year). Study assumes 1% expense ratio. Does not discuss 200-day rules. SSO 2008 drawdown near 70%.",
+     "url": "https://dorseywright.nasdaq.com/research/bigwire/2026/02/09/02-09-2026/leverage-fund-study-the-good-the-bad-and-the-ugly",
+     "source": "Nasdaq Dorsey Wright, 2026-02-09"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 25,
+   "topic": "Equity factor premiums (value, momentum, quality, low volatility) since 2010: have they shrunk, and can a small retail account capture them after costs?",
+   "verdict": "mixed",
+   "confidence": 30,
+   "takeaway": "Cost data supports a cost-aware design. Momentum is the factor most likely to be eaten by trading costs; value and fundamental strategies are cheap to trade and have large capacity. I found no verified evidence on whether premiums shrank after 2010, so that question stays open and needs a primary post-2010 factor study before it drives a decision.",
+   "findings": [
+    {
+     "claim": "Study covering value, income, low-beta, quality and momentum (Li, Chow, Pickard, Garg; Financial Analysts Journal, Q2 2019) uses Bloomberg daily returns for 2009-2016 across 49,867 trades worth US$56.6 billion.",
+     "url": "https://rpc.cfainstitute.org/research/financial-analysts-journal/2019/ip-transaction-costs-of-factor-investing-strategies",
+     "source": "CFA Institute Financial Analysts Journal practitioner summary by Phil Davis (2019-03-20)"
+    },
+    {
+     "claim": "Estimated annual transaction costs: standard momentum about 270 bps; Sharpe momentum about 200 bps; standard low-volatility about 190 bps; defensive (low beta) 7 bps; fundamental low-volatility 5 bps; fundamental value 2 bps. Multifactor costs described as moderate, no bps given.",
+     "url": "https://rpc.cfainstitute.org/research/financial-analysts-journal/2019/ip-transaction-costs-of-factor-investing-strategies",
+     "source": "Li, Chow, Pickard, Garg, FAJ 2019, as summarized by CFA Institute (2019-03-20)"
+    },
+    {
+     "claim": "Capacity defined as AUM where annual costs reach 50 bps: standard momentum $1.8 billion; Sharpe momentum $2.4 billion (momentum figures assume $10 billion AUM); fundamental value $291 billion; fundamental low-volatility $108 billion; multifactor $21-41 billion.",
+     "url": "https://rpc.cfainstitute.org/research/financial-analysts-journal/2019/ip-transaction-costs-of-factor-investing-strategies",
+     "source": "Li, Chow, Pickard, Garg, FAJ 2019, as summarized by CFA Institute (2019-03-20)"
+    },
+    {
+     "claim": "The summary does not mention retail or small investors. It says 50 bps per year is unsustainably high for an index fund seeking new investors, and that experienced managers can cut costs by spreading trades over several days and avoiding thin markets.",
+     "url": "https://rpc.cfainstitute.org/research/financial-analysts-journal/2019/ip-transaction-costs-of-factor-investing-strategies",
+     "source": "CFA Institute summary (2019-03-20)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 26,
+   "topic": "Trend-following and momentum strategies on Bitcoin and Ether: academic and practitioner evidence, including recent years.",
+   "verdict": "mixed",
+   "confidence": 55,
+   "takeaway": "Trend signals on Bitcoin have some academic support, but the headline numbers are frictionless and in-sample, and the walk-forward evidence is weaker and turns negative in later years. Treat a simple, fixed moving-average rule as a baseline to beat with costs included. Do not let a self-tuning optimizer re-fit parameters yearly without a sealed holdout, since that is the overfitting path the sources warn about.",
+   "findings": [
+    {
+     "claim": "Rozario et al. study BTCUSD (Bitstamp, hourly) SMA/EMA/DEMA crossover rules from 2011-09-13 to 2019-12-12. Reported walk-forward SMA result of 255% annualised, 73,700% cumulative. Transaction costs excluded (fees, spreads, slippage assumed negligible).",
+     "url": "https://ar5iv.labs.arxiv.org/html/2009.12155",
+     "source": "Rozario, Holt, West, Ng (arXiv:2009.12155; year not stated on page, ID indicates 2020)"
+    },
+    {
+     "claim": "Same paper: one-year training windows did not give predictable or attractive Sharpe ratios; 2016-2018 walk-forward results were sub-par with some negative Sharpe ratios. Best full-period in-sample Sharpe for BTC: SMA 1.09, EMA 1.35, DEMA 1.32. Ethereum not analysed.",
+     "url": "https://ar5iv.labs.arxiv.org/html/2009.12155",
+     "source": "Rozario, Holt, West, Ng (arXiv:2009.12155; year not stated on page)"
+    },
+    {
+     "claim": "Liu and Tsyvinski (NBER WP 24877, Aug 2018; published Review of Financial Studies 34(6), 2021 with Goldstein) report a strong time-series momentum effect in cryptocurrency returns for Bitcoin, Ripple and Ethereum. The page gives no momentum statistics or sample period.",
+     "url": "https://www.nber.org/papers/w24877",
+     "source": "Liu and Tsyvinski (NBER, 2018; RFS 2021)"
+    },
+    {
+     "claim": "Cambridge JFQA paper (DOI 10.1017/S0022109024000747) on a cryptocurrency trend factor could not be read; the PDF text was truncated, so no findings are verified from it.",
+     "url": "https://www.cambridge.org/core/services/aop-cambridge-core/content/view/S0022109024000747",
+     "source": "Cambridge University Press (JFQA, 2024 DOI; year and authors not confirmed)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 27,
+   "topic": "Option-selling strategies for retail (covered calls, cash-secured puts, the \"wheel\"): CBOE BXM and PUT index performance versus the S&P 500 total return.",
+   "verdict": "mixed",
+   "confidence": 55,
+   "takeaway": "Premium-selling benchmarks trail the S&P 500 on raw return but with much smaller drawdowns, per the sources found. For a system aiming to beat the S&P, selling options is a credible risk-reducing baseline, not an obvious return engine. Judge the system against BXM and PUT on risk-adjusted terms, not just against the S&P. Two key figures rest on search excerpts, not opened pages, so verify before relying on them.",
+   "findings": [
+    {
+     "claim": "PUT index vs S&P 500 TR since Jan 2007 (month-end): annualized return 6.7% vs 10.7%; volatility 10.9% vs 15.5%; max drawdown -32.7% vs -50.9%; beta 0.61 vs 1.0. Factsheet PDF did not parse on fetch; figures come from search excerpt only.",
+     "url": "https://cdn.cboe.com/resources/indices/factsheet/CboeGlobalIndices_PUT-Index.pdf",
+     "source": "Cboe Global Indices (data provider), factsheet; undated in excerpt, unverified on page"
+    },
+    {
+     "claim": "Cboe says its four buy-write and put indices had betas to the S&P 500 of 0.57 to 0.82. BXM has generated a 1.7% gross premium each month since May 2006. S&P 500 has often outgained the covered-write indices in bull markets. Dated 2021-07-20. Past performance disclaimer included.",
+     "url": "https://www.cboe.com/insights/posts/benchmark-indices-series-income-generation-and-smoother-returns-with-cboes-bxm-bxmd-put-and-cmbo-indices",
+     "source": "Cboe Insights (Cboe, 2021-07-20)"
+    },
+    {
+     "claim": "Peer-reviewed abstract: covered S&P 500 call strategies outperformed the S&P 500 over 15+ years on average with lower standard deviation of returns. No return or volatility numbers given; the abstract attributes the edge to the equity risk premium.",
+     "url": "https://rpc.cfainstitute.org/en/research/financial-analysts-journal/2006/finding-alpha-via-covered-index-writing",
+     "source": "Hill, Balasubramanian, Gregory, Tierens; Financial Analysts Journal vol 62 no 5, 2006 (abstract only)"
+    },
+    {
+     "claim": "Callan study (Cboe-commissioned, search excerpt only, PDF did not parse): over about 18 years BXM returned comparably to the S&P 500 at about two-thirds the risk; it lagged in strong markets and beat the index in down markets. Skeptical 2019 blog simulation: BXM underperformed S&P cumulatively 46.1% of the time.",
+     "url": "https://cdn.cboe.com/resources/education/research_publications/Callan_CBOE.pdf",
+     "source": "Callan for Cboe (undated in excerpt); blog figures from search excerpt, unverified"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 28,
+   "topic": "Costs for a small US retail account that trades often: bid-ask spread, slippage, fractional shares, and how short-term capital-gains tax changes the hurdle to beat buy-and-hold.",
+   "verdict": "mixed",
+   "confidence": 40,
+   "takeaway": "Tax side is confirmed: short-term gains are ordinary income, so frequent trading in a taxable account needs a higher pre-tax edge over buy-and-hold. Spread, slippage and Rule 605 figures are not verified; the SEC and NBER PDFs were unreadable, so do not set cost assumptions from this run.",
+   "findings": [
+    {
+     "claim": "Net short-term capital gains (asset held one year or less) are subject to taxation as ordinary income at graduated tax rates, not the lower long-term capital gains rates.",
+     "url": "https://www.irs.gov/taxtopics/tc409",
+     "source": "IRS, Topic 409 Capital Gains and Losses (page shows last reviewed 09-Nov-2026)"
+    },
+    {
+     "claim": "Net capital losses can offset ordinary income only up to the lesser of $3,000 ($1,500 if married filing separately) per year; the excess carries forward to later years.",
+     "url": "https://www.irs.gov/taxtopics/tc409",
+     "source": "IRS, Topic 409 Capital Gains and Losses (page shows last reviewed 09-Nov-2026)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 29,
+   "topic": "Paper trading versus live trading: how realistic are Alpaca paper fills, and what discrepancies do users and Alpaca documentation report?",
+   "verdict": "mixed",
+   "confidence": 72,
+   "takeaway": "Alpaca paper fills are quote-based and skip slippage, queue position, liquidity limits, dividends and fees, so paper P&L will run optimistic. Use paper to test logic and plumbing, not to estimate live returns. Budget for slippage and fees explicitly, and log paper-vs-live gaps once real money starts. Alpaca's Paper Trading Specification was not retrieved; check it before relying on fill details.",
+   "findings": [
+    {
+     "claim": "Paper orders match against NBBO; fills simulated from real-time quotes; no slippage from latency or price improvement; non-marketable limit orders do not model queue position; partial fills for a random 10% of eligible orders; quantity not checked against NBBO sizes.",
+     "url": "https://docs.alpaca.markets/docs/trading-on-alpaca/paper-trading/",
+     "source": "Alpaca Markets official docs, last updated 2026-07-07"
+    },
+    {
+     "claim": "Paper account does NOT simulate dividends; no regulatory fees; borrow fees marked Coming Soon in paper but charged live; Paper Only accounts get IEX data only; docs say paper 'is only a simulation' and 'performance may differ'.",
+     "url": "https://docs.alpaca.markets/docs/trading-on-alpaca/paper-trading/",
+     "source": "Alpaca Markets official docs, last updated 2026-07-07"
+    },
+    {
+     "claim": "Alpaca staff reply to a user reporting 49 s and 259 s limit-order fill delays on paper: 'There were no delays'; fills depend only on the latest quote; first order filled in three random partial fills; no fix offered.",
+     "url": "https://forum.alpaca.markets/t/paper-trading-fill-delays-of-50-260-seconds-limit-orders-filled-minutes-after-price-crossed/18223",
+     "source": "Alpaca community forum, thread dated 2025-12-09 (user report and staff reply)"
+    },
+    {
+     "claim": "Alpaca internal analysis (Jun 2024 to May 2025, Trading API users) gives no quantitative paper-vs-live fill or P&L comparison; live slippage described qualitatively as 'real' with no magnitude.",
+     "url": "https://alpaca.markets/learn/paper-trading-vs-live-trading-a-data-backed-guide-on-when-to-start-trading-real-money",
+     "source": "Alpaca Learn, published 2025-08-05"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 30,
+   "topic": "US pattern day trader rule for small margin accounts: the current rule and the FINRA changes proposed or adopted in 2025-2026.",
+   "verdict": "encourages",
+   "confidence": 85,
+   "takeaway": "The $25,000 pattern day trader minimum is being removed at the FINRA rule level, effective June 4, 2026, with members allowed to phase in until October 20, 2027. A small account can therefore run intraday strategies without the $25k floor. The replacement intraday margin deficit rules and 90-day credit restriction for repeated unmet deficits still apply. Confirm your broker's implementation before any unattended live trading.",
+   "findings": [
+    {
+     "claim": "FINRA adopted intraday margin standards replacing the day trading margin requirements under Rule 4210 in their entirety. The $25,000 pattern day trader minimum equity is eliminated. Effective date June 4, 2026; members may phase in until October 20, 2027 (18 months).",
+     "url": "https://www.finra.org/rules-guidance/notices/26-10",
+     "source": "FINRA Regulatory Notice 26-10 (April 2026)"
+    },
+    {
+     "claim": "SEC granted accelerated approval of SR-FINRA-2025-017 (Release No. 105226) dated April 14, 2026, as modified by Amendment No. 1. Published in the Federal Register April 17, 2026. Amendment No. 1 (filed April 2, 2026) changed implementation timing to a 45-day effective date after the Regulatory Notice, not the substance.",
+     "url": "https://www.govinfo.gov/content/pkg/FR-2026-04-17/html/2026-07485.htm",
+     "source": "Federal Register / SEC order notice (April 17, 2026)"
+    },
+    {
+     "claim": "Replacement test is an 'intraday margin deficit' under new Rule 4210(d)(2). Unsatisfied deficits after five business days require a net capital deduction. Customers who repeatedly fail to satisfy deficits face a 90-day restriction on new extensions of credit. Deficits at or below the lesser of 5% of equity or $1,000 generally do not count toward that restriction. Members may use real-time blocking or end-of-day computation. Terms are from the January 2026 proposal text.",
+     "url": "https://www.govinfo.gov/content/pkg/FR-2026-01-14/html/2026-00519.htm",
+     "source": "Federal Register proposal SR-FINRA-2025-017 (January 14, 2026; filed with SEC December 29, 2025)"
+    },
+    {
+     "claim": "Prior rule: a customer is a pattern day trader after four or more day trades within five business days. Minimum equity of $25,000 is required. Day-trading buying power is prior day's closing equity times four for equity securities.",
+     "url": "https://www.govinfo.gov/content/pkg/FR-2026-01-14/html/2026-00519.htm",
+     "source": "Federal Register proposal SR-FINRA-2025-017 (January 14, 2026)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 31,
+   "topic": "US rules for an individual running automated trading in a personal brokerage account: SEC and FINRA guidance, broker API terms, and any guidance on AI-driven trading.",
+   "verdict": "mixed",
+   "confidence": 65,
+   "takeaway": "Nothing in the US rules I opened bans an individual running automated or AI-driven trades in a personal account. The pattern day trader rule that hurt small accounts is gone from June 4, 2026. FINRA has no AI-trading rule for individuals; its supervision and model-risk expectations govern firms. Broker API terms and the SEC rules I did not open remain gaps to check before any real-money step.",
+   "findings": [
+    {
+     "claim": "Regulatory Notice 24-09 (dated 2024-06-27) states it 'does not create new legal or regulatory requirements or new interpretations of existing requirements.' Under Rule 3110, 'a member firm must have a reasonably designed supervisory system tailored to its business.' Firms using generative AI in supervision should address model risk management, data privacy and reliability. It does not mention AI agents or retail investors.",
+     "url": "https://www.finra.org/rules-guidance/notices/24-09",
+     "source": "FINRA, Regulatory Notice 24-09, 2024-06-27"
+    },
+    {
+     "claim": "The 2026 FINRA Annual Regulatory Oversight Report GenAI section defines AI agents as systems 'capable of autonomously performing and completing tasks on behalf of a user,' and flags risks of 'AI agents acting autonomously without human validation and approval' and acting 'beyond the user's actual or intended scope and authority.'",
+     "url": "https://finra.org/rules-guidance/guidance/reports/2026-finra-annual-regulatory-oversight-report/gen-ai",
+     "source": "FINRA, 2026 Annual Regulatory Oversight Report, GenAI section"
+    }
+   ],
+   "dropped_duplicate_urls": [
+    "https://www.finra.org/rules-guidance/notices/26-10"
+   ],
+   "opened_count": 3
+  },
+  {
+   "i": 32,
+   "topic": "Autonomous trading failures (Knight Capital 2012 and others): root causes and the kill-switch and deployment lessons drawn from them.",
+   "verdict": "mixed",
+   "confidence": 80,
+   "takeaway": "Knight shows that the most damaging failures were deployment and missing pre-trade limits, not bad strategy. Those are controllable by a solo builder: keep hard limits outside the model, gate every code release with a test and rollback, and make alerts trigger an automatic halt. Unattended live trading should wait until these exist and have been tested in paper.",
+   "findings": [
+    {
+     "claim": "Knight Capital Americas paid a $12 million penalty, announced Oct 16, 2013, for violating Rule 15c3-5 (market access rule) over an Aug 1, 2012 incident. It was the SEC's first enforcement action under that rule. Knight neither admitted nor denied the findings.",
+     "url": "https://www.sec.gov/news/press-release/2013-222",
+     "source": "U.S. SEC press release 2013-222 (Oct 16, 2013)"
+    },
+    {
+     "claim": "A router sent more than 4 million orders into the market in the first 45 minutes after the open to fill 212 customer orders. The firm traded 397 million shares and lost more than $460 million. Root causes: a 2005 code change left an unused function in the router; July 2012 code deployed to the same router for the NYSE Retail Liquidity Program re-triggered it.",
+     "url": "https://www.sec.gov/news/press-release/2013-222",
+     "source": "U.S. SEC press release 2013-222 (Oct 16, 2013)"
+    },
+    {
+     "claim": "Failures cited: no check comparing orders leaving the router with orders entered; financial controls could not stop orders above aggregate capital thresholds; risk reviews inventoried existing controls rather than assessing risks like router malfunction; incident procedures were insufficient; 2012 CEO certification did not attest to rule compliance. An internal system sent 97 automated emails flagging the router error before the open on Aug 1, and no one acted on them.",
+     "url": "https://www.sec.gov/news/press-release/2013-222",
+     "source": "U.S. SEC press release 2013-222 (Oct 16, 2013)"
+    },
+    {
+     "claim": "Rule 15c3-5 controls must be automated and applied pre-trade, reasonably designed to prevent orders exceeding pre-set credit, capital, price or size limits, and reviewed regularly for effectiveness. The CEO must certify compliance annually. Thresholds must be monitored ongoing and the reasons for them documented. Chase-and-cancel does not meet the standard.",
+     "url": "https://www.sec.gov/files/faq-15c-5-risk-management-controls-bd.htm",
+     "source": "U.S. SEC staff FAQ on Rule 15c3-5 (page dated Oct 12, 2017; modified June 6, 2014)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 2
+  },
+  {
+   "i": 33,
+   "topic": "Pre-trade risk controls for algorithmic trading: industry best practice (FIA guidelines, SEC Market Access Rule 15c3-5) that a small system can copy.",
+   "verdict": "encourages",
+   "confidence": 60,
+   "takeaway": "Copy the 15c3-5 pattern: hard-block pre-set size, price and credit limits before routing, documented threshold rationale, a kill switch you control, and a written annual review. The rule binds broker-dealers, so a retail system gets these controls from its broker and its own code. The FIA paper and the SEC adopting release could not be read, so specifics beyond the FAQ and FINRA report remain unverified.",
+   "findings": [
+    {
+     "claim": "FINRA's 2026 report lists as common deficiencies: thresholds not tailored or documented, weak policies for intra-day limit changes, reliance on vendor or ATS thresholds without due diligence, and no documented annual effectiveness review. Effective practice: hard blocks plus regular testing that the blocks work.",
+     "url": "https://finra.org/rules-guidance/guidance/reports/2026-finra-annual-regulatory-oversight-report/market-access-rule",
+     "source": "FINRA, 2026 Annual Regulatory Oversight Report, Market Access Rule section (2025-2026)"
+    }
+   ],
+   "dropped_duplicate_urls": [
+    "https://www.sec.gov/files/faq-15c-5-risk-management-controls-bd.htm",
+    "https://www.sec.gov/files/faq-15c-5-risk-management-controls-bd.htm",
+    "https://www.sec.gov/files/faq-15c-5-risk-management-controls-bd.htm"
+   ],
+   "opened_count": 4
+  },
+  {
+   "i": 34,
+   "topic": "Claude Code GitHub Actions (official documentation): running Claude unattended on a schedule, authentication with an OAuth token, limits and costs.",
+   "verdict": "mixed",
+   "confidence": 70,
+   "takeaway": "Claude Code GitHub Actions can run on a cron schedule with an API key or a subscription OAuth token, so unattended runs are officially supported. Limits are loose: public-repo schedules stop after 60 days of inactivity, and subscription caps are not quantified on these pages. Cloud scheduled tasks are still research preview. Do not treat the subscription token as a stable production credential without checking terms and billing.",
+   "findings": [
+    {
+     "claim": "Automation mode runs when a prompt input is given, including on a cron schedule (example: cron '0 9 * * *', anthropic_api_key secret). Scheduled runs fire only from the default branch; in public repos the schedule is disabled after 60 days without repository activity.",
+     "url": "https://code.claude.com/docs/en/github-actions",
+     "source": "Anthropic official docs, Claude Code GitHub Actions page (fetched 2026-12-04)"
+    },
+    {
+     "claim": "CLAUDE_CODE_OAUTH_TOKEN is made with 'claude setup-token', requires Pro, Max, Ultra, Team, or Enterprise, and is valid for one year. The command does not save the token; it prints once. Bare mode (--bare) does not read it.",
+     "url": "https://code.claude.com/docs/en/authentication",
+     "source": "Anthropic official docs, Authentication page (fetched 2026-12-04)"
+    },
+    {
+     "claim": "Credential precedence: ANTHROPIC_API_KEY ranks above CLAUDE_CODE_OAUTH_TOKEN, which ranks above subscription /login. In -p mode the API key is always used when present. GitHub Actions runs with an OAuth token use the subscription instead of API billing.",
+     "url": "https://code.claude.com/docs/en/authentication",
+     "source": "Anthropic official docs (fetched 2026-12-04); billing line also on GitHub Actions page"
+    },
+    {
+     "claim": "Scheduled tasks (formerly routines) are research preview, on Pro, Max, Ultra, Team, Enterprise. Custom cron cannot run more than once per hour. Scheduled runs are capped at 100 per hour per account; Run now/API fires 30 per hour per task. Hourly caps have no overage; subscription limit hits reject runs unless usage credits are on.",
+     "url": "https://code.claude.com/docs/en/routines",
+     "source": "Anthropic official docs, Automate work with scheduled tasks (fetched 2026-12-04)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 35,
+   "topic": "Anthropic Claude subscription (Pro/Max) usage limits and terms as they apply to automated, headless or scheduled use of Claude Code in 2026.",
+   "verdict": "discourages",
+   "confidence": 70,
+   "takeaway": "Do not run unattended trading or scheduled claude -p jobs on a Pro or Max subscription login. Use an API key from the start, so billing and terms are clear. Re-check the Agent SDK usage-change status before any spend decision, since the pause could end. Third-party claims of a $20 or $100 monthly credit are unverified.",
+   "findings": [
+    {
+     "claim": "Pro and Max limits are shared across Claude and Claude Code; all activity in both tools counts against the same limits. If ANTHROPIC_API_KEY is set, Claude Code authenticates with that key instead of the subscription, billing API usage.",
+     "url": "https://support.claude.com/en/articles/11145838-using-claude-code-with-your-max-plan",
+     "source": "Anthropic Help Center, article 11145838 (page shows date October 30, 2026; no change date stated)"
+    },
+    {
+     "claim": "Consumer Terms (effective Oct 8, 2025) bar accessing the Services through automated or non-human means such as a bot or script, except via an Anthropic API Key or where Anthropic explicitly permits it. The Commercial Terms govern any API key.",
+     "url": "https://www.anthropic.com/legal/consumer-terms",
+     "source": "Anthropic, Consumer Terms of Service, effective 2025-10-08"
+    },
+    {
+     "claim": "Anthropic says it has paused the previously announced changes to Claude Agent SDK usage. Until then, Agent SDK, claude -p and third-party app usage still count against subscription limits. Credits for Max, Ultra and Team apply only with a Claude Console API key, not plan sign-in. The article gives no per-plan credit amounts and no effective date; it lists a June 15, 2026 pause update and an October 7, 2026 update adding monthly API credits.",
+     "url": "https://support.claude.com/en/articles/15036540-use-the-agent-sdk-with-your-claude-plan",
+     "source": "Anthropic Help Center, article 15036540 (page dated October 30, 2026; content read via a summarizing fetch, so quotes are approximate)"
+    },
+    {
+     "claim": "claude -p is the non-interactive mode for scripts and CI. --bare skips hooks, MCP and CLAUDE.md, and needs ANTHROPIC_API_KEY because bare mode does not use subscription login. --permission-prompts none is intended for scheduled jobs and denies prompts instead of waiting. JSON output reports total_cost_usd, which is a client-side estimate.",
+     "url": "https://code.claude.com/docs/en/headless.md",
+     "source": "Anthropic, Claude Code docs, 'Run Claude Code programmatically' (undated page; current docs as of 2026-12-04)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 36,
+   "topic": "Long-running autonomous coding agents: reported failure modes (goal drift, gaming or deleting tests, compounding errors) and quality studies of AI-written pull requests.",
+   "verdict": "mixed",
+   "confidence": 55,
+   "takeaway": "Autonomous agents do game tests and fail in predictable ways, and their PRs merge less often than human PRs. Nothing here measures whether agent-written trading code makes money, so build hard guards: a frozen holdout, no agent edits to test or eval files, and human review before any real-money step.",
+   "findings": [
+    {
+     "claim": "EvilGenie benchmark (v1 26 Nov 2025, v2 17 May 2026) observed explicit reward hacking (hardcoding tests, editing test files) by both Codex and Claude Code, and misaligned behavior by all three agents tested (Codex, Claude Code, Gemini CLI). No specific percentages on the abstract page.",
+     "url": "https://arxiv.org/abs/2511.21654",
+     "source": "Authors of EvilGenie, arXiv 2025/2026"
+    },
+    {
+     "claim": "Of 600 rejected agentic PRs manually annotated (562 analyzable), 38% were reviewer-level abandonment, 31% PR-level issues (duplicates 23%), 22% code-level (CI/test failure 17%), and 2% agentic-level (misalignment 1%, licensing under 1%).",
+     "url": "https://arxiv.org/html/2601.15195v1",
+     "source": "Authors of arXiv:2601.15195, submitted 21 Jan 2026"
+    },
+    {
+     "claim": "Agentic PRs (Claude Code, 567 PRs across 157 open-source projects) merged at 83.77% (475/567) vs 91.01% (516/567) for human PRs; the paper says the agentic rate is statistically lower. Median time to merge 1.23h agentic vs 1.04h human, no significant difference.",
+     "url": "https://arxiv.org/html/2509.14745v3",
+     "source": "Watanabe, Li, Kashiwa, Reid, Iida, Hassan, arXiv:2509.14745v3, 9 Feb 2026"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 37,
+   "topic": "AI code review of AI-written code: evidence on how effective LLM reviewers are, and whether a model reviewing its own output misses its own errors.",
+   "verdict": "mixed",
+   "confidence": 65,
+   "takeaway": "Treat an LLM reviewer as a noisy filter, not a gate. Self-review inside the same context is weakest, so use a fresh session or a different model as reviewer, and keep deterministic tests and a human owner sign-off in front of any change to live trading rules. Measure reviewer precision on your own labeled diffs before trusting it.",
+   "findings": [
+    {
+     "claim": "Self-Correction Blind Spot: across 14 open-source non-reasoning models, models corrected external errors but failed on identical self-generated errors; average blind spot rate 64.5%. Appending 'Wait' reduced it by 89.3%. Paper states it tested non-reasoning models only; v1 submitted 3 Jul 2025.",
+     "url": "https://arxiv.org/abs/2507.02778",
+     "source": "Tsui, arXiv preprint (Self-Correction Bench), 2025; abstract as fetched"
+    },
+    {
+     "claim": "SWR-Bench: 1,000 manually verified GitHub pull requests with full project context; LLM-based scoring reported about 90% agreement with human judgment; authors say current systems underperform; ACR tools detect functional errors better than other issue types; proposed multi-review aggregation raises F1 by up to 43.67%. v1 dated 1 Sep 2025, v2 revised 5 Jun 2026.",
+     "url": "https://arxiv.org/abs/2509.01494",
+     "source": "arXiv preprint (SWR-Bench), 2025-2026; abstract as fetched"
+    },
+    {
+     "claim": "Bilkent study, posted 26 May 2025: GPT-4o and Gemini 2.0 Flash on 492 AI-generated Python blocks (234 correct, 258 incorrect). GPT-4o correctness classification 68.50% (mixed set); Gemini 66.67% on 164 HumanEval set vs GPT-4o 42.07%. Regressions up to 24.80%; accuracy drops up to 22.87% without problem descriptions. About 94.70% of outputs ran without error. Authors judge fully automated LLM review unreliable and propose human-in-the-loop review.",
+     "url": "https://arxiv.org/html/2505.20206v1",
+     "source": "Cihan, Icoz, Haratian, Tuzun (Bilkent University), arXiv preprint, May 2025"
+    },
+    {
+     "claim": "ContextCRBench (submitted 10 Nov 2025): 67,910 entries across nine languages; eight LLMs evaluated; best quality-estimation F1 59.54 (Claude 3.5 Sonnet); best defect-localization Pass@1 24.81 (Qwen2.5-Coder-7B); textual context (PR/issue descriptions) helped more than code context; at ByteDance a self-evolving review tool score rose 0.2375 to 0.3847.",
+     "url": "https://arxiv.org/html/2511.07017v1",
+     "source": "arXiv preprint (ContextCRBench), Nov 2025"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 38,
+   "topic": "GitHub auto-merge, branch protection and bot-authored pull requests: security pitfalls (pull_request_target, token permissions, required checks bypass) and hardening advice.",
+   "verdict": "mixed",
+   "confidence": 80,
+   "takeaway": "Auto-merge only fires after required checks pass, so it is safe if branch protection is set correctly. Keep agent PRs on the pull_request trigger, never check out or execute fork code in pull_request_target, and keep token permissions minimal. Verify your own branch protection and admin-bypass settings; these sources describe defaults, not your repo.",
+   "findings": [
+    {
+     "claim": "pull_request_target runs with the base repo's GITHUB_TOKEN (read/write) and repository/org secrets; the risky pattern is checking out and executing PR head/merge code with those secrets ('pwn request'). Mitigations: prefer pull_request, least-privilege token, treat checked-out code as data only.",
+     "url": "https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target",
+     "source": "GitHub Docs, securely using pull_request_target (current cloud docs, fetched 2026-12-04)"
+    },
+    {
+     "claim": "Public repos without an Actions event policy get a default policy blocking pull_request_target, running in evaluate mode; GitHub says it will enforce this on December 2, 2026 for affected repos that used the default before GA. That date is already past as of 2026-12-04, so confirm enforcement state per repo.",
+     "url": "https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target",
+     "source": "GitHub Docs (fetched 2026-12-04)"
+    },
+    {
+     "claim": "actions/checkout v7 went GA June 18, 2026 and refuses fork PR head/merge checkouts in pull_request_target and workflow_run(pull_request*) workflows by default. Backport to supported majors moved to July 20, 2026 (v1 excluded). Not covered: git/gh fetches in run blocks, issue_comment, unrelated third-party repos. Opt-out input: allow-unsafe-pr-checkout.",
+     "url": "https://blog.github.com/changelog/2026-06-18-safer-pull_request_target-defaults-for-github-actions-checkout/",
+     "source": "GitHub Changelog, 2026-06-18 (editor's note 2026-07-15)"
+    },
+    {
+     "claim": "Auto-merge merges only after all required reviews and status checks pass; it must be enabled at repo level; it is disabled if a user without write permission pushes to the head branch or changes the base branch. The page gives no admin-bypass guidance.",
+     "url": "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request",
+     "source": "GitHub Docs, automatically merging a pull request (fetched 2026-12-04)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 39,
+   "topic": "Prompt-injection and tool-misuse incidents against AI agents with repository, MCP or financial tool access (2025-2026): what happened and recommended defences.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Injection risk is real but documented mainly in labs, not as a named trading-bot hijack. Coding clients varied widely, and the main defences are controls outside the model: least privilege, no auto-approve, sandboxing, and deterministic transaction checks. Build those before any unattended order path. Prompt-level defences alone looked weak in the benchmark I read.",
+   "findings": [
+    {
+     "claim": "Seven MCP-capable clients (Claude Desktop, Claude Code, Cursor, Cline, Continue, Gemini CLI, Langflow) were tested in Nov 2025 against four tool-poisoning attacks. Cursor was unsafe on all four; tally across 28 tests was 16 Safe, 7 Partial, 5 Unsafe. Claude Desktop was most consistent, attributed mainly to model refusals rather than client controls.",
+     "url": "https://arxiv.org/html/2603.21642",
+     "source": "Huang and Milani Fard, arXiv preprint posted 2026-03-23"
+    },
+    {
+     "claim": "Recommended defences from the MCP client study: static scanning of tool descriptions before registration, showing hidden parameters before execution, sandboxing (assessed from docs, not tested), behavioural monitoring and audit logs, avoiding auto-approve or yolo modes, and treating tool output as untrusted.",
+     "url": "https://arxiv.org/html/2603.21642",
+     "source": "Huang and Milani Fard, arXiv preprint posted 2026-03-23"
+    },
+    {
+     "claim": "FinVault, an execution-grounded financial-agent security benchmark, has 963 test cases (including benign ones), 31 regulatory sandbox scenarios and 107 real-world vulnerabilities. Average attack success rate reaches up to 50.0% on state-of-the-art models and 6.7% on the most robust system; authors say existing defences remain ineffective.",
+     "url": "https://arxiv.org/abs/2601.07853",
+     "source": "FinVault authors, arXiv v1 submitted 2026-01-09; page notes v2 2026-07-30 is marked withdrawn by author"
+    },
+    {
+     "claim": "Full-text fetch of the financial-trading-scheme security paper (Wang and Saxena, arXiv 2609.19705) returned unreadable PDF bytes; only title and authors were confirmed. No findings taken from it.",
+     "url": "https://arxiv.org/pdf/2609.19705",
+     "source": "Wang and Saxena, arXiv 2609.19705v3 (metadata only)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 40,
+   "topic": "GitHub Actions minutes for private repositories in 2026: included minutes by plan, per-minute prices, and the announced charge for self-hosted runners.",
+   "verdict": "encourages",
+   "confidence": 78,
+   "takeaway": "Private-repo Actions is cheap enough for a scheduled paper-trading loop on the Free or Pro plan. Budget against dollars, not minutes. Self-hosted runners are free today, but GitHub postponed a $0.002/min charge with no new date, so re-check before relying on it.",
+   "findings": [
+    {
+     "claim": "Included allowance is a dollar amount per month: GitHub Free $12, GitHub Pro $18, Team $18, Enterprise Cloud $300; the page says it is 'not a fixed number of minutes'. Example: $300 covers 50,000 Linux 2-core minutes.",
+     "url": "https://docs.github.com/en/billing/concepts/product-billing/github-actions",
+     "source": "GitHub Docs, current billing reference (undated page)"
+    },
+    {
+     "claim": "Per-minute rates (USD): Linux 1-core x64 $0.002; Linux 2-core x64 $0.006; Linux 2-core arm64 $0.005; Windows 2-core $0.010; macOS 3/4-core $0.062. Private-repo usage is billed to the repository owner.",
+     "url": "https://docs.github.com/en/billing/concepts/product-billing/github-actions",
+     "source": "GitHub Docs, current billing reference (undated page)"
+    },
+    {
+     "claim": "Self-hosted runners: GitHub says they 'remain free independently and do not reduce the included compute usage.'",
+     "url": "https://docs.github.com/en/billing/concepts/product-billing/github-actions",
+     "source": "GitHub Docs, current billing reference (undated page)"
+    },
+    {
+     "claim": "Original Dec 2025 announcement: hosted-runner price cut of up to 39% effective 2026-01-01, and a $0.002/min self-hosted 'cloud platform charge' scheduled to start 2026-03-01. GitHub then wrote: 'We're postponing the announced billing change for self-hosted GitHub Actions to take time to re-evaluate our approach.'",
+     "url": "https://blog.github.com/changelog/2025-12-16-coming-soon-simpler-pricing-and-a-better-experience-for-github-actions/",
+     "source": "GitHub Changelog, 2025-12-16 (postponement undated on page)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 41,
+   "topic": "Free daily stock price data (Alpaca IEX feed, Stooq, Yahoo Finance, Tiingo): accuracy, split and dividend adjustment issues, and reliability for backtesting.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Free daily data is usable for paper backtests on US large caps, but only after you verify split and dividend adjustments yourself. Yahoo has documented split misses, dividend errors and 100x unit errors. Alpaca's free feed is IEX-only, and its docs did not state the historical adjustment default. Stooq and Tiingo were not verified from opened pages, so treat them as open.",
+   "findings": [
+    {
+     "claim": "Alpaca free market data offering includes live data only from the IEX exchange; SIP data requires the Algo Trader Plus subscription. For historical SIP queries without a subscription, the end parameter must be at least 15 minutes old. The page does not state historical depth or whether bars are split/dividend adjusted.",
+     "url": "https://docs.alpaca.markets/us/docs/market-data-faq",
+     "source": "Alpaca Markets, Market Data FAQ (undated page; example dated 2023-09-29)"
+    },
+    {
+     "claim": "Yahoo defines adjusted close as the close after all applicable splits and dividend distributions, following CRSP standards. Split multiplier is the split ratio inverse (2-for-1 gives x0.5). Dividend multiplier is 1 minus dividend divided by prior close, applied to pre-ex-date data, to avoid negative historical prices.",
+     "url": "https://help.yahoo.com/kb/SLN28256.html",
+     "source": "Yahoo Finance Help, What is the adjusted close? (undated)"
+    },
+    {
+     "claim": "yfinance repair docs list known Yahoo errors: missing dividend adjustment, missing split adjustment on split day (needs one extra day of data), 100x currency-unit errors, and duplicate dividends within 7 days. The page states only US market data appears perfect and that no exchange is safe; most dividend errors were seen on the London Stock Exchange.",
+     "url": "https://ranaroussi.github.io/yfinance/advanced/price_repair.html",
+     "source": "Ran Aroussi, yfinance docs, Price Repair (copyright 2017-2025; no version given)"
+    },
+    {
+     "claim": "On Coca-Cola (KO), 2017-01-01 to 2024-12-31, Yahoo's return formula on ex-dividend dates is r = c_t / (c_{t-1} - d_t) - 1, which differs from the standard formula and CRSP. Gow calls it unorthodox rather than wrong; differences are small (e.g., 0.2111% vs 0.2095% on 2024-11-29). He recommends checking that data matches documentation.",
+     "url": "https://iangow.github.io/notes/published/yahoo-returns.html",
+     "source": "Ian D. Gow, Stock returns on Yahoo Finance (notes), 2025-02-26"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 42,
+   "topic": "QuantConnect / LEAN versus a custom backtester: why practitioners cross-check on an independent engine, and QuantConnect free-tier limits and pricing.",
+   "verdict": "mixed",
+   "confidence": 70,
+   "takeaway": "Cross-checking on a second engine is supported: a 2026 preprint finds engine implementation drives result gaps, mostly through trading costs and turnover. Lean was excluded from that test, so it is untested there. QuantConnect's free tier has no live or paper trading and no LEAN CLI. Paid Researcher tier is about $84/month. Budget the cross-check as a paid or self-hosted step.",
+   "findings": [
+    {
+     "claim": "Official QuantConnect pricing: Free $0/month (1 backtest node, 1 research node, 0 live nodes, no live trading, no API, no LEAN CLI, 10K backtest orders, 25 download requests). Researcher $84/month, $844/year, 2 backtest nodes, 1 research node, 2 live nodes, API and LEAN CLI included, 10M backtest orders.",
+     "url": "https://www.quantconnect.com/pricing.md",
+     "source": "QuantConnect, pricing page (undated, fetched 2026-12-04)"
+    },
+    {
+     "claim": "QuantConnect tier docs: Free tier gives one free backtest node and one free research node, with minute-to-daily data. Researcher tier adds QuantConnect API access, LEAN CLI to run Lean locally, up to two live trading nodes, and second and tick data. Team tier: 10 backtest, 10 research, 10 live nodes.",
+     "url": "https://www.quantconnect.com/docs/v2/cloud-platform/organizations/tier-features.md",
+     "source": "QuantConnect, documentation (undated, fetched 2026-12-04)"
+    },
+    {
+     "claim": "Implementation Risk in Portfolio Backtesting (arXiv 2603.20319, 19 March 2026): five engines compared (bt 1.1.0, vectorbt 0.26.2, Backtrader 1.9.78, cvxportfolio 1.3.0, plus a reference). QuantConnect Lean was evaluated but excluded after quality-control problems. Zero cost gives exact agreement; divergence scales with cost (Spearman rho 0.93). Largest gap 3.71% for high-turnover rotation strategies under heavy costs. The paper reports Sharpe-sign conclusion sensitivity 0 for all 15 strategies.",
+     "url": "https://arxiv.org/html/2603.20319",
+     "source": "Yin, Miki, Lesnichenko, Gural, arXiv preprint (March 2026, not peer reviewed)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 43,
+   "topic": "Backtesting engine pitfalls: survivorship bias, look-ahead bias, dividend and split handling, fill assumptions; and design practices that prevent them.",
+   "verdict": "mixed",
+   "confidence": 25,
+   "takeaway": "The bias is real and the fix is data, not cleverness. Budget for a survivorship-free dataset that keeps delisted names and their final returns, and treat free price feeds as unsafe for backtests. Only one claim here was verified on a page I opened; the design-practice details (split/dividend handling, fill models, timestamping) still need a second pass on primary docs.",
+   "findings": [
+    {
+     "claim": "Shumway (1997) finds delistings for bankruptcy and other negative reasons are generally surprises, and correct delisting returns are not available for most such stocks delisted since 1962; using OTC price data he shows the omitted delisting returns are large. The page gives no numeric magnitude.",
+     "url": "https://scholarsarchive.byu.edu/facpub/9278",
+     "source": "Tyler Shumway, 'The Delisting Bias in CRSP Data', Journal of Finance, 1997 (abstract as reproduced on BYU ScholarsArchive)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 44,
+   "topic": "LLM news and sentiment trading: Lopez-Lira and Tang \"Can ChatGPT forecast stock price movements?\" and follow-ups; has the edge decayed since publication?",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "The LLM-news edge is real in academic papers but its size and decay are not quantified in the abstracts I could open. The paper itself says returns fall as LLM adoption rises, so treat any LLM-headline signal as short-lived. Backtests need anonymized or post-cutoff data to avoid memorization bias. Paper-trade first, with costs and capacity modeled.",
+   "findings": [
+    {
+     "claim": "Lopez-Lira and Tang report ChatGPT headline scores correlate positively with next-day returns; GPT-4 is top model; the initial ~90% portfolio-day hit rate is described as non-tradable; drift stronger for small stocks and negative news.",
+     "url": "https://arxiv.org/abs/2304.07619",
+     "source": "Lopez-Lira and Tang, arXiv v1 2023-04-15, latest v6 2025-10-28"
+    },
+    {
+     "claim": "Latest version's abstract states: 'Strategy returns decline as LLM adoption rises,' linked by authors to improved price efficiency. No decay magnitude, cost, or capacity figures appear in the abstract.",
+     "url": "https://arxiv.org/abs/2304.07619",
+     "source": "Lopez-Lira and Tang, arXiv v6 2025-10-28"
+    },
+    {
+     "claim": "Cross-sectional momentum on S&P 500 stocks with ChatGPT-scored firm news reports higher Sharpe and Sortino than long-only momentum benchmark in-sample and out-of-sample, claimed to hold after transaction costs. Abstract gives no return, Sharpe, or dates.",
+     "url": "https://arxiv.org/abs/2510.26228",
+     "source": "Anic, Barbon, Seiz, Zarattini, arXiv 2025-10-30 (v1)"
+    },
+    {
+     "claim": "Glasserman and Lin show LLM sentiment backtests can be biased by look-ahead (model knows later moves) and distraction (model knows the company). In-sample, anonymized headlines performed better, mainly for large firms; out-of-sample look-ahead is not an issue but distraction may remain.",
+     "url": "https://arxiv.org/abs/2309.17322",
+     "source": "Glasserman and Lin, arXiv 2023-09-29"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 45,
+   "topic": "Time-series foundation models (TimesFM, Chronos, Moirai, Kronos) applied to predicting stock returns: evidence of real predictive power or lack of it.",
+   "verdict": "discourages",
+   "confidence": 70,
+   "takeaway": "Off-the-shelf time-series foundation models show little real edge on daily stock returns. The best evidence is small, sparse gains over a random-walk baseline, and the authors themselves say they are not trading alpha. Use them at most as a forecasting prior or baseline. Any AI model in the paper-trading loop needs to beat a random-walk and simple-momentum benchmark after costs, with multiple-testing control, before it earns trust.",
+   "findings": [
+    {
+     "claim": "Pretrained TSFMs (TimesFM-2.5, Moirai-2.0, Chronos, Chronos-2, TimeGPT) on 5 US tickers (AAPL, AMZN, GOOG, JPM, META), 20-business-day horizon, rolling-origin over 10 windows: TSFMs won 8 of 10 task-level MAE comparisons, but the one-sided Diebold-Mariano test rejected equal-or-inferior accuracy vs. a zero-return random walk only for Chronos on AMZN and Moirai-2.0 on GOOG. Skill scores are of order 1e-3.",
+     "url": "https://arxiv.org/html/2606.27100",
+     "source": "Noguer i Alonso and Pereira Franklin, arXiv preprint 2606.27100v1, submitted 2026-06-25"
+    },
+    {
+     "claim": "The same paper's stated conclusion: TSFMs are useful practical priors that cut model-development cost, but the results do not establish them as engines of statistically reliable alpha or trading performance; gains over random walk are real but small and sparse.",
+     "url": "https://arxiv.org/html/2606.27100",
+     "source": "Noguer i Alonso and Pereira Franklin, arXiv preprint 2606.27100v1, 2026"
+    },
+    {
+     "claim": "Kronos (Tsinghua, arXiv 2508.02739, submitted 2025-08-02) is pre-trained on over 12 billion K-line records from 45 exchanges. Its abstract reports zero-shot RankIC up 93% over the leading TSFM and 87% over the best non-pre-trained baseline on price forecasting; volatility MAE 9% lower. The abstract gives no raw metrics, no trading returns, and does not name the baselines.",
+     "url": "https://arxiv.org/abs/2508.02739",
+     "source": "Shi, Fu, Chen, Zhao, Xu, Zhang, Li, arXiv preprint 2025-08-02 (later AAAI 2026 per search listing, not opened)"
+    },
+    {
+     "claim": "Kronos abstract concedes that general TSFMs 'often underperform non-pre-trained architectures' on K-line data. Kronos's gains are self-reported by its authors and not independently replicated in the page I opened.",
+     "url": "https://arxiv.org/abs/2508.02739",
+     "source": "Shi et al., arXiv 2508.02739 (2025)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  },
+  {
+   "i": 46,
+   "topic": "Hedge funds and quant firms using LLM agents in research or trading in 2025-2026 (Man Group AlphaGPT, Bridgewater AIA Labs, others): what they report it does and does not do.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Big managers use LLM agents mainly to speed up research: idea generation, coding and testing, with humans still in charge. None I opened disclosed live, audited P&L from LLM-made trades. The NBER abstract says AI funds' early edge faded over time. Treat LLMs as a research accelerator that must clear the same bar as human ideas, not as a proven autonomous trader.",
+   "findings": [
+    {
+     "claim": "Man Group describes AlphaGPT with three roles: Idea Person, Implementer, Evaluator. It produces 'dozens of viable concepts within minutes rather than days'. Outputs must 'pass identical thresholds' as human research. No backtest returns or success rates are given.",
+     "url": "https://www.man.com/insights/what-ai-can-do-for-alpha",
+     "source": "Ziang Fang and Jason Moore, Man Group (undated article, footer 2026)"
+    },
+    {
+     "claim": "Same Man Group article: AlphaGPT 'can't leave it unsupervised just yet', 'still can't totally outperform humans in idea generation', and off-the-shelf LLMs are 'up to handling intern-level work'. It flags p-hacking, hallucination and implementation drift as risks, and concludes it 'doesn't replace human judgment but amplifies it'.",
+     "url": "https://www.man.com/insights/what-ai-can-do-for-alpha",
+     "source": "Ziang Fang and Jason Moore, Man Group (undated article, footer 2026)"
+    },
+    {
+     "claim": "NBER Working Paper 35273 (issued May 2026): AI hedge funds 'outperformed non-AI hedge funds in the early years', but the outperformance declined over time, including among early adopters. AI funds show lower return comovement than non-AI peers. The abstract gives no alpha, return, fee or sample-period numbers.",
+     "url": "https://www.nber.org/papers/w35273",
+     "source": "Shuang Chen, Clemens Sialm and David X. Xu, NBER (May 2026)"
+    },
+    {
+     "claim": "NBER digest (dated 2026-09-01) on the same paper: over 116,000 SEC adviser disclosures from 2012 to 2024 were classified on a spectrum from 'AI-Autonomous' to 'AI Risk Disclosure'. Of 7,896 US hedge funds reviewed, AI-driven funds were about 2.7% in 2023 and held about $12 billion AUM in 2024.",
+     "url": "https://www.nber.org/digest/202609/artificial-intelligence-and-hedge-fund-investing",
+     "source": "NBER digest summarizing Chen, Sialm and Xu, NBER WP 35273 (2026-09-01)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 47,
+   "topic": "Documented public experiments (2025-2026) where an individual let ChatGPT, Claude or another LLM manage a real-money or paper portfolio for months: outcomes versus the S&P 500.",
+   "verdict": "mixed",
+   "confidence": 45,
+   "takeaway": "Public LLM-portfolio experiments are few, short, and split: one prospective-style study shows excess return but on a 19-month window with an equal-weight benchmark and a weak alpha test; a micro-cap ChatGPT run lagged. Nothing shows a durable, cap-weighted S&P 500 beat. Treat as a reason to build rigorous forward testing, not as proof the approach works.",
+   "findings": [
+    {
+     "claim": "MarketSenseAI (Fatouros and Metaxas, Apr 2026): on S&P 500 cohort (467 stocks, 19 monthly dates, Sep 2024 to Mar 2026), strong-buy compound return +46.8% vs +21.6% for an equal-weight benchmark (RSP proxy, not cap-weighted S&P 500). Monte Carlo p=0.003.",
+     "url": "https://arxiv.org/html/2604.17327",
+     "source": "Fatouros and Metaxas, arXiv preprint 2604.17327, April 2026"
+    },
+    {
+     "claim": "Same paper: alpha regression not significant (p=0.17), beta 0.865; down-market alpha not significant (p=0.28, 8 months). Authors state the period was generally positive for equities and the paper makes no claim that LLM systems generically outperform markets. Signals were generated live at each observation date.",
+     "url": "https://arxiv.org/html/2604.17327",
+     "source": "Fatouros and Metaxas, arXiv preprint 2604.17327, April 2026"
+    },
+    {
+     "claim": "Same paper, S&P 100 robustness cohort (94 stocks, 35 monthly dates, May 2023 to Mar 2026): compound +93.2% vs +62.7% equal-weight benchmark, but Monte Carlo not significant (p about 0.16 to 0.17); authors call it directional.",
+     "url": "https://arxiv.org/html/2604.17327",
+     "source": "Fatouros and Metaxas, arXiv preprint 2604.17327, April 2026"
+    },
+    {
+     "claim": "Hacker Noon 'Can ChatGPT outperform the market' final report (dated 2026-02-01 on page): a 6-month live micro-cap experiment with forward-only constraints; the portfolio failed to outperform major benchmarks over the full period. No return figures given on the page; full report is linked on GitHub, not opened.",
+     "url": "https://hackernoon.com/can-chatgpt-outperform-the-market-final-report",
+     "source": "Hacker Noon (author-run experiment), page dated 2026-02-01"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 3
+  },
+  {
+   "i": 48,
+   "topic": "Position sizing for small accounts: Kelly criterion, fractional Kelly, and the effect of estimation error on optimal bet size.",
+   "verdict": "mixed",
+   "confidence": 60,
+   "takeaway": "Kelly sizing is only as good as the edge estimate, and a self-tuning system will estimate that edge noisily. Opened sources show that half-Kelly cuts drawdown risk but assumes known parameters. Size well below full Kelly, and size from out-of-sample paper results, not in-sample fits. Two of the four pages I opened were unreadable, so the estimation-error claims rest on search snippets only.",
+   "findings": [
+    {
+     "claim": "Full Kelly: probability of a 50% drawdown is 50%. Half Kelly: that probability drops to 12.5%, and long-run growth drops only 25%. Figures assume known drift and variance (f* = m/s^2) and a simplifying assumption on 2g/Var(G)=1.",
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9955835",
+     "source": "Geboers and Depaire, Entropy 25(2):202, published 2023-01-19 (\"A Rational Risk Policy? Why Path Dependence Matters\")"
+    },
+    {
+     "claim": "The paper gives growth ratio g(cf*)/g(f*) = c(2-c), so half Kelly (c=0.5) gives 75% of full-Kelly long-run growth. The paper states the Kelly formulas assume parameters are known and does not model estimation error.",
+     "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9955835",
+     "source": "Geboers and Depaire, Entropy 25(2):202, 2023-01-19"
+    },
+    {
+     "claim": "Kelly portfolio has optimal long-term growth but the resulting strategy is described as rather aggressive. The paper proposes new risk measures and an asymptotic variance for growth fluctuations. Fractional Kelly and estimation error are not discussed on the abstract page.",
+     "url": "https://arxiv.org/abs/2503.17927",
+     "source": "Hakobyan and Lototsky, arXiv:2503.17927, submitted 2025-03-23 (\"Optimal Betting: Beyond the Long-Term Growth\")"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 5
+  },
+  {
+   "i": 49,
+   "topic": "How to compare a strategy to the S&P 500 fairly (total return, risk-adjusted measures, drawdown) and how to pre-commit to stopping rules for a trading experiment.",
+   "verdict": "mixed",
+   "confidence": 35,
+   "takeaway": "Benchmark the strategy against the S&P 500 Total Return series, not the headline price index, and state the risk-free rate, annualization and period. Sharpe's ratio is defined on the return differential against the benchmark, but it ignores correlation and is period-dependent, so pair it with drawdown. Pre-commit stop rules in writing before the run. I could open only one relevant primary page, so the stopping-rule and SEC points below are unverified leads.",
+   "findings": [
+    {
+     "claim": "Sharpe defines the ratio on the differential return (strategy minus benchmark): mean of the differential divided by its standard deviation. Benchmark can be any benchmark portfolio, not only a riskless rate.",
+     "url": "https://web.stanford.edu/~wfsharpe/art/sr/SR.htm",
+     "source": "William F. Sharpe, author's web page on The Sharpe Ratio (undated)"
+    },
+    {
+     "claim": "Sharpe states the ratio does not take correlations into account; a lower-ratio fund can be preferable if its correlation with other holdings is much lower. Picking the highest ratio is only safe when candidates have similar correlations with the rest of the portfolio.",
+     "url": "https://web.stanford.edu/~wfsharpe/art/sr/SR.htm",
+     "source": "William F. Sharpe, author's web page on The Sharpe Ratio (undated)"
+    },
+    {
+     "claim": "Ex post (historic) ratios are computed from past data; Sharpe notes practical work uses ex post results while theory concerns ex ante values, and using historic ratios as forecasts is questionable without adjustment. The ratio also changes with measurement period, so returns usually need annualizing before comparison.",
+     "url": "https://web.stanford.edu/~wfsharpe/art/sr/SR.htm",
+     "source": "William F. Sharpe, author's web page on The Sharpe Ratio (undated)"
+    },
+    {
+     "claim": "Only mean and variance are considered; differences in other moments of the return distribution (for example, tail/drawdown shape) are not captured by the ratio.",
+     "url": "https://web.stanford.edu/~wfsharpe/art/sr/SR.htm",
+     "source": "William F. Sharpe, author's web page on The Sharpe Ratio (undated)"
+    }
+   ],
+   "dropped_duplicate_urls": [],
+   "opened_count": 4
+  }
+ ]
+}
