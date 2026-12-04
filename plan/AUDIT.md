@@ -62,4 +62,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: listed in `docs/specs/governor.md`, "Differences from the ADRs": the daily stop is a percent of current equity, not start-of-day; a fixed-dollar daily stop still loads; the daily stop blocks all opening orders, not only buys; the exempt list follows ADR-0029, which is Proposed; the position cap covers buys only; the "day" for the order count differs between the simulator (session) and Alpaca (UTC date); comments call ADR-0017 Proposed though it is Accepted.
 - default taken: nothing changed. The ANT gaps (an empty block list loads; a space-padded option symbol on ANT passes) are queued as a chunk in spec 02, because `CHARTER.md` s2 already decides them.
 
+### [ ] [needs-user-call] The luck test's settings were chosen by the builder (08.5)
+- category: product
+- context: `docs/specs/loop-log.md`, "Luck panel". The test is two-sided at 5%, divided by the rules tried (Bonferroni), with the normal distribution's bar rather than the t distribution's (the bar is 7 to 16% too low near 20 days). "Months needed" has no power allowance, so it is a floor: with 90% power it would be about 1.8 to 2.7 times longer. The backtest figure is read only from a `scripts/run_grid.py` output, and a window ending after 2024-12-02 is never shown. On a day the loop changes the rule, the panel is still about the replaced rule.
+- default taken: built as described. A stricter test (power allowance, the minimum-track-record-length formula, which could not be opened and is not implemented) would be a new chunk.
+
 (no audit findings yet — run `/iterate audit` to populate)
