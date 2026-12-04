@@ -1,0 +1,16 @@
+# Experiment 0014 grid: rule changes from published research, fixed parameters, no tuning. Check-in 3.
+symbols: [SPY, QQQ]
+csv: {SPY: data/verified/spy_daily.csv, QQQ: data/verified/qqq_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15}             # Moreira & Muir 2017
+  - {name: tsmom, months: [12]}                   # Moskowitz, Ooi & Pedersen 2012
+  - {name: trend_weekly, weeks: [26], vol_target: 0.15}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}         # dashboard view only, not a gate (ADR-0028)
