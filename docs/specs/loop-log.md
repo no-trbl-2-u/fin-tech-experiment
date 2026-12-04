@@ -1,6 +1,6 @@
 # Spec: the daily loop's decision record
 
-Code: `engine/loop_log.py`, `scripts/loop_decision.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 to 08.3, acceptance A1 to A4). ADR-0030 (the daily loop changes the paper rules freely and logs why).
+Code: `engine/loop_log.py`, `scripts/loop_decision.py`, `scripts/loop_scorecard.py`. Status: draft. Plan: `plan/08-loop-scorecard.md` (chunks 08.1 to 08.5, acceptance A1 to A7). ADR-0030 (the daily loop changes the paper rules freely and logs why).
 
 ## What it does
 
@@ -131,7 +131,7 @@ Made-up rules files and lines in a temporary folder; no network, no git. A kept 
 
 ## Not covered
 
-- The luck panel's formula (08.5). It gets its own section in this file when it is built. The scorecard is described under "Scorecard" below, the benchmark's price series under "Price series".
+- The scorecard is described under "Scorecard" below, the benchmark's price series under "Price series", the luck panel and its formula under "Luck panel".
 - Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (`.claude/skills/daily-loop/SKILL.md`).
 - Whether `rule_before` equals the previous line's `rule_after`. The rules can be changed between loop runs by hand, so a break in that chain is allowed.
 - Whether `date` is a trading day, is on or after the forward start (2026-12-03), or is today.
@@ -148,7 +148,7 @@ Small made-up lines and files in a temporary folder; no network, no git, no mark
 Code: `scripts/loop_scorecard.py` (chunk 08.2, acceptance A2 and A3). It answers one question for each change the loop made: on the forward days since, did the new rule do better than the rule it replaced?
 
 ```
-python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json
+python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json [--backtest results/grid-0014.json]
 ```
 
 It is information only (ADR-0030). It never blocks a change, and it exits 0 on every valid run, including one where no change helped. It reads no network, no git and no market data.
@@ -158,6 +158,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
 - `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
 - `--out`: where the scorecard is written. The folder is created if it is missing.
+- `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
 ### What a curve point is
 
@@ -235,7 +236,7 @@ A forward file from before this chunk has neither field. It is still valid input
 
 ### Output
 
-One JSON object with four named sections, in this order. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
+One JSON object with five named sections, in this order: `schema`, `forward`, `totals`, `luck`, `changes`. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
 
 | Field | Meaning |
 |---|---|
@@ -253,6 +254,7 @@ One JSON object with four named sections, in this order. Later chunks add sectio
 | `totals.changes_not_scored_yet` | Changes with status `not scored yet`. |
 | `totals.forward_days` | The forward file's `days`. |
 | `totals.too_few_days` | `true` when `forward_days` is under 20. 20 trading days is about one month, the minimum paper period in `CHARTER.md` stage 3. |
+| `luck` | The luck panel for the rule in use, since 08.5: see "Luck panel" for its fields. An added section; `schema` stays `2`. |
 | `changes` | One object per `changed` decision, oldest first. |
 | `changes[].date`, `changes[].reason` | Copied from the decision line. |
 | `changes[].status` | `scored`, `not tracked` or `not scored yet`. |
@@ -305,15 +307,15 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 - `series` without `benchmark_series`, without an entry for the benchmark or for a result's symbol, or whose benchmark entry is not `benchmark_series`.
 - An entry of `series` with another `adjustment` than the benchmark's (see "Price series"). Like a curve with other dates, it means "fix the data": there is no scorecard until every symbol is fetched the same way.
 
+- `--backtest` names a file that is missing, unreadable, not JSON, or not the shape `run_grid.py` writes (see "Luck panel"). The message starts `backtest`.
+
 A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
 
 The scorecard is built in memory first. It is then written to a temporary file in the output folder and renamed over `--out`, so a run that fails leaves no half-written file.
 
 ### Not covered by the scorecard
 
-- The luck panel: rules tried, the backtest-to-forward gap, months needed (08.5).
 - Whether the bars really are what their meta file says. The series is the fetch's own record of what it asked for; a CSV replaced by hand beside an old meta file is not detected. Splits: adjustment `dividend` counts dividends in but not splits.
-- Showing `benchmark_note` on the dashboard. The skill's text does not name it yet (08.5 revisits the dashboard).
 - Calling it each day and showing it on the dashboard. That is the daily-loop skill's text (steps 5 and 8), which also keeps a replaced rule in `candidates.yaml`; a rule dropped from that file leaves the forward file and its changes read `not tracked`.
 - A change whose old or new rule was tracked on some earlier day but is not in this forward file. Only the one file given is read.
 - Whether a decision's date is a trading day or is before `forward_start`. A date before the first curve day reads `not scored yet`.
@@ -324,3 +326,154 @@ The scorecard is built in memory first. It is then written to a temporary file i
 Made-up decision lines and forward dicts built in the test; no network, no market data, no dates inside the holdout. One change with its three returns, `helped` and `beat_benchmark`; the return is the ratio of two curve points and the file's `total_return` never appears; a tie is not a help; the benchmark symbol comes from the file. An old rule without a curve and a new rule without one read `not tracked` with `null`, never zero. A change on the last day, after it, before the first day, and a forward file with no days are `not scored yet`. A change on a Saturday scores from Friday's close. Two results with one key are one curve, and are refused when their curves differ. Totals with zero, one and several changes, and that they add up; `too_few_days` at 0, 19, 20 and 21 days. The section order, the schema number and the field order; rounding to 6 decimals; the inputs are not altered. Each kind of bad forward file is refused by field name. The command line: the happy path, exit 0 when nothing helped, byte-identical output on a second run, an absent decisions file, and exit 2 with the old output untouched and no temporary file for a malformed decisions file, an unreadable one, a missing field, mismatched curve dates, and a forward file that is not JSON or not there. One test scores a file that `forward_sim.py` itself wrote, so the field names are the real ones.
 
 Price series (08.4): the note and the series for a benchmark with dividends (`all`, `dividend`), without (`raw`, `split`) and unknown; without dividends or unknown, every `beat_benchmark` is `null` while returns, `helped`, statuses and totals equal the with-dividends run; a forward file without the two fields still scores and reads unknown; a symbol with another adjustment than the benchmark's (unknown included) is refused by `series.<SYMBOL>` and exits 2 from the command line; each malformed series field is refused by name; `benchmark_series` alone is enough; the command prints the note. A5: `test_a_data_file_without_dividends_is_reported_as_such` writes bars and meta with `engine.fetch.write_bars` as adjustment `raw`, runs `forward_sim.py` on them and scores the result: no dividends, the note says so, no beat. `tests/test_forward_sim.py` covers the forward file's side: true for `all` and `dividend`, false for `raw` and `split`, unknown for a missing or unreadable meta file, one entry per symbol loaded, the fields present with no forward days, and every earlier field unchanged.
+
+## Luck panel
+
+Code: `scripts/loop_scorecard.py`, functions `luck`, `critical_value`, `backtest_figure` (chunk 08.5, acceptance A6 and A7). It is the scorecard's top-level `luck` section. It answers, for the one rule in use: how many forward days are there, how many rules were tried to get here, how far is the forward result from the backtest, and could the lead over the benchmark be luck?
+
+Backtest numbers are not evidence. A backtest was chosen after looking at many; only forward days, which nobody could look at beforehand, count. The panel carries that label on every run.
+
+### The rule in use
+
+The rule in use is the entry of the forward file's `results` with `current` `true` (`forward_sim.py` marks the rule in `paper_rules.yaml`). Two entries with the same `rule_key` are one rule. With no entry marked, or entries for two or more different rules marked, the panel says so in `sentence`, and `rule`, `label`, every return and every lead figure are `null`: it does not guess. A forward file with no days has no results, so it reads the same way.
+
+On a day the loop changes the rule, the forward file still marks the rule that was in use when the simulation ran. The panel is about that rule.
+
+### Fields
+
+Every key is always present, in this order. `null` means "cannot be said"; `sentence` says why.
+
+| Field | Meaning |
+|---|---|
+| `rule`, `label` | The rule in use (its trading keys) and `paper_rules.label` of it. |
+| `forward_days` | The forward file's `days`. |
+| `rules_tried` | The last decision line's `attempt_count`, as given to the scorecard: the running count of rules ever tried. `null` when the record has no lines. The daily loop runs the scorecard a second time after it logs the day's line, so the panel it shows counts that day. |
+| `rules_tried_note` | `null`, or why `rules_tried` is `null`. |
+| `forward_return` | The rule's curve, last point over first point, minus 1. Rounded to 6 decimals. The move from the opening $2,000 to the first close is not in it (the scorecard reads curve points only). |
+| `forward_return_per_year` | The same as a yearly rate, `(last / first) ** (365.25 / calendar days between the two points) - 1`: the definition of `cagr` in `engine/metrics.py`, so it can be set beside a backtest's `cagr`. `null` under 20 forward days: a few days turned into a yearly rate is a wild number. At 20 days it is still very rough. |
+| `backtest_return_per_year` | The rule's `cagr` from the `--backtest` file, rounded to 6 decimals, or `null`. |
+| `backtest_window` | `"<start> to <end>"` of that backtest, or `null`. |
+| `backtest_note` | `null`, or why there is no backtest figure. |
+| `backtest_label` | Always `not evidence: only forward days count`. |
+| `gap_per_year` | `backtest_return_per_year - forward_return_per_year`. Positive: the forward days are doing worse than the backtest. `null` unless both exist. |
+| `lead_days` | The number of daily leads: `forward_days - 1`, because a daily return needs two curve points. |
+| `mean_daily_lead`, `daily_lead_stdev` | The mean and the sample standard deviation of the daily leads (below), rounded to 8 decimals. The mean needs 1 lead, the deviation 2. |
+| `alpha` | `0.05`, the level before it is divided by the rules tried. |
+| `critical_value`, `t_statistic` | `z` and `T` below, rounded to 4 decimals. `null` unless the test was run. |
+| `verdict` | One of the four below, or `null` when no verdict is given. |
+| `days_needed` | `N` below: the number of daily leads, in all, at which the same mean and spread would pass the test. Only with `more months needed`. |
+| `months_needed` | The months still to go, beyond the days already seen: `ceil((days_needed - lead_days) / 21)`, at least 1. A month is 21 trading days. Only with `more months needed`. |
+| `sentence` | One plain sentence for a reader who is not a statistician. The command also prints it: `loop_scorecard: luck: <sentence>`. |
+
+### Verdict rules
+
+Tested in this order; the first that applies decides.
+
+1. No single rule in use: `verdict` `null`, nothing else is worked out.
+2. `forward.benchmark_series.dividends` is not `true` (false or unknown): no lead figure at all (`lead_days`, `mean_daily_lead`, `daily_lead_stdev`, `critical_value`, `t_statistic`, `days_needed`, `months_needed` are `null`), `verdict` `null`, and the sentence says no lead over the benchmark is claimed and why, with `benchmark_note`. The rule's own `forward_return` and the gap are still given: they do not involve the benchmark.
+3. Under 20 forward days: `too early to tell`. `"Too early to tell: 5 forward days. Under 20 days the numbers are mostly noise."` The mean and spread are shown, the test is not run.
+4. The mean daily lead is zero or negative: `no lead`. No number of months makes a lead that is not there significant, so there is no months figure.
+5. Every daily lead is the same number (standard deviation zero): `verdict` `null`. The statistic would divide by zero, and "infinitely significant" would be a false thing to say about made-up or broken data.
+6. `rules_tried` is `null`: `verdict` `null`. The level cannot be set without the count, and assuming one rule would overstate the evidence.
+7. `T > z`: `luck is an unlikely explanation`.
+8. Otherwise: `more months needed`, with `days_needed` and `months_needed`. `"At this lead it would take about 14 more months before luck is an unlikely explanation, counting the 160 rules tried."` From 24 months up the sentence adds the years.
+
+A mean or a standard deviation at or under `1e-12` is read as zero: curve points are dollars and cents on about $2,000, so a real daily difference is never that small, and a smaller number is rounding noise from the division.
+
+The verdict is information, like the rest of the scorecard (ADR-0030). It gates nothing.
+
+### The formula
+
+Symbols, in plain words:
+
+- `d_i`: the daily lead on forward day `i`: the rule's return that day minus the benchmark's, where a day's return is that day's curve point over the day before's, minus 1. The first curve day has no day before, so `n` forward days give `n - 1` leads.
+- `n`: the number of daily leads (`lead_days`).
+- `mean`: the average of the `d_i`.
+- `s`: their sample standard deviation: the square root of (the sum of squared distances from `mean`, divided by `n - 1`). Python's `statistics.stdev`.
+- `m`: the number of rules tried (`rules_tried`; 0 is counted as 1).
+- `alpha`: 0.05.
+- `z`: the point the standard normal distribution is below with probability `1 - alpha / (2 * m)`. `statistics.NormalDist().inv_cdf(1 - 0.05 / (2 * m))`, computed, never typed in. 1.960 for one rule, 3.090 for 25, 3.605 for 160.
+
+What is computed:
+
+```
+T            = mean / (s / sqrt(n))                    the test statistic
+significant  when T > z                                "luck is an unlikely explanation"
+N            = ceil((z * s / mean) ** 2)               days_needed (never below n)
+months       = max(1, ceil((N - n) / 21))              months_needed
+```
+
+Where each piece comes from:
+
+1. **The test.** The one-sample test of a mean against a fixed value, here zero: `T = (Ybar - mu0) / (s / sqrt(N))`, rejected two-sided at level `alpha` when `|T|` is beyond the `1 - alpha/2` point of the t distribution with `N - 1` degrees of freedom; "0.05 the most commonly used value". Source: NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.5.2, "Confidence Limits for the Mean", https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm. Two-sided is the standard form, and the stricter one; only the upper side is reported as a lead, because a rule that is significantly behind reads `no lead`.
+2. **Days needed.** `N` is the test statistic solved for the sample size: `mean / (s / sqrt(N)) = z` gives `N = (z * s / mean) ** 2`, rounded up. It is the handbook's sample-size formula for a two-sided test of a mean, `N = (z_{1-alpha/2} + z_{1-beta})^2 * (sigma / delta)^2`, with `sigma` set to `s`, the shift `delta` set to the observed `mean`, and the power term `z_{1-beta}` set to zero. Source: the same handbook, section 7.2.2.2, "Sample sizes required", https://www.itl.nist.gov/div898/handbook/prc/section2/prc222.htm. Zero for the power term means: the day the same average lead and the same spread would just reach the line. If the true lead were exactly the observed one, the test would pass by then only about half the time. With the handbook's own example power (`beta` 0.10, `z` 1.282) the figure would be larger by the factor `((z + 1.282) / z) ** 2`: 2.7 times for one rule, 1.8 times for 160. The panel reports the smaller, "at this lead" figure, as the plan words it; read it as a floor.
+3. **Raised for the rules tried.** Bonferroni: with `m` tests, each is run at level `alpha / m`, so the chance of even one false "significant" among them is at most `alpha`; two-sided, the quantile is at `1 - alpha / (2 * m)`. Source: the same handbook, section 7.4.7.3, "Bonferroni's method" (`t_{1 - alpha/(2g)}` for `g` comparisons; "the Bonferroni inequality insures that the overall confidence coefficient is at least 1 - alpha"), https://www.itl.nist.gov/div898/handbook/prc/section4/prc473.htm. That it needs no assumption about how the tests depend on each other, and that it is conservative with many or positively correlated tests: https://en.wikipedia.org/wiki/Bonferroni_correction, which cites Dunn, O. J. (1961), "Multiple Comparisons Among Means", Journal of the American Statistical Association 56(293), 52-64 (Wikipedia read, Dunn's paper not opened).
+4. **Why the count matters at all.** López de Prado, M. and Bailey, D. H. (2021), "The False Strategy Theorem: A Financial Application of Experimental Mathematics", American Mathematical Monthly 128(9), https://escholarship.org/uc/item/95t7k79q (the manuscript there was read): the best of many tried strategies looks good by luck alone, the bar a result must clear rises with the number of trials, and their example result that is significant after one trial stops being so after 89. Their own remedy (the expected maximum Sharpe ratio, the deflated Sharpe ratio, the minimum track record length) is not what is implemented here: the plan decided on the standard test with the level raised for the rules tried.
+5. **Normal instead of t.** `z` is the normal distribution's point, not the t distribution's: Python's standard library has the first and not the second, and no dependency is added. The handbook's sample-size page uses `z` the same way as its first step. The price, from the handbook's t table (section 1.3.6.7.2, https://www.itl.nist.gov/div898/handbook/eda/section3/eda3672.htm): at the 0.975 point the t value is 2.093 with 19 degrees of freedom, 2.000 with 60, 1.984 with 100, against 1.960; at the 0.999 point 3.579, 3.232, 3.174 against 3.090. So with about 20 days the line used here is 7% to 16% too low in that range, and more in the far tail that 160 rules need; from about 100 days it is within 3%. `days_needed` is usually well over 100, where this hardly matters. A `luck is an unlikely explanation` on fewer than about 60 days is the case to distrust.
+
+### Not verified
+
+- The formula of Bailey and López de Prado's "minimum track record length" ("The Sharpe Ratio Efficient Frontier", Journal of Risk 15(2), 2012/13) and of their "deflated Sharpe ratio" (2014) was not read: the pages opened name them but do not show them (the R package PerformanceAnalytics' `MinTrackRecord` help page gives the citation and the question it answers, not the formula; the SSRN page refused the request). Neither is implemented, and nothing here is copied from them.
+- Dunn (1961) and Bonferroni (1936) were not opened; the Bonferroni rule is taken from the NIST handbook, its properties from Wikipedia.
+- The t values for the exact tail 160 rules need (probability 0.99984) are not in the handbook's table, so "more in the far tail" above is a direction, not a number.
+- That 21 trading days make a month, and 365.25 days a year, are this repo's conventions (`engine/metrics.py`, the Monte Carlo block), not from a source.
+
+### Weaknesses
+
+- Daily returns are not independent and not normal. Volatility clusters and losses come in runs, so the real spread of the mean is wider than `s / sqrt(n)` says, and the test is too easily passed. The sentence for a passed test says the test is rough.
+- The observed lead is itself noisy. `months_needed` asks "if the average lead and the spread stay exactly as seen". With 20 days the average lead can be several times too big or the wrong sign, so the months figure can swing from a few to hundreds between one week and the next. It is an order of magnitude at best.
+- It is a floor, not a forecast (point 2 above): no allowance for power.
+- Bonferroni is conservative. The rules tried are close variants on the same few symbols, far from independent, so dividing by the full count asks for more than is needed. That errs toward "more months", which is the safe side here.
+- The count is only as good as the record. `attempt_count` is taken as given; rules tried and never logged, and the ideas borrowed from published research that others data-mined, are not in it. The false-strategy paper's authors make the same point about earlier selection.
+- The normal approximation understates the line on few days (point 5).
+- The level is spent once, but the panel is read every day. Looking daily and stopping at the first pass raises the chance of a false pass above 5%. Nothing corrects for that.
+- The lead ignores risk: a rule that leads by taking more risk than the benchmark passes the same test.
+- The gap compares a backtest over many years with a forward stretch of weeks, each as a yearly rate. Under about a year of forward days it mostly shows noise.
+
+### The backtest figure
+
+`--backtest <file>` is optional. The file is a grid result as `scripts/run_grid.py` writes it (`docs/specs/grid.md`), the one existing output that records a rule in a form that can be matched: `scripts/run_backtest.py`'s output does not record `months`. These fields are read and nothing else: `results[].combo`, and `results[].metrics.cagr`, `.start` and `.end`. A file with only those is accepted too.
+
+A row is the rule's backtest when its `combo`, without `cost_multiplier`, has the rule's `rule_key`, and `cost_multiplier` is absent or 1. Rows with any other dial (`out`, a limit) or a symbol no paper rule can hold are passed over, as are rows for other rules.
+
+- No file given, no row for the rule, two or more rows for the rule that differ in `cagr`, `start` or `end`: no figure, and `backtest_note` says which. It does not pick one.
+- A window ending after 2024-12-02 is never shown (`backtest_note` says so): it reaches the sealed holdout or the forward days.
+- A file that cannot be read, is not JSON, or is not that shape is bad input: exit 2, like a bad forward file.
+
+The daily loop passes the newest `results/grid-*.json` on `main` that holds the rule in use on the tuning window. For the starting rule (QQQ hold + vol target 15%) that is `results/grid-0014.json` (2016-01-04 to 2024-12-02). The script loads no market data and runs no backtest.
+
+### Example
+
+21 forward days, 160 rules tried, a benchmark with dividends:
+
+```json
+"luck": {"rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "forward_days": 21,
+ "rules_tried": 160, "rules_tried_note": null, "forward_return": 0.0201, "forward_return_per_year": 0.2964,
+ "backtest_return_per_year": 0.12, "backtest_window": "1999-03-10 to 2015-12-31", "backtest_note": null,
+ "backtest_label": "not evidence: only forward days count", "gap_per_year": -0.1764,
+ "lead_days": 20, "mean_daily_lead": 0.001, "daily_lead_stdev": 0.00307794, "alpha": 0.05,
+ "critical_value": 3.6047, "t_statistic": 1.453, "verdict": "more months needed", "days_needed": 124,
+ "months_needed": 5,
+ "sentence": "At this lead it would take about 5 more months before luck is an unlikely explanation, counting the 160 rules tried."}
+```
+
+By hand: `z * s / mean = 3.6047 * 3.07794 = 11.095`, squared 123.1, so `N` is 124; `124 - 20 = 104` more trading days; `ceil(104 / 21)` is 5 months.
+
+### Schema
+
+`schema` stays `2`. `luck` is a new section; no field that existed changed its name or meaning.
+
+### On the dashboard (A7)
+
+`.claude/skills/daily-loop/SKILL.md`, steps 5, 7 and 8: the scorecard command takes `--backtest`; the loop runs it again after the day's decision line so `rules_tried` counts that day; the day's log page records `luck.sentence`; the dashboard shows the luck panel beside every result (the sentence, forward days, rules tried, the gap), labels every backtest number "not evidence: only forward days count", shows `forward.benchmark_note`, and never calls a rule a beat of SPY while `beat_benchmark` is null.
+
+### Tests (`tests/test_luck_panel.py`, `tests/test_daily_loop_skill.py`)
+
+Made-up curves built in the test from chosen daily returns; made-up decision lines and grid files; no network, no market data, nothing dated in the holdout.
+
+- A6, forward days: `test_a6_forward_days_are_reported`.
+- A6, rules tried: `test_a6_rules_tried_is_the_last_decision_lines_count`; no decision lines: `test_no_decision_lines_means_rules_tried_is_unknown_and_no_test_is_run`.
+- A6, the gap: `test_a6_gap_is_backtest_minus_forward_each_per_year`; backtest absent, for another rule, matched by `rule_key`, rows with other dials passed over, two that differ, one that reaches the holdout, under 20 days, each malformed file by field name; a grid file the repo already has.
+- A6, the sentence: `test_a6_too_early_sentence_under_twenty_days` and the boundary at 1, 19, 20 and 21 days; `test_a6_months_needed_matches_a_hand_computation` (the formula written out in the test: 20 leads of +0.4% and -0.2%, 25 rules, 91 days, 4 months); the critical value against the handbook's table (1.960, 3.090); more rules tried means more months; a lead already significant with one rule and not with 160; zero and negative lead; zero variance; one day and no days; a benchmark without dividends or unknown gives no lead figure and no months; no rule in use, several, the same rule twice.
+- Shape: the section order, every key present for every verdict, rounding, inputs untouched, the other sections unchanged by `--backtest`, byte-identical output, the `--backtest` flag, exit 2 for a bad backtest file with the old output untouched.
+- A7: `test_a7_dashboard_shows_the_luck_panel_beside_every_result` and `test_a7_dashboard_labels_backtests_not_evidence`; in `tests/test_daily_loop_skill.py`, the scorecard command's `--backtest` and where its file comes from, the second run and the log page, `benchmark_note`, and never claiming a beat while `beat_benchmark` is null. These check the skill's words, not what an agent then does.

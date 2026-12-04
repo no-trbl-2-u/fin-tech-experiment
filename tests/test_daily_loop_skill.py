@@ -1,5 +1,6 @@
-"""Keeps the daily-loop skill honest (plan/08, chunk 08.3, acceptance A4): the text the loop follows
-must name the decision script, the scorecard and its rules, and still carry every hard limit.
+"""Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7): the text the
+loop follows must name the decision script, the scorecard and its rules, the luck panel and the
+"not evidence" label, and still carry every hard limit.
 
 Reads one tracked file. It checks words, not behaviour: the loop itself is run by an agent.
 """
@@ -87,3 +88,38 @@ def test_dashboard_shows_the_scorecard():
     text = step("Dashboard")[1]
     for word in ("scorecard", "not tracked", "not scored yet", "too_few_days", "noise", "SPY"):
         assert word in text, word
+
+
+# ---- 08.5: the luck panel (acceptance A7; see also tests/test_luck_panel.py) -------------------
+
+def test_scorecard_command_passes_the_backtest_file_and_says_where_it_comes_from():
+    text = step("scorecard")[1]
+    assert "--backtest" in text and "results/grid-" in text and "scripts/run_grid.py" in text
+    assert "2024-12-02" in text and "never hand-write" in text.lower()
+    assert "luck.sentence" in text and "not evidence" in text
+
+
+def test_luck_panel_counts_todays_line_and_goes_in_the_log():
+    text = step("log")[1]
+    assert "luck.rules_tried" in text and "once more" in text
+    assert re.search(r"log/YYYY-MM-DD\.md[^.]*luck sentence", text)
+    assert "luck sentence" in step("Report")[1]
+
+
+def test_dashboard_shows_the_luck_panel_beside_every_result():
+    text = step("Dashboard")[1]
+    assert "luck panel beside every result" in text
+    for word in ("`luck.sentence`", "forward days", "rules tried", "gap_per_year", "never as zero"):
+        assert word in text, word
+
+
+def test_dashboard_labels_every_backtest_number_not_evidence():
+    text = step("Dashboard")[1]
+    assert re.search(r"every backtest number.{0,80}not evidence: only forward days count", text)
+
+
+def test_dashboard_shows_the_benchmark_note_and_never_claims_a_beat_it_cannot():
+    text = step("Dashboard")[1]
+    assert "`forward.benchmark_note`" in text
+    assert re.search(r"Never call a rule a beat of SPY while `beat_benchmark` is null", text)
+    assert "no beat is claimed" in text

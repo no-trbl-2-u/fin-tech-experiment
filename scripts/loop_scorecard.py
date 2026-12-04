@@ -22,12 +22,24 @@ price series the benchmark is and whether it counts dividends in, from the forwa
 `benchmark_series`. Unless that says dividends are in, every `beat_benchmark` is null: no beat is
 claimed against a benchmark without dividends or of an unknown series (a forward file from before
 the field reads as unknown). A symbol fetched with another adjustment than the benchmark's is bad input.
+
+Luck panel (chunk 08.5): the top-level `luck` section is about the rule in use (`results[].current`
+in the forward file): forward days, rules ever tried (the last decision line's `attempt_count`), its
+forward return, the gap to its backtest return (each per year; the backtest figure comes from the
+optional `--backtest`, a scripts/run_grid.py output, and is labelled "not evidence"), and one plain
+sentence: "too early to tell" under 20 forward days, then how many more months of the same daily
+lead over the benchmark would be needed before luck is an unlikely explanation. The test is the
+one-sample test of the mean daily lead against zero at the 5% level, two-sided, at 5% divided by
+the rules tried (Bonferroni), with the normal distribution's critical value. Formula, sources and
+weaknesses: docs/specs/loop-log.md, "Luck panel". No lead figure and no verdict unless the
+benchmark's series includes dividends.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
 import json
 import math
 import os
+import statistics
 import sys
 import tempfile
 from bisect import bisect_right
@@ -46,6 +58,17 @@ MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's
 PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
+
+# Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
+ALPHA = 0.05             # the 5% level, before it is divided by the rules tried
+MONTH = 21               # trading days in a month, for "months needed"
+LEAD_PLACES = 8          # a daily lead is a small number: 0.0001 is one hundredth of a percent
+STAT_PLACES = 4
+TINY = 1e-12             # a mean or a spread of daily leads at or under this is rounding noise, read as zero
+TUNING_END = "2024-12-02"                    # the last day before the sealed holdout (ADR-0019, ADR-0030)
+BACKTEST_LABEL = "not evidence: only forward days count"
+TOO_EARLY, NO_LEAD = "too early to tell", "no lead"
+UNLIKELY, MORE_MONTHS = "luck is an unlikely explanation", "more months needed"
 
 
 class ScorecardError(ValueError):
@@ -207,10 +230,168 @@ def _beat(a, b):
     return None if a is None or b is None else a > b
 
 
-def score(decisions, forward):
-    """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded.
+def critical_value(rules_tried):
+    """The value the test statistic must pass: the standard normal quantile at 1 - ALPHA / (2 * rules tried).
 
-    Raises ScorecardError on a bad forward file. Does not change its arguments.
+    Two-sided 5% test, with the level divided by the number of rules tried (Bonferroni). 1.96 for one
+    rule; it rises with the count. From Python's statistics.NormalDist, never a typed-in constant.
+    """
+    return statistics.NormalDist().inv_cdf(1 - ALPHA / (2 * max(1, rules_tried)))
+
+
+def _current(forward):
+    """(rule, why not): the one rule marked `current` in the forward file, or None and a plain sentence."""
+    seen = {}
+    for r in forward["results"]:
+        if r.get("current") is True:
+            seen.setdefault(loop_log.rule_key(r["rule"]), r["rule"])
+    if len(seen) == 1:
+        return next(iter(seen.values())), None
+    if not seen:
+        return None, "No rule is marked as the one in use in the forward file, so there is no luck panel today."
+    return None, (f"{len(seen)} rules are marked as the one in use in the forward file, so there is no luck panel "
+                  f"today.")
+
+
+def backtest_figure(backtest, rule):
+    """(return per year, window, note) of `rule` in a backtest file; the first two are None with a note why.
+
+    `backtest` is a scripts/run_grid.py output, loaded, or None. Read: `results[].combo` and
+    `results[].metrics.cagr`, `.start`, `.end`. A row counts when its combo is the rule and nothing
+    else: `cost_multiplier` absent or 1, no other dial, and the same `rule_key`. Raises ScorecardError
+    when the file is not that shape. A window ending after TUNING_END is never shown.
+    """
+    if backtest is None:
+        return None, None, "no backtest file was given"
+    if not isinstance(backtest, dict):
+        raise _bad("backtest file", "must be a JSON object, as scripts/run_grid.py writes it")
+    rows = backtest.get("results")
+    if not isinstance(rows, list):
+        raise _bad("backtest results", "must be a list, as scripts/run_grid.py writes it")
+    key, found = (None if rule is None else loop_log.rule_key(rule)), []
+    for i, r in enumerate(rows):
+        name = f"backtest results[{i}]"
+        if not isinstance(r, dict):
+            raise _bad(name, "must be an object")
+        for k in ("combo", "metrics"):
+            if not isinstance(r.get(k), dict):
+                raise _bad(f"{name}.{k}", "must be an object")
+        combo = {k: v for k, v in r["combo"].items() if k != "cost_multiplier"}
+        if r["combo"].get("cost_multiplier", 1) != 1:
+            continue                                 # a costs-doubled run is not the rule as the loop trades it
+        try:
+            if loop_log.rule_key(combo) != key:
+                continue
+        except loop_log.LoopLogError:
+            continue                                 # another dial (out, a limit) or a symbol no paper rule can hold
+        m = r["metrics"]
+        g = m.get("cagr")
+        if isinstance(g, bool) or not isinstance(g, (int, float)) or not math.isfinite(g):
+            raise _bad(f"{name}.metrics.cagr", "must be a number")
+        for k in ("start", "end"):
+            _iso(f"{name}.metrics.{k}", m.get(k))
+        found.append((round(g, PLACES), m["start"], m["end"]))
+    if rule is None:
+        return None, None, "no rule in use to look up"
+    found = sorted(set(found))
+    if not found:
+        return None, None, "the backtest file has no result for this rule"
+    if len(found) > 1:
+        return None, None, f"the backtest file has {len(found)} different results for this rule"
+    g, start, end = found[0]
+    if end > TUNING_END:
+        return None, None, (f"the backtest's window ends {end}, after {TUNING_END}: it reaches the sealed holdout "
+                            f"or the forward days, so it is not shown")
+    return g, f"{start} to {end}", None
+
+
+def _months(n):
+    return f"{n:,} more month{'' if n == 1 else 's'}" + (f" (about {round(n / 12):,} years)" if n >= 24 else "")
+
+
+def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
+    """The luck panel for the rule in use. Spec: docs/specs/loop-log.md, "Luck panel".
+
+    `ds`, `bench`, `curves` are `load_forward`'s; `bs` is `benchmark_series`'s. Every key is always
+    there; what cannot be said is null and the sentence says why.
+    """
+    n = forward["days"]
+    tried = decisions[-1]["attempt_count"] if decisions else None
+    rule, why = _current(forward)
+    g, window, bnote = backtest_figure(backtest, rule)
+    out = {"rule": rule, "label": None if rule is None else paper_rules.label(rule), "forward_days": n,
+           "rules_tried": tried,
+           "rules_tried_note": None if decisions else "no decision lines yet, so the count of rules tried is not known",
+           "forward_return": None, "forward_return_per_year": None,
+           "backtest_return_per_year": g, "backtest_window": window, "backtest_note": bnote,
+           "backtest_label": BACKTEST_LABEL, "gap_per_year": None,
+           "lead_days": None, "mean_daily_lead": None, "daily_lead_stdev": None,
+           "alpha": ALPHA, "critical_value": None, "t_statistic": None,
+           "verdict": None, "days_needed": None, "months_needed": None, "sentence": why}
+    if rule is None:
+        return out
+    eq = curves[loop_log.rule_key(rule)]
+    out["forward_return"] = _ret(eq, 0)
+    span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days
+    if n >= MIN_DAYS and span > 0:                   # a few days, annualised, is a wild number: not given
+        out["forward_return_per_year"] = round((eq[-1] / eq[0]) ** (365.25 / span) - 1, PLACES)
+        if g is not None:
+            out["gap_per_year"] = round(g - out["forward_return_per_year"], PLACES)
+    sym = forward["benchmark"]
+    if bs["dividends"] is not True:
+        out["sentence"] = (f"No lead over the benchmark is claimed, so there is no luck test: "
+                           f"{benchmark_note(bs)}.")
+        return out
+    leads = [(eq[i] / eq[i - 1]) - (bench[i] / bench[i - 1]) for i in range(1, len(eq))]
+    k = len(leads)
+    mean = math.fsum(leads) / k if k else None
+    sd = statistics.stdev(leads) if k >= 2 else None
+    if sd is not None and sd <= TINY:
+        sd = 0.0
+    out["lead_days"] = k
+    out["mean_daily_lead"] = None if mean is None else round(mean, LEAD_PLACES)
+    out["daily_lead_stdev"] = None if sd is None else round(sd, LEAD_PLACES)
+    if n < MIN_DAYS:
+        out["verdict"] = TOO_EARLY
+        out["sentence"] = (f"Too early to tell: {n} forward day{'' if n == 1 else 's'}. "
+                           f"Under {MIN_DAYS} days the numbers are mostly noise.")
+        return out
+    if mean <= TINY:
+        out["verdict"] = NO_LEAD
+        out["sentence"] = (f"No lead over {sym} in {n} forward days: the rule's average daily return is not above "
+                           f"{sym}'s, so no number of months would make it look like more than luck.")
+        return out
+    if not sd:
+        out["sentence"] = (f"The rule led {sym} by the same amount on every one of {n} forward days, so the luck "
+                           f"test cannot be run: it needs days that differ.")
+        return out
+    if tried is None:
+        out["sentence"] = (f"The number of rules tried is not known (no decision lines yet), so the luck test is "
+                           f"not run on these {n} forward days.")
+        return out
+    z = critical_value(tried)
+    t = mean / (sd / math.sqrt(k))
+    out["critical_value"], out["t_statistic"] = round(z, STAT_PLACES), round(t, STAT_PLACES)
+    counting = f"counting the {tried:,} rule{'' if tried == 1 else 's'} tried"
+    if t > z:
+        out["verdict"] = UNLIKELY
+        out["sentence"] = (f"Luck is an unlikely explanation for this lead over {sym} after {n} forward days, "
+                           f"{counting}. The test is rough: it treats every day as independent of the others.")
+        return out
+    need = max(k, math.ceil((z * sd / mean) ** 2))    # daily leads in all for the same mean and spread to pass z
+    out["verdict"] = MORE_MONTHS
+    out["days_needed"] = need
+    out["months_needed"] = max(1, math.ceil((need - k) / MONTH))
+    out["sentence"] = (f"At this lead it would take about {_months(out['months_needed'])} before luck is an "
+                       f"unlikely explanation, {counting}.")
+    return out
+
+
+def score(decisions, forward, backtest=None):
+    """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
+    `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure).
+
+    Raises ScorecardError on a bad forward or backtest file. Does not change its arguments.
     """
     ds, bench, curves = load_forward(forward)
     bs = benchmark_series(forward)
@@ -246,6 +427,7 @@ def score(decisions, forward):
                    "changes_made": len(changes), "changes_scored": counts[SCORED], "changes_helped": helped,
                    "changes_not_tracked": counts[NOT_TRACKED], "changes_not_scored_yet": counts[NOT_SCORED_YET],
                    "forward_days": n, "too_few_days": n < MIN_DAYS},
+        "luck": luck(decisions, forward, ds, bench, curves, bs, backtest),
         "changes": changes,
     }
 
@@ -277,6 +459,8 @@ def main(argv=None):
     ap.add_argument("--decisions", required=True, help="decisions.jsonl; a file that does not exist is no decisions")
     ap.add_argument("--forward", required=True, help="the newest forward JSON from scripts/forward_sim.py")
     ap.add_argument("--out", required=True, help="where to write the scorecard JSON")
+    ap.add_argument("--backtest", help="optional: a scripts/run_grid.py output holding the rule in use; its "
+                                       "return per year goes in the luck panel, labelled not evidence")
     a = ap.parse_args(argv)
     try:
         try:
@@ -288,7 +472,14 @@ def main(argv=None):
                 forward = json.load(f)
         except (OSError, ValueError) as e:
             raise ValueError(f"forward file: {e}") from None
-        text = dumps(score(decisions, forward))
+        backtest = None
+        if a.backtest:
+            try:
+                with open(a.backtest, encoding="utf-8") as f:
+                    backtest = json.load(f)
+            except (OSError, ValueError) as e:
+                raise ValueError(f"backtest file: {e}") from None
+        text = dumps(score(decisions, forward, backtest))
     except ValueError as e:
         print(f"loop_scorecard: bad input: {e}", file=sys.stderr)
         return 2
@@ -300,6 +491,7 @@ def main(argv=None):
           f"{t['changes_not_scored_yet']} not scored yet; {t['forward_days']} forward days"
           f"{' (too few to judge)' if t['too_few_days'] else ''} -> {a.out}")
     print(f"loop_scorecard: benchmark: {card['forward']['benchmark_note']}")
+    print(f"loop_scorecard: luck: {card['luck']['sentence']}")
     return 0
 
 
