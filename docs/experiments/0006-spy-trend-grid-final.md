@@ -26,8 +26,23 @@ Same as 0003: `data/verified/spy_daily.csv` (spot-checked; full compare pending)
 
 Filled in after the run. Leave empty before.
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
+- Date run: 2026-12-04
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-04d-grid.yaml --experiment 0006 --out results/grid-0006.json`
+- Numbers (cost multiplier 1; SPY: return 245.67%, CAGR 14.9%, max drawdown 33.79%; 0 refused orders in all 21 combinations):
+
+| Setting | Return | CAGR | Max drawdown | Drawdown ratio | After tax (24%) | Fills |
+|---|---|---|---|---|---|---|
+| Buy and hold | 244.21% | 14.88% | 33.74% | 0.998 | 244.21% | 1 |
+| Trend 3 | 112.93% | 8.85% | 28.88% | 0.855 | 92.41% | 29 |
+| Trend 4 | 124.67% | 9.51% | 16.69% | 0.494 | 101.69% | 25 |
+| Trend 6 | 159.52% | 11.29% | 15.79% | 0.467 | 137.04% | 17 |
+| Trend 8 | 147.67% | 10.71% | 25.61% | 0.758 | 127.31% | 13 |
+| Trend 10 | 105.03% | 8.39% | 25.61% | 0.758 | 92.31% | 17 |
+| Trend 12 | 123.87% | 9.46% | 22.61% | 0.669 | 112.14% | 13 |
+
+- Pass or fail: **Fail.** No trend setting matched SPY's return. Trend 4, 6 and 12 met the drawdown test; trend 8 and 10 missed it (0.758); trend 3 missed it (0.855).
 - Notes:
+  - Best trend by return: 6 months, 159.52% vs SPY 245.67% (86 points behind), drawdown ratio 0.467.
+  - Costs barely matter here: 4x costs cost trend 6 about 2 points of total return.
+  - After-tax at 24% costs the trend rules 12 to 23 points more; buy-and-hold pays none (never sells).
+  - Holdout untouched. Attempt count now 86.

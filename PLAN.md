@@ -36,7 +36,6 @@ Tests gate every merge to `main` (`tests.yml`, ADR-0016).
 | D. QuantConnect finalist re-run | ADR-0026 | Not started | No code or spec | Only for the finalist, before the holdout. Rules must port to Python/LEAN. No account link, no orders. A large gap in return or drawdown blocks the finalist until explained. Cost not yet checked. |
 | E. Weekly checker | ADR-0023 T12; ADR-0022 T7; `CHARTER.md` s6 | Done in code, dormant | `.github/workflows/heartbeat.yml` already covers it: Mondays 14:17 UTC, opens or updates a GitHub issue if the last ledger record is over 8 days old. It checks nothing unless repo variable `PAPER_RUN_ACTIVE` is `true`. `docs/specs/alerts.md` describes it. | Nothing to build. The owner sets `PAPER_RUN_ACTIVE` when paper-run is scheduled. No test covers the workflow. |
 | F. Live adapter | `CHARTER.md` s2, s4, s9; ADR-0006, ADR-0013 | Not started, later | Paper adapter refuses live (`docs/specs/alpaca-adapter.md`) | Blocked on Q6 and Q11 (`docs/QUESTIONS.md`) and a passed gate. Armed by the owner only. |
-
 | G. Notional buys on Alpaca | Experiment 0005; `engine/broker.py` | Sim done | The sim fills what the cash buys when the open is higher than the signal close | `engine/alpaca_adapter.py` still sends qty orders; switch fractional buys to notional market orders so paper matches the sim. |
 
 ## Undecided (do not build around these; ask the owner)
