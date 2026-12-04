@@ -1,0 +1,18 @@
+{
+  "adjustment": "all",
+  "asset_class": "crypto",
+  "feed": "iex",
+  "fetched_at_utc": "2026-12-04T08:27:40Z",
+  "first_date": "2021-01-01",
+  "last_date": "2026-12-03",
+  "row_count": 2163,
+  "source": "alpaca-py CryptoHistoricalDataClient.get_crypto_bars",
+  "symbol": "ETH/USD",
+  "timeframe": "1Day",
+  "verification": {
+    "status": "single source, sanity-checked; no second-source compare",
+    "source_run": "GitHub Actions verify-data run 47297677821 or 47297674553 (artifact downloaded 2026-12-04)",
+    "checks": "no non-positive prices; high >= open/close >= low on every row; one row per calendar day, none missing; largest daily moves fall on known market days (2020-03, 2021-05, 2025-04-09)",
+    "caveat": "crypto history from Alpaca starts 2021-01-01; with a 2-year holdout the tuning window is about 4 years"
+  }
+}
