@@ -28,3 +28,5 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0022](0022-cockpit-alerts-killswitch-data.md) | Cockpit, alerts, kill switch and data feed for the paper stage | Proposed |
 | [0023](0023-engineering-choices-round-3.md) | Fractional shares, stored price data, weekly heartbeat, daily crypto, simple options model | Proposed |
 | [0024](0024-paper-size-window-daily-stop-attempt-cap.md) | Paper size $2,000, all available history, daily stop blocks buys, 50 attempts per check-in | Proposed |
+| [0025](0025-holdout-tax-failed-gate.md) | Two-year holdout, pre- and after-tax reports, failed gate goes back one stage | Proposed |
+| [0026](0026-quantconnect-finalist-crosscheck.md) | Finalists are re-run on QuantConnect as an independent backtest | Proposed |

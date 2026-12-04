@@ -40,12 +40,12 @@ jobs:
       - name: Check Alpaca paper secrets are present
         id: keys
         env:
-          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
-          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
         run: |
           if [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "NOTICE: APCA_API_KEY_ID / APCA_API_SECRET_KEY are not set as repository secrets. Nothing was run."
+            echo "NOTICE: repository secrets ALPACA_API_KEY / ALPACA_API_SECRET are not set. Nothing was run."
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
             echo "Alpaca paper secrets are present (values not shown)."
@@ -78,8 +78,8 @@ jobs:
       - name: Paper session
         if: steps.keys.outputs.present == 'true'
         env:
-          APCA_API_KEY_ID: ${{ secrets.APCA_API_KEY_ID }}
-          APCA_API_SECRET_KEY: ${{ secrets.APCA_API_SECRET_KEY }}
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
           EXPERIMENT: ${{ inputs.experiment }}
           SUBMIT: ${{ inputs.submit }}
         run: |

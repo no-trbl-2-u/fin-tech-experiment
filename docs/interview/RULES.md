@@ -63,3 +63,4 @@ These rules are general. Nothing here is about finance. The evidence behind each
 
 - 2026-12-02, round 1: no rule says what to do when a comprehension check is answered wrongly. What worked: a visual explainer, then a simpler re-ask with concrete dollar amounts in the options.
 - 2026-12-02, round 1: the owner answered a cost question in Claude usage, not dollars. Offer usage as a unit when asking about AI costs.
+- 2026-12-04, round 4: the owner asked that every question say whether its value would make a good dashboard knob. Add "Knob? yes/no, why" to each question from now on.
