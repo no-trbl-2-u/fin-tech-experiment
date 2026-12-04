@@ -41,5 +41,8 @@ Only the owner decides a run's status is `counts`.
 | 0011 | Bonds when out (IEF), SPY and QQQ | shakedown | confounded: switch-day buys refused (fixed after); QQQ weekly 26 > IEF still passed, 370.6%, ratio 0.69 |
 | 0012 | BTC, ETH | shakedown | fail: drawdowns 1.6x-3.2x SPY's |
 | 0013 | 0011 clean re-run (check-in 3 budget) | shakedown | fail: the 0011 pass was the bug; best QQQ > IEF ratio 0.85-0.92 |
+| 0014 | Rules from research: vol targeting, TSMOM 12, weekly 26 + vol targeting | shakedown | fail: vol targeting Sharpe 1.04-1.09 vs SPY 0.88 but return short |
+| 0015 | SPY weekly 26 on US market 1926-2015, unchanged | shakedown | fail (narrow): 9.5%/yr vs 9.7%; fails every decade since 1980 |
+| 0016 | QQQ settings on Nasdaq-100 1986-2015, unchanged | shakedown | QQQ weekly 26 does not replicate (drawdown 58%); QQQ hold +vt15 passes before tax |
 
-Attempt count: 143. Check-in 2 used 50 of 50; check-in 3 has used 6 (0013). Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0012.
+Attempt count: 154. Check-in 2 used 50 of 50; check-in 3 has used 17 (0013-0016). Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0016. Analyses (no new attempts): `analysis-checkin2.md`.
