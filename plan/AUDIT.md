@@ -92,4 +92,49 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/ledger.md`. Every append now also writes `<ledger>.head` (the last record's number and hash), after the ledger line, through a temporary file. Appends are about 3.7 times slower on this PC (500 appends: 0.36 s before, 1.32 s after), which grids and the forward simulation also pay on their throwaway ledgers. A failed head write raises a plain `OSError` after the record is already in the ledger; the next append catches the head up. Also found, not changed: on Windows the ledger's lines end in CRLF (the file is opened in text mode), so a ledger appended on Windows after Linux has mixed endings; hashes are unaffected.
 - default taken: built as the spec says, with the sync kept. The paper ledger on GitHub is unaffected: the workflow commits `ledger.jsonl` only.
 
+### [ ] [needs-user-call] The dollar rule for paper buys (04.1)
+- category: product
+- context: `docs/specs/alpaca-adapter.md`. A fractional stock buy now goes to Alpaca paper as a dollar order for `qty` times the signal close, rounded down to whole cents; a result under $1 is refused. Sells, whole-share buys, buys with no price and all crypto stay quantity orders. One difference from the simulator remains: the simulator spends `qty` times the next open (clipped to its cash), paper spends `qty` times the signal close, so the two differ by the overnight move on each buy. Alpaca also accepts dollar orders for crypto; crypto was left as quantity orders.
+- default taken: built as spec 04 says. The simulator was not changed, because that would move every backtest number.
+
+### [ ] [needs-user-call] The dashboard page in the repo: choices made by the builder (07.1)
+- category: product
+- context: `docs/specs/dashboard.md`. `scripts/build_dashboard.py` now also writes `docs/dashboard/index.html` on every build (about 590 KB, the curves inside it), unless `--no-static` is given. All outputs are written as UTF-8 with Unix line ends on every OS. The page still links Google Fonts, as the template always did; offline it falls back to a system font. The tracked check-in 2 page is one template line behind until that check-in is rebuilt. A failed write of the static page after the check-in pair is written leaves a partial build.
+- default taken: built as spec 07 says. The first page was made from check-in 2's stored curves; no grid was re-run and no bar file read.
+
+### [ ] [needs-user-call] "Months needed" now allows for a 90% chance to pass (16.1)
+- category: product
+- context: `docs/specs/loop-log.md`, "Luck panel". `POWER = 0.9` in `scripts/loop_scorecard.py` (NIST e-Handbook 7.2.2.2). The old figure stays as `months_needed_floor`, and the scorecard's `schema` is 3. 80% would give a shorter wait; a higher chance a longer one. The handbook's correction for a small sample is not applied (the standard library has no t quantile), so the figure is slightly low when it is under about 100 days. Months quoted in log pages written before this change are floors. Specs 12, 14 and 15 still say "`schema` stays 2"; it is 3 now.
+- default taken: 90%, as spec 16 says. Your call: keep 90%, or name another chance.
+
+### [ ] [needs-user-call] Dollar-buy fills: what the tests pin and what stays open (04.2)
+- category: product
+- context: `docs/specs/reconcile.md`, `docs/specs/alpaca-adapter.md`. A dollar buy's fill is recorded with the shares and price Alpaca reports, and reconciliation compares those, never the sized quantity. Nothing needed fixing. Still open: whether real Alpaca paper cash stays within the $0.01 tolerance over many fills (not provable without a real run); a fill increase of one billionth of a share is not recorded as its own fill; `reconcile(..., broker=...)` drops the starting cash unless it was recorded with the same broker tag, and then fails closed.
+- default taken: tolerances unchanged (one millionth of a share; one cent of cash in tests).
+
+### [ ] [needs-user-call] Ten pre-trade checks the governor does not fully make (13.1)
+- category: product
+- context: `docs/specs/governor.md`, "Pre-trade checks", measured against the SEC and FINRA lists of checks a broker must make before an order goes out (used as a yardstick; that rule binds brokers, not this project). Missing: nothing compares an order's size with what the symbol normally trades in a day. Partly covered: on the Alpaca path no code of ours checks the order against cash before sending; no cap on all positions added together; the charter's "$125 lost on the first $500" stop has no governor rule; nothing compares the order's price with a second price; the only order-rate period is a day and there is no cap on dollars sent per period; only the daily run refuses a duplicate order; nothing asks whether a symbol is halted or the market is open; anyone holding the keys can bypass the adapter; nothing forces a new broker to call the governor. The header of `config/limits.yaml` still calls ADR-0017 "Proposed".
+- default taken: described only; no rule was added. Each is a choice about limits or scope, so each is yours. Spec 13's later chunks build none of them.
+
+### [ ] [needs-user-call] Dual momentum: how this version departs from the published one (15.2)
+- category: product
+- context: `docs/specs/strategies.md`, "Dual momentum". None of Antonacci's own pages or papers could be opened (each refused the fetch), so the rules rest on three third-party summaries, cited there. Departures: SPY, QQQ and IWM with IEF as the safe asset replace US stocks, international stocks and aggregate bonds (the plan's choice, so the rule no longer chooses between the US and the rest of the world); the winner must beat zero, not the Treasury-bill return, so it stays in stocks in some months the published rule would leave; a tie goes to the first symbol listed; any missing price means all cash. The repo holds a bill-rate file (`data/long/rf_daily.csv`) that was not used: it does not pass the clock gate and the daily simulation does not fetch it.
+- default taken: built as described, as a fixed baseline the daily loop cannot select or tune. If you have the book, the thing to check is whether it tests the S&P 500 against bills first or the winner.
+
+### [ ] [needs-user-call] The idea record: limits and screens chosen by the builder (11.1)
+- category: product
+- context: `docs/specs/idea-record.md`. An idea the daily loop files is nine fields, checked by `engine/idea.py`. Chosen without a plan figure: length limits (title 100 characters, rule 300, evidence 600, test 600) and at most 10 symbols; "evidence cites numbers" means at least one digit; the word screen refuses any mention of the governor, the limits file, the stop flag, the kill switch, the holdout, or a governor key name, which also refuses honest phrases such as "in risk-off mode" and "allow short". Not screened, left to your review at `/oversight`: shorting, leverage, options, crypto, news or paid data, ANT written in prose rather than in the symbol list, and an existing rule filed under a new name.
+- default taken: built as described. An idea is only ever a proposal on paper; nothing here lets one trade.
+
+### [ ] [needs-user-call] Under 60 forward days a lead that passes the luck test gets no verdict (16.2)
+- category: product
+- context: `docs/specs/loop-log.md`, "Luck panel"; `TRUSTED_DAYS` in `scripts/loop_scorecard.py`. Under 60 forward days `luck.verdict` is `null` and the sentence says the pass is not trusted yet, with the days still to go; the statistic and the bar are still shown. 60 is the builder's setting, not from a source: it is where the handbook's t table is about 2% (one rule) to 5% (25 rules) above the normal bar. It is a cut-off, not a correction: from day 60 the bar is still the normal one, and a strong real lead also waits until day 60.
+- default taken: 60. Owner's call: keep 60, pick another number, or ask for a real t quantile (needs a dependency or a typed-in table).
+
+### [ ] [needs-user-call] The two dashboard pages are compared by a test, not looked at in a browser (07.2)
+- category: engineering
+- context: `docs/specs/dashboard.md`, "How to check that the two pages match". `tests/test_build_dashboard.py` shows the page in the repo and the check-in's page carry the same data and the same script, so they show the same before-tax and after-tax numbers. Nobody opened the page at 1280 and 390 wide: the Browser pane refused the local file and Playwright has no browser installed on this PC. The test does not compare the committed pages against today's template, and it tolerates the one line by which check-in 2's page (built before 07.1) differs.
+- default taken: closed on the test plus five by-eye steps written in the spec. Owner's call: open `docs/dashboard/index.html` once at both widths, or install a Playwright browser so later chunks can check rendering.
+
 (no audit findings yet — run `/iterate audit` to populate)
