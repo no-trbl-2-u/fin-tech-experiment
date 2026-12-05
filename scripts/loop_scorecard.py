@@ -38,6 +38,11 @@ Months needed (chunk 16.1): `days_needed` and `months_needed` are for a 9 in 10 
 lead of the size seen passes the test (`power`, 0.9), from the sample-size formula of the
 NIST/SEMATECH e-Handbook, 7.2.2.2. The figure with no such allowance, which a real lead of that
 size reaches only about half the time, stays as `days_needed_floor` and `months_needed_floor`.
+
+Small samples (chunk 16.2): under 60 forward days (`TRUSTED_DAYS`) a lead that passes the test gets no
+verdict: `verdict` is null and the sentence says the pass is not trusted yet, because the normal
+distribution's critical value is too low for so few days. The statistic and the critical value are
+still given. From 60 days the verdict is "luck is an unlikely explanation", as before.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -61,6 +66,8 @@ SCHEMA = 3               # 3 since 16.1: `luck.days_needed` and `luck.months_nee
 #                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends)
 UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
+TRUSTED_DAYS = 60        # forward days from which a passed luck test is said (16.2): under it the normal
+#                          distribution's bar is too low for the sample. The builder's setting (plan/AUDIT.md)
 PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
@@ -399,6 +406,12 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
     t = mean / (sd / math.sqrt(k))
     out["critical_value"], out["t_statistic"] = round(z, STAT_PLACES), round(t, STAT_PLACES)
     counting = f"counting the {tried:,} rule{'' if tried == 1 else 's'} tried"
+    if t > z and n < TRUSTED_DAYS:                   # passed, on too few days for the normal bar: no verdict (16.2)
+        left = TRUSTED_DAYS - n
+        out["sentence"] = (f"The lead over {sym} passes the rough test after {n} forward days, {counting}, but that "
+                           f"is not trusted yet: under {TRUSTED_DAYS} forward days the test's bar is too low for so "
+                           f"few days, and {TRUSTED_DAYS} is {left} more day{'' if left == 1 else 's'} away.")
+        return out
     if t > z:
         out["verdict"] = UNLIKELY
         out["sentence"] = (f"Luck is an unlikely explanation for this lead over {sym} after {n} forward days, "

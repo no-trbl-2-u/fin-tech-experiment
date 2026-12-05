@@ -127,4 +127,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/idea-record.md`. An idea the daily loop files is nine fields, checked by `engine/idea.py`. Chosen without a plan figure: length limits (title 100 characters, rule 300, evidence 600, test 600) and at most 10 symbols; "evidence cites numbers" means at least one digit; the word screen refuses any mention of the governor, the limits file, the stop flag, the kill switch, the holdout, or a governor key name, which also refuses honest phrases such as "in risk-off mode" and "allow short". Not screened, left to your review at `/oversight`: shorting, leverage, options, crypto, news or paid data, ANT written in prose rather than in the symbol list, and an existing rule filed under a new name.
 - default taken: built as described. An idea is only ever a proposal on paper; nothing here lets one trade.
 
+### [ ] [needs-user-call] Under 60 forward days a lead that passes the luck test gets no verdict (16.2)
+- category: product
+- context: `docs/specs/loop-log.md`, "Luck panel"; `TRUSTED_DAYS` in `scripts/loop_scorecard.py`. Under 60 forward days `luck.verdict` is `null` and the sentence says the pass is not trusted yet, with the days still to go; the statistic and the bar are still shown. 60 is the builder's setting, not from a source: it is where the handbook's t table is about 2% (one rule) to 5% (25 rules) above the normal bar. It is a cut-off, not a correction: from day 60 the bar is still the normal one, and a strong real lead also waits until day 60.
+- default taken: 60. Owner's call: keep 60, pick another number, or ask for a real t quantile (needs a dependency or a typed-in table).
+
 (no audit findings yet — run `/iterate audit` to populate)
