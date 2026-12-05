@@ -192,4 +192,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-log.md`, "Baselines in the scorecard"; `scripts/loop_scorecard.py`. Choices the builder made: the section is last in the file and `schema` stays 3; the rule in use is the luck panel's, so on a change day it is the new rule; a tie is not ahead (the dashboard says "level"); with one forward day `ahead` is null; `ahead` is still given when the benchmark lacks dividends, since it compares two rules; the skill says never to call a rule a beat of a baseline, because no luck test is run against one; a malformed `baselines` list in the forward file is bad input (exit 2), so an unknown status from a later chunk would mean no scorecard that day.
 - default taken: built as described. `ahead` is information, not a gate.
 
+### [ ] [needs-user-call] Where the daily loop runs and shows the gap report (14.2)
+- category: product
+- context: `.claude/skills/daily-loop/SKILL.md`, step 5 (new sub-point), and one sentence each at the end of steps 3, 7 and 8. Choices the builder made: the report runs in step 5, not step 3 as the plan's Design says, because that is the first point where both the ledger and the forward file exist as files; the report is not committed to `paper-config`, only the log page carries it; the chat report (step 9) does not mention it; the `paper-ledger` branch holds no head record, so the script checks the hash chain but not the tail. Until the simulation next runs with 14.1's code, every forward file on `daily-sim` has no opens, so the first loop days will read "no gap report today".
+- default taken: built as described. The total is information: the skill says it changes no cost number and is not by itself a reason to change the rule.
+
 (no audit findings yet — run `/iterate audit` to populate)
