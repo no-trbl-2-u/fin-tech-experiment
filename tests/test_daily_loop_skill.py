@@ -1,6 +1,6 @@
-"""Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7): the text the
-loop follows must name the decision script, the scorecard and its rules, the luck panel and the
-"not evidence" label, and still carry every hard limit.
+"""Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7; plan/16, chunk
+16.1): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
+what its months figure means and the "not evidence" label, and still carry every hard limit.
 
 Reads one tracked file. It checks words, not behaviour: the loop itself is run by an agent.
 """
@@ -111,6 +111,22 @@ def test_dashboard_shows_the_luck_panel_beside_every_result():
     assert "luck panel beside every result" in text
     for word in ("`luck.sentence`", "forward days", "rules tried", "gap_per_year", "never as zero"):
         assert word in text, word
+
+
+# ---- 16.1: the months figure is for a 9 in 10 chance, and the floor is never shown as the wait ----
+
+def test_scorecard_step_says_the_months_are_for_a_9_in_10_chance():
+    text = step("scorecard")[1]
+    assert re.search(r"how many more months[^.]*for a 9 in 10 chance[^.]*luck is[^.]*unlikely explanation", text)
+    assert "`luck.months_needed`" in text and "`luck.months_needed_floor`" in text
+    assert "before luck is an unlikely explanation" not in text          # the wording from before 16.1 is gone
+
+
+def test_dashboard_never_shows_the_floor_as_the_wait():
+    text = step("Dashboard")[1]
+    assert "for a 9 in 10 chance" in text
+    assert "`luck.months_needed`" in text and "`luck.months_needed_floor`" in text
+    assert re.search(r"`luck\.months_needed_floor`[^.]*at the very least[^.]*never[^.]*as the wait", text)
 
 
 def test_dashboard_labels_every_backtest_number_not_evidence():

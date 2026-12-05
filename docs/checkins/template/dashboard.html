@@ -226,7 +226,7 @@ kT.value=Math.round(st.tax*100);
 kT.addEventListener("input",()=>{st.tax=kT.value/100;upd()});
 /* ---------- history curves ---------- */
 let CURVES=null,curveErr=null,G=null;
-fetch(D.curves).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{CURVES=j;draw()}).catch(e=>{curveErr=String(e&&e.message||e);draw()});
+if(D.curvesData)CURVES=D.curvesData;else fetch(D.curves).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{CURVES=j;draw()}).catch(e=>{curveErr=String(e&&e.message||e);draw()});
 function curveFor(r){
   if(!CURVES)return null;
   const cs=r.sym==="BTC"?"BTC/USD":r.sym==="ETH"?"ETH/USD":r.sym;
