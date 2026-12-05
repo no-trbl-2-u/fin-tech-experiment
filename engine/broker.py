@@ -35,6 +35,8 @@ SimBroker rules:
   after mark_close().
 - scale_costs(costs, multiplier) gives a copy with every cost above scaled (the tax rate is not a
   cost and is left alone). COST_MODEL numbers the way costs are applied here; outputs record it.
+- STRESS_MULTIPLIER (2) is the multiplier of the second, doubled-cost run that the grid and the backtest
+  script add to each result; stress_mark() gives that result's `stressed` and `fragile` fields.
 """
 import copy
 import math
@@ -106,6 +108,9 @@ SCALED_KEYS = ("half_spread_bps", "slippage_bps", "commission_usd")     # scale_
 # How costs are applied (the price and fee rules in SimBroker.submit). Raise it by one on any change to
 # those rules, so that a result names the model its numbers came from. Outputs write it as `cost_model`.
 COST_MODEL = 1
+# The second run of each result, at this many times its costs (plan/14, acceptance A2). An integer, so that
+# scale_costs keeps whole numbers whole. scripts/forward_sim.py holds the same number under the same name.
+STRESS_MULTIPLIER = 2
 MIN_NOTIONAL_USD = 1.0
 QTY_SCALE = 10 ** 6
 
@@ -156,6 +161,23 @@ def scale_costs(costs, multiplier):
         for k in CRYPTO_KEYS:
             out["crypto"][k] = out["crypto"][k] * m
     return out
+
+
+def stress_mark(total_return, benchmark_return, stressed_total_return, stressed_max_drawdown,
+                stressed_benchmark_return, multiplier=STRESS_MULTIPLIER):
+    """The `stressed` and `fragile` fields of one result, the forward file's shape (docs/specs/loop-log.md).
+
+    The first two numbers are the rule and its benchmark at the base costs, the next three the same rule's
+    second run at `multiplier` times the costs and the benchmark it is compared with there. A rule beats its
+    benchmark when its total return is at least the benchmark's: a tie counts. Returns (stressed, fragile):
+    fragile is True when the rule beats at the base costs and not at the scaled ones, False when at both,
+    None when it does not beat at the base costs.
+    """
+    beats = total_return >= benchmark_return
+    beats2 = stressed_total_return >= stressed_benchmark_return
+    return ({"cost_multiplier": multiplier, "total_return": stressed_total_return,
+             "max_drawdown": stressed_max_drawdown, "benchmark_return": stressed_benchmark_return,
+             "beats_return": beats2}, (not beats2) if beats else None)
 
 
 def load_costs(path):

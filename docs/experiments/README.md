@@ -46,5 +46,6 @@ From ADR-0030, new entries default to `counts`. `shakedown` is for plumbing chec
 | 0016 | QQQ settings on Nasdaq-100 1986-2015, unchanged | shakedown | QQQ weekly 26 does not replicate (drawdown 58%); QQQ hold +vt15 passes before tax |
 | 0017 | Daily self-improving paper loop (ADR-0030) | counts | running; log on the `paper-config` branch |
 | 0018 | Forward simulation: each rule also run at doubled costs, with a fragile mark (plan 14, chunk 14.3) | shakedown | a change to what is reported; no run, no new attempt, no earlier number moved |
+| 0019 | Grids and backtests: each result also run at doubled costs, with a fragile mark; the grid's cost dial now scales crypto costs too (plan 14, chunk 14.4) | shakedown | a change to what is reported; no run, no new attempt, no registered number moved |
 
 Attempt count: 154. Check-in 2 used 50 of 50; check-in 3 has used 17 (0013-0016). Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0016. Analyses (no new attempts): `analysis-checkin2.md`.
