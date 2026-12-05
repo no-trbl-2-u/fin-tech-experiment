@@ -1,5 +1,5 @@
-"""Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7; plan/16, chunk
-16.1): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
+"""Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7; plan/16, chunks
+16.1 and 16.2): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
 what its months figure means and the "not evidence" label, and still carry every hard limit.
 
 Reads one tracked file. It checks words, not behaviour: the loop itself is run by an agent.
@@ -139,3 +139,17 @@ def test_dashboard_shows_the_benchmark_note_and_never_claims_a_beat_it_cannot():
     assert "`forward.benchmark_note`" in text
     assert re.search(r"Never call a rule a beat of SPY while `beat_benchmark` is null", text)
     assert "no beat is claimed" in text
+
+
+# ---- 16.2: under 60 forward days a passed luck test is not a verdict --------------------------------
+
+def test_scorecard_step_says_a_passed_test_under_sixty_days_gives_no_verdict():
+    text = step("scorecard")[1]
+    assert re.search(r"Under 60 forward days[^.]*passes the test[^.]*`luck\.verdict` is null[^.]*not trusted yet",
+                     text)
+
+
+def test_dashboard_claims_no_beat_on_a_null_verdict():
+    text = step("Dashboard")[1]
+    assert re.search(r"`luck\.verdict` is not `luck is an unlikely explanation`[^.]*null[^.]*under 60 forward days",
+                     text)
