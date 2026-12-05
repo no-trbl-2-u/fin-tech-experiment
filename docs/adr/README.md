@@ -37,3 +37,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0031](0031-adopt-nexus-methodology.md) | Adopt the nexus methodology for building; `plan/` replaces `PLAN.md` | Proposed |
 | [0032](0032-unattended-build-loop.md) | An unattended Claude build loop on GitHub Actions; it builds and opens pull requests, and never trades | Accepted |
 | [0033](0033-review-on-pc-and-auto-merge.md) | Pull requests are reviewed by Claude on the owner's PC and merge when green; `plot` pull requests wait for the owner | Proposed |
+| [0034](0034-ai-trader-decision-file-unattended.md) | A scheduled Claude run, on the subscription and with no API key, may write the AI trader's daily decision file; the trader is scored in the simulator only | Proposed |
