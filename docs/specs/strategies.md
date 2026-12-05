@@ -45,7 +45,7 @@ Each parameter, and where it comes from:
 | Relative momentum | Highest look-back return among the risky symbols | LeCompte 2014; Carlson 2015 (two risky assets there, three here) |
 | Absolute momentum test | Winner's return strictly above zero | Departure 2 below. The published test is against Treasury bills (all three). |
 | Held when the test fails | The out symbol | LeCompte 2014; Carlson 2015 (aggregate bonds there, IEF here) |
-| Risky symbols SPY, QQQ, IWM; out symbol IEF | Constructor arguments | No source opened; the figure is the plan's (`plan/15-baselines.md`). |
+| Risky symbols SPY, QQQ, IWM; out symbol IEF | Constructor arguments | No source opened; the figure is the plan's (spec 15 (complete; `plan/bearings.md`)). |
 | Tie goes to the symbol listed first; exactly zero does not pass; missing data is cash | As rules 3, 4 and 6 | No source opened; the choice is this build's. |
 
 ### Where this departs from the published method
@@ -213,7 +213,7 @@ Read on 2026-12-04. "Opened" means the page or file was fetched and read on that
 
 ### Not covered (baselines)
 
-- The daily simulation fetching IWM, IEF or BTC/USD for the baselines, and a run late enough for the day's BTC/USD bar to be complete: the owner's call (`plan/15-baselines.md`, "Open questions").
+- The daily simulation fetching IWM, IEF or BTC/USD for the baselines, and a run late enough for the day's BTC/USD bar to be complete: the owner's call (spec 15 (complete; `plan/bearings.md`), "Open questions").
 - Which price series a baseline's bars came from. The forward file does not say; a BTC/USD file has no dividend adjustment.
 - Whether the rule in use is ahead of each baseline: the scorecard's `baselines` section and the daily table, chunk 15.4.
 - Leverage and option selling as baselines: leverage is not allowed by the limits, and options wait on spec 05.

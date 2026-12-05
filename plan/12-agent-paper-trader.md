@@ -169,6 +169,22 @@ Decisions made upfront (do not ask):
     raises `ValueError("no price for X")`: check before the
     run.
 
+- **From 12.3** (binds 12.5 and 12.6):
+  - The AI entry is the last of `results`, marked
+    `"kind": "ai_trader"`, `rule` null, with a rule's fields
+    plus `decisions`. Find it with `is_ai` in
+    `scripts/loop_scorecard.py`; `load_forward` still answers
+    rules only.
+  - `ai_trader_note` is top-level and present only when the
+    flag was passed. A note does not mean no entry: with an
+    entry it is null or names the files left out. Test for
+    the entry first.
+  - The entry carries `stressed` and `fragile`. It does not
+    list its symbols.
+  - Returns in the scorecard's section are curve ratios, not
+    the entry's `total_return`. `schema` is 3.
+  - One refused file drops the whole log for that run.
+
 ## Contracts
 
 - The decision file format, in `docs/specs/`.
@@ -177,8 +193,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A2** The forward simulation replays the log as a candidate
-  with the same costs and governor checks as a rule.
 - **A3** The daily-loop skill writes one decision file a day,
   and the dashboard shows the AI trader beside the rules.
 
@@ -205,33 +219,8 @@ Decisions made upfront (do not ask):
   Until then the log is kept daily and replayed only by hand.
 
 ## Chunks
-Measure: 2 open · 1 closed · next A4
+Measure: 1 open · 2 closed · next A4
 
-- [ ] **12.3** The forward simulation scores the AI trader beside the rules, and the scorecard reads that file · M ·
-  closes A2 · needs —
-  - `scripts/forward_sim.py --ai-decisions <folder>` and the
-    `results` entry as in Design; same `CAPITAL`,
-    `FORWARD_START`, costs file and limits file as a rule.
-    The entry's curve has the benchmark's dates exactly.
-  - Without the flag, `tests/test_forward_sim.py` passes
-    untouched and the output is byte for byte the same.
-  - A bad or empty log, or a symbol with no bars: no entry,
-    `ai_trader_note` set, rules scored, exit 0 (a test for
-    each).
-  - `scripts/loop_scorecard.py`: `load_forward` accepts the
-    entry; every existing section is byte for byte the same
-    with and without it; the luck panel still takes the rule
-    in use from rule entries only. The `ai_trader` section
-    is 12.5's.
-  - One test runs `forward_sim.py` on made-up bars and a
-    made-up log, then `loop_scorecard.py` on its output: exit
-    0.
-  - Updates `docs/specs/loop-log.md` (the forward file's new
-    entry and note; what `load_forward` accepts) and
-    `docs/specs/ai-trader.md`.
-  - Does not edit `.github/workflows/daily-sim.yml` or any
-    other workflow: the flag is passed by hand until 12.6.
-    Made-up data, no network, nothing dated in the holdout.
 - [ ] **12.4** The daily loop writes one decision file a day, before the next session opens · S ·
   partial A3 · needs —
   - **Waits on the owner:** the second open question (may a
@@ -255,26 +244,8 @@ Measure: 2 open · 1 closed · next A4
     the script, its exit codes and flags, and those words.
   - The chunk itself pushes no branch and writes no decision
     file. Does not edit `.claude/settings.json`.
-- [ ] **12.5** The scorecard has an AI trader section and the dashboard shows it beside the rules · M ·
-  partial A3 · needs 12.3
-  - `scripts/loop_scorecard.py`: the `ai_trader` section as
-    in Design, after `changes`, always present. With no AI
-    entry in the forward file: `tracked` false, every figure
-    `null`, `note` from `ai_trader_note` or "not in the
-    forward file". `schema` stays `2`.
-  - `ahead` is `null` unless the benchmark has dividends, as
-    `beat_benchmark` is. The section never says "beat".
-  - Skill step 8: the AI trader's curve is on the forward
-    chart with the rules, its row in the forward table, with
-    `ai_trader.note` when it is not tracked; never shown as a
-    zero. The luck sentence is not applied to it: the page
-    says it has had no luck test.
-  - Updates `docs/specs/loop-log.md` ("Output", a new "AI
-    trader" part) and `tests/test_daily_loop_skill.py`.
-  - Made-up forward dicts built in the test; no network, no
-    model call, nothing dated in the holdout.
 - [ ] **12.6** Each day's forward file carries the AI trader · S ·
-  closes A3 · needs 12.3, 12.4
+  closes A3 · needs 12.4
   - **Waits on the owner:** the third open question. This
     chunk edits `.github/workflows/daily-sim.yml`, which no
     chunk may edit until the owner allows it in this spec.

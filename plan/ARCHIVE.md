@@ -60,3 +60,11 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-04 · 16.3 · Panel is about the new rule on a change day · d5e92828..25c67a95
 - 2026-12-04 · 11 · spec complete: Claude proposes new trading rules from the daily results · absorbed into bearings · deleted in the settle commit after 74917dc
 - 2026-12-04 · 16 · spec complete: The luck panel's "months needed" is an estimate, not a floor · absorbed into bearings · deleted in the settle commit after 74917dc
+- 2026-12-04 · 12.3 · Forward sim scores the AI trader beside the rules · 8a9cb0dd..fbc07cb9
+- 2026-12-04 · 14.3 · Forward sim shows doubled costs and marks fragile rules · 27862778..546ae465
+- 2026-12-04 · 14.5 · Scorecard works out after-tax returns from a rate file · 119fca58..c3e183ce
+- 2026-12-04 · 12.5 · Scorecard has an AI trader section; dashboard shows it · d58f4316..34fa2621
+- 2026-12-04 · 14.2 · Daily loop shows the gap per fill and in total · fdd8ba58..7615b10c
+- 2026-12-04 · 14.4 · Backtests and grids show doubled costs and fragile mark · f846518f..92f26cfd
+- 2026-12-04 · 15.3 · Dual momentum and Bitcoin trend run as baselines · c9e991e8..3ea0a4cf
+- 2026-12-04 · 15 · spec complete: Published simple rules as baselines to beat · absorbed into bearings · deleted in the settle commit after 72bd6f9

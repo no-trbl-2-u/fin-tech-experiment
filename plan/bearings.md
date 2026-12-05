@@ -196,6 +196,14 @@ The kit's defaults for a new adoption. Skills read them through
   the rule changes it is about the new rule
   (`docs/specs/loop-log.md`, "Luck panel"; spec 16, complete
   2026-12-04).
+- **Four published baselines run beside the candidates**, from
+  a fixed list in `engine/baselines.py` that no file or flag
+  can change and the daily loop cannot select or tune: SPY
+  10-month trend, SPY volatility target, dual momentum,
+  BTC/USD 200-day trend. Each parameter is pinned to the table
+  in `docs/specs/strategies.md`. The scorecard says ahead,
+  behind or not known for each, never "beat" (spec 15,
+  complete 2026-12-04).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.

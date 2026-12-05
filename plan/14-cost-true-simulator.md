@@ -202,6 +202,33 @@ Decisions made upfront (do not ask):
   - In the forward file `opens` sits just before `baselines`,
     which stays the last key.
 
+- **From 14.3** (binds 14.4):
+  - `engine.broker.scale_costs(costs, multiplier)` returns a
+    copy and scales the crypto section too; replace the
+    grid's own three-key loop with it. A float multiplier
+    (the grid's default 1.0) turns whole numbers into floats:
+    check the costs file the grid writes does not change.
+  - Same shape as the forward file: `stressed` is
+    `{cost_multiplier, total_return, max_drawdown,
+    benchmark_return, beats_return}`; `fragile` is true,
+    false or null. A tie counts as a beat.
+  - `STRESS_MULTIPLIER = 2` lives in `scripts/forward_sim.py`;
+    move it into the engine if the grid shares it.
+  - `docs/experiments/` numbers: 0018 is taken by 14.3.
+
+- **From 14.5** (binds 14.6):
+  - Pass `--tax config/tax.yaml`: there is no default path,
+    and the `after_tax` section is absent without the flag.
+  - `--tax` never fails a run: a missing or wrong file is
+    exit 0 with `rate` null and a `reason`. Show "the rate is
+    not set" then.
+  - The rate is only in `after_tax.rate` in the scorecard
+    file; stdout never prints it.
+  - An entry or the benchmark can have null figures with a
+    `note`: show the note, never a zero. Files on `daily-sim`
+    lack the three fields until the simulation next runs.
+  - The AI trader and the baselines have no after-tax line.
+
 ## Contracts
 
 - `docs/specs/sim-broker.md`, `docs/specs/backtest-metrics.md`,
@@ -216,10 +243,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** A daily report gives the simulated-versus-paper price
-  gap per fill and in total.
-- **A2** Results are shown at base and doubled costs, with a
-  "fragile" mark, covered by tests.
 - **A3** The forward table has an after-tax line at a stated
   rate.
 
@@ -240,82 +263,10 @@ Decisions made upfront (do not ask):
   file exists? Default: no. The line is left out.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 1 open · 2 closed · next A4
 
-- [ ] **14.2** The daily loop shows the gap per fill and in
-  total each day · S · closes A1 · needs —
-  - `.claude/skills/daily-loop/SKILL.md`: run
-    `scripts/sim_gap.py` on the fetched paper ledger and the
-    day's forward file; the log page and the dashboard show
-    the rows, the total, the fills left out and the sentence
-    that this is paper against the simulator, not live costs.
-    A non-zero exit is "no gap report today", never an older
-    report.
-  - `tests/test_daily_loop_skill.py` covers the new step.
-  - The chunk edits the skill file on `main` only. It does not
-    push `paper-config` and does not run the loop.
-  - The total is information. It changes no cost number:
-    `config/costs.yaml` is not edited.
-- [ ] **14.3** The forward simulation shows each rule at base
-  and doubled costs and marks the fragile ones · M · partial A2
-  · needs —
-  - `engine.broker.scale_costs` and `COST_MODEL`;
-    `scripts/forward_sim.py` adds `stressed` and `fragile` to
-    each result, and `costs_used` and `cost_model` at the top.
-  - The benchmark is re-run at doubled costs for the doubled
-    comparison.
-  - Tests on made-up bars: a rule that trades often and leads
-    by less than its doubled costs is `fragile: true`; a rule
-    that leads at both is false; a rule behind at base is
-    null; every field that existed before is unchanged.
-  - `docs/specs/sim-broker.md` (the helper, the version, and
-    the stale "every source there is TBD" sentence) and
-    `docs/specs/loop-log.md` are updated in the same pull
-    request. The daily loop's skill shows "fragile" beside a
-    rule's forward result.
-  - One entry in `docs/experiments/` says what changed and
-    that no earlier number moved.
-- [ ] **14.4** Backtests and grids show doubled costs and the
-  fragile mark · M · closes A2 · needs 14.3
-  - `scripts/run_backtest.py` and `engine/grid.py`: `stressed`
-    and `fragile` in each result, `costs_used` and
-    `cost_model` in the output. `engine/grid.py` calls
-    `scale_costs`.
-  - `attempt_count` and `grid_size` are unchanged for the same
-    spec (a test). The doubled run is not an attempt.
-  - Tests run on made-up bars or on tuning-window files
-    already in `data/`, never past 2024-12-02. The grid's own
-    holdout check still runs on the doubled run.
-  - No file in `results/` is rewritten and no registered grid
-    is re-run by this chunk.
-  - The crypto-section change is stated in `docs/specs/grid.md`
-    and in the `docs/experiments/` entry, with the list of
-    registered grids checked (none ran a crypto multiplier
-    other than 1).
-  - `docs/specs/backtest-metrics.md` and `docs/specs/grid.md`
-    are updated in the same pull request.
-  - `scripts/build_dashboard.py` and the check-in template are
-    not changed here.
-- [ ] **14.5** The scorecard works out after-tax returns from
-  a rate in a file · M · partial A3 · needs —
-  - `scripts/forward_sim.py` adds `realised_pnl`,
-    `start_equity` and `end_equity`; `engine/tax.py`
-    `load_rate`; `config/tax.example.yaml` with a placeholder;
-    `scripts/loop_scorecard.py --tax`.
-  - Tests use a made-up rate in a temporary file. No chunk
-    writes a real rate, and no test or log prints one from
-    `config/tax.yaml`.
-  - Cases: a hand-computed after-tax return for a rule with a
-    realised gain; a rule with a realised loss gets no credit;
-    SPY held is the same before and after tax; no file, the
-    example file as it ships, and a rate above 1 each give a
-    null rate with a reason and no figures; without `--tax`
-    the scorecard is byte for byte what it was.
-  - `docs/specs/loop-log.md` (the forward fields and the
-    `after_tax` section) and `docs/specs/sim-broker.md` (which
-    rate is used where) are updated in the same pull request.
 - [ ] **14.6** The forward table shows the after-tax line at
-  the owner's rate · S · closes A3 · needs 14.5
+  the owner's rate · S · closes A3 · needs —
   - waits on the owner: the tax rate in `config/tax.yaml`.
     The owner creates the file; no chunk writes the rate.
   - `.claude/skills/daily-loop/SKILL.md`: pass
