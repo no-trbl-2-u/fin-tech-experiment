@@ -152,4 +152,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/strategies.md`, "How a type is added"; `engine/paper_rules.py` `TABLE`. Choices the builder made: `STRATEGIES` is now a live view of the table's names, not a `set` object (same members; code needing a real set must wrap it); `label` on an unknown or non-string name raises `RulesError` where it raised `KeyError` or `TypeError`; an entry's list of keys is declared and tested but not enforced when a rule is built; a type needing a brand-new key also needs a range check added in `check`. `engine/grid.py` keeps its own list of types and nothing ties it to the table.
 - default taken: built as described. Behaviour of the four existing types is unchanged.
 
+### [ ] [needs-user-call] The AI trader's decision file: what the checker refuses (12.1)
+- category: product
+- context: `docs/specs/ai-trader.md`; `engine/ai_trader.py`, `scripts/ai_decision.py`. Choices the builder made: the checker itself refuses a file whose `written_at` is at or after its session's open, so one late file in the folder stops the whole folder being read (it is not skipped); times are whole seconds ending in `Z` only; sessions before 2026-12-03 are refused; anything in the folder not named `YYYY-MM-DD.json` is refused; with no market calendar installed the writer refuses (no fixed 09:30 fallback). Known weakness: `written_at` is self-reported, so a hand-edited file can claim any time; real proof would be the commit time on `paper-config`, which nothing reads. This bears on ADR-0034 ("what would change this").
+- default taken: built as described. Owner's call: whether a late file should stop the folder or be skipped, and whether the commit time should be checked.
+
 (no audit findings yet — run `/iterate audit` to populate)
