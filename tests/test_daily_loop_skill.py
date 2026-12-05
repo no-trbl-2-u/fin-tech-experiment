@@ -1,5 +1,5 @@
 """Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7; plan/16, chunks
-16.1 and 16.2): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
+16.1 to 16.3): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
 what its months figure means and the "not evidence" label, and still carry every hard limit.
 
 Reads one tracked file. It checks words, not behaviour: the loop itself is run by an agent.
@@ -153,3 +153,17 @@ def test_dashboard_claims_no_beat_on_a_null_verdict():
     text = step("Dashboard")[1]
     assert re.search(r"`luck\.verdict` is not `luck is an unlikely explanation`[^.]*null[^.]*under 60 forward days",
                      text)
+
+
+# ---- 16.3: on a day the rule changes, the panel is about the new rule ------------------------------
+
+def test_log_step_says_the_panel_is_about_the_new_rule_on_a_change_day():
+    text = step("log")[1]
+    assert re.search(r"on a day you changed the rule[^.]*about the new rule[^.]*`luck\.rule_note`", text)
+    assert "no curve" in text
+    assert "that is the replaced rule, so say so" not in FLAT            # the wording from before 16.3 is gone
+
+
+def test_log_step_says_the_second_run_takes_the_new_rules_backtest_file():
+    text = step("log")[1]
+    assert re.search(r"`--backtest` file is the new rule's when one exists", text)
