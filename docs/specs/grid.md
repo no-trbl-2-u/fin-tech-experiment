@@ -4,7 +4,7 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 
 - Runs every combination of strategy x dial values on the TUNING window only. tuning_end = last bar on or before (window.end minus holdout_years). Bars after it are removed before any strategy sees them and each curve is re-checked (HoldoutError). holdout_years < 2 is refused (ADR-0019).
 - Each combination is one attempt (ADR-0011). attempt_count = number of results = the "grid size: N" in the registered experiment file. Mismatch or missing = refusal.
-- Per combination, a limits file and a costs file variant are written to a temp dir; `config/limits.yaml` is never modified. Dials: `max_position_pct`, `daily_loss_stop_pct` (removes `daily_loss_stop_usd`), `risk_per_trade_pct`, `cost_multiplier` (scales half_spread_bps, slippage_bps, commission_usd).
+- Per combination, a limits file and a costs file variant are written to a temp dir; `config/limits.yaml` is never modified. Dials: `max_position_pct`, `daily_loss_stop_pct` (removes `daily_loss_stop_usd`), `risk_per_trade_pct`, `cost_multiplier` (scales every cost through `engine.broker.scale_costs`: half_spread_bps, slippage_bps and commission_usd, and in the `crypto:` section half_spread_bps, slippage_bps and both fees; the tax rate is not scaled. See "Doubled costs and the fragile mark").
 - Metrics: total return, CAGR, max drawdown, benchmark (SPY, frictionless, same dates), dd_ratio = strategy / benchmark drawdown (null if benchmark never fell), return_diff, shortfall = max(0, benchmark return - strategy return), trades (fills), refusals.
 - Gate (ADR-0019): pass iff total return >= benchmark AND dd_ratio <= 0.75. Every verdict is labelled "tuning-window only, not a pass". Return is total return over the window, not per year.
 - Best = max by (gate_pass, total_return). It is a pointer for the check-in, not a selection.
@@ -21,3 +21,42 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 
 - A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
 - A symbol with `/` (e.g. `BTC/USD`) is loaded and traded as crypto. Crypto trades every day; its curve is compared with SPY on SPY's session dates only.
+
+## Doubled costs and the fragile mark
+
+Code: `engine/grid.py` (`run_grid`, `_write_variants`), `engine/broker.py` (`scale_costs`, `stress_mark`, `STRESS_MULTIPLIER`, `COST_MODEL`; `docs/specs/sim-broker.md`). Chunk 14.4 of plan 14, closes acceptance A2. The same shape as the forward file (`docs/specs/loop-log.md`, "Cost sweep in the forward file").
+
+### In each entry of `results`
+
+Three keys beside `combo` and `metrics`. `metrics` itself has no new key, and `best` is as it was (`by`, `combo`, `metrics`, `verdict_label`).
+
+| Key | Meaning |
+|---|---|
+| `stressed` | The same combination run a second time, on the same bars, window and limits, at 2 times its own costs (`scale_costs` of the combination's costs, so a combination at `cost_multiplier` 2 is stressed at 4 times the costs file). An object, keys in this order: `cost_multiplier` (the integer `2`: the multiplier of the second run over the first, not the dial), `total_return` and `max_drawdown` of the second run, `benchmark_return` (the same frictionless benchmark as `metrics.benchmark_total_return`; it pays no costs, so it is the same number) and `beats_return` (`total_return >= benchmark_return`; a tie counts as a beat). |
+| `fragile` | `true` when `metrics.return_ok` is true and `stressed.beats_return` is false: the combination beats the benchmark's return at its own costs and not at twice them. `false` when both are true. `null` when `metrics.return_ok` is false: a combination behind at its own costs gets no mark. |
+| `costs_used` | The costs this combination's first run used, as loaded from its variant file: the costs file after the combination's own `cost_multiplier`. The whole mapping, the `crypto:` section and the tax rate included. With no dial, or a dial of the whole number 1, it is the costs file exactly as loaded. |
+
+`meta.cost_model` is `engine.broker.COST_MODEL` (1): how the costs were applied. The output has no new top-level key.
+
+- The doubled run is not an attempt and not a combination. `attempt_count`, `grid_size` and the "grid size: N" an experiment file states are what they were for the same spec (ADR-0011).
+- The doubled run gets the bars the first run got, cut at the tuning end, and the same check after it: a curve that touches a date after the tuning end raises `HoldoutError`.
+- `fragile` is about return only. The gate (`gate_pass`), `best`, the Monte Carlo view and the kept curves all come from the first run. The mark is information, not a gate, and is labelled tuning-window only like everything else here.
+- Costs that cannot be used at twice their size (a crypto fee over 10,000 bps) refuse the grid with `GridError` before that combination runs.
+- Every field the output had before is byte for byte what it was for the same inputs. A grid takes about twice as long, and so do the two scripts that re-run one (`scripts/export_curves.py`, `scripts/analyze_checkin.py`).
+- A result file written before this chunk has no `stressed`, `fragile`, `costs_used` or `cost_model`. Read that as "not known", never as "not fragile". `scripts/build_dashboard.py` and the check-in template do not read the new keys.
+- `scripts/run_grid.py` prints one more line: `at 2x costs: N of M results fragile`.
+
+### What changed for a crypto grid
+
+Before this chunk the `cost_multiplier` dial had its own loop, which scaled the three top-level keys and left the `crypto:` section alone. A crypto order is charged from that section only, so on a crypto symbol the dial changed nothing: every multiplier gave the result of 1. The dial now calls `scale_costs`, which scales that section too, so a crypto combination at a multiplier other than 1 gives a different (lower) return than the same spec gave before. For a US equity symbol nothing moved: the same three numbers are scaled as before.
+
+No registered result rests on the old behaviour. Checked on 2026-12-04, in the spec each experiment names and in `results/grid-<id>.json`: 0003, 0004, 0005, 0006 and 0008 ran multipliers 1, 2 and 4 on SPY only; 0009, 0010, 0011, 0013, 0014, 0015 and 0016 ran 1 only, on US equity symbols; 0012, the only crypto grid (BTC/USD, ETH/USD), ran 1 only. Record: `docs/experiments/0019-grid-backtest-cost-sweep.md`.
+
+### Tests that prove it (`tests/test_grid.py`)
+
+- `test_each_result_has_the_doubled_run_and_the_output_names_its_costs`, `test_fragile_true_false_and_null_in_one_grid`, `test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile`.
+- `test_doubled_run_is_not_an_attempt_and_grid_size_is_unchanged`.
+- `test_holdout_check_runs_on_the_doubled_run_too`, `test_no_bar_after_the_tuning_end_reaches_either_run`, `test_no_test_bar_reaches_the_holdout`.
+- `test_existing_fields_are_byte_for_byte_what_the_three_key_loop_gave`, `test_costs_variant_has_the_values_the_three_key_loop_wrote`.
+- `test_cost_multiplier_now_scales_the_crypto_section`, `test_crypto_costs_that_cannot_be_doubled_refuse_the_grid`.
+- `tests/test_broker.py`: `test_stress_mark_is_fragile_only_when_the_lead_is_lost_at_doubled_costs`, `test_stress_mark_counts_a_tie_as_a_beat_at_both_cost_levels`, `test_stress_multiplier_is_2_and_the_forward_simulation_uses_the_same_number`.

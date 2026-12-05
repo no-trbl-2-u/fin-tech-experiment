@@ -9,12 +9,20 @@ Refuses to overwrite either file. With --experiment ID the file docs/experiments
 (CLAUDE.md: pre-registration). Without --experiment the run is labelled UNREGISTERED and
 counts for nothing. Note: the experiment file is checked for existence and status only;
 matching the window to the registered one is on the reader.
+Cost sweep (plan/14): the same rule is run a second time at STRESS_MULTIPLIER (2) times the costs, on a
+ledger that is thrown away. The result gains `stressed` (that run's total return and max drawdown against
+the same frictionless benchmark) and `fragile`: true when the rule beats the benchmark's return at the base
+costs and not at the doubled ones, false when at both, null when not at the base costs. It also names the
+costs it used: `costs_used` (the costs file as loaded) and `cost_model` (engine.broker.COST_MODEL). Every
+older field is as it was. Contract: docs/specs/backtest-metrics.md.
 """
 import argparse
+import copy
 import importlib.util
 import json
 import re
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -22,7 +30,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine.backtest import run  # noqa: E402
-from engine.broker import SimBroker, load_costs  # noqa: E402
+from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, SimBroker, load_costs, scale_costs,  # noqa: E402
+                           stress_mark, validate_costs)
 from engine.data import load_bars_csv  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -105,6 +114,8 @@ def main(argv=None):
 
     bars = load_bars_csv(a.csv, symbol=a.symbol, asset_class=a.asset_class)
     limits, costs = load_limits(a.limits), load_costs(a.costs)
+    costs_used = copy.deepcopy(costs)                     # the costs as loaded, for `costs_used`
+    doubled = validate_costs(scale_costs(costs, STRESS_MULTIPLIER))     # refused here, before anything is written
     out.parent.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(ledger_path)
     broker = SimBroker(a.capital, limits, costs, ledger, fractional=not a.whole_shares)
@@ -114,6 +125,18 @@ def main(argv=None):
     dates = [p.date for p in curve]
     cmp_ = compare(curve, benchmark_curve(bars, dates, a.capital),
                    periods_per_year=365 if a.asset_class == "crypto" else 252)
+    # The same rule again at the doubled costs. Its ledger is thrown away: the one beside the result is the base run's.
+    with tempfile.TemporaryDirectory() as tmp:
+        led2 = Ledger(Path(tmp) / "stressed.ledger.jsonl")
+        strat2 = BuyAndHold(a.symbol) if a.strategy == "buyhold" else TrendSMA(a.symbol, a.months)
+        curve2 = run(strat2, bars, SimBroker(a.capital, load_limits(a.limits), doubled, led2, fractional=not a.whole_shares),
+                     led2, a.start, a.end, asset_class=a.asset_class, fractional=not a.whole_shares)
+        del led2
+    cmp2 = compare(curve2, benchmark_curve(bars, [p.date for p in curve2], a.capital),
+                   periods_per_year=365 if a.asset_class == "crypto" else 252)
+    stressed, fragile = stress_mark(cmp_["strategy"]["total_return"], cmp_["benchmark"]["total_return"],
+                                    cmp2["strategy"]["total_return"], cmp2["strategy"]["max_drawdown"],
+                                    cmp2["benchmark"]["total_return"], STRESS_MULTIPLIER)
     counts = status == "counts"
     result = {"strategy": a.strategy, "symbol": a.symbol, "asset_class": a.asset_class,
               "fractional": not a.whole_shares, "capital": a.capital,
@@ -125,12 +148,16 @@ def main(argv=None):
                                        else "exchange_calendars XNYS" if importlib.util.find_spec("exchange_calendars")
                                        else "flat 16:00 America/New_York fallback"),
               "limits_file": a.limits, "costs_file": a.costs,
-              "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates"}
+              "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates",
+              # the four below are new with the cost sweep (plan/14); every key above is as it was
+              "stressed": stressed, "fragile": fragile, "costs_used": costs_used, "cost_model": COST_MODEL}
     out.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
     label = f"experiment {a.experiment} ({status})" if exp else "UNREGISTERED: counts for nothing"
     print(f"{a.strategy} on {a.symbol}, {dates[0]} to {dates[-1]}, capital {a.capital:.2f}  [{label}]")
     print(table(cmp_))
+    print(f"at {stressed['cost_multiplier']}x costs: total return {stressed['total_return']:+.2%} vs benchmark "
+          f"{stressed['benchmark_return']:+.2%}" + (" FRAGILE" if fragile else ""))
     t = result["tax_report"]
     print(f"fills {broker.n_fills}, refusals {broker.n_refusals}; realised P&L {t['realised_pnl']:.2f}, "
           f"est. tax {t['estimated_tax']:.2f} at {t['short_term_tax_rate']:.0%} (TBD-owner, not in cash)")
