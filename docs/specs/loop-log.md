@@ -240,7 +240,7 @@ One JSON object with five named sections, in this order: `schema`, `forward`, `t
 
 | Field | Meaning |
 |---|---|
-| `schema` | Integer, `2` (see "Price series", Schema). |
+| `schema` | Integer, `3` (see "Luck panel", Schema; `2` from 08.4, see "Price series", Schema). |
 | `forward.forward_start`, `forward.last_date`, `forward.days`, `forward.benchmark` | Copied from the forward file. |
 | `forward.min_days` | `20`: the number of forward days under which `too_few_days` is true. |
 | `forward.benchmark_series` | `symbol`, `feed`, `adjustment`, `dividends` (`true`, `false` or `null`) of the benchmark's bars, from the forward file; all unknown when the file does not say. |
@@ -254,7 +254,7 @@ One JSON object with five named sections, in this order: `schema`, `forward`, `t
 | `totals.changes_not_scored_yet` | Changes with status `not scored yet`. |
 | `totals.forward_days` | The forward file's `days`. |
 | `totals.too_few_days` | `true` when `forward_days` is under 20. 20 trading days is about one month, the minimum paper period in `CHARTER.md` stage 3. |
-| `luck` | The luck panel for the rule in use, since 08.5: see "Luck panel" for its fields. An added section; `schema` stays `2`. |
+| `luck` | The luck panel for the rule in use, since 08.5: see "Luck panel" for its fields. An added section, which left `schema` at `2`; 16.1 changed what two of its fields mean, so `schema` is `3`. |
 | `changes` | One object per `changed` decision, oldest first. |
 | `changes[].date`, `changes[].reason` | Copied from the decision line. |
 | `changes[].status` | `scored`, `not tracked` or `not scored yet`. |
@@ -270,7 +270,7 @@ Example, one change on 2026-12-04 and a forward file ending 2026-12-09:
 
 ```json
 {
- "schema": 2,
+ "schema": 3,
  "forward": {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5, "benchmark": "SPY", "min_days": 20,
   "benchmark_series": {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": true},
   "benchmark_note": "SPY with dividends reinvested (iex, adjustment all)"},
@@ -359,10 +359,13 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 | `lead_days` | The number of daily leads: `forward_days - 1`, because a daily return needs two curve points. |
 | `mean_daily_lead`, `daily_lead_stdev` | The mean and the sample standard deviation of the daily leads (below), rounded to 8 decimals. The mean needs 1 lead, the deviation 2. |
 | `alpha` | `0.05`, the level before it is divided by the rules tried. |
+| `power` | `0.9`, on every run: the chance, built into `days_needed`, that a real lead of the size seen passes the test by then. Since 16.1. |
 | `critical_value`, `t_statistic` | `z` and `T` below, rounded to 4 decimals. `null` unless the test was run. |
 | `verdict` | One of the four below, or `null` when no verdict is given. |
-| `days_needed` | `N` below: the number of daily leads, in all, at which the same mean and spread would pass the test. Only with `more months needed`. |
-| `months_needed` | The months still to go, beyond the days already seen: `ceil((days_needed - lead_days) / 21)`, at least 1. A month is 21 trading days. Only with `more months needed`. |
+| `days_needed` | `N` below: the number of daily leads, in all, at which a real lead with the mean and spread seen so far has a 9 in 10 chance to pass the test. Only with `more months needed`. Until 16.1 (schema 2) this key held what is now `days_needed_floor`. |
+| `months_needed` | The months still to go, beyond the days already seen: `ceil((days_needed - lead_days) / 21)`, at least 1. A month is 21 trading days. Only with `more months needed`. This is the figure `sentence` says. |
+| `days_needed_floor` | `N_floor` below: the number of daily leads, in all, at which the same mean and spread would just reach the line. No allowance for an unlucky run: a real lead of that size gets there only about half the time. The least it could take, never the wait to plan on. `null` wherever `days_needed` is. Since 16.1. |
+| `months_needed_floor` | `ceil((days_needed_floor - lead_days) / 21)`, at least 1. Never above `months_needed`. `null` wherever `months_needed` is. Since 16.1. |
 | `sentence` | One plain sentence for a reader who is not a statistician. The command also prints it: `loop_scorecard: luck: <sentence>`. |
 
 ### Verdict rules
@@ -376,7 +379,7 @@ Tested in this order; the first that applies decides.
 5. Every daily lead is the same number (standard deviation zero): `verdict` `null`. The statistic would divide by zero, and "infinitely significant" would be a false thing to say about made-up or broken data.
 6. `rules_tried` is `null`: `verdict` `null`. The level cannot be set without the count, and assuming one rule would overstate the evidence.
 7. `T > z`: `luck is an unlikely explanation`.
-8. Otherwise: `more months needed`, with `days_needed` and `months_needed`. `"At this lead it would take about 14 more months before luck is an unlikely explanation, counting the 160 rules tried."` From 24 months up the sentence adds the years.
+8. Otherwise: `more months needed`, with `days_needed`, `months_needed` and the two floor figures. `"At this lead it would take about 14 more months for a 9 in 10 chance that luck is then an unlikely explanation, counting the 160 rules tried."` The months said are `months_needed`, never the floor. From 24 months up the sentence adds the years.
 
 A mean or a standard deviation at or under `1e-12` is read as zero: curve points are dollars and cents on about $2,000, so a real daily difference is never that small, and a smaller number is rounding noise from the division.
 
@@ -393,20 +396,30 @@ Symbols, in plain words:
 - `m`: the number of rules tried (`rules_tried`; 0 is counted as 1).
 - `alpha`: 0.05.
 - `z`: the point the standard normal distribution is below with probability `1 - alpha / (2 * m)`. `statistics.NormalDist().inv_cdf(1 - 0.05 / (2 * m))`, computed, never typed in. 1.960 for one rule, 3.090 for 25, 3.605 for 160.
+- `power`: 0.9, the constant `POWER`: the chance that a real lead passes the test. `beta` is `1 - power`, 0.10: the chance that it does not.
+- `z_power`: the point the standard normal distribution is below with probability `power`. `statistics.NormalDist().inv_cdf(0.9)` (`power_value`), computed, never typed in. 1.282.
 
 What is computed:
 
 ```
-T            = mean / (s / sqrt(n))                    the test statistic
-significant  when T > z                                "luck is an unlikely explanation"
-N            = ceil((z * s / mean) ** 2)               days_needed (never below n)
-months       = max(1, ceil((N - n) / 21))              months_needed
+T             = mean / (s / sqrt(n))                    the test statistic
+significant   when T > z                                "luck is an unlikely explanation"
+N             = ceil(((z + z_power) * s / mean) ** 2)   days_needed (never below n)
+months        = max(1, ceil((N - n) / 21))              months_needed
+N_floor       = ceil((z * s / mean) ** 2)               days_needed_floor (never below n)
+months_floor  = max(1, ceil((N_floor - n) / 21))        months_needed_floor
 ```
+
+`N` and `N_floor` are one function, `days_to_pass(z, sd, mean) = ceil((z * sd / mean) ** 2)`, called with `z + z_power` and with `z`.
 
 Where each piece comes from:
 
 1. **The test.** The one-sample test of a mean against a fixed value, here zero: `T = (Ybar - mu0) / (s / sqrt(N))`, rejected two-sided at level `alpha` when `|T|` is beyond the `1 - alpha/2` point of the t distribution with `N - 1` degrees of freedom; "0.05 the most commonly used value". Source: NIST/SEMATECH e-Handbook of Statistical Methods, section 1.3.5.2, "Confidence Limits for the Mean", https://www.itl.nist.gov/div898/handbook/eda/section3/eda352.htm. Two-sided is the standard form, and the stricter one; only the upper side is reported as a lead, because a rule that is significantly behind reads `no lead`.
-2. **Days needed.** `N` is the test statistic solved for the sample size: `mean / (s / sqrt(N)) = z` gives `N = (z * s / mean) ** 2`, rounded up. It is the handbook's sample-size formula for a two-sided test of a mean, `N = (z_{1-alpha/2} + z_{1-beta})^2 * (sigma / delta)^2`, with `sigma` set to `s`, the shift `delta` set to the observed `mean`, and the power term `z_{1-beta}` set to zero. Source: the same handbook, section 7.2.2.2, "Sample sizes required", https://www.itl.nist.gov/div898/handbook/prc/section2/prc222.htm. Zero for the power term means: the day the same average lead and the same spread would just reach the line. If the true lead were exactly the observed one, the test would pass by then only about half the time. With the handbook's own example power (`beta` 0.10, `z` 1.282) the figure would be larger by the factor `((z + 1.282) / z) ** 2`: 2.7 times for one rule, 1.8 times for 160. The panel reports the smaller, "at this lead" figure, as the plan words it; read it as a floor.
+2. **Days needed.** The handbook's sample-size formula for a two-sided test of a mean with the standard deviation taken as known: `N = (z_{1-alpha/2} + z_{1-beta})^2 * (sigma / delta)^2`. Source: the same handbook, section 7.2.2.2, "Sample sizes required", https://www.itl.nist.gov/div898/handbook/prc/section2/prc222.htm (opened again on 2026-12-04 for chunk 16.1). Its symbols, as the page defines them: `alpha` is "the risk of rejecting a true hypothesis"; `beta` is "the risk of accepting a false null hypothesis when a particular value of the alternative hypothesis is true"; `sigma` is the population standard deviation; `delta` is "the difference or shift we want to detect"; the two `z` are "critical values from the normal distribution". As used here: `sigma` is `s`; `delta` is the observed `mean`; `alpha` is 0.05 divided by the rules tried, so `z_{1-alpha/2}` is `z` (point 3); `beta` is 0.10, so `z_{1-beta}` is `z_power`, 1.282. The result is rounded up and is never below `n`.
+   - **What it says.** If the true daily lead is exactly the mean seen so far and the true spread is exactly `s`, then after `N` daily leads the test passes 9 times in 10. The sentence words this "for a 9 in 10 chance".
+   - **The floor.** `N_floor` is the same formula with `z_{1-beta}` set to zero, which is `beta` 0.50: the test statistic solved for the sample size, `mean / (s / sqrt(N)) = z`. It is the day the same average lead and the same spread would just reach the line; a real lead of that size passes by then only about half the time. Until 16.1 this was `days_needed`. `N` is larger by the factor `((z + z_power) / z) ** 2`: 2.7 for one rule tried, 2.0 for 25, 1.8 for 160.
+   - **Checked against the page.** Its worked example (one-sided, `alpha` 0.05, `beta` 0.10, a shift of one standard deviation) is `(1.645 + 1.282)^2 = 8.567`, so 9; its table for two-sided tests gives 43, 11 and 5 at `alpha` 0.05, `beta` 0.10 for shifts of 0.5, 1.0 and 1.5 standard deviations, and 16 at `beta` 0.50 for 0.5. `days_to_pass` gives all five (`test_days_to_pass_is_the_handbooks_sample_size_formula`).
+   - **Slightly low for a small `N`, and not corrected.** The formula takes the standard deviation as known. The page says that when it is estimated from the sample the formula uses the t distribution's points in place of the normal's, `N = (t_{1-alpha/2} + t_{1-beta})^2 * (s / delta)^2`, that those depend on `N - 1` degrees of freedom and so on the `N` being looked for, and that "the best procedure is to start with an intial estimate based on a sample standard deviation and iterate": its example's 9 "is low" and becomes 11 with the t points for 8 degrees of freedom, after which "one iteration is usually sufficient". That step is not applied here: Python's standard library has no t quantile, no dependency is added, and a typed-in table is refused (point 5). So `days_needed` and `days_needed_floor` are a little low. By the table in point 5 the t points are within 3% of the normal ones from 100 degrees of freedom, which makes `N` low by about 6% at most there for the `z` term (the t point for the power term was not looked up); `days_needed` is usually over 100. Under about 60 it is low by more, as the page's 9 against 11 shows.
 3. **Raised for the rules tried.** Bonferroni: with `m` tests, each is run at level `alpha / m`, so the chance of even one false "significant" among them is at most `alpha`; two-sided, the quantile is at `1 - alpha / (2 * m)`. Source: the same handbook, section 7.4.7.3, "Bonferroni's method" (`t_{1 - alpha/(2g)}` for `g` comparisons; "the Bonferroni inequality insures that the overall confidence coefficient is at least 1 - alpha"), https://www.itl.nist.gov/div898/handbook/prc/section4/prc473.htm. That it needs no assumption about how the tests depend on each other, and that it is conservative with many or positively correlated tests: https://en.wikipedia.org/wiki/Bonferroni_correction, which cites Dunn, O. J. (1961), "Multiple Comparisons Among Means", Journal of the American Statistical Association 56(293), 52-64 (Wikipedia read, Dunn's paper not opened).
 4. **Why the count matters at all.** López de Prado, M. and Bailey, D. H. (2021), "The False Strategy Theorem: A Financial Application of Experimental Mathematics", American Mathematical Monthly 128(9), https://escholarship.org/uc/item/95t7k79q (the manuscript there was read): the best of many tried strategies looks good by luck alone, the bar a result must clear rises with the number of trials, and their example result that is significant after one trial stops being so after 89. Their own remedy (the expected maximum Sharpe ratio, the deflated Sharpe ratio, the minimum track record length) is not what is implemented here: the plan decided on the standard test with the level raised for the rules tried.
 5. **Normal instead of t.** `z` is the normal distribution's point, not the t distribution's: Python's standard library has the first and not the second, and no dependency is added. The handbook's sample-size page uses `z` the same way as its first step. The price, from the handbook's t table (section 1.3.6.7.2, https://www.itl.nist.gov/div898/handbook/eda/section3/eda3672.htm): at the 0.975 point the t value is 2.093 with 19 degrees of freedom, 2.000 with 60, 1.984 with 100, against 1.960; at the 0.999 point 3.579, 3.232, 3.174 against 3.090. So with about 20 days the line used here is 7% to 16% too low in that range, and more in the far tail that 160 rules need; from about 100 days it is within 3%. `days_needed` is usually well over 100, where this hardly matters. A `luck is an unlikely explanation` on fewer than about 60 days is the case to distrust.
@@ -416,13 +429,17 @@ Where each piece comes from:
 - The formula of Bailey and López de Prado's "minimum track record length" ("The Sharpe Ratio Efficient Frontier", Journal of Risk 15(2), 2012/13) and of their "deflated Sharpe ratio" (2014) was not read: the pages opened name them but do not show them (the R package PerformanceAnalytics' `MinTrackRecord` help page gives the citation and the question it answers, not the formula; the SSRN page refused the request). Neither is implemented, and nothing here is copied from them.
 - Dunn (1961) and Bonferroni (1936) were not opened; the Bonferroni rule is taken from the NIST handbook, its properties from Wikipedia.
 - The t values for the exact tail 160 rules need (probability 0.99984) are not in the handbook's table, so "more in the far tail" above is a direction, not a number.
+- The handbook's sample-size table (section 7.2.2.2) was compared with the formula for the rows used in the test only (`alpha` 0.05 with `beta` 0.10 and 0.50). Two other rows read on the page do not match the formula rounded up: 33 at `beta` 0.20 and 75 at `beta` 0.01 for a shift of 0.5, where the formula gives 31.4 and 73.5, so 32 and 74. Why was not found; neither row is used here.
+- How low the normal approximation makes `days_needed` once both terms take t points: only the handbook's one example (9 against 11) and the table in point 5 were read. No t quantile is computed.
 - That 21 trading days make a month, and 365.25 days a year, are this repo's conventions (`engine/metrics.py`, the Monte Carlo block), not from a source.
 
 ### Weaknesses
 
 - Daily returns are not independent and not normal. Volatility clusters and losses come in runs, so the real spread of the mean is wider than `s / sqrt(n)` says, and the test is too easily passed. The sentence for a passed test says the test is rough.
-- The observed lead is itself noisy. `months_needed` asks "if the average lead and the spread stay exactly as seen". With 20 days the average lead can be several times too big or the wrong sign, so the months figure can swing from a few to hundreds between one week and the next. It is an order of magnitude at best.
-- It is a floor, not a forecast (point 2 above): no allowance for power.
+- The observed lead is itself noisy. `months_needed` asks "if the true average lead and the true spread are exactly the ones seen". With 20 days the average lead can be several times too big or the wrong sign, so the months figure can swing from a few to hundreds between one week and the next. The allowance for power (16.1) does not mend this: it allows for an unlucky run of days around a lead taken as known, not for the lead being wrong. Both figures are an order of magnitude at best.
+- `months_needed` is an estimate for a 9 in 10 chance, not a promise: 1 time in 10 a real lead of that size still has not passed by then. 9 in 10 is the builder's setting (`plan/AUDIT.md`); the handbook's table also lists 0.80, which would give a shorter wait.
+- `months_needed_floor` is a floor, not a forecast (point 2 above): no allowance for power. It is kept so the old figure can still be read, and must not be shown as the wait.
+- Both days figures are slightly low for a small `N`, because the sample-size formula uses the normal distribution's points and the handbook's t iteration is not applied (point 2).
 - Bonferroni is conservative. The rules tried are close variants on the same few symbols, far from independent, so dividing by the full count asks for more than is needed. That errs toward "more months", which is the safe side here.
 - The count is only as good as the record. `attempt_count` is taken as given; rules tried and never logged, and the ideas borrowed from published research that others data-mined, are not in it. The false-strategy paper's authors make the same point about earlier selection.
 - The normal approximation understates the line on few days (point 5).
@@ -451,21 +468,27 @@ The daily loop passes the newest `results/grid-*.json` on `main` that holds the 
  "rules_tried": 160, "rules_tried_note": null, "forward_return": 0.0201, "forward_return_per_year": 0.2964,
  "backtest_return_per_year": 0.12, "backtest_window": "1999-03-10 to 2015-12-31", "backtest_note": null,
  "backtest_label": "not evidence: only forward days count", "gap_per_year": -0.1764,
- "lead_days": 20, "mean_daily_lead": 0.001, "daily_lead_stdev": 0.00307794, "alpha": 0.05,
- "critical_value": 3.6047, "t_statistic": 1.453, "verdict": "more months needed", "days_needed": 124,
- "months_needed": 5,
- "sentence": "At this lead it would take about 5 more months before luck is an unlikely explanation, counting the 160 rules tried."}
+ "lead_days": 20, "mean_daily_lead": 0.001, "daily_lead_stdev": 0.00307794, "alpha": 0.05, "power": 0.9,
+ "critical_value": 3.6047, "t_statistic": 1.453, "verdict": "more months needed", "days_needed": 227,
+ "months_needed": 10, "days_needed_floor": 124, "months_needed_floor": 5,
+ "sentence": "At this lead it would take about 10 more months for a 9 in 10 chance that luck is then an unlikely explanation, counting the 160 rules tried."}
 ```
 
-By hand: `z * s / mean = 3.6047 * 3.07794 = 11.095`, squared 123.1, so `N` is 124; `124 - 20 = 104` more trading days; `ceil(104 / 21)` is 5 months.
+By hand, for a 9 in 10 chance: `(z + z_power) * s / mean = (3.6047 + 1.2816) * 3.07794 = 15.040`, squared 226.2, so `N` is 227; `227 - 20 = 207` more trading days; `ceil(207 / 21)` is 10 months.
+
+The floor: `z * s / mean = 3.6047 * 3.07794 = 11.095`, squared 123.1, so `N_floor` is 124; `124 - 20 = 104` more trading days; `ceil(104 / 21)` is 5 months. Before 16.1 the same inputs gave `"days_needed": 124, "months_needed": 5` and the sentence "about 5 more months before luck is an unlikely explanation".
 
 ### Schema
 
-`schema` stays `2`. `luck` is a new section; no field that existed changed its name or meaning.
+`schema` is `3` since chunk 16.1. `luck.days_needed` and `luck.months_needed` changed meaning: under schema 2 they held the no-allowance figure, which is now `days_needed_floor` and `months_needed_floor`; from schema 3 they allow for a 9 in 10 chance to pass, and the same inputs give a days figure about 1.8 (160 rules tried) to 2.7 (one rule) times larger. `luck.sentence` changed its wording with them. `power` and the two floor keys are new. No key was renamed or removed, and no other section changed.
+
+Could a schema 2 file be misread? Yes, by a reader that ignores `schema`: the two keys kept their names, so it would take a schema 2 `months_needed`, a floor, for the 9 in 10 figure. The number tells the two apart, and so does `luck.power`, which a file from before 16.1 does not have. Nothing in the repo reads `schema` by number or keeps a scorecard: `scripts/loop_decision.py` does not read the scorecard, and the daily loop writes a new one into a temporary folder on each run and never reads an older one (`.claude/skills/daily-loop/SKILL.md`, step 5). A months figure quoted in an older day's log page or dashboard is the floor.
+
+Chunk 08.5 added `luck` as a new section and left `schema` at `2`: no field that existed then changed its name or meaning.
 
 ### On the dashboard (A7)
 
-`.claude/skills/daily-loop/SKILL.md`, steps 5, 7 and 8: the scorecard command takes `--backtest`; the loop runs it again after the day's decision line so `rules_tried` counts that day; the day's log page records `luck.sentence`; the dashboard shows the luck panel beside every result (the sentence, forward days, rules tried, the gap), labels every backtest number "not evidence: only forward days count", shows `forward.benchmark_note`, and never calls a rule a beat of SPY while `beat_benchmark` is null.
+`.claude/skills/daily-loop/SKILL.md`, steps 5, 7 and 8: the scorecard command takes `--backtest`; the loop runs it again after the day's decision line so `rules_tried` counts that day; the day's log page records `luck.sentence`; step 5 says the months are for a 9 in 10 chance and that `luck.months_needed_floor` is never the figure to quote on its own (16.1); the dashboard shows the luck panel beside every result (the sentence, forward days, rules tried, the gap), shows the floor only as "at the very least", labels every backtest number "not evidence: only forward days count", shows `forward.benchmark_note`, and never calls a rule a beat of SPY while `beat_benchmark` is null.
 
 ### Tests (`tests/test_luck_panel.py`, `tests/test_daily_loop_skill.py`)
 
@@ -474,6 +497,7 @@ Made-up curves built in the test from chosen daily returns; made-up decision lin
 - A6, forward days: `test_a6_forward_days_are_reported`.
 - A6, rules tried: `test_a6_rules_tried_is_the_last_decision_lines_count`; no decision lines: `test_no_decision_lines_means_rules_tried_is_unknown_and_no_test_is_run`.
 - A6, the gap: `test_a6_gap_is_backtest_minus_forward_each_per_year`; backtest absent, for another rule, matched by `rule_key`, rows with other dials passed over, two that differ, one that reaches the holdout, under 20 days, each malformed file by field name; a grid file the repo already has.
-- A6, the sentence: `test_a6_too_early_sentence_under_twenty_days` and the boundary at 1, 19, 20 and 21 days; `test_a6_months_needed_matches_a_hand_computation` (the formula written out in the test: 20 leads of +0.4% and -0.2%, 25 rules, 91 days, 4 months); the critical value against the handbook's table (1.960, 3.090); more rules tried means more months; a lead already significant with one rule and not with 160; zero and negative lead; zero variance; one day and no days; a benchmark without dividends or unknown gives no lead figure and no months; no rule in use, several, the same rule twice.
+- A6, the sentence: `test_a6_too_early_sentence_under_twenty_days` and the boundary at 1, 19, 20 and 21 days; `test_a6_months_needed_matches_a_hand_computation` (the formula written out in the test: 20 leads of +0.4% and -0.2%, 25 rules; 182 days and 8 months for a 9 in 10 chance, 91 days and 4 months as the floor); the critical value against the handbook's table (1.960, 3.090); more rules tried means more months; a lead already significant with one rule and not with 160; zero and negative lead; zero variance; one day and no days; a benchmark without dividends or unknown gives no lead figure and no months; no rule in use, several, the same rule twice.
+- Plan 16, A1 (16.1): the hand computation above; `test_the_floor_is_what_the_panel_gave_before_the_allowance` (seven curve and rule-count pairs whose figures were read off the panel before the chunk); `test_days_to_pass_is_the_handbooks_sample_size_formula` (the handbook's worked example and four of its table's rows); `test_the_allowance_comes_from_the_normal_distribution_never_a_typed_in_number`; the months for a 9 in 10 chance are never under the floor and never fall as the rules tried rise, on six curves and eight counts; `test_the_sentence_says_for_a_9_in_10_chance` (the months it says are `months_needed`, and no other verdict's sentence carries the chance); the four figures are `null` for every other verdict and `power` is 0.9 on every run; `power` sits right after `alpha` and the floor keys right after `months_needed`, in the written file too. In `tests/test_daily_loop_skill.py`: steps 5 and 8 say "for a 9 in 10 chance" and never show the floor as the wait.
 - Shape: the section order, every key present for every verdict, rounding, inputs untouched, the other sections unchanged by `--backtest`, byte-identical output, the `--backtest` flag, exit 2 for a bad backtest file with the old output untouched.
 - A7: `test_a7_dashboard_shows_the_luck_panel_beside_every_result` and `test_a7_dashboard_labels_backtests_not_evidence`; in `tests/test_daily_loop_skill.py`, the scorecard command's `--backtest` and where its file comes from, the second run and the log page, `benchmark_note`, and never claiming a beat while `beat_benchmark` is null. These check the skill's words, not what an agent then does.

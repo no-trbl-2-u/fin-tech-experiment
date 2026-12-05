@@ -3,10 +3,13 @@
   python3 scripts/build_dashboard.py --checkin 2 --date 2026-12-04 \\
       0006:docs/checkins/2026-12-04d-grid.yaml 0008:docs/checkins/2026-12-04e-grid.yaml ...
 
-Writes docs/checkins/<date>-checkin<N>-dashboard.html and <date>-checkin<N>-curves.json.
+Writes docs/checkins/<date>-checkin<N>-dashboard.html and <date>-checkin<N>-curves.json, and the same page
+with the curves inside it at docs/dashboard/index.html (--static-out, --no-static), which opens from disk.
+Contract: docs/specs/dashboard.md.
 - Rows come from results/grid-<EXP>.json (every cost multiplier).
 - Weekly curves are a reproduction of each cost-1x combination, checked against the stored
-  result (scripts/export_curves.py); this adds no tuning attempts.
+  result (scripts/export_curves.py); this adds no tuning attempts. With --curves-from FILE the curves come
+  from a stored curves file instead: no grid is re-run, no bar file is read, and a run may be EXP alone.
 - Layout comes only from docs/checkins/template/dashboard.html. The headline is derived from
   the data by fixed rules (headline()), unless --headline is given.
 Same inputs give the same files.
@@ -23,11 +26,12 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from export_curves import CurveMismatch, export  # noqa: E402
 
 TEMPLATE = ROOT / "docs" / "checkins" / "template" / "dashboard.html"
+STATIC_OUT = ROOT / "docs" / "dashboard" / "index.html"
 SLOTS = ("__TITLE__", "__HEADLINE__", "__LEAD__", "__FOOTER__", "__DATA__")
 
 
 def rows_for(exp, results_dir):
-    r = json.loads((Path(results_dir) / f"grid-{exp}.json").read_text())
+    r = json.loads((Path(results_dir) / f"grid-{exp}.json").read_text(encoding="utf-8"))
     out = []
     for x in r["results"]:
         c, m = x["combo"], x["metrics"]
@@ -83,17 +87,59 @@ def statuses(exps, experiments_dir):
     out = {}
     for e in exps:
         f = next(Path(experiments_dir).glob(f"{e}-*.md"), None)
-        m = re.search(r"^- status:\s*(\w+)", f.read_text(), re.M) if f else None
+        m = re.search(r"^- status:\s*(\w+)", f.read_text(encoding="utf-8"), re.M) if f else None
         out[e] = m.group(1) if m else "unknown"
     return out
 
 
-def build(checkin, date, runs, out_dir, results_dir, experiments_dir, headline_text=None, tax=0.24):
-    rows = [r for exp, _ in runs for r in rows_for(exp, results_dir)]
+def script_json(obj):
+    """JSON that is safe inside a <script> block: `<`, `>` and `&` are written as their six-character JSON
+    escapes, so no text in the data can end the script or open a comment. They read back as the same characters
+    in JavaScript and in JSON. Non-ASCII is already escaped by json.dumps."""
+    s = json.dumps(obj, separators=(",", ":"))
+    for ch in "<>&":
+        s = s.replace(ch, "\\u%04x" % ord(ch))
+    return s
+
+
+def parse_runs(args, need_spec=True):
+    """["EXP:SPEC", ...] -> [(exp, spec)]. `EXP` alone gives (exp,) and is allowed only when no grid is re-run."""
+    runs = [tuple(x.split(":", 1)) for x in args]
+    for r in runs:
+        if not r[0] or (need_spec and (len(r) < 2 or not r[1])):
+            raise ValueError(f"run {':'.join(r)!r} must be EXP:SPEC (EXP alone needs --curves-from)")
+    return runs
+
+
+def load_curves(path, exps):
+    """A stored curves file (the <date>-checkin<N>-curves.json of an earlier build). No grid is re-run and no
+    bar file is read, so the curves are not checked against the stored results again; they must at least belong
+    to the runs named."""
+    curves = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(curves, list) or not all(isinstance(c, dict) and {"exp", "combo", "curve"} <= set(c)
+                                               for c in curves):
+        raise ValueError(f"{path}: not a curves file (a list of {{exp, combo, curve}})")
+    other = sorted({str(c["exp"]) for c in curves} - set(exps))
+    if other:
+        raise ValueError(f"{path}: has curves of runs not named here: {', '.join(other)}")
+    return curves
+
+
+def write(path, text):
+    """UTF-8, unix line ends, on every OS: same inputs, same bytes."""
+    Path(path).write_bytes(text.encode("utf-8"))
+
+
+def build(checkin, date, runs, out_dir, results_dir, experiments_dir, headline_text=None, tax=0.24,
+          static_out=None, curves_from=None):
+    """Fill the template once; write the check-in page and its curves file, and, when static_out is given, the
+    same page with the curves inside its data (`curvesData`), which opens from disk with no server."""
+    exps = [r[0] for r in runs]
+    rows = [r for exp in exps for r in rows_for(exp, results_dir)]
     if not rows:
         raise ValueError("no rows")
     auto, sel = headline(rows, tax)
-    st = statuses([e for e, _ in runs], experiments_dir)
+    st = statuses(exps, experiments_dir)
     years = (min(r["start"] for r in rows)[:4], max(r["end"] for r in rows)[:4])
     groups = {}
     for e, s in st.items():
@@ -107,22 +153,30 @@ def build(checkin, date, runs, out_dir, results_dir, experiments_dir, headline_t
             "__HEADLINE__": headline_text or auto,
             "__LEAD__": f"Tuning years {years[0]}–{years[1]} only. Newest 2 years still hidden.",
             "__FOOTER__": f"{runs_txt}. Costs: spread measured, slippage assumed. "
-                          f"Sources: results/grid-*.json, docs/experiments/.",
-            "__DATA__": json.dumps(data, separators=(",", ":"))}
-    html = TEMPLATE.read_text()
+                          f"Sources: results/grid-*.json, docs/experiments/."}
+    html = TEMPLATE.read_text(encoding="utf-8")
     for k in SLOTS:
         if html.count(k) != 1:
             raise ValueError(f"template must contain {k} exactly once")
-        v = fill[k] if k == "__DATA__" else (fill[k].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-        html = html.replace(k, v)
-    curves = export(runs)
+        if k != "__DATA__":
+            html = html.replace(k, fill[k].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    if curves_from:
+        curves = load_curves(curves_from, exps)
+    else:
+        if any(len(r) < 2 for r in runs):
+            raise ValueError("a run without a spec needs curves_from")
+        curves = export(runs)
     out_dir = Path(out_dir)
-    (out_dir / f"{stem}-dashboard.html").write_text(html)
-    (out_dir / curves_name).write_text(json.dumps(curves, separators=(",", ":")))
-    return out_dir / f"{stem}-dashboard.html", out_dir / curves_name, fill["__HEADLINE__"]
+    page = out_dir / f"{stem}-dashboard.html"
+    write(page, html.replace("__DATA__", script_json(data)))
+    write(out_dir / curves_name, json.dumps(curves, separators=(",", ":")))
+    if static_out:
+        Path(static_out).parent.mkdir(parents=True, exist_ok=True)
+        write(static_out, html.replace("__DATA__", script_json({**data, "curvesData": curves})))
+    return page, out_dir / curves_name, fill["__HEADLINE__"]
 
 
-def main(argv=None):
+def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--checkin", type=int, required=True)
     ap.add_argument("--date", required=True, help="YYYY-MM-DD of the check-in")
@@ -130,15 +184,26 @@ def main(argv=None):
     ap.add_argument("--out-dir", default=str(ROOT / "docs" / "checkins"))
     ap.add_argument("--results-dir", default=str(ROOT / "results"))
     ap.add_argument("--experiments-dir", default=str(ROOT / "docs" / "experiments"))
+    ap.add_argument("--static-out", default=str(STATIC_OUT),
+                    help="the page that opens from the repo, curves inside (default docs/dashboard/index.html)")
+    ap.add_argument("--no-static", action="store_true", help="do not write the static page")
+    ap.add_argument("--curves-from", metavar="FILE",
+                    help="take the curves from a stored curves file; no grid is re-run, a run may be EXP alone")
     ap.add_argument("runs", nargs="+", help="EXP:SPEC pairs (registered grids)")
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
+    static = None if a.no_static else Path(a.static_out)
     try:
-        page, curves, head = build(a.checkin, a.date, [tuple(x.split(":", 1)) for x in a.runs], a.out_dir,
-                                   a.results_dir, a.experiments_dir, a.headline)
+        page, curves, head = build(a.checkin, a.date, parse_runs(a.runs, need_spec=not a.curves_from), a.out_dir,
+                                   a.results_dir, a.experiments_dir, a.headline, static_out=static,
+                                   curves_from=a.curves_from)
     except (CurveMismatch, ValueError, FileNotFoundError) as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 1
-    print(f"wrote {page}\nwrote {curves}\nheadline: {head}")
+    print(f"wrote {page}\nwrote {curves}" + (f"\nwrote {static}" if static else "") + f"\nheadline: {head}")
     return 0
 
 
