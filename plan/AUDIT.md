@@ -102,4 +102,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/dashboard.md`. `scripts/build_dashboard.py` now also writes `docs/dashboard/index.html` on every build (about 590 KB, the curves inside it), unless `--no-static` is given. All outputs are written as UTF-8 with Unix line ends on every OS. The page still links Google Fonts, as the template always did; offline it falls back to a system font. The tracked check-in 2 page is one template line behind until that check-in is rebuilt. A failed write of the static page after the check-in pair is written leaves a partial build.
 - default taken: built as spec 07 says. The first page was made from check-in 2's stored curves; no grid was re-run and no bar file read.
 
+### [ ] [needs-user-call] "Months needed" now allows for a 90% chance to pass (16.1)
+- category: product
+- context: `docs/specs/loop-log.md`, "Luck panel". `POWER = 0.9` in `scripts/loop_scorecard.py` (NIST e-Handbook 7.2.2.2). The old figure stays as `months_needed_floor`, and the scorecard's `schema` is 3. 80% would give a shorter wait; a higher chance a longer one. The handbook's correction for a small sample is not applied (the standard library has no t quantile), so the figure is slightly low when it is under about 100 days. Months quoted in log pages written before this change are floors. Specs 12, 14 and 15 still say "`schema` stays 2"; it is 3 now.
+- default taken: 90%, as spec 16 says. Your call: keep 90%, or name another chance.
+
 (no audit findings yet — run `/iterate audit` to populate)
