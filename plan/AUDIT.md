@@ -92,4 +92,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/ledger.md`. Every append now also writes `<ledger>.head` (the last record's number and hash), after the ledger line, through a temporary file. Appends are about 3.7 times slower on this PC (500 appends: 0.36 s before, 1.32 s after), which grids and the forward simulation also pay on their throwaway ledgers. A failed head write raises a plain `OSError` after the record is already in the ledger; the next append catches the head up. Also found, not changed: on Windows the ledger's lines end in CRLF (the file is opened in text mode), so a ledger appended on Windows after Linux has mixed endings; hashes are unaffected.
 - default taken: built as the spec says, with the sync kept. The paper ledger on GitHub is unaffected: the workflow commits `ledger.jsonl` only.
 
+### [ ] [needs-user-call] The dollar rule for paper buys (04.1)
+- category: product
+- context: `docs/specs/alpaca-adapter.md`. A fractional stock buy now goes to Alpaca paper as a dollar order for `qty` times the signal close, rounded down to whole cents; a result under $1 is refused. Sells, whole-share buys, buys with no price and all crypto stay quantity orders. One difference from the simulator remains: the simulator spends `qty` times the next open (clipped to its cash), paper spends `qty` times the signal close, so the two differ by the overnight move on each buy. Alpaca also accepts dollar orders for crypto; crypto was left as quantity orders.
+- default taken: built as spec 04 says. The simulator was not changed, because that would move every backtest number.
+
 (no audit findings yet — run `/iterate audit` to populate)
