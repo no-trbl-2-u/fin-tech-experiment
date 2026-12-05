@@ -170,3 +170,89 @@ def test_switch_buy_not_refused_after_gap_down(tmp_path):
     run_multi(Rotate(TrendSMA("SPY", 3), "IEF"), {"SPY": spy, "IEF": IEF}, b, led, MD[0], MD[-1])
     assert not [r for r in led if r["kind"] == "refusal"]
     assert b.positions().get("IEF", 0) > 0
+
+
+# --- DualMomentum through run_multi (plan 15.2) ---
+from engine.strategies import DualMomentum  # noqa: E402
+
+DM_SYMS = ("SPY", "QQQ", "IWM")
+
+
+def dm_feeds(after=None):
+    """14 months of made-up bars. Month-end closes: QQQ leads for 8 months, then all three fall.
+    `after`: (date, {symbol: factor}) multiplies closes on later dates (to prove they are not read)."""
+    path = {"SPY": lambda m: 100 + 1.0 * m if m < 8 else 108 - 6.0 * (m - 7),
+            "QQQ": lambda m: 100 + 3.0 * m if m < 8 else 124 - 9.0 * (m - 7),
+            "IWM": lambda m: 100 + 0.5 * m if m < 8 else 104 - 5.0 * (m - 7),
+            "IEF": lambda m: 50.0}
+    feeds = {}
+    for sym, f in path.items():
+        closes = []
+        for m in range(14):
+            closes += [round(f(m), 2)] * 2
+        if after:
+            cut, k = after
+            closes = [c * k.get(sym, 1) if d > cut else c for d, c in zip(MD, closes)]
+        feeds[sym] = make_bars(MD, closes, symbol=sym)
+    return feeds
+
+
+def decisions(led):
+    return [(r["payload"]["sim_date"], r["payload"]["targets"]) for r in led if r["kind"] == "decision"]
+
+
+def test_dual_momentum_runs_through_run_multi_like_any_rule(tmp_path):
+    b, led = setup(tmp_path)
+    curve = run_multi(DualMomentum(DM_SYMS, "IEF", months=3), dm_feeds(), b, led, MD[0], MD[-1])
+    f = fills(led)
+    assert [(x["symbol"], x["side"]) for x in f] == [("QQQ", "buy"), ("QQQ", "sell"), ("IEF", "buy")]
+    assert f[0]["signal_date"] == "2020-04-28" and f[0]["date"] == "2020-05-15"     # 4th month-end, next open
+    for x in f:                                                                    # month-end signals only
+        assert x["signal_date"].endswith("-28") and x["date"] > x["signal_date"]
+    assert b.positions().keys() == {"IEF"} and len(curve) == len(MD)
+    assert decisions(led)[0] == ("2020-01-15", {"SPY": 0.0, "QQQ": 0.0, "IWM": 0.0, "IEF": 0.0})
+    assert led.verify() == (True, None)
+
+
+def test_dual_momentum_orders_meet_the_governor_like_any_rule(tmp_path):
+    # the real limits file's 25% position cap, with only SPY exempt: the full-weight QQQ buy is refused
+    lim = relaxed_limits(max_position_pct=25, index_etf_symbols=["SPY"])
+    b, led = setup(tmp_path, limits=lim)
+    curve = run_multi(DualMomentum(DM_SYMS, "IEF", months=3), dm_feeds(), b, led, MD[0], MD[-1])
+    assert b.n_refusals >= 1 and b.n_fills == 0 and curve[-1].equity == 10_000
+    ref = [r["payload"] for r in led if r["kind"] == "refusal"]
+    assert [(x["source"], x["order"]["symbol"]) for x in ref] == [("governor", "QQQ"), ("governor", "IEF")]
+    assert all("max_position_pct" in x["reasons"][0] for x in ref)
+
+
+def test_dual_momentum_decision_ignores_bars_after_the_decision_time(tmp_path):
+    cut = date(2020, 8, 28)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    ba, la = setup(tmp_path / "a")
+    run_multi(DualMomentum(DM_SYMS, "IEF", months=3), dm_feeds(), ba, la, MD[0], MD[-1])
+    bb, lb = setup(tmp_path / "b")
+    # after the cut QQQ collapses and IWM soars: nothing decided up to the cut may change
+    run_multi(DualMomentum(DM_SYMS, "IEF", months=3),
+              dm_feeds(after=(cut, {"QQQ": 0.1, "IWM": 10})), bb, lb, MD[0], MD[-1])
+    upto = lambda led: [x for x in decisions(led) if x[0] <= cut.isoformat()]  # noqa: E731
+    assert upto(la) == upto(lb) and len(upto(la)) >= 2
+    assert decisions(la) != decisions(lb)                                    # the later bars do matter later
+
+
+def test_dual_momentum_run_is_deterministic(tmp_path):
+    out = []
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        b, led = setup(tmp_path / name)
+        curve = run_multi(DualMomentum(DM_SYMS, "IEF", months=3), dm_feeds(), b, led, MD[0], MD[-1])
+        out.append(([p.equity for p in curve], decisions(led), [(x["symbol"], x["qty"]) for x in fills(led)]))
+    assert out[0] == out[1]
+
+
+def test_dual_momentum_missing_bar_for_one_symbol_stops_the_run(tmp_path):
+    feeds = dm_feeds()
+    feeds["IWM"] = feeds["IWM"][:-3]
+    b, led = setup(tmp_path)
+    with pytest.raises(DataError):
+        run_multi(DualMomentum(DM_SYMS, "IEF", months=3), feeds, b, led, MD[0], MD[-1])
