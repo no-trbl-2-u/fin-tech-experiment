@@ -90,7 +90,7 @@ def test_small_order_cap_refuses_orders_and_says_so(env, capsys):
 
 
 def test_head_record_left_beside_a_deleted_ledger_stops_the_run(env):
-    # plan/03-ledger-tail.md, chunk 03.2: a head record with no ledger file is a ledger
+    # spec 03, complete; plan/bearings.md, chunk 03.2: a head record with no ledger file is a ledger
     # cut to nothing. The refusal list looks at the ledger file only, so the run stops
     # at its first ledger write with LedgerError, and no result file is written.
     from engine.ledger import LedgerError

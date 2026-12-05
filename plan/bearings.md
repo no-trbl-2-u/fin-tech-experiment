@@ -162,6 +162,21 @@ The kit's defaults for a new adoption. Skills read them through
   scorecard (`scripts/loop_scorecard.py`) is information, not a
   gate (ADR-0030). Contract: `docs/specs/loop-log.md` (spec 08,
   complete 2026-12-04).
+- **The ledger has a head record beside it** (`<ledger>.head`).
+  With it, a removed or rewritten tail fails `verify()` and
+  appends are refused; without it the tail is unchecked. The
+  line format, the hash chain and `verify()`'s two-value return
+  are a contract: a change is the owner's call. Contract:
+  `docs/specs/ledger.md` (spec 03, complete 2026-12-04).
+- **What an Alpaca order carries is decided in one place**,
+  `request_fields` in `engine/alpaca_adapter.py`: exactly one
+  of `qty` or `notional` (`docs/specs/alpaca-adapter.md`; spec
+  04, complete 2026-12-04).
+- **The check-in dashboard is also a page in the repo**
+  (`docs/dashboard/index.html`), built by
+  `scripts/build_dashboard.py` in the same run as the check-in
+  page; a test shows the two match (`docs/specs/dashboard.md`;
+  spec 07, complete 2026-12-04).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.

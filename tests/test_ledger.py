@@ -82,7 +82,7 @@ def test_append_only_file_growth(tmp_path):
     assert p.read_bytes().startswith(before)
 
 
-# --- The head record beside the ledger (plan/03-ledger-tail.md, chunk 03.1) ---
+# --- The head record beside the ledger (spec 03, complete; plan/bearings.md, chunk 03.1) ---
 
 import hashlib
 import os
@@ -315,7 +315,7 @@ def test_file_written_before_the_head_existed_loads_and_verifies(tmp_path):
     assert Ledger(p).verify() == (True, None)
 
 
-# --- verify() reads the head record (plan/03-ledger-tail.md, chunk 03.2) ---
+# --- verify() reads the head record (spec 03, complete; plan/bearings.md, chunk 03.2) ---
 
 import shutil
 
