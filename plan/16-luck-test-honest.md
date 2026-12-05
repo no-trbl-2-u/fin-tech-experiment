@@ -116,6 +116,26 @@ Decisions made upfront (do not ask):
   says otherwise. Each chunk adds a line to the
   `[needs-user-call]` row already in `plan/AUDIT.md`.
 
+- **From 16.1** (binds 16.2 and 16.3):
+  - `schema` is 3 now. Neither later chunk bumps it again.
+  - `days_to_pass(z, sd, mean)` and `power_value()` are the
+    helpers; `NEEDED` in `tests/test_luck_panel.py` names the
+    four days and months keys.
+  - In `luck()`, the `if t > z:` block and the `rule`/`label`
+    line are untouched for 16.2 and 16.3.
+  - In `docs/specs/loop-log.md`, "Verdict rules" item 8 and
+    the "It is a floor" bullet were rewritten; item 7 and the
+    "normal approximation" bullet are 16.2's.
+
+- **From 16.2** (binds 16.3):
+  - `luck()` has a new block `if t > z and n < TRUSTED_DAYS:`
+    directly above the `if t > z:` block. 16.3's no-curve case
+    returns before the test runs, as the other null cases do.
+  - A new rule's curve of under 60 forward days falls under
+    the 60-day rule, counted in forward days.
+  - `KEYS` is unchanged. The spec's "Fields" and "The rule in
+    use" sections are untouched and are 16.3's to edit.
+
 ## Contracts
 
 - `docs/specs/loop-log.md`, "Luck panel": the `luck` section's
@@ -123,11 +143,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** "Months needed" allows for a 90% chance to pass, the
-  sentence says so, and a test checks the figure against a
-  hand computation.
-- **A2** Under 60 forward days the panel never says luck is
-  an unlikely explanation.
 - **A3** On a day the rule changes, the panel is about the new
   rule, or says it has no curve for it.
 
@@ -137,39 +152,8 @@ Decisions made upfront (do not ask):
   beside 80%. A higher chance means a longer wait.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 1 open · 2 closed · next A4
 
-- [ ] **16.1** "Months needed" allows for a 9 in 10 chance to pass, and keeps the old figure as a floor · M ·
-  closes A1 · needs —
-  - Formula, constant, the three new keys and their places,
-    and `schema` 3 as in Design. `luck.sentence` for `more
-    months needed` says "for a 9 in 10 chance".
-  - A test writes the formula out by hand for one made-up
-    curve and checks `days_needed`, `months_needed` and both
-    floor figures; another checks the floor equals what the
-    code gave before this chunk for the same curve.
-  - Every key present for every verdict; output still byte
-    for byte the same on a second run.
-  - Updates `docs/specs/loop-log.md` ("Fields", "The
-    formula" point 2, "Weaknesses", "Example", "Schema") and
-    the months wording in `.claude/skills/daily-loop/SKILL.md`
-    steps 5 and 8, with `tests/test_daily_loop_skill.py`.
-  - Made-up curves and decision lines built in the test; no
-    network, no market data, no model call; nothing dated in
-    the holdout window 2024-12-03 to 2026-12-02.
-- [ ] **16.2** Under 60 forward days the panel never says luck is an unlikely explanation · S ·
-  closes A2 · needs —
-  - `TRUSTED_DAYS` and the `null` verdict as in Design.
-  - Tests at 20, 59, 60 and 61 forward days with a lead that
-    passes the test at each: no `luck is an unlikely
-    explanation` under 60, the verdict given from 60. One
-    rule tried and 160 rules tried.
-  - `too early to tell`, `no lead` and `more months needed`
-    are unchanged under 60 days (existing tests untouched).
-  - Updates `docs/specs/loop-log.md` ("Verdict rules", "The
-    formula" point 5, "Weaknesses").
-  - Made-up curves only; no network; nothing dated in the
-    holdout.
 - [ ] **16.3** On a day the rule changes, the panel is about the new rule or says it has no curve for it · M ·
   closes A3 · needs —
   - The rule in use, `rule_note` and the no-curve case as in

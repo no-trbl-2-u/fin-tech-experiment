@@ -131,8 +131,6 @@ Decisions made upfront (do not ask):
   by a test.
 - **A2** The hold rule answers `hold` for each order-path file,
   shown by tests.
-- **A3** `docs/specs/governor.md` maps each pre-trade check to
-  a rule or to "missing".
 - **A4** A test proves a set STOP flag lets no order through a
   full paper run.
 
@@ -150,24 +148,8 @@ Decisions made upfront (do not ask):
   setting only the owner makes. Default: the `plot` label.
 
 ## Chunks
-Measure: 4 open · 0 closed · next A5
+Measure: 3 open · 1 closed · next A5
 
-- [ ] **13.1** The governor spec maps each pre-trade check to a
-  rule or to "missing" · S · closes A3 · needs —
-  - Docs only: a "Pre-trade checks" section in
-    `docs/specs/governor.md`. No rule, limit key or code
-    changes, except the comment in `engine/governor.py` that
-    calls ADR-0017 "Proposed" (`governor.md`, difference 11):
-    it is Accepted. `config/limits.yaml` is not edited, its
-    comments included.
-  - The checks are taken from a source opened and cited in
-    the section when built, with the date it was read.
-  - Each row names a rule number from the "Rules" table, a
-    broker-side check with its spec file, or "missing". A
-    check a rule covers only in part says which part.
-  - Each "missing" row is queued for the owner as one
-    `[needs-user-call]` row in `plan/AUDIT.md`, through the
-    pending close. Nothing is built for it.
 - [ ] **13.2** A set, unreadable or empty stop path lets no
   order through a full paper run · M · closes A4 · needs —
   - `tests/test_halt_drill.py`, made-up bars and the fake

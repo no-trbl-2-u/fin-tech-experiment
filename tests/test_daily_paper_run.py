@@ -202,7 +202,7 @@ def test_week_end_flag_uses_run_time():
     assert not week_end_flag(bars, datetime(2026, 11, 27, 22, tzinfo=UTC))  # same day
 
 
-# --- The head record beside the ledger (plan/03-ledger-tail.md, chunk 03.2) ---
+# --- The head record beside the ledger (spec 03, complete; plan/bearings.md, chunk 03.2) ---
 
 def test_ledger_loaded_without_a_head_record_runs_and_is_unchecked(env):
     # paper-run.yml loads ledger.jsonl from the paper-ledger branch with no head record.

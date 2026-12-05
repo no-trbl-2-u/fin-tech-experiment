@@ -1,6 +1,6 @@
 # Spec: ledger
 
-Code: `engine/ledger.py`. Status: draft. Written from the code and its tests on 2026-12-04 (`plan/03-ledger-tail.md`, chunks 03.1 and 03.2); it describes what the code does and decides nothing. The ledger is the append-only log of ADR-0008 (build order step 1). ADR-0016 keeps the paper run's ledger on the `paper-ledger` branch.
+Code: `engine/ledger.py`. Status: draft. Written from the code and its tests on 2026-12-04 (spec 03 (complete; `plan/bearings.md`), chunks 03.1 and 03.2); it describes what the code does and decides nothing. The ledger is the append-only log of ADR-0008 (build order step 1). ADR-0016 keeps the paper run's ledger on the `paper-ledger` branch.
 
 Words used here:
 
@@ -10,7 +10,7 @@ Words used here:
 - **Hash chain**: each record carries the hash of the record before it.
 - **Head record** (or **sidecar**): a small file beside the ledger that holds the last record's `seq` and hash.
 
-The line format and the hash chain are a contract (`plan/03-ledger-tail.md`, Contracts). A change to either is the owner's call.
+The line format and the hash chain are a contract (spec 03 (complete; `plan/bearings.md`), Contracts). A change to either is the owner's call.
 
 ## The ledger file
 
@@ -71,7 +71,7 @@ Tests: `test_append_and_chain`, `test_all_kinds_ok_unknown_refused`, `test_reope
 
 ### `verify()`
 
-Returns `(ok, first_bad_seq)`. `first_bad_seq` is `None` when `ok` is true. The two-value return is a contract (`plan/03-ledger-tail.md`, Contracts). It reads the files as they are now and writes nothing.
+Returns `(ok, first_bad_seq)`. `first_bad_seq` is `None` when `ok` is true. The two-value return is a contract (spec 03 (complete; `plan/bearings.md`), Contracts). It reads the files as they are now and writes nothing.
 
 **First the chain**, as it always was:
 
@@ -109,7 +109,7 @@ Says whether the end of the ledger was checked against its head record. It retur
 | `"failed"` | `verify()` fails, for the chain or for the head record. |
 
 - Like `verify()`, it reads the files as they are now and writes nothing.
-- It is how a caller learns "tail not checked"; `verify()` cannot say it in two values. No runner prints it today (`plan/03-ledger-tail.md`, Design).
+- It is how a caller learns "tail not checked"; `verify()` cannot say it in two values. No runner prints it today (spec 03 (complete; `plan/bearings.md`), Design).
 
 Tests: `test_tail_state_follows_the_files`, `test_verify_and_tail_state_write_nothing`, `test_no_files_at_all_is_ok_and_unchecked`.
 
@@ -170,7 +170,7 @@ Tests: `test_head_after_one_append`, `test_head_follows_every_append`, `test_hea
 
 ## Who uses it
 
-What each caller does when the tail check fails is written here because none of them was changed for it (`plan/03-ledger-tail.md`: no runner prints anything new, and `LedgerError` is not caught).
+What each caller does when the tail check fails is written here because none of them was changed for it (spec 03 (complete; `plan/bearings.md`): no runner prints anything new, and `LedgerError` is not caught).
 
 - `scripts/daily_paper_run.py`: the paper run's ledger (`--ledger`). In `paper-run.yml` the file comes from the `paper-ledger` branch with no head record, so the tail is `"unchecked"` at the start of every run in the workflow and the run goes on as before; its first `append` writes a head record, which travels to the persist job in the same artifact. On a machine that keeps `results/paper/` between runs, a ledger cut short or deleted beside its head record stops the run with `LedgerError` at its first ledger write, before any order is sent. Tests: `tests/test_daily_paper_run.py::test_ledger_loaded_without_a_head_record_runs_and_is_unchecked`, `::test_ledger_cut_short_beside_its_head_stops_the_run_before_any_order`, `::test_ledger_deleted_beside_its_head_stops_the_run_before_any_order`.
 - `scripts/run_backtest.py`: writes `results/<name>.ledger.jsonl` and its head record, and refuses to run when the result file or the ledger file already exists. It does not look for a head record: one left beside a deleted ledger stops the run with `LedgerError` at its first ledger write, and no result file is written. Test: `tests/test_run_backtest.py::test_head_record_left_beside_a_deleted_ledger_stops_the_run`.
