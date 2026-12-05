@@ -174,7 +174,7 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
     assert run(tmp_path) == 0
     full = out(tmp_path)
     assert list(full) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series",
-                          "results", "benchmark_curve", "baselines"]
+                          "results", "benchmark_curve", "opens", "baselines"]
     drop = ("benchmark_series", "series")
     assert {k: v for k, v in full.items() if k not in drop} == {k: v for k, v in bare.items() if k not in drop}
     assert "benchmark SPY: feed iex, adjustment all, dividends yes" in capsys.readouterr().out
@@ -256,7 +256,7 @@ def test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselin
 
     def text_without_baselines():
         full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + ["baselines"]
+        assert list(full) == OLD_KEYS + ["opens", "baselines"]
         return json.dumps({k: v for k, v in full.items() if k != "baselines"}, indent=1), full["baselines"]
 
     assert run(tmp_path) == 0
@@ -354,7 +354,7 @@ def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
     setup(tmp_path, last_n_forward=0)
     assert run(tmp_path) == 0
     r = out(tmp_path)
-    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + ["baselines"]
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + ["opens", "baselines"]
     assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
     assert all(list(b) == IDLE_KEYS for b in r["baselines"])
     assert all("no forward days" in b["reason"] for b in r["baselines"][:2])
@@ -386,3 +386,67 @@ def test_an_unreadable_file_or_other_forward_dates_read_no_bars(tmp_path):
     (tmp_path / "SPY.csv").write_text("date,open,high,low,close,volume\n2026-12-03,oops,1,1,1,1\n")
     for status, reason in statuses():
         assert status == "no bars" and reason.startswith("SPY: bars file not readable")
+
+
+# ---- 14.1: the opens of every symbol loaded, for the gap report (scripts/sim_gap.py) -------------
+
+def test_opens_lists_date_and_open_for_each_forward_day_of_each_symbol_loaded(tmp_path):
+    ds = setup(tmp_path)
+    for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):                 # opens that are not the closes
+        rows = [Row(d, 50 + k * i, 500.0, 1.0, 100 + k * i * 0.1, 1000.0) for i, d in enumerate(ds)]
+        write_bars(rows, tmp_path / f"{sym}.csv", sym, "iex", "all", overwrite=True)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    forward = [(i, d) for i, d in enumerate(ds) if d >= fs.FORWARD_START]
+    assert len(forward) == 10 == r["days"]
+    assert r["opens"] == {"SPY": [[d.isoformat(), 50 + 1.0 * i] for i, d in forward],
+                          "QQQ": [[d.isoformat(), 50 + 1.5 * i] for i, d in forward]}
+    assert [d for d, _ in r["opens"]["SPY"]] == [d for d, _ in r["benchmark_curve"]]
+    for rows in r["opens"].values():
+        assert all(isinstance(o, float) for _, o in rows)
+        assert min(d for d, _ in rows) == "2026-12-03"          # no day before the first forward day
+
+
+def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same(tmp_path, monkeypatch):
+    ds = setup(tmp_path, last_n_forward=15)
+    wavy(tmp_path, ds)
+    for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):
+        (tmp_path / f"{sym}.meta.json").write_text(json.dumps({"symbol": sym, "feed": "iex", "adjustment": "all"}))
+
+    def text_without_opens():
+        text = (tmp_path / "o.json").read_text()
+        full = json.loads(text)                                  # dicts keep the file's key order
+        assert list(full) == OLD_KEYS + ["opens", "baselines"]
+        return text, json.dumps({k: v for k, v in full.items() if k != "opens"}, indent=1), full["opens"]
+
+    assert run(tmp_path) == 0
+    text, with_text, opens = text_without_opens()
+    monkeypatch.setattr(fs, "forward_opens", lambda load: {})    # the file as it was before the field
+    assert run(tmp_path) == 0
+    _, without_text, none = text_without_opens()
+    assert none == {} and sorted(opens) == ["QQQ", "SPY"] and len(opens["SPY"]) == 15
+    assert with_text == without_text                             # nothing else depends on `opens`
+    old = json.dumps({k: v for k, v in json.loads(text).items() if k in OLD_KEYS}, indent=1)
+    assert text.startswith(old[:-2])                             # the old fields come first, unchanged
+    assert text.endswith(json.dumps({"baselines": json.loads(text)["baselines"]}, indent=1)[1:])
+
+
+def test_opens_has_no_bar_that_is_not_complete_and_is_there_with_no_forward_days(tmp_path):
+    ds = setup(tmp_path, last_n_forward=3)
+    assert run(tmp_path, now=f"{ds[-1].isoformat()}T15:00:00") == 0     # mid-session on the last day
+    r = out(tmp_path)
+    assert [d for d, _ in r["opens"]["SPY"]] == [d.isoformat() for d in ds[-3:-1]] and r["days"] == 2
+    setup(tmp_path, last_n_forward=0)
+    assert run(tmp_path) == 0
+    assert out(tmp_path)["opens"] == {"SPY": []}                 # loaded, and no forward day yet
+
+
+def test_opens_takes_in_a_symbol_loaded_for_a_baseline_only(tmp_path):
+    setup(tmp_path)
+    cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
+    r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
+    assert list(r["series"]) == ["QQQ"] and list(r["opens"]) == ["QQQ", "SPY"]
+    assert list(r)[-2:] == ["opens", "baselines"]
+    os.remove(tmp_path / "SPY.csv")                              # a file that cannot be loaded has no opens
+    r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
+    assert list(r["opens"]) == ["QQQ"]

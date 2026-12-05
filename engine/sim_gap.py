@@ -1,0 +1,178 @@
+"""The gap report: each paper fill priced as the simulator would have priced it (plan 14, chunk 14.1).
+
+gap(ledger_records, opens, costs) -> the report, a dict. Contract: docs/specs/sim-gap.md.
+
+- A paper fill is a ledger `fill` record whose payload `broker` is PAPER_BROKER, the name
+  engine/alpaca_adapter.py writes. Every other record is ignored, a simulated fill (no `broker`)
+  included.
+- Its order is the `order` record with the same `client_order_id` and the same `broker`.
+- The simulated price is the open of the first session after the order's `signal_date`, moved by
+  the half spread and the slippage of the order's asset class exactly as SimBroker.submit moves it:
+  open x (1 + bps / 10000) for a buy, open x (1 - bps / 10000) for a sell. Fees are not in a price
+  and are not compared.
+- gap_usd is (paper price - simulated price) x qty for a buy and the opposite sign for a sell, so
+  a positive gap means paper cost more than the simulator assumed. gap_bps has the same sign.
+- A fill that cannot be priced is listed in `left_out` with its reason and is not in the total.
+  It is never counted as zero.
+
+Paper against the simulator, not live costs: Alpaca paper fills leave out slippage and fees.
+Read only. Nothing here imports a broker client, sends anything or writes a file.
+"""
+import math
+from datetime import date
+
+from engine.broker import BrokerError, validate_costs
+
+SCHEMA = 1
+PAPER_BROKER = "alpaca_paper"            # engine.alpaca_adapter.BROKER; a test holds the two equal
+FIRST_FORWARD_DAY = date(2026, 12, 3)    # the session after the sealed holdout (ADR-0019, ADR-0030)
+WHAT = ("This is paper against the simulator, not live costs. For each paper fill it sets the price the "
+        "simulator would have assumed (the session's open moved by the assumed half spread and slippage) "
+        "against the price paper gave. A positive gap means paper cost more than the simulator assumed. "
+        "Alpaca paper fills leave out slippage and fees, so the gap does not measure what live trading costs.")
+REASONS = ("bad fill", "no order", "no signal_date", "no costs", "no open")
+
+
+class GapError(ValueError):
+    """Input gap() cannot use: opens, costs or ledger records of another shape."""
+
+
+def _number(x):
+    return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)
+
+
+def _day(x):
+    """An ISO date string (YYYY-MM-DD) as a date, or None."""
+    if not isinstance(x, str) or len(x) != 10:
+        return None
+    try:
+        d = date.fromisoformat(x)
+    except ValueError:
+        return None
+    return d if d.isoformat() == x else None      # 2026-W49-5 parses too; only YYYY-MM-DD is taken
+
+
+def check_opens(opens):
+    """`opens` as the forward file holds it: {symbol: [[date, open], ...]}. Returns {symbol: [(date, open)]}.
+
+    Dates are ISO strings, strictly rising, none before FIRST_FORWARD_DAY (so none inside the holdout);
+    an open is a positive finite number. Anything else raises GapError naming `opens`.
+    """
+    if not isinstance(opens, dict):
+        raise GapError("opens must be an object of symbol to [[date, open], ...]")
+    out = {}
+    for sym, rows in opens.items():
+        if not isinstance(sym, str) or not sym:
+            raise GapError("opens: a symbol must be a non-empty string")
+        if not isinstance(rows, list):
+            raise GapError(f"opens.{sym} must be a list of [date, open]")
+        days = []
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) != 2:
+                raise GapError(f"opens.{sym}: each entry must be [date, open]")
+            d = _day(row[0])
+            if d is None:
+                raise GapError(f"opens.{sym}: a date must be YYYY-MM-DD")
+            if d < FIRST_FORWARD_DAY:
+                raise GapError(f"opens.{sym}: {row[0]} is before the first forward day "
+                               f"{FIRST_FORWARD_DAY.isoformat()}")
+            if not _number(row[1]) or row[1] <= 0:
+                raise GapError(f"opens.{sym}: the open on {row[0]} must be a positive number")
+            if days and d <= days[-1][0]:
+                raise GapError(f"opens.{sym}: dates must rise, one entry a day")
+            days.append((d, float(row[1])))
+        out[sym] = days
+    return out
+
+
+def _session(days, signal):
+    """(date, open) of the first session after `signal`, or None.
+
+    None too when the list has no entry on or before `signal`: without one the list cannot show that
+    its first later date is the session right after the signal, and a guess is not a price.
+    """
+    seen = False
+    for d, o in days:
+        if d <= signal:
+            seen = True
+        else:
+            return (d, o) if seen else None
+    return None
+
+
+def _paper(record, kind):
+    p = record["payload"]
+    return record["kind"] == kind and p.get("broker") == PAPER_BROKER
+
+
+def gap(ledger_records, opens, costs):
+    """The gap report for the paper fills in `ledger_records`. See the module text and docs/specs/sim-gap.md.
+
+    ledger_records: ledger records in file order (dicts with `kind` and `payload`; `seq` when there).
+    opens: the forward file's `opens`. costs: config/costs.yaml as engine.broker.load_costs gives it.
+    Returns a dict with, in order: schema, what, broker, rows, left_out, total_gap_usd, fills_compared,
+    fills_left_out. total_gap_usd is None when no fill was compared. The inputs are not changed.
+    """
+    days = check_opens(opens)
+    try:
+        validate_costs(costs)
+    except BrokerError as e:
+        raise GapError(f"costs: {e}") from None
+    if not isinstance(ledger_records, (list, tuple)):
+        raise GapError("ledger records must be a list")
+    for r in ledger_records:
+        if not isinstance(r, dict) or not isinstance(r.get("kind"), str) or not isinstance(r.get("payload"), dict):
+            raise GapError("ledger records must each hold a kind and a payload object")
+
+    orders = {}
+    for r in ledger_records:
+        coid = r["payload"].get("client_order_id")
+        if _paper(r, "order") and isinstance(coid, str) and coid and isinstance(r["payload"].get("order"), dict):
+            orders.setdefault(coid, r["payload"]["order"])
+
+    rows, left = [], []
+    for r in ledger_records:
+        if not _paper(r, "fill"):
+            continue
+        p = r["payload"]
+        coid = p.get("client_order_id") if isinstance(p.get("client_order_id"), str) else None
+        symbol = p.get("symbol") if isinstance(p.get("symbol"), str) and p.get("symbol") else None
+        side = p.get("side") if p.get("side") in ("buy", "sell") else None
+        qty = p["qty"] if _number(p.get("qty")) and p["qty"] > 0 else None
+        price = p["price"] if _number(p.get("price")) and p["price"] > 0 else None
+        base = {"seq": r.get("seq"), "client_order_id": coid, "symbol": symbol, "side": side, "qty": qty}
+
+        def out(reason):
+            left.append({**base, "paper_price": price, "reason": reason})
+
+        if None in (symbol, side, qty, price):
+            out("bad fill")
+            continue
+        order = orders.get(coid)
+        if order is None or order.get("symbol") != symbol or order.get("side") != side:
+            out("no order")
+            continue
+        signal = _day(order.get("signal_date"))
+        if signal is None:
+            out("no signal_date")
+            continue
+        crypto = order.get("asset_class") == "crypto"
+        c = costs.get("crypto") if crypto else costs          # as SimBroker.submit picks them
+        if c is None:
+            out("no costs")
+            continue
+        session = _session(days.get(symbol, ()), signal)
+        if session is None:
+            out("no open")
+            continue
+        day, open_ = session
+        adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
+        sim = open_ * (1 + adj if side == "buy" else 1 - adj)
+        sign = 1.0 if side == "buy" else -1.0
+        rows.append({**base, "asset_class": "crypto" if crypto else "us_equity", "session_date": day.isoformat(),
+                     "open": open_, "sim_price": round(sim, 6), "paper_price": price,
+                     "gap_bps": round(sign * (price - sim) / sim * 10_000.0, 4),
+                     "gap_usd": round(sign * (price - sim) * qty, 6)})
+    return {"schema": SCHEMA, "what": WHAT, "broker": PAPER_BROKER, "rows": rows, "left_out": left,
+            "total_gap_usd": round(sum(x["gap_usd"] for x in rows), 6) if rows else None,
+            "fills_compared": len(rows), "fills_left_out": len(left)}
