@@ -1,4 +1,5 @@
-"""The AI paper trader's decision file (plan/12, chunk 12.1): check one, read a folder of them.
+"""The AI paper trader's decision file (plan/12, chunks 12.1 and 12.2): check one, read a folder
+of them, and replay them as a strategy (`Replay`).
 
 One file per session, `ai_trader/YYYY-MM-DD.json`, named for the session it is for:
 
@@ -205,3 +206,74 @@ def load_dir(path, symbols=None):
         except AITraderError as e:
             raise AITraderError(e.field, e.what, name) from None
     return sorted(out, key=lambda d: d["session"])
+
+
+class Replay:
+    """A decision log as a strategy: `target_weights(bars, ctx)`, for `engine.backtest.run_multi`.
+
+    `decisions`: decision objects (from `load_dir`, or any list). `sessions`: the run's session
+    dates, oldest first, as `datetime.date`: the dates of the first feed handed to `run_multi`.
+
+    At the close of day `d` the answer is the targets of the file whose `session` is the next
+    date after `d` in `sessions`. No such file: the answer of the day before (hold). None yet:
+    `{}` (cash). A file with `targets` `{}` is cash. The answer for `d` never rests on a file for
+    a session on or before `d`.
+
+    A decision is used only if `check` passes it (so one whose `written_at` is at or after its
+    session's open is not), its session is in `sessions` with a close before it, and no other
+    decision is for the same session. Anything else is left out, exactly as if the file were
+    missing, and listed in `unused` as (session, why). `used` is the sessions replayed, oldest
+    first.
+
+    It only answers target weights. Orders are made from them by the runner and go to the
+    simulated broker, which asks the governor about each one, as for any rule.
+    The answer is worked out once, from `decisions` and `sessions` alone: asking twice, or in
+    another order, gives the same answer.
+    """
+
+    def __init__(self, decisions, sessions):
+        try:
+            days = list(sessions)
+        except TypeError:
+            raise AITraderError("sessions", "must be a list of dates, oldest first") from None
+        if not days or not all(type(d) is date for d in days):
+            raise AITraderError("sessions", "must be a list of dates, oldest first, at least one")
+        if any(b <= a for a, b in zip(days, days[1:])):
+            raise AITraderError("sessions", "must be oldest first, each date once")
+        has_close_before = {d.isoformat() for d in days[1:]}
+
+        unused, by_session, twice = [], {}, set()
+        for d in list(decisions or []):
+            try:
+                check(d)
+            except AITraderError as e:
+                unused.append((d.get("session") if isinstance(d, dict) else None, str(e)))
+                continue
+            s = d["session"]
+            if s not in has_close_before:
+                unused.append((s, "session: not a session of the run with a close before it"))
+            elif s in by_session or s in twice:
+                twice.add(s)
+                unused.append((s, "session: more than one decision for it"))
+            else:
+                by_session[s] = {sym: share for sym, share in d["targets"].items()}
+        for s in twice:
+            if s in by_session:
+                del by_session[s]
+                unused.append((s, "session: more than one decision for it"))
+
+        self._at_close, held = {}, {}
+        for d, nxt in zip(days, days[1:] + [None]):
+            if nxt is not None and nxt.isoformat() in by_session:
+                held = by_session[nxt.isoformat()]
+            self._at_close[d] = held
+        self.used = tuple(sorted(by_session))
+        self.unused = tuple(sorted(unused, key=lambda u: (u[0] is None, str(u[0]))))
+
+    def target_weights(self, bars, ctx):
+        if not bars:
+            raise AITraderError("sessions", "no bar is visible, so the day is unknown")
+        day = max(b.date for b in bars)
+        if day not in self._at_close:
+            raise AITraderError("sessions", f"{day} is not one of the sessions the replay was given")
+        return dict(self._at_close[day])

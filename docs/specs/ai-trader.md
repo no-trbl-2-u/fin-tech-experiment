@@ -1,14 +1,14 @@
 # Spec: the AI trader's decision file
 
-Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: `plan/12-agent-paper-trader.md` (chunk 12.1, acceptance A1). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
+Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: `plan/12-agent-paper-trader.md` (chunks 12.1 and 12.2, acceptance A1 and part of A2). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
 
 ## What it does
 
-Once a day, before the next US session opens, Claude decides what the AI paper trader should hold in that session. The decision is one small JSON file. `scripts/ai_decision.py` is the only thing that writes it, and it refuses a file for a session that has already opened. `engine/ai_trader.py` checks a decision and reads a folder of them back.
+Once a day, before the next US session opens, Claude decides what the AI paper trader should hold in that session. The decision is one small JSON file. `scripts/ai_decision.py` is the only thing that writes it, and it refuses a file for a session that has already opened. `engine/ai_trader.py` checks a decision, reads a folder of them back, and replays them through the simulator as a strategy.
 
 Paper only. The file is the AI trader's only output. Nothing here places an order, calls a broker, calls a model, holds a key, or reads git, the network or market data. The paper bot never reads these files.
 
-Not built yet: the replay of the files through the simulator (chunk 12.2, "Replay" below) and the forward file's entry (chunk 12.3).
+Not built yet: the forward file's entry (chunk 12.3). Until then nothing runs the replay outside the tests.
 
 ## The file
 
@@ -90,4 +90,55 @@ The decision file is never written by hand, and never backdated. A day with no f
 
 ## Replay
 
-Chunk 12.2. Not built.
+`Replay(decisions, sessions)` in `engine/ai_trader.py` is a strategy: it has `target_weights(bars, ctx)`, like every rule in `engine/strategies.py`, and is run by `engine.backtest.run_multi`.
+
+- `decisions` is a list of decision objects, as `load_dir` returns them.
+- `sessions` is the run's session dates, oldest first, as `datetime.date` values: the dates of the first feed handed to `run_multi` (the benchmark's). A list that is empty, not dates, or not oldest first with each date once is refused (`AITraderError`, field `sessions`).
+
+### What it answers
+
+At the close of day `d`, the answer is the `targets` of the file whose `session` is the next date after `d` in `sessions`.
+
+| Case | Answer at the close of `d` |
+|---|---|
+| There is a usable file for the next session | that file's `targets` |
+| There is none (a missing day) | the answer of the day before: hold |
+| No file has been used yet | `{}`: cash |
+| The file's `targets` is `{}` | `{}`: every holding is sold |
+| `d` is the last date in `sessions` | the answer of the day before: the next session is not known |
+
+`d` is the latest date among the bars the runner shows. A day that is not in `sessions`, or no bar at all, is refused (`AITraderError`, field `sessions`).
+
+The whole answer is worked out once, when the `Replay` is made, from `decisions` and `sessions` alone. It does not depend on prices, on the account, or on what was asked before. The targets are copied, so changing a decision object afterwards changes nothing.
+
+### Which files are used
+
+A decision is used only when all of these hold. Otherwise it is left out, exactly as if the file were missing, and the replay goes on.
+
+- `check` passes it. So a decision whose `written_at` is at or after its session's open is never used, nor one for a day that is not a session, nor one that names ANT. `load_dir` already raises on such a file; `Replay` checks again because it may be handed any list.
+- Its `session` is one of `sessions` and is not the first of them. The first session has no close before it in the run, so nothing can be decided for it.
+- No other decision in the list is for the same session. If two are, neither is used.
+
+`Replay.used` is the sessions whose files are replayed, oldest first. `Replay.unused` is a tuple of `(session, why)` for each decision left out. Neither is an error.
+
+### No look-ahead
+
+- The targets for session D are first answered at the close of the session before D. `run_multi` sizes the orders at that close and sends them at D's open, so they fill at D's open and never earlier.
+- The answer at the close of `d` rests only on files for sessions up to the one after `d`. A file for a later session changes nothing before its own session: removing every file after D leaves every order, fill and point of the curve up to D as it was.
+- The file for D was written before D's open (`written_at`, checked twice). As said above, `written_at` is a statement in the file, not proof.
+
+`run_multi` writes a `decision` row to the ledger at the close before D (`sim_date` is that day, `strategy` is `Replay`). That row is the log of the answer, not an order.
+
+### Orders, costs and the governor
+
+`Replay` only answers target weights. It holds no price and no account, and makes no order. Everything after the answer is the path a rule takes:
+
+1. `run_multi` compares the answer with the last one. If it is the same, nothing is sent: a held day places no order and does not rebalance.
+2. If it differs, `engine.strategies.weights_to_orders` sizes the orders at the close.
+3. Each order goes to `SimBroker.submit` at the next session's open. The broker asks `engine.governor.check` first, with the limits it was given, then fills at the open with the costs it was given.
+
+So a target the limits refuse is a `refusal` row in the ledger (`source: governor`), like any other refused order. The replay goes on. The refused order is not sent again while the targets stay the same. A later file with different targets is a new decision, and its orders are sized afresh.
+
+Every symbol a used file names, and every symbol held, must have a feed in the run: `weights_to_orders` raises `ValueError` for a symbol with no price. Which symbols get a feed is the caller's job (chunk 12.3).
+
+Tests: `tests/test_ai_replay.py`, on made-up bars and a made-up limits mapping.

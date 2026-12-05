@@ -172,4 +172,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-log.md`, "The rule in use" and "Fields"; `rule_in_use` in `scripts/loop_scorecard.py`. Choices the builder made: `schema` stays 3 (`rule_note` is an added key); when the forward file has no curve for the new rule, every forward figure is null but the new rule's backtest figure is still shown if a backtest file has it; if the last decision line kept a rule other than the one the forward file marks, the panel is about the decision line's rule and the note says the two differ; a decision line dated after the forward file's last day counts as a change on that day; when the forward file marks no rule or several, the decision record is not consulted.
 - default taken: built as described.
 
+### [ ] [needs-user-call] How the AI trader's decision files are replayed (12.2)
+- category: product
+- context: `docs/specs/ai-trader.md`, "Replay"; `Replay` in `engine/ai_trader.py`. Choices the builder made: a decision file that cannot be used (written late, malformed, a second file for the same session, a session outside the run) is skipped and listed, and that day holds the earlier targets, it is not an error; two files for one session means neither is used; a file for the first session of a run is never used; a held day does not rebalance back to the target shares, so holdings drift as a rule's do; an order the governor refuses is not retried while the targets stay the same; if a run starts later than the first session given, a file from before the start is already in force (the plan's wording would give cash there).
+- default taken: built as described. Every order goes through the simulated broker and the governor; the module sizes and fills nothing itself (a test checks its source).
+
 (no audit findings yet — run `/iterate audit` to populate)
