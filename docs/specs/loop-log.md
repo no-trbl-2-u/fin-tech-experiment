@@ -713,7 +713,7 @@ For the same inputs, `forward_start`, `last_date`, `days`, `benchmark`, `benchma
 - `btc-trend` reads `no bars`: the workflow refuses a symbol that is not all capitals, fetches only US equities, and nothing writes `data/forward/BTC_USD.csv`.
 - Even with that file fetched, the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC, so `btc-trend` would read `no completed bar on` the last session until the run is later or the rule for the last point is changed.
 
-Both baselines are proven on made-up bars only. The fetch is the owner's to change (`plan/15-baselines.md`, "Open questions"; a `[needs-user-call]` row in `plan/AUDIT.md`).
+Both baselines are proven on made-up bars only. The fetch is the owner's to change (spec 15 (complete; `plan/bearings.md`), "Open questions"; a `[needs-user-call]` row in `plan/AUDIT.md`).
 
 ### Not covered (baselines in the forward file)
 
