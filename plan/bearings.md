@@ -213,6 +213,16 @@ The kit's defaults for a new adoption. Skills read them through
   rule. It does not drive the paper account and never touches
   a live path; contract in `docs/specs/ai-trader.md` (spec 12,
   complete 2026-12-05).
+- **The cloud build loop builds one chunk a tick and cannot
+  reach trading** (ADR-0032). `march.yml` opens a pull request
+  from `nexus/<run id>` and never pushes `main`; two fences
+  refuse the owner's files, the five older workflows and the
+  three loop branches; its only secrets are
+  `CLAUDE_CODE_OAUTH_TOKEN`, the run's own token and the
+  optional `NEXUS_APP_PRIVATE_KEY`. The schedule is off and one
+  tick a day is the ceiling: a small tick bills about 10
+  minutes. Operator notes: `.github/CLOUD_LOOP.md` (spec 09,
+  complete 2026-12-05).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.

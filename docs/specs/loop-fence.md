@@ -1,6 +1,6 @@
 # Spec: the fence over the paths ADR-0032 protects
 
-Code: `scripts/loop_fence.py`. Status: draft. Plan: `plan/09-cloud-build-loop.md` (chunk 09.2, acceptance A2). ADR-0032 point 4 is the list. The script's list and the ADR's are the same list; a change to one without the other is a bug.
+Code: `scripts/loop_fence.py`. Status: draft. Plan: spec 09 (complete; `plan/bearings.md`), chunk 09.2, acceptance A2. ADR-0032 point 4 is the list. The script's list and the ADR's are the same list; a change to one without the other is a bug.
 
 ## What it does
 
