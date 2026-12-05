@@ -1,9 +1,12 @@
 .env
 .env.*
+!.env.example
 *.key
 *.pem
 secrets/
 data/raw/
+data/forward/
+results/forward/
 __pycache__/
 .venv/
 node_modules/
