@@ -117,6 +117,20 @@ Decisions made upfront (do not ask):
 - `engine/grid.py` keeps its own list of types. Whether a new
   type joins the grid is for that type's own spec.
 
+- **From 11.1** (binds 11.2 and 11.3):
+  - Read an idea file with `idea.loads(text)` and catch
+    `IdeaError` for exit 2; `e.field` can be `None`.
+  - Every text field is one line with no control character,
+    so a field cannot forge a second row in
+    `plan/CANDIDATES.md`. Markdown characters (`|`, backticks,
+    `[`, `#`, URLs) are not escaped: the row writer handles
+    them.
+  - Uniqueness of `strategy_name` across filed ideas is not
+    checked; it needs the ideas log.
+  - Idea text is model-written and is read later by agents at
+    `/oversight` and `/expand`. The skill text in 11.3 says it
+    is data, not instructions.
+
 ## Contracts
 
 - `plan/CANDIDATES.md` format (the kit's).
@@ -124,9 +138,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** An idea record has a fixed format, and code refuses
-  one that is malformed or that names a limit, the governor
-  or the holdout.
 - **A2** The daily-loop skill files an idea as a candidate by
   pull request, and never more often than the cap allows.
 - **A3** A promoted idea's strategy type is tradable by the
@@ -143,22 +154,10 @@ Decisions made upfront (do not ask):
   so only `/oversight` with the owner promotes it.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 2 open · 1 closed · next A4
 
-- [ ] **11.1** An idea record is checked by code, with a written contract · M ·
-  closes A1 · needs —
-  - New: `docs/specs/idea-record.md` (written first),
-    `engine/idea.py`, `tests/test_idea.py`. Fields and
-    refusals as in Design.
-  - A test for each refusal by field name: malformed, a
-    `test_window_end` after 2024-12-02, an always-blocked
-    symbol, each phrase group (a limit key, the governor, the
-    holdout), a `strategy_name` already in `STRATEGIES`.
-  - Pure code: made-up records, no network, no git, no broker
-    call, no model call. Nothing loads the holdout window
-    2024-12-03 to 2026-12-02.
 - [ ] **11.2** `scripts/loop_idea.py` files a checked idea as a candidate row and refuses past the cap · M ·
-  partial A2 · needs 11.1
+  partial A2 · needs —
   - Flags, exit codes and the ideas log as in Design. The row
     is the kit's (`skills/expand.md`, step 2): score 5.0,
     `kind: product`, `source signals` naming the daily loop

@@ -1,6 +1,6 @@
 # Spec: the check-in dashboard builder
 
-Code: `scripts/build_dashboard.py`, `scripts/export_curves.py`. Template: `docs/checkins/template/dashboard.html`. Status: draft. Plan: `plan/07-dashboard-in-repo.md` (chunks 07.1 and 07.2, acceptance A1 and A2). ADR-0022 (cockpit stage 2: "a static page in the repo later"), ADR-0025 (return before and after tax).
+Code: `scripts/build_dashboard.py`, `scripts/export_curves.py`. Template: `docs/checkins/template/dashboard.html`. Status: draft. Plan: spec 07 (complete; `plan/bearings.md`) (chunks 07.1 and 07.2, acceptance A1 and A2). ADR-0022 (cockpit stage 2: "a static page in the repo later"), ADR-0025 (return before and after tax).
 
 ## What it does
 

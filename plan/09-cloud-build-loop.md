@@ -81,6 +81,17 @@ Decisions made upfront (do not ask):
   - Without the GitHub App, a loop pull request's `tests`
     does not start until it is closed and reopened.
 
+- **From 09.2** (binds 09.4):
+  - The fence is `scripts/loop_fence.py <base> <head>`
+    (`docs/specs/loop-fence.md`): exit 0 clean, 1 refused, 2
+    cannot tell. It runs in `march.yml` `land` and in
+    `pr-resolve.yml`, before any push token.
+  - A change to `march.yml` or `pr-resolve.yml` cannot land
+    through the loop: the kit's fence refuses it. Such a chunk
+    lands from a session.
+  - The dry run should show both fence steps passing in the
+    `land` job's log.
+
 ## Contracts
 
 - Secret name: `CLAUDE_CODE_OAUTH_TOKEN`. The owner sets it in
@@ -90,8 +101,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A2** A loop branch that touches a fenced path is refused,
-  shown by a test for each path group.
 - **A3** One manual run builds one chunk and opens a pull
   request whose `tests` check runs and passes.
 - **A4** `.github/CLOUD_LOOP.md` records the minutes that run
@@ -109,9 +118,7 @@ Decisions made upfront (do not ask):
   GitHub App the playbook names.
 
 ## Chunks
-Measure: 3 open · 2 closed · next A6
+Measure: 2 open · 3 closed · next A6
 
-- [ ] **09.2** Fence over the paths ADR-0032 protects · S ·
-  closes A2 · needs —
 - [ ] **09.4** Dry run, minutes measured, operator notes · S ·
-  closes A3, A4 · needs 09.2
+  closes A3, A4 · needs —

@@ -87,7 +87,7 @@ def test_garbage_remote_refused(tmp_path):
     assert not prepare_update(old, new)[0]
 
 
-# --- The head record beside a ledger (plan/03-ledger-tail.md, chunk 03.2) ---
+# --- The head record beside a ledger (spec 03, complete; plan/bearings.md, chunk 03.2) ---
 
 def test_old_with_no_head_and_new_with_one_ok(tmp_path):
     # The workflow's shape: the stored ledger is the file alone; the run's copy

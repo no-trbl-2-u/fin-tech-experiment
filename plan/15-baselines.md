@@ -140,6 +140,17 @@ Decisions made upfront (do not ask):
 - Paper simulation only. No baseline sends an order to a
   broker, and none trades ANT.
 
+- **From 15.2** (binds 15.3):
+  - Build it as `DualMomentum(("SPY", "QQQ", "IWM"), "IEF")`;
+    `months=12` is the default. It has `.risky`, `.out` and
+    `.months`, no `.symbol`: do not wrap it in `VolTarget` or
+    `Rotate`.
+  - `run_multi` needs all four symbols, SPY first, with a bar
+    for each on every session, and about 13 months of bars
+    before the first forward day. Until then it holds cash.
+  - Under the real limits file all four symbols are exempt
+    from the position cap.
+
 ## Contracts
 
 - `engine/paper_rules.py` allowed values; a baseline is marked
@@ -155,8 +166,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** Dual momentum exists as a strategy with tests and a
-  cited source.
 - **A2** The four baselines run in the forward simulation with
   published parameters, marked "baseline", and code refuses a
   change to them by the daily loop.
@@ -177,7 +186,7 @@ Decisions made upfront (do not ask):
   the daily table until the owner changes the workflow.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 2 open · 1 closed · next A4
 
 - [ ] **15.1** The two SPY baselines run in the forward
   simulation, marked "baseline", from a fixed list in code · M
@@ -203,29 +212,9 @@ Measure: 3 open · 0 closed · next A4
   - Tests on made-up bars only: no network, no broker call,
     no holdout bar. A baseline whose bars are missing or too
     short reads `no bars` and the run still exits 0.
-- [ ] **15.2** Dual momentum exists as a strategy, with its
-  source cited · M · closes A1 · needs —
-  - `engine/strategies.py`: `DualMomentum`, with
-    `target_weights(bars, ctx)` like every other rule. It
-    reads completed month-end closes only (as `TrendSMA`
-    does), so a signal never uses a bar that is still
-    running. Weights are 0 or 1 and sum to at most 1.
-  - The look-back, the test for holding the winner and how
-    often it trades are the source's, opened and cited in
-    `docs/specs/strategies.md` when built. The symbols are a
-    constructor argument; the spec lists what the source used
-    and what this repo can hold.
-  - Tests in `tests/test_strategies.py` on made-up bars: picks
-    the stronger symbol; goes to the out symbol when none
-    passes; too little history is cash; a running month does
-    not move the signal; ties and a missing symbol are handled
-    and tested. One test runs it through
-    `engine.backtest.run_multi` with the simulated broker.
-  - Not added to `engine/paper_rules.py`: the daily loop
-    cannot select it as its own rule.
 - [ ] **15.3** Dual momentum and the Bitcoin trend rule run in
   the forward simulation as baselines · M · closes A2 · needs
-  15.1, 15.2
+  15.1
   - `engine/strategies.py`: `TrendSMADaily(symbol, days=200)`,
     with tests. Its source is looked up; if none that can be
     opened publishes 200 days for Bitcoin, the spec says so in
