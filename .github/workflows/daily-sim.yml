@@ -51,6 +51,12 @@ jobs:
             git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml || true
             git show origin/paper-config:candidates.yaml > config/candidates.yaml || true
           fi
+          # The AI trader's decision log (plan/12). No branch or no ai_trader/ on it: the folder
+          # stays empty and forward_sim.py scores the rules alone and says why in ai_trader_note.
+          mkdir -p ai_trader
+          if [ "$(git cat-file -t origin/paper-config:ai_trader 2>/dev/null)" = tree ]; then
+            git restore --source origin/paper-config --worktree -- ai_trader
+          fi
       - name: Fetch bars and run the forward simulation
         if: steps.keys.outputs.present == 'true'
         env:
@@ -60,12 +66,23 @@ jobs:
           set -e
           mkdir -p data/forward results/forward
           SYMS=$(python -c "import yaml;s={'SPY'};s|={c['symbol'] for c in yaml.safe_load(open('config/candidates.yaml')) or []};s.add(yaml.safe_load(open('config/paper_rules.yaml'))['symbol']);print(' '.join(sorted(s)))")
+          fetch() {    # symbol, asset class, file name without .csv
+            python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
+              --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
+          }
           for S in $SYMS; do
             case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac
-            python scripts/fetch_bars.py --symbol "$S" --asset-class us_equity --start 2025-01-01 \
-              --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$S.csv"
+            fetch "$S" us_equity "$S"
           done
-          python scripts/forward_sim.py --bars-dir data/forward --out "results/forward/$(date -u +%F).json"
+          # Bars for the fixed baselines (engine/baselines.py) that the rules did not already bring.
+          # A failed fetch here fails nothing: that baseline reads "no bars" and the rules are scored.
+          # BTC/USD: today's bar is not complete until 00:00 UTC; forward_sim.py drops it (known_at).
+          for S in SPY QQQ IWM IEF; do
+            [ -e "data/forward/$S.csv" ] || fetch "$S" us_equity "$S" || echo "NOTICE: no bars for $S; a baseline will read no bars."
+          done
+          fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
+          python scripts/forward_sim.py --bars-dir data/forward --ai-decisions ai_trader \
+            --out "results/forward/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4
         if: steps.keys.outputs.present == 'true'
         with:
