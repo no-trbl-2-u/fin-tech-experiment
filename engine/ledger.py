@@ -4,6 +4,11 @@ Each line is one record: seq, ts_utc, kind, payload, prev_hash, hash.
 hash = sha256 of the canonical JSON of the record without the hash field.
 The file is only ever opened for append. Limit: deleting trailing records
 cannot be detected from the file alone (keep the last hash elsewhere).
+
+After each append the last record's seq and hash are also written to a head
+record beside the ledger, at the ledger's path plus ".head" (HEAD_SUFFIX). It
+is one line of canonical JSON and a newline: {"hash":"<64 hex>","seq":<n>}.
+verify() does not read it yet. Spec: docs/specs/ledger.md.
 """
 import hashlib
 import json
@@ -12,6 +17,7 @@ from datetime import datetime, timezone
 
 KINDS = ("decision", "order", "fill", "refusal", "note", "reconcile")
 GENESIS = "0" * 64
+HEAD_SUFFIX = ".head"
 
 
 class LedgerError(Exception):
@@ -26,6 +32,31 @@ def _canonical(obj):
 def _hash(record):
     body = {k: v for k, v in record.items() if k != "hash"}
     return hashlib.sha256(_canonical(body).encode("utf-8")).hexdigest()
+
+
+def _write_head(ledger_path, seq, last_hash):
+    """Write the head record beside the ledger, whole or not at all.
+
+    The line goes to a temporary file in the same folder, is synced, and then
+    takes the head's name with os.replace, so a reader sees the old head or the
+    new one and never half of either. Bytes, not text: the line ends in one
+    line feed on every OS.
+    """
+    head = ledger_path + HEAD_SUFFIX
+    tmp = head + ".tmp"
+    data = (_canonical({"hash": last_hash, "seq": seq}) + "\n").encode("utf-8")
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, head)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 class Ledger:
@@ -66,6 +97,9 @@ class Ledger:
             f.flush()
             os.fsync(f.fileno())
         self._seq, self._last = rec["seq"], rec["hash"]
+        # The record is on disk first, the head second: a crash between the two
+        # leaves the head one record behind, never ahead of the file.
+        _write_head(self.path, rec["seq"], rec["hash"])
         return rec
 
     def __iter__(self):
