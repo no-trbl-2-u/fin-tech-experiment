@@ -17,6 +17,10 @@ Plan 16, A1 ("months needed" allows for a 9 in 10 chance to pass, the sentence s
                        test_the_floor_is_what_the_panel_gave_before_the_allowance,
                        test_days_to_pass_is_the_handbooks_sample_size_formula,
                        test_the_sentence_says_for_a_9_in_10_chance
+Plan 16, A2 (under 60 forward days the panel never says luck is an unlikely explanation):
+                       test_a2_a_passing_lead_gets_the_verdict_only_from_sixty_forward_days,
+                       test_a2_under_sixty_days_the_sentence_says_the_test_is_not_trusted_yet,
+                       test_a2_no_curve_of_under_sixty_days_ever_reads_unlikely
 """
 import json
 import math
@@ -83,6 +87,14 @@ def grid(*rows):
 LEAD = alternating(21, 0.004, -0.002)
 # The same with +0.3%, -0.1%: the same mean, less spread.
 STEADY = alternating(21, 0.003, -0.001)
+# STEADY's pattern over 61 days, so 60 daily leads: enough days for a passed test to be trusted (16.2).
+STEADY_61 = alternating(61, 0.003, -0.001)
+
+
+def strong(n_days):
+    """+0.3%, +0.1%, +0.3%, ... over a flat benchmark: a lead that passes the test on any 20 days or more,
+    with one rule tried and with 160. On 19 leads: mean 0.0021, s 0.0010, T about 8.9 against z 3.605."""
+    return alternating(n_days, 0.003, 0.001)
 
 
 # ---- shape ------------------------------------------------------------------------------------
@@ -105,7 +117,7 @@ def test_the_new_keys_sit_where_the_plan_fixes_them():
 def test_every_key_is_there_whatever_the_verdict():
     seen = set()
     for f, n in ((fwd(LEAD), 25), (fwd(LEAD, adjustment="raw"), 25), (fwd(LEAD[:5]), 25), (fwd(LEAD), None),
-                 (forward([], []), 25), (fwd(STEADY), 1), (fwd(flat(21)), 25),
+                 (forward([], []), 25), (fwd(STEADY), 1), (fwd(STEADY_61), 1), (fwd(flat(21)), 25),
                  (fwd(alternating(21, 0.001, 0.001)), 25)):
         lk = luck(f, n)
         assert list(lk) == KEYS
@@ -320,13 +332,116 @@ def test_a_long_wait_is_also_said_in_years():
 # ---- already significant, no lead, zero variance ----------------------------------------------
 
 def test_a_lead_already_significant():
-    # +0.3%, -0.1%: mean 0.001, s = sqrt(20 * 0.002^2 / 19) = 0.0020520, T = 2.179 > 1.960 with one rule tried.
-    lk = luck(fwd(STEADY), n=1)
-    assert lk["t_statistic"] == pytest.approx(2.179, abs=1e-3)
+    # 60 leads of +0.3%, -0.1%: mean 0.001, s = sqrt(60 * 0.002^2 / 59) = 0.0020169, T = 3.841 > 1.960 with one
+    # rule tried. 61 forward days: from 60 the passed test is said (16.2).
+    lk = luck(fwd(STEADY_61), n=1)
+    assert lk["t_statistic"] == pytest.approx(3.841, abs=1e-3)
     assert lk["verdict"] == "luck is an unlikely explanation"
     assert all(lk[k] is None for k in NEEDED)
-    assert lk["sentence"].startswith("Luck is an unlikely explanation for this lead over SPY after 21 forward days, "
-                                     "counting the 1 rule tried.")
+    assert lk["sentence"] == ("Luck is an unlikely explanation for this lead over SPY after 61 forward days, "
+                              "counting the 1 rule tried. The test is rough: it treats every day as independent of "
+                              "the others.")
+
+
+def test_the_same_pass_on_21_days_is_not_called():
+    # +0.3%, -0.1% on 20 leads: s = sqrt(20 * 0.002^2 / 19) = 0.0020520, T = 2.179 > 1.960 with one rule tried.
+    # Until 16.2 this read "luck is an unlikely explanation".
+    lk = luck(fwd(STEADY), n=1)
+    assert lk["t_statistic"] == pytest.approx(2.179, abs=1e-3) and lk["critical_value"] == pytest.approx(1.96, abs=1e-4)
+    assert lk["verdict"] is None and all(lk[k] is None for k in NEEDED)
+    assert "not trusted yet" in lk["sentence"]
+
+
+# ---- plan 16, A2: under 60 forward days a passed test is not trusted ---------------------------
+
+def test_the_two_day_counts_are_named_constants():
+    assert sc.TRUSTED_DAYS == 60 and sc.MIN_DAYS == 20
+
+
+@pytest.mark.parametrize("m", [1, 160])
+@pytest.mark.parametrize("n", [20, 59, 60, 61])
+def test_a2_a_passing_lead_gets_the_verdict_only_from_sixty_forward_days(n, m):
+    lk = luck(fwd(strong(n)), n=m)
+    assert lk["forward_days"] == n and lk["lead_days"] == n - 1 and lk["rules_tried"] == m
+    assert lk["t_statistic"] > lk["critical_value"]              # the lead passes the test at every one of them
+    assert lk["critical_value"] == pytest.approx(sc.critical_value(m), abs=1e-4)
+    assert all(lk[k] is None for k in NEEDED)                    # a months figure goes with "more months needed" only
+    assert list(lk) == KEYS
+    if n < 60:
+        assert lk["verdict"] is None
+        assert "unlikely" not in lk["sentence"].lower() and "not trusted yet" in lk["sentence"]
+    else:
+        assert lk["verdict"] == "luck is an unlikely explanation"
+        assert lk["sentence"] == (f"Luck is an unlikely explanation for this lead over SPY after {n} forward days, "
+                                  f"counting the {m} rule{'' if m == 1 else 's'} tried. The test is rough: it treats "
+                                  f"every day as independent of the others.")
+
+
+def test_a2_under_sixty_days_the_sentence_says_the_test_is_not_trusted_yet():
+    lk = luck(fwd(strong(59)), n=160)
+    assert lk["sentence"] == ("The lead over SPY passes the rough test after 59 forward days, counting the 160 rules "
+                              "tried, but that is not trusted yet: under 60 forward days the test's bar is too low "
+                              "for so few days, and 60 is 1 more day away.")
+    lk = luck(fwd(strong(20)), n=1)
+    assert lk["sentence"] == ("The lead over SPY passes the rough test after 20 forward days, counting the 1 rule "
+                              "tried, but that is not trusted yet: under 60 forward days the test's bar is too low "
+                              "for so few days, and 60 is 40 more days away.")
+    assert "9 in 10" not in lk["sentence"] and "month" not in lk["sentence"]
+
+
+@pytest.mark.parametrize("eq", [strong(59), STEADY, alternating(59, 0.003, -0.001), alternating(40, 0.02, 0.019),
+                                alternating(59, 0.004, -0.002), curve([0.02, 0.01, 0.0, 0.013, 0.004] * 8)])
+def test_a2_no_curve_of_under_sixty_days_ever_reads_unlikely(eq):
+    passed = 0
+    for days_ in range(1, len(eq) + 1):
+        for m in (1, 2, 25, 160, 5000):
+            lk = luck(fwd(eq[:days_]), n=m)
+            assert lk["verdict"] != "luck is an unlikely explanation", (days_, m)
+            assert "Luck is an unlikely explanation" not in lk["sentence"], (days_, m)
+            if lk["t_statistic"] is not None and lk["t_statistic"] > lk["critical_value"]:
+                passed += 1
+                assert lk["verdict"] is None and days_ >= 20
+    assert passed                                            # each curve passes the test somewhere under 60 days
+
+
+def test_sixty_is_counted_in_forward_days_not_in_daily_leads():
+    lk = luck(fwd(strong(60)), n=160)                       # 60 forward days are 59 daily leads
+    assert (lk["forward_days"], lk["lead_days"]) == (60, 59) and lk["verdict"] == "luck is an unlikely explanation"
+
+
+def test_under_sixty_days_a_lead_that_does_not_pass_still_needs_more_months():
+    # 58 leads of +0.4%, -0.2%: mean 0.001, s = sqrt(58 * 0.003^2 / 57) = 0.0030262, T = 2.517, under z = 3.0902.
+    lk = luck(fwd(alternating(59, 0.004, -0.002)), n=25)
+    assert lk["t_statistic"] == pytest.approx(2.517, abs=1e-3)
+    assert lk["verdict"] == "more months needed"
+    s, z, zp = math.sqrt(58 * 0.003 ** 2 / 57), sc.critical_value(25), sc.power_value()
+    assert lk["days_needed"] == math.ceil(((z + zp) * s / 0.001) ** 2) == 176
+    assert lk["days_needed_floor"] == math.ceil((z * s / 0.001) ** 2) == 88
+    assert (lk["months_needed"], lk["months_needed_floor"]) == (6, 2)       # ceil(118 / 21), ceil(30 / 21)
+    assert lk["sentence"] == ("At this lead it would take about 6 more months for a 9 in 10 chance that luck is "
+                              "then an unlikely explanation, counting the 25 rules tried.")
+
+
+def test_under_sixty_days_the_other_verdicts_are_as_before():
+    early = luck(fwd(strong(19)), n=1)                      # a lead that would pass, on 19 days
+    assert early["verdict"] == "too early to tell" and early["critical_value"] is None
+    assert early["sentence"] == "Too early to tell: 19 forward days. Under 20 days the numbers are mostly noise."
+    assert luck(fwd(flat(40)))["verdict"] == "no lead"
+    assert luck(fwd(alternating(40, -0.004, 0.002)))["verdict"] == "no lead"
+    unknown = luck(fwd(strong(40)), n=None)                 # no decision lines: the test is not run at all
+    assert unknown["verdict"] is None and unknown["critical_value"] is None and "not known" in unknown["sentence"]
+    same = luck(fwd(alternating(40, 0.001, 0.001)))
+    assert same["verdict"] is None and same["t_statistic"] is None and "same" in same["sentence"]
+    raw = luck(fwd(strong(40), adjustment="raw"), n=1)
+    assert raw["verdict"] is None and raw["sentence"].startswith("No lead over the benchmark is claimed")
+
+
+def test_a_passed_test_under_sixty_days_still_shows_the_figures_it_rests_on():
+    lk, late = luck(fwd(strong(59)), n=160, backtest=BT), luck(fwd(strong(60)), n=160, backtest=BT)
+    for k in ("forward_return", "forward_return_per_year", "backtest_return_per_year", "gap_per_year",
+              "mean_daily_lead", "daily_lead_stdev", "critical_value", "t_statistic"):
+        assert lk[k] is not None and late[k] is not None, k
+    assert lk["critical_value"] == late["critical_value"] == 3.6047
 
 
 def test_the_same_lead_is_not_significant_once_160_rules_were_tried():
@@ -549,6 +664,19 @@ def test_cli_without_the_flag_still_writes_the_luck_section(tmp_path, capsys):
     lk = json.loads(out.read_text(encoding="utf-8"))["luck"]
     assert lk["verdict"] == "too early to tell" and lk["backtest_return_per_year"] is None
     assert "loop_scorecard: luck: Too early to tell: 5 forward days." in capsys.readouterr().out
+
+
+def test_cli_output_is_byte_identical_under_sixty_days_with_a_passed_test(tmp_path, capsys):
+    dec, f, out = files(tmp_path, tried(160), fwd(strong(59)))
+    assert cli(dec, f, out) == 0                              # information, not a gate: exit 0
+    first = out.read_bytes()
+    assert cli(dec, f, out) == 0
+    assert out.read_bytes() == first == sc.dumps(sc.score(tried(160), fwd(strong(59)))).encode("utf-8")
+    got = json.loads(first)
+    assert got["schema"] == 3 and list(got["luck"]) == KEYS
+    assert '  "verdict": null,' in first.decode("utf-8").split("\n")
+    said = capsys.readouterr().out
+    assert "loop_scorecard: luck: The lead over SPY passes the rough test after 59 forward days" in said
 
 
 def test_cli_output_is_byte_identical_for_the_same_inputs(tmp_path):
