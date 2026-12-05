@@ -10,7 +10,9 @@ Alpaca PAPER endpoint (AlpacaPaperBroker refuses anything else), and only throug
 
 Refuses (exit 2) when: the experiment file is missing or its status is not shakedown/counts
 (pre-registration, same rule as run_backtest.py); limits mode is not 'paper'; keys are missing;
-the newest bar is stale; or --submit would repeat orders already logged today (UTC).
+the newest bar is stale; --submit while the STOP flag (--stop-path, default config/STOP) is set or
+cannot be checked, an empty --stop-path "" included (engine.stop; a dry run goes on); or --submit
+would repeat orders already logged today (UTC).
 Keys come from APCA_API_KEY_ID / APCA_API_SECRET_KEY only and are never printed.
 """
 import argparse

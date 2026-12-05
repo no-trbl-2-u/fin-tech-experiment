@@ -12,7 +12,7 @@ Rules (fail closed):
   allows 9). Alpaca accepts fractional orders only as time_in_force=day market orders in
   regular hours, so every us_equity order is sent as DAY; an order under $1 notional
   (qty * est_price) is refused here before it reaches Alpaca.
-- Dollar buys (plan/04-notional-buys.md): request_fields() is the one place that decides what
+- Dollar buys (spec 04, complete; plan/bearings.md): request_fields() is the one place that decides what
   is sent. A us_equity buy with a fractional qty and an est_price goes as a NOTIONAL market
   order for qty * est_price rounded DOWN to whole cents (Alpaca rejects a notional with more
   than 2 decimals, and qty together with notional); every other order goes with qty, as
@@ -47,8 +47,11 @@ Rules (fail closed):
   THE GOVERNOR AND THE STOP FLAG: a cancel can only reduce risk. The request and its
   result are ledger notes; the order's final/partial outcome is then refreshed.
 - STOP flag (engine.stop): submit refuses new orders while the flag file exists
-  (default config/STOP; unreadable counts as stopped). BUILDING BLOCK ONLY: the owner
-  has not chosen the kill-switch design; nothing else reads it yet.
+  (default config/STOP), and whenever the flag cannot be checked: unreadable, parent
+  missing, or a stop_path that is empty or None all count as stopped. The kill switch is
+  chosen: ADR-0022 (Accepted) chose disabling the workflow in GitHub, and CHARTER.md s4
+  adds this flag beside it. The flag has three readers: this submit (every order),
+  scripts/daily_paper_run.py (once per run) and scripts/alerts.py (to report it).
 This module never runs against a live endpoint: paper=True is the only accepted value.
 """
 import inspect
