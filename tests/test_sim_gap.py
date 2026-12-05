@@ -1,0 +1,397 @@
+"""The gap report (plan 14, chunk 14.1): each paper fill priced as the simulator would have priced it.
+
+Made-up ledgers and made-up opens only. No network, no broker call, no date inside the holdout
+(2024-12-03 to 2026-12-02). Contract: docs/specs/sim-gap.md.
+"""
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import sim_gap as runner  # noqa: E402
+
+from engine import alpaca_adapter, sim_gap  # noqa: E402
+from engine.ledger import Ledger  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAPER = "alpaca_paper"
+COSTS = {"half_spread_bps": 0.5, "slippage_bps": 1.0, "commission_usd": 0.0, "short_term_tax_rate": 0.24,
+         "crypto": {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}}
+OPENS = {"SPY": [["2026-12-03", 100.0], ["2026-12-04", 200.0], ["2026-12-07", 210.0]],
+         "BTC/USD": [["2026-12-05", 50000.0], ["2026-12-06", 60000.0]]}
+ROW_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "asset_class", "session_date", "open", "sim_price",
+            "paper_price", "gap_bps", "gap_usd"]
+LEFT_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "paper_price", "reason"]
+REPORT_KEYS = ["schema", "what", "broker", "rows", "left_out", "total_gap_usd", "fills_compared", "fills_left_out"]
+
+
+def order(coid, symbol, side, qty, signal_date, asset_class="us_equity", broker=PAPER):
+    p = {"order": {"symbol": symbol, "side": side, "qty": qty, "est_price": None, "asset_class": asset_class,
+                   "order_type": "market", "signal_date": signal_date},
+         "client_order_id": coid, "sent_as": "qty"}
+    if broker:
+        p["broker"] = broker
+    return ("order", p)
+
+
+def fill(coid, symbol, side, qty, price, broker=PAPER):
+    p = {"symbol": symbol, "side": side, "qty": qty, "price": price, "order_id": "o-" + str(coid),
+         "status": "filled"}
+    if coid:
+        p["client_order_id"] = coid
+    if broker:
+        p["broker"] = broker
+    return ("fill", p)
+
+
+def records(*items):
+    """Ledger records as engine.ledger yields them (the fields gap() reads), numbered from 1."""
+    return [{"seq": i, "ts_utc": "2026-12-08T00:00:00+00:00", "kind": k, "payload": p}
+            for i, (k, p) in enumerate(items, 1)]
+
+
+BUY = (order("a", "SPY", "buy", 2.0, "2026-12-03"), fill("a", "SPY", "buy", 2.0, 200.13))
+SELL = (order("b", "SPY", "sell", 2.0, "2026-12-04"), fill("b", "SPY", "sell", 2.0, 209.90))
+CRYPTO = (order("c", "BTC/USD", "buy", 0.01, "2026-12-05", asset_class="crypto"),
+          fill("c", "BTC/USD", "buy", 0.01, 60000.0))
+
+
+# ---- the contract: rows, sign, total -----------------------------------------------------------
+
+def test_a_buy_and_a_sell_with_a_hand_computed_gap():
+    r = sim_gap.gap(records(*BUY, *SELL), OPENS, COSTS)
+    assert list(r) == REPORT_KEYS and r["schema"] == 1 and r["broker"] == PAPER
+    buy, sell = r["rows"]
+    assert list(buy) == ROW_KEYS and list(sell) == ROW_KEYS
+    # Buy: signal 2026-12-03, so the session is 2026-12-04, open 200. The simulator adds 0.5 + 1.0 bps:
+    # 200 x 1.00015 = 200.03. Paper paid 200.13: 0.10 a share more, x 2 shares = +0.20.
+    assert (buy["symbol"], buy["side"], buy["qty"], buy["asset_class"]) == ("SPY", "buy", 2.0, "us_equity")
+    assert (buy["session_date"], buy["open"], buy["paper_price"]) == ("2026-12-04", 200.0, 200.13)
+    assert buy["sim_price"] == pytest.approx(200.03, abs=1e-9)
+    assert buy["gap_usd"] == pytest.approx(0.20, abs=1e-6)
+    assert buy["gap_bps"] == pytest.approx(0.10 / 200.03 * 10_000, abs=1e-4)
+    # Sell: signal 2026-12-04 (a Friday), session 2026-12-07, open 210. The simulator takes 1.5 bps off:
+    # 210 x 0.99985 = 209.9685. Paper gave 209.90: 0.0685 a share less, x 2 = +0.137 (paper cost more).
+    assert (sell["session_date"], sell["open"], sell["paper_price"]) == ("2026-12-07", 210.0, 209.90)
+    assert sell["sim_price"] == pytest.approx(209.9685, abs=1e-9)
+    assert sell["gap_usd"] == pytest.approx(0.137, abs=1e-6)
+    assert sell["gap_bps"] == pytest.approx(0.0685 / 209.9685 * 10_000, abs=1e-4)
+    assert r["total_gap_usd"] == pytest.approx(0.337, abs=1e-6)
+    assert (r["fills_compared"], r["fills_left_out"], r["left_out"]) == (2, 0, [])
+    assert (buy["seq"], buy["client_order_id"], sell["seq"], sell["client_order_id"]) == (2, "a", 4, "b")
+
+
+def test_a_positive_gap_means_paper_cost_more_than_the_simulator_assumed():
+    cheap_buy = sim_gap.gap(records(BUY[0], fill("a", "SPY", "buy", 2.0, 200.00)), OPENS, COSTS)["rows"][0]
+    dear_sell = sim_gap.gap(records(SELL[0], fill("b", "SPY", "sell", 2.0, 210.00)), OPENS, COSTS)["rows"][0]
+    assert cheap_buy["gap_usd"] == pytest.approx(-0.06, abs=1e-6) and cheap_buy["gap_bps"] < 0   # paid less
+    assert dear_sell["gap_usd"] == pytest.approx(-0.063, abs=1e-6) and dear_sell["gap_bps"] < 0  # got more
+
+
+def test_a_crypto_fill_uses_the_crypto_costs():
+    r = sim_gap.gap(records(*CRYPTO), OPENS, COSTS)
+    row = r["rows"][0]
+    # Signal on Saturday 2026-12-05, session 2026-12-06, open 60000. Crypto: 5 + 5 bps, so 60060.
+    # Paper paid 60000: 60 less a coin, x 0.01 = -0.60. The equity 1.5 bps would give 60009 and -0.09.
+    assert (row["asset_class"], row["session_date"], row["open"]) == ("crypto", "2026-12-06", 60000.0)
+    assert row["sim_price"] == pytest.approx(60060.0, abs=1e-6)
+    assert row["gap_usd"] == pytest.approx(-0.60, abs=1e-6)
+    assert row["gap_bps"] == pytest.approx(-60 / 60060 * 10_000, abs=1e-4)
+    assert r["total_gap_usd"] == pytest.approx(-0.60, abs=1e-6)
+
+
+def test_the_simulated_price_is_the_one_simbroker_fills_at():
+    """SimBroker.submit's price rule is the definition: run the same order through it and compare."""
+    from datetime import date
+
+    from engine.broker import Order, SimBroker
+    from helpers import relaxed_limits
+    from synth import make_bars
+
+    for side, coid, sig in (("buy", "a", date(2026, 12, 3)), ("sell", "b", date(2026, 12, 4))):
+        row = sim_gap.gap(records(*(BUY if side == "buy" else SELL)), OPENS, COSTS)["rows"][0]
+        day = date.fromisoformat(row["session_date"])
+        (bar,) = make_bars([day], [row["open"]], symbol="SPY")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            led = Ledger(os.path.join(tmp, "l.jsonl"))
+            b = SimBroker(10_000.0, relaxed_limits(), COSTS, led)
+            b.begin_session(bar)
+            if side == "sell":
+                b.submit(Order("SPY", "buy", 2.0, signal_date=sig))
+            f = b.submit(Order("SPY", side, 2.0, signal_date=sig))
+        assert row["sim_price"] == pytest.approx(f.price, abs=1e-9)
+
+
+# ---- fills that cannot be compared: listed with the reason, never counted as zero ---------------
+
+@pytest.mark.parametrize("items, reason", [
+    ((fill("zz", "SPY", "buy", 1.0, 200.0),), "no order"),                                   # no such order
+    ((fill(None, "SPY", "buy", 1.0, 200.0),), "no order"),                                   # no client_order_id
+    ((order("q", "SPY", "buy", 1.0, "2026-12-03", broker=None), fill("q", "SPY", "buy", 1.0, 200.0)), "no order"),
+    ((order("q", "SPY", "buy", 1.0, None), fill("q", "SPY", "buy", 1.0, 200.0)), "no signal_date"),
+    ((order("q", "SPY", "buy", 1.0, "soon"), fill("q", "SPY", "buy", 1.0, 200.0)), "no signal_date"),
+    ((order("q", "QQQ", "buy", 1.0, "2026-12-03"), fill("q", "QQQ", "buy", 1.0, 200.0)), "no open"),   # no symbol
+    ((order("q", "SPY", "buy", 1.0, "2026-12-07"), fill("q", "SPY", "buy", 1.0, 200.0)), "no open"),   # none later
+    ((order("q", "SPY", "buy", 1.0, "2026-12-02"), fill("q", "SPY", "buy", 1.0, 100.0)), "no open"),   # see below
+], ids=["unknown-order", "no-order-id", "order-not-papers", "signal-null", "signal-not-a-date", "symbol-not-loaded",
+        "no-later-session", "signal-before-the-first-open"])
+def test_a_fill_that_cannot_be_priced_is_listed_with_its_reason_and_left_out_of_the_total(items, reason):
+    r = sim_gap.gap(records(*BUY, *items), OPENS, COSTS)
+    assert len(r["rows"]) == 1 and (r["fills_compared"], r["fills_left_out"]) == (1, 1)
+    (left,) = r["left_out"]
+    assert list(left) == LEFT_KEYS and left["reason"] == reason
+    assert (left["symbol"], left["side"], left["qty"]) == (items[-1][1]["symbol"], "buy", 1.0)
+    assert left["paper_price"] == items[-1][1]["price"]
+    assert r["total_gap_usd"] == pytest.approx(0.20, abs=1e-6)        # the one compared fill, nothing else
+    assert all(x["seq"] != left["seq"] for x in r["rows"])
+
+
+def test_a_signal_before_the_first_open_listed_is_not_guessed():
+    """The opens start on the first forward day. With no open on or before the signal's date, the list
+    cannot show that its first later date is the session right after the signal, so nothing is priced."""
+    opens = {"SPY": [["2026-12-08", 300.0]]}
+    r = sim_gap.gap(records(*BUY), opens, COSTS)                 # signal 2026-12-03; 12-04 is not listed
+    assert r["rows"] == [] and r["left_out"][0]["reason"] == "no open"
+
+
+def test_only_left_out_fills_give_no_total_never_zero():
+    r = sim_gap.gap(records(fill("zz", "SPY", "buy", 1.0, 200.0)), OPENS, COSTS)
+    assert r["total_gap_usd"] is None and (r["fills_compared"], r["fills_left_out"]) == (0, 1)
+
+
+def test_a_crypto_fill_with_no_crypto_costs_is_left_out_like_the_simulator_refuses_it():
+    plain = {k: v for k, v in COSTS.items() if k != "crypto"}
+    r = sim_gap.gap(records(*CRYPTO, *BUY), OPENS, plain)
+    assert [x["symbol"] for x in r["rows"]] == ["SPY"]
+    assert r["left_out"][0]["reason"] == "no costs" and r["total_gap_usd"] == pytest.approx(0.20, abs=1e-6)
+
+
+@pytest.mark.parametrize("bad", [{"price": None}, {"price": "200"}, {"price": 0}, {"qty": -1.0}, {"qty": True},
+                                 {"side": "short"}, {"symbol": ""}, {"price": float("nan")}])
+def test_a_malformed_paper_fill_is_left_out_not_guessed(bad):
+    kind, p = fill("a", "SPY", "buy", 2.0, 200.13)
+    r = sim_gap.gap(records(BUY[0], (kind, {**p, **bad})), OPENS, COSTS)
+    assert r["rows"] == [] and r["left_out"][0]["reason"] == "bad fill" and r["total_gap_usd"] is None
+
+
+def test_a_fill_whose_side_or_symbol_is_not_its_orders_is_left_out():
+    r = sim_gap.gap(records(BUY[0], fill("a", "SPY", "sell", 2.0, 200.13), fill("a", "QQQ", "buy", 2.0, 200.13)),
+                    OPENS, COSTS)
+    assert r["rows"] == [] and [x["reason"] for x in r["left_out"]] == ["no order", "no order"]
+
+
+# ---- what is ignored ----------------------------------------------------------------------------
+
+def test_simulated_fills_are_ignored():
+    sim_fill = ("fill", {"symbol": "SPY", "side": "buy", "qty": 5.0, "price": 999.0, "fee": 0.0, "bar_open": 998.0,
+                         "date": "2026-12-04", "realised_pnl": 0.0, "signal_date": "2026-12-03"})   # SimBroker's
+    sim_order = ("order", {"order": order("x", "SPY", "buy", 5.0, "2026-12-03")[1]["order"], "sim_date": "2026-12-04"})
+    other = fill("a", "SPY", "buy", 5.0, 999.0, broker="some_other_broker")
+    noise = [("note", {"msg": "order_final", "client_order_id": "a", "broker": PAPER}),
+             ("refusal", {"source": "governor", "reasons": ["x"], "broker": PAPER}),
+             ("decision", {"why": "x"}), ("reconcile", {"ok": True})]
+    r = sim_gap.gap(records(sim_order, sim_fill, other, *noise), OPENS, COSTS)
+    assert (r["rows"], r["left_out"], r["fills_compared"], r["fills_left_out"]) == ([], [], 0, 0)
+    both = sim_gap.gap(records(sim_order, sim_fill, other, *noise, *BUY), OPENS, COSTS)
+    assert len(both["rows"]) == 1 and both["left_out"] == []
+
+
+def test_each_partial_fill_of_one_order_is_its_own_row():
+    r = sim_gap.gap(records(BUY[0], fill("a", "SPY", "buy", 0.5, 200.03), fill("a", "SPY", "buy", 1.5, 200.13)),
+                    OPENS, COSTS)
+    assert [x["qty"] for x in r["rows"]] == [0.5, 1.5]
+    assert r["total_gap_usd"] == pytest.approx(0.15, abs=1e-6)
+
+
+def test_an_empty_ledger_gives_an_empty_report():
+    r = sim_gap.gap([], OPENS, COSTS)
+    assert list(r) == REPORT_KEYS
+    assert (r["rows"], r["left_out"], r["total_gap_usd"], r["fills_compared"], r["fills_left_out"]) == ([], [], None, 0, 0)
+
+
+def test_the_report_says_in_words_what_it_is():
+    what = sim_gap.gap([], OPENS, COSTS)["what"]
+    assert what == sim_gap.WHAT and "paper against the simulator" in what and "not live costs" in what
+
+
+def test_the_inputs_are_not_altered():
+    recs, opens, costs = records(*BUY, *SELL), json.loads(json.dumps(OPENS)), json.loads(json.dumps(COSTS))
+    before = json.dumps([recs, opens, costs], sort_keys=True)
+    sim_gap.gap(recs, opens, costs)
+    assert json.dumps([recs, opens, costs], sort_keys=True) == before
+
+
+# ---- input gap() refuses ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("opens", [
+    None, [], {"SPY": "x"}, {"SPY": [["2026-12-04"]]}, {"SPY": [["2026-12-04", "200"]]}, {"SPY": [["2026-12-04", 0]]},
+    {"SPY": [["2026-12-04", True]]}, {"SPY": [["12/04/2026", 200.0]]}, {"SPY": [["2026-W49-5", 200.0]]}, {"SPY": [[20261204, 200.0]]},
+    {"SPY": [["2026-12-04", 200.0], ["2026-12-04", 201.0]]}, {"SPY": [["2026-12-07", 200.0], ["2026-12-04", 201.0]]},
+    {"SPY": [["2026-12-04", float("inf")]]}, {"": [["2026-12-04", 200.0]]},
+])
+def test_opens_of_another_shape_are_refused(opens):
+    with pytest.raises(sim_gap.GapError, match="opens"):
+        sim_gap.gap(records(*BUY), opens, COSTS)
+
+
+@pytest.mark.parametrize("day", ["2024-12-03", "2025-06-16", "2026-12-02", "2024-12-02"])
+def test_an_open_dated_before_the_first_forward_day_is_refused(day):
+    with pytest.raises(sim_gap.GapError, match="first forward day"):
+        sim_gap.gap([], {"SPY": [[day, 100.0], ["2026-12-03", 100.0]]}, COSTS)
+
+
+def test_bad_costs_and_bad_records_are_refused():
+    with pytest.raises(sim_gap.GapError, match="costs"):
+        sim_gap.gap([], OPENS, {"half_spread_bps": 1})
+    for recs in (None, "x", [1], [{"kind": "fill"}], [{"kind": "fill", "payload": 3}]):
+        with pytest.raises(sim_gap.GapError, match="ledger"):
+            sim_gap.gap(recs, OPENS, COSTS)
+
+
+# ---- read only ----------------------------------------------------------------------------------
+
+def test_the_broker_name_is_the_alpaca_adapters():
+    assert sim_gap.PAPER_BROKER == alpaca_adapter.BROKER
+
+
+def test_it_imports_no_broker_client_and_not_the_adapter():
+    code = ("import sys; sys.path.insert(0, 'scripts'); import sim_gap, engine.sim_gap; "
+            "bad = [m for m in sys.modules if m == 'alpaca' or m.startswith('alpaca.') "
+            "or m in ('engine.alpaca_adapter', 'requests', 'urllib.request', 'http.client')]; "
+            "print(bad); sys.exit(1 if bad else 0)")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+# ---- the runner: scripts/sim_gap.py -------------------------------------------------------------
+
+def files(tmp_path, items, opens=OPENS, costs=COSTS):
+    led = Ledger(tmp_path / "ledger.jsonl")
+    for kind, payload in items:
+        led.append(kind, payload)
+    if not items:
+        (tmp_path / "ledger.jsonl").write_text("")
+    fwd = {"forward_start": "2026-12-03", "last_date": "2026-12-07", "days": 3, "benchmark": "SPY", "results": []}
+    if opens is not None:
+        fwd["opens"] = opens
+    (tmp_path / "forward.json").write_text(json.dumps(fwd))
+    (tmp_path / "costs.yaml").write_text(yaml.safe_dump(costs))
+
+
+def go(tmp_path, **swap):
+    a = {"ledger": tmp_path / "ledger.jsonl", "forward": tmp_path / "forward.json", "costs": tmp_path / "costs.yaml",
+         "out": tmp_path / "gap.json", **swap}
+    return runner.main([x for k, v in a.items() for x in (f"--{k}", str(v))])
+
+
+def test_the_runner_writes_the_report_gap_gives(tmp_path, capsys):
+    files(tmp_path, [*BUY, *SELL, fill("zz", "SPY", "buy", 1.0, 200.0)])
+    assert go(tmp_path) == 0
+    text = (tmp_path / "gap.json").read_text(encoding="utf-8")
+    r = json.loads(text)
+    want = sim_gap.gap(list(Ledger(tmp_path / "ledger.jsonl")), OPENS, COSTS)
+    assert r == want and list(r) == REPORT_KEYS and text.endswith("}\n")
+    assert r["total_gap_usd"] == pytest.approx(0.337, abs=1e-6)
+    said = capsys.readouterr().out
+    assert "2 fills compared" in said and "1 left out" in said and "+0.34" in said
+    assert "paper against the simulator" in said and "no order" in said
+    assert go(tmp_path) == 0 and (tmp_path / "gap.json").read_text(encoding="utf-8") == text    # same bytes again
+
+
+def test_the_runner_only_reads_its_inputs(tmp_path):
+    files(tmp_path, [*BUY])
+    names = ("ledger.jsonl", "ledger.jsonl.head", "forward.json", "costs.yaml")
+    before = {n: (tmp_path / n).read_bytes() for n in names}
+    assert go(tmp_path) == 0
+    assert {n: (tmp_path / n).read_bytes() for n in names} == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*names, "gap.json"])
+
+
+def test_an_empty_ledger_gives_an_empty_report_and_exit_0(tmp_path, capsys):
+    files(tmp_path, [])
+    assert go(tmp_path) == 0
+    r = json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))
+    assert (r["rows"], r["left_out"], r["total_gap_usd"], r["fills_compared"], r["fills_left_out"]) == ([], [], None, 0, 0)
+    assert "0 fills compared" in capsys.readouterr().out
+
+
+def test_a_ledger_of_simulated_fills_only_gives_an_empty_report(tmp_path):
+    files(tmp_path, [("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 200.0, "signal_date": "2026-12-03"})])
+    assert go(tmp_path) == 0
+    assert json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))["fills_compared"] == 0
+
+
+def test_the_runner_reads_the_repos_costs_file(tmp_path):
+    files(tmp_path, [*CRYPTO, *BUY])
+    assert go(tmp_path, costs=os.path.join(ROOT, "config", "costs.yaml")) == 0
+    r = json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))
+    assert {x["symbol"] for x in r["rows"]} == {"SPY", "BTC/USD"}
+
+
+def break_ledger(p):
+    p.write_text(p.read_text().replace('"price":200.13', '"price":100.13'))       # a changed record
+
+
+@pytest.mark.parametrize("damage, word", [
+    (lambda t: (t / "ledger.jsonl").unlink() or (t / "ledger.jsonl.head").unlink(), "ledger"),
+    (lambda t: (t / "ledger.jsonl").unlink(), "ledger"),                    # the head record with no ledger
+    (lambda t: (t / "ledger.jsonl").write_text("{not json\n"), "ledger"),
+    (lambda t: break_ledger(t / "ledger.jsonl"), "ledger"),
+    (lambda t: (t / "forward.json").unlink(), "forward"),
+    (lambda t: (t / "forward.json").write_text("{not json"), "forward"),
+    (lambda t: (t / "forward.json").write_text("[1]"), "forward"),
+    (lambda t: (t / "forward.json").write_text(json.dumps({"days": 3})), "opens"),          # written before 14.1
+    (lambda t: (t / "forward.json").write_text(json.dumps({"opens": {"SPY": [["x", 1.0]]}})), "opens"),
+    (lambda t: (t / "forward.json").write_text(json.dumps({"opens": {"SPY": [["2026-12-02", 1.0]]}})), "opens"),
+    (lambda t: (t / "costs.yaml").unlink(), "costs"),
+    (lambda t: (t / "costs.yaml").write_text("half_spread_bps: -1\n"), "costs"),
+], ids=["no-ledger", "ledger-gone-head-left", "ledger-not-json", "ledger-changed", "no-forward", "forward-not-json",
+        "forward-not-object", "forward-without-opens", "opens-bad-date", "opens-in-holdout", "no-costs", "bad-costs"])
+def test_input_it_cannot_read_is_exit_2_and_no_report(tmp_path, capsys, damage, word):
+    files(tmp_path, [*BUY])
+    (tmp_path / "gap.json").write_text("yesterday")
+    damage(tmp_path)
+    assert go(tmp_path) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("sim_gap: bad input:") and word in err
+    assert (tmp_path / "gap.json").read_text() == "yesterday"                 # the old report is not touched
+    assert not [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_the_script_runs_as_a_command(tmp_path):
+    files(tmp_path, [*BUY])
+    done = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "sim_gap.py"), "--ledger",
+                           str(tmp_path / "ledger.jsonl"), "--forward", str(tmp_path / "forward.json"), "--costs",
+                           str(tmp_path / "costs.yaml"), "--out", str(tmp_path / "gap.json")],
+                          capture_output=True, text=True, cwd=str(tmp_path))
+    assert done.returncode == 0, done.stderr
+    assert json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))["fills_compared"] == 1
+
+
+def test_the_runner_prices_fills_from_a_forward_file_forward_sim_wrote(tmp_path):
+    """The two runners meet: forward_sim.py writes `opens`, sim_gap.py reads it."""
+    from datetime import date
+
+    import forward_sim as fs
+    from helpers import relaxed_limits
+    from synth import weekdays, write_csv
+
+    ds = weekdays(date(2025, 6, 2), 400)
+    ds = [d for d in ds if d < fs.FORWARD_START][-300:] + [d for d in ds if d >= fs.FORWARD_START][:5]
+    write_csv(tmp_path / "SPY.csv", ds, [100 + i * 0.1 for i in range(len(ds))])
+    (tmp_path / "c.yaml").write_text("[]\n")
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    files(tmp_path, [order("a", "SPY", "buy", 1.0, ds[-3].isoformat()), fill("a", "SPY", "buy", 1.0, 150.0)])
+    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "forward.json"),
+                    "--candidates", str(tmp_path / "c.yaml"), "--rules", "", "--limits", str(tmp_path / "lim.yaml"),
+                    "--costs", str(tmp_path / "costs.yaml")]) == 0
+    assert go(tmp_path) == 0
+    (row,) = json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))["rows"]
+    open_ = 100 + (len(ds) - 2) * 0.1                              # synth's open is that day's close
+    assert row["session_date"] == ds[-2].isoformat() and row["open"] == pytest.approx(open_)
+    assert row["sim_price"] == pytest.approx(open_ * 1.00015, abs=1e-6)
