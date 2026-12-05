@@ -3,7 +3,8 @@ from datetime import date
 import pytest
 import yaml
 
-from engine.broker import BrokerError, Fill, Order, Rejection, SimBroker, load_costs, validate_costs
+from engine.broker import (COST_MODEL, BrokerError, Fill, Order, Rejection, SimBroker, load_costs, scale_costs,
+                           validate_costs)
 from engine.ledger import Ledger
 from helpers import COSTS_PATH, costs, relaxed_limits
 from synth import make_bars, weekdays
@@ -182,3 +183,63 @@ def test_buy_with_no_affordable_qty_still_rejected(tmp_path):
     b.begin_session(BARS[1])
     r = b.submit(Order("SPY", "buy", 0.4, est_price=BARS[1].open, signal_date=D[0]))   # fee alone > cash
     assert isinstance(r, Rejection) and "cash" in r.reasons[0]
+
+
+# ---- 14.3: scale_costs and COST_MODEL (plan/14, acceptance A2) ------------------------------------
+
+CRYPTO = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
+
+
+def test_scale_costs_doubles_every_cost_and_leaves_the_tax_rate():
+    base = costs(half_spread_bps=0.5, slippage_bps=1.0, commission_usd=0.25, short_term_tax_rate=0.24,
+                 crypto=dict(CRYPTO))
+    assert scale_costs(base, 2) == {
+        "half_spread_bps": 1.0, "slippage_bps": 2.0, "commission_usd": 0.5, "short_term_tax_rate": 0.24,
+        "crypto": {"fee_taker_bps": 50, "fee_maker_bps": 30, "half_spread_bps": 10, "slippage_bps": 10}}
+    assert validate_costs(scale_costs(base, 2))
+
+
+def test_scale_costs_returns_a_copy_and_never_alters_its_input():
+    base = costs(half_spread_bps=0.5, slippage_bps=1.0, commission_usd=0.25, crypto=dict(CRYPTO), note="kept")
+    before = yaml.safe_dump(base)
+    out = scale_costs(base, 4)
+    assert yaml.safe_dump(base) == before and base["crypto"] == CRYPTO
+    assert out is not base and out["crypto"] is not base["crypto"]
+    assert out["note"] == "kept"                              # a key it does not know is carried over as it is
+    same = scale_costs(base, 1)
+    assert same == base and same is not base and same["crypto"] is not base["crypto"]
+
+
+def test_scale_costs_without_a_crypto_section_adds_none():
+    out = scale_costs(costs(half_spread_bps=2.0, slippage_bps=3.0, commission_usd=1.0), 2)
+    assert out == costs(half_spread_bps=4.0, slippage_bps=6.0, commission_usd=2.0) and "crypto" not in out
+
+
+def test_scale_costs_on_the_repo_costs_file_scales_what_the_broker_charges(tmp_path):
+    base = load_costs(COSTS_PATH)
+    twice = scale_costs(base, 2)
+    assert twice["short_term_tax_rate"] == base["short_term_tax_rate"]
+    for k in ("half_spread_bps", "slippage_bps", "commission_usd"):
+        assert twice[k] == 2 * base[k]
+    for k in CRYPTO:
+        assert twice["crypto"][k] == 2 * base["crypto"][k]
+    b, _ = mk(tmp_path, cost=scale_costs(costs(half_spread_bps=10.0, slippage_bps=5.0, commission_usd=1.0), 2))
+    b.begin_session(BARS[1])
+    f = b.submit(Order("SPY", "buy", 10, est_price=100, signal_date=D[0]))
+    assert f.price == pytest.approx(110 * (1 + 30 / 10_000)) and f.fee == 2.0
+
+
+@pytest.mark.parametrize("bad", [-1, True, "2", None, float("nan"), float("inf")])
+def test_scale_costs_refuses_a_multiplier_that_is_not_a_number_0_or_more(bad):
+    with pytest.raises(BrokerError):
+        scale_costs(costs(), bad)
+
+
+def test_scale_costs_refuses_costs_it_cannot_read():
+    for bad in ({}, [], {"half_spread_bps": 1}):
+        with pytest.raises(BrokerError):
+            scale_costs(bad, 2)
+
+
+def test_cost_model_is_an_integer_starting_at_1():
+    assert COST_MODEL == 1 and type(COST_MODEL) is int

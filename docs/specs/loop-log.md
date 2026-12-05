@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too.
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file").
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -620,7 +620,7 @@ Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (ch
 ### What does not change
 
 - `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before.
-- `baselines` is the last key of the file (chunk 14.1 put `opens` just before it; see "Opens in the forward file"). For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
+- `baselines` is the last key of the file (chunk 14.1 put `opens` just before it, and chunk 14.3 put `costs_used` and `cost_model` just before `opens`; see "Opens in the forward file" and "Cost sweep in the forward file"). For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
 - A baseline's bars are never added to `series`. `series` still lists the benchmark's symbol and each result's symbol and nothing else, so the scorecard's rule that every series matches the benchmark's is not touched by a baseline. A baseline row does not say which price series its bars came from; for the two SPY baselines it is the benchmark's (`benchmark_series`) whenever the benchmark is SPY.
 - A forward file from before this chunk has no `baselines` key. It is still a valid forward file.
 
@@ -701,7 +701,63 @@ Code: `scripts/forward_sim.py` (`forward_opens`), chunk 14.1 of plan 14. The for
 - Shape: an object, one key for each symbol the simulation loaded, in the order it loaded them: the benchmark, each result's symbol, then any symbol loaded for a baseline only. Each value is a list of `[date, open]`, one entry for each of that symbol's forward days (2026-12-03 and later), oldest first; `date` is `YYYY-MM-DD` and `open` is the bar's open as a number, not rounded. Example: `"opens": {"SPY": [["2026-12-03", 684.12], ["2026-12-04", 686.4]]}`.
 - It comes from the bars already loaded. Nothing is fetched, and a bar not yet complete at run time is not in it. No day before the first forward day is in it, so none from the holdout. A symbol whose bars file could not be loaded has no key.
 - With no forward days the key is there and each symbol's list is empty.
-- Where it sits: just before `baselines`, which is still the last key. Every field before it (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) and `baselines` itself are byte for byte what they were for the same inputs, in the same order.
+- Where it sits: just before `baselines`, which is still the last key. Every field before it (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) and `baselines` itself are byte for byte what they were for the same inputs, in the same order. Since chunk 14.3, `costs_used` and `cost_model` sit between `benchmark_curve` and `opens`.
 - A forward file from before this chunk has no `opens`. It is still a valid forward file for the scorecard; the gap report refuses it (exit 2).
 
 Tests (`tests/test_forward_sim.py`): `test_opens_lists_date_and_open_for_each_forward_day_of_each_symbol_loaded`, `test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same`, `test_opens_has_no_bar_that_is_not_complete_and_is_there_with_no_forward_days`, `test_opens_takes_in_a_symbol_loaded_for_a_baseline_only`; the pinned key lists in `test_series_fields_are_added_and_nothing_else_changes`, `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines` and `test_no_forward_days_lists_the_baselines_with_nothing_scored` gained the one key.
+
+## Cost sweep in the forward file
+
+Code: `scripts/forward_sim.py` (`simulate`, `STRESS_MULTIPLIER`) and `engine/broker.py` (`scale_costs`, `COST_MODEL`; `docs/specs/sim-broker.md`). Chunk 14.3 of plan 14, part of acceptance A2. Each rule is shown at the costs as loaded and again at twice those costs, and a rule that leads SPY only at the first is marked fragile. The scorecard does not read any of these keys.
+
+### In each entry of `results`
+
+Two keys, after `curve`, in this order. Every key before them (`rule`, `label`, `current`, `total_return`, `max_drawdown`, `benchmark_return`, `benchmark_max_drawdown`, `beats_return`, `drawdown_ok`, `fills`, `refusals`, `curve`) is byte for byte what it was for the same inputs.
+
+| Key | Meaning |
+|---|---|
+| `stressed` | The same rule run a second time, from the same start on the same bars and limits, with the costs scaled by 2 (`engine.broker.scale_costs`). An object, keys in this order: `cost_multiplier` (the integer `2`), `total_return` and `max_drawdown` of that second run, `benchmark_return` (the benchmark's return from its own second run at the doubled costs) and `beats_return` (`total_return` >= `benchmark_return`, both from the doubled runs: the rule `beats_return` uses at the base costs, so a tie counts). Always there, for a rule that is behind as well. |
+| `fragile` | `true` when the rule's `beats_return` is true and `stressed.beats_return` is false: it leads the benchmark's return at the base costs and not at the doubled ones. `false` when both are true. `null` when `beats_return` is false: a rule behind at the base costs gets no mark, whatever it does at the doubled ones. |
+
+- The benchmark of the doubled comparison is the benchmark run again at the doubled costs, through the same engine: SPY held, a fresh $2,000 on `forward_start`, a fill at the next open. It is not the base benchmark. Its curve is not written; `benchmark_curve` is still the base run.
+- `fragile` is about return only. `drawdown_ok` and the drawdown gate are not part of it.
+- With all costs at 0, the doubled run is the base run and nothing is fragile.
+- A few forward days are mostly noise, and so is a `fragile` read from them: it says the lead is smaller than a second helping of the assumed costs, not that the rule is good or bad.
+- The `baselines` list is not run at doubled costs: its entries have no `stressed` and no `fragile`, and are what they were.
+
+```json
+{"rule": {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 2}, "label": "QQQ weekly 2", "...": "...",
+ "curve": [["2026-12-03", 2000.0]],
+ "stressed": {"cost_multiplier": 2, "total_return": -0.0063, "max_drawdown": 0.031, "benchmark_return": -0.0004, "beats_return": false},
+ "fragile": true}
+```
+
+### At the top
+
+Two keys, just before `opens`, in this order; `baselines` is still the last key. With no forward days they are still written, after `results`.
+
+| Key | Meaning |
+|---|---|
+| `costs_used` | The costs mapping as loaded from `--costs`, whole and not scaled: the base run's costs. The doubled run's costs are these with `scale_costs(costs_used, 2)`. It holds `short_term_tax_rate` because the costs file does; the forward simulation applies no tax. |
+| `cost_model` | `engine.broker.COST_MODEL`, an integer, `1`: the version of how costs are applied. |
+
+The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `costs_used`, `cost_model`, `opens`, `baselines`.
+
+### Reading a file without these keys
+
+A forward file from before this chunk has no `stressed`, `fragile`, `costs_used` or `cost_model`. It is still a valid forward file. A reader treats the absence as "not known", never as "not fragile" and never as cost model 1. No file in `results/` or on `daily-sim` is rewritten; each file on `daily-sim` gets the keys when the simulation next writes it.
+
+### On the command line
+
+Each rule's line ends with the doubled run, `; at 2x costs +1.23% vs SPY +0.45%`, and the word `FRAGILE` when `fragile` is true.
+
+### Tests (`tests/test_forward_sim.py`)
+
+Made-up bars and made-up costs; no network, and no bar is scored before 2026-12-03.
+
+- The three marks: `test_a_rule_that_trades_often_and_leads_by_less_than_its_doubled_costs_is_fragile`, `test_a_rule_that_leads_at_both_cost_levels_is_not_fragile`, `test_a_rule_behind_at_base_costs_has_no_fragile_mark`, `test_spy_held_ties_the_benchmark_at_both_levels_and_is_not_fragile`, `test_fragile_follows_the_two_beats_and_nothing_else`.
+- The doubled run is the rule and the benchmark run again: `test_stressed_is_the_same_rule_and_benchmark_run_at_doubled_costs` (a second file made from a costs file with twice the numbers gives the first file's `stressed` figures as its base figures).
+- The costs named: `test_costs_used_and_cost_model_name_the_costs_and_sit_before_opens`, `test_the_costs_passed_in_are_not_altered_by_the_doubled_run`.
+- Every earlier field unchanged: `test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged`; the pinned key lists in `test_series_fields_are_added_and_nothing_else_changes`, `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines`, `test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same`, `test_no_forward_days_lists_the_baselines_with_nothing_scored` and `test_opens_takes_in_a_symbol_loaded_for_a_baseline_only` gained the two top-level keys and nothing else.
+- The command line: `test_the_command_line_shows_the_doubled_run_and_the_fragile_mark`.
+- The scorecard still reads the file: `tests/test_loop_scorecard.py`, `test_reads_a_file_that_forward_sim_wrote`.

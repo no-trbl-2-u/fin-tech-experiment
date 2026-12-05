@@ -18,9 +18,15 @@ symbol's file is missing, unreadable or too short; `reason` says which) or "not 
 that cannot run never stops the candidates from being scored. Contract: docs/specs/loop-log.md.
 Opens (plan/14): a top-level `opens`, just before `baselines`: for each symbol loaded, [date, open] for
 each of its forward days, from the bars already loaded. scripts/sim_gap.py reads it.
+Cost sweep (plan/14): each result has `stressed`, the same rule run again at STRESS_MULTIPLIER (2) times the
+costs and compared with the benchmark run again at those costs, and `fragile`: true when the rule beats the
+benchmark's return at the base costs and not at the doubled ones, false when at both, null when not at the
+base costs. Top level, just before `opens`: `costs_used` (the costs as loaded) and `cost_model`
+(engine.broker.COST_MODEL). The baselines are not run at doubled costs. Every older field is as it was.
 Paper simulation only; no orders, no keys.
 """
 import argparse
+import copy
 import json
 import sys
 import tempfile
@@ -34,7 +40,7 @@ import yaml  # noqa: E402
 
 from engine import baselines, paper_rules  # noqa: E402
 from engine.backtest import run  # noqa: E402
-from engine.broker import SimBroker, load_costs  # noqa: E402
+from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
 from engine.data import DataError, load_bars_csv  # noqa: E402
 from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
@@ -44,6 +50,7 @@ from engine.metrics import compare  # noqa: E402
 FORWARD_START = date(2026, 12, 3)
 CAPITAL = 2000.0
 GATE_DD = 0.75
+STRESS_MULTIPLIER = 2       # the second run of each rule and of the benchmark: this many times the costs
 UNKNOWN = "unknown"
 
 
@@ -155,6 +162,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
             series[sym] = price_series(Path(bars_dir) / f"{sym}.csv", sym)
         return read(sym)
 
+    used = copy.deepcopy(costs)                           # the costs as loaded, for `costs_used`
     b = bars(bench)
     fwd = [x.date for x in b if x.date >= FORWARD_START]
     res = {"forward_start": FORWARD_START.isoformat(), "last_date": fwd[-1].isoformat() if fwd else None,
@@ -162,14 +170,21 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
            "results": []}
     if not fwd:
         rows = score_baselines(read, None, limits, costs)
+        res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
         return res
     bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
+    doubled = scale_costs(costs, STRESS_MULTIPLIER)
+    bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
     for c, current in cands:
         curve, fills, refusals = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs)
         m = compare(curve, [(p.date, p.equity) for p in bcurve])
         s, bm = m["strategy"], m["benchmark"]
+        curve2, _, _ = _curve(c, bars(c["symbol"]), fwd[-1], limits, doubled)
+        m2 = compare(curve2, [(p.date, p.equity) for p in bcurve2])
+        beats = s["total_return"] >= bm["total_return"]
+        beats2 = m2["strategy"]["total_return"] >= m2["benchmark"]["total_return"]      # the same rule as `beats`
         res["results"].append({
             "rule": c, "label": paper_rules.label(c), "current": current,
             "total_return": s["total_return"], "max_drawdown": s["max_drawdown"],
@@ -177,8 +192,14 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
             "beats_return": s["total_return"] >= bm["total_return"],
             "drawdown_ok": s["max_drawdown"] <= GATE_DD * bm["max_drawdown"] if bm["max_drawdown"] else None,
             "fills": fills, "refusals": refusals,
-            "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve]})
-    rows = score_baselines(read, bcurve, limits, costs)
+            "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve],
+            # the two below are new with the cost sweep; every key above is as it was
+            "stressed": {"cost_multiplier": STRESS_MULTIPLIER, "total_return": m2["strategy"]["total_return"],
+                         "max_drawdown": m2["strategy"]["max_drawdown"],
+                         "benchmark_return": m2["benchmark"]["total_return"], "beats_return": beats2},
+            "fragile": (not beats2) if beats else None})
+    rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
+    res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # last two: every field above is as before
     return res
 
@@ -205,7 +226,9 @@ def main(argv=None):
           f"dividends {({True: 'yes', False: 'no'}).get(bs['dividends'], 'unknown')}")
     for r in res["results"]:
         print(f"  {'*' if r['current'] else ' '} {r['label']}: {r['total_return']:+.2%} vs SPY "
-              f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}")
+              f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}; at {r['stressed']['cost_multiplier']}x "
+              f"costs {r['stressed']['total_return']:+.2%} vs SPY {r['stressed']['benchmark_return']:+.2%}"
+              + (" FRAGILE" if r["fragile"] else ""))
     for b in res["baselines"]:
         print(f"    baseline {b['label']}: " + (f"{b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}"
                                                 if b["status"] == "ran" else f"{b['status']} ({b['reason']})"))
