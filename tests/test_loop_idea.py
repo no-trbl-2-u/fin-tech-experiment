@@ -52,7 +52,14 @@ def day_after(iso, days=1):
 @pytest.fixture
 def box(tmp_path):
     (tmp_path / "plan").mkdir()
-    shutil.copyfile(ROOT / "plan" / "CANDIDATES.md", tmp_path / "plan" / "CANDIDATES.md")
+    # the real file's layout with an empty Pending section: rows the owner or /expand filed are not
+    # this test's subject
+    real = (ROOT / "plan" / "CANDIDATES.md").read_text(encoding="utf-8")
+    head, rest = real.split("## Pending\n", 1)
+    tail = rest[rest.index("## Promoted"):]
+    empty = "\n(empty — populated by `/expand` as signals accumulate)\n\n"
+    (tmp_path / "plan" / "CANDIDATES.md").write_text(head + "## Pending\n" + empty + tail, encoding="utf-8",
+                                                     newline="\n")
     return tmp_path
 
 

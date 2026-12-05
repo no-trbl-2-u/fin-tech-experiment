@@ -9,7 +9,17 @@
 
 ## Pending
 
-(empty — populated by `/expand` as signals accumulate)
+### [ ] [score 5.5] A skill the owner fires by hand that tunes one chosen skill with SkillOpt, inside a usage limit
+- proposed: 2026-12-05, by the owner in chat (not an expand pass)
+- source signals:
+  - The owner, 2026-12-05: run a SkillOpt pass "as an extra piece of the tuning engine by invoking it manually": a skill to fire off, the set-up built once for any skill we want to tune, the skill chosen when it is invoked, and a usage limit that fixes how many passes run and with which model.
+  - The owner's pitch: the simulator's data is used to tune "literally everything", the harness included.
+  - https://github.com/microsoft/SkillOpt (MIT, v0.2.0 of 2026-07-02): it trains one skill document for a fixed model from scored runs, and keeps an edit only if a held-out score improves. Only its README was read.
+- rationale: the daily loop's skill and the AI trader's step are plain text that decides what the paper trader does, and nothing measures or improves that text today. The owner asked for this to be filed, not built.
+- proposed scope: N-chunk spec
+- estimated chunks: 4
+- kind: product
+- conflicts: ADR-0020 (no unattended AI with an API key): it must run on the owner's subscription, by hand; whether SkillOpt's `claude_code_exec` backend does that is not checked. The score must not be forward return alone while forward days are few, and no run may read the sealed holdout (2024-12-03 to 2026-12-02). An edit to a skill's hard limits is never kept. Adopting it is a new rule for how the agent is tuned, so it needs the owner's ADR before any chunk is built.
 
 ## Promoted
 

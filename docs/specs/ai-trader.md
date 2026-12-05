@@ -1,6 +1,6 @@
 # Spec: the AI trader's decision file
 
-Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: `plan/12-agent-paper-trader.md` (chunks 12.1, 12.2 and 12.3, acceptance A1 and A2). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
+Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: spec 12 (complete; `plan/bearings.md`) (chunks 12.1, 12.2 and 12.3, acceptance A1 and A2). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
 
 ## What it does
 

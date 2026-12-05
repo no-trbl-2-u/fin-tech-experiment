@@ -204,6 +204,15 @@ The kit's defaults for a new adoption. Skills read them through
   in `docs/specs/strategies.md`. The scorecard says ahead,
   behind or not known for each, never "beat" (spec 15,
   complete 2026-12-04).
+- **The AI trader is one more entry in the forward file, on
+  paper only.** The daily loop writes one dated decision file
+  to `ai_trader/` on `paper-config` before the next session
+  opens (ADR-0034); code refuses a late or backdated file and
+  a missing day means hold. The daily simulation replays the
+  log through the same engine, costs and governor as every
+  rule. It does not drive the paper account and never touches
+  a live path; contract in `docs/specs/ai-trader.md` (spec 12,
+  complete 2026-12-05).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.
