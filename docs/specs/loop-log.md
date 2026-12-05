@@ -524,7 +524,7 @@ Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (ch
 ### What does not change
 
 - `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before.
-- `baselines` is the last key of the file. For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
+- `baselines` is the last key of the file (chunk 14.1 put `opens` just before it; see "Opens in the forward file"). For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
 - A baseline's bars are never added to `series`. `series` still lists the benchmark's symbol and each result's symbol and nothing else, so the scorecard's rule that every series matches the benchmark's is not touched by a baseline. A baseline row does not say which price series its bars came from; for the two SPY baselines it is the benchmark's (`benchmark_series`) whenever the benchmark is SPY.
 - A forward file from before this chunk has no `baselines` key. It is still a valid forward file.
 
@@ -597,3 +597,15 @@ Made-up bars written by the test; no network, no broker call, no real data.
 - Every existing field byte for byte the same: `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines`, `test_series_fields_are_added_and_nothing_else_changes`, `test_a_baselines_bars_never_add_to_series`.
 - Refusing a change: `test_the_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold` (an empty list, an empty file, and files holding rules with a baseline's settings), `test_a_candidate_with_a_baseline_key_is_refused`, `test_a_rules_file_with_a_baseline_key_is_refused`, `test_no_flag_changes_the_list`; the parameters are pinned in `tests/test_baselines.py`.
 - Cannot run: `test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0`, `test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored`, `test_no_forward_days_lists_the_baselines_with_nothing_scored`, `test_an_unreadable_file_or_other_forward_dates_read_no_bars`.
+
+## Opens in the forward file
+
+Code: `scripts/forward_sim.py` (`forward_opens`), chunk 14.1 of plan 14. The forward file has a top-level `opens`, read by the gap report (`scripts/sim_gap.py`, `docs/specs/sim-gap.md`). The scorecard does not read it.
+
+- Shape: an object, one key for each symbol the simulation loaded, in the order it loaded them: the benchmark, each result's symbol, then any symbol loaded for a baseline only. Each value is a list of `[date, open]`, one entry for each of that symbol's forward days (2026-12-03 and later), oldest first; `date` is `YYYY-MM-DD` and `open` is the bar's open as a number, not rounded. Example: `"opens": {"SPY": [["2026-12-03", 684.12], ["2026-12-04", 686.4]]}`.
+- It comes from the bars already loaded. Nothing is fetched, and a bar not yet complete at run time is not in it. No day before the first forward day is in it, so none from the holdout. A symbol whose bars file could not be loaded has no key.
+- With no forward days the key is there and each symbol's list is empty.
+- Where it sits: just before `baselines`, which is still the last key. Every field before it (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) and `baselines` itself are byte for byte what they were for the same inputs, in the same order.
+- A forward file from before this chunk has no `opens`. It is still a valid forward file for the scorecard; the gap report refuses it (exit 2).
+
+Tests (`tests/test_forward_sim.py`): `test_opens_lists_date_and_open_for_each_forward_day_of_each_symbol_loaded`, `test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same`, `test_opens_has_no_bar_that_is_not_complete_and_is_there_with_no_forward_days`, `test_opens_takes_in_a_symbol_loaded_for_a_baseline_only`; the pinned key lists in `test_series_fields_are_added_and_nothing_else_changes`, `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines` and `test_no_forward_days_lists_the_baselines_with_nothing_scored` gained the one key.

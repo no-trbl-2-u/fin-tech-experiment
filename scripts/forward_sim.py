@@ -16,6 +16,8 @@ costs and written to a top-level `baselines` list, apart from `results`. It is t
 --candidates and --rules hold, and no flag changes it. Each entry has `status`: "ran", "no bars" (a
 symbol's file is missing, unreadable or too short; `reason` says which) or "not built". A baseline
 that cannot run never stops the candidates from being scored. Contract: docs/specs/loop-log.md.
+Opens (plan/14): a top-level `opens`, just before `baselines`: for each symbol loaded, [date, open] for
+each of its forward days, from the bars already loaded. scripts/sim_gap.py reads it.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -132,6 +134,12 @@ def score_baselines(read, bcurve, limits, costs):
     return out
 
 
+def forward_opens(load):
+    """The forward file's `opens`: {symbol: [[date, open], ...]} for each symbol in `load`, its forward days only."""
+    return {sym: [[x.date.isoformat(), float(x.open)] for x in bars if x.date >= FORWARD_START]
+            for sym, bars in load.items()}
+
+
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
     now = now or datetime.now(timezone.utc)
     load, series = {}, {}
@@ -153,7 +161,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
            "days": len(fwd), "benchmark": bench, "benchmark_series": series[bench], "series": series,
            "results": []}
     if not fwd:
-        res["baselines"] = score_baselines(read, None, limits, costs)
+        rows = score_baselines(read, None, limits, costs)
+        res["opens"], res["baselines"] = forward_opens(load), rows
         return res
     bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -169,7 +178,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
             "drawdown_ok": s["max_drawdown"] <= GATE_DD * bm["max_drawdown"] if bm["max_drawdown"] else None,
             "fills": fills, "refusals": refusals,
             "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve]})
-    res["baselines"] = score_baselines(read, bcurve, limits, costs)     # last: every field above is as before
+    rows = score_baselines(read, bcurve, limits, costs)
+    res["opens"], res["baselines"] = forward_opens(load), rows          # last two: every field above is as before
     return res
 
 
