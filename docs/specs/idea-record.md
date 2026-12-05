@@ -1,6 +1,6 @@
 # Spec: the idea record
 
-Code: `engine/idea.py`, `scripts/loop_idea.py`. Status: draft. Plan: `plan/11-agent-analyst.md` (chunk 11.1, acceptance A1; chunk 11.2, part of A2). ADR-0030 (the daily loop changes the paper rules freely and logs why); ADR-0020 point 5 (no API key: the code calls no model).
+Code: `engine/idea.py`, `scripts/loop_idea.py`. Status: draft. Plan: spec 11 (complete; `plan/bearings.md`) (chunk 11.1, acceptance A1; chunk 11.2, part of A2). ADR-0030 (the daily loop changes the paper rules freely and logs why); ADR-0020 point 5 (no API key: the code calls no model).
 
 ## What it does
 
@@ -164,7 +164,7 @@ No file means no idea has been filed yet. A file that exists is read whole befor
 
 ### The cap
 
-At most one idea in any 7 days. It is one constant, `CAP_DAYS`, in `scripts/loop_idea.py`, at the plan's default until the owner says otherwise (`plan/11-agent-analyst.md`, open questions).
+At most one idea in any 7 days. It is one constant, `CAP_DAYS`, in `scripts/loop_idea.py`, at the plan's default until the owner says otherwise (spec 11 (complete; `plan/bearings.md`), open questions).
 
 The count is taken from the ideas log by `date` and from nothing else: an idea filed on day D blocks `--date` D to D+6, and D+7 is free. It does not matter whether that idea's row is still in the candidates file, was promoted or was rejected.
 

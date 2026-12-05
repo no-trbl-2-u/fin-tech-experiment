@@ -141,6 +141,34 @@ Decisions made upfront (do not ask):
 - No job on GitHub Actions and no cloud build tick (spec 09)
   ever writes a decision file.
 
+- **From 12.1** (binds 12.2 and 12.3):
+  - `engine.ai_trader.load_dir(path, symbols=None)` returns
+    the decisions oldest first and raises `AITraderError`
+    (`.field`, `.what`, `.file`) on any bad file, a late one
+    included: it never skips a file. To test `Replay`'s own
+    late-file guard, hand it a hand-built list.
+  - A decision is `{"session", "written_at", "targets",
+    "reason"}`; the first two stay strings. Helpers:
+    `session_open(date)`, `parse_session`, `parse_instant`.
+  - `written_at` is self-reported; nothing reads the commit
+    time on `paper-config`.
+  - The scorecard's `schema` is 3 (16.1), not 2.
+
+- **From 12.2** (binds 12.3):
+  - `Replay(decisions, sessions)`: pass the benchmark feed's
+    dates as `sessions` and put the benchmark first in
+    `feeds`. It raises only `AITraderError`.
+  - A file for the run's first session is never used: the
+    earliest possible fill is the second forward session.
+    Say so in `docs/specs/loop-log.md`.
+  - `replay.used` (sessions replayed) is the entry's
+    `decisions` count; `replay.unused` lists each file left
+    out and why. 12.3 decides whether a non-empty `unused`
+    becomes an `ai_trader_note`.
+  - Every symbol in a used file needs a feed, or the run
+    raises `ValueError("no price for X")`: check before the
+    run.
+
 ## Contracts
 
 - The decision file format, in `docs/specs/`.
@@ -149,8 +177,6 @@ Decisions made upfront (do not ask):
 
 ## Acceptance
 
-- **A1** A decision file is validated, and one written after
-  its session opened is refused.
 - **A2** The forward simulation replays the log as a candidate
   with the same costs and governor checks as a rule.
 - **A3** The daily-loop skill writes one decision file a day,
@@ -179,52 +205,10 @@ Decisions made upfront (do not ask):
   Until then the log is kept daily and replayed only by hand.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 2 open · 1 closed · next A4
 
-- [ ] **12.1** A decision file has a written contract, a checker and a writer that refuses a late file · M ·
-  closes A1 · needs —
-  - New: `docs/specs/ai-trader.md` (written first),
-    `engine/ai_trader.py` (`check`, `load_dir`),
-    `scripts/ai_decision.py`, `tests/test_ai_trader.py`. The
-    runner joins the CLI contract in `plan/bearings.md`.
-  - The file, the writer's flags and exit codes, and the
-    symbol rule as in Design.
-  - Tests pass `--now`: one minute before the open is
-    written; at the open, after it, a weekend and a holiday
-    are refused; an existing file is exit 10 and unchanged; a
-    share of 0, a negative share, a sum above 1, ANT, a symbol
-    that is no candidate, and each malformed field are refused
-    by name with nothing written.
-  - Made-up files in a temporary folder; sessions dated on
-    or after 2026-12-03. No network, no git, no broker call,
-    no model call. Nothing loads the holdout window
-    2024-12-03 to 2026-12-02.
-  - Does not edit `config/` or any workflow, and pushes no
-    branch.
-- [ ] **12.2** `Replay` turns a decision log into orders that pass the same broker and governor as a rule's · M ·
-  partial A2 · needs 12.1
-  - `engine/ai_trader.py` `Replay(decisions, sessions)`, as
-    in Design, run in tests through
-    `engine.backtest.run_multi` and `SimBroker` on made-up
-    bars (`tests/synth.py`).
-  - No look-ahead, shown by tests: a file for session D
-    changes no order before D's open; removing every file
-    after D leaves the curve up to D unchanged; a file whose
-    `written_at` is after its session's open is never used.
-  - A missing day holds; before the first file the account is
-    cash; an empty `targets` sells to cash.
-  - Every order goes through `SimBroker.submit`, so
-    `engine/governor.py` checks it exactly as any other
-    order. A test gives a target the limits refuse and reads
-    the refusal from the ledger; the replay goes on, and the
-    order is not retried. No code path sizes or fills an
-    order outside `weights_to_orders` and `SimBroker`.
-  - Reads a made-up limits mapping in tests; never edits
-    `config/limits.yaml`. No network, no broker call, no
-    model call, nothing dated in the holdout.
-  - Updates `docs/specs/ai-trader.md` ("Replay").
 - [ ] **12.3** The forward simulation scores the AI trader beside the rules, and the scorecard reads that file · M ·
-  closes A2 · needs 12.2
+  closes A2 · needs —
   - `scripts/forward_sim.py --ai-decisions <folder>` and the
     `results` entry as in Design; same `CAPITAL`,
     `FORWARD_START`, costs file and limits file as a rule.
@@ -249,7 +233,7 @@ Measure: 3 open · 0 closed · next A4
     other workflow: the flag is passed by hand until 12.6.
     Made-up data, no network, nothing dated in the holdout.
 - [ ] **12.4** The daily loop writes one decision file a day, before the next session opens · S ·
-  partial A3 · needs 12.1
+  partial A3 · needs —
   - **Waits on the owner:** the second open question (may a
     scheduled run write the decision, under ADR-0020 points 4
     and 5). Do not build until it is answered.

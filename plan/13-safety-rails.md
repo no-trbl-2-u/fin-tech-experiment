@@ -131,8 +131,6 @@ Decisions made upfront (do not ask):
   by a test.
 - **A2** The hold rule answers `hold` for each order-path file,
   shown by tests.
-- **A4** A test proves a set STOP flag lets no order through a
-  full paper run.
 
 ## Open questions
 
@@ -148,33 +146,8 @@ Decisions made upfront (do not ask):
   setting only the owner makes. Default: the `plot` label.
 
 ## Chunks
-Measure: 3 open · 1 closed · next A5
+Measure: 2 open · 2 closed · next A5
 
-- [ ] **13.2** A set, unreadable or empty stop path lets no
-  order through a full paper run · M · closes A4 · needs —
-  - `tests/test_halt_drill.py`, made-up bars and the fake
-    clients only: no network, no broker call, no real order.
-    The flag and the ledger live in a temporary folder.
-  - Cases, each with `--submit`: flag set before the run; flag
-    path whose parent is missing, and whose parent is a file;
-    every lookup raising a permission error; a directory at
-    the flag path; the flag created after the first of two
-    orders (the second is refused by the adapter with source
-    `stop`); `--stop-path ""`. In each, the fake trading
-    client receives no order after the flag counts as set.
-  - `engine/stop.py`: `is_stopped("")` returns `True`.
-    `engine.stop` gets its own cases in the same test file.
-  - Comments corrected in `engine/stop.py` and
-    `engine/alpaca_adapter.py`: ADR-0022 chose the kill
-    switch, and the flag has three readers. No behaviour of
-    the adapter changes.
-  - `docs/specs/stop-flag.md` (difference 8 closed, the tests
-    list, differences 1 and 2) and
-    `docs/specs/alpaca-adapter.md` (the "Building block only"
-    sentence) are updated in the same pull request.
-  - The empty-path change is the builder's engineering call
-    under the standing decision in `plan/bearings.md`: log it
-    as a `[needs-user-call]` row in `plan/AUDIT.md`.
 - [ ] **13.3** The hold rule holds a pull request that touches
   an order-path file · S · closes A2 · needs —
   - waits on the owner: whether order-path changes are held

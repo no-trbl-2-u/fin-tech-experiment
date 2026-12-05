@@ -151,6 +151,31 @@ Decisions made upfront (do not ask):
   - Under the real limits file all four symbols are exempt
     from the position cap.
 
+- **From 15.1** (binds 15.3 and 15.4):
+  - To ship a baseline: set `built` and `parameters` in
+    `engine/baselines.py`, the same row of the table in
+    `docs/specs/strategies.md` (a test compares the two),
+    `PINNED` in `tests/test_baselines.py`, and a branch in
+    `build()` and `history_gap()`.
+  - `score_baselines` in `scripts/forward_sim.py` runs one US
+    equity symbol; the several-symbol and crypto paths go
+    where its comment marks. Baseline bars load through
+    `read(sym)` and never add to `series`.
+  - A baseline's curve must sit on exactly the benchmark's
+    dates or the entry reads `no bars`: cut BTC/USD first.
+  - An entry is `ran`, `no bars` or `not built`; the last two
+    carry `reason`. Use curve ratios, not `total_return`. The
+    label does not contain the word "baseline".
+  - The scorecard's `schema` is 3 (16.1), not 2.
+
+- **From 15.4** (binds 15.3):
+  - The scorecard refuses a `baselines` list it does not
+    know (exit 2): a status other than `ran`, `no bars` or
+    `not built`, a `ran` entry whose curve is not on the
+    benchmark's dates, a repeated `id`. Keep the three
+    statuses, or teach the scorecard in the same pull
+    request.
+
 ## Contracts
 
 - `engine/paper_rules.py` allowed values; a baseline is marked
@@ -169,8 +194,6 @@ Decisions made upfront (do not ask):
 - **A2** The four baselines run in the forward simulation with
   published parameters, marked "baseline", and code refuses a
   change to them by the daily loop.
-- **A3** The scorecard says whether the rule in use beats each
-  baseline.
 
 ## Open questions
 
@@ -186,35 +209,10 @@ Decisions made upfront (do not ask):
   the daily table until the owner changes the workflow.
 
 ## Chunks
-Measure: 2 open · 1 closed · next A4
+Measure: 1 open · 2 closed · next A4
 
-- [ ] **15.1** The two SPY baselines run in the forward
-  simulation, marked "baseline", from a fixed list in code · M
-  · partial A2 · needs —
-  - Contract first: `engine/baselines.py` (`BASELINES`,
-    `build`) and the forward file's `baselines` list, as in
-    Design, written into `docs/specs/strategies.md` and
-    `docs/specs/loop-log.md`. The list holds all four ids;
-    `dual-momentum` and `btc-trend` answer `status: "not
-    built"` until 15.3.
-  - `spy-trend` and `spy-vol-target` are built from classes
-    that exist. Their sources are opened and cited when built;
-    each departure from the source is written beside it.
-  - `scripts/forward_sim.py` scores them with the candidates'
-    capital, limits and costs. `results`, `benchmark_curve`
-    and every other existing field are byte for byte the same
-    for the same inputs (a test).
-  - Refusing a change: a test pins each baseline's parameters
-    to the values in `docs/specs/strategies.md`; a rules file
-    or a candidate with a `baseline` key is refused; the list
-    is the same whatever `--candidates` and `--rules` hold,
-    an empty candidates file included.
-  - Tests on made-up bars only: no network, no broker call,
-    no holdout bar. A baseline whose bars are missing or too
-    short reads `no bars` and the run still exits 0.
 - [ ] **15.3** Dual momentum and the Bitcoin trend rule run in
-  the forward simulation as baselines · M · closes A2 · needs
-  15.1
+  the forward simulation as baselines · M · closes A2 · needs —
   - `engine/strategies.py`: `TrendSMADaily(symbol, days=200)`,
     with tests. Its source is looked up; if none that can be
     opened publishes 200 days for Bitcoin, the spec says so in
@@ -235,23 +233,3 @@ Measure: 2 open · 1 closed · next A4
     `config/candidates.yaml` are not edited. Queue the fetch
     gap (Open questions) as a `[needs-user-call]` row in
     `plan/AUDIT.md`.
-- [ ] **15.4** The scorecard and the daily table say whether
-  the rule in use is ahead of each baseline · M · closes A3 ·
-  needs 15.1
-  - `scripts/loop_scorecard.py`: the `baselines` section as in
-    Design. Returns are ratios of curve points over the same
-    days, never `total_return` copied across, and never a
-    price level (`plan/bearings.md`).
-  - A forward file with no `baselines` key (every file before
-    15.1) gives an empty section and no error.
-  - `ahead` is null, never false, when a baseline has no bars
-    or is not built, when no rule or more than one is marked
-    in use, and with no forward days. Under 20 forward days
-    the section carries the scorecard's `too_few_days`.
-  - `.claude/skills/daily-loop/SKILL.md`: the log page and the
-    dashboard mark each baseline "baseline", show it beside
-    the candidates, and say ahead, behind or not known for
-    each. `tests/test_daily_loop_skill.py` covers it.
-  - Tests in `tests/test_loop_scorecard.py` on made-up forward
-    dicts. `docs/specs/loop-log.md` is updated in the same
-    pull request.
