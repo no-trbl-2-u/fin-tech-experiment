@@ -251,7 +251,8 @@ def test_too_few_days_is_under_twenty_forward_days(n, too_few):
 
 def test_shape_is_named_sections_with_a_schema_number():
     out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
-    assert list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines"]     # `luck` since 08.5, `baselines` since 15.4
+    # `luck` since 08.5, `baselines` since 15.4, `ai_trader` since 12.5
+    assert list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines", "ai_trader"]
     assert out["schema"] == 3 and isinstance(out["schema"], int)     # 3 since 16.1: see the spec, "Schema"
     assert out["forward"] == {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5,
                               "benchmark": "SPY", "min_days": 20,
@@ -815,7 +816,7 @@ def test_a3_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha):
     for f in (FIVE, with_baselines(FIVE, FOUR), with_baselines(FIVE, [NO_BARS])):
         out = sc.score(lines(), f)
         assert hashlib.sha256(sc.dumps({k: out[k] for k in old}).encode("utf-8")).hexdigest() == sha
-        assert list(out) == [*old, "baselines"] and out["schema"] == 3
+        assert list(out) == [*old, "baselines", "ai_trader"] and out["schema"] == 3     # `ai_trader` since 12.5
         whole = sc.dumps(out)                                # the new section is the tail of the file
         assert whole.startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "baselines": {')
 
@@ -886,3 +887,187 @@ def test_cli_writes_the_baselines_section_and_prints_one_line_for_each(tmp_path,
 def test_cli_with_no_baselines_key_prints_no_baseline_line(tmp_path, capsys):
     assert cli(*files(tmp_path, [])) == 0
     assert "loop_scorecard: baseline" not in capsys.readouterr().out
+
+
+# ---- 12.5, plan 12 A3 (part): the AI trader's own section, beside the rules ----------------------
+# A3, "the dashboard shows the AI trader beside the rules", the scorecard's half:
+#   test_a3_ai_section_is_always_there_and_is_the_last, test_a3_ai_tracked_gives_the_figures_from_the_entry,
+#   test_a3_ai_returns_are_curve_ratios_never_total_return, test_a3_ai_not_tracked_is_null_never_zero,
+#   test_a3_ai_ahead_is_null_unless_the_benchmark_has_dividends, test_a3_ai_section_never_says_beat,
+#   test_a3_ai_every_other_section_is_byte_for_byte_what_it_was. The skill's half: tests/test_daily_loop_skill.py.
+
+AI_KEYS = ["tracked", "label", "days", "decisions", "forward_return", "benchmark_return", "ahead", "fills",
+           "refusals", "note"]
+NOT_TRACKED_AI = {"tracked": False, "label": "AI trader", "days": None, "decisions": None, "forward_return": None,
+                  "benchmark_return": None, "ahead": None, "fills": None, "refusals": None}
+LEFT_OUT = "1 decision file not replayed: 2026-12-03 (the first forward day, which has no close before it)"
+
+
+def ai_entry(eq, ds=None, **over):
+    """The AI trader's entry of `results` as scripts/forward_sim.py writes it (12.3). Its `total_return` and
+    `benchmark_return` must never be read: the section's returns are curve ratios."""
+    return {"kind": "ai_trader", "rule": None, "label": "AI trader", "current": False, "total_return": 7.77,
+            "max_drawdown": 0.0, "benchmark_return": 8.88, "benchmark_max_drawdown": 0.0, "beats_return": True,
+            "drawdown_ok": True, "fills": 3, "refusals": 1,
+            "curve": [[d, e] for d, e in zip(ds or days(len(eq)), eq)],
+            "stressed": {"cost_multiplier": 2, "total_return": 6.66, "max_drawdown": 0.0, "benchmark_return": 5.55,
+                         "beats_return": True}, "fragile": False, "decisions": 2, **over}
+
+
+def with_ai(f, eq=(2000, 2000, 2500, 3000, 9000), note=None, **over):
+    """`f` as a run with `--ai-decisions` writes it: the entry last in `results`, and the top-level note."""
+    g = json.loads(json.dumps(f))
+    g["results"].append(ai_entry(list(eq), [p[0] for p in g.get("benchmark_curve", [])], **over))
+    g["ai_trader_note"] = note
+    return g
+
+
+def ai(lines, f):
+    return sc.score(lines, f)["ai_trader"]
+
+
+def test_a3_ai_section_is_always_there_and_is_the_last():
+    for f in (FIVE, with_ai(FIVE), with_baselines(FIVE, FOUR), forward([], [], ds=[])):
+        out = sc.score([], f)
+        assert list(out)[-2:] == ["baselines", "ai_trader"] and out["schema"] == 3
+        assert list(out["ai_trader"]) == AI_KEYS
+
+
+def test_a3_ai_tracked_gives_the_figures_from_the_entry():
+    # FIVE's benchmark goes 2000 to 4200 (+110%); the AI trader's curve 2000 to 9000 (+350%).
+    assert ai([], with_ai(FIVE)) == {"tracked": True, "label": "AI trader", "days": 5, "decisions": 2,
+                                     "forward_return": 3.5, "benchmark_return": 1.1, "ahead": True, "fills": 3,
+                                     "refusals": 1, "note": None}
+    behind = ai([], with_ai(FIVE, eq=(2000, 2000, 2000, 2100, 2200)))
+    assert (behind["forward_return"], behind["ahead"]) == (0.1, False)
+    level = ai([], with_ai(FIVE, eq=(1000, 2000, 2000, 2000, 2100)))          # a tie is not ahead, as with `helped`
+    assert (level["forward_return"], level["benchmark_return"], level["ahead"]) == (1.1, 1.1, False)
+
+
+def test_a3_ai_returns_are_curve_ratios_never_total_return():
+    # A curve that ends under the benchmark's in dollars and is still ahead in return; the entry's own
+    # `total_return` (7.77), its `benchmark_return` (8.88) and its stressed figures appear nowhere.
+    s = ai([], with_ai(FIVE, eq=(100, 100, 100, 200, 400)))
+    assert (s["forward_return"], s["benchmark_return"], s["ahead"]) == (3.0, 1.1, True)
+    text = sc.dumps(sc.score([], with_ai(FIVE)))
+    for figure in ("7.77", "8.88", "6.66", "5.55"):
+        assert figure not in text
+    odd = ai([], with_ai(FIVE, eq=(2000, 2100, 2000, 2000, 2333.3333)))
+    assert odd["forward_return"] == 0.166667                                  # rounded to six places, as the rest
+
+
+def test_a3_ai_the_section_does_not_depend_on_the_decision_record_or_the_rule_in_use():
+    want = ai([], with_ai(FIVE))
+    assert ai([line("2026-12-03", QQQ, QQQ), line("2026-12-04", QQQ, WEEKLY, 32)], with_ai(FIVE)) == want
+    f = with_ai(FIVE)
+    for r in f["results"]:
+        r["current"] = False                                                   # no rule in use: no luck panel
+    assert ai([], f) == want
+    f["results"].insert(0, f["results"].pop())                                 # found by `is_ai`, wherever it sits
+    assert ai([], f) == want and sc.is_ai(f["results"][0])
+
+
+def test_a3_ai_not_tracked_is_null_never_zero():
+    plain = ai([], FIVE)                                                       # the flag was not passed: no note key
+    assert plain == {**NOT_TRACKED_AI, "note": "not in the forward file"}
+    assert all(plain[k] is None for k in AI_KEYS[2:-1])                        # every figure: null, not 0, not false
+    f = dict(json.loads(json.dumps(FIVE)), ai_trader_note="no decision file in the folder")
+    assert ai([], f) == {**NOT_TRACKED_AI, "note": "no decision file in the folder"}
+    for empty in (None, "", 7, ["x"]):                                         # a note that says nothing
+        assert ai([], dict(f, ai_trader_note=empty)) == {**NOT_TRACKED_AI, "note": "not in the forward file"}
+    assert ai([], forward([], [], ds=[])) == {**NOT_TRACKED_AI, "note": "not in the forward file"}
+
+
+def test_a3_ai_a_note_does_not_mean_no_entry():
+    s = ai([], with_ai(FIVE, note=LEFT_OUT))                                   # an entry and a note: files left out
+    assert s["tracked"] is True and s["note"] == LEFT_OUT and s["forward_return"] == 3.5 and s["decisions"] == 2
+
+
+def test_a3_ai_ahead_is_null_unless_the_benchmark_has_dividends():
+    curves = [(QQQ, [2000, 2000, 2100, 2200, 2310])]
+    bench = [2000, 4000, 4000, 4000, 4200]
+    for adjustment in ("all", "dividend"):
+        assert ai([], with_ai(forward(curves, bench, adjustment=adjustment)))["ahead"] is True
+    want = dict(ai([], with_ai(forward(curves, bench))), ahead=None)
+    for adjustment in ("raw", "split", None, "old"):                           # without dividends, and unknown
+        s = ai([], with_ai(forward(curves, bench, adjustment=adjustment)))
+        assert s == want and s["forward_return"] == 3.5 and s["benchmark_return"] == 1.1
+        behind = ai([], with_ai(forward(curves, bench, adjustment=adjustment), eq=(2000, 2000, 2000, 2000, 2000)))
+        assert behind["ahead"] is None                                         # null, never false
+
+
+def test_a3_ai_one_forward_day_gives_no_return_and_says_why():
+    one = forward([(QQQ, [2000])], [2000])
+    s = ai([], with_ai(one, eq=(2000,)))
+    assert (s["tracked"], s["days"], s["decisions"], s["fills"]) == (True, 1, 2, 3)
+    assert (s["forward_return"], s["benchmark_return"], s["ahead"]) == (None, None, None)
+    assert s["note"] == "1 forward day: a return needs two closes"
+    s = ai([], with_ai(one, eq=(2000,), note=LEFT_OUT))
+    assert s["note"] == LEFT_OUT + "; 1 forward day: a return needs two closes"
+    two = forward([(QQQ, [2000, 2100])], [2000, 2200])
+    assert ai([], with_ai(two, eq=(2000, 2300)))["forward_return"] == 0.15
+
+
+def test_a3_ai_a_count_the_entry_does_not_give_is_null_and_named():
+    f = with_ai(FIVE)
+    del f["results"][-1]["refusals"]
+    f["results"][-1]["fills"] = True
+    f["results"][-1]["decisions"] = -1
+    s = ai([], f)
+    assert (s["decisions"], s["fills"], s["refusals"]) == (None, None, None) and s["forward_return"] == 3.5
+    assert s["note"] == "decisions, fills and refusals are not given as a count in the forward file"
+    del f["results"][-1]["fills"]
+    f["results"][-1]["decisions"] = 0
+    f["results"][-1]["refusals"] = 4
+    s = ai([], dict(f, ai_trader_note=LEFT_OUT))
+    assert (s["decisions"], s["fills"], s["refusals"]) == (0, None, 4)
+    assert s["note"] == LEFT_OUT + "; fills is not given as a count in the forward file"
+
+
+def test_a3_ai_section_never_says_beat():
+    notes = [None, LEFT_OUT, "no decision file in the folder", "no forward days yet",
+             "decision log refused: 2026-12-07.json: targets: QQQ: must be above 0 and at most 1"]
+    for f in (FIVE, forward([(QQQ, [2000])], [2000]), forward([(QQQ, [2000, 2100])], [2000, 2200], adjustment="raw")):
+        n = f["days"]
+        for note in notes:
+            for g in (with_ai(f, eq=[2000 + 500 * i for i in range(n)], note=note), dict(f, ai_trader_note=note)):
+                s = ai([], g)
+                assert "beat" not in json.dumps(s).lower() and list(s) == AI_KEYS
+
+
+BEFORE_12_5 = [                                              # the six sections' text, from the code before 12.5
+    ("none", lambda: [], "5340e4dd0a3c226e1f4934083ba05794a3f53b810f75e0c6eda3ef4f0da64457"),
+    ("kept", lambda: [line("2026-12-03", QQQ, QQQ)], "cc6ee563c9b1135ad2e6f1c652910577c712351d653d7ca3b78b3fbfde96fcfc"),
+    ("changed", lambda: [line("2026-12-03", QQQ, QQQ), line("2026-12-04", QQQ, WEEKLY, 32)],
+     "a56fecf91b002c6c0fb5d28a04be7bfa8c256eb8e23b7221e818cfbfd7e972f7"),
+    ("last-day", lambda: [line("2026-12-09", QQQ, TREND)],
+     "b17e14a7592f7bb0a45f6cb612e4517d991778684434552eff0e262522a29026"),
+    ("not-tracked", lambda: [line("2026-12-04", MOM, WEEKLY)],
+     "f0282ceef9a79cc88046cf5b5fcef086ab9831ee4e52705b2e8518519bb832e4"),
+]
+
+
+@pytest.mark.parametrize("name, lines, sha", BEFORE_12_5, ids=[b[0] for b in BEFORE_12_5])
+def test_a3_ai_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha):
+    import hashlib
+    old = ("schema", "forward", "totals", "luck", "changes", "baselines")
+    f = with_baselines(FIVE, FOUR)
+    for g in (f, with_ai(f), with_ai(f, note=LEFT_OUT), dict(f, ai_trader_note="no decision file in the folder")):
+        out = sc.score(lines(), g)
+        before = sc.dumps({k: out[k] for k in old})
+        assert hashlib.sha256(before.encode("utf-8")).hexdigest() == sha
+        assert list(out) == [*old, "ai_trader"]
+        assert sc.dumps(out).startswith(before[:-3] + ',\n "ai_trader": {')      # the new section is the file's tail
+
+
+def test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice(tmp_path):
+    f = with_ai(with_baselines(FIVE, FOUR), note=LEFT_OUT)
+    before = json.dumps(f)
+    sc.score([line("2026-12-04", QQQ, WEEKLY)], f)
+    assert json.dumps(f) == before
+    dec, fwd, out = files(tmp_path, [line("2026-12-03", QQQ, QQQ)], f)
+    assert cli(dec, fwd, out) == 0
+    first = out.read_bytes()
+    assert cli(dec, fwd, out) == 0 and out.read_bytes() == first
+    card = json.loads(first)
+    assert list(card)[-1] == "ai_trader" and card["ai_trader"] == ai([line("2026-12-03", QQQ, QQQ)], f)
