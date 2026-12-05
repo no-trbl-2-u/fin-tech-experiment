@@ -251,7 +251,7 @@ def test_too_few_days_is_under_twenty_forward_days(n, too_few):
 
 def test_shape_is_named_sections_with_a_schema_number():
     out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
-    assert list(out) == ["schema", "forward", "totals", "luck", "changes"]     # `luck` since 08.5
+    assert list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines"]     # `luck` since 08.5, `baselines` since 15.4
     assert out["schema"] == 3 and isinstance(out["schema"], int)     # 3 since 16.1: see the spec, "Schema"
     assert out["forward"] == {"forward_start": "2026-12-03", "last_date": "2026-12-09", "days": 5,
                               "benchmark": "SPY", "min_days": 20,
@@ -461,6 +461,10 @@ def test_reads_a_file_that_forward_sim_wrote(tmp_path):
     assert c["status"] == "scored" and c["days_scored"] == 4 and out["totals"]["forward_days"] == 6
     assert c["old_rule"]["return"] == c["benchmark"]["return"]        # SPY hold is the benchmark
     assert c["helped"] is True and c["beat_benchmark"] is True        # QQQ rises faster in these made-up bars
+    rows = out["baselines"]["entries"]                                # 15.4: the real writer's `baselines` list
+    assert [b["id"] for b in rows] == ["spy-trend", "spy-vol-target", "dual-momentum", "btc-trend"]
+    assert {b["status"] for b in rows} <= {"no bars", "not built"}    # six days of bars: too short for a signal
+    assert all(b["ahead"] is None and b["note"] for b in rows)
 
 
 # ---- 08.4, A5: the benchmark's price series, and no beat claimed without dividends --------------
@@ -634,3 +638,251 @@ def test_a_data_file_with_dividends_and_one_with_no_metadata(tmp_path):
     bare = _fetched_run(tmp_path / "bare", None)
     assert bare["forward"]["benchmark_note"] == "SPY, price series unknown: no beat is claimed"
     assert bare["changes"][0]["beat_benchmark"] is None and bare["changes"][0]["helped"] is True
+
+
+# ---- 15.4, plan 15 A3: is the rule in use ahead of each baseline --------------------------------
+# A3 (the scorecard says whether the rule in use beats each baseline):
+#   test_a3_each_baseline_says_whether_the_rule_in_use_is_ahead,
+#   test_a3_returns_are_ratios_of_curve_points_never_total_return_or_a_price_level,
+#   test_a3_ahead_is_null_never_false_when_it_is_not_known, test_a3_under_twenty_days_the_section_says_too_few_days,
+#   test_a3_a_forward_file_with_no_baselines_key_gives_an_empty_section,
+#   test_a3_the_rule_in_use_is_the_luck_panels, test_a3_every_other_section_is_byte_for_byte_what_it_was
+
+SECTION_KEYS = ["rule", "label", "rule_note", "forward_days", "too_few_days", "from_date", "to_date", "note",
+                "entries"]
+ENTRY_KEYS = ["id", "label", "status", "reason", "return", "rule_return", "ahead", "note"]
+
+
+def ran(bid, label, eq, ds=None):
+    """A baseline that ran, as scripts/forward_sim.py writes it. Its `total_return` must never be read."""
+    return {"id": bid, "label": label, "symbols": ["SPY"], "parameters": {"months": 10}, "status": "ran",
+            "total_return": 7.77, "max_drawdown": 0.0, "fills": 1, "refusals": 0,
+            "curve": [[d, e] for d, e in zip(ds or days(len(eq)), eq)]}
+
+
+def did_not_run(bid, label, status, reason):
+    return {"id": bid, "label": label, "symbols": ["SPY"], "parameters": {}, "status": status, "reason": reason}
+
+
+NO_BARS = did_not_run("dual-momentum", "Dual momentum SPY, QQQ, IWM or IEF", "no bars", "IEF: no bars file")
+NOT_BUILT = did_not_run("btc-trend", "BTC/USD 200-day trend", "not built", "its strategy has not shipped yet")
+# The rule in use in FIVE is QQQ hold: 2000 to 2310, +15.5% over the five days.
+FOUR = [ran("spy-trend", "SPY 10-month trend", [4000, 4000, 4000, 4200, 4400]),            # +10%: the rule is ahead
+        ran("spy-vol-target", "SPY volatility target 15%", [1000, 1050, 1100, 1150, 1200]),  # +20%: behind
+        NO_BARS, NOT_BUILT]
+
+
+def with_baselines(f, rows):
+    return dict(json.loads(json.dumps(f)), baselines=json.loads(json.dumps(rows)))
+
+
+def section(lines, f):
+    return sc.score(lines, f)["baselines"]
+
+
+def test_a3_each_baseline_says_whether_the_rule_in_use_is_ahead():
+    s = section([], with_baselines(FIVE, FOUR))
+    assert list(s) == SECTION_KEYS and all(list(e) == ENTRY_KEYS for e in s["entries"])
+    assert (s["rule"], s["label"], s["rule_note"], s["note"]) == (QQQ, "QQQ hold", None, None)
+    assert (s["forward_days"], s["from_date"], s["to_date"]) == (5, "2026-12-03", "2026-12-09")
+    assert s["entries"][0] == {"id": "spy-trend", "label": "SPY 10-month trend", "status": "ran", "reason": None,
+                               "return": 0.1, "rule_return": 0.155, "ahead": True, "note": None}
+    assert s["entries"][1] == {"id": "spy-vol-target", "label": "SPY volatility target 15%", "status": "ran",
+                               "reason": None, "return": 0.2, "rule_return": 0.155, "ahead": False, "note": None}
+    assert [e["id"] for e in s["entries"]] == ["spy-trend", "spy-vol-target", "dual-momentum", "btc-trend"]
+    assert [e["ahead"] for e in s["entries"]] == [True, False, None, None]
+
+
+def test_a3_returns_are_ratios_of_curve_points_never_total_return_or_a_price_level():
+    # spy-trend ends on 4400 against the rule's 2310: a compare of levels would call the rule behind.
+    out = sc.score([], with_baselines(FIVE, FOUR))
+    e = out["baselines"]["entries"][0]
+    assert (e["return"], e["rule_return"], e["ahead"]) == (0.1, 0.155, True)
+    text = json.dumps(out)
+    assert "7.77" not in text and "9.99" not in text         # neither file's `total_return` is read
+    assert "4400" not in json.dumps(out["baselines"])        # no equity level in the section
+
+
+def test_a3_a_tie_is_not_ahead():
+    s = section([], with_baselines(FIVE, [ran("spy-trend", "SPY 10-month trend", [1000, 1000, 1000, 1100, 1155])]))
+    (e,) = s["entries"]
+    assert e["return"] == e["rule_return"] == 0.155 and e["ahead"] is False
+
+
+def test_a3_a_forward_file_with_no_baselines_key_gives_an_empty_section():
+    assert "baselines" not in FIVE
+    for f in (FIVE, forward([(QQQ, [2000, 2100])], [2000, 2020], adjustment="old"), forward([], [])):
+        s = section([line("2026-12-04", QQQ, WEEKLY)], f)
+        assert list(s) == SECTION_KEYS and s["entries"] == []
+    assert section([], with_baselines(FIVE, []))["entries"] == []
+
+
+def test_a3_ahead_is_null_never_false_when_it_is_not_known():
+    def nulls(s):
+        assert s["entries"] and all(e["ahead"] is None and e["note"] for e in s["entries"])
+        assert '"ahead": false' not in json.dumps(s)
+        return s
+    # A baseline with no bars, and one not built: its own reason is carried, and the rule's return is still known.
+    s = section([], with_baselines(FIVE, [NO_BARS, NOT_BUILT]))
+    nulls(s)
+    assert [(e["status"], e["reason"], e["return"], e["rule_return"]) for e in s["entries"]] == [
+        ("no bars", "IEF: no bars file", None, 0.155),
+        ("not built", "its strategy has not shipped yet", None, 0.155)]
+    assert s["entries"][0]["note"] == ("This baseline has no bars (IEF: no bars file), so it is not known whether "
+                                       "the rule in use is ahead of it.")
+    assert s["entries"][1]["note"] == ("This baseline is not built (its strategy has not shipped yet), so it is not "
+                                       "known whether the rule in use is ahead of it.")
+    # No rule marked in use.
+    none = with_baselines(FIVE, FOUR)
+    for r in none["results"]:
+        r["current"] = False
+    s = nulls(section([line("2026-12-09", QQQ, WEEKLY)], none))        # the decision record is not a guess either
+    assert (s["rule"], s["label"]) == (None, None)
+    assert s["note"] == ("No rule is marked as the one in use in the forward file, so it is not known whether the "
+                         "rule in use is ahead of a baseline.")
+    assert [(e["return"], e["rule_return"]) for e in s["entries"][:2]] == [(0.1, None), (0.2, None)]
+    assert s["entries"][0]["note"] == s["note"]
+    # More than one marked.
+    two = with_baselines(FIVE, FOUR)
+    for r in two["results"][:2]:
+        r["current"] = True
+    s = nulls(section([], two))
+    assert s["rule"] is None and s["note"].startswith("2 rules are marked as the one in use in the forward file")
+    # No forward days: forward_sim.py lists every baseline as `no bars`.
+    empty = with_baselines(forward([], []), [did_not_run("spy-trend", "SPY 10-month trend", "no bars",
+                                                         "no forward days yet"), NOT_BUILT])
+    s = nulls(section([], empty))
+    assert (s["forward_days"], s["from_date"], s["to_date"], s["too_few_days"]) == (0, None, None, True)
+    # One forward day: one close, so no return yet for the rule or for a baseline.
+    one = with_baselines(forward([(QQQ, [2000])], [2000]), [ran("spy-trend", "SPY 10-month trend", [2000])])
+    s = nulls(section([], one))
+    assert s["rule"] == QQQ and s["note"].startswith("1 forward day:")
+    assert (s["entries"][0]["return"], s["entries"][0]["rule_return"]) == (None, None)
+    # The rule in use has no curve (a rule the decision record brought in on the last day, not tracked yet).
+    s = nulls(section([line("2026-12-09", QQQ, MOM)], with_baselines(FIVE, FOUR)))
+    assert s["label"] == "QQQ momentum 12m" and "no curve yet for the rule in use" in s["note"]
+    assert [(e["return"], e["rule_return"]) for e in s["entries"][:2]] == [(0.1, None), (0.2, None)]
+
+
+@pytest.mark.parametrize("n, too_few", [(2, True), (19, True), (20, False), (21, False)])
+def test_a3_under_twenty_days_the_section_says_too_few_days(n, too_few):
+    f = with_baselines(forward([(QQQ, [2000 + i for i in range(n)])], [2000] * n),
+                       [ran("spy-trend", "SPY 10-month trend", [2000] * n)])
+    out = sc.score([], f)
+    assert out["baselines"]["too_few_days"] is too_few is out["totals"]["too_few_days"]
+    assert out["baselines"]["entries"][0]["ahead"] is True      # still said under 20 days: the flag is the warning
+
+
+def test_a3_the_rule_in_use_is_the_luck_panels():
+    f = with_baselines(FIVE, FOUR)
+    for lines in ([], [line("2026-12-03", QQQ, QQQ)], [line("2026-12-04", QQQ, WEEKLY)],
+                  [line("2026-12-09", QQQ, WEEKLY)], [line("2026-12-09", QQQ, MOM)]):
+        out = sc.score(lines, f)
+        for k in ("rule", "label", "rule_note"):
+            assert out["baselines"][k] == out["luck"][k], k
+    # A change on the last forward day: the new rule, WEEKLY, 2000 to 1210, is behind both.
+    s = section([line("2026-12-09", QQQ, WEEKLY)], f)
+    assert s["rule"] == WEEKLY and s["rule_note"].startswith("The rule changed on 2026-12-09 from QQQ hold")
+    assert [(e["rule_return"], e["ahead"]) for e in s["entries"][:2]] == [(-0.395, False), (-0.395, False)]
+    # A change dated before the last forward day leaves the forward file's mark.
+    assert section([line("2026-12-04", QQQ, WEEKLY)], f)["rule"] == QQQ
+
+
+def test_a3_the_benchmarks_price_series_does_not_change_the_section():
+    # Rule against baseline, like rule against rule (`helped`): given whatever the benchmark's series is.
+    want = section([], with_baselines(FIVE, FOUR))
+    for adjustment in ("raw", None, "old"):
+        f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310])], [2000, 4000, 4000, 4000, 4200], adjustment=adjustment)
+        assert section([], with_baselines(f, FOUR)) == want
+
+
+BEFORE_15_4 = [                                              # the five sections' text, from the code before 15.4
+    ("none", lambda: [], "3386eb6e30a547dcb224245a05790a64b7b04fc302df110df5de9d088dd1af39"),
+    ("kept", lambda: [line("2026-12-03", QQQ, QQQ)], "01751464e1f93e8027c8a6e0a18dea60dedfc09d8d12f04245417a55838da808"),
+    ("changed", lambda: [line("2026-12-03", QQQ, QQQ), line("2026-12-04", QQQ, WEEKLY, 32)],
+     "af35e455420b1a2ac3bb1b6e256ee478e819d89eebf5e84bd400f64e33ec8666"),
+    ("last-day", lambda: [line("2026-12-09", QQQ, TREND)],
+     "18a90b034efb91d19215641383310a012d96afe38d942ad79d2721473a25f41a"),
+    ("not-tracked", lambda: [line("2026-12-04", MOM, WEEKLY)],
+     "79651f69a0aab3eacdb08222af7857cc11356c9a860fac3b94c4f927d9ef4092"),
+]
+
+
+@pytest.mark.parametrize("name, lines, sha", BEFORE_15_4, ids=[b[0] for b in BEFORE_15_4])
+def test_a3_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha):
+    import hashlib
+    old = ("schema", "forward", "totals", "luck", "changes")
+    for f in (FIVE, with_baselines(FIVE, FOUR), with_baselines(FIVE, [NO_BARS])):
+        out = sc.score(lines(), f)
+        assert hashlib.sha256(sc.dumps({k: out[k] for k in old}).encode("utf-8")).hexdigest() == sha
+        assert list(out) == [*old, "baselines"] and out["schema"] == 3
+        whole = sc.dumps(out)                                # the new section is the tail of the file
+        assert whole.startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "baselines": {')
+
+
+def test_a3_score_leaves_a_baselines_list_alone():
+    f = with_baselines(FIVE, FOUR)
+    before = json.dumps(f)
+    sc.score([line("2026-12-04", QQQ, WEEKLY)], f)
+    assert json.dumps(f) == before
+
+
+def _base(**kv):
+    row = ran("spy-trend", "SPY 10-month trend", [2000, 2000, 2000, 2100, 2200])
+    row.update(kv)
+    return [row]
+
+
+def _dropped(key):
+    row = _base()[0]
+    del row[key]
+    return [row]
+
+
+BAD_BASELINES = [
+    ("baselines", {"spy-trend": 1}),
+    ("baselines[0]", ["spy-trend"]),
+    ("baselines[0].id", _dropped("id")),
+    ("baselines[0].id", _base(id="")),
+    ("baselines[0].label", _dropped("label")),
+    ("baselines[0].label", _base(label=7)),
+    ("baselines[0].status", _dropped("status")),
+    ("baselines[0].status", _base(status="ahead")),
+    ("baselines[0].curve", _dropped("curve")),
+    ("baselines[0].curve", _base(curve=[["2026-12-03", 2000]])),                          # not the benchmark's days
+    ("baselines[0].curve", _base(curve=[[d, 0] for d in days(5)])),
+    ("baselines[0].reason", [did_not_run("btc-trend", "BTC/USD 200-day trend", "not built", "")]),
+    ("baselines[0].reason", [{"id": "btc-trend", "label": "BTC/USD 200-day trend", "status": "no bars"}]),
+    ("baselines[1].id", _base() + _base()),                                                # the same id twice
+]
+
+
+@pytest.mark.parametrize("field, rows", BAD_BASELINES, ids=[f"{i}-{b[0]}" for i, b in enumerate(BAD_BASELINES)])
+def test_a_bad_baselines_list_is_refused_by_field_name(field, rows):
+    f = dict(json.loads(json.dumps(FIVE)), baselines=rows)
+    with pytest.raises(sc.ScorecardError) as e:
+        sc.score([], f)
+    assert str(e.value).startswith(field + ": ")
+
+
+def test_cli_writes_the_baselines_section_and_prints_one_line_for_each(tmp_path, capsys):
+    f = with_baselines(FIVE, FOUR)
+    dec, fwd, out = files(tmp_path, [line("2026-12-03", QQQ, QQQ)], f)
+    assert cli(dec, fwd, out) == 0
+    first = out.read_bytes()
+    assert cli(dec, fwd, out) == 0 and out.read_bytes() == first
+    assert json.loads(first)["baselines"] == section([line("2026-12-03", QQQ, QQQ)], f)
+    said = capsys.readouterr().out
+    assert "loop_scorecard: baseline SPY 10-month trend: QQQ hold is ahead so far (+15.50% against +10.00%)" in said
+    assert ("loop_scorecard: baseline SPY volatility target 15%: QQQ hold is not ahead so far (+15.50% against "
+            "+20.00%)") in said
+    assert "loop_scorecard: baseline BTC/USD 200-day trend: not known. This baseline is not built" in said
+    assert "5 forward days: too few to judge" in said
+    (tmp_path / "bad").mkdir()
+    assert cli(*files(tmp_path / "bad", [], dict(f, baselines=7))) == 2
+    assert "bad input: baselines: " in capsys.readouterr().err
+
+
+def test_cli_with_no_baselines_key_prints_no_baseline_line(tmp_path, capsys):
+    assert cli(*files(tmp_path, [])) == 0
+    assert "loop_scorecard: baseline" not in capsys.readouterr().out

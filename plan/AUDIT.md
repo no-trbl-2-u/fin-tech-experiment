@@ -187,4 +187,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/sim-gap.md`; `engine/sim_gap.py`, `scripts/sim_gap.py`. Choices the builder made: a fill is priced only when the forward file has that symbol's open for the session after the order's signal date, so the first paper fills (signal on or before 2026-12-02) are left out for good as `no open`; the total is `null`, not 0, when nothing was compared; a forward file with no `opens`, or a ledger that fails its hash chain or head record, is exit 2 with no report; fees are not compared, only prices; two reasons beyond the plan's three (`bad fill`, `no costs`). Known weaknesses, listed in the spec: `opens` are adjusted prices and a paper price never is, so a gap for an older fill drifts after a dividend or split; paper crypto orders fill when sent, not at the daily bar's open, so crypto gaps include timing noise.
 - default taken: built as described. The report is information only and changes no cost number.
 
+### [ ] [needs-user-call] "Ahead of a baseline" on the scorecard: what it does and does not say (15.4)
+- category: product
+- context: `docs/specs/loop-log.md`, "Baselines in the scorecard"; `scripts/loop_scorecard.py`. Choices the builder made: the section is last in the file and `schema` stays 3; the rule in use is the luck panel's, so on a change day it is the new rule; a tie is not ahead (the dashboard says "level"); with one forward day `ahead` is null; `ahead` is still given when the benchmark lacks dividends, since it compares two rules; the skill says never to call a rule a beat of a baseline, because no luck test is run against one; a malformed `baselines` list in the forward file is bad input (exit 2), so an unknown status from a later chunk would mean no scorecard that day.
+- default taken: built as described. `ahead` is information, not a gate.
+
 (no audit findings yet — run `/iterate audit` to populate)

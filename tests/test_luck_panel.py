@@ -110,7 +110,7 @@ def strong(n_days):
 
 def test_luck_is_a_top_level_section_and_the_schema_is_three():
     out = sc.score(tried(25), fwd(LEAD))
-    assert list(out) == ["schema", "forward", "totals", "luck", "changes"]
+    assert list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines"]
     assert out["schema"] == 3            # 3 since 16.1: `days_needed` and `months_needed` changed meaning
     assert list(out["luck"]) == KEYS
 
@@ -880,7 +880,7 @@ def test_a3_changes_totals_and_forward_are_byte_for_byte_what_they_were(name, li
     out = sc.score(lines(), CHANGE_DAY)
     text = sc.dumps({k: out[k] for k in ("forward", "totals", "changes")})
     assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha
-    assert out["schema"] == 3 and list(out) == ["schema", "forward", "totals", "luck", "changes"]
+    assert out["schema"] == 3 and list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines"]
 
 
 def test_a3_rule_note_sits_right_after_label_in_the_written_file(tmp_path, capsys):

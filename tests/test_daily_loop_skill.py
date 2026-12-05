@@ -90,6 +90,29 @@ def test_dashboard_shows_the_scorecard():
         assert word in text, word
 
 
+# ---- 15.4: the baselines, beside the candidates (plan/15, acceptance A3) ------------------------
+
+def test_scorecard_step_says_what_the_baselines_section_holds():
+    text = step("scorecard")[1]
+    assert re.search(r"`baselines` section[^.]*each baseline[^.]*`ahead`[^.]*true, false or null", text)
+    assert "`note`" in text and "never a beat" in text
+
+
+def test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known():
+    text = step("log")[1]
+    assert re.search(r"forward table \([^)]*each baseline of the scorecard's `baselines` section beside them, "
+                     r"marked \"baseline\"[^)]*ahead, behind or not known", text)
+
+
+def test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known():
+    text = step("Dashboard")[1]
+    m = re.search(r"each baseline[^.]*marked \"baseline\"[^.]*beside the candidates[^.]*"
+                  r"ahead so far[^.]*behind so far[^.]*not known[^.]*\.", text)
+    assert m, "no sentence on the baselines"
+    assert "`ahead`" in m.group(0) and "never as behind" in m.group(0)
+    assert re.search(r"Never call a rule a beat of a baseline", text)
+
+
 # ---- 08.5: the luck panel (acceptance A7; see also tests/test_luck_panel.py) -------------------
 
 def test_scorecard_command_passes_the_backtest_file_and_says_where_it_comes_from():
