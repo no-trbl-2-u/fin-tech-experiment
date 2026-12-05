@@ -964,7 +964,7 @@ Not tracked:
 
 ### On the dashboard
 
-`.claude/skills/daily-loop/SKILL.md`, step 8: the AI trader is shown beside the rules, marked "AI trader". Tracked: its curve (the forward file's entry) on the forward chart with the rules, and a row in the forward table with the two returns, the decision files replayed, fills, refusals, and "ahead of SPY so far", "behind SPY so far" ("level" when the returns are equal) or "no lead is claimed" for a `null`. Not tracked: the row stays, with "not tracked" and `ai_trader.note` word for word, no curve, never a zero. The luck sentence is not applied to it: the page says it has had no luck test, and never calls it a beat. Steps 5 and 7 are unchanged: the day's log page does not carry the row.
+`.claude/skills/daily-loop/SKILL.md`, step 9: the AI trader is shown beside the rules, marked "AI trader". Tracked: its curve (the forward file's entry) on the forward chart with the rules, and a row in the forward table with the two returns, the decision files replayed, fills, refusals, and "ahead of SPY so far", "behind SPY so far" ("level" when the returns are equal) or "no lead is claimed" for a `null`. Not tracked: the row stays, with "not tracked" and `ai_trader.note` word for word, no curve, never a zero. The luck sentence is not applied to it: the page says it has had no luck test, and never calls it a beat. Steps 5 and 7 are unchanged: the day's log page does not carry the row.
 
 ### Not covered (AI trader in the scorecard)
 
