@@ -11,7 +11,7 @@ SimBroker rules:
   must be strictly later, or it is rejected.
 - Cost: buys fill at open * (1 + (half_spread + slippage) bps), sells at
   open * (1 - ...). Optional flat commission per order. Values from config/costs.yaml
-  (placeholders, sources TBD). Costs are per asset class: us_equity uses the top-level
+  (each one marked there as a source or an assumption). Costs are per asset class: us_equity uses the top-level
   keys (flat commission); crypto uses the `crypto:` section (half_spread_bps,
   slippage_bps, and a TAKER fee of fee_taker_bps of the notional, because a market
   order is a taker, docs/ACCOUNT-FACTS.md). A crypto order with no crypto section is
@@ -33,7 +33,10 @@ SimBroker rules:
   orders_today counts orders that passed the governor on the current session date.
 - Equity is marked at the last known price: the open when a session begins, the close
   after mark_close().
+- scale_costs(costs, multiplier) gives a copy with every cost above scaled (the tax rate is not a
+  cost and is left alone). COST_MODEL numbers the way costs are applied here; outputs record it.
 """
+import copy
 import math
 from dataclasses import asdict, dataclass, replace
 from datetime import date
@@ -99,6 +102,10 @@ class Broker(Protocol):
 
 
 CRYPTO_KEYS = ("fee_taker_bps", "fee_maker_bps", "half_spread_bps", "slippage_bps")
+SCALED_KEYS = ("half_spread_bps", "slippage_bps", "commission_usd")     # scale_costs: these, and every CRYPTO_KEYS
+# How costs are applied (the price and fee rules in SimBroker.submit). Raise it by one on any change to
+# those rules, so that a result names the model its numbers came from. Outputs write it as `cost_model`.
+COST_MODEL = 1
 MIN_NOTIONAL_USD = 1.0
 QTY_SCALE = 10 ** 6
 
@@ -129,6 +136,26 @@ def validate_costs(d):
         if c["fee_taker_bps"] > 10_000 or c["fee_maker_bps"] > 10_000:
             raise BrokerError("crypto fees must be <= 10000 bps")
     return d
+
+
+def scale_costs(costs, multiplier):
+    """A copy of `costs` with every cost multiplied by `multiplier`: half_spread_bps, slippage_bps and
+    commission_usd, and in the `crypto` section half_spread_bps, slippage_bps, fee_taker_bps and
+    fee_maker_bps. short_term_tax_rate is not scaled, and any other key is carried over as it is.
+
+    `costs` is not altered and shares nothing with the copy. Raises BrokerError when `costs` does not
+    pass validate_costs or `multiplier` is not a finite number, 0 or more.
+    """
+    m = _fnn(multiplier, "cost multiplier")
+    if isinstance(multiplier, int):
+        m = multiplier                      # a whole multiplier keeps whole numbers whole (25 bps -> 50, not 50.0)
+    out = copy.deepcopy(validate_costs(costs))
+    for k in SCALED_KEYS:
+        out[k] = out[k] * m
+    if "crypto" in out:
+        for k in CRYPTO_KEYS:
+            out["crypto"][k] = out["crypto"][k] * m
+    return out
 
 
 def load_costs(path):

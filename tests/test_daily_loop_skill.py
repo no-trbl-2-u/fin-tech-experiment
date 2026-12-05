@@ -176,6 +176,20 @@ def test_log_step_says_the_second_run_takes_the_new_rules_backtest_file():
     text = step("log")[1]
     assert re.search(r"`--backtest` file is the new rule's when one exists", text)
 
+# ---- 14.3: "fragile" beside a rule's forward result (plan/14, acceptance A2) -------------------------
+
+def test_log_step_shows_fragile_beside_a_rules_forward_result():
+    text = step("log")[1]
+    m = re.search(r'[^.]*write "fragile" beside[^.]*\.', text)
+    assert m, "no fragile sentence in the log step"
+    sentence = m.group(0)
+    assert "`fragile` is true" in sentence and "forward table" in sentence and "dashboard" in sentence
+    assert "double" in sentence and "SPY" in sentence
+    assert re.search(r'no `fragile`[^.]*"not known"[^.]*never "not fragile"', sentence)
+    assert FLAT.count('write "fragile" beside') == 1                     # said once, in one place
+    assert text.index("Then write `<pc>/log/YYYY-MM-DD.md`") < text.index(sentence) < text.index("Then commit `log/`")
+
+
 # ---- 11.3: the loop files an idea by pull request (plan/11, acceptance A2) ---------------------------
 
 OTHER_HARD_LIMITS = (          # the text before 11.3, word for word; only the push line changed

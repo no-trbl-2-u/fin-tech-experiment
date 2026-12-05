@@ -1,18 +1,28 @@
 # Spec: simulated broker
 
-Code: `engine/broker.py`, `config/costs.yaml`. Status: draft. Costs are placeholders (ADR-0008 shakedown).
+Code: `engine/broker.py`, `config/costs.yaml`. Status: draft. Cost model version: `COST_MODEL` = 1 (see "Scaled costs and the cost model version"). The cost numbers are engineering estimates, not owner decisions; each is marked in `config/costs.yaml` as a source or an assumption.
 
 ## What it does
 
 - `Broker` protocol: `submit(order) -> Fill | Rejection | Pending`, `positions()`, `cash()`, `equity()`.
 - `SimBroker.submit` runs `engine.governor.check` first. A refusal is written to the ledger as `refusal` (source `governor`) and nothing trades. An accepted order is written as `order`, a fill as `fill`, a broker-side rejection (no cash, no shares, bad fill bar) as `refusal` (source `broker`).
 - Fills happen at the open of the session the runner has begun (`begin_session`). An order must carry `signal_date`; the fill bar must be strictly later, else rejected. A fill never uses the bar that produced the signal.
-- Cost: buys fill at open x (1 + (half-spread + slippage) bps), sells at open x (1 - ...), plus a flat commission. Values come from `config/costs.yaml`; every source there is TBD.
+- Cost: buys fill at open x (1 + (half-spread + slippage) bps), sells at open x (1 - ...), plus a flat commission. Values come from `config/costs.yaml`, where each one is marked `SOURCE` or `ASSUMPTION` (checked 2026-12-04): `half_spread_bps` 0.5 is measured (Alpaca SIP quotes for SPY, a small sample, SPY only), `commission_usd` 0 is sourced (`docs/ACCOUNT-FACTS.md`), and `slippage_bps` 1.0 is an assumption, not measured. No chunk of plan 14 changes those numbers: measured costs are the owner's.
 - Crypto costs (ADR-0023 D10, paper only): an order with `asset_class` crypto uses the `crypto:` section of `config/costs.yaml` instead: `half_spread_bps` and `slippage_bps` as above, plus a taker fee of `fee_taker_bps` x notional (25 bps; source `docs/ACCOUNT-FACTS.md`, Alpaca crypto fees, tier 1). A market order is a taker. `fee_maker_bps` (15) is validated but unused (no limit orders). Spread and slippage there are placeholders. No crypto section means crypto orders are refused. `sizing_buffer(asset_class)` reports the fraction the runner adds when sizing so an all-in buy still fits after costs.
 - Fractional (ADR-0023 D12): default `SimBroker(..., fractional=True)`. Qty is rounded DOWN to 6 decimals before the governor; an order under $1 notional is refused (logged as a `refusal`, source `broker`). `fractional=False` refuses non-whole us_equity qty (back-compat). Crypto is always fractional. Positions are rounded to 9 decimals so sell-all leaves no float dust.
 - Long only, cash only. Realised P&L uses average cost, net of fees.
 - Tax: a flat short-term rate (`short_term_tax_rate`, marked TBD-owner; tax treatment is an owner question) applied to net positive realised P&L in `tax_report()` only. It does not change cash or equity. No loss carry-forward, wash sales or long-term rate.
 - Governor account state: cumulative loss = max(0, starting cash - equity); daily loss = fall from the session-start equity; orders today = orders accepted this session.
+
+## Scaled costs and the cost model version
+
+Chunk 14.3 of plan 14 (part of acceptance A2).
+
+- `scale_costs(costs, multiplier)` returns a copy of a costs mapping with every cost multiplied by `multiplier`: `half_spread_bps`, `slippage_bps` and `commission_usd`, and, in the `crypto:` section when there is one, `half_spread_bps`, `slippage_bps`, `fee_taker_bps` and `fee_maker_bps`. `short_term_tax_rate` is not scaled: it is a reporting rate, not a cost. Any other key is carried over as it is.
+- The input is not altered and shares nothing with the copy (the `crypto` mapping is copied too). A multiplier of 1 gives an equal copy. A whole-number multiplier keeps whole numbers whole (25 bps doubled is 50).
+- It raises `BrokerError` when the costs do not pass `validate_costs`, or when the multiplier is not a finite number, 0 or more (a boolean and text are refused). 0 is allowed and gives no costs. The copy is not checked again: a crypto fee scaled past 10,000 bps is refused later, by `SimBroker`.
+- Who calls it: `scripts/forward_sim.py`, for the second run of each rule and of the benchmark at twice the costs (`docs/specs/loop-log.md`, "Cost sweep in the forward file"). `engine/grid.py` still has its own loop, which does not scale the `crypto:` section; chunk 14.4 replaces it with this helper.
+- `COST_MODEL` is an integer, `1`. It numbers how costs are applied: the price and fee rules of `SimBroker.submit` above. Any later change to those rules raises it by one. A change to a number in `config/costs.yaml` does not: outputs record the numbers themselves as `costs_used`. An output writes the version as `cost_model`. A result with no `cost_model` is from before 14.3; its model is "not known", which is not the same as 1 checked.
 
 ## Not covered
 
@@ -27,3 +37,4 @@ Partial fills, liquidity limits, limit/stop orders, maker fills, crypto spreads 
 - `test_accepted_order_and_fill_are_logged`, `test_insufficient_cash_and_no_short`, `test_equity_marks_to_close`.
 - `tests/test_fractional_crypto.py`: crypto fee and spread per asset class, no crypto costs refused, no crypto shorting, fractional round-down, under-$1 refusal, whole-shares flag, sell-all without dust, crypto backtest, skipped-order ledger notes.
 - `test_costs_file_loads_and_is_marked_placeholder`, `test_bad_costs_rejected`.
+- Scaled costs: `test_scale_costs_doubles_every_cost_and_leaves_the_tax_rate`, `test_scale_costs_returns_a_copy_and_never_alters_its_input`, `test_scale_costs_without_a_crypto_section_adds_none`, `test_scale_costs_on_the_repo_costs_file_scales_what_the_broker_charges`, `test_scale_costs_refuses_a_multiplier_that_is_not_a_number_0_or_more`, `test_scale_costs_refuses_costs_it_cannot_read`, `test_cost_model_is_an_integer_starting_at_1`.

@@ -174,7 +174,7 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
     assert run(tmp_path) == 0
     full = out(tmp_path)
     assert list(full) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series",
-                          "results", "benchmark_curve", "opens", "baselines"]
+                          "results", "benchmark_curve", "costs_used", "cost_model", "opens", "baselines"]
     drop = ("benchmark_series", "series")
     assert {k: v for k, v in full.items() if k not in drop} == {k: v for k, v in bare.items() if k not in drop}
     assert "benchmark SPY: feed iex, adjustment all, dividends yes" in capsys.readouterr().out
@@ -185,6 +185,7 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
 IDS = ["spy-trend", "spy-vol-target", "dual-momentum", "btc-trend"]
 OLD_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
             "benchmark_curve"]
+COST_KEYS = ["costs_used", "cost_model"]            # 14.3: after every older field, before `opens`
 RAN_KEYS = ["id", "label", "symbols", "parameters", "status", "total_return", "max_drawdown", "fills", "refusals",
             "curve"]
 IDLE_KEYS = ["id", "label", "symbols", "parameters", "status", "reason"]
@@ -256,7 +257,7 @@ def test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselin
 
     def text_without_baselines():
         full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + ["opens", "baselines"]
+        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
         return json.dumps({k: v for k, v in full.items() if k != "baselines"}, indent=1), full["baselines"]
 
     assert run(tmp_path) == 0
@@ -354,7 +355,7 @@ def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
     setup(tmp_path, last_n_forward=0)
     assert run(tmp_path) == 0
     r = out(tmp_path)
-    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + ["opens", "baselines"]
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines"]
     assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
     assert all(list(b) == IDLE_KEYS for b in r["baselines"])
     assert all("no forward days" in b["reason"] for b in r["baselines"][:2])
@@ -416,7 +417,7 @@ def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_t
     def text_without_opens():
         text = (tmp_path / "o.json").read_text()
         full = json.loads(text)                                  # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + ["opens", "baselines"]
+        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
         return text, json.dumps({k: v for k, v in full.items() if k != "opens"}, indent=1), full["opens"]
 
     assert run(tmp_path) == 0
@@ -446,7 +447,208 @@ def test_opens_takes_in_a_symbol_loaded_for_a_baseline_only(tmp_path):
     cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
     assert list(r["series"]) == ["QQQ"] and list(r["opens"]) == ["QQQ", "SPY"]
-    assert list(r)[-2:] == ["opens", "baselines"]
+    assert list(r)[-4:] == COST_KEYS + ["opens", "baselines"]
     os.remove(tmp_path / "SPY.csv")                              # a file that cannot be loaded has no opens
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
     assert list(r["opens"]) == ["QQQ"]
+
+
+# ---- 14.3: each rule at base and doubled costs, and the fragile mark (plan/14, acceptance A2) -----
+
+RESULT_KEYS = ["rule", "label", "current", "total_return", "max_drawdown", "benchmark_return",
+               "benchmark_max_drawdown", "beats_return", "drawdown_ok", "fills", "refusals", "curve"]
+STRESSED_KEYS = ["cost_multiplier", "total_return", "max_drawdown", "benchmark_return", "beats_return"]
+CHOPPY = {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 2}       # trades most weeks
+AHEAD = {"symbol": "IWM", "strategy": "buyhold"}
+BEHIND = {"symbol": "DIA", "strategy": "buyhold"}
+SPY_HOLD = {"symbol": "SPY", "strategy": "buyhold"}
+BASE_COSTS = dict(half_spread_bps=20.0, slippage_bps=10.0)               # 30 bps a fill; doubled, 60
+
+
+def sweep_setup(tmp_path, cost=None, forward=60):
+    """Made-up bars: SPY creeps up; QQQ climbs three weeks and falls one, so the weekly rule trades often
+    and leads SPY by a little; IWM climbs fast; DIA falls. The rule in use is the choppy one."""
+    ds = weekdays(date(2025, 6, 2), 500)
+    ds = [d for d in ds if d < fs.FORWARD_START][-300:] + [d for d in ds if d >= fs.FORWARD_START][:forward]
+    qqq, p, weeks = [], 100.0, {}
+    for d in ds:
+        w = weeks.setdefault(tuple(d.isocalendar())[:2], len(weeks))
+        p *= 1.004 if w % 4 != 3 else 0.996
+        qqq.append(round(p, 4))
+    write_csv(tmp_path / "SPY.csv", ds, [100 + 0.01 * i for i in range(len(ds))])
+    write_csv(tmp_path / "QQQ.csv", ds, qqq)
+    write_csv(tmp_path / "IWM.csv", ds, [100 + 0.2 * i for i in range(len(ds))])
+    write_csv(tmp_path / "DIA.csv", ds, [100 - 0.02 * i for i in range(len(ds))])
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([AHEAD, BEHIND, SPY_HOLD]))
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: trend_weekly\nweeks: 2\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs(**(BASE_COSTS if cost is None else cost))))
+    return ds
+
+
+def by_rule(r):
+    return {json.dumps(x["rule"], sort_keys=True): x for x in r["results"]}
+
+
+def pick(r, rule):
+    return by_rule(r)[json.dumps(rule, sort_keys=True)]
+
+
+def test_a_rule_that_trades_often_and_leads_by_less_than_its_doubled_costs_is_fragile(tmp_path):
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    x = pick(out(tmp_path), CHOPPY)
+    assert x["fills"] >= 5                                              # it trades often; SPY held fills once
+    assert x["beats_return"] is True and x["total_return"] > x["benchmark_return"]
+    s = x["stressed"]
+    assert list(s) == STRESSED_KEYS and s["cost_multiplier"] == 2
+    assert s["beats_return"] is False and s["total_return"] < s["benchmark_return"]
+    assert x["fragile"] is True
+    # the lead at base costs is smaller than what doubling the costs takes off the rule, net of the benchmark
+    lead = x["total_return"] - x["benchmark_return"]
+    extra = (x["total_return"] - s["total_return"]) - (x["benchmark_return"] - s["benchmark_return"])
+    assert 0 < lead < extra
+
+
+def test_a_rule_that_leads_at_both_cost_levels_is_not_fragile(tmp_path):
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    x = pick(out(tmp_path), AHEAD)
+    assert x["beats_return"] is True and x["stressed"]["beats_return"] is True and x["fragile"] is False
+    assert x["stressed"]["total_return"] < x["total_return"]            # the doubled costs were paid
+
+
+def test_a_rule_behind_at_base_costs_has_no_fragile_mark(tmp_path):
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    x = pick(out(tmp_path), BEHIND)
+    assert x["beats_return"] is False and x["fragile"] is None
+    assert list(x["stressed"]) == STRESSED_KEYS and x["stressed"]["beats_return"] is False   # still shown at doubled
+
+
+def test_spy_held_ties_the_benchmark_at_both_levels_and_is_not_fragile(tmp_path):
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    x = pick(out(tmp_path), SPY_HOLD)
+    s = x["stressed"]
+    assert x["total_return"] == x["benchmark_return"] and s["total_return"] == s["benchmark_return"]
+    assert x["beats_return"] is True and s["beats_return"] is True and x["fragile"] is False   # a tie counts, as before
+    assert s["benchmark_return"] < x["benchmark_return"]                # the benchmark was run again at doubled costs
+
+
+def test_stressed_is_the_same_rule_and_benchmark_run_at_doubled_costs(tmp_path):
+    """A second file made with a costs file holding twice the numbers gives, as its base figures, the first
+    file's `stressed` figures: the rule and SPY held were both run again, through the same engine."""
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    first = out(tmp_path)
+    sweep_setup(tmp_path, cost={k: 2 * v for k, v in BASE_COSTS.items()})
+    assert run(tmp_path) == 0
+    twice = by_rule(out(tmp_path))
+    assert len(first["results"]) == 4
+    for key, x in by_rule(first).items():
+        t = twice[key]
+        assert x["stressed"] == {"cost_multiplier": 2, "total_return": t["total_return"],
+                                 "max_drawdown": t["max_drawdown"], "benchmark_return": t["benchmark_return"],
+                                 "beats_return": t["beats_return"]}, key
+
+
+def test_fragile_follows_the_two_beats_and_nothing_else(tmp_path):
+    for cost in (dict(BASE_COSTS), {}, dict(half_spread_bps=40.0, slippage_bps=40.0)):
+        sweep_setup(tmp_path, cost=cost)
+        assert run(tmp_path) == 0
+        for x in out(tmp_path)["results"]:
+            want = None if not x["beats_return"] else not x["stressed"]["beats_return"]
+            assert x["fragile"] is want, (cost, x["label"])
+    # at no cost at all, doubling changes nothing: the stressed figures are the base ones and nothing is fragile
+    sweep_setup(tmp_path, cost={})
+    assert run(tmp_path) == 0
+    for x in out(tmp_path)["results"]:
+        assert (x["stressed"]["total_return"], x["stressed"]["max_drawdown"]) == (x["total_return"], x["max_drawdown"])
+        assert x["fragile"] is not True
+
+
+def test_costs_used_and_cost_model_name_the_costs_and_sit_before_opens(tmp_path):
+    from engine import broker
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert list(r) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+    assert r["costs_used"] == costs(**BASE_COSTS) == yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    assert r["cost_model"] == broker.COST_MODEL == 1 and type(r["cost_model"]) is int
+    crypto = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
+    sweep_setup(tmp_path, cost=dict(BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto), forward=0)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)                                                   # no forward days: still named
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines"]
+    assert r["costs_used"] == costs(**BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto)   # base values, not doubled
+    assert r["cost_model"] == 1 and r["results"] == []
+
+
+def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tmp_path, monkeypatch):
+    sweep_setup(tmp_path)
+    for sym in ("SPY", "QQQ", "IWM", "DIA"):
+        (tmp_path / f"{sym}.meta.json").write_text(json.dumps({"symbol": sym, "feed": "iex", "adjustment": "all"}))
+
+    def without_the_sweep():
+        full = json.loads((tmp_path / "o.json").read_text())             # dicts keep the file's key order
+        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+        for x in full["results"]:
+            assert list(x) == RESULT_KEYS + ["stressed", "fragile"]      # the two new keys come last
+        old = {k: v for k, v in full.items() if k not in COST_KEYS}
+        old["results"] = [{k: x[k] for k in RESULT_KEYS} for x in full["results"]]
+        return json.dumps(old, indent=1), full
+
+    assert run(tmp_path) == 0
+    with_text, full = without_the_sweep()
+    costs_in = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    assert full["costs_used"] == costs_in                                # the base run was not given doubled costs
+    monkeypatch.setattr(fs, "STRESS_MULTIPLIER", 7)                      # another doubled run entirely
+    assert run(tmp_path) == 0
+    other_text, other = without_the_sweep()
+    assert other["results"][0]["stressed"] != full["results"][0]["stressed"]
+    assert other["results"][0]["stressed"]["cost_multiplier"] == 7
+    assert with_text == other_text                                       # no older field depends on the second run
+    assert other["baselines"] == full["baselines"] and other["opens"] == full["opens"]
+    for b in full["baselines"]:                                          # the baselines are not stressed here
+        assert "stressed" not in b and "fragile" not in b
+    # the older fields, pinned against the engine run directly at the base costs, with no sweep in sight
+    from datetime import datetime, timezone
+    from engine import paper_rules as pr
+    from engine.data import load_bars_csv
+    from engine.metrics import compute
+    now = datetime(2027, 6, 1, tzinfo=timezone.utc)
+    last = date.fromisoformat(full["last_date"])
+    for x in full["results"]:
+        bars = tuple(b for b in load_bars_csv(str(tmp_path / f"{x['rule']['symbol']}.csv"), symbol=x["rule"]["symbol"])
+                     if b.known_at <= now)
+        curve, fills, refusals = fs._run(pr.build({**x["rule"], "set_on": fs.FORWARD_START, "reason": "-"}), bars,
+                                         last, relaxed_limits(), costs_in)
+        m = compute([(p.date, p.equity) for p in curve])
+        assert (x["total_return"], x["max_drawdown"], x["fills"], x["refusals"]) == (
+            m["total_return"], m["max_drawdown"], fills, refusals)
+        assert x["curve"] == [[p.date.isoformat(), round(p.equity, 2)] for p in curve]
+
+
+def test_the_costs_passed_in_are_not_altered_by_the_doubled_run(tmp_path):
+    sweep_setup(tmp_path)
+    mine = costs(**BASE_COSTS, crypto={"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5,
+                                       "slippage_bps": 5})
+    before = json.dumps(mine)
+    r = fs.simulate([(CHOPPY, True)], tmp_path, relaxed_limits(), mine, now=datetime_utc(2027, 6, 1))
+    assert json.dumps(mine) == before and r["costs_used"] == mine and r["costs_used"] is not mine
+    assert r["results"][0]["fragile"] is True
+
+
+def test_the_command_line_shows_the_doubled_run_and_the_fragile_mark(tmp_path, capsys):
+    sweep_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    x = pick(r, CHOPPY)
+    text = next(t for t in capsys.readouterr().out.splitlines() if x["label"] + ":" in t)
+    s = x["stressed"]
+    assert f"at 2x costs {s['total_return']:+.2%} vs SPY {s['benchmark_return']:+.2%}" in text
+    assert text.rstrip().endswith("FRAGILE")
+    assert run(tmp_path) == 0
+    shown = capsys.readouterr().out
+    assert shown.count("FRAGILE") == 1 and shown.count("at 2x costs") == 4
