@@ -12,6 +12,13 @@ Rules (fail closed):
   allows 9). Alpaca accepts fractional orders only as time_in_force=day market orders in
   regular hours, so every us_equity order is sent as DAY; an order under $1 notional
   (qty * est_price) is refused here before it reaches Alpaca.
+- Dollar buys (plan/04-notional-buys.md): request_fields() is the one place that decides what
+  is sent. A us_equity buy with a fractional qty and an est_price goes as a NOTIONAL market
+  order for qty * est_price rounded DOWN to whole cents (Alpaca rejects a notional with more
+  than 2 decimals, and qty together with notional); every other order goes with qty, as
+  before. A dollar amount under $1 is refused before the governor. The governor still sees
+  qty and est_price. The ledger "order" record's payload says which with sent_as
+  ("notional" or "qty") and, for a dollar order, notional_usd.
 - Crypto (ADR-0010 paper only, ADR-0023 D10): symbol like BTC/USD, sent as a market order
   with time_in_force=gtc (Alpaca crypto accepts gtc or ioc, not day). Still governor-checked.
   Shorting is refused by the adapter itself (crypto cannot be sold short on any Alpaca
@@ -45,10 +52,12 @@ Rules (fail closed):
 This module never runs against a live endpoint: paper=True is the only accepted value.
 """
 import inspect
+import math
 import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 from engine.broker import Fill, Order, Pending, Rejection
@@ -67,18 +76,58 @@ class AdapterError(Exception):
     pass
 
 
-def _alpaca_request(order, client_order_id=None):  # pragma: no cover - needs alpaca-py
+def _alpaca_request(order, client_order_id=None):
+    """request_fields() as an alpaca-py MarketOrderRequest. Decides nothing itself."""
     from alpaca.trading.enums import OrderSide, TimeInForce
     from alpaca.trading.requests import MarketOrderRequest
-    return MarketOrderRequest(symbol=order.symbol, qty=order.qty,
-                              side=OrderSide.BUY if order.side == "buy" else OrderSide.SELL,
-                              time_in_force=time_in_force_for(order, TimeInForce),
-                              client_order_id=client_order_id)
+    f = request_fields(order, client_order_id)
+    f["side"], f["time_in_force"] = OrderSide(f["side"]), TimeInForce(f["time_in_force"])
+    return MarketOrderRequest(**f)
 
 
 def time_in_force_for(order, enum):
-    """DAY for us_equity (required for fractional qty), GTC for crypto. `enum` is TimeInForce."""
+    """DAY for us_equity (required for fractional qty and for notional), GTC for crypto.
+    `enum` is TimeInForce."""
     return enum.GTC if order.asset_class == "crypto" else enum.DAY
+
+
+class _Tif:
+    DAY, GTC = "day", "gtc"
+
+
+def notional_usd(order):
+    """Dollars to send for this order, or None when it goes as a quantity order.
+
+    A dollar order is a us_equity buy with a fractional qty and an est_price. The dollars are
+    qty * est_price rounded DOWN to whole cents, worked out in decimal from the numbers as
+    written (0.29 * 100 is 29.00, not the float 28.999999999999996 floored to 28.99). The
+    result can be under MIN_FRACTIONAL_USD; the callers refuse that.
+    """
+    if order.asset_class != "us_equity" or order.side != "buy" or order.est_price is None:
+        return None
+    qty, price = float(order.qty), float(order.est_price)
+    if not math.isfinite(qty) or not math.isfinite(price):
+        raise AdapterError("qty and est_price must be finite numbers")
+    if qty.is_integer():
+        return None
+    cents = (Decimal(repr(qty)) * Decimal(repr(price))).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    return float(cents)
+
+
+def request_fields(order, client_order_id=None):
+    """What is sent to Alpaca for this order, as a plain dict: symbol, side, time_in_force
+    ("day" or "gtc"), client_order_id, and exactly one of qty or notional. Pure; needs no
+    alpaca-py. Raises AdapterError (nothing may be sent) for a dollar amount under $1."""
+    f = {"symbol": order.symbol, "side": order.side,
+         "time_in_force": time_in_force_for(order, _Tif), "client_order_id": client_order_id}
+    usd = notional_usd(order)
+    if usd is None:
+        f["qty"] = order.qty
+    elif usd < MIN_FRACTIONAL_USD:
+        raise AdapterError(f"fractional order under ${MIN_FRACTIONAL_USD:g} notional")
+    else:
+        f["notional"] = usd
+    return f
 
 
 _QUOTES = ("USDT", "USDC", "USD", "BTC")
@@ -174,6 +223,9 @@ class AlpacaPaperBroker:
             if (order.est_price is not None and order.qty != int(order.qty)
                     and order.qty * order.est_price < MIN_FRACTIONAL_USD):
                 return self._refuse("broker", [f"fractional order under ${MIN_FRACTIONAL_USD:g} notional"], order)
+            usd = notional_usd(order)     # None: a quantity order. The float product above can
+            if usd is not None and usd < MIN_FRACTIONAL_USD:     # be 1.0 when the cents are 0.99.
+                return self._refuse("broker", [f"fractional order under ${MIN_FRACTIONAL_USD:g} notional"], order)
             if order.asset_class == "crypto" and order.side == "sell" \
                     and order.qty > self.positions().get(order.symbol, 0.0) + _EPS:
                 return self._refuse("broker", ["crypto cannot be sold short: qty exceeds held"], order)
@@ -183,8 +235,9 @@ class AlpacaPaperBroker:
         if not decision.allowed:
             return self._refuse("governor", decision.reasons, order)
         coid = str(uuid.uuid4())
+        sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
         self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER,
-                                      "client_order_id": coid})
+                                      "client_order_id": coid, **sent})
         try:
             req = self._build(order, coid) if self._build_takes_coid else self._build(order)
             res = self._client.submit_order(order_data=req)
