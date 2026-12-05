@@ -33,3 +33,18 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-04 · 08.5 · Scorecard and dashboard show the luck panel · 630de3d3..f2ef87cd
 - 2026-12-04 · 02 · spec complete: Specs for the governor and the stop flag · absorbed into bearings · deleted in the settle commit after e86b15e
 - 2026-12-04 · 08 · spec complete: The daily loop keeps score of its own rule changes · absorbed into bearings · deleted in the settle commit after e86b15e
+- 2026-12-04 · 03.1 · Every append leaves a head record beside the ledger · 5efb0e21..05051af4
+- 2026-12-04 · 04.1 · A fractional stock buy reaches Alpaca paper as dollars · 23ba3297..f700a313
+- 2026-12-04 · 07.1 · Check-in build writes a page that opens from the repo · 43c8ca8c..3b04b7b6
+- 2026-12-04 · 09.2 · Loop branches touching ADR-0032's fenced paths are refused · 393b299d..ad8ecd69
+- 2026-12-04 · 11.1 · An idea record is checked by code · 8f4e2ea6..92e31450
+- 2026-12-04 · 15.2 · Dual momentum exists as a strategy, source cited · 57da05d8..847adc26
+- 2026-12-04 · 16.1 · Months needed allows for a 9 in 10 chance · 0ae6d7fe..e89aa478
+- 2026-12-04 · 16.2 · Under 60 forward days luck panel gives no verdict · 63becdb1..ad4c35d6
+- 2026-12-04 · 03.2 · A ledger cut short beside its head fails verify · ead6553e..b0f5dcd8
+- 2026-12-04 · 04.2 · A dollar buy's fill is in the ledger and reconciles · 5577e21a..4ddefa46
+- 2026-12-04 · 07.2 · Repo page shown to match the check-in page · b23e24bf..3d6fcb71
+- 2026-12-04 · 13.1 · Governor spec maps each pre-trade check to a rule · d44d04a6..b318ae3f
+- 2026-12-04 · 03 · spec complete: The ledger notices a missing tail · absorbed into bearings · deleted in the settle commit after 81f02e1
+- 2026-12-04 · 04 · spec complete: Notional buys on Alpaca paper · absorbed into bearings · deleted in the settle commit after 81f02e1
+- 2026-12-04 · 07 · spec complete: The check-in dashboard as a page in the repo · absorbed into bearings · deleted in the settle commit after 81f02e1

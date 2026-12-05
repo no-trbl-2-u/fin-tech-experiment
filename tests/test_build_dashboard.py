@@ -277,3 +277,168 @@ def test_build_writes_no_static_page_unless_asked(tmp_path, no_grid):
     bd.build(7, "2020-01-02", [("9001",), ("9002",)], str(tmp_path / "out"), str(tmp_path / "results"),
              str(tmp_path / "experiments"), curves_from=str(stored), static_out=str(static))
     assert data_of(static.read_text(encoding="utf-8"))["curvesData"] == CURVES
+
+
+# ---------- the page in the repo shows what the check-in's artifact page shows (plan/07, chunk 07.2, A2) ----------
+import shutil  # noqa: E402
+
+STATIC = ROOT / "docs" / "dashboard" / "index.html"
+CHECKINS = ROOT / "docs" / "checkins"
+# The template's one change in chunk 07.1. A check-in page built before it lacks this prefix on one script line.
+PREFIX = "if(D.curvesData)CURVES=D.curvesData;else "
+TEXTS = {"title": r"<title>(.*?)</title>", "headline": r"<h1>(.*?)</h1>", "lead": r'<p class="lead">(.*?)</p>',
+         "footer": r'<p class="src">(.*?)</p>'}
+TAX_INPUTS = ("se", "ee", "rp", "ret", "bret")   # what the page's return and after-tax numbers are computed from
+
+
+def texts_of(html):
+    """The four filled text slots, as they stand in the markup."""
+    out = {}
+    for k, pat in TEXTS.items():
+        found = re.findall(pat, html)
+        assert len(found) == 1, k
+        out[k] = found[0]
+    return out
+
+
+def code_of(html):
+    """Every line but the data line (markup, style and script), with the one known template line made alike."""
+    return [ln[len(PREFIX):] if ln.startswith(PREFIX) else ln
+            for ln in html.split("\n") if not ln.startswith("const D=")]
+
+
+def differences(page_html, static_html, curves_text):
+    """Every way the static page fails to show what the check-in page shows. An empty list means they match:
+    the same data apart from `curvesData`, `curvesData` equal to the curves file, the same four texts, and the
+    same markup and script apart from the one known template line. Reads nothing but its three arguments."""
+    dp, ds, out = data_of(page_html), data_of(static_html), []
+    for k in sorted((set(dp) | set(ds)) - {"curvesData", "rows"}):
+        if dp.get(k) != ds.get(k):
+            out.append(f"data key {k}: {dp.get(k)!r} on the check-in page, {ds.get(k)!r} on the static page")
+    if "curvesData" in dp:
+        out.append("the check-in page has curvesData")
+    if len(dp["rows"]) != len(ds["rows"]):
+        out.append(f"rows: {len(dp['rows'])} on the check-in page, {len(ds['rows'])} on the static page")
+    for i, (a, b) in enumerate(zip(dp["rows"], ds["rows"])):
+        for k in sorted(set(a) | set(b)):
+            if a.get(k) != b.get(k):
+                out.append(f"row {i} ({a.get('exp')} {a.get('sym')} {a.get('s')}) {k}: {a.get(k)!r} on the "
+                           f"check-in page, {b.get(k)!r} on the static page")
+    if ds.get("curvesData") != json.loads(curves_text):
+        out.append("curvesData on the static page is not the curves file's content")
+    tp, ts = texts_of(page_html), texts_of(static_html)
+    out += [f"{k}: {tp[k]!r} on the check-in page, {ts[k]!r} on the static page" for k in TEXTS if tp[k] != ts[k]]
+    cp, cs = code_of(page_html), code_of(static_html)
+    if len(cp) != len(cs):
+        out.append(f"markup and script: {len(cp)} lines on the check-in page, {len(cs)} on the static page")
+    out += [f"markup or script line {i + 1} differs" for i, (a, b) in enumerate(zip(cp, cs)) if a != b]
+    return out
+
+
+def committed():
+    """The tracked static page and the tracked check-in pair it was built for, found from its own data."""
+    static = STATIC.read_text(encoding="utf-8")
+    name = data_of(static)["curves"]
+    assert name.endswith("-curves.json") and "/" not in name and "\\" not in name
+    return CHECKINS / (name[:-len("-curves.json")] + "-dashboard.html"), STATIC, CHECKINS / name
+
+
+def test_both_pages_of_one_build_show_the_same_before_and_after_tax(tmp_path, no_grid):
+    args = setup(tmp_path)
+    page, curves, static, stored = paths(tmp_path)
+    assert bd.main(args + ["--curves-from", str(stored), "9001", "9002"]) == 0
+    p, s = page.read_text(encoding="utf-8"), static.read_text(encoding="utf-8")
+    dp, ds = data_of(p), data_of(s)
+    assert dp["rows"] == ds["rows"] and len(dp["rows"]) == 3
+    assert dp["tax"] == ds["tax"] == 0.24 and dp["sel"] == ds["sel"] == {"sym": "QQQ", "s": "w26", "out": "cash"}
+    assert texts_of(p) == texts_of(s)
+    assert texts_of(s)["title"] == "Check-in 7 Simulator" and texts_of(s)["headline"].startswith("1 setting beat")
+    assert texts_of(s)["lead"].startswith("Tuning years 2016") and texts_of(s)["footer"].startswith("Counts runs")
+    assert ds["curvesData"] == json.loads(curves.read_text(encoding="utf-8")) == CURVES
+    assert differences(p, s, curves.read_text(encoding="utf-8")) == []
+
+
+def test_template_still_has_its_after_tax_figure_and_number():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    assert '<h3>After tax</h3><svg id="e2"' in t                               # the figure
+    assert 'mk("Return",pct1(r.ret),' in t and 'mk("After tax",pct1(at),' in t  # the two numbers, side by side
+    # the after-tax number is worked out in the page, from the row and the dial, by the builder's own formula
+    assert "const atax=(r,t)=>(r.ee-t*Math.max(0,r.rp))/r.se-1;" in t and "at=atax(r,st.tax)" in t
+    assert "tax:D.tax}" in t and "kT.value=Math.round(st.tax*100);" in t       # the dial starts at the data's rate
+    assert '<input type="range" id="kTax" min="0" max="50" step="1" value="24">' in t
+
+
+def test_committed_static_page_shows_what_the_committed_checkin_page_shows():
+    page, static, curves = committed()
+    assert page.is_file() and curves.is_file(), "the static page names a check-in whose files are not tracked"
+    p, s, c = (f.read_text(encoding="utf-8") for f in (page, static, curves))
+    assert differences(p, s, c) == []
+    dp, ds = data_of(p), data_of(s)
+    assert {k: v for k, v in ds.items() if k != "curvesData"} == dp and ds["rows"]
+    assert ds["curvesData"] == json.loads(c) and ds["curvesData"]
+    # before and after tax: the same dial default and the same inputs on every row, so the same numbers
+    assert dp["tax"] == ds["tax"]
+    dial = [re.findall(r'<input type="range" id="kTax"[^>]*>', h) for h in (p, s)]
+    assert dial[0] == dial[1] and len(dial[0]) == 1
+    assert [[r[k] for k in TAX_INPUTS] for r in dp["rows"]] == [[r[k] for k in TAX_INPUTS] for r in ds["rows"]]
+    assert ([(r["ret"], bd.after_tax(r, dp["tax"])) for r in dp["rows"]]
+            == [(r["ret"], bd.after_tax(r, ds["tax"])) for r in ds["rows"]])
+    # the same code works those numbers out: one script each, the same apart from the one known line
+    sp, ss = parsed(p).script_text, parsed(s).script_text
+    assert parsed(p).scripts == parsed(s).scripts == 1
+    assert code_of(sp) == code_of(ss) and code_of(p) == code_of(s)
+    raw = [(a, b) for a, b in zip(p.split("\n"), s.split("\n")) if a != b and not a.startswith("const D=")]
+    assert raw in ([], [(raw[0][1][len(PREFIX):], raw[0][1])] if raw else [])  # at most the one known line
+    for h in (p, s):
+        assert "const atax=(r,t)=>(r.ee-t*Math.max(0,r.rp))/r.se-1;" in h and 'mk("After tax",pct1(at),' in h
+        assert '<h3>After tax</h3><svg id="e2"' in h and 'mk("Return",pct1(r.ret),' in h
+    assert "__" not in "".join(texts_of(s).values())                           # every slot was filled
+
+
+def reline(html, change):
+    """The page with its data object changed by `change(data)`."""
+    d = data_of(html)
+    change(d)
+    return "\n".join("const D=" + bd.script_json(d) + ";" if ln.startswith("const D=") else ln
+                     for ln in html.split("\n"))
+
+
+def test_a_page_rebuilt_without_the_other_is_caught(tmp_path):
+    src = committed()
+    work = [tmp_path / f.name for f in src]                                    # copies; the tracked files stay
+    for a, b in zip(src, work):
+        shutil.copyfile(a, b)
+    before = [f.read_bytes() for f in src]
+    p, s, c = (f.read_text(encoding="utf-8") for f in work)
+    assert differences(p, s, c) == []
+    assert differences(reline(p, lambda d: None), reline(s, lambda d: None), c) == []   # reline() changes nothing
+
+    def one(found, word):
+        assert len(found) == 1 and word in found[0], found
+
+    def bump(key):
+        def f(d):
+            d["rows"][0][key] += 1
+        return f
+    for key in TAX_INPUTS:                                                     # one input of one row, either page
+        one(differences(p, reline(s, bump(key)), c), f" {key}: ")
+        one(differences(reline(p, bump(key)), s, c), f" {key}: ")
+    one(differences(p, reline(s, lambda d: d.update(tax=0.3)), c), "data key tax")
+    one(differences(p, reline(s, lambda d: d["sel"].update(s="bh")), c), "data key sel")
+    one(differences(p, reline(s, lambda d: d["rows"].pop()), c), "rows: ")
+    one(differences(reline(p, lambda d: d["rows"].append(dict(d["rows"][0]))), s, c), "rows: ")
+    one(differences(p, reline(s, lambda d: d["curvesData"][0]["curve"][0].__setitem__(1, -1.0)), c), "curvesData")
+    one(differences(p, reline(s, lambda d: d.pop("curvesData")), c), "curvesData")
+    cj = json.loads(c)
+    cj[-1]["curve"].append(list(cj[-1]["curve"][-1]))
+    one(differences(p, s, json.dumps(cj)), "curvesData")                       # the curves file moved on alone
+    # a changed text is named, and its line is reported as well
+    assert differences(p, s.replace("<h1>", "<h1>New: ", 1), c)[0].startswith("headline: ")
+    assert differences(p, s.replace("Check-in ", "Check-in 1", 1), c)[0].startswith("title: ")
+    one(differences(p, s.replace("max(0,r.rp)", "max(0,r.rp*2)", 1), c), "markup or script line")
+    one(differences(p.replace('value="24"', 'value="30"', 1), s, c), "markup or script line")
+    more = differences(p, s.replace("</script>", "</script>\n<p>more</p>", 1), c)
+    assert more and more[0].startswith("markup and script: ")
+    # a check-in page built again from today's template still matches: the one known line is allowed either way
+    assert PREFIX in s and differences(p.replace("\nfetch(D.curves)", "\n" + PREFIX + "fetch(D.curves)", 1), s, c) == []
+    assert [f.read_bytes() for f in src] == before

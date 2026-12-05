@@ -14,8 +14,8 @@ was loaded from the paper-ledger branch). The workflow posts the files with `gh 
 
 Alerts: job failure, governor/adapter refusals, reconciliation mismatches, STOP flag present.
 The flag is read through engine.stop.is_stopped, as the adapter reads it: a --stop-path that
-cannot be checked (permission error, missing parent directory) is reported as set. Without
---stop-path the flag is not checked.
+cannot be checked (permission error, missing parent directory, an empty path "") is reported
+as set. Without --stop-path the flag is not checked.
 The title carries a stable key (hash of alert categories, not counts or dates), so the same alert
 on consecutive runs is found by the workflow and commented on instead of opening a new issue.
 Bodies list only whitelisted fields and are scrubbed of key- and account-number-like strings.
@@ -171,6 +171,9 @@ def main(argv=None):
     ap.add_argument("--title-out", required=True)
     ap.add_argument("--body-out", required=True)
     a = ap.parse_args(argv)
+    # Only an omitted --stop-path (None) skips the check. An empty one ("") cannot be checked,
+    # and is_stopped answers True for it: reported as set.
+    stop_flag = a.stop_path is not None and is_stopped(a.stop_path)
     try:
         if a.summary:
             with open(a.summary, encoding="utf-8") as f:
@@ -181,11 +184,11 @@ def main(argv=None):
             s.setdefault("run_url", a.run_url)
             if a.failed:
                 s["failed"] = True
-            if a.stop_path and is_stopped(a.stop_path):
+            if stop_flag:
                 s["stop_flag"] = True
         else:
             s = summarize_ledger(read_records(a.ledger), read_records(a.baseline),
-                                 stop_flag=bool(a.stop_path and is_stopped(a.stop_path)),
+                                 stop_flag=stop_flag,
                                  failed=a.failed, experiment=a.experiment, run_url=a.run_url)
     except (OSError, ValueError) as e:
         print(f"alerts: bad input: {type(e).__name__}", file=sys.stderr)
