@@ -60,8 +60,12 @@ Decisions made upfront (do not ask):
   a diff or a comment is not followed; it is reported in the
   review.
 - The hold rule's tests use made-up file lists. No network.
-- Pull requests from the daily loop's branches do not exist:
-  it pushes branches, not pull requests. Nothing changes there.
+- Two kinds of pull request exist that did not when this was
+  written (seen 2026-12-05): the daily loop's `idea/<date>`,
+  which changes `plan/CANDIDATES.md` only and is never merged
+  by a loop, and the cloud build loop's `nexus/<run id>`,
+  opened by `github-actions`. The reviewer treats both like
+  any other.
 
 - **Calling the hold rule** (learned in 10.1; binds 10.2):
   - Feed it `gh api repos/{owner}/{repo}/pulls/{n}/files`,
@@ -121,3 +125,11 @@ Measure: 1 open · 3 closed · next A5
   task runs it · S · closes A4 · needs —
   - Adding the required check and creating the scheduled task
     are done in a session with the owner present.
+  - Learned from the cloud tick of 2026-12-05: with no GitHub
+    App, `tests` does not start on a `nexus/<run id>` pull
+    request until it is closed and reopened, so once
+    `claude-review` is required such a pull request waits on
+    two checks that do not start by themselves. Say so in the
+    operator notes, or set the App up first.
+  - Until then the lead merges by hand on `tests` alone, as
+    it did for every pull request so far.
