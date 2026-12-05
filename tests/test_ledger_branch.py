@@ -85,3 +85,45 @@ def test_garbage_remote_refused(tmp_path):
     old.write_text("not json\n")
     new = make(tmp_path / "new.jsonl", 1)
     assert not prepare_update(old, new)[0]
+
+
+# --- The head record beside a ledger (plan/03-ledger-tail.md, chunk 03.2) ---
+
+def test_old_with_no_head_and_new_with_one_ok(tmp_path):
+    # The workflow's shape: the stored ledger is the file alone; the run's copy
+    # gains a head record when the run appends.
+    src = make(tmp_path / "src.jsonl", 2)
+    old, new = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    shutil.copy(src, old)
+    shutil.copy(src, new)
+    Ledger(new).append("note", {"more": 1})
+    assert not (tmp_path / "old.jsonl.head").exists()
+    assert (tmp_path / "new.jsonl.head").exists()
+    assert Ledger(old).tail_state() == "unchecked"
+    assert Ledger(new).tail_state() == "checked"
+    ok, why = prepare_update(old, new)
+    assert ok and "1 record" in why
+    assert main([str(old), str(new)]) == 0
+
+
+def test_new_cut_short_beside_its_head_refused(tmp_path):
+    src = make(tmp_path / "src.jsonl", 2)
+    old, new = tmp_path / "old.jsonl", tmp_path / "new.jsonl"
+    shutil.copy(src, old)
+    shutil.copy(src, new)
+    Ledger(new).append("note", {"more": 1})
+    Ledger(new).append("note", {"more": 2})
+    lines = new.read_bytes().splitlines(keepends=True)
+    new.write_bytes(b"".join(lines[:3]))  # still a strict extension of old, one record lost
+    ok, why = prepare_update(old, new)
+    assert not ok and why == "new ledger hash chain fails at seq 4"
+    assert main([str(old), str(new)]) == 1
+    # Without the head record the same file would pass: the head is what catches it.
+    (tmp_path / "new.jsonl.head").unlink()
+    assert prepare_update(old, new)[0]
+
+
+def test_new_ledger_missing_beside_its_head_still_reported_as_missing(tmp_path):
+    new = make(tmp_path / "new.jsonl", 2)
+    new.unlink()
+    assert prepare_update(None, new) == (False, "new ledger file is missing")

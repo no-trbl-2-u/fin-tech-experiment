@@ -87,3 +87,24 @@ def test_small_order_cap_refuses_orders_and_says_so(env, capsys):
     res = json.loads((env / "results" / "r5.json").read_text())
     assert res["fills"] == 0 and res["refusals"] >= 1
     assert "refused" in capsys.readouterr().out
+
+
+def test_head_record_left_beside_a_deleted_ledger_stops_the_run(env):
+    # plan/03-ledger-tail.md, chunk 03.2: a head record with no ledger file is a ledger
+    # cut to nothing. The refusal list looks at the ledger file only, so the run stops
+    # at its first ledger write with LedgerError, and no result file is written.
+    from engine.ledger import LedgerError
+    assert cli.main(args(env, "r9")) == 0
+    (env / "results" / "r9.json").unlink()
+    (env / "results" / "r9.ledger.jsonl").unlink()
+    assert (env / "results" / "r9.ledger.jsonl.head").exists()
+    with pytest.raises(LedgerError):
+        cli.main(args(env, "r9"))
+    assert not (env / "results" / "r9.json").exists()
+    assert not (env / "results" / "r9.ledger.jsonl").exists()
+
+
+def test_run_leaves_a_head_record_that_agrees_with_its_ledger(env):
+    assert cli.main(args(env, "r10")) == 0
+    led = Ledger(env / "results" / "r10.ledger.jsonl")
+    assert led.verify() == (True, None) and led.tail_state() == "checked"
