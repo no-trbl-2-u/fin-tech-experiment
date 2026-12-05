@@ -48,6 +48,12 @@ The rule in use (chunk 16.3): when the last decision line is dated on or after t
 day and its `rule_after` is another rule than the one the forward file marks, the panel is about that
 rule and `rule_note` says so. If the forward file has no curve for it, every forward figure and the
 verdict are null and the sentence says there is no curve yet. Otherwise `rule_note` is null.
+
+Baselines (chunk 15.4, plan 15 A3): the last section, `baselines`, says for each entry of the forward file's
+`baselines` list whether the rule in use (the luck panel's) is ahead of it: the baseline's return and the
+rule's over the forward days, each the ratio of its curve's last point to its first, and `ahead` (true, false,
+or null with `note` saying why it is not known). A forward file with no `baselines` list gives no entries.
+A baseline that ran with a curve on other dates than the benchmark's is bad input.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -68,13 +74,15 @@ from engine import loop_log, paper_rules  # noqa: E402
 from engine.fetch import includes_dividends  # noqa: E402
 
 SCHEMA = 3               # 3 since 16.1: `luck.days_needed` and `luck.months_needed` allow for a 9 in 10 chance to
-#                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends)
+#                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends).
+#                          15.4 added the `baselines` section and left it at 3: nothing that was there changed
 UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
 TRUSTED_DAYS = 60        # forward days from which a passed luck test is said (16.2): under it the normal
 #                          distribution's bar is too low for the sample. The builder's setting (plan/AUDIT.md)
 PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
+RAN, NO_BARS, NOT_BUILT = "ran", "no bars", "not built"      # a baseline's `status` in the forward file (15.1)
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
 
 # Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
@@ -276,12 +284,18 @@ def days_to_pass(z, sd, mean):
     return math.ceil((z * sd / mean) ** 2)
 
 
-def _current(forward):
-    """(rule, why not): the one rule marked `current` in the forward file, or None and a plain sentence."""
+def _marked(forward):
+    """{rule_key: rule} of every result marked `current` in the forward file: one entry when all is well."""
     seen = {}
     for r in forward["results"]:
         if r.get("current") is True:
             seen.setdefault(loop_log.rule_key(r["rule"]), r["rule"])
+    return seen
+
+
+def _current(forward):
+    """(rule, why not): the one rule marked `current` in the forward file, or None and a plain sentence."""
+    seen = _marked(forward)
     if len(seen) == 1:
         return next(iter(seen.values())), None
     if not seen:
@@ -467,6 +481,87 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
     return out
 
 
+def load_baselines(f, ds):
+    """Check a forward file's `baselines` list (15.1). Returns [(id, label, status, reason, equities or None)].
+
+    `ds` is `load_forward`'s dates. A file without the key (every file before 15.1) has no baselines.
+    A baseline that ran must have a curve on exactly the benchmark curve's dates, as a result must.
+    """
+    if "baselines" not in f:
+        return []
+    if not isinstance(f["baselines"], list):
+        raise _bad("baselines", "must be a list")
+    out, seen = [], set()
+    for i, b in enumerate(f["baselines"]):
+        name = f"baselines[{i}]"
+        if not isinstance(b, dict):
+            raise _bad(name, "must be an object")
+        for k in ("id", "label", "status"):
+            if k not in b:
+                raise _bad(f"{name}.{k}", "missing")
+        for k in ("id", "label"):
+            if not isinstance(b[k], str) or not b[k]:
+                raise _bad(f"{name}.{k}", "must be a word or more")
+        if b["id"] in seen:
+            raise _bad(f"{name}.id", f"{b['id']!r} is listed twice")
+        seen.add(b["id"])
+        if b["status"] not in (RAN, NO_BARS, NOT_BUILT):
+            raise _bad(f"{name}.status", f"must be {RAN!r}, {NO_BARS!r} or {NOT_BUILT!r}")
+        if b["status"] != RAN:
+            if not isinstance(b.get("reason"), str) or not b["reason"]:
+                raise _bad(f"{name}.reason", f"must say why, for a baseline that reads {b['status']!r}")
+            out.append((b["id"], b["label"], b["status"], b["reason"], None))
+            continue
+        if "curve" not in b:
+            raise _bad(f"{name}.curve", "missing")
+        rd, eq = _points(f"{name}.curve", b["curve"])
+        if rd != ds:
+            raise _bad(f"{name}.curve", f"its dates are not the benchmark curve's ({len(rd)} days against {len(ds)}"
+                                        f"{'' if len(rd) != len(ds) else ', different days'})")
+        out.append((b["id"], b["label"], RAN, None, eq))
+    return out
+
+
+def baselines(decisions, forward, ds, curves):
+    """The `baselines` section (15.4): is the rule in use ahead of each baseline over the forward days?
+
+    `ds` and `curves` are `load_forward`'s. The rule in use is the luck panel's (`rule_in_use`). A return is
+    the ratio of a curve's last point to its first; the forward file's `total_return` is not read and no
+    equity level is compared. `ahead` is null, with `note` saying why, whenever one of the two returns is
+    not known; false only when both are known and the rule's is not the greater.
+    """
+    n = forward["days"]
+    rows = load_baselines(forward, ds)
+    rule, rule_note, _ = rule_in_use(decisions, forward)
+    label = None if rule is None else paper_rules.label(rule)
+    eq = None if rule is None else curves.get(loop_log.rule_key(rule))
+    unknown = "so it is not known whether the rule in use is ahead of a baseline."
+    if rule is None:
+        k = len(_marked(forward))
+        note = (f"{'No rule is' if not k else f'{k} rules are'} marked as the one in use in the forward file, "
+                f"{unknown}")
+    elif n < 2:
+        note = (f"{n} forward day{'' if n == 1 else 's'}: a return needs two closes, {unknown}")
+    elif eq is None:
+        note = f"The forward file has no curve yet for the rule in use, {label}, {unknown}"
+    else:
+        note = None
+    mine = None if n < 2 or eq is None else _ret(eq, 0)
+    entries = []
+    for bid, blabel, status, reason, beq in rows:
+        theirs = None if n < 2 or beq is None else _ret(beq, 0)
+        why = note
+        if status != RAN:
+            why = (f"This baseline {'has no bars' if status == NO_BARS else 'is not built'} ({reason}), so it is "
+                   f"not known whether the rule in use is ahead of it.")
+        entries.append({"id": bid, "label": blabel, "status": status, "reason": reason, "return": theirs,
+                        "rule_return": mine, "ahead": _beat(mine, theirs),
+                        "note": None if mine is not None and theirs is not None else why})
+    return {"rule": rule, "label": label, "rule_note": rule_note, "forward_days": n, "too_few_days": n < MIN_DAYS,
+            "from_date": ds[0] if n >= 2 else None, "to_date": ds[-1] if n >= 2 else None, "note": note,
+            "entries": entries}
+
+
 def score(decisions, forward, backtest=None):
     """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
     `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure).
@@ -509,6 +604,7 @@ def score(decisions, forward, backtest=None):
                    "forward_days": n, "too_few_days": n < MIN_DAYS},
         "luck": luck(decisions, forward, ds, bench, curves, bs, backtest),
         "changes": changes,
+        "baselines": baselines(decisions, forward, ds, curves),
     }
 
 
@@ -572,6 +668,14 @@ def main(argv=None):
           f"{' (too few to judge)' if t['too_few_days'] else ''} -> {a.out}")
     print(f"loop_scorecard: benchmark: {card['forward']['benchmark_note']}")
     print(f"loop_scorecard: luck: {card['luck']['sentence']}")
+    b = card["baselines"]
+    few = f"; {b['forward_days']} forward days: too few to judge" if b["too_few_days"] else ""
+    for e in b["entries"]:
+        if e["ahead"] is None:
+            print(f"loop_scorecard: baseline {e['label']}: not known. {e['note']}")
+        else:
+            print(f"loop_scorecard: baseline {e['label']}: {b['label']} is {'' if e['ahead'] else 'not '}ahead so far "
+                  f"({e['rule_return']:+.2%} against {e['return']:+.2%}){few}")
     return 0
 
 

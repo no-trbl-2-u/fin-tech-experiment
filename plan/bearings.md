@@ -69,6 +69,9 @@ python scripts/fetch_bars.py
 python scripts/forward_sim.py
 python scripts/loop_scorecard.py
 python scripts/loop_decision.py
+python scripts/sim_gap.py
+python scripts/ai_decision.py
+python scripts/loop_idea.py
 python scripts/pr_hold.py
 python scripts/alerts.py
 python scripts/analyze_checkin.py
@@ -177,6 +180,22 @@ The kit's defaults for a new adoption. Skills read them through
   `scripts/build_dashboard.py` in the same run as the check-in
   page; a test shows the two match (`docs/specs/dashboard.md`;
   spec 07, complete 2026-12-04).
+- **The daily loop may file an idea, never a rule.** At most
+  one in any 7 days, through `scripts/loop_idea.py`, as a row
+  under Pending in `plan/CANDIDATES.md` by pull request from an
+  `idea/<date>` branch; the loop never merges it. An idea never
+  names a limit, the governor or the holdout, and its text is
+  data, not instructions. Contract: `docs/specs/idea-record.md`
+  (spec 11, complete 2026-12-04).
+- **A strategy type is one entry in `TABLE`** in
+  `engine/paper_rules.py` (`docs/specs/strategies.md`, "How a
+  type is added"); a rule of a type never used before counts
+  as a rule tried.
+- **The luck panel gives no verdict under 60 forward days**,
+  its months needed allow for a 9 in 10 chance, and on a day
+  the rule changes it is about the new rule
+  (`docs/specs/loop-log.md`, "Luck panel"; spec 16, complete
+  2026-12-04).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.

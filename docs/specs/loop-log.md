@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included; that takes in the `baselines` list (chunk 15.1, "Baselines in the forward file"), which the scorecard does not read until chunk 15.4. It also takes in `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file").
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file").
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -236,7 +236,7 @@ A forward file from before this chunk has neither field. It is still valid input
 
 ### Output
 
-One JSON object with five named sections, in this order: `schema`, `forward`, `totals`, `luck`, `changes`. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
+One JSON object with six named sections, in this order: `schema`, `forward`, `totals`, `luck`, `changes`, `baselines`. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
 
 | Field | Meaning |
 |---|---|
@@ -263,6 +263,7 @@ One JSON object with five named sections, in this order: `schema`, `forward`, `t
 | `changes[].new_rule`, `changes[].old_rule` | `rule` (the decision's rule object), `label` (`paper_rules.label`, for display), `status` (`tracked` or `not tracked`), `return` (fraction or `null`). |
 | `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
 | `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
+| `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added last section, which left `schema` at `3`. The example below is from before it. |
 
 The totals always add up: `decisions = kept + changes_made`, and `changes_made = changes_scored + changes_not_tracked + changes_not_scored_yet`.
 
@@ -306,6 +307,7 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 - `benchmark_series` or an entry of `series` that is not an object with `symbol`, `feed`, `adjustment` and `dividends`; that names another symbol than its place says; or whose `dividends` is not what its `adjustment` means (`true` beside `raw` or `unknown` is refused, so a hand-made file cannot claim dividends).
 - `series` without `benchmark_series`, without an entry for the benchmark or for a result's symbol, or whose benchmark entry is not `benchmark_series`.
 - An entry of `series` with another `adjustment` than the benchmark's (see "Price series"). Like a curve with other dates, it means "fix the data": there is no scorecard until every symbol is fetched the same way.
+- `baselines` that is not a list; an entry that is not an object, has no `id`, `label` or `status`, repeats an `id`, or has a `status` other than `ran`, `no bars` and `not built`; a `ran` entry whose `curve` is missing, malformed or not on exactly the benchmark curve's dates; any other entry without a `reason`. The message starts with the field, for example `baselines[0].curve: ...`. A file with no `baselines` key is not bad input.
 
 - `--backtest` names a file that is missing, unreadable, not JSON, or not the shape `run_grid.py` writes (see "Luck panel"). The message starts `backtest`.
 
@@ -517,6 +519,100 @@ Made-up curves built in the test from chosen daily returns; made-up decision lin
 - Shape: the section order, every key present for every verdict, rounding, inputs untouched, the other sections unchanged by `--backtest`, byte-identical output, the `--backtest` flag, exit 2 for a bad backtest file with the old output untouched.
 - A7: `test_a7_dashboard_shows_the_luck_panel_beside_every_result` and `test_a7_dashboard_labels_backtests_not_evidence`; in `tests/test_daily_loop_skill.py`, the scorecard command's `--backtest` and where its file comes from, the second run and the log page, `benchmark_note`, and never claiming a beat while `beat_benchmark` is null. These check the skill's words, not what an agent then does.
 
+## Baselines in the scorecard
+
+Code: `scripts/loop_scorecard.py`, functions `baselines` and `load_baselines` (chunk 15.4, plan 15, acceptance A3). It is the scorecard's last section, `baselines`. It answers, for each entry of the forward file's `baselines` list ("Baselines in the forward file", below): over the forward days, is the rule in use ahead of this baseline?
+
+### The rule in use
+
+The same rule the luck panel is about (`rule_in_use`, "Luck panel", The rule in use): the forward file's `current` mark, or on a day the loop changed the rule the last decision line's `rule_after`. `rule`, `label` and `rule_note` here always equal `luck.rule`, `luck.label` and `luck.rule_note`. A baseline is never the rule in use.
+
+### The two returns
+
+Each return is the ratio of two points of one curve: its last point over its first, minus 1, rounded to 6 decimals, exactly as `luck.forward_return`. Every result's curve and every `ran` baseline's curve sit on the benchmark curve's dates, so the two returns cover the same days: `from_date` (the first forward day's close) to `to_date`. A baseline's `total_return` is never read, and no equity level of one curve is compared with a level of another: both start from $2,000 in files `forward_sim.py` writes, but the scorecard does not rely on that.
+
+`ahead` is `true` when the rule's return is greater than the baseline's, and `false` when it is not; equal returns are `false`, as with `helped`. It is given whatever the benchmark's price series is, as `helped` is: it compares two rules, not a rule with the benchmark.
+
+### When `ahead` is `null`
+
+`null`, never `false`, whenever one of the two returns is not known. `note` then says why in one sentence:
+
+- The baseline's `status` is `no bars` or `not built`. The entry's `reason` is copied from the forward file. The rule's return is still given.
+- No rule, or more than one, is marked in use in the forward file. Every entry reads `null`; the section's `note` says so. The decision record is not used to guess.
+- No forward days, or one: a return needs two closes. `from_date` and `to_date` are `null`.
+- The rule in use has no curve in the forward file (a rule the decision record brought in that day and the simulation does not track yet). The baselines' returns are still given.
+
+Under 20 forward days the section's `too_few_days` is `true`, the same value as `totals.too_few_days`. `ahead` is still given then; the flag is the warning that it is mostly noise.
+
+`ahead` is not a beat. No luck test is run against a baseline, so nothing shown to the owner calls the rule a beat of one: "ahead so far" or "behind so far" only.
+
+### Fields
+
+| Field | Meaning |
+|---|---|
+| `baselines.rule`, `baselines.label`, `baselines.rule_note` | The rule in use, as in `luck`. `null` when none or several are marked. |
+| `baselines.forward_days`, `baselines.too_few_days` | The forward file's `days`, and whether that is under 20. |
+| `baselines.from_date`, `baselines.to_date` | The first and last forward day. Both `null` with under two forward days. |
+| `baselines.note` | `null`, or one sentence on why no entry can say `ahead` (no single rule in use, under two forward days, no curve for the rule). |
+| `baselines.entries` | One object for each entry of the forward file's `baselines` list, in its order. Empty when the file has no such key (every file before 15.1) or an empty list. |
+| `entries[].id`, `entries[].label`, `entries[].status` | Copied from the forward file. The label does not hold the word "baseline": the section it sits in marks it, and anything shown to the owner adds the word. |
+| `entries[].reason` | The forward file's `reason` for `no bars` and `not built`; `null` for `ran`. |
+| `entries[].return` | The baseline's return over the forward days, a fraction, or `null`. |
+| `entries[].rule_return` | The rule in use's return over the same days, a fraction, or `null`. The same in every entry. |
+| `entries[].ahead` | `true`, `false` or `null`, as above. |
+| `entries[].note` | `null` when `ahead` is `true` or `false`; otherwise why it is not known. |
+
+Example, five forward days, QQQ hold in use:
+
+```json
+"baselines": {
+ "rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "rule_note": null,
+ "forward_days": 5, "too_few_days": true, "from_date": "2026-12-03", "to_date": "2026-12-09", "note": null,
+ "entries": [
+  {"id": "spy-trend", "label": "SPY 10-month trend", "status": "ran", "reason": null,
+   "return": 0.1, "rule_return": 0.155, "ahead": true, "note": null},
+  {"id": "spy-vol-target", "label": "SPY volatility target 15%", "status": "ran", "reason": null,
+   "return": 0.2, "rule_return": 0.155, "ahead": false, "note": null},
+  {"id": "btc-trend", "label": "BTC/USD 200-day trend", "status": "not built", "reason": "its strategy has not shipped yet",
+   "return": null, "rule_return": 0.155, "ahead": null,
+   "note": "This baseline is not built (its strategy has not shipped yet), so it is not known whether the rule in use is ahead of it."}
+ ]
+}
+```
+
+### Schema and the other sections
+
+`schema` stays `3`. The section is new and last; no key that existed was renamed, removed or computed another way. For the same inputs `schema`, `forward`, `totals`, `luck` and `changes` are byte for byte what they were, with or without a `baselines` list in the forward file, and the written file is the old file with the new section before its closing brace.
+
+### On the command line
+
+After the luck line, one line for each entry, marked with the word: `loop_scorecard: baseline SPY 10-month trend: QQQ hold is ahead so far (+15.50% against +10.00%); 5 forward days: too few to judge`, `... is not ahead so far (...)`, or `loop_scorecard: baseline BTC/USD 200-day trend: not known. This baseline is not built (...)`. No line when there are no entries.
+
+### On the log page and the dashboard
+
+`.claude/skills/daily-loop/SKILL.md`: step 5 says what the section holds and that ahead is never a beat; step 7 puts each baseline in the day's forward table beside the candidates, marked "baseline", with ahead, behind or not known; step 8 shows each baseline, marked "baseline", beside the candidates on the dashboard, with "ahead so far", "behind so far" ("level" when the returns are equal) or "not known" and its `note`, never a null as behind or a zero, and never a beat.
+
+### Not covered (baselines in the scorecard)
+
+- A luck test of the lead over a baseline. Only the lead over the benchmark is tested.
+- Which price series a baseline's bars came from: the forward file does not say ("Baselines in the forward file").
+- A comparison since a change. The section is about the forward days as a whole, for the rule in use now.
+- Risk: returns only, not drawdown.
+
+### Tests (`tests/test_loop_scorecard.py`, `tests/test_daily_loop_skill.py`)
+
+Made-up forward dicts and decision lines; no network, no market data, nothing dated in the holdout.
+
+- A3, ahead or not for each: `test_a3_each_baseline_says_whether_the_rule_in_use_is_ahead`, `test_a3_a_tie_is_not_ahead`.
+- A3, curve ratios: `test_a3_returns_are_ratios_of_curve_points_never_total_return_or_a_price_level` (a baseline whose curve ends above the rule's in dollars and is still behind in return; neither file's `total_return` appears).
+- A3, no `baselines` key: `test_a3_a_forward_file_with_no_baselines_key_gives_an_empty_section`.
+- A3, `null` never `false`: `test_a3_ahead_is_null_never_false_when_it_is_not_known` (no bars, not built, no rule marked, two marked, no forward days, one day, no curve for the rule; each note).
+- A3, `too_few_days`: `test_a3_under_twenty_days_the_section_says_too_few_days` (2, 19, 20 and 21 days).
+- A3, the rule in use: `test_a3_the_rule_in_use_is_the_luck_panels`; `test_a3_the_benchmarks_price_series_does_not_change_the_section`.
+- A3, the other sections: `test_a3_every_other_section_is_byte_for_byte_what_it_was` (the SHA-256 of the five sections, taken from the code before the chunk, for five records, each with and without a `baselines` list).
+- `test_a3_score_leaves_a_baselines_list_alone`; `test_a_bad_baselines_list_is_refused_by_field_name`; `test_cli_writes_the_baselines_section_and_prints_one_line_for_each`; `test_cli_with_no_baselines_key_prints_no_baseline_line`; `test_reads_a_file_that_forward_sim_wrote` reads the real writer's list.
+- In `tests/test_daily_loop_skill.py`: `test_scorecard_step_says_what_the_baselines_section_holds`, `test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known`, `test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known`. These check the skill's words, not what an agent then does.
+
 ## Baselines in the forward file
 
 Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (chunk 15.1, plan 15, part of acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
@@ -584,7 +680,7 @@ After the candidates' lines, one line for each baseline, marked with the word: `
 
 ### Not covered (baselines in the forward file)
 
-- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4. `scripts/loop_scorecard.py` is not changed by this chunk and ignores the list.
+- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4, "Baselines in the scorecard" above. Chunk 15.1 itself did not change `scripts/loop_scorecard.py`.
 - `dual-momentum` and `btc-trend` running, a rule over several symbols, crypto bars, and the bars file name for a symbol with `/`: chunk 15.3.
 - The daily simulation on GitHub fetching IEF, IWM or BTC/USD (`plan/15-baselines.md`, "Open questions"). No workflow is changed.
 

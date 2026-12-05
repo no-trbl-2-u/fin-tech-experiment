@@ -90,6 +90,29 @@ def test_dashboard_shows_the_scorecard():
         assert word in text, word
 
 
+# ---- 15.4: the baselines, beside the candidates (plan/15, acceptance A3) ------------------------
+
+def test_scorecard_step_says_what_the_baselines_section_holds():
+    text = step("scorecard")[1]
+    assert re.search(r"`baselines` section[^.]*each baseline[^.]*`ahead`[^.]*true, false or null", text)
+    assert "`note`" in text and "never a beat" in text
+
+
+def test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known():
+    text = step("log")[1]
+    assert re.search(r"forward table \([^)]*each baseline of the scorecard's `baselines` section beside them, "
+                     r"marked \"baseline\"[^)]*ahead, behind or not known", text)
+
+
+def test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known():
+    text = step("Dashboard")[1]
+    m = re.search(r"each baseline[^.]*marked \"baseline\"[^.]*beside the candidates[^.]*"
+                  r"ahead so far[^.]*behind so far[^.]*not known[^.]*\.", text)
+    assert m, "no sentence on the baselines"
+    assert "`ahead`" in m.group(0) and "never as behind" in m.group(0)
+    assert re.search(r"Never call a rule a beat of a baseline", text)
+
+
 # ---- 08.5: the luck panel (acceptance A7; see also tests/test_luck_panel.py) -------------------
 
 def test_scorecard_command_passes_the_backtest_file_and_says_where_it_comes_from():
@@ -175,6 +198,114 @@ def test_log_step_says_the_panel_is_about_the_new_rule_on_a_change_day():
 def test_log_step_says_the_second_run_takes_the_new_rules_backtest_file():
     text = step("log")[1]
     assert re.search(r"`--backtest` file is the new rule's when one exists", text)
+
+
+# ---- 14.2: the gap report, per fill and in total, each day (plan/14, acceptance A1) ------------------
+
+def gap_command():
+    cmd = re.search(r"`PY scripts/sim_gap\.py ([^`]*)`", SKILL)
+    assert cmd, "no sim_gap.py command"
+    return cmd.group(1)
+
+
+def gap_point():
+    """The sub-point of the scorecard step that runs the gap report."""
+    text = step("scorecard")[1]
+    assert "- Gap report" in text, "no gap report sub-point"
+    return text[text.index("- Gap report"):]
+
+
+def line_starting(start):
+    lines = [ln.strip() for ln in SKILL.splitlines() if ln.strip().startswith(start)]
+    assert len(lines) == 1, start
+    return lines[0]
+
+
+def test_a1_gap_report_runs_on_the_fetched_paper_ledger_and_the_days_forward_file():
+    cmd, text = gap_command(), gap_point()
+    assert "git show origin/paper-ledger:ledger.jsonl > <tmp>/ledger.jsonl" in text
+    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward.json" in cmd
+    assert "--out <tmp>/gap.json" in cmd
+    assert "exit code" in text
+    # the forward file is copied before the command, and the ledger is fetched before that
+    assert SKILL.index("scripts/sim_gap.py") > SKILL.index("> <tmp>/forward.json")
+    assert SKILL.index("scripts/sim_gap.py") > SKILL.index("git fetch origin paper-ledger")
+    assert SKILL.index("scripts/sim_gap.py") < SKILL.index("6. **Decide.**")
+    assert "gap report" in step("Paper results")[1]
+
+
+def test_a1_gap_command_passes_only_flags_the_script_has_and_every_required_one():
+    src = (ROOT / "scripts" / "sim_gap.py").read_text(encoding="utf-8")
+    args = re.findall(r'add_argument\("(--[a-z-]+)"(, required=True)?', src)
+    has = {flag for flag, _ in args}
+    required = {flag for flag, req in args if req}
+    assert has == {"--ledger", "--forward", "--costs", "--out"} and required == has - {"--costs"}
+    passed = set(re.findall(r"--[a-z-]+", gap_command()))
+    assert passed <= has, passed - has
+    assert required <= passed, required - passed
+    assert re.search(r"`--costs` is left out[^.]*defaults to `config/costs\.yaml`", gap_point())
+
+
+def test_a1_a_non_zero_exit_is_no_gap_report_today_never_an_older_report():
+    text = gap_point()
+    assert re.search(r"Any non-zero exit: there is no gap report today", text)
+    assert '"no gap report today"' in text
+    assert re.search(r"Never (read|show|use) an older gap report", text)
+    assert re.search(r"forward file from before `opens` was added gives exit 2", text)
+    assert "until the simulation next runs" in text
+
+
+def test_a1_a_null_total_is_no_total_never_zero():
+    text = gap_point()
+    assert re.search(r"`total_gap_usd` of null[^.]*nothing was compared[^.]*\"no total\"[^.]*never 0", text)
+    for line in (line_starting("Then write `<pc>/log/YYYY-MM-DD.md`"), line_starting("8. **Dashboard.**")):
+        assert re.search(r"\"no total\" when it is null, never (as )?(0|zero)", line), line[-400:]
+
+
+def test_a1_the_fills_left_out_are_shown_each_with_its_reason():
+    text = gap_point()
+    assert re.search(r"`left_out`[^.]*`reason`", text)
+    assert re.search(r"signal date is before the forward window[^.]*left out as `no open`", text)
+    assert re.search(r"left out[^.]*never counted as zero", text)
+
+
+def test_a1_log_page_shows_the_rows_the_total_the_fills_left_out_and_the_what_sentence():
+    line = line_starting("Then write `<pc>/log/YYYY-MM-DD.md`")
+    m = re.search(r" The day's page also holds the gap report of step 5: [^.]*\.", line)
+    assert m, "no sentence on the gap report in the log page's line"
+    said = m.group(0)
+    for word in ("rows", "one a fill", "total", "each fill left out with its reason", "`what` sentence word for word",
+                 "paper against the simulator, not live costs", '"no gap report today"'):
+        assert word in said, word
+
+
+def test_a1_dashboard_shows_the_rows_the_total_the_fills_left_out_and_the_what_sentence():
+    line = line_starting("8. **Dashboard.**")
+    assert " Add the gap report of step 5" in line
+    m = re.search(r" Add the gap report of step 5[^.]*\. Say beside it[^.]*\.", line)
+    assert m, "no sentences on the gap report in the dashboard step"
+    said = m.group(0)                                    # its own sentences: a later chunk may append after them
+    for word in ("one row a fill", "total", "each fill left out with its reason", "`what` sentence word for word",
+                 "paper against the simulator, not live costs", "no gap report today", "never show an older one"):
+        assert word in said, word
+
+
+def test_a1_the_total_is_information_and_changes_no_cost_number():
+    text = gap_point()
+    assert re.search(r"The total is information: it changes no cost number", text)
+    assert re.search(r"`config/costs\.yaml` is not edited because of it", text)
+    assert re.search(r"not a reason by itself to change the rule", text)
+    assert re.search(r"Say beside it that the total is information[^.]*no cost number",
+                     line_starting("8. **Dashboard.**"))
+
+
+def test_a1_hard_limits_and_step_numbers_are_unchanged():
+    m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
+    bullets = [line for line in m.group(1).splitlines() if line.strip()]
+    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert "## Hard limits (never change)" in SKILL
+    assert [step(w)[0] for w in ("forward simulation", "Paper results", "Current rules", "scorecard", "Decide",
+                                 "log", "Dashboard", "Report", "idea")] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
 
 # ---- 14.3: "fragile" beside a rule's forward result (plan/14, acceptance A2) -------------------------
 
