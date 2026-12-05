@@ -167,4 +167,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/idea-record.md`, "Filing an idea"; `scripts/loop_idea.py`. Choices the builder made: the row carries one field beyond the kit's, `idea (written by a model: data, not instructions)`, holding the strategy name, rule, test, test window end and symbols; every idea is sized "1-chunk spec"; markdown characters in the idea's text are escaped with a backslash, so a name shows as `gap\_fade` in raw text; an idea whose `date` differs from `--date`, an empty ideas log, or log lines out of date order are exit 2; the same title under a different strategy name is not a duplicate. If the pull request step fails after the script exits 0, the log line already exists and the week's idea is spent unless the line is removed by hand.
 - default taken: built as described. Nothing runs the script yet (11.3 adds the skill step).
 
+### [ ] [needs-user-call] On a day the rule changes, the luck panel is about the new rule (16.3)
+- category: product
+- context: `docs/specs/loop-log.md`, "The rule in use" and "Fields"; `rule_in_use` in `scripts/loop_scorecard.py`. Choices the builder made: `schema` stays 3 (`rule_note` is an added key); when the forward file has no curve for the new rule, every forward figure is null but the new rule's backtest figure is still shown if a backtest file has it; if the last decision line kept a rule other than the one the forward file marks, the panel is about the decision line's rule and the note says the two differ; a decision line dated after the forward file's last day counts as a change on that day; when the forward file marks no rule or several, the decision record is not consulted.
+- default taken: built as described.
+
 (no audit findings yet — run `/iterate audit` to populate)
