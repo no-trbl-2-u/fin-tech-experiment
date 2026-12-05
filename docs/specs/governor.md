@@ -161,7 +161,7 @@ Listed plainly. Items 8 and 9 were closed in code by chunk 02.4, because `CHARTE
 8. (Closed by chunk 02.4.) The symbol block was only what the file listed, and an empty list unblocked `ANT`. `ANT` is now built into the code and both limits files are tested to name it; see rule 3.
 9. (Closed by chunk 02.4.) Options on a blocked symbol were caught in the compact form only; the padded form `ANT   261218C00100000` passed. Whitespace is now removed before the comparison, and an option whose underlying cannot be worked out is refused; see rules 3 and 3a.
 10. **Orders per day: the day is not defined by an ADR.** ADR-0027 says "every order sent ... filled or not". The governor only compares a number it is given. The simulated broker counts per session; the Alpaca adapter counts per UTC date, not per market day.
-11. **Comments name the wrong status.** `engine/governor.py` and both limits files call ADR-0017 "Proposed"; `docs/adr/README.md` lists it as Accepted. The header of `config/limits.yaml` says stand-in keys are "marked PLACEHOLDER", but no key in that file carries the mark.
+11. **Comments name the wrong status.** Both limits files call ADR-0017 "Proposed"; `docs/adr/README.md` lists it as Accepted (the comment in `engine/governor.py` was corrected in chunk 13.1; the limits files are the owner's). The header of `config/limits.yaml` says stand-in keys are "marked PLACEHOLDER", but no key in that file carries the mark.
 
 ADR-0022 (Accepted) sets the kill switch (disabling the workflow; the `config/STOP` flag also exists). The governor takes no part in it: it reads no flag. The stop flag is checked by the Alpaca adapter and the daily run, and is described in `stop-flag.md`.
 

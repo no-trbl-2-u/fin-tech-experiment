@@ -13,7 +13,7 @@ Judgement calls (documented):
   existing long is exempt, so exits are never blocked by size. orders_today applies to every order.
 - us_option notional uses a x100 contract multiplier on est_price (per-share premium).
 - Position cap uses est_price for the whole resulting position, vs equity.
-- ADR-0017 (Proposed): symbols in limits["index_etf_symbols"] are exempt from
+- ADR-0017 (Accepted): symbols in limits["index_etf_symbols"] are exempt from
   max_position_pct, but only for asset_class us_equity (then the cap is 100% of equity).
   ADR-0029 (Proposed): symbols in limits["crypto_exempt_symbols"] get the same exemption,
   but only for asset_class crypto.
