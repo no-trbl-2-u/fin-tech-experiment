@@ -68,6 +68,15 @@ read), `ahead` (true or false only when the benchmark's series includes dividend
 forward file's `ai_trader_note` or "not in the forward file". Never a zero for what is not known. No luck test
 is run on it and the section claims nothing more than "ahead". Spec: docs/specs/loop-log.md, "AI trader in the
 scorecard".
+
+After tax (chunk 14.5, plan 14 A3): with the optional `--tax <file>`, a last section, `after_tax`: the rate
+read from that file (engine.tax.load_rate), and for each rule in the forward file and for the benchmark the
+return before and after tax, by engine.metrics.after_tax_return on the forward file's `realised_pnl`,
+`start_equity` and `end_equity` (ADR-0025: net realised gains only, open positions untaxed, losses give no
+credit). With no rate (no file, or a file that is wrong) the section holds a null rate and the reason, and no
+figures. A forward file without the three fields gives null figures and a note, not an error. The rate is
+written to the output file and never printed. Without the flag there is no section, no file is read, and the
+scorecard is byte for byte what it was. Spec: docs/specs/loop-log.md, "After tax in the scorecard".
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -86,11 +95,14 @@ sys.path.insert(0, str(ROOT))
 
 from engine import loop_log, paper_rules  # noqa: E402
 from engine.fetch import includes_dividends  # noqa: E402
+from engine.metrics import after_tax_return  # noqa: E402
+from engine.tax import load_rate  # noqa: E402
 
 SCHEMA = 3               # 3 since 16.1: `luck.days_needed` and `luck.months_needed` allow for a 9 in 10 chance to
 #                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends).
 #                          15.4 added the `baselines` section and left it at 3: nothing that was there changed.
 #                          12.5 added the `ai_trader` section and left it at 3, for the same reason
+#                          14.5 added the `after_tax` section (only with --tax) and left it at 3, for the same reason
 UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
 TRUSTED_DAYS = 60        # forward days from which a passed luck test is said (16.2): under it the normal
@@ -102,6 +114,13 @@ AI_KIND = "ai_trader"    # `kind` of the AI trader's entry of the forward file's
 AI_LABEL = "AI trader"   # the section's `label` (12.5): the one forward_sim.py gives the entry, tracked or not
 AI_ABSENT = "not in the forward file"                        # the section's `note` with no entry and no note to copy
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
+TAX_FIELDS = ("realised_pnl", "start_equity", "end_equity")  # read for the `after_tax` section only (14.5)
+TAX_BASIS = ("Tax at the rate on net realised gains only: open positions are untaxed and a net realised loss gives "
+             "no credit (ADR-0025). Reports only; not tax advice.")
+TAX_NO_FIELDS = ("the forward file has no realised_pnl, start_equity and end_equity here: it was written before "
+                 "they were added")
+TAX_BAD_FIELDS = "realised_pnl, start_equity or end_equity is not a usable number in the forward file"
+TAX_ONE_DAY = "under two forward days: a return needs two closes"
 
 # Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
 ALPHA = 0.05             # the 5% level, before it is divided by the rules tried
@@ -641,9 +660,52 @@ def ai_trader(forward, bench, bs):
     return out
 
 
-def score(decisions, forward, backtest=None):
+def _taxed(src, rate, n):
+    """(return before tax, return after tax, note) from an object holding TAX_FIELDS; nulls with a note why."""
+    if not isinstance(src, dict) or not all(k in src for k in TAX_FIELDS):
+        return None, None, TAX_NO_FIELDS
+    pnl, start, end = (src[k] for k in TAX_FIELDS)
+    for v in (pnl, start, end):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            return None, None, TAX_BAD_FIELDS
+    if start <= 0 or end < 0:
+        return None, None, TAX_BAD_FIELDS
+    if n < 2:
+        return None, None, TAX_ONE_DAY
+    return (round(after_tax_return(start, end, pnl, 0.0), PLACES),
+            round(after_tax_return(start, end, pnl, rate), PLACES), None)
+
+
+def after_tax(forward, tax):
+    """The `after_tax` section (14.5). `tax` is `engine.tax.load_rate`'s answer: (rate, None) or (None, reason).
+
+    Call after `load_forward`. Every key is always there. With no rate: the reason, and no figures at all.
+    With one: the benchmark's two returns from the forward file's `benchmark_result`, and one entry for each
+    rule of `results`, in the file's order (the AI trader's entry is no rule and is left out). The figures
+    come from TAX_FIELDS alone; no curve and no `total_return` is read.
+    """
+    rate, reason = tax
+    out = {"rate": rate, "reason": reason, "basis": TAX_BASIS, "benchmark": None, "entries": []}
+    if rate is None:
+        return out
+    n = forward["days"]
+    before, after, note = _taxed(forward.get("benchmark_result"), rate, n)
+    out["benchmark"] = {"symbol": forward["benchmark"], "return_before_tax": before, "return_after_tax": after,
+                        "note": note}
+    for r in forward["results"]:
+        if is_ai(r):
+            continue
+        before, after, note = _taxed(r, rate, n)
+        out["entries"].append({"rule": r["rule"], "label": paper_rules.label(r["rule"]),
+                               "current": r.get("current") is True, "return_before_tax": before,
+                               "return_after_tax": after, "note": note})
+    return out
+
+
+def score(decisions, forward, backtest=None, tax=None):
     """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
-    `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure).
+    `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure);
+    `tax` is `engine.tax.load_rate`'s answer, or None for no `after_tax` section (no --tax).
 
     Raises ScorecardError on a bad forward or backtest file. Does not change its arguments.
     """
@@ -672,7 +734,7 @@ def score(decisions, forward, backtest=None):
         helped += c["helped"] is True
         changes.append(c)
     n = forward["days"]
-    return {
+    card = {
         "schema": SCHEMA,
         "forward": {"forward_start": forward["forward_start"], "last_date": forward["last_date"], "days": n,
                     "benchmark": forward["benchmark"], "min_days": MIN_DAYS,
@@ -686,6 +748,9 @@ def score(decisions, forward, backtest=None):
         "baselines": baselines(decisions, forward, ds, curves),
         "ai_trader": ai_trader(forward, bench, bs),
     }
+    if tax is not None:                              # only with --tax: without it the scorecard is what it was
+        card["after_tax"] = after_tax(forward, tax)
+    return card
 
 
 def dumps(card):
@@ -717,6 +782,8 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="where to write the scorecard JSON")
     ap.add_argument("--backtest", help="optional: a scripts/run_grid.py output holding the rule in use; its "
                                        "return per year goes in the luck panel, labelled not evidence")
+    ap.add_argument("--tax", help="optional: a YAML file holding short_term_tax_rate (see config/tax.example.yaml); "
+                                  "adds the after_tax section. No file is read without it")
     a = ap.parse_args(argv)
     try:
         try:
@@ -735,7 +802,7 @@ def main(argv=None):
                     backtest = json.load(f)
             except (OSError, ValueError) as e:
                 raise ValueError(f"backtest file: {e}") from None
-        text = dumps(score(decisions, forward, backtest))
+        text = dumps(score(decisions, forward, backtest, load_rate(a.tax) if a.tax is not None else None))
     except ValueError as e:
         print(f"loop_scorecard: bad input: {e}", file=sys.stderr)
         return 2
@@ -756,6 +823,11 @@ def main(argv=None):
         else:
             print(f"loop_scorecard: baseline {e['label']}: {b['label']} is {'' if e['ahead'] else 'not '}ahead so far "
                   f"({e['rule_return']:+.2%} against {e['return']:+.2%}){few}")
+    if "after_tax" in card:                          # the rate goes to the file, never to the screen
+        t = card["after_tax"]
+        k = len(t["entries"])
+        print("loop_scorecard: after tax: " + (f"no rate ({t['reason']})" if t["rate"] is None else
+                                               f"a rate was read; {k} rule{'' if k == 1 else 's'} and the benchmark"))
     return 0
 
 

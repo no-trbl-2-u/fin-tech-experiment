@@ -174,7 +174,8 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
     assert run(tmp_path) == 0
     full = out(tmp_path)
     assert list(full) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series",
-                          "results", "benchmark_curve", "costs_used", "cost_model", "opens", "baselines"]
+                          "results", "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens",
+                          "baselines"]
     drop = ("benchmark_series", "series")
     assert {k: v for k, v in full.items() if k not in drop} == {k: v for k, v in bare.items() if k not in drop}
     assert "benchmark SPY: feed iex, adjustment all, dividends yes" in capsys.readouterr().out
@@ -186,6 +187,7 @@ IDS = ["spy-trend", "spy-vol-target", "dual-momentum", "btc-trend"]
 OLD_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
             "benchmark_curve"]
 COST_KEYS = ["costs_used", "cost_model"]            # 14.3: after every older field, before `opens`
+TAX_KEYS = ["benchmark_result"]                     # 14.5: just after `benchmark_curve`, and only when it is there
 RAN_KEYS = ["id", "label", "symbols", "parameters", "status", "total_return", "max_drawdown", "fills", "refusals",
             "curve"]
 IDLE_KEYS = ["id", "label", "symbols", "parameters", "status", "reason"]
@@ -257,7 +259,7 @@ def test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselin
 
     def text_without_baselines():
         full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines"]
         return json.dumps({k: v for k, v in full.items() if k != "baselines"}, indent=1), full["baselines"]
 
     assert run(tmp_path) == 0
@@ -417,7 +419,7 @@ def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_t
     def text_without_opens():
         text = (tmp_path / "o.json").read_text()
         full = json.loads(text)                                  # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines"]
         return text, json.dumps({k: v for k, v in full.items() if k != "opens"}, indent=1), full["opens"]
 
     assert run(tmp_path) == 0
@@ -573,7 +575,7 @@ def test_costs_used_and_cost_model_name_the_costs_and_sit_before_opens(tmp_path)
     sweep_setup(tmp_path)
     assert run(tmp_path) == 0
     r = out(tmp_path)
-    assert list(r) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+    assert list(r) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines"]
     assert r["costs_used"] == costs(**BASE_COSTS) == yaml.safe_load((tmp_path / "cost.yaml").read_text())
     assert r["cost_model"] == broker.COST_MODEL == 1 and type(r["cost_model"]) is int
     crypto = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
@@ -592,9 +594,10 @@ def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tm
 
     def without_the_sweep():
         full = json.loads((tmp_path / "o.json").read_text())             # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + COST_KEYS + ["opens", "baselines"]
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines"]
         for x in full["results"]:
-            assert list(x) == RESULT_KEYS + ["stressed", "fragile"]      # the two new keys come last
+            assert list(x) == RESULT_KEYS + ["stressed", "fragile",      # the two new keys come last,
+                                             "realised_pnl", "start_equity", "end_equity"]   # then 14.5's three
         old = {k: v for k, v in full.items() if k not in COST_KEYS}
         old["results"] = [{k: x[k] for k in RESULT_KEYS} for x in full["results"]]
         return json.dumps(old, indent=1), full

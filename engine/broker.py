@@ -24,7 +24,7 @@ SimBroker rules:
   and logged as a refusal. fractional=False (back-compat) refuses non-whole us_equity
   qty. Crypto is always fractional.
 - Realised P&L uses average cost, net of commission, recorded on each sell fill.
-- Tax: a flat short-term rate (TBD-owner) applied to net positive realised P&L in
+- Tax: a flat short-term rate (the costs file's dial default, ADR-0025) applied to net positive realised P&L in
   tax_report() ONLY. It never touches cash or equity, so metrics are pre-tax and
   the tax estimate is reported beside them. No loss carry-forward, no wash sales,
   no long-term rate: all simplifications.
@@ -250,7 +250,7 @@ class SimBroker:
         return self._realised
 
     def tax_report(self):
-        """Reporting only: flat short-term rate on net positive realised P&L (TBD-owner)."""
+        """Reporting only: flat short-term rate (the costs file's dial default, ADR-0025) on net realised gains."""
         rate = self._costs["short_term_tax_rate"]
         tax = rate * max(0.0, self._realised)
         return {"realised_pnl": self._realised, "short_term_tax_rate": rate,

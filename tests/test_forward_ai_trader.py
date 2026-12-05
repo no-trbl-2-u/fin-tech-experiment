@@ -26,9 +26,9 @@ from synth import weekdays, write_csv  # noqa: E402
 
 RULE_KEYS = ["rule", "label", "current", "total_return", "max_drawdown", "benchmark_return",
              "benchmark_max_drawdown", "beats_return", "drawdown_ok", "fills", "refusals", "curve", "stressed",
-             "fragile"]
+             "fragile", "realised_pnl", "start_equity", "end_equity"]      # the last three since 14.5
 TOP_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
-            "benchmark_curve", "costs_used", "cost_model", "opens", "baselines"]
+            "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens", "baselines"]
 COSTS = dict(half_spread_bps=5.0, slippage_bps=5.0)          # not zero: a fill must cost what a rule's costs
 
 
@@ -271,7 +271,7 @@ def test_no_forward_days_gives_no_entry_and_a_note(tmp_path):
     folder = log(tmp_path, (date(2026, 12, 4), {"SPY": 1}))
     assert refused(tmp_path, folder, forward_days=0) == "no forward days yet"
     f = json.loads((tmp_path / "o.json").read_text())
-    assert list(f) == [k for k in TOP_KEYS[:7]] + ["ai_trader_note"] + TOP_KEYS[8:]
+    assert list(f) == [k for k in TOP_KEYS[:7]] + ["ai_trader_note"] + TOP_KEYS[9:]       # no curve, no result
 
 
 def test_the_command_line_says_whether_the_ai_trader_was_scored(tmp_path, capsys):

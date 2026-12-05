@@ -148,7 +148,7 @@ Small made-up lines and files in a temporary folder; no network, no git, no mark
 Code: `scripts/loop_scorecard.py` (chunk 08.2, acceptance A2 and A3). It answers one question for each change the loop made: on the forward days since, did the new rule do better than the rule it replaced?
 
 ```
-python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json [--backtest results/grid-0014.json]
+python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json [--backtest results/grid-0014.json] [--tax <file>]
 ```
 
 It is information only (ADR-0030). It never blocks a change, and it exits 0 on every valid run, including one where no change helped. It reads no network, no git and no market data.
@@ -159,6 +159,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 - `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file"). Since chunk 12.3 `results` may hold the AI trader's entry (`"kind": "ai_trader"`): its `kind` and `curve` are read and its `rule` must be `null` (see "AI trader in the forward file", What the scorecard does with it). Since chunk 12.5 that entry's `decisions`, `fills` and `refusals` and the top-level `ai_trader_note` are read too, for the `ai_trader` section only (see "AI trader in the scorecard").
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
+- `--tax`: optional, since chunk 14.5. A YAML file holding `short_term_tax_rate`; with it the scorecard gains a last section, `after_tax`, and reads three more fields of the forward file (`realised_pnl`, `start_equity`, `end_equity`, in each rule's result and in `benchmark_result`). Without it no tax file is read, those fields are not read, and the scorecard is byte for byte what it was. There is no default path. See "After tax in the scorecard".
 
 ### What a curve point is
 
@@ -264,7 +265,8 @@ One JSON object with seven named sections, in this order: `schema`, `forward`, `
 | `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
 | `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
 | `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added section, which left `schema` at `3`. The example below is from before it. |
-| `ai_trader` | The AI paper trader beside the rules, since 12.5: see "AI trader in the scorecard" for its fields. Always there, and the last section. An added section, which left `schema` at `3`. The example below is from before it. |
+| `ai_trader` | The AI paper trader beside the rules, since 12.5: see "AI trader in the scorecard" for its fields. Always there, and the last of the seven. An added section, which left `schema` at `3`. The example below is from before it. |
+| `after_tax` | Only with `--tax`, since 14.5, and then the last section, after `ai_trader`: the tax rate and each rule's and the benchmark's return before and after tax. See "After tax in the scorecard". An added section, which left `schema` at `3`. Without `--tax` the key is absent. |
 
 The totals always add up: `decisions = kept + changes_made`, and `changes_made = changes_scored + changes_not_tracked + changes_not_scored_yet`.
 
@@ -743,7 +745,7 @@ Two keys, just before `opens`, in this order; `baselines` is still the last key.
 | `costs_used` | The costs mapping as loaded from `--costs`, whole and not scaled: the base run's costs. The doubled run's costs are these with `scale_costs(costs_used, 2)`. It holds `short_term_tax_rate` because the costs file does; the forward simulation applies no tax. |
 | `cost_model` | `engine.broker.COST_MODEL`, an integer, `1`: the version of how costs are applied. |
 
-The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `costs_used`, `cost_model`, `opens`, `baselines`.
+The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `costs_used`, `cost_model`, `opens`, `baselines`. Since chunk 14.5 `benchmark_result` sits between `benchmark_curve` and `costs_used`, and each entry of `results` has three more keys after `fragile` (see "After-tax fields in the forward file").
 
 ### Reading a file without these keys
 
@@ -937,3 +939,125 @@ Made-up forward dicts and decision lines built in the test; no network, no model
 - The other sections: `test_a3_ai_every_other_section_is_byte_for_byte_what_it_was` (the SHA-256 of the six sections, taken from the code before the chunk, for five records, each without the entry, with it, with it and a note, and with a note alone; the new section is the file's tail). `test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice`.
 - The section order pinned in `tests/test_loop_scorecard.py`, `tests/test_luck_panel.py` and `tests/test_forward_ai_trader.py` gained `ai_trader` and nothing else. In `tests/test_forward_ai_trader.py`, the two tests that compared whole scorecards now compare every section but `ai_trader`, and `test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_without_the_entry` checks the section against the entry `forward_sim.py` itself wrote.
 - In `tests/test_daily_loop_skill.py`: `test_a3_dashboard_shows_the_ai_trader_on_the_forward_chart_and_in_the_forward_table`, `test_a3_dashboard_shows_the_note_when_the_ai_trader_is_not_tracked_never_a_zero`, `test_a3_dashboard_says_the_ai_trader_has_had_no_luck_test_and_never_calls_it_a_beat`, `test_a3_the_ai_traders_sentences_are_appended_and_the_step_writes_no_decision_file`. These check the skill's words, not what an agent then does.
+
+## After-tax fields in the forward file
+
+Code: `scripts/forward_sim.py` (`_run`, `_result`, `simulate`). Chunk 14.5 of plan 14, part of acceptance A3. The forward file says how much of each rule's gain was realised, so that a reader with a tax rate can work out an after-tax return. The simulation itself reads no tax rate and applies none.
+
+### In each entry of `results`
+
+Three keys, after `fragile`, in this order. They are the grid's field names (`docs/specs/grid.md`). Every key before them is byte for byte what it was for the same inputs.
+
+| Key | Meaning |
+|---|---|
+| `realised_pnl` | Net realised P&L of the entry's base run, in dollars: `SimBroker.realised_pnl`, average cost, net of fees, summed over its sells. Negative for a net realised loss. `0.0` for a rule that never sold. |
+| `start_equity` | The first point of the entry's curve, not rounded: its equity at the close of `forward_start`. $2,000 unless a fill is priced that day. |
+| `end_equity` | The last point of the entry's curve, not rounded. `end_equity / start_equity - 1` is the entry's `total_return`. |
+
+- They are from the base run only. `stressed` (the doubled run) has none of them, and neither has an entry of `baselines`.
+- The AI trader's entry (`--ai-decisions`) has them too, as every key of a rule's entry: after `fragile` and before `decisions`.
+- `curve` holds the same two equities rounded to cents; these are the numbers before rounding.
+
+### At the top: `benchmark_result`
+
+One key, just after `benchmark_curve`: an object with `realised_pnl`, `start_equity` and `end_equity`, in that order, of the benchmark's base run (SPY held, through the same engine). SPY held never sells, so its `realised_pnl` is `0.0`. With no forward days there is no benchmark run: `benchmark_result` is absent, as `benchmark_curve` is. `baselines` is still the last key.
+
+The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `benchmark_result`, (`ai_trader_note` with `--ai-decisions`,) `costs_used`, `cost_model`, `opens`, `baselines`.
+
+```json
+{"rule": {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 2}, "label": "QQQ weekly 2", "...": "...",
+ "fragile": false, "realised_pnl": 41.87, "start_equity": 2000.0, "end_equity": 2063.12}
+```
+
+```json
+"benchmark_result": {"realised_pnl": 0.0, "start_equity": 2000.0, "end_equity": 2011.4}
+```
+
+### Reading a file without these keys
+
+A forward file from before this chunk has none of them. It is still a valid forward file. A reader treats the absence as "not known", never as zero realised gains. No file in `results/` or on `daily-sim` is rewritten; each file on `daily-sim` gets the keys when the simulation next writes it.
+
+### Tests (`tests/test_tax.py`, `tests/test_forward_sim.py`, `tests/test_forward_ai_trader.py`)
+
+Made-up bars; no network, and no bar is scored before 2026-12-03.
+
+- `test_each_result_and_the_benchmark_get_the_three_fields`, `test_spy_held_never_sells_so_it_has_no_realised_gain_and_is_the_benchmark`, `test_a_rule_that_ends_out_of_the_market_has_realised_all_of_its_gain` (with no costs, a rule that holds nothing at the end has realised exactly end minus start), `test_no_forward_days_gives_no_benchmark_result`.
+- Every earlier field unchanged: `test_the_three_fields_are_added_and_every_other_byte_is_what_it_was`. The key lists pinned in `tests/test_forward_sim.py` (`test_series_fields_are_added_and_nothing_else_changes` and the tests that use `OLD_KEYS + TAX_KEYS + COST_KEYS`, and the result keys in `test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged`) and in `tests/test_forward_ai_trader.py` (`RULE_KEYS`, `TOP_KEYS`) gained the new keys and nothing else.
+
+## After tax in the scorecard
+
+Code: `scripts/loop_scorecard.py` (`after_tax`, `--tax`), `engine/tax.py` (`load_rate`), `engine/metrics.py` (`after_tax_return`). Chunk 14.5 of plan 14, part of acceptance A3. Which rate is used where: `docs/specs/sim-broker.md`, "Which tax rate is used where". Reports only (ADR-0025): nothing here changes a rule, a trade or the gate, and it is not tax advice.
+
+### With and without `--tax`
+
+- Without `--tax`: no `after_tax` key, no tax file read, no line printed. The scorecard is byte for byte what it was, whether or not the forward file has the new fields.
+- With `--tax <file>`: `after_tax` is the last section, after `ai_trader`. The seven sections before it are byte for byte what they are without the flag, and the written file is the old file with the new section before its closing brace.
+- The path is always given. No code path reads `config/tax.yaml` by default. Passing `--tax config/tax.yaml` in the daily loop is chunk 14.6.
+- `--tax` never makes a run fail: a missing or wrong tax file is a section with a null rate, exit 0. A bad forward file is exit 2 as before.
+
+### The sum
+
+For a rule's entry and for `benchmark_result`, with `rate` from the file:
+
+```
+return_before_tax = end_equity / start_equity - 1
+return_after_tax  = (end_equity - rate * max(0, realised_pnl)) / start_equity - 1
+```
+
+Both by `engine.metrics.after_tax_return` (the first at a rate of 0), rounded to 6 decimals. Tax is charged on net realised gains only. Open positions are untaxed, so SPY held, which never sells, is the same before and after tax. A net realised loss gives no credit: the two returns are then equal. Example with a made-up rate of 0.25: $2,000 grew to $2,300 and $200 of the gain was realised; the tax is $50; before tax +15%, after tax (2,300 - 50) / 2,000 - 1 = +12.5%.
+
+`return_before_tax` comes from the forward file's unrounded equities. The returns in `changes`, `baselines` and `ai_trader` come from curve points rounded to cents, so the same rule's whole-window return there can differ from `return_before_tax` in the last decimals.
+
+### Fields
+
+| Field | Meaning |
+|---|---|
+| `rate` | The rate read from the file, a fraction from 0 to 1, or `null` when there is no rate. |
+| `reason` | `null` with a rate. With no rate, why, word for word from `engine.tax.load_rate`: the file is not there, cannot be read as YAML, is not a mapping, has no `short_term_tax_rate`, or the value is not a number or not from 0 to 1. The reason never repeats what the file holds. |
+| `basis` | One fixed sentence saying what the tax is charged on (the rule above) and that it is reports only and not tax advice. |
+| `benchmark` | `null` with no rate. Else `symbol` (the forward file's `benchmark`), `return_before_tax`, `return_after_tax` and `note`, from the forward file's `benchmark_result`. |
+| `entries` | `[]` with no rate. Else one object for each rule of the forward file's `results`, in the file's order: `rule`, `label` (`paper_rules.label`), `current` (the forward file's mark, `true` or `false`), `return_before_tax`, `return_after_tax`, `note`. The AI trader's entry is no rule and has no line. |
+| `note` (in `benchmark` and in an entry) | `null` when both returns are given. Else both are `null` and the note says why: the forward file has no `realised_pnl`, `start_equity` and `end_equity` there (a file from before this chunk); one of the three is not a usable number (not a finite number, `start_equity` not above 0, `end_equity` below 0); or there are under two forward days. Never an error, and never a zero for what is not known. |
+
+With a made-up rate:
+
+```json
+"after_tax": {"rate": 0.25, "reason": null,
+ "basis": "Tax at the rate on net realised gains only: open positions are untaxed and a net realised loss gives no credit (ADR-0025). Reports only; not tax advice.",
+ "benchmark": {"symbol": "SPY", "return_before_tax": 0.05, "return_after_tax": 0.05, "note": null},
+ "entries": [{"rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "current": true,
+              "return_before_tax": 0.15, "return_after_tax": 0.125, "note": null}]}
+```
+
+With no rate:
+
+```json
+"after_tax": {"rate": null, "reason": "there is no tax file",
+ "basis": "Tax at the rate on net realised gains only: open positions are untaxed and a net realised loss gives no credit (ADR-0025). Reports only; not tax advice.",
+ "benchmark": null, "entries": []}
+```
+
+### Where the rate appears
+
+The rate is read from the file and written to the scorecard file, in `after_tax.rate`. The command line does not print it: its one line for the section is `loop_scorecard: after tax: a rate was read; 3 rules and the benchmark`, or `loop_scorecard: after tax: no rate (<reason>)`. No test or log prints a rate from `config/tax.yaml`, and it is never asked for or repeated in chat.
+
+### Schema and the other sections
+
+`schema` stays `3`, by the rule in "Output": a section is added and no field that existed changed meaning. Plan 14 says "`schema` stays 2"; that was written before chunk 16.1 raised it to 3.
+
+### Not covered (after tax in the scorecard)
+
+- Passing `--tax` in the daily loop and showing the line on the log page and the dashboard: chunk 14.6, which waits on the owner's file.
+- The AI trader and the baselines after tax. The AI trader's entry of the forward file has the three fields; a baseline's has not.
+- The doubled-cost run after tax.
+- Tax as it is really owed: no long-term rate, no loss carry-forward, no wash sales, no tax year. One flat rate on the net realised gain of the whole forward window.
+- No claim is made from the figures: the section has no "ahead" and no verdict, and it does not look at whether the benchmark's series counts dividends.
+
+### Tests (`tests/test_tax.py`)
+
+Made-up forward dicts, bars and rates; every rate is in the test or in a temporary file. No network, nothing dated in the holdout.
+
+- A3's cases: `test_a3_a_rule_with_a_realised_gain_pays_tax_on_that_gain_only` (the hand sum above), `test_a3_a_rule_with_a_realised_loss_gets_no_credit`, `test_a3_spy_held_is_the_same_before_and_after_tax`, `test_a3_no_rate_gives_a_null_rate_the_reason_and_no_figures`, `test_cli_no_rate_gives_a_null_rate_with_a_reason_and_no_figures` (no file, the example file as it ships, a rate above 1), `test_cli_without_the_flag_is_byte_for_byte_what_it_was`, `test_a3_a_forward_file_from_before_the_fields_gives_null_figures_with_a_reason_not_an_error`.
+- Also: `test_a3_a_rate_of_zero_changes_nothing_and_a_higher_rate_takes_more`, `test_a3_figures_come_from_the_three_fields_not_from_the_curve_or_total_return`, `test_a3_a_field_that_is_not_a_usable_number_gives_null_figures_and_says_so`, `test_a3_one_forward_day_gives_no_figures_never_a_zero`, `test_a3_the_ai_trader_is_no_rule_and_gets_no_line`, `test_a3_the_section_is_the_last_and_every_other_section_is_what_it_is_without_the_flag`, `test_a3_score_leaves_its_inputs_alone`.
+- The command line: `test_cli_with_a_rate_writes_the_section_and_never_prints_the_rate`, `test_cli_a_bad_forward_file_with_the_flag_still_exits_two_and_writes_nothing`.
+- The real writer's fields: `test_forward_sim_then_the_scorecard_with_a_made_up_rate`.
