@@ -116,8 +116,8 @@ def test_flag_whose_parent_is_a_file_sends_nothing(env, capsys):
 
 def test_flag_that_cannot_be_checked_sends_nothing(env, capsys, monkeypatch):
     # Same simulation as tests/test_alerts.py: the lookup fails, and the flag file is not there.
+    assert not flag_path(env).exists()                   # checked first: pathlib's own lookup would be denied too
     deny_lookups(monkeypatch, flag_path(env), flag_path(env).parent)
-    assert not flag_path(env).exists()
     assert_refused(env, flag_path(env), capsys)
 
 
