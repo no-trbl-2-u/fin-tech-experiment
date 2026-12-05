@@ -113,6 +113,14 @@ def test_dashboard_shows_the_luck_panel_beside_every_result():
         assert word in text, word
 
 
+# ---- 11.4: a rule of a new strategy type is counted (plan/11, acceptance A3) -------------------
+
+def test_a_rule_of_a_type_never_used_before_counts_as_a_new_rule_tried():
+    text = step("log")[1]
+    assert re.search(r"rule of a strategy type never used before counts in `--new-rules-tried`", text)
+    assert "engine/paper_rules.py" in text and "never left out of the count" in text
+
+
 # ---- 16.1: the months figure is for a 9 in 10 chance, and the floor is never shown as the wait ----
 
 def test_scorecard_step_says_the_months_are_for_a_9_in_10_chance():
