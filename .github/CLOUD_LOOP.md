@@ -7,7 +7,7 @@
 
 This is a first version (chunks 09.1 and 09.2). The schedule is
 switched off: a tick runs only when someone starts one by hand.
-Chunk 09.4 does the dry run and fills in the minutes below.
+Chunk 09.4 did the dry run on 2026-12-05; its minutes are below.
 
 ## What it is
 
@@ -189,9 +189,46 @@ to 80% of the account's monthly minutes (ADR-0032 point 7), and the
 paper run and the daily simulation come first.
 
 <!-- 09.4: minutes measured -->
-Not measured yet. Chunk 09.4 records here: the minutes one real
-tick used, the monthly cost at one tick a day as a share of the 80%
-budget, and the cadence that follows from it.
+Measured on 2026-12-05, one tick started by hand for chunk 09.5 (a
+small chunk: three lines of `.gitignore` and one test; run
+47569107200, model `claude-sonnet-5`, 27 turns):
+
+| Job | Time | Billed (each job rounds up to a minute) |
+|---|---|---|
+| pick | 13 s | 1 |
+| build | 4 min 32 s | 5 |
+| land | 12 s | 1 |
+| `tests` on the tick's pull request | 1 min 20 s | 2 |
+| `pr-flow` when it merged | 10 s | 1 |
+| **One tick, start to merge** | | **10** |
+
+- **One tick a day** is about 300 minutes a month. Against 80% of
+  GitHub Free's 2,000 included minutes (1,600), that is 19% of the
+  budget. Check the account's own allowance under Settings, Billing:
+  GitHub's usage figure for this run still read 0 an hour later, so
+  the billed column is worked out from job times, not read from the
+  bill.
+- **This was a small chunk.** A chunk that runs to the build job's
+  60-minute limit bills about 65 minutes, and one of those a day is
+  1,950 a month: over the budget alone. Until a medium chunk has been
+  measured, treat one tick a day as the ceiling.
+- **A tick that builds nothing** (no ready chunk, or the model token
+  refused) bills 3 minutes: pick, build and release at a minute each.
+  Seen on run 47568755655, when the secret was blank.
+- **Cadence that follows:** one tick a day at most, schedule still
+  off. Switching it on is the owner's step (chunk 10.3).
+
+What the dry run showed:
+
+- With no GitHub App, the pull request opened (the repo setting
+  "Allow GitHub Actions to create and approve pull requests" is on
+  since 2026-12-05) and `tests` did not start until the pull request
+  was closed and reopened by hand. Then it passed: 2,600 passed, none
+  skipped.
+- A blank `CLAUDE_CODE_OAUTH_TOKEN` shows in the build log as
+  `CLAUDE_CODE_OAUTH_TOKEN:` with nothing after it and the tick line
+  "Not logged in". A set one shows `***`. The tick ends green either
+  way and opens no issue, so read the "No-op reason" step.
 <!-- /09.4 -->
 
 What costs minutes before the schedule is on: nothing, unless
