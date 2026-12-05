@@ -129,8 +129,6 @@ Decisions made upfront (do not ask):
 - **A1** After the permanent stop is hit, opening orders stay
   refused across runs until the owner clears the latch, shown
   by a test.
-- **A2** The hold rule answers `hold` for each order-path file,
-  shown by tests.
 
 ## Open questions
 
@@ -139,30 +137,12 @@ Decisions made upfront (do not ask):
   The owner answered "Not sure yet" on 2026-12-04. A1 is not
   built until answered. How the owner clears the latch is
   part of the same answer.
-- Holding order-path changes widens ADR-0033's "plot only".
-  The owner's call. Default: not built until the owner agrees.
-- If order-path changes are held, do they carry the `plot`
-  label or a label of their own? A new label is a GitHub
-  setting only the owner makes. Default: the `plot` label.
+- Holding order-path changes: the owner said no on
+  2026-12-04 and dropped chunk 13.3 on 2026-12-05.
 
 ## Chunks
-Measure: 2 open · 2 closed · next A5
+Measure: 1 open · 3 closed · next A5
 
-- [ ] **13.3** The hold rule holds a pull request that touches
-  an order-path file · S · closes A2 · needs —
-  - waits on the owner: whether order-path changes are held
-    for the owner, which widens ADR-0033 point 3. Not built
-    until the owner agrees.
-  - `scripts/pr_hold.py`: the five paths in Design, matched
-    after `normalise_path`, any status, a rename or copy from
-    or to one included. Tests in `tests/test_pr_hold.py` with
-    made-up file lists: one test for each path, and near
-    misses stay `auto`.
-  - `docs/specs/pr-hold.md` and the hold step of
-    `.claude/skills/pr-review/SKILL.md` are updated in the
-    same pull request.
-  - This chunk's own pull request changes none of the five
-    paths.
 - [ ] **13.4** The permanent stop, once hit, stays hit across
   runs until the owner clears it · M · closes A1 · needs —
   - waits on the owner: whether the permanent stop latches.

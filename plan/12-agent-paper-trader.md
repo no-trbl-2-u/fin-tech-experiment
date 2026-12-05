@@ -221,31 +221,8 @@ Decisions made upfront (do not ask):
 ## Chunks
 Measure: 1 open · 2 closed · next A4
 
-- [ ] **12.4** The daily loop writes one decision file a day, before the next session opens · S ·
-  partial A3 · needs —
-  - **Waits on the owner:** the second open question (may a
-    scheduled run write the decision, under ADR-0020 points 4
-    and 5). Do not build until it is answered.
-  - Edits `.claude/skills/daily-loop/SKILL.md` and its test
-    only. One step after the rule decision is logged: decide
-    the targets from what the loop has already read (forward
-    file, ledger, scorecard), run `scripts/ai_decision.py`
-    with `--dir <pc>/ai_trader`, commit `ai_trader/` with the
-    day's log, push `paper-config`.
-  - Exit 10: already written, fine. Exit 2: no decision file
-    today; say so in the log and the report; never write the
-    file by hand and never backdate one.
-  - The step says: paper only; the file is the only output;
-    never place, cancel or modify an order, and never call a
-    broker tool, connector or outside app; no news (ADR-0012);
-    the first file adds 1 to `--new-rules-tried`.
-  - Every hard limit of the skill stays word for word.
-    `tests/test_daily_loop_skill.py` checks the step's place,
-    the script, its exit codes and flags, and those words.
-  - The chunk itself pushes no branch and writes no decision
-    file. Does not edit `.claude/settings.json`.
 - [ ] **12.6** Each day's forward file carries the AI trader · S ·
-  closes A3 · needs 12.4
+  closes A3 · needs —
   - **Waits on the owner:** the third open question. This
     chunk edits `.github/workflows/daily-sim.yml`, which no
     chunk may edit until the owner allows it in this spec.
