@@ -32,7 +32,7 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 |---|---|---|---|---|
 | 5 | A simple options fill model | [05-options-fill-model.md](05-options-fill-model.md) | planned | not chunked |
 | 6 | QuantConnect re-run for a finalist | [06-quantconnect-crosscheck.md](06-quantconnect-crosscheck.md) | planned | not chunked |
-| 9 | The build loop runs unattended on GitHub Actions | [09-cloud-build-loop.md](09-cloud-build-loop.md) | planned | 1 left |
+| 9 | The build loop runs unattended on GitHub Actions | [09-cloud-build-loop.md](09-cloud-build-loop.md) | planned | 2 left |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 1 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |

@@ -106,6 +106,9 @@ Decisions made upfront (do not ask):
 - **A4** `.github/CLOUD_LOOP.md` records the minutes that run
   used, the monthly cost at one tick a day as a share of the
   80% budget, and how to stop the loop.
+- **A6** `.env.example` is not ignored by git, and a
+  local fetch or forward simulation leaves no untracked file
+  under `data/forward/` or `results/forward/`, shown by a test.
 
 ## Open questions
 
@@ -118,7 +121,20 @@ Decisions made upfront (do not ask):
   GitHub App the playbook names.
 
 ## Chunks
-Measure: 2 open · 3 closed · next A6
+Measure: 3 open · 3 closed · next A7
 
 - [ ] **09.4** Dry run, minutes measured, operator notes · S ·
   closes A3, A4 · needs —
+- [ ] **09.5** Local simulation output is ignored, `.env.example` is not · S · closes A6 · needs —
+  - The dry run's chunk (09.4 measures the tick that builds
+    it). Edits `.gitignore` and adds one test only.
+  - `.gitignore`: after `.env.*`, a line `!.env.example`; and
+    the lines `data/forward/` and `results/forward/`. `.env`
+    and every other `.env.*` name stay ignored.
+  - The test asks git itself (`git check-ignore`) for
+    `.env`, `.env.local`, `.env.example`,
+    `data/forward/SPY.csv` and `results/forward/x.json`, and
+    skips if `git` is missing.
+  - Changes no workflow, no config and no branch. The
+    `daily-sim` branch's own `forward/` folder is not under
+    these paths and is unaffected.
