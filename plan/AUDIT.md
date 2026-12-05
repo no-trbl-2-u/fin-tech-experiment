@@ -112,4 +112,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/reconcile.md`, `docs/specs/alpaca-adapter.md`. A dollar buy's fill is recorded with the shares and price Alpaca reports, and reconciliation compares those, never the sized quantity. Nothing needed fixing. Still open: whether real Alpaca paper cash stays within the $0.01 tolerance over many fills (not provable without a real run); a fill increase of one billionth of a share is not recorded as its own fill; `reconcile(..., broker=...)` drops the starting cash unless it was recorded with the same broker tag, and then fails closed.
 - default taken: tolerances unchanged (one millionth of a share; one cent of cash in tests).
 
+### [ ] [needs-user-call] Ten pre-trade checks the governor does not fully make (13.1)
+- category: product
+- context: `docs/specs/governor.md`, "Pre-trade checks", measured against the SEC and FINRA lists of checks a broker must make before an order goes out (used as a yardstick; that rule binds brokers, not this project). Missing: nothing compares an order's size with what the symbol normally trades in a day. Partly covered: on the Alpaca path no code of ours checks the order against cash before sending; no cap on all positions added together; the charter's "$125 lost on the first $500" stop has no governor rule; nothing compares the order's price with a second price; the only order-rate period is a day and there is no cap on dollars sent per period; only the daily run refuses a duplicate order; nothing asks whether a symbol is halted or the market is open; anyone holding the keys can bypass the adapter; nothing forces a new broker to call the governor. The header of `config/limits.yaml` still calls ADR-0017 "Proposed".
+- default taken: described only; no rule was added. Each is a choice about limits or scope, so each is yours. Spec 13's later chunks build none of them.
+
 (no audit findings yet — run `/iterate audit` to populate)
