@@ -19,3 +19,85 @@ Multiple symbols per strategy, signal-day trading, any tuning (every parameter c
 - Trend: hold above SMA, cash below, cash at equality, cash until enough month-ends, uses month-end closes and not mid-month closes, a running month does not move the signal, ignores other symbols, validates `months`.
 - `test_trend_buys_next_open_after_third_month_end_and_only_after_month_ends`.
 - Runner: fractional default (6-decimal round-down, under-$1 skip reported, exact liquidation), `fractional=False` whole shares, asset_class stamped, sells first, rejects leverage, shorts, NaN.
+
+## Baselines: published simple rules, fixed (plan 15)
+
+Code: `engine/baselines.py`. A baseline is a well-known simple rule run beside the daily loop's candidates in the forward simulation, so a rule the loop picks is judged against it as well as against SPY. Each is a baseline to beat, not an edge: published results are often before costs, on the years the rule was fitted to, or weaker after publication (`research/pitch-sweep-2026-12-04/`, reference only).
+
+### The fixed list
+
+`BASELINES` is a tuple of four entries, in this order. `tests/test_baselines.py` reads this table and fails if it and the code differ, and also holds the built baselines' figures written out a third time.
+
+| id | label | symbols | asset class | parameters | built |
+|---|---|---|---|---|---|
+| `spy-trend` | SPY 10-month trend | SPY | us_equity | `{"months": 10}` | yes |
+| `spy-vol-target` | SPY volatility target 15% | SPY | us_equity | `{"target": 0.15, "lookback": 21, "step": 0.25, "max_weight": 1.0}` | yes |
+| `dual-momentum` | Dual momentum SPY, QQQ, IWM or IEF | SPY, QQQ, IWM, IEF | us_equity | `{}` | no |
+| `btc-trend` | BTC/USD 200-day trend | BTC/USD | crypto | `{}` | no |
+
+- Each entry has `id`, `label`, `symbols` (a tuple), `asset_class`, `parameters` (read-only) and `built`. An entry cannot be changed in place.
+- `build(id)` returns the strategy: `TrendSMA("SPY", 10)` for `spy-trend`, `VolTarget(BuyAndHold("SPY"), target=0.15, lookback=21, step=0.25)` for `spy-vol-target`. It raises `NotBuilt` for `dual-momentum` and `btc-trend`, and `KeyError` for an id not in the list.
+- `dual-momentum` and `btc-trend` are in the list so every forward file names all four, but their strategies have not shipped. Their parameters are empty until chunk 15.3 looks up their sources and fills them in here and in the code together. The 200 days in the `btc-trend` label is the plan's figure (`plan/15-baselines.md`), not yet a parameter.
+- `history_gap(id, bars, start)` says whether a symbol's bars reach back far enough for the rule to have a signal on day `start`: `None`, or one line saying what is missing. `spy-trend` needs 10 calendar months with a bar, each before the month `start` is in. `spy-vol-target` needs 22 closes (`lookback` + 1) in ISO weeks before the week `start` is in. Bars of the running month or week do not count, because the rules do not read them.
+
+### Never tuned, and not the daily loop's
+
+- The module reads no file, no flag and no setting. `config/candidates.yaml` and `config/paper_rules.yaml` cannot change a baseline or drop one, and `scripts/forward_sim.py` takes no flag that changes the list.
+- A baseline is not a paper rule. `engine.paper_rules.check` refuses a `baseline` key in the rules file and in a candidate (it refuses every key it does not know, and `baseline` is not one it knows), and no baseline id is a strategy name there. So the loop cannot pick a baseline as its own rule by id, and cannot mark a rule as one.
+- The daily loop may still run, as its own rule, a rule with the same settings as a baseline. That rule is then a row in the forward file's `results` like any other, and the baseline keeps its own row in `baselines`.
+- A change to a figure in the table is a change to the code, this table and the test together, in a pull request the owner merges. Because the figures are fixed, a baseline adds no attempt to the count of rules tried.
+
+### Sources, and where each baseline departs from its source
+
+Read on 2026-12-04. "Opened" means the page or file was fetched and read on that date.
+
+**`spy-trend`.** Mebane T. Faber, "A Quantitative Approach to Tactical Asset Allocation" (working paper May 2006; The Journal of Wealth Management, Spring 2007; the copy read is the February 2013 update, 70 pages).
+
+- Opened: <https://mebfaber.com/wp-content/uploads/2016/05/SSRN-id962461.pdf> (the paper) and <https://mebfaber.com/timing-model/> (the author's page on the model).
+- Would not open: <https://papers.ssrn.com/sol3/papers.cfm?abstract_id=962461> (the SSRN page; HTTP 403).
+- What the source publishes (pages 21 and 22 of the copy read): buy when the monthly price is above the 10-month simple moving average; sell and move to cash when it is below. The model is updated once a month, on the last day of the month, and prices during the month are ignored. Entry and exit are at the close on the day of the signal. Every series is a total return series, dividends included. Cash earns the 90-day Treasury bill rate. Taxes, commissions and slippage are left out. The author says he chose 10 months to be representative and because it is closest to the 200-day average (page 57).
+- `months = 10`: the source's figure.
+- Departures:
+  - The source tests the S&P 500 total return index from 1901. This baseline holds SPY, a fund that tracks it, and counts dividends only when the bars were fetched with an adjustment that includes them (the forward file's `series` says which).
+  - Cash earns nothing here. The source's cash earns the Treasury bill rate, so the source's rule does better than this one in months spent out of the market.
+  - The trade is at the next session's open, with the simulated broker's costs, not at the signal day's close with no costs.
+  - A month-end close equal to the average means cash here. The source's two rules do not say what happens at equality.
+  - The source runs the rule on five asset classes, each a fifth of the portfolio. Only the US stocks leg is used.
+  - The month-end is the last bar of the month in the data (see `TrendSMA` above).
+
+**`spy-vol-target`.** Alan Moreira and Tyler Muir, "Volatility Managed Portfolios", NBER Working Paper 22208 (April 2016, revised June 2016).
+
+- Opened: <https://www.nber.org/papers/w22208> (the abstract page) and <https://www.nber.org/system/files/working_papers/w22208/w22208.pdf> (the working paper, 57 pages).
+- Not opened: the version published in The Journal of Finance in 2017, which `engine/strategies.py` names. The figures below are the working paper's.
+- What the source publishes (sections 2.2, 3.2 and 3.3, Tables 4 and 5): each month, hold the market portfolio with a weight of `c` divided by the previous month's realised variance, the variance measured on that month's daily returns (22 days in the paper's formula). `c` is one constant, chosen so the managed portfolio has the same standard deviation as buy and hold over the whole sample. The weight is re-set once a month and is above 1 in calm months (leverage). The paper also reports variants that trade less: dividing by volatility in place of variance, and capping the weight at 1 ("no leverage") or 1.5.
+- Departures:
+  - `max_weight = 1.0`: the weight never goes above 1, because leverage is not allowed here (`config/limits.yaml`, the weights rule above). This is the paper's "no leverage" variant, which the paper reports with a lower alpha than the unconstrained rule. `VolTarget` has no setting for this; it is how the class works, and `build` refuses any other figure.
+  - `target = 0.15`: no source opened; the figure is the plan's. The paper has no fixed volatility target: its `c` is fitted over the whole sample, which a rule running forward cannot know. Here the weight is 0.15 divided by realised volatility, per year.
+  - The weight is divided by volatility, not variance. The paper lists this as a variant (Table 4), not its main rule.
+  - `lookback = 21`: no source opened; the figure is the plan's. The paper measures the previous calendar month (22 days in its formula); here it is the 21 daily returns ending at the last completed week.
+  - `step = 0.25`: no source opened; the figure is the plan's. The weight is rounded down to a multiple of 0.25 so it changes rarely. The paper does not round.
+  - The weight is re-read at each week-end, not once a month.
+  - The paper scales the excess return of the whole US market (Kenneth French's market factor). This baseline holds SPY, and its cash earns nothing.
+  - The trade is at the next session's open, with the simulated broker's costs.
+
+### In the forward simulation
+
+`scripts/forward_sim.py` scores the list with the same $2,000 start, limits file and costs file as every candidate, and writes it to the forward file's top-level `baselines` list. The contract of that list is in `docs/specs/loop-log.md`, "Baselines in the forward file".
+
+### Not covered (baselines)
+
+- `dual-momentum` and `btc-trend` running: chunk 15.3. Until then both read `not built`.
+- Whether the rule in use is ahead of each baseline: the scorecard's `baselines` section and the daily table, chunk 15.4.
+- Leverage and option selling as baselines: leverage is not allowed by the limits, and options wait on spec 05.
+- A backtest of any baseline on real bars. None was run for this chunk.
+
+### Tests (`tests/test_baselines.py`, `tests/test_forward_sim.py`, `tests/test_paper_rules.py`)
+
+Made-up bars only: no network, no broker call, nothing dated in the holdout loaded from a file.
+
+- The list: `test_the_list_is_four_fixed_entries_in_a_fixed_order`, `test_symbols_and_asset_classes`, `test_an_entry_cannot_be_changed_in_place`, `test_the_list_is_read_from_no_file`.
+- Parameters pinned: `test_each_built_baseline_has_its_published_parameters`, `test_the_spec_table_and_the_code_say_the_same_thing`, `test_build_returns_the_strategy_with_the_pinned_parameters`, `test_the_volatility_target_never_holds_more_than_full_weight`.
+- Not built and unknown ids: `test_an_id_whose_strategy_has_not_shipped_is_not_built`, `test_an_unknown_id_is_refused`.
+- Not a paper rule: `test_a_baseline_is_not_a_paper_rule`; in `tests/test_paper_rules.py`, `test_a_baseline_key_is_refused_in_a_rule_and_in_a_rules_file`.
+- History: `test_trend_needs_ten_months_before_the_month_of_the_first_forward_day`, `test_volatility_target_needs_22_closes_in_weeks_before_the_first_forward_week`, `test_history_gap_ignores_other_symbols_and_refuses_unbuilt_ids`.
+- In the forward simulation: see `docs/specs/loop-log.md`, "Baselines in the forward file".

@@ -9,6 +9,8 @@ import yaml
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import forward_sim as fs  # noqa: E402
 
+from engine import baselines as bl  # noqa: E402
+from engine import paper_rules  # noqa: E402
 from engine.fetch import Row, meta_path, write_bars  # noqa: E402
 
 from helpers import costs, relaxed_limits
@@ -172,7 +174,215 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
     assert run(tmp_path) == 0
     full = out(tmp_path)
     assert list(full) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series",
-                          "results", "benchmark_curve"]
+                          "results", "benchmark_curve", "baselines"]
     drop = ("benchmark_series", "series")
     assert {k: v for k, v in full.items() if k not in drop} == {k: v for k, v in bare.items() if k not in drop}
     assert "benchmark SPY: feed iex, adjustment all, dividends yes" in capsys.readouterr().out
+
+
+# ---- 15.1: the fixed baselines, scored beside the candidates and apart from `results` ------------
+
+IDS = ["spy-trend", "spy-vol-target", "dual-momentum", "btc-trend"]
+OLD_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
+            "benchmark_curve"]
+RAN_KEYS = ["id", "label", "symbols", "parameters", "status", "total_return", "max_drawdown", "fills", "refusals",
+            "curve"]
+IDLE_KEYS = ["id", "label", "symbols", "parameters", "status", "reason"]
+
+
+def wavy(tmp_path, ds, syms=(("SPY", 1.0), ("QQQ", 1.5))):
+    """Replace setup's straight lines with closes that rise and wobble, so rules trade and differ."""
+    import math
+    for sym, k in syms:
+        write_csv(tmp_path / f"{sym}.csv", ds,
+                  [round(100 + k * i * 0.1 + 6 * k * math.sin(i / 7.0), 4) for i in range(len(ds))])
+
+
+def test_baselines_are_listed_apart_from_results_and_marked(tmp_path, capsys):
+    setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert [b["id"] for b in r["baselines"]] == IDS
+    assert [b["status"] for b in r["baselines"]] == ["ran", "ran", "not built", "not built"]
+    dates = [d for d, _ in r["benchmark_curve"]]
+    for b, entry in zip(r["baselines"], bl.BASELINES):
+        assert (b["label"], b["symbols"], b["parameters"]) == (entry.label, list(entry.symbols),
+                                                               dict(entry.parameters))
+        assert "current" not in b and "rule" not in b           # never the rule in use, never a paper rule
+        if b["status"] == "ran":
+            assert list(b) == RAN_KEYS
+            assert [d for d, _ in b["curve"]] == dates          # on the benchmark curve's dates
+            assert b["curve"][0][1] == 2000.0                   # the candidates' starting capital
+            assert isinstance(b["fills"], int) and isinstance(b["refusals"], int)
+        else:
+            assert list(b) == IDLE_KEYS and b["reason"]
+    assert len(r["results"]) == 3 and all("id" not in x for x in r["results"])
+    text = capsys.readouterr().out
+    for b in r["baselines"]:
+        assert f"baseline {b['label']}: " in text
+    assert text.count("not built") == 2
+
+
+def test_a_baseline_is_scored_with_the_candidates_capital_limits_and_costs(tmp_path):
+    """Each SPY baseline, written as a candidate too, gets the candidate's exact numbers."""
+    ds = setup(tmp_path, last_n_forward=15)
+    wavy(tmp_path, ds)
+    twins = {"spy-trend": {"symbol": "SPY", "strategy": "trend", "months": 10},
+             "spy-vol-target": {"symbol": "SPY", "strategy": "buyhold", "vol_target": 0.15}}
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(list(twins.values())))
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs(half_spread_bps=2.0, slippage_bps=3.0)))
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits(max_order_usd=500)))   # refuses a full buy
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    rows = {json.dumps(x["rule"], sort_keys=True): x for x in r["results"]}
+    for b in r["baselines"][:2]:
+        twin = rows[json.dumps(twins[b["id"]], sort_keys=True)]
+        assert b["status"] == "ran"
+        for k in ("total_return", "max_drawdown", "fills", "refusals", "curve"):
+            assert b[k] == twin[k], (b["id"], k)
+    assert sum(b["refusals"] for b in r["baselines"][:2]) > 0   # the limits file really was applied
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    assert run(tmp_path) == 0
+    free = out(tmp_path)["baselines"]
+    assert all(b["refusals"] == 0 and b["fills"] > 0 for b in free[:2])
+    assert free[0]["curve"] != r["baselines"][0]["curve"]
+
+
+def test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines(tmp_path, monkeypatch):
+    ds = setup(tmp_path, last_n_forward=15)
+    wavy(tmp_path, ds)
+    for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):
+        (tmp_path / f"{sym}.meta.json").write_text(json.dumps({"symbol": sym, "feed": "iex", "adjustment": "all"}))
+
+    def text_without_baselines():
+        full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
+        assert list(full) == OLD_KEYS + ["baselines"]
+        return json.dumps({k: v for k, v in full.items() if k != "baselines"}, indent=1), full["baselines"]
+
+    assert run(tmp_path) == 0
+    with_text, with_list = text_without_baselines()
+    monkeypatch.setattr(bl, "BASELINES", ())
+    assert run(tmp_path) == 0
+    without_text, without_list = text_without_baselines()
+    assert without_list == [] and len(with_list) == 4
+    assert with_text == without_text
+    assert (tmp_path / "o.json").read_text().startswith(without_text[:-2])    # the old fields come first, unchanged
+
+
+@pytest.mark.parametrize("cands, rules", [
+    ("[]\n", "symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n"),
+    ("", "symbol: QQQ\nstrategy: tsmom\nmonths: 3\nset_on: 2026-12-04\nreason: x\n"),
+    (yaml.safe_dump([{"symbol": "SPY", "strategy": "trend", "months": 10},
+                     {"symbol": "SPY", "strategy": "trend", "months": 3},
+                     {"symbol": "SPY", "strategy": "buyhold", "vol_target": 0.5}]),
+     "symbol: SPY\nstrategy: buyhold\nvol_target: 0.15\nset_on: 2026-12-04\nreason: x\n"),
+], ids=["empty-list", "empty-file", "same-settings-as-a-baseline"])
+def test_the_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold(tmp_path, cands, rules):
+    ds = setup(tmp_path, last_n_forward=15)
+    wavy(tmp_path, ds)
+    assert run(tmp_path) == 0
+    want = out(tmp_path)["baselines"]
+    (tmp_path / "c.yaml").write_text(cands)
+    (tmp_path / "r.yaml").write_text(rules)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["baselines"] == want and [b["status"] for b in want[:2]] == ["ran", "ran"]
+    assert [x["current"] for x in r["results"]].count(True) == 1 and not any("current" in b for b in r["baselines"])
+
+
+def test_a_candidate_with_a_baseline_key_is_refused(tmp_path):
+    setup(tmp_path)
+    for value in (True, "spy-trend", False):
+        (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "SPY", "strategy": "trend", "months": 10,
+                                                          "baseline": value}]))
+        with pytest.raises(paper_rules.RulesError, match="baseline"):
+            run(tmp_path)
+
+
+def test_a_rules_file_with_a_baseline_key_is_refused(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "r.yaml").write_text("symbol: SPY\nstrategy: trend\nmonths: 10\nbaseline: spy-trend\n"
+                                     "set_on: 2026-12-04\nreason: x\n")
+    with pytest.raises(paper_rules.RulesError, match="baseline"):
+        run(tmp_path)
+
+
+def test_no_flag_changes_the_list(tmp_path):
+    setup(tmp_path)
+    for flag in ("--baselines", "--baseline", "--no-baselines"):
+        with pytest.raises(SystemExit) as e:
+            run(tmp_path, flag, "spy-trend")
+        assert e.value.code == 2
+
+
+def test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0(tmp_path, capsys):
+    ds = weekdays(date(2025, 6, 2), 400)
+    ds = [d for d in ds if d < fs.FORWARD_START][-40:] + [d for d in ds if d >= fs.FORWARD_START][:10]
+    setup(tmp_path)
+    wavy(tmp_path, ds)                                          # about two months of SPY before the first forward day
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    trend, vol = r["baselines"][:2]
+    assert trend["status"] == "no bars" and list(trend) == IDLE_KEYS and "SPY" in trend["reason"]
+    assert vol["status"] == "ran"                               # 22 closes are enough for the volatility target
+    assert len(r["results"]) == 3 and r["days"] == 10           # the candidates are still scored
+    assert f"baseline {trend['label']}: no bars" in capsys.readouterr().out
+
+
+def test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored(tmp_path):
+    ds = setup(tmp_path)
+    os.remove(tmp_path / "SPY.csv")
+    cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
+    r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ",
+                    now=datetime_utc(2027, 6, 1))
+    assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
+    assert all("SPY" in b["reason"] and list(b) == IDLE_KEYS for b in r["baselines"][:2])
+    assert len(r["results"]) == 1 and r["results"][0]["curve"][-1][0] == ds[-1].isoformat()
+    assert "SPY" not in r["series"]
+
+
+def test_a_baselines_bars_never_add_to_series(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "QQQ", "strategy": "buyhold"}]))
+    r = fs.simulate(fs.candidates(tmp_path / "c.yaml", None), tmp_path, relaxed_limits(), costs(), bench="QQQ",
+                    now=datetime_utc(2027, 6, 1))
+    assert list(r["series"]) == ["QQQ"]                         # SPY was loaded for the baselines only
+    assert [b["status"] for b in r["baselines"][:2]] == ["ran", "ran"]
+
+
+def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
+    setup(tmp_path, last_n_forward=0)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + ["baselines"]
+    assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
+    assert all(list(b) == IDLE_KEYS for b in r["baselines"])
+    assert all("no forward days" in b["reason"] for b in r["baselines"][:2])
+
+
+def test_no_baseline_scores_a_day_before_the_first_forward_day(tmp_path):
+    setup(tmp_path)
+    assert run(tmp_path) == 0
+    for b in out(tmp_path)["baselines"][:2]:
+        assert b["curve"][0][0] == "2026-12-03" and min(d for d, _ in b["curve"]) >= "2026-12-03"
+
+
+def datetime_utc(y, m, d):
+    from datetime import datetime, timezone
+    return datetime(y, m, d, tzinfo=timezone.utc)
+
+
+def test_an_unreadable_file_or_other_forward_dates_read_no_bars(tmp_path):
+    ds = setup(tmp_path)
+    cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
+
+    def statuses():
+        r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
+        assert len(r["results"]) == 1 and [b["status"] for b in r["baselines"][2:]] == ["not built", "not built"]
+        return [(b["status"], b["reason"]) for b in r["baselines"][:2]]
+
+    write_csv(tmp_path / "SPY.csv", ds[:-1], [100 + i * 0.1 for i in range(len(ds) - 1)])   # one forward day short
+    assert statuses() == [("no bars", "SPY: its forward dates are not the benchmark's")] * 2
+    (tmp_path / "SPY.csv").write_text("date,open,high,low,close,volume\n2026-12-03,oops,1,1,1,1\n")
+    for status, reason in statuses():
+        assert status == "no bars" and reason.startswith("SPY: bars file not readable")

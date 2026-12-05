@@ -50,3 +50,16 @@ def test_paper_run_uses_rules_file(tmp_path, capsys):
     assert rec["rules"] == "SPY weekly 4"
     rules.write_text("symbol: SPY\n")
     assert t.go(tmp_path, "--rules", str(rules)) == 2
+
+
+# ---- 15.1: a baseline is fixed in engine/baselines.py and is never a paper rule -----------------
+
+@pytest.mark.parametrize("value", [True, False, "spy-trend", None])
+def test_a_baseline_key_is_refused_in_a_rule_and_in_a_rules_file(tmp_path, value):
+    with pytest.raises(pr.RulesError, match="baseline"):
+        pr.check({**BASE, "baseline": value})
+    f = tmp_path / "rules.yaml"
+    f.write_text(yaml.safe_dump({**BASE, "symbol": "SPY", "strategy": "trend", "months": 10, "baseline": value}))
+    with pytest.raises(pr.RulesError, match="baseline"):
+        pr.load(f)
+    assert "baseline" not in pr.KEYS
