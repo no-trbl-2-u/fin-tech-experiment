@@ -12,7 +12,7 @@ Rules (fail closed):
   allows 9). Alpaca accepts fractional orders only as time_in_force=day market orders in
   regular hours, so every us_equity order is sent as DAY; an order under $1 notional
   (qty * est_price) is refused here before it reaches Alpaca.
-- Dollar buys (plan/04-notional-buys.md): request_fields() is the one place that decides what
+- Dollar buys (spec 04, complete; plan/bearings.md): request_fields() is the one place that decides what
   is sent. A us_equity buy with a fractional qty and an est_price goes as a NOTIONAL market
   order for qty * est_price rounded DOWN to whole cents (Alpaca rejects a notional with more
   than 2 decimals, and qty together with notional); every other order goes with qty, as
