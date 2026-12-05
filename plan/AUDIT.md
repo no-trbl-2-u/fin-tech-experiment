@@ -249,3 +249,15 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - default taken: one tick a day is written down as the ceiling, and the schedule stays off (10.3 is yours). Not done: the GitHub App, which would start tests without the close and reopen.
 
 (no audit findings yet — run `/iterate audit` to populate)
+
+### [ ] [needs-user-call] Skeptic audit 2026-12-05: engineering fixes proposed, none built
+- category: engineering
+- context: `docs/experiments/analysis-audit-2026-12-05.md`. Proposed:
+  - trial registry giving N and effective N;
+  - `engine/overfit.py`, promoted from `scripts/analyze_checkin.py`, with DSR and PBO on every rule change;
+  - holdout bars in a sealed file, with clamped loaders and a CI test;
+  - a loss-metric basket in `engine/metrics.py`;
+  - engine commit and data sha256 in result files, and a diagnosis of the grid-0011 non-reproduction;
+  - same-basis benchmark and cash at the risk-free rate in long-history runs;
+  - an honest label for the paper rule ("fails return limb").
+- default taken: nothing built yet. Waiting on Q-AUD-1 to Q-AUD-6, because some items depend on those answers.
