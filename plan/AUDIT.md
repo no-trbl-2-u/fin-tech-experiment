@@ -243,4 +243,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `engine/envkeys.py`; `scripts/fetch_bars.py`; `docs/specs/fetch.md`; `docs/specs/alpaca-adapter.md`. You asked for the project to work with the names in your `.env`. Choices the builder made: the code reads `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` first, then `ALPACA_API_KEY` and `ALPACA_API_SECRET`, never one of each; only `scripts/fetch_bars.py` falls back to the `.env` file, and it takes those names from it and nothing else; `scripts/daily_paper_run.py` does not read `.env`, because with it a local `--submit` would place paper orders where before it could not start; no code reads `ALPACA_API_BASE_URL`, and the adapter is still paper only; `.env.example` is tracked although `.gitignore` ignores `.env.*`.
 - default taken: built as described. The workflows and the two GitHub secrets are unchanged: their names already match your `.env`.
 
+### [ ] [needs-user-call] The cloud loop's dry run: what was measured and what was assumed (09.4)
+- category: product
+- context: `.github/CLOUD_LOOP.md`, "Minutes and budget". Measured: one small tick (chunk 09.5) took 13 s to pick, 4 min 32 s to build and 12 s to land, and its pull request's tests 1 min 20 s. Assumed: each job bills a whole minute, so about 10 a tick; your account has GitHub Free's 2,000 minutes a month (the token could not read your plan, and GitHub's usage figure for the run read 0); one small chunk stands for the rest. On 2026-12-05 you allowed "Allow GitHub Actions to create and approve pull requests", and it is on. With no GitHub App, a loop pull request's tests start only after someone closes and reopens it.
+- default taken: one tick a day is written down as the ceiling, and the schedule stays off (10.3 is yours). Not done: the GitHub App, which would start tests without the close and reopen.
+
 (no audit findings yet — run `/iterate audit` to populate)
