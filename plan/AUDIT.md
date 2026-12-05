@@ -147,4 +147,14 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/stop-flag.md`, difference 8 and "A stop path that is empty or not given". `is_stopped("")` answers `True` (before: `False`), under the standing decision that the stop flag fails closed on every OS. What follows: `scripts/daily_paper_run.py --stop-path "" --submit` ends `REFUSED` with exit code 2 (before: it submitted, with the adapter's check off too); `AlpacaPaperBroker(stop_path="")` refuses every order; `scripts/alerts.py --stop-path ""` reports the flag as set (before: no check). An omitted `--stop-path` on the alerts script is still not checked. No workflow passes an empty path, so no scheduled run changes; the change can only refuse more. Left as it was: a flag set in the middle of a run refuses the remaining orders one by one and the run still exits 0, and a stopped submit run writes no ledger record (differences 6 and 7).
 - default taken: empty means stopped. Owner's call: confirm, or say an empty path should be an error at start-up; and whether a flag set mid-run should fail the job.
 
+### [ ] [needs-user-call] The strategy table: what changed for callers (11.4)
+- category: engineering
+- context: `docs/specs/strategies.md`, "How a type is added"; `engine/paper_rules.py` `TABLE`. Choices the builder made: `STRATEGIES` is now a live view of the table's names, not a `set` object (same members; code needing a real set must wrap it); `label` on an unknown or non-string name raises `RulesError` where it raised `KeyError` or `TypeError`; an entry's list of keys is declared and tested but not enforced when a rule is built; a type needing a brand-new key also needs a range check added in `check`. `engine/grid.py` keeps its own list of types and nothing ties it to the table.
+- default taken: built as described. Behaviour of the four existing types is unchanged.
+
+### [ ] [needs-user-call] The AI trader's decision file: what the checker refuses (12.1)
+- category: product
+- context: `docs/specs/ai-trader.md`; `engine/ai_trader.py`, `scripts/ai_decision.py`. Choices the builder made: the checker itself refuses a file whose `written_at` is at or after its session's open, so one late file in the folder stops the whole folder being read (it is not skipped); times are whole seconds ending in `Z` only; sessions before 2026-12-03 are refused; anything in the folder not named `YYYY-MM-DD.json` is refused; with no market calendar installed the writer refuses (no fixed 09:30 fallback). Known weakness: `written_at` is self-reported, so a hand-edited file can claim any time; real proof would be the commit time on `paper-config`, which nothing reads. This bears on ADR-0034 ("what would change this").
+- default taken: built as described. Owner's call: whether a late file should stop the folder or be skipped, and whether the commit time should be checked.
+
 (no audit findings yet — run `/iterate audit` to populate)
