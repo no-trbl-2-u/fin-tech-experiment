@@ -108,3 +108,106 @@ def test_run_leaves_a_head_record_that_agrees_with_its_ledger(env):
     assert cli.main(args(env, "r10")) == 0
     led = Ledger(env / "results" / "r10.ledger.jsonl")
     assert led.verify() == (True, None) and led.tail_state() == "checked"
+
+
+# ---- 14.4: the doubled-cost run and the fragile mark (plan/14, acceptance A2) ----------------------
+
+# Every key of the result file before chunk 14.4.
+OLD_KEYS = ["asset_class", "benchmark_note", "capital", "costs_file", "counts_as_result", "end", "experiment",
+            "experiment_status", "fills", "fractional", "limits_file", "metrics", "refusals",
+            "session_close_source", "start", "strategy", "symbol", "tax_report"]
+NEW_KEYS = ["cost_model", "costs_used", "fragile", "stressed"]
+
+
+def old_text(path):
+    full = json.loads(path.read_text())
+    assert sorted(full) == sorted(OLD_KEYS + NEW_KEYS)
+    return json.dumps({k: full[k] for k in OLD_KEYS}, indent=2, sort_keys=True)
+
+
+def test_result_has_the_doubled_run_the_costs_used_and_the_cost_model(env, capsys):
+    from engine.broker import COST_MODEL
+    assert cli.main(args(env, "s1", "trend")) == 0
+    res = json.loads((env / "results" / "s1.json").read_text())
+    st, m = res["stressed"], res["metrics"]
+    assert sorted(st) == ["beats_return", "benchmark_return", "cost_multiplier", "max_drawdown", "total_return"]
+    assert st["cost_multiplier"] == 2
+    assert st["benchmark_return"] == m["benchmark"]["total_return"]       # the frictionless curve, both times
+    assert st["beats_return"] is (st["total_return"] >= st["benchmark_return"])
+    assert res["fills"] >= 1 and st["total_return"] < m["strategy"]["total_return"]   # twice the costs, less left
+    assert res["fragile"] in (True, False, None)
+    assert res["costs_used"] == yaml.safe_load(open(COSTS_PATH)) and res["cost_model"] == COST_MODEL == 1
+    assert "at 2x costs" in capsys.readouterr().out
+
+
+def test_doubled_run_leaves_every_older_field_and_the_ledger_as_they_were(env, monkeypatch):
+    import engine.broker as broker
+    assert cli.main(args(env, "s2", "trend")) == 0
+    monkeypatch.setattr(cli, "STRESS_MULTIPLIER", 7)                     # another second run entirely
+    assert cli.main(args(env, "s3", "trend")) == 0
+    two, seven = env / "results" / "s2.json", env / "results" / "s3.json"
+    assert old_text(two).replace("s2", "sX") == old_text(seven).replace("s3", "sX")
+    r2, r7 = json.loads(two.read_text()), json.loads(seven.read_text())
+    assert r7["stressed"]["cost_multiplier"] == 7
+    assert r7["stressed"]["total_return"] < r2["stressed"]["total_return"]
+    assert r2["costs_used"] == r7["costs_used"] == broker.load_costs(COSTS_PATH)      # the base costs, not doubled
+    # the ledger beside the result holds the base run only, and nothing else is left in the folder
+    fills = [r for r in Ledger(env / "results" / "s2.ledger.jsonl") if r["kind"] == "fill"]
+    assert len(fills) == r2["fills"]
+    assert sorted(p.name for p in (env / "results").iterdir()) == sorted(
+        f"{n}{ext}" for n in ("s2", "s3") for ext in (".json", ".ledger.jsonl", ".ledger.jsonl.head"))
+
+
+def fragile_run(tmp_path, name, second_open, half_spread_bps):
+    """Buy and hold on bars that are flat at 100 except the second session's open, where the rule buys.
+    The benchmark is the same closes with no costs, so the rule leads by what it saved at that open."""
+    dates = weekdays(date(2019, 1, 1), 300)
+    lines = ["date,open,high,low,close,volume"]
+    for i, d in enumerate(dates):
+        o = second_open if i == 1 else 100.0
+        lines.append(f"{d.isoformat()},{o},102,90,100.0,1000")
+    (tmp_path / "flat.csv").write_text("\n".join(lines) + "\n")
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    (tmp_path / "costs.yaml").write_text(yaml.safe_dump(
+        {"half_spread_bps": half_spread_bps, "slippage_bps": 0.0, "commission_usd": 0.0, "short_term_tax_rate": 0.24}))
+    assert cli.main(["--csv", str(tmp_path / "flat.csv"), "--strategy", "buyhold", "--start", "2019-01-01",
+                     "--end", "2020-01-31", "--out", str(tmp_path / "results" / f"{name}.json"),
+                     "--limits", str(tmp_path / "limits.yaml"), "--costs", str(tmp_path / "costs.yaml"),
+                     "--experiments-dir", str(tmp_path)]) == 0
+    return json.loads((tmp_path / "results" / f"{name}.json").read_text())
+
+
+def test_fragile_is_true_when_the_lead_is_smaller_than_the_doubled_costs(tmp_path, capsys):
+    r = fragile_run(tmp_path, "f1", second_open=99.0, half_spread_bps=60.0)      # saves 1%, pays 0.6% then 1.2%
+    m = r["metrics"]
+    assert m["strategy"]["total_return"] >= m["benchmark"]["total_return"]
+    assert r["stressed"]["total_return"] < r["stressed"]["benchmark_return"]
+    assert r["stressed"]["beats_return"] is False and r["fragile"] is True
+    assert "FRAGILE" in capsys.readouterr().out
+
+
+def test_fragile_is_false_when_the_rule_leads_at_both_cost_levels(tmp_path, capsys):
+    r = fragile_run(tmp_path, "f2", second_open=99.0, half_spread_bps=10.0)      # saves 1%, pays 0.1% then 0.2%
+    assert r["stressed"]["total_return"] >= r["stressed"]["benchmark_return"]
+    assert r["stressed"]["beats_return"] is True and r["fragile"] is False
+    assert "FRAGILE" not in capsys.readouterr().out
+
+
+def test_fragile_is_null_when_the_rule_is_behind_at_the_base_costs(tmp_path, capsys):
+    r = fragile_run(tmp_path, "f3", second_open=101.0, half_spread_bps=10.0)     # pays 1% more at the open
+    m = r["metrics"]
+    assert m["strategy"]["total_return"] < m["benchmark"]["total_return"]
+    assert r["stressed"]["beats_return"] is False and r["fragile"] is None
+    assert "FRAGILE" not in capsys.readouterr().out
+
+
+def test_costs_that_cannot_be_doubled_stop_the_run_before_anything_is_written(env):
+    from engine.broker import BrokerError
+    c = yaml.safe_load(open(COSTS_PATH))
+    c["crypto"]["fee_taker_bps"] = 6000                                  # doubled: over the 10,000 bps the broker takes
+    (env / "big.yaml").write_text(yaml.safe_dump(c))
+    a = args(env, "s9")
+    a[a.index("--costs") + 1] = str(env / "big.yaml")
+    with pytest.raises(BrokerError):
+        cli.main(a)
+    assert not (env / "results").exists()

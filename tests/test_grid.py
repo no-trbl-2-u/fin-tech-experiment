@@ -232,3 +232,257 @@ def test_calendar_false_loads_saturday_bars(tmp_path):
     assert r["results"][0]["metrics"]["refusals"] == 0
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "calendar": "no"})
+
+
+# ---- 14.4: the doubled-cost run and the fragile mark (plan/14, acceptance A2) ----------------------
+
+# Every key the output had before chunk 14.4. The chunk adds `cost_model` to meta and `stressed`, `fragile`
+# and `costs_used` to each result, and changes nothing else.
+META_KEYS = ["attempt_count", "capital", "experiment", "gate", "grid_size", "holdout_starts_after",
+             "holdout_untouched", "holdout_years", "note", "symbols", "tuning_end", "verdict_label",
+             "window_end_full", "window_start"]
+METRIC_KEYS = ["after_tax_total_return", "benchmark_cagr", "benchmark_max_drawdown", "benchmark_total_return",
+               "cagr", "dd_ratio", "drawdown_ok", "end", "end_equity", "gate_pass", "max_drawdown", "realised_pnl",
+               "refusals", "return_diff", "return_ok", "shortfall", "start", "start_equity", "total_return",
+               "trades", "verdict_label"]
+NEW_RESULT_KEYS = ["costs_used", "fragile", "stressed"]
+
+
+def old_fields(r):
+    """The output as text with the keys of chunk 14.4 taken out, after checking they are the only new ones."""
+    r = json.loads(json.dumps(r))
+    assert sorted(r) == ["best", "dials", "meta", "results", "tax_dial"]
+    assert sorted(r["meta"]) == sorted(META_KEYS + ["cost_model"])
+    del r["meta"]["cost_model"]
+    for x in r["results"]:
+        assert sorted(x["metrics"]) == METRIC_KEYS
+        assert sorted(set(x) - {"montecarlo", "curve"}) == sorted(["combo", "metrics"] + NEW_RESULT_KEYS)
+        for k in NEW_RESULT_KEYS:
+            del x[k]
+    assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"] and sorted(r["best"]["metrics"]) == METRIC_KEYS
+    return json.dumps(r, indent=1, sort_keys=True)
+
+
+def write_variants_before_14_4(tmp, combo, spec, base_limits, base_costs):
+    """engine.grid._write_variants as it was before chunk 14.4, word for word: its own three-key loop."""
+    import copy
+    from pathlib import Path
+    lim = copy.deepcopy(base_limits)
+    for k in grid.LIMIT_DIALS:
+        if k in combo:
+            lim[k] = combo[k]
+    if "daily_loss_stop_pct" in combo:
+        lim.pop("daily_loss_stop_usd", None)
+    if "max_order_pct" in combo:
+        lim.pop("max_order_usd", None)
+    cost = dict(base_costs)
+    m = combo.get("cost_multiplier", 1.0)
+    for k in ("half_spread_bps", "slippage_bps", "commission_usd"):
+        cost[k] = cost[k] * m
+    lp, cp = Path(tmp) / "limits.yaml", Path(tmp) / "costs.yaml"
+    lp.write_text(yaml.safe_dump(lim), encoding="utf-8")
+    cp.write_text(yaml.safe_dump(cost), encoding="utf-8")
+    return lp, cp
+
+
+def test_each_result_has_the_doubled_run_and_the_output_names_its_costs(env):
+    from engine.broker import COST_MODEL, load_costs, scale_costs
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["dials"] = {"cost_multiplier": [1, 2]}
+    r = grid.run_grid(grid.load_spec(raw))
+    assert r["meta"]["cost_model"] == COST_MODEL == 1
+    base = load_costs(COSTS_PATH)
+    by = {(x["combo"]["strategy"], x["combo"].get("months"), x["combo"]["cost_multiplier"]): x for x in r["results"]}
+    assert len(by) == 6
+    for (strat, months, cm), x in by.items():
+        st, m = x["stressed"], x["metrics"]
+        assert list(st) == ["cost_multiplier", "total_return", "max_drawdown", "benchmark_return", "beats_return"]
+        assert st["cost_multiplier"] == 2
+        assert st["benchmark_return"] == m["benchmark_total_return"]     # the frictionless curve, both times
+        assert st["beats_return"] is (st["total_return"] >= st["benchmark_return"])
+        assert x["fragile"] is ((not st["beats_return"]) if m["return_ok"] else None)
+        assert x["costs_used"] == scale_costs(base, cm)                  # after the combination's own multiplier
+        assert st["total_return"] < m["total_return"]
+    for strat, months in (("buyhold", None), ("trend", 3), ("trend", 6)):
+        one, two = by[(strat, months, 1)], by[(strat, months, 2)]
+        # the doubled run of a combination doubles that combination's own costs: 1x doubled is the 2x combination
+        assert one["stressed"]["total_return"] == two["metrics"]["total_return"]
+        assert one["stressed"]["max_drawdown"] == two["metrics"]["max_drawdown"]
+        assert two["stressed"]["total_return"] < one["stressed"]["total_return"]      # 4x the base costs
+    assert json.loads(json.dumps(r["results"][0]["costs_used"])) == base             # 1x: the file as loaded
+
+
+def test_doubled_run_is_not_an_attempt_and_grid_size_is_unchanged(env, monkeypatch):
+    t, _ = env
+    spec = grid.load_spec(t / "spec.yaml")
+    calls, real = [], grid.run
+    monkeypatch.setattr(grid, "run", lambda *a, **k: calls.append(1) or real(*a, **k))
+    r = grid.run_grid(spec)
+    assert len(calls) == 24                                              # every combination ran twice
+    assert r["meta"]["attempt_count"] == r["meta"]["grid_size"] == len(r["results"]) == len(grid.expand(spec)) == 12
+    assert cli.GRID_SIZE.search((t / "exp" / "0003-grid.md").read_text()).group(1) == "12"
+    assert cli.main(argv(t)) == 0                                        # the registered size still matches
+    assert json.loads((t / "g.json").read_text())["meta"]["attempt_count"] == 12
+
+
+def test_holdout_check_runs_on_the_doubled_run_too(env, monkeypatch):
+    t, dates = env
+    spec = grid.load_spec(t / "spec.yaml")
+    calls, real = [], grid.run
+
+    def second_run_strays(*a, **k):
+        calls.append(1)
+        curve = real(*a, **k)
+        if len(calls) == 2:                                              # the doubled run of the first combination
+            curve = curve + [type("P", (), {"date": dates[-1], "equity": 1.0})()]
+        return curve
+    monkeypatch.setattr(grid, "run", second_run_strays)
+    with pytest.raises(grid.HoldoutError, match="doubled"):
+        grid.run_grid(spec)
+    assert len(calls) == 2
+
+
+def test_no_bar_after_the_tuning_end_reaches_either_run(env, monkeypatch):
+    t, dates = env
+    spec = grid.load_spec(t / "spec.yaml")
+    te = grid.tuning_end_for(spec, dates)
+    seen, real = [], grid.run
+
+    def watch(strat, bars, *a, **k):
+        seen.append(max(b.date for b in bars))
+        return real(strat, bars, *a, **k)
+    monkeypatch.setattr(grid, "run", watch)
+    grid.run_grid(spec)
+    assert len(seen) == 24 and max(seen) == te < dates[-1]
+
+
+def test_existing_fields_are_byte_for_byte_what_the_three_key_loop_gave(env, monkeypatch):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    specs = [raw,                                                        # whole multipliers 1 and 3
+             {**raw, "dials": {}},                                       # no dial: the default multiplier
+             {**raw, "dials": {"cost_multiplier": [1.0, 2.5]}, "montecarlo": {"n": 20, "block": 21, "seed": 3}}]
+    now = [old_fields(grid.run_grid(grid.load_spec(s), experiment="0003", keep_curves=True)) for s in specs]
+    monkeypatch.setattr(grid, "_write_variants", write_variants_before_14_4)
+    then = [old_fields(grid.run_grid(grid.load_spec(s), experiment="0003", keep_curves=True)) for s in specs]
+    assert now == then
+    monkeypatch.undo()
+    monkeypatch.setattr(grid, "STRESS_MULTIPLIER", 7)                    # another second run entirely
+    r7 = grid.run_grid(grid.load_spec(raw), experiment="0003", keep_curves=True)
+    assert old_fields(r7) == now[0] and r7["results"][0]["stressed"]["cost_multiplier"] == 7
+
+
+@pytest.mark.parametrize("combo", [{}, {"cost_multiplier": 1}, {"cost_multiplier": 3}, {"cost_multiplier": 1.0},
+                                   {"cost_multiplier": 2.5}])
+def test_costs_variant_has_the_values_the_three_key_loop_wrote(env, tmp_path, combo):
+    from engine.broker import load_costs
+    from engine.governor import load_limits
+    t, _ = env
+    spec = grid.load_spec(t / "spec.yaml")
+    limits, base = load_limits(spec["limits"]), load_costs(COSTS_PATH)
+    kept = json.dumps(base, sort_keys=True)
+    (tmp_path / "new").mkdir(), (tmp_path / "old").mkdir()
+    lp, cp = grid._write_variants(tmp_path / "new", combo, spec, limits, base)
+    lp0, cp0 = write_variants_before_14_4(tmp_path / "old", combo, spec, limits, base)
+    assert json.dumps(base, sort_keys=True) == kept                      # the loaded costs are not altered
+    assert lp.read_text() == lp0.read_text()
+    new, old = load_costs(cp), load_costs(cp0)
+    m = combo.get("cost_multiplier", 1)
+    for k in ("half_spread_bps", "slippage_bps", "commission_usd", "short_term_tax_rate"):
+        assert new[k] == old[k] and type(new[k]) is type(old[k])
+    assert new["crypto"] == {k: v * m for k, v in base["crypto"].items()}             # the one change: see below
+    if m == 1:
+        assert new == old == base
+    if "cost_multiplier" not in combo:
+        assert cp.read_text() == cp0.read_text() and cp.read_text() == yaml.safe_dump(base)   # the same file
+
+
+def crypto_spec(t, dates, dials):
+    from datetime import timedelta
+    days = [dates[0] + timedelta(days=i) for i in range((dates[-1] - dates[0]).days + 1)]   # 7 days a week
+    write_csv(t / "btc.csv", days, [1000 + (i % 300) * 2 + i * 0.5 for i in range(len(days))])
+    lim = yaml.safe_load((t / "limits.yaml").read_text())
+    lim["crypto_exempt_symbols"] = ["BTC/USD"]
+    (t / "limits.yaml").write_text(yaml.safe_dump(lim))
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw.update(symbols=["BTC/USD"], csv={"BTC/USD": str(t / "btc.csv")},
+               benchmark={"symbol": "SPY", "csv": str(t / "spy.csv")},
+               strategies=[{"name": "trend", "months": [3]}], dials=dials)
+    return raw
+
+
+def test_cost_multiplier_now_scales_the_crypto_section(env, monkeypatch):
+    from engine.broker import load_costs
+    t, dates = env
+    raw = crypto_spec(t, dates, {"cost_multiplier": [1, 2]})
+    base = load_costs(COSTS_PATH)["crypto"]
+    one, two = grid.run_grid(grid.load_spec(raw))["results"]
+    assert one["costs_used"]["crypto"] == base
+    assert two["costs_used"]["crypto"] == {k: v * 2 for k, v in base.items()}
+    assert one["metrics"]["trades"] > 2
+    assert two["metrics"]["total_return"] < one["metrics"]["total_return"]
+    assert one["stressed"]["total_return"] == two["metrics"]["total_return"]
+    # before 14.4 the dial left the crypto section alone, so on a crypto grid it changed nothing
+    monkeypatch.setattr(grid, "_write_variants", write_variants_before_14_4)
+    was1, was2 = grid.run_grid(grid.load_spec(raw))["results"]
+    assert was1["metrics"]["total_return"] == was2["metrics"]["total_return"] == one["metrics"]["total_return"]
+
+
+def test_crypto_costs_that_cannot_be_doubled_refuse_the_grid(env):
+    t, dates = env
+    with pytest.raises(grid.GridError, match="cost"):
+        grid.run_grid(grid.load_spec(crypto_spec(t, dates, {"cost_multiplier": [300]})))   # taker fee 7,500 bps, 15,000 doubled
+
+
+def test_fragile_true_false_and_null_in_one_grid(tmp_path):
+    dates = weekdays(date(2018, 1, 2), 1500)
+    n = len(dates)
+    # buy and hold of three made-up symbols against a benchmark that gains about 9.8% over the tuning window;
+    # each buy costs 0.5% at the base costs and 1% at the doubled ones
+    for name, slope in (("spy", 0.0100), ("aaa", 0.0110), ("bbb", 0.0200), ("ccc", 0.0050)):
+        write_csv(tmp_path / f"{name}.csv", dates, [100 + slope * i for i in range(n)])
+    lim = relaxed_limits()
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(lim))
+    (tmp_path / "costs.yaml").write_text(yaml.safe_dump(
+        {"half_spread_bps": 50.0, "slippage_bps": 0.0, "commission_usd": 0.0, "short_term_tax_rate": 0.24}))
+    spec = grid.load_spec({
+        "symbols": ["AAA", "BBB", "CCC"],
+        "csv": {s: str(tmp_path / f"{s.lower()}.csv") for s in ("AAA", "BBB", "CCC")},
+        "benchmark": {"symbol": "SPY", "csv": str(tmp_path / "spy.csv")},
+        "window": {"start": "2018-01-02", "end": dates[-1].isoformat()},
+        "strategies": [{"name": "buyhold"}], "dials": {},
+        "limits": str(tmp_path / "limits.yaml"), "costs": str(tmp_path / "costs.yaml")})
+    r = grid.run_grid(spec)
+    a, b, c = r["results"]
+    assert [x["combo"]["symbol"] for x in (a, b, c)] == ["AAA", "BBB", "CCC"]
+    assert all(x["metrics"]["trades"] == 1 and x["metrics"]["refusals"] == 0 for x in (a, b, c))
+    bench = a["metrics"]["benchmark_total_return"]
+    # AAA leads by less than its doubled costs
+    assert a["metrics"]["total_return"] >= bench > a["stressed"]["total_return"]
+    assert a["metrics"]["return_ok"] is True and a["stressed"]["beats_return"] is False and a["fragile"] is True
+    # BBB leads at both cost levels
+    assert b["stressed"]["total_return"] >= bench
+    assert b["metrics"]["return_ok"] is True and b["stressed"]["beats_return"] is True and b["fragile"] is False
+    # CCC is behind at the base costs: no mark
+    assert c["metrics"]["total_return"] < bench
+    assert c["metrics"]["return_ok"] is False and c["fragile"] is None
+    assert r["meta"]["attempt_count"] == r["meta"]["grid_size"] == 3
+    assert all(x["costs_used"]["half_spread_bps"] == 50.0 for x in (a, b, c))
+
+
+def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, capsys):
+    t, _ = env
+    assert cli.main(argv(t)) == 0
+    r = json.loads((t / "g.json").read_text())
+    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}     # no new top-level key
+    assert r["meta"]["cost_model"] == 1
+    assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
+    assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]
+    n = sum(1 for x in r["results"] if x["fragile"])
+    assert f"at 2x costs: {n} of 12 results fragile" in capsys.readouterr().out
+
+
+def test_no_test_bar_reaches_the_holdout():
+    # the made-up bars of this file end before the holdout (2024-12-03 to 2026-12-02) begins
+    assert weekdays(date(2018, 1, 2), 1500)[-1] < date(2024, 12, 3)
