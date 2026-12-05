@@ -3,7 +3,7 @@
   python3 scripts/loop_fence.py <base> <head> [--branch <name>]...
   python3 scripts/loop_fence.py --stdin [--branch <name>]...  < name-status.txt
 
-The cloud build loop (plan/09-cloud-build-loop.md) builds one chunk on a branch and opens a pull
+The cloud build loop (spec 09, complete; plan/bearings.md) builds one chunk on a branch and opens a pull
 request. ADR-0032 point 4 lists what that pull request may not touch. This script is the check:
 `.github/workflows/march.yml` runs it in the land job, after the kit's own fence
 (`scripts/cloud/tick.mjs fence`) and before any token that can push exists.

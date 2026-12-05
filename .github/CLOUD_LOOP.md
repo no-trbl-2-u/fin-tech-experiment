@@ -3,7 +3,7 @@
 > A GitHub Actions job that builds one chunk of `plan/` and opens a
 > pull request, with no session open. It builds only. It cannot
 > trade. ADR-0032 allows it and sets its limits;
-> `plan/09-cloud-build-loop.md` is the spec.
+> Spec 09 is complete; its lasting rules are in `plan/bearings.md`.
 
 This is a first version (chunks 09.1 and 09.2). The schedule is
 switched off: a tick runs only when someone starts one by hand.
