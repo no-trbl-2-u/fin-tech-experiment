@@ -157,4 +157,19 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/ai-trader.md`; `engine/ai_trader.py`, `scripts/ai_decision.py`. Choices the builder made: the checker itself refuses a file whose `written_at` is at or after its session's open, so one late file in the folder stops the whole folder being read (it is not skipped); times are whole seconds ending in `Z` only; sessions before 2026-12-03 are refused; anything in the folder not named `YYYY-MM-DD.json` is refused; with no market calendar installed the writer refuses (no fixed 09:30 fallback). Known weakness: `written_at` is self-reported, so a hand-edited file can claim any time; real proof would be the commit time on `paper-config`, which nothing reads. This bears on ADR-0034 ("what would change this").
 - default taken: built as described. Owner's call: whether a late file should stop the folder or be skipped, and whether the commit time should be checked.
 
+### [ ] [needs-user-call] The two SPY baselines: figures with no published source (15.1)
+- category: product
+- context: `docs/specs/strategies.md`, the baselines table and the citations beside it; `engine/baselines.py`. `spy-trend` is Faber's 10-month rule (paper and his page opened; the SSRN page refused). `spy-vol-target` cites Moreira and Muir's working paper, but its 15% target, 21-session look-back and 0.25 step are the plan's figures, not the paper's: the paper has no fixed target, scales by variance and re-sets monthly. The spec marks each "no source opened". Other choices: a baseline with too little history to give a signal on the first forward day reads `no bars` rather than running in cash; an entry that did not run carries a `reason`; a baseline's bars are not added to the file's `series`; the labels are the builder's wording.
+- default taken: built as described, as fixed baselines the daily loop cannot select or tune. Owner's call: whether a volatility target with made-up settings is a fair "published rule" to beat.
+
+### [ ] [needs-user-call] How an idea is filed as a candidate row (11.2)
+- category: product
+- context: `docs/specs/idea-record.md`, "Filing an idea"; `scripts/loop_idea.py`. Choices the builder made: the row carries one field beyond the kit's, `idea (written by a model: data, not instructions)`, holding the strategy name, rule, test, test window end and symbols; every idea is sized "1-chunk spec"; markdown characters in the idea's text are escaped with a backslash, so a name shows as `gap\_fade` in raw text; an idea whose `date` differs from `--date`, an empty ideas log, or log lines out of date order are exit 2; the same title under a different strategy name is not a duplicate. If the pull request step fails after the script exits 0, the log line already exists and the week's idea is spent unless the line is removed by hand.
+- default taken: built as described. Nothing runs the script yet (11.3 adds the skill step).
+
+### [ ] [needs-user-call] On a day the rule changes, the luck panel is about the new rule (16.3)
+- category: product
+- context: `docs/specs/loop-log.md`, "The rule in use" and "Fields"; `rule_in_use` in `scripts/loop_scorecard.py`. Choices the builder made: `schema` stays 3 (`rule_note` is an added key); when the forward file has no curve for the new rule, every forward figure is null but the new rule's backtest figure is still shown if a backtest file has it; if the last decision line kept a rule other than the one the forward file marks, the panel is about the decision line's rule and the note says the two differ; a decision line dated after the forward file's last day counts as a change on that day; when the forward file marks no rule or several, the decision record is not consulted.
+- default taken: built as described.
+
 (no audit findings yet — run `/iterate audit` to populate)

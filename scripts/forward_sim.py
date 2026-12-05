@@ -11,6 +11,11 @@ benchmark start the same way. Bars not yet complete at run time (known_at after 
 The output names the price series of every symbol loaded (`series`, and `benchmark_series` for the
 benchmark): feed, adjustment and whether that adjustment counts dividends in, read from the
 <SYMBOL>.meta.json that fetch_bars.py writes beside each CSV. No readable meta: "unknown", never true.
+Baselines (plan/15): the fixed list in engine/baselines.py is scored with the same capital, limits and
+costs and written to a top-level `baselines` list, apart from `results`. It is the same whatever
+--candidates and --rules hold, and no flag changes it. Each entry has `status`: "ran", "no bars" (a
+symbol's file is missing, unreadable or too short; `reason` says which) or "not built". A baseline
+that cannot run never stops the candidates from being scored. Contract: docs/specs/loop-log.md.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -25,10 +30,10 @@ sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
 
-from engine import paper_rules  # noqa: E402
+from engine import baselines, paper_rules  # noqa: E402
 from engine.backtest import run  # noqa: E402
 from engine.broker import SimBroker, load_costs  # noqa: E402
-from engine.data import load_bars_csv  # noqa: E402
+from engine.data import DataError, load_bars_csv  # noqa: E402
 from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -53,10 +58,14 @@ def candidates(path, rules_path):
 
 
 def _curve(rule, bars, end, limits, costs):
+    return _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs)
+
+
+def _run(strategy, bars, end, limits, costs):
+    """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals)."""
     with tempfile.TemporaryDirectory() as tmp:
         led = Ledger(Path(tmp) / "l.jsonl")
-        curve = run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars,
-                    SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
+        curve = run(strategy, bars, SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
         if curve[0].date < FORWARD_START:
             raise RuntimeError("scored a date inside the holdout")
         return curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"])
@@ -85,16 +94,58 @@ def price_series(csv_path, sym):
             "adjustment": meta["adjustment"], "dividends": div}
 
 
+def score_baselines(read, bcurve, limits, costs):
+    """The forward file's `baselines` list: every entry of engine.baselines.BASELINES, in its order.
+
+    `read(sym)` gives a symbol's completed bars; `bcurve` is the benchmark's curve, or None when there
+    are no forward days. Nothing here reads the candidates or the rules file. An entry that ran has
+    total_return, max_drawdown, fills, refusals and curve; any other has `reason` instead.
+    """
+    out = []
+    for b in baselines.BASELINES:
+        row = {"id": b.id, "label": b.label, "symbols": list(b.symbols), "parameters": dict(b.parameters)}
+        out.append(row)
+        if not b.built:
+            row.update(status="not built", reason="its strategy has not shipped yet")
+            continue
+        if not bcurve:
+            row.update(status="no bars", reason="no forward days yet")
+            continue
+        # Chunk 15.3 adds the several-symbol and crypto paths; both built baselines are one US equity symbol.
+        sym = b.symbols[0]
+        try:
+            mine = read(sym)
+        except (OSError, DataError, ValueError) as e:
+            what = "no bars file" if isinstance(e, FileNotFoundError) else f"bars file not readable ({type(e).__name__})"
+            row.update(status="no bars", reason=f"{sym}: {what}")
+            continue
+        gap = baselines.history_gap(b.id, mine, FORWARD_START)
+        if gap is None and [x.date for x in mine if x.date >= FORWARD_START] != [p.date for p in bcurve]:
+            gap = f"{sym}: its forward dates are not the benchmark's"
+        if gap:
+            row.update(status="no bars", reason=gap)
+            continue
+        curve, fills, refusals = _run(baselines.build(b.id), mine, bcurve[-1].date, limits, costs)
+        m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
+        row.update(status="ran", total_return=m["total_return"], max_drawdown=m["max_drawdown"], fills=fills,
+                   refusals=refusals, curve=[[p.date.isoformat(), round(p.equity, 2)] for p in curve])
+    return out
+
+
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
     now = now or datetime.now(timezone.utc)
     load, series = {}, {}
 
-    def bars(sym):
+    def read(sym):                                        # a baseline's bars: loaded, never added to `series`
         if sym not in load:
-            series[sym] = price_series(Path(bars_dir) / f"{sym}.csv", sym)
             load[sym] = tuple(x for x in load_bars_csv(str(Path(bars_dir) / f"{sym}.csv"), symbol=sym)
                               if x.known_at <= now)       # drop today's bar before it is complete
         return load[sym]
+
+    def bars(sym):
+        if sym not in series:
+            series[sym] = price_series(Path(bars_dir) / f"{sym}.csv", sym)
+        return read(sym)
 
     b = bars(bench)
     fwd = [x.date for x in b if x.date >= FORWARD_START]
@@ -102,6 +153,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
            "days": len(fwd), "benchmark": bench, "benchmark_series": series[bench], "series": series,
            "results": []}
     if not fwd:
+        res["baselines"] = score_baselines(read, None, limits, costs)
         return res
     bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -117,6 +169,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
             "drawdown_ok": s["max_drawdown"] <= GATE_DD * bm["max_drawdown"] if bm["max_drawdown"] else None,
             "fills": fills, "refusals": refusals,
             "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve]})
+    res["baselines"] = score_baselines(read, bcurve, limits, costs)     # last: every field above is as before
     return res
 
 
@@ -143,6 +196,9 @@ def main(argv=None):
     for r in res["results"]:
         print(f"  {'*' if r['current'] else ' '} {r['label']}: {r['total_return']:+.2%} vs SPY "
               f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}")
+    for b in res["baselines"]:
+        print(f"    baseline {b['label']}: " + (f"{b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}"
+                                                if b["status"] == "ran" else f"{b['status']} ({b['reason']})"))
     return 0
 
 

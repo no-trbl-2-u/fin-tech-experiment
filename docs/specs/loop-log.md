@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included; that takes in the `baselines` list (chunk 15.1, "Baselines in the forward file"), which the scorecard does not read until chunk 15.4.
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -254,7 +254,7 @@ One JSON object with five named sections, in this order: `schema`, `forward`, `t
 | `totals.changes_not_scored_yet` | Changes with status `not scored yet`. |
 | `totals.forward_days` | The forward file's `days`. |
 | `totals.too_few_days` | `true` when `forward_days` is under 20. 20 trading days is about one month, the minimum paper period in `CHARTER.md` stage 3. |
-| `luck` | The luck panel for the rule in use, since 08.5: see "Luck panel" for its fields. An added section, which left `schema` at `2`; 16.1 changed what two of its fields mean, so `schema` is `3`. |
+| `luck` | The luck panel for the rule in use, since 08.5: see "Luck panel" for its fields. An added section, which left `schema` at `2`; 16.1 changed what two of its fields mean, so `schema` is `3`. 16.3 added `luck.rule_note` and left it at `3`. |
 | `changes` | One object per `changed` decision, oldest first. |
 | `changes[].date`, `changes[].reason` | Copied from the decision line. |
 | `changes[].status` | `scored`, `not tracked` or `not scored yet`. |
@@ -329,7 +329,7 @@ Price series (08.4): the note and the series for a benchmark with dividends (`al
 
 ## Luck panel
 
-Code: `scripts/loop_scorecard.py`, functions `luck`, `critical_value`, `backtest_figure` (chunk 08.5, acceptance A6 and A7). It is the scorecard's top-level `luck` section. It answers, for the one rule in use: how many forward days are there, how many rules were tried to get here, how far is the forward result from the backtest, and could the lead over the benchmark be luck?
+Code: `scripts/loop_scorecard.py`, functions `luck`, `rule_in_use`, `critical_value`, `backtest_figure` (chunk 08.5, acceptance A6 and A7). It is the scorecard's top-level `luck` section. It answers, for the one rule in use: how many forward days are there, how many rules were tried to get here, how far is the forward result from the backtest, and could the lead over the benchmark be luck?
 
 Backtest numbers are not evidence. A backtest was chosen after looking at many; only forward days, which nobody could look at beforehand, count. The panel carries that label on every run.
 
@@ -337,7 +337,17 @@ Backtest numbers are not evidence. A backtest was chosen after looking at many; 
 
 The rule in use is the entry of the forward file's `results` with `current` `true` (`forward_sim.py` marks the rule in `paper_rules.yaml`). Two entries with the same `rule_key` are one rule. With no entry marked, or entries for two or more different rules marked, the panel says so in `sentence`, and `rule`, `label`, every return and every lead figure are `null`: it does not guess. A forward file with no days has no results, so it reads the same way.
 
-On a day the loop changes the rule, the forward file still marks the rule that was in use when the simulation ran. The panel is about that rule.
+On a day the loop changes the rule, the forward file still marks the rule that was in use when the simulation ran. Since 16.3 the panel is then about the new rule (`rule_in_use`):
+
+- The last decision line's `rule_after` is the rule in use when that line's `date` is on or after the forward file's `last_date` and its `rule_key` differs from the marked rule's. Otherwise the forward file's mark stands: a forward file newer than the last line already read the rules the loop left. A line dated before `last_date`, a `kept` line for the marked rule, and no decision lines at all leave the mark.
+- Rules are matched with `rule_key`, never by comparing objects: the same rule written two ways (a default written out, another key order) is not a change. `rule` is then the forward file's own object; for a new rule it is the decision line's `rule_after`.
+- `rule_note` says so in one sentence: `"The rule changed on 2026-12-31 from QQQ hold to QQQ weekly 26, and this panel is about the new rule."` The date and the old rule are those of the `changed` line that brought the rule in: the last line itself, or, when the last lines kept the new rule while the forward file still marks the old one, the `changed` line before them. If no `changed` line in the record explains the difference (the record starts with `kept` lines for another rule than the marked one), the note names no change date: `"The decision record's last line (2026-12-31) has QQQ weekly 26 as the rule in use, not QQQ hold as the forward file marks, and this panel is about QQQ weekly 26."` In every other case `rule_note` is `null`.
+- The new rule's curve is found in the forward file's `results` by `rule_key` (the loop keeps a replaced rule and may already track the new one as a candidate). Every figure is then that curve's, by the same verdict rules: a curve of under 20 or under 60 forward days reads as any other.
+- **No curve.** If the forward file has no curve for the new rule: `rule`, `label` and `rule_note` are the new rule's, `forward_return`, `forward_return_per_year`, `gap_per_year`, every lead figure, the statistic and the days and months figures are `null`, `verdict` is `null`, and the sentence says so: `"The forward file has no curve yet for the rule in use, QQQ momentum 12m, so there is no forward return and no luck test for it today."` `forward_days` and `rules_tried` are given as always. The backtest figure is still looked up for the new rule (it does not come from the forward file).
+- With no single marked rule (none, or several) the decision record is not consulted: the panel says so, as above, and `rule_note` is `null`.
+- The backtest figure follows the rule the panel is about. A `--backtest` file that holds only the replaced rule reads "the backtest file has no result for this rule" in `backtest_note`.
+
+`changes`, `totals` and `forward` do not depend on any of this: they are byte for byte what they were before 16.3 for the same inputs.
 
 ### Fields
 
@@ -345,7 +355,8 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 
 | Field | Meaning |
 |---|---|
-| `rule`, `label` | The rule in use (its trading keys) and `paper_rules.label` of it. |
+| `rule`, `label` | The rule in use (its trading keys) and `paper_rules.label` of it. On a day the rule changes, the new rule (The rule in use). |
+| `rule_note` | `null`, or one sentence saying the rule changed on a date and the panel is about the new rule, not the one the forward file marks (The rule in use). Since 16.3. |
 | `forward_days` | The forward file's `days`. |
 | `rules_tried` | The last decision line's `attempt_count`, as given to the scorecard: the running count of rules ever tried. `null` when the record has no lines. The daily loop runs the scorecard a second time after it logs the day's line, so the panel it shows counts that day. |
 | `rules_tried_note` | `null`, or why `rules_tried` is `null`. |
@@ -361,7 +372,7 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 | `alpha` | `0.05`, the level before it is divided by the rules tried. |
 | `power` | `0.9`, on every run: the chance, built into `days_needed`, that a real lead of the size seen passes the test by then. Since 16.1. |
 | `critical_value`, `t_statistic` | `z` and `T` below, rounded to 4 decimals. `null` unless the test was run. |
-| `verdict` | One of the four below, or `null` when no verdict is given. |
+| `verdict` | One of the four below, or `null` when no verdict is given: Verdict rules, items 1, 2, 5 and 6, and item 7 for a lead that passes the test under 60 forward days. |
 | `days_needed` | `N` below: the number of daily leads, in all, at which a real lead with the mean and spread seen so far has a 9 in 10 chance to pass the test. Only with `more months needed`. Until 16.1 (schema 2) this key held what is now `days_needed_floor`. |
 | `months_needed` | The months still to go, beyond the days already seen: `ceil((days_needed - lead_days) / 21)`, at least 1. A month is 21 trading days. Only with `more months needed`. This is the figure `sentence` says. |
 | `days_needed_floor` | `N_floor` below: the number of daily leads, in all, at which the same mean and spread would just reach the line. No allowance for an unlucky run: a real lead of that size gets there only about half the time. The least it could take, never the wait to plan on. `null` wherever `days_needed` is. Since 16.1. |
@@ -372,7 +383,7 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 
 Tested in this order; the first that applies decides.
 
-1. No single rule in use: `verdict` `null`, nothing else is worked out.
+1. No single rule in use: `verdict` `null`, nothing else is worked out. The same when the rule in use is a new rule the forward file has no curve for (16.3, The rule in use): `verdict` `null`, no forward figure, and the sentence says there is no curve yet. The backtest figure is the only one looked up.
 2. `forward.benchmark_series.dividends` is not `true` (false or unknown): no lead figure at all (`lead_days`, `mean_daily_lead`, `daily_lead_stdev`, `critical_value`, `t_statistic`, `days_needed`, `months_needed` are `null`), `verdict` `null`, and the sentence says no lead over the benchmark is claimed and why, with `benchmark_note`. The rule's own `forward_return` and the gap are still given: they do not involve the benchmark.
 3. Under 20 forward days: `too early to tell`. `"Too early to tell: 5 forward days. Under 20 days the numbers are mostly noise."` The mean and spread are shown, the test is not run.
 4. The mean daily lead is zero or negative: `no lead`. No number of months makes a lead that is not there significant, so there is no months figure.
@@ -464,8 +475,8 @@ The daily loop passes the newest `results/grid-*.json` on `main` that holds the 
 21 forward days, 160 rules tried, a benchmark with dividends:
 
 ```json
-"luck": {"rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "forward_days": 21,
- "rules_tried": 160, "rules_tried_note": null, "forward_return": 0.0201, "forward_return_per_year": 0.2964,
+"luck": {"rule": {"symbol": "QQQ", "strategy": "buyhold"}, "label": "QQQ hold", "rule_note": null,
+ "forward_days": 21, "rules_tried": 160, "rules_tried_note": null, "forward_return": 0.0201, "forward_return_per_year": 0.2964,
  "backtest_return_per_year": 0.12, "backtest_window": "1999-03-10 to 2015-12-31", "backtest_note": null,
  "backtest_label": "not evidence: only forward days count", "gap_per_year": -0.1764,
  "lead_days": 20, "mean_daily_lead": 0.001, "daily_lead_stdev": 0.00307794, "alpha": 0.05, "power": 0.9,
@@ -484,11 +495,13 @@ The floor: `z * s / mean = 3.6047 * 3.07794 = 11.095`, squared 123.1, so `N_floo
 
 Could a schema 2 file be misread? Yes, by a reader that ignores `schema`: the two keys kept their names, so it would take a schema 2 `months_needed`, a floor, for the 9 in 10 figure. The number tells the two apart, and so does `luck.power`, which a file from before 16.1 does not have. Nothing in the repo reads `schema` by number or keeps a scorecard: `scripts/loop_decision.py` does not read the scorecard, and the daily loop writes a new one into a temporary folder on each run and never reads an older one (`.claude/skills/daily-loop/SKILL.md`, step 5). A months figure quoted in an older day's log page or dashboard is the floor.
 
+Chunk 16.3 added `luck.rule_note` and left `schema` at `3`: a new key, no key renamed or removed, and no figure computed another way. On a change day `luck.rule` and the figures are about the new rule where they were about the replaced one; `rule` and `label` name the rule each time, and `rule_note` is not `null` exactly then.
+
 Chunk 08.5 added `luck` as a new section and left `schema` at `2`: no field that existed then changed its name or meaning.
 
 ### On the dashboard (A7)
 
-`.claude/skills/daily-loop/SKILL.md`, steps 5, 7 and 8: the scorecard command takes `--backtest`; the loop runs it again after the day's decision line so `rules_tried` counts that day; the day's log page records `luck.sentence`; step 5 says the months are for a 9 in 10 chance and that `luck.months_needed_floor` is never the figure to quote on its own (16.1); the dashboard shows the luck panel beside every result (the sentence, forward days, rules tried, the gap), shows the floor only as "at the very least", labels every backtest number "not evidence: only forward days count", shows `forward.benchmark_note`, and never calls a rule a beat of SPY while `beat_benchmark` is null. Since 16.2, step 5 says a lead that passes the test under 60 forward days has `luck.verdict` null and nothing is claimed from it, and step 8 names that null among the verdicts that are not a beat.
+`.claude/skills/daily-loop/SKILL.md`, steps 5, 7 and 8: the scorecard command takes `--backtest`; the loop runs it again after the day's decision line so `rules_tried` counts that day; the day's log page records `luck.sentence`; step 5 says the months are for a 9 in 10 chance and that `luck.months_needed_floor` is never the figure to quote on its own (16.1); the dashboard shows the luck panel beside every result (the sentence, forward days, rules tried, the gap), shows the floor only as "at the very least", labels every backtest number "not evidence: only forward days count", shows `forward.benchmark_note`, and never calls a rule a beat of SPY while `beat_benchmark` is null. Since 16.2, step 5 says a lead that passes the test under 60 forward days has `luck.verdict` null and nothing is claimed from it, and step 8 names that null among the verdicts that are not a beat. Since 16.3, step 7 says that on a day the rule changed the second run's panel is about the new rule (`luck.rule_note`), that its `--backtest` file is the new rule's when one exists, and that with no curve for the new rule the sentence says so.
 
 ### Tests (`tests/test_luck_panel.py`, `tests/test_daily_loop_skill.py`)
 
@@ -500,5 +513,87 @@ Made-up curves built in the test from chosen daily returns; made-up decision lin
 - A6, the sentence: `test_a6_too_early_sentence_under_twenty_days` and the boundary at 1, 19, 20 and 21 days; `test_a6_months_needed_matches_a_hand_computation` (the formula written out in the test: 20 leads of +0.4% and -0.2%, 25 rules; 182 days and 8 months for a 9 in 10 chance, 91 days and 4 months as the floor); the critical value against the handbook's table (1.960, 3.090); more rules tried means more months; a lead already significant with one rule and not with 160; zero and negative lead; zero variance; one day and no days; a benchmark without dividends or unknown gives no lead figure and no months; no rule in use, several, the same rule twice.
 - Plan 16, A1 (16.1): the hand computation above; `test_the_floor_is_what_the_panel_gave_before_the_allowance` (seven curve and rule-count pairs whose figures were read off the panel before the chunk); `test_days_to_pass_is_the_handbooks_sample_size_formula` (the handbook's worked example and four of its table's rows); `test_the_allowance_comes_from_the_normal_distribution_never_a_typed_in_number`; the months for a 9 in 10 chance are never under the floor and never fall as the rules tried rise, on six curves and eight counts; `test_the_sentence_says_for_a_9_in_10_chance` (the months it says are `months_needed`, and no other verdict's sentence carries the chance); the four figures are `null` for every other verdict and `power` is 0.9 on every run; `power` sits right after `alpha` and the floor keys right after `months_needed`, in the written file too. In `tests/test_daily_loop_skill.py`: steps 5 and 8 say "for a 9 in 10 chance" and never show the floor as the wait.
 - Plan 16, A2 (16.2): `test_a2_a_passing_lead_gets_the_verdict_only_from_sixty_forward_days` (a lead that passes at 20, 59, 60 and 61 forward days, with one rule tried and with 160: `null` under 60, the verdict from 60); `test_a2_under_sixty_days_the_sentence_says_the_test_is_not_trusted_yet` (the sentence word for word, one day and 40 days to go); `test_a2_no_curve_of_under_sixty_days_ever_reads_unlikely` (six curves cut at every length up to 59 days, five rule counts); 60 is counted in forward days, not daily leads; under 60 days a lead that does not pass still reads `more months needed` with its figures against a hand computation, and `too early to tell`, `no lead`, no decision lines, zero variance and no dividends read as before; the statistic, the bar and the gap are still given; the written file is byte for byte the same on a second run and the command prints the sentence. `test_a_lead_already_significant` moved from 21 to 61 forward days, and `test_the_same_pass_on_21_days_is_not_called` keeps the 21-day curve. In `tests/test_daily_loop_skill.py`: steps 5 and 8 say a passed test under 60 forward days is a null verdict and no beat.
+- Plan 16, A3 (16.3): `test_a3_change_on_the_last_forward_day_makes_the_panel_about_the_new_rule` (every figure equals the panel of a forward file that marks the new rule; `rule_note` word for word); `test_a3_change_to_a_rule_the_forward_file_does_not_track_says_no_curve` (the forward figures `null`, the sentence word for word), also with a benchmark without dividends and under 20 days; `test_a3_change_dated_before_the_last_forward_day_leaves_the_forward_files_mark`, and one dated after it counts; `test_a3_a_kept_line_leaves_the_forward_files_mark`; `test_a3_no_decision_lines_leave_the_forward_files_mark`; `test_a3_the_same_rule_written_two_ways_is_not_a_change`; a kept line after the change names the day of the change; no single marked rule is still not guessed; a new rule's 21-day curve that passes the test gets no verdict (the 60-day rule); the backtest figure follows the panel's rule; `test_a3_changes_totals_and_forward_are_byte_for_byte_what_they_were` (the SHA-256 of the three sections, taken from the code before the chunk, for five records); `rule_note` sits right after `label` in the written file. In `tests/test_daily_loop_skill.py`: step 7 says the panel is about the new rule on a change day and which `--backtest` file the second run takes.
 - Shape: the section order, every key present for every verdict, rounding, inputs untouched, the other sections unchanged by `--backtest`, byte-identical output, the `--backtest` flag, exit 2 for a bad backtest file with the old output untouched.
 - A7: `test_a7_dashboard_shows_the_luck_panel_beside_every_result` and `test_a7_dashboard_labels_backtests_not_evidence`; in `tests/test_daily_loop_skill.py`, the scorecard command's `--backtest` and where its file comes from, the second run and the log page, `benchmark_note`, and never claiming a beat while `beat_benchmark` is null. These check the skill's words, not what an agent then does.
+
+## Baselines in the forward file
+
+Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (chunk 15.1, plan 15, part of acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
+
+### What does not change
+
+- `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before.
+- `baselines` is the last key of the file. For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
+- A baseline's bars are never added to `series`. `series` still lists the benchmark's symbol and each result's symbol and nothing else, so the scorecard's rule that every series matches the benchmark's is not touched by a baseline. A baseline row does not say which price series its bars came from; for the two SPY baselines it is the benchmark's (`benchmark_series`) whenever the benchmark is SPY.
+- A forward file from before this chunk has no `baselines` key. It is still a valid forward file.
+
+### The list
+
+One entry for each entry of `engine.baselines.BASELINES`, in that order, always all four: `spy-trend`, `spy-vol-target`, `dual-momentum`, `btc-trend`. The list is the same whatever `--candidates` and `--rules` hold, an empty candidates file included, and `forward_sim.py` has no flag that changes it.
+
+| Field | In | Meaning |
+|---|---|---|
+| `id` | every entry | The baseline's fixed id. |
+| `label` | every entry | Its name for a person. The word "baseline" is not in it: the list it sits in marks it, and anything shown to the owner adds the word. |
+| `symbols` | every entry | The symbols it trades, a list. |
+| `parameters` | every entry | Its fixed parameters, an object (empty for one not built). |
+| `status` | every entry | `ran`, `no bars` or `not built`. |
+| `reason` | `no bars`, `not built` | One line saying why, for example `SPY: bars too short, 2 of 10 completed months before 2026-12`. |
+| `total_return`, `max_drawdown` | `ran` | Fractions over the forward days, computed as for a candidate. |
+| `fills`, `refusals` | `ran` | Counts of the simulated broker's fills and of orders refused, as for a candidate. |
+| `curve` | `ran` | `[date, equity]` pairs on exactly the benchmark curve's dates, equity rounded to cents. |
+
+There is no `current`, no `rule`, no `benchmark_return`, no `beats_return` and no `drawdown_ok` in a baseline entry. A baseline is never the rule in use, and whether the rule in use is ahead of it is the scorecard's to say (chunk 15.4), from curve points, never from `total_return`.
+
+Example, one of each status:
+
+```json
+"baselines": [
+ {"id": "spy-trend", "label": "SPY 10-month trend", "symbols": ["SPY"], "parameters": {"months": 10},
+  "status": "ran", "total_return": 0.0123, "max_drawdown": 0.004, "fills": 1, "refusals": 0,
+  "curve": [["2026-12-03", 2000.0], ["2026-12-04", 1999.0]]},
+ {"id": "spy-vol-target", "label": "SPY volatility target 15%", "symbols": ["SPY"],
+  "parameters": {"target": 0.15, "lookback": 21, "step": 0.25, "max_weight": 1.0},
+  "status": "no bars", "reason": "SPY: bars too short, 12 of 22 closes in completed weeks before 2026-12-03"},
+ {"id": "dual-momentum", "label": "Dual momentum SPY, QQQ, IWM or IEF", "symbols": ["SPY", "QQQ", "IWM", "IEF"],
+  "parameters": {}, "status": "not built", "reason": "its strategy has not shipped yet"}
+]
+```
+
+### How a baseline is scored
+
+The same way as a candidate: a fresh virtual $2,000 on `forward_start`, the `--limits` file through the governor, the `--costs` file, a fill at the next session's open, bars before `forward_start` used only to warm the signal up, and a bar not yet complete at run time dropped. A baseline written out as a candidate too gets the candidate's numbers exactly.
+
+### `status`
+
+- `ran`: scored on every forward day.
+- `not built`: the id is in the list but its strategy has not shipped (`dual-momentum` and `btc-trend` until chunk 15.3).
+- `no bars`: the baseline could not be scored. `reason` is one of:
+  - `<SYMBOL>: no bars file`: `<bars-dir>/<SYMBOL>.csv` is not there.
+  - `<SYMBOL>: bars file not readable (...)`: the file is there but the loader refused it.
+  - `<SYMBOL>: bars too short, N of M ...`: the bars do not reach back far enough for the rule to have a signal on the first forward day (`engine.baselines.history_gap`; 10 completed months for `spy-trend`, 22 closes in completed weeks for `spy-vol-target`). A baseline that would only sit in cash for want of history reads `no bars`, never `ran`.
+  - `<SYMBOL>: its forward dates are not the benchmark's`: its bars on or after `forward_start` are not exactly the benchmark curve's dates.
+  - `no forward days yet`: the file has `days` 0, so nothing is scored.
+
+A baseline that cannot run never stops the candidates from being scored, and the run still exits 0. An error while a baseline that has its bars is being simulated is not caught: it would be a fault in the engine, and the candidates run through the same code.
+
+### On the command line
+
+After the candidates' lines, one line for each baseline, marked with the word: `baseline SPY 10-month trend: +1.23%, drop 0.40%`, or `baseline BTC/USD 200-day trend: not built (its strategy has not shipped yet)`.
+
+### Not covered (baselines in the forward file)
+
+- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4. `scripts/loop_scorecard.py` is not changed by this chunk and ignores the list.
+- `dual-momentum` and `btc-trend` running, a rule over several symbols, crypto bars, and the bars file name for a symbol with `/`: chunk 15.3.
+- The daily simulation on GitHub fetching IEF, IWM or BTC/USD (`plan/15-baselines.md`, "Open questions"). No workflow is changed.
+
+### Tests (`tests/test_forward_sim.py`)
+
+Made-up bars written by the test; no network, no broker call, no real data.
+
+- Listed apart from `results` and marked: `test_baselines_are_listed_apart_from_results_and_marked`, `test_no_baseline_scores_a_day_before_the_first_forward_day`.
+- The candidates' capital, limits and costs: `test_a_baseline_is_scored_with_the_candidates_capital_limits_and_costs` (each SPY baseline equals the same rule written as a candidate, with costs above zero and a limit that refuses orders).
+- Every existing field byte for byte the same: `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines`, `test_series_fields_are_added_and_nothing_else_changes`, `test_a_baselines_bars_never_add_to_series`.
+- Refusing a change: `test_the_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold` (an empty list, an empty file, and files holding rules with a baseline's settings), `test_a_candidate_with_a_baseline_key_is_refused`, `test_a_rules_file_with_a_baseline_key_is_refused`, `test_no_flag_changes_the_list`; the parameters are pinned in `tests/test_baselines.py`.
+- Cannot run: `test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0`, `test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored`, `test_no_forward_days_lists_the_baselines_with_nothing_scored`, `test_an_unreadable_file_or_other_forward_dates_read_no_bars`.
