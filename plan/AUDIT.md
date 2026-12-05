@@ -97,4 +97,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/alpaca-adapter.md`. A fractional stock buy now goes to Alpaca paper as a dollar order for `qty` times the signal close, rounded down to whole cents; a result under $1 is refused. Sells, whole-share buys, buys with no price and all crypto stay quantity orders. One difference from the simulator remains: the simulator spends `qty` times the next open (clipped to its cash), paper spends `qty` times the signal close, so the two differ by the overnight move on each buy. Alpaca also accepts dollar orders for crypto; crypto was left as quantity orders.
 - default taken: built as spec 04 says. The simulator was not changed, because that would move every backtest number.
 
+### [ ] [needs-user-call] The dashboard page in the repo: choices made by the builder (07.1)
+- category: product
+- context: `docs/specs/dashboard.md`. `scripts/build_dashboard.py` now also writes `docs/dashboard/index.html` on every build (about 590 KB, the curves inside it), unless `--no-static` is given. All outputs are written as UTF-8 with Unix line ends on every OS. The page still links Google Fonts, as the template always did; offline it falls back to a system font. The tracked check-in 2 page is one template line behind until that check-in is rebuilt. A failed write of the static page after the check-in pair is written leaves a partial build.
+- default taken: built as spec 07 says. The first page was made from check-in 2's stored curves; no grid was re-run and no bar file read.
+
 (no audit findings yet — run `/iterate audit` to populate)
