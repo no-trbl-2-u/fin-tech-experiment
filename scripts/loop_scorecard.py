@@ -54,6 +54,12 @@ Baselines (chunk 15.4, plan 15 A3): the last section, `baselines`, says for each
 rule's over the forward days, each the ratio of its curve's last point to its first, and `ahead` (true, false,
 or null with `note` saying why it is not known). A forward file with no `baselines` list gives no entries.
 A baseline that ran with a curve on other dates than the benchmark's is bad input.
+
+AI trader (chunk 12.3, plan 12 A2): an entry of `results` with `"kind": "ai_trader"` (scripts/forward_sim.py
+--ai-decisions) is taken in: its `rule` is null and is not read, and its curve must have the benchmark curve's
+dates, as a rule's must. It is no rule: it is never the rule in use, it is in no change, and no luck test is
+run on it. Every section is byte for byte the same with and without it. The forward file's `ai_trader_note`
+is not read. The scorecard's own `ai_trader` section is chunk 12.5's.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -83,6 +89,7 @@ TRUSTED_DAYS = 60        # forward days from which a passed luck test is said (1
 PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
 RAN, NO_BARS, NOT_BUILT = "ran", "no bars", "not built"      # a baseline's `status` in the forward file (15.1)
+AI_KIND = "ai_trader"    # `kind` of the AI trader's entry of the forward file's `results` (12.3); a rule has no `kind`
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
 
 # Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
@@ -133,10 +140,17 @@ def _points(field, curve):
     return ds, eq
 
 
+def is_ai(r):
+    """True for the AI trader's entry of `results` (12.3): `"kind": "ai_trader"`. Every other entry is a rule."""
+    return isinstance(r, dict) and r.get("kind") == AI_KIND
+
+
 def load_forward(f):
     """Check a forward file. Returns (dates, benchmark equities, {rule_key: equities}).
 
     Every curve must have the benchmark curve's dates, so one pair of days serves all three returns.
+    The AI trader's entry (`is_ai`) is checked the same way, except that its `rule` must be null and is
+    not handed to `rule_key`; its curve is not in the answer, which holds rules only. At most one.
     """
     if not isinstance(f, dict):
         raise _bad("forward file", "must be a JSON object")
@@ -159,7 +173,7 @@ def load_forward(f):
     last = ds[-1] if ds else None
     if f["last_date"] != last:
         raise _bad("last_date", f"is {f['last_date']!r}, but benchmark_curve ends on {last!r}")
-    curves, where = {}, {}
+    curves, where, ai_at = {}, {}, None
     for i, r in enumerate(f["results"]):
         name = f"results[{i}]"
         if not isinstance(r, dict):
@@ -167,6 +181,17 @@ def load_forward(f):
         for k in ("rule", "curve"):
             if k not in r:
                 raise _bad(f"{name}.{k}", "missing")
+        if is_ai(r):
+            if r["rule"] is not None:
+                raise _bad(f"{name}.rule", "must be null for the AI trader's entry")
+            if ai_at is not None:
+                raise _bad(name, f"a second AI trader entry; results[{ai_at}] is the first")
+            ai_at = i
+            rd, _ = _points(f"{name}.curve", r["curve"])
+            if rd != ds:
+                raise _bad(f"{name}.curve", f"its dates are not the benchmark curve's ({len(rd)} days against "
+                                            f"{len(ds)}{'' if len(rd) != len(ds) else ', different days'})")
+            continue
         try:
             key = loop_log.rule_key(r["rule"])
         except loop_log.LoopLogError as e:
@@ -223,6 +248,8 @@ def benchmark_series(f):
     if _one_series("series", series[bench], bench) != bs:
         raise _bad("series", f"its entry for {bench} is not benchmark_series")
     for r in f["results"]:
+        if is_ai(r):                                 # its symbols are not in the entry; forward_sim.py lists them
+            continue
         if r["rule"]["symbol"] not in series:
             raise _bad("series", f"has no entry for {r['rule']['symbol']}, a rule's symbol")
     for sym in sorted(series):
@@ -288,7 +315,7 @@ def _marked(forward):
     """{rule_key: rule} of every result marked `current` in the forward file: one entry when all is well."""
     seen = {}
     for r in forward["results"]:
-        if r.get("current") is True:
+        if r.get("current") is True and not is_ai(r):      # the AI trader is never the rule in use (12.3)
             seen.setdefault(loop_log.rule_key(r["rule"]), r["rule"])
     return seen
 

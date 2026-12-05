@@ -23,6 +23,13 @@ costs and compared with the benchmark run again at those costs, and `fragile`: t
 benchmark's return at the base costs and not at the doubled ones, false when at both, null when not at the
 base costs. Top level, just before `opens`: `costs_used` (the costs as loaded) and `cost_model`
 (engine.broker.COST_MODEL). The baselines are not run at doubled costs. Every older field is as it was.
+AI trader (plan/12): with --ai-decisions <folder>, the decision log in that folder (engine/ai_trader.py) is
+replayed through the same engine, capital, limits and costs, and scored as one more entry of `results`, the
+last: `"kind": "ai_trader"`, `"rule": null`, `"label": "AI trader"`, `"current": false`, every other key a
+rule's entry has (`stressed` and `fragile` too), then `decisions` (files replayed). A top-level
+`ai_trader_note`, just before `costs_used`, is null, or one line saying why there is no entry or which files
+were not replayed. A bad log never stops the rules from being scored, and the exit is still 0. Without the
+flag the file is byte for byte what it was. Contract: docs/specs/loop-log.md, "AI trader in the forward file".
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -38,8 +45,8 @@ sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
 
-from engine import baselines, paper_rules  # noqa: E402
-from engine.backtest import run  # noqa: E402
+from engine import ai_trader, baselines, paper_rules  # noqa: E402
+from engine.backtest import run, run_multi  # noqa: E402
 from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
 from engine.data import DataError, load_bars_csv  # noqa: E402
 from engine.fetch import includes_dividends, meta_path  # noqa: E402
@@ -52,6 +59,7 @@ CAPITAL = 2000.0
 GATE_DD = 0.75
 STRESS_MULTIPLIER = 2       # the second run of each rule and of the benchmark: this many times the costs
 UNKNOWN = "unknown"
+AI_KIND, AI_LABEL = "ai_trader", "AI trader"    # the AI trader's entry of `results` (plan/12)
 
 
 def candidates(path, rules_path):
@@ -70,11 +78,14 @@ def _curve(rule, bars, end, limits, costs):
     return _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs)
 
 
-def _run(strategy, bars, end, limits, costs):
-    """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals)."""
+def _run(strategy, bars, end, limits, costs, runner=run):
+    """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals).
+
+    `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay).
+    """
     with tempfile.TemporaryDirectory() as tmp:
         led = Ledger(Path(tmp) / "l.jsonl")
-        curve = run(strategy, bars, SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
+        curve = runner(strategy, bars, SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
         if curve[0].date < FORWARD_START:
             raise RuntimeError("scored a date inside the holdout")
         return curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"])
@@ -141,13 +152,93 @@ def score_baselines(read, bcurve, limits, costs):
     return out
 
 
+def _result(rule, label, current, base, curve2, bcurve, bcurve2):
+    """One entry of `results`. `base` is `_run`'s answer at the costs as loaded; `curve2` and `bcurve2` are the
+    entry's curve and the benchmark's at STRESS_MULTIPLIER times those costs."""
+    curve, fills, refusals = base
+    m = compare(curve, [(p.date, p.equity) for p in bcurve])
+    s, bm = m["strategy"], m["benchmark"]
+    m2 = compare(curve2, [(p.date, p.equity) for p in bcurve2])
+    beats = s["total_return"] >= bm["total_return"]
+    beats2 = m2["strategy"]["total_return"] >= m2["benchmark"]["total_return"]      # the same rule as `beats`
+    return {
+        "rule": rule, "label": label, "current": current,
+        "total_return": s["total_return"], "max_drawdown": s["max_drawdown"],
+        "benchmark_return": bm["total_return"], "benchmark_max_drawdown": bm["max_drawdown"],
+        "beats_return": s["total_return"] >= bm["total_return"],
+        "drawdown_ok": s["max_drawdown"] <= GATE_DD * bm["max_drawdown"] if bm["max_drawdown"] else None,
+        "fills": fills, "refusals": refusals,
+        "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve],
+        # the two below are new with the cost sweep; every key above is as it was
+        "stressed": {"cost_multiplier": STRESS_MULTIPLIER, "total_return": m2["strategy"]["total_return"],
+                     "max_drawdown": m2["strategy"]["max_drawdown"],
+                     "benchmark_return": m2["benchmark"]["total_return"], "beats_return": beats2},
+        "fragile": (not beats2) if beats else None}
+
+
+def _left_out(replay, fwd):
+    """One line naming each decision file the replay did not use, and why."""
+    first, last = fwd[0].isoformat(), fwd[-1].isoformat()
+    parts = []
+    for session, why in replay.unused:
+        if session == first:
+            why = "the first forward day, which has no close before it"
+        elif isinstance(session, str) and session > last:           # ISO dates sort as text
+            why = "after the last forward day"
+        elif isinstance(session, str) and first < session < last:
+            why = "not a forward day of the benchmark's"
+        parts.append(f"{session} ({why})")
+    n = len(parts)
+    return f"{n} decision file{'' if n == 1 else 's'} not replayed: " + "; ".join(parts)
+
+
+def ai_replay(folder, bench, fwd, read, describe):
+    """Get the AI trader's decision log ready to run: (replay, feeds, series, note).
+
+    `folder` holds the decision files (engine.ai_trader.load_dir); `fwd` is the benchmark's forward dates;
+    `read(sym)` gives a symbol's completed bars and `describe(sym)` its price series. `feeds` has the
+    benchmark first, then every other symbol a replayed file names, and `series` their price series.
+    When the log cannot be scored, `replay` is None and `note` is one line saying why: the folder is
+    missing or empty, a file is refused, there are no forward days, no file can be replayed yet, or a
+    symbol of a replayed file has no bars, bars on other forward days than the benchmark's, or bars
+    fetched with another adjustment than the benchmark's. Otherwise `note` is None, or names the files
+    left out of the replay. Nothing here raises for a bad log.
+    """
+    try:
+        decisions = ai_trader.load_dir(folder)
+        if not decisions:
+            return None, None, None, "no decision file in the folder"
+        if not fwd:
+            return None, None, None, "no forward days yet"
+        replay = ai_trader.Replay(decisions, fwd)
+    except ai_trader.AITraderError as e:
+        return None, None, None, f"decision log refused: {e}"
+    if not replay.used:
+        return None, None, None, "no decision file can be replayed yet: " + _left_out(replay, fwd)
+    named = {sym for d in decisions if d["session"] in replay.used for sym in d["targets"]}
+    feeds, series = {}, {}
+    for sym in [bench] + sorted(named - {bench}):
+        try:
+            mine = read(sym)
+        except (OSError, DataError, ValueError):          # a missing file is a DataError from load_bars_csv
+            return None, None, None, f"{sym}: no bars file that can be read"
+        if [x.date for x in mine if x.date >= FORWARD_START] != fwd:
+            return None, None, None, f"{sym}: its forward dates are not the benchmark's"
+        feeds[sym], series[sym] = mine, describe(sym)
+        if series[sym]["adjustment"] != series[bench]["adjustment"]:
+            return None, None, None, (f"{sym}: its bars' adjustment is {series[sym]['adjustment']!r}, the "
+                                      f"benchmark's is {series[bench]['adjustment']!r}")
+    return replay, feeds, series, (_left_out(replay, fwd) if replay.unused else None)
+
+
 def forward_opens(load):
     """The forward file's `opens`: {symbol: [[date, open], ...]} for each symbol in `load`, its forward days only."""
     return {sym: [[x.date.isoformat(), float(x.open)] for x in bars if x.date >= FORWARD_START]
             for sym, bars in load.items()}
 
 
-def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
+def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None):
+    """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out."""
     now = now or datetime.now(timezone.utc)
     load, series = {}, {}
 
@@ -170,6 +261,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
            "results": []}
     if not fwd:
         rows = score_baselines(read, None, limits, costs)
+        if ai_dir is not None:
+            res["ai_trader_note"] = ai_replay(ai_dir, bench, fwd, read, None)[3]
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
         return res
@@ -178,26 +271,28 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None):
     doubled = scale_costs(costs, STRESS_MULTIPLIER)
     bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
     for c, current in cands:
-        curve, fills, refusals = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs)
-        m = compare(curve, [(p.date, p.equity) for p in bcurve])
-        s, bm = m["strategy"], m["benchmark"]
+        base = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs)
         curve2, _, _ = _curve(c, bars(c["symbol"]), fwd[-1], limits, doubled)
-        m2 = compare(curve2, [(p.date, p.equity) for p in bcurve2])
-        beats = s["total_return"] >= bm["total_return"]
-        beats2 = m2["strategy"]["total_return"] >= m2["benchmark"]["total_return"]      # the same rule as `beats`
-        res["results"].append({
-            "rule": c, "label": paper_rules.label(c), "current": current,
-            "total_return": s["total_return"], "max_drawdown": s["max_drawdown"],
-            "benchmark_return": bm["total_return"], "benchmark_max_drawdown": bm["max_drawdown"],
-            "beats_return": s["total_return"] >= bm["total_return"],
-            "drawdown_ok": s["max_drawdown"] <= GATE_DD * bm["max_drawdown"] if bm["max_drawdown"] else None,
-            "fills": fills, "refusals": refusals,
-            "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve],
-            # the two below are new with the cost sweep; every key above is as it was
-            "stressed": {"cost_multiplier": STRESS_MULTIPLIER, "total_return": m2["strategy"]["total_return"],
-                         "max_drawdown": m2["strategy"]["max_drawdown"],
-                         "benchmark_return": m2["benchmark"]["total_return"], "beats_return": beats2},
-            "fragile": (not beats2) if beats else None})
+        res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
+    if ai_dir is not None:                                # after every rule: a bad log costs them nothing
+        had = set(load)
+        replay, feeds, described, note = ai_replay(ai_dir, bench, fwd, read,
+                                                   lambda sym: price_series(Path(bars_dir) / f"{sym}.csv", sym))
+        if replay is not None:
+            try:
+                base = _run(replay, feeds, fwd[-1], limits, costs, run_multi)
+                curve2, _, _ = _run(replay, feeds, fwd[-1], limits, doubled, run_multi)
+            except (DataError, ValueError) as e:          # an AITraderError is a ValueError
+                replay, note = None, f"replay failed ({type(e).__name__}: {e})"
+        if replay is None:
+            for sym in set(load) - had:                   # bars loaded for the log alone: as if never asked for
+                del load[sym]
+        else:
+            series.update((sym, d) for sym, d in described.items() if sym not in series)
+            res["results"].append({"kind": AI_KIND,
+                                   **_result(None, AI_LABEL, False, base, curve2, bcurve, bcurve2),
+                                   "decisions": len(replay.used)})
+        res["ai_trader_note"] = note
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # last two: every field above is as before
@@ -213,14 +308,16 @@ def main(argv=None):
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
     ap.add_argument("--costs", default=str(ROOT / "config" / "costs.yaml"))
     ap.add_argument("--now", type=datetime.fromisoformat, help="replay as of this UTC time (default: now)")
+    ap.add_argument("--ai-decisions", help="optional: the AI trader's decision folder (ai_trader/); its log is "
+                                           "replayed and scored as one more entry of results")
     a = ap.parse_args(argv)
     now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
     res = simulate(candidates(a.candidates, a.rules), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
-                   now=now)
+                   now=now, ai_dir=a.ai_decisions)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     print(f"forward days {res['days']} (from {res['forward_start']} to {res['last_date']}); "
-          f"{len(res['results'])} rules scored -> {a.out}")
+          f"{sum(1 for r in res['results'] if r.get('kind') != AI_KIND)} rules scored -> {a.out}")
     bs = res["benchmark_series"]
     print(f"benchmark {bs['symbol']}: feed {bs['feed']}, adjustment {bs['adjustment']}, "
           f"dividends {({True: 'yes', False: 'no'}).get(bs['dividends'], 'unknown')}")
@@ -229,6 +326,10 @@ def main(argv=None):
               f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}; at {r['stressed']['cost_multiplier']}x "
               f"costs {r['stressed']['total_return']:+.2%} vs SPY {r['stressed']['benchmark_return']:+.2%}"
               + (" FRAGILE" if r["fragile"] else ""))
+    if a.ai_decisions is not None:
+        scored = any(r.get("kind") == AI_KIND for r in res["results"])
+        print(f"    AI trader: {'scored' if scored else 'not scored'}"
+              + (f" ({res['ai_trader_note']})" if res["ai_trader_note"] else ""))
     for b in res["baselines"]:
         print(f"    baseline {b['label']}: " + (f"{b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}"
                                                 if b["status"] == "ran" else f"{b['status']} ({b['reason']})"))
