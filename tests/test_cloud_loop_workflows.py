@@ -37,8 +37,11 @@ ACTIONS = ROOT / ".github" / "actions"
 
 # The five workflows that existed before the loop, and their git blob ids at 2906c96 (the commit
 # chunk 09.1 was cut from): `git ls-tree 2906c96 .github/workflows/`.
+# daily-sim.yml is the one exception: on 2026-12-05 the owner allowed one pull request that edits it
+# (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Its id is
+# that edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "fc78e7dffbd0d5c1f4bf10d2668b8e175ab89ce4",
+    "daily-sim.yml": "2fc4812a615fc678406128d893d9d4676cef8b42",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
     "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
@@ -147,6 +150,127 @@ def test_the_five_existing_workflows_are_unchanged():
         data = (WORKFLOWS / name).read_bytes().replace(b"\r\n", b"\n")
         got = hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
         assert got == blob, f"{name} changed: ADR-0032 point 4 keeps it out of the loop's reach"
+
+
+# ---- the daily simulation's one allowed edit (plan/12 chunk 12.6, and the baselines' bars) -------
+#
+# The blob id above holds the whole file. These tests say what the edit is for, so that the next
+# person to change the workflow on purpose knows what must still be true.
+
+AI_FOLDER = "ai_trader"
+
+
+def daily_sim_step(needle):
+    steps = load("daily-sim.yml")["jobs"]["sim"]["steps"]
+    hits = [s for s in steps if needle in s.get("run", "")]
+    assert len(hits) == 1, f"{needle!r} is run by {len(hits)} step(s)"
+    return hits[0]
+
+
+def code_lines(run):
+    """A run script's lines, stripped, without the comment lines."""
+    return [line.strip() for line in run.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules():
+    run = daily_sim_step("origin/paper-config:paper_rules.yaml")["run"]
+    assert "git show origin/paper-config:candidates.yaml > config/candidates.yaml" in run
+    assert f"git restore --source origin/paper-config --worktree -- {AI_FOLDER}" in code_lines(run)
+    # Read from the branch, never written to it, and the index is left alone.
+    for bad in ("git push", "git commit", "git add", "--staged", "git checkout"):
+        assert bad not in run, bad
+
+
+def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
+    run = daily_sim_step("scripts/forward_sim.py")["run"]
+    command = " ".join(run[run.index("python scripts/forward_sim.py"):].replace("\\\n", " ").split())
+    assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
+                       '--out "results/forward/$(date -u +%F).json"')
+    assert run.count("python scripts/forward_sim.py") == 1
+
+
+def test_daily_sim_stays_green_with_no_ai_trader_folder_on_the_branch():
+    """No paper-config branch, or no ai_trader/ on it: the folder is there and empty, and
+    forward_sim.py answers "no decision file in the folder" in ai_trader_note with exit 0
+    (tests/test_forward_ai_trader.py). A folder that did not exist would read as a refused log."""
+    step = daily_sim_step("origin/paper-config:paper_rules.yaml")
+    lines = code_lines(step["run"])
+    assert lines[0] == "if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then"
+    made = lines.index(f"mkdir -p {AI_FOLDER}")
+    assert lines[made - 1] == "fi", "the folder is made whether or not the branch exists"
+    # The copy runs only when the branch holds a folder of that name: a missing branch, a missing
+    # path and a file of that name all print nothing to compare, and git's complaint is dropped.
+    assert lines[made + 1:] == [
+        f'if [ "$(git cat-file -t origin/paper-config:{AI_FOLDER} 2>/dev/null)" = tree ]; then',
+        f"git restore --source origin/paper-config --worktree -- {AI_FOLDER}",
+        "fi"]
+    assert "continue-on-error" not in step
+    # Nothing on the default branch sits at that path, so the folder holds the branch's files only.
+    assert not (ROOT / AI_FOLDER).exists() or not any((ROOT / AI_FOLDER).iterdir())
+
+
+def test_daily_sim_fetches_the_bars_every_baseline_needs():
+    from engine import baselines
+    from scripts.forward_sim import bars_file
+
+    run = daily_sim_step("scripts/fetch_bars.py")["run"]
+    lines = code_lines(run)
+    # One fetch command, in a function: symbol, asset class, file name. fetch_bars.py is used as it is.
+    assert run.count("scripts/fetch_bars.py") == 1
+    assert 'python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \\' in lines
+    assert '--end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"' in lines
+    listed = re.search(r"^for S in ([A-Z ]+); do$", "\n".join(lines), re.M)
+    assert listed, "the baselines' US equity symbols are listed by name"
+    equities = {s for b in baselines.BASELINES if b.asset_class == "us_equity" for s in b.symbols}
+    assert set(listed.group(1).split()) == equities >= {"SPY", "QQQ", "IWM", "IEF"}
+    # A symbol the rules already brought is not fetched twice: fetch_bars.py refuses to overwrite.
+    assert ('[ -e "data/forward/$S.csv" ] || fetch "$S" us_equity "$S" || '
+            'echo "NOTICE: no bars for $S; a baseline will read no bars."') in lines
+    crypto = [s for b in baselines.BASELINES if b.asset_class == "crypto" for s in b.symbols]
+    assert crypto == ["BTC/USD"]
+    for sym in crypto:
+        name = bars_file("data/forward", sym).stem           # where forward_sim.py looks: BTC_USD
+        assert name == "BTC_USD"
+        assert f'fetch {sym} crypto {name} || echo "NOTICE: no bars for {sym}; a baseline will read no bars."' in lines
+    assert {b.asset_class for b in baselines.BASELINES} == {"us_equity", "crypto"}
+
+
+def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch_still_does():
+    lines = code_lines(daily_sim_step("scripts/fetch_bars.py")["run"])
+    assert lines[0] == "set -e"
+    # The rules' own symbols: checked as before, and a failed fetch stops the run.
+    loop = lines.index("for S in $SYMS; do")
+    assert lines[loop + 1:loop + 4] == ['case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac',
+                                        'fetch "$S" us_equity "$S"', "done"]
+    # Every other fetch is a baseline's and ends in a notice. Nothing else in the step is let off.
+    calls = [line for line in lines if re.search(r"(^|\|\| )fetch ", line)]
+    assert len(calls) == 3
+    assert all(line.endswith('a baseline will read no bars."') for line in calls[1:])
+    assert sum(line.count("||") for line in lines) == 3, "the two baseline lines only"
+    assert not any("|| true" in line or "set +e" in line for line in lines)
+    # The baselines' bars come after the rules' and before the simulation reads the folder.
+    order = [lines.index("done"), lines.index(calls[1]), lines.index(calls[2]),
+             next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
+    assert order == sorted(order)
+
+
+def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
+    text = read(WORKFLOWS / "daily-sim.yml")
+    wf = load("daily-sim.yml")
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET"}
+    assert wf["permissions"] == {"contents": "read"}
+    assert set(wf["jobs"]) == {"sim", "persist"}
+    assert "permissions" not in wf["jobs"]["sim"]
+    assert triggers(wf) == {"schedule": [{"cron": "23 21 * * 1-5"}], "workflow_dispatch": None}
+    # The persist job, whole: its text at the commit before the edit.
+    persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
+    assert hashlib.sha1(persist).hexdigest() == "8f595339cb8210f7ba4757fbf67812e935d3535c"
+    for needle in (AI_FOLDER, "paper-config", "fetch"):
+        assert needle not in json.dumps({k: v for k, v in wf["jobs"]["persist"].items() if k != "steps"})
+    assert all(AI_FOLDER not in json.dumps(s) for s in wf["jobs"]["persist"]["steps"])
+    # Only the forward results leave the sim job; the decision log is not uploaded.
+    uploads = [s for s in wf["jobs"]["sim"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    assert [s["with"]["path"] for s in uploads] == ["results/forward/"]
 
 
 # ---- A1: no broker secret, no alert secret ------------------------------------------------------
