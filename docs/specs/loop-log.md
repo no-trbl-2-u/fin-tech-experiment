@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file").
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file"). Since chunk 12.3 `results` may hold the AI trader's entry (`"kind": "ai_trader"`): its `kind` and `curve` are read and its `rule` must be `null`; `ai_trader_note` is taken in and not read (see "AI trader in the forward file", What the scorecard does with it).
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -302,10 +302,11 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 - A curve that is not a list of `[date, equity]` pairs with ISO dates going forward and each equity a finite number above 0.
 - `days` is not the benchmark curve's length, or `last_date` is not its last day.
 - A result's curve whose dates are not exactly the benchmark curve's. This is checked for every result, also one no decision uses.
-- A result's `rule` that `rule_key` refuses.
+- A result's `rule` that `rule_key` refuses. The AI trader's entry (`"kind": "ai_trader"`) is the one exception: its `rule` is not handed to `rule_key`.
+- An AI trader's entry whose `rule` is not `null`, or a second such entry. Its curve is checked like any result's: missing, malformed or on other dates than the benchmark curve's is bad input.
 - Two results with one `rule_key` and different curves.
 - `benchmark_series` or an entry of `series` that is not an object with `symbol`, `feed`, `adjustment` and `dividends`; that names another symbol than its place says; or whose `dividends` is not what its `adjustment` means (`true` beside `raw` or `unknown` is refused, so a hand-made file cannot claim dividends).
-- `series` without `benchmark_series`, without an entry for the benchmark or for a result's symbol, or whose benchmark entry is not `benchmark_series`.
+- `series` without `benchmark_series`, without an entry for the benchmark or for a rule's symbol, or whose benchmark entry is not `benchmark_series`.
 - An entry of `series` with another `adjustment` than the benchmark's (see "Price series"). Like a curve with other dates, it means "fix the data": there is no scorecard until every symbol is fetched the same way.
 - `baselines` that is not a list; an entry that is not an object, has no `id`, `label` or `status`, repeats an `id`, or has a `status` other than `ran`, `no bars` and `not built`; a `ran` entry whose `curve` is missing, malformed or not on exactly the benchmark curve's dates; any other entry without a `reason`. The message starts with the field, for example `baselines[0].curve: ...`. A file with no `baselines` key is not bad input.
 
@@ -619,7 +620,7 @@ Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (ch
 
 ### What does not change
 
-- `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before.
+- `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before. (Since chunk 12.3 one row may be the AI trader's, marked `"kind": "ai_trader"`, and only when `--ai-decisions` is passed: see "AI trader in the forward file".)
 - `baselines` is the last key of the file (chunk 14.1 put `opens` just before it, and chunk 14.3 put `costs_used` and `cost_model` just before `opens`; see "Opens in the forward file" and "Cost sweep in the forward file"). For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
 - A baseline's bars are never added to `series`. `series` still lists the benchmark's symbol and each result's symbol and nothing else, so the scorecard's rule that every series matches the benchmark's is not touched by a baseline. A baseline row does not say which price series its bars came from; for the two SPY baselines it is the benchmark's (`benchmark_series`) whenever the benchmark is SPY.
 - A forward file from before this chunk has no `baselines` key. It is still a valid forward file.
@@ -761,3 +762,101 @@ Made-up bars and made-up costs; no network, and no bar is scored before 2026-12-
 - Every earlier field unchanged: `test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged`; the pinned key lists in `test_series_fields_are_added_and_nothing_else_changes`, `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines`, `test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same`, `test_no_forward_days_lists_the_baselines_with_nothing_scored` and `test_opens_takes_in_a_symbol_loaded_for_a_baseline_only` gained the two top-level keys and nothing else.
 - The command line: `test_the_command_line_shows_the_doubled_run_and_the_fragile_mark`.
 - The scorecard still reads the file: `tests/test_loop_scorecard.py`, `test_reads_a_file_that_forward_sim_wrote`.
+
+## AI trader in the forward file
+
+Code: `scripts/forward_sim.py` (`ai_replay`, `simulate`), `engine/ai_trader.py` (`load_dir`, `Replay`; `docs/specs/ai-trader.md`) and `scripts/loop_scorecard.py` (`is_ai`, `load_forward`). Chunk 12.3 of plan 12, acceptance A2. The AI paper trader's decision log is replayed through the same engine as every rule and scored as one more entry of `results`. Paper simulation only: no order, no broker, no model call, no key.
+
+```
+python3 scripts/forward_sim.py --bars-dir data/forward --out results/forward/2026-12-04.json --ai-decisions <folder>
+```
+
+`<folder>` is a copy of `ai_trader/` from `paper-config`. The flag is passed by hand: the daily simulation on GitHub does not pass it (chunk 12.6, which waits on the owner).
+
+### Without the flag
+
+The file is byte for byte what it was: no `kind`, no `decisions`, no `ai_trader_note`. `tests/test_forward_sim.py` is unchanged and passes.
+
+### The entry
+
+With the flag, and a log that can be scored, `results` has one more entry, after every rule. Keys in this order:
+
+| Key | Value |
+|---|---|
+| `kind` | `"ai_trader"`. Only this entry has a `kind`; a rule's entry gains no key. |
+| `rule` | `null`. |
+| `label` | `"AI trader"`. |
+| `current` | `false`, always. The AI trader does not drive the paper account. |
+| `total_return`, `max_drawdown`, `benchmark_return`, `benchmark_max_drawdown`, `beats_return`, `drawdown_ok`, `fills`, `refusals`, `curve` | As for a rule, worked out by the same code. |
+| `stressed`, `fragile` | As for a rule ("Cost sweep in the forward file"): the log replayed a second time at twice the costs, against the benchmark at twice the costs. |
+| `decisions` | The number of decision files replayed (`Replay.used`). A file left out is not counted. |
+
+- Same run as a rule: a fresh `SimBroker(CAPITAL, limits, costs, ledger)` with `CAPITAL` $2,000, from `FORWARD_START` (2026-12-03) to the benchmark's last forward day, the `--limits` file and the `--costs` file. Every order goes through the governor inside the broker; one it refuses counts in `refusals`.
+- The runner is `engine.backtest.run_multi` over the benchmark's bars first, then the bars of every other symbol a replayed file names, in alphabetical order. `Replay` is given the benchmark's forward dates as its sessions. So the curve has the benchmark curve's dates exactly, one point for each.
+- The earliest possible fill is at the open of the second forward day. The targets for session D are answered at the close of the session before D and fill at D's open, and the first forward day has no close before it in the run. A decision file for the first forward day (2026-12-03) is never used.
+- A day with no file holds. A file with `targets` `{}` sells everything. Before the first replayed file the account is cash, so the curve starts flat at 2000.
+- `series` and `opens` take in each symbol the replay loads, like a rule's symbol. Most are there already: the writer only allows SPY, the rule in use and the candidates.
+- The forward simulation does not apply the writer's allowed-symbols list again (`load_dir` is called without it). The candidates change over time, and a file written last month may name a symbol that is no longer one; refusing it would drop the whole log. A symbol needs bars, nothing more. ANT is refused by `load_dir` whatever the list.
+
+```json
+{"kind": "ai_trader", "rule": null, "label": "AI trader", "current": false, "...": "...",
+ "curve": [["2026-12-03", 2000.0], ["2026-12-04", 1998.6]],
+ "stressed": {"cost_multiplier": 2, "total_return": -0.0014, "max_drawdown": 0.0014, "benchmark_return": -0.0004, "beats_return": false},
+ "fragile": null,
+ "decisions": 1}
+```
+
+### `ai_trader_note`
+
+With the flag there is always a top-level `ai_trader_note`, just before `costs_used` (after `benchmark_curve`, or after `results` when there are no forward days). `baselines` is still the last key. The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `ai_trader_note`, `costs_used`, `cost_model`, `opens`, `baselines`.
+
+It is `null`, or one line of text.
+
+A bad log never costs the rules their results. In each case below there is no AI entry, the note says why, every rule and baseline is scored as without the flag, every other byte of the file is what it is without the flag, and the exit is 0.
+
+| Case | The note |
+|---|---|
+| The folder is not there | `decision log refused: dir: <folder> is not a folder` |
+| The folder is empty | `no decision file in the folder` |
+| `load_dir` refuses a file (a bad field, a late `written_at`, ANT, an entry that is not `YYYY-MM-DD.json`) | `decision log refused: <file>: <field>: <what>`, the `AITraderError`'s own message. One bad file drops the whole log: no file is skipped. |
+| No forward days | `no forward days yet` |
+| There are files, and none can be replayed (for example only one for the first forward day) | `no decision file can be replayed yet: ` and the list below |
+| A symbol of a replayed file has no bars file that can be read | `<SYMBOL>: no bars file that can be read` |
+| Its bars are not on exactly the benchmark's forward days | `<SYMBOL>: its forward dates are not the benchmark's` |
+| Its bars were fetched with another adjustment than the benchmark's | `<SYMBOL>: its bars' adjustment is '<a>', the benchmark's is '<b>'`. The scorecard would refuse the whole file otherwise ("Price series"). |
+| The run itself raises a `ValueError` or a `DataError` | `replay failed (<error>: <message>)` |
+
+Symbols are checked before the run, and only those of replayed files: a file for a session after the last bar may name a symbol with no bars. Bars loaded for a log that is then not scored leave no key in `series` or `opens`.
+
+With an entry, the note is `null` when every file was replayed. When some were left out (`Replay.unused`) the entry is still there and the note names each one: `2 decision files not replayed: 2026-12-03 (the first forward day, which has no close before it); 2026-12-18 (after the last forward day)`. So the note alone does not say whether there is an entry: look for the entry.
+
+### On the command line
+
+The first line still counts rules only (`3 rules scored`). With the flag, the AI trader's row is printed after the rules like a rule's, then `AI trader: scored` or `AI trader: not scored (<note>)`.
+
+### What the scorecard does with it
+
+- `load_forward` accepts the entry. It tells it from a rule by `"kind": "ai_trader"` and by nothing else (`is_ai`); an entry with any other `kind`, or none, is a rule. Its `rule` must be `null` and is not handed to `rule_key`. Its curve must have the benchmark curve's dates, like a rule's. A second AI entry is bad input.
+- The answer of `load_forward` holds rules only. The AI trader's curve is not in it.
+- It is never the rule in use: `_marked`, and so `rule_in_use`, the luck panel and the `baselines` section, pass it over even if it is marked `current`. No change is scored against it and no luck test is run on it.
+- `series` need not list its symbols: the entry does not name them.
+- `ai_trader_note` is not read.
+- Every section of the scorecard (`schema`, `forward`, `totals`, `luck`, `changes`, `baselines`) is byte for byte the same with and without the entry. `schema` stays `3`.
+- The scorecard's own `ai_trader` section and the dashboard row are chunk 12.5's. Until then the scorecard says nothing about the AI trader.
+
+### Not covered (AI trader in the forward file)
+
+- Writing the decision file each day (chunk 12.4) and passing the flag in the daily simulation (chunk 12.6). Both wait on the owner.
+- Whether `written_at` is true: it is the writer's own statement (`docs/specs/ai-trader.md`).
+- A luck test on the AI trader. None is run.
+
+### Tests (`tests/test_forward_ai_trader.py`)
+
+Made-up bars, decision files and forward dicts; no network; nothing scored before 2026-12-03.
+
+- A2, the entry: `test_a2_the_entry_is_the_last_result_with_a_rules_fields_and_a_decisions_count`, `test_a2_the_curve_has_the_benchmarks_dates_exactly`, `test_a2_same_capital_start_and_costs_as_a_rule` (all of the account in QQQ from the second forward day gives the rule "QQQ hold"'s own numbers, doubled-cost run included), `test_a2_the_governor_checks_its_orders_with_the_limits_file_as_for_a_rule`, `test_a2_a_missing_day_holds_and_an_empty_file_is_cash`, `test_a2_a_file_for_the_first_forward_day_is_never_used`, `test_a2_a_file_for_a_session_after_the_last_bar_is_left_out_and_named`, `test_a2_a_symbol_no_rule_holds_is_loaded_and_listed`, `test_a2_the_same_inputs_give_the_same_bytes`.
+- Without the flag, and the rest of the file with it: `test_without_the_flag_there_is_no_ai_key_and_with_it_every_other_byte_is_the_same`; `tests/test_forward_sim.py` is unchanged.
+- A bad log, one test for each row of the table: `test_a_folder_that_is_not_there_gives_no_entry_and_a_note`, `test_an_empty_folder_gives_no_entry_and_a_note`, `test_a_refused_file_gives_no_entry_and_a_note_naming_it`, `test_a_late_file_gives_no_entry_and_a_note`, `test_a_file_that_is_not_a_decision_gives_no_entry_and_a_note`, `test_the_blocked_symbol_is_refused_before_any_bar_is_read`, `test_a_symbol_with_no_bars_gives_no_entry_and_a_note`, `test_a_symbol_with_other_forward_days_gives_no_entry_and_leaves_no_trace`, `test_a_symbol_fetched_with_another_adjustment_gives_no_entry_and_a_note`, `test_only_a_file_for_the_first_forward_day_gives_no_entry`, `test_no_forward_days_gives_no_entry_and_a_note`. Each checks exit 0 and that the file without the note is the file a run without the flag writes. The last row (`replay failed`) has no test: the checks before the run leave no known way to reach it.
+- The command line: `test_the_command_line_says_whether_the_ai_trader_was_scored`.
+- Both scripts in a row: `test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_without_the_entry`.
+- The scorecard: `test_every_section_is_byte_for_byte_the_same_with_and_without_the_entry`, `test_the_rule_in_use_comes_from_rule_entries_only`, `test_load_forward_takes_the_entry_in_and_answers_rules_only`, `test_score_leaves_a_file_with_the_entry_alone`, `test_a_bad_ai_entry_is_refused_by_field_name`, `test_cli_a_bad_ai_entry_exits_two_and_writes_nothing`.

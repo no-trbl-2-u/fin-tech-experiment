@@ -1,6 +1,6 @@
 # Spec: the AI trader's decision file
 
-Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: `plan/12-agent-paper-trader.md` (chunks 12.1 and 12.2, acceptance A1 and part of A2). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
+Code: `engine/ai_trader.py`, `scripts/ai_decision.py`. Status: draft. Plan: `plan/12-agent-paper-trader.md` (chunks 12.1, 12.2 and 12.3, acceptance A1 and A2). ADR-0020 point 4 (Claude proposes paper trades, the governor checks them). ADR-0034 (Proposed) is about who may write the file; nothing here depends on it.
 
 ## What it does
 
@@ -8,7 +8,7 @@ Once a day, before the next US session opens, Claude decides what the AI paper t
 
 Paper only. The file is the AI trader's only output. Nothing here places an order, calls a broker, calls a model, holds a key, or reads git, the network or market data. The paper bot never reads these files.
 
-Not built yet: the forward file's entry (chunk 12.3). Until then nothing runs the replay outside the tests.
+The replay is run by `scripts/forward_sim.py --ai-decisions <folder>` (chunk 12.3), which scores it beside the rules: see "In the forward simulation" below. The flag is passed by hand; the daily simulation does not pass it yet (chunk 12.6). Not built yet: the daily loop's step that writes the file (12.4) and the scorecard's `ai_trader` section and dashboard row (12.5).
 
 ## The file
 
@@ -139,6 +139,21 @@ A decision is used only when all of these hold. Otherwise it is left out, exactl
 
 So a target the limits refuse is a `refusal` row in the ledger (`source: governor`), like any other refused order. The replay goes on. The refused order is not sent again while the targets stay the same. A later file with different targets is a new decision, and its orders are sized afresh.
 
-Every symbol a used file names, and every symbol held, must have a feed in the run: `weights_to_orders` raises `ValueError` for a symbol with no price. Which symbols get a feed is the caller's job (chunk 12.3).
+Every symbol a used file names, and every symbol held, must have a feed in the run: `weights_to_orders` raises `ValueError` for a symbol with no price. Which symbols get a feed is the caller's job: `scripts/forward_sim.py` checks each one before the run (below).
 
 Tests: `tests/test_ai_replay.py`, on made-up bars and a made-up limits mapping.
+
+## In the forward simulation
+
+`scripts/forward_sim.py --ai-decisions <folder>` (chunk 12.3, closes A2). The contract for the forward file's entry and note is `docs/specs/loop-log.md`, "AI trader in the forward file". In short:
+
+- The folder is read with `load_dir(folder)`, without the allowed-symbols list: the writer applied it on the day, and the candidates may have changed since. Any refused file drops the whole log for that run.
+- `Replay(decisions, sessions)` gets the benchmark's forward dates (2026-12-03 and later) as `sessions`, and `run_multi` gets the benchmark's bars first, then the bars of each other symbol a replayed file names.
+- The broker is the one a rule gets: `SimBroker(CAPITAL, limits, costs, ledger)`, $2,000, from 2026-12-03, the same costs file and limits file. The log is replayed a second time at twice the costs, as each rule is.
+- A file for the first forward day is never used, so the earliest possible fill is at the open of the second forward day.
+- The result is one entry of the forward file's `results` with `"kind": "ai_trader"`, `"rule": null`, `"label": "AI trader"`, `"current": false`, a rule's other keys, and `decisions` (`len(Replay.used)`).
+- Before the run, each symbol of a replayed file must have bars on exactly the benchmark's forward days, fetched with the benchmark's adjustment. If not, or if the log is missing, empty or refused, there is no entry, the top-level `ai_trader_note` says why in one line, the rules are scored as before, and the exit is 0.
+- A file left out of the replay (`Replay.unused`) does not remove the entry; `ai_trader_note` names it.
+- `scripts/loop_scorecard.py` accepts the entry and gives the same scorecard with and without it. It is never the rule in use.
+
+Tests: `tests/test_forward_ai_trader.py`.
