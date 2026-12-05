@@ -206,3 +206,146 @@ def test_vol_target_rejects_bad_params():
     for kw in ({"target": 0}, {"target": 3}, {"lookback": 2}, {"step": 0}):
         with pytest.raises(ValueError):
             VolTarget(BuyAndHold("SPY"), **kw)
+
+
+# --- DualMomentum (plan 15, baseline; rules and sources in docs/specs/strategies.md) ---
+def dm_bars(closes_by_symbol, mid=None, upto_mid_of_next=False):
+    """Month-end closes per symbol -> one tuple of bars, ordered as run_multi orders them."""
+    out = []
+    for sym, closes in closes_by_symbol.items():
+        b = bars_for(closes, mid=mid, upto_mid_of_next=upto_mid_of_next)
+        out += make_bars([x.date for x in b], [x.close for x in b], symbol=sym)
+    return tuple(sorted(out, key=lambda b: (b.date, b.symbol)))
+
+
+def dm(months=3):
+    from engine.strategies import DualMomentum
+    return DualMomentum(("SPY", "QQQ", "IWM"), "IEF", months=months)
+
+
+FLAT = [50, 50, 50, 50]
+ALL_OUT = {"SPY": 0.0, "QQQ": 0.0, "IWM": 0.0, "IEF": 1.0}
+ALL_CASH = {"SPY": 0.0, "QQQ": 0.0, "IWM": 0.0, "IEF": 0.0}
+
+
+def test_dual_momentum_default_look_back_is_twelve_months():
+    from engine.strategies import DualMomentum
+    s = DualMomentum(("SPY", "QQQ", "IWM"), "IEF")
+    assert s.months == 12 and s.risky == ("SPY", "QQQ", "IWM") and s.out == "IEF"
+
+
+def test_dual_momentum_holds_the_strongest_risky_symbol():
+    # returns over 3 months: SPY +10%, QQQ +30%, IWM +20%
+    b = dm_bars({"SPY": [100, 1, 1, 110], "QQQ": [100, 1, 1, 130], "IWM": [100, 1, 1, 120], "IEF": FLAT})
+    assert dm().target_weights(b, ctx(True)) == {"SPY": 0.0, "QQQ": 1.0, "IWM": 0.0, "IEF": 0.0}
+
+
+def test_dual_momentum_ranks_on_return_not_on_price_level():
+    # IWM has the highest price but the lowest return
+    b = dm_bars({"SPY": [10, 1, 1, 12], "QQQ": [100, 1, 1, 105], "IWM": [900, 1, 1, 901], "IEF": FLAT})
+    assert dm().target_weights(b, ctx(True))["SPY"] == 1.0
+
+
+def test_dual_momentum_goes_to_the_out_symbol_when_the_winner_does_not_pass():
+    # the best of the three still lost money: -5%, -10%, -20%
+    b = dm_bars({"SPY": [100, 1, 1, 95], "QQQ": [100, 1, 1, 90], "IWM": [100, 1, 1, 80], "IEF": FLAT})
+    assert dm().target_weights(b, ctx(True)) == ALL_OUT
+    # a return of exactly zero does not pass either (strictly above)
+    b = dm_bars({"SPY": [100, 1, 1, 100], "QQQ": [100, 1, 1, 90], "IWM": [100, 1, 1, 80], "IEF": FLAT})
+    assert dm().target_weights(b, ctx(True)) == ALL_OUT
+
+
+def test_dual_momentum_out_symbol_return_plays_no_part():
+    # IEF beat every risky symbol, but the winner's return is above zero: the winner is held
+    b = dm_bars({"SPY": [100, 1, 1, 101], "QQQ": [100, 1, 1, 90], "IWM": [100, 1, 1, 80], "IEF": [50, 50, 50, 99]})
+    assert dm().target_weights(b, ctx(True))["SPY"] == 1.0
+
+
+def test_dual_momentum_tie_goes_to_the_symbol_listed_first():
+    from engine.strategies import DualMomentum
+    b = dm_bars({"SPY": [100, 1, 1, 120], "QQQ": [50, 1, 1, 60], "IWM": [100, 1, 1, 110], "IEF": FLAT})
+    assert dm().target_weights(b, ctx(True))["SPY"] == 1.0
+    w = DualMomentum(("QQQ", "SPY", "IWM"), "IEF", months=3).target_weights(b, ctx(True))
+    assert w == {"QQQ": 1.0, "SPY": 0.0, "IWM": 0.0, "IEF": 0.0}
+
+
+def test_dual_momentum_too_little_history_is_cash():
+    # 3 completed month-ends: a 3-month return needs 4
+    b = dm_bars({"SPY": [100, 110, 120], "QQQ": [100, 110, 130], "IWM": [100, 110, 115], "IEF": FLAT[:3]})
+    assert dm().target_weights(b, ctx(True)) == ALL_CASH
+    assert dm().target_weights((), ctx(False)) == ALL_CASH
+
+
+def test_dual_momentum_running_month_does_not_move_the_signal():
+    # month-ends say QQQ. On the 15th of the next month QQQ crashes to 1 and IWM jumps to 1000.
+    ends = {"SPY": [100, 1, 1, 110], "QQQ": [100, 1, 1, 130], "IWM": [100, 1, 1, 120], "IEF": FLAT}
+    b = list(dm_bars(ends, upto_mid_of_next=True, mid=1))
+    last = b[-1].date
+    crash = {"SPY": 110, "QQQ": 1, "IWM": 1000, "IEF": 50}
+    b = [x for x in b if x.date != last]
+    for sym, c in crash.items():
+        b += make_bars([last], [c], symbol=sym)
+    b = tuple(b)
+    assert dm().target_weights(b, ctx(False))["QQQ"] == 1.0
+    # the same bars flagged as a month-end do count: IWM is then the winner
+    assert dm().target_weights(b, ctx(True))["IWM"] == 1.0
+
+
+def test_dual_momentum_uses_month_end_closes_not_mid_month_ones():
+    ends = {"SPY": [100, 1, 1, 110], "QQQ": [100, 1, 1, 130], "IWM": [100, 1, 1, 120], "IEF": FLAT}
+    assert dm().target_weights(dm_bars(ends, mid=5000), ctx(True))["QQQ"] == 1.0
+
+
+def test_dual_momentum_missing_symbol_is_cash_never_a_ranking_of_the_rest():
+    full = {"SPY": [100, 1, 1, 110], "QQQ": [100, 1, 1, 130], "IWM": [100, 1, 1, 120], "IEF": FLAT}
+    # a risky symbol with no bars at all
+    assert dm().target_weights(dm_bars({k: v for k, v in full.items() if k != "QQQ"}), ctx(True)) == ALL_CASH
+    # no bars for the out symbol: cash, even though a winner passes
+    assert dm().target_weights(dm_bars({k: v for k, v in full.items() if k != "IEF"}), ctx(True)) == ALL_CASH
+    # one risky symbol has no bar in the latest completed month
+    b = tuple(x for x in dm_bars(full) if not (x.symbol == "IWM" and (x.date.year, x.date.month) == (2020, 4)))
+    assert dm().target_weights(b, ctx(True)) == ALL_CASH
+    # one risky symbol has no bar in the month the look-back starts from
+    b = tuple(x for x in dm_bars(full) if not (x.symbol == "SPY" and (x.date.year, x.date.month) == (2020, 1)))
+    assert dm().target_weights(b, ctx(True)) == ALL_CASH
+    # a gap in the middle of the look-back does not matter: only its two ends are read
+    b = tuple(x for x in dm_bars(full) if not (x.symbol == "SPY" and (x.date.year, x.date.month) == (2020, 2)))
+    assert dm().target_weights(b, ctx(True))["QQQ"] == 1.0
+
+
+def test_dual_momentum_look_back_is_calendar_months_across_a_year_end():
+    # 14 month-ends from 2020-01; months=12 compares 2021-02 with 2020-02
+    spy = [100, 100] + [1] * 11 + [150]          # +50% from 2020-02
+    qqq = [10, 100] + [1] * 11 + [120]           # +20% from 2020-02 (but x12 from 2020-01)
+    iwm = [100, 100] + [1] * 11 + [90]
+    b = dm_bars({"SPY": spy, "QQQ": qqq, "IWM": iwm, "IEF": [50] * 14})
+    assert dm(months=12).target_weights(b, ctx(True))["SPY"] == 1.0
+
+
+def test_dual_momentum_weights_are_zero_or_one_and_sum_to_at_most_one_and_repeat():
+    cases = [{"SPY": [100, 1, 1, 110], "QQQ": [100, 1, 1, 130], "IWM": [100, 1, 1, 120], "IEF": FLAT},
+             {"SPY": [100, 1, 1, 95], "QQQ": [100, 1, 1, 90], "IWM": [100, 1, 1, 80], "IEF": FLAT},
+             {"SPY": [100, 110], "QQQ": [100, 130], "IWM": [100, 120], "IEF": FLAT[:2]}]
+    for c in cases:
+        b = dm_bars(c)
+        w = dm().target_weights(b, ctx(True))
+        assert list(w) == ["SPY", "QQQ", "IWM", "IEF"]
+        assert set(w.values()) <= {0.0, 1.0} and sum(w.values()) <= 1.0
+        assert dm().target_weights(tuple(reversed(b)), ctx(True)) == w      # bar order does not matter
+        assert dm().target_weights(b, ctx(True)) == w                       # same bars, same answer
+
+
+def test_dual_momentum_rejects_bad_arguments():
+    from engine.strategies import DualMomentum
+    for bad in (0, -1, True, 2.5):
+        with pytest.raises(ValueError):
+            DualMomentum(("SPY", "QQQ"), "IEF", months=bad)
+    for risky, out in (((), "IEF"), (("SPY", "SPY"), "IEF"), (("SPY", "IEF"), "IEF"), ("SPY", "IEF")):
+        with pytest.raises(ValueError):
+            DualMomentum(risky, out)
+
+
+def test_dual_momentum_is_not_a_rule_the_daily_loop_can_select():
+    import engine.paper_rules as pr
+    src = open(pr.__file__, encoding="utf-8").read()
+    assert "DualMomentum" not in src and "dual" not in src.lower()

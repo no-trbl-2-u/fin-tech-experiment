@@ -170,6 +170,14 @@ def test_cli_stop_flag_with_missing_parent_is_reported(tmp_path, mode):
 
 
 @pytest.mark.parametrize("mode", CLI_MODES)
+def test_cli_empty_stop_path_is_reported(tmp_path, monkeypatch, mode):
+    # --stop-path "" is a stop path that cannot be checked, not an omitted option: fail closed.
+    monkeypatch.chdir(tmp_path)              # a real current directory with no flag in it
+    rc, title = _run_cli(tmp_path, mode, "")
+    assert rc == 0 and "stop-flag" in title
+
+
+@pytest.mark.parametrize("mode", CLI_MODES)
 def test_cli_without_stop_path_never_checks_the_flag(tmp_path, monkeypatch, mode):
     from engine import stop
 

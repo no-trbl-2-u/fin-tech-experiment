@@ -176,6 +176,7 @@ def test_refresh_pending_called_and_cancel_only_when_asked(env, monkeypatch):
     assert go(env, "--submit") == 0
     assert [c[0] for c in calls] == ["r", "r"]
     (env / "p" / "ledger.jsonl").unlink()
+    (env / "p" / "ledger.jsonl.head").unlink()   # a head record left alone is a cut ledger
     assert go(env, "--submit", "--cancel-stale", "--stale-minutes", "30") == 0
     assert calls[-2:] == [("r", 30), ("c", 30)]
 
@@ -199,3 +200,39 @@ def test_week_end_flag_uses_run_time():
     bars = [type("B", (), {"date": date(2026, 11, 27)})()]       # a Friday
     assert week_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))     # next Monday
     assert not week_end_flag(bars, datetime(2026, 11, 27, 22, tzinfo=UTC))  # same day
+
+
+# --- The head record beside the ledger (spec 03, complete; plan/bearings.md, chunk 03.2) ---
+
+def test_ledger_loaded_without_a_head_record_runs_and_is_unchecked(env):
+    # paper-run.yml loads ledger.jsonl from the paper-ledger branch with no head record.
+    assert go(env) == 0
+    (env / "p" / "ledger.jsonl.head").unlink()
+    assert Ledger(env / "p" / "ledger.jsonl").tail_state() == "unchecked"
+    assert go(env) == 0
+    led = Ledger(env / "p" / "ledger.jsonl")
+    assert led.verify() == (True, None) and led.tail_state() == "checked"
+    assert [r["seq"] for r in led] == list(range(1, len(list(led)) + 1)) and len(list(led)) >= 2
+
+
+def test_ledger_cut_short_beside_its_head_stops_the_run_before_any_order(env):
+    from engine.ledger import LedgerError
+    assert go(env) == 0
+    assert go(env) == 0
+    p = env / "p" / "ledger.jsonl"
+    lines = p.read_bytes().splitlines(keepends=True)
+    p.write_bytes(lines[0])
+    t = FakeTrading()
+    with pytest.raises(LedgerError):
+        go(env, "--submit", trading=t)
+    assert t.submitted == [] and p.read_bytes() == lines[0]
+
+
+def test_ledger_deleted_beside_its_head_stops_the_run_before_any_order(env):
+    from engine.ledger import LedgerError
+    assert go(env) == 0
+    (env / "p" / "ledger.jsonl").unlink()
+    t = FakeTrading()
+    with pytest.raises(LedgerError):
+        go(env, "--submit", trading=t)
+    assert t.submitted == [] and not (env / "p" / "ledger.jsonl").exists()
