@@ -34,7 +34,7 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 1 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
-| 17 | What the first real runs showed | [17-after-the-first-real-runs.md](17-after-the-first-real-runs.md) | planned | 5 left |
+| 17 | What the first real runs showed | [17-after-the-first-real-runs.md](17-after-the-first-real-runs.md) | planned | 7 left |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).
