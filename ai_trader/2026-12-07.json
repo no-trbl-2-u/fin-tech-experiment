@@ -1,0 +1,9 @@
+{
+  "session": "2026-12-07",
+  "written_at": "2026-12-05T21:30:05Z",
+  "targets": {
+    "SPY": 0.5,
+    "QQQ": 0.5
+  },
+  "reason": "Equal split of SPY and QQQ: over 2 forward days (one day of returns) SPY hold is -0.83% and QQQ hold -0.93%, a 0.10 point difference that is mostly noise, so nothing read today separates the two; no paper fills to weigh; scorecard says too early to tell."
+}
