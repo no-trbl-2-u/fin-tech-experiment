@@ -48,3 +48,15 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-04 · 03 · spec complete: The ledger notices a missing tail · absorbed into bearings · deleted in the settle commit after 81f02e1
 - 2026-12-04 · 04 · spec complete: Notional buys on Alpaca paper · absorbed into bearings · deleted in the settle commit after 81f02e1
 - 2026-12-04 · 07 · spec complete: The check-in dashboard as a page in the repo · absorbed into bearings · deleted in the settle commit after 81f02e1
+- 2026-12-04 · 11.2 · loop_idea.py files a checked idea, refuses past the cap · 31ac5dba..c6d98027
+- 2026-12-04 · 12.1 · Decision file has a contract, checker and writer · e11c07ff..ccabc890
+- 2026-12-04 · 12.2 · Replay turns a decision log into governed orders · 02b72a40..d3a14974
+- 2026-12-04 · 14.1 · A gap report prices each paper fill · 818b1505..6dffe3aa
+- 2026-12-04 · 15.1 · Two SPY baselines run in the forward simulation · f561bddd..e57e2f04
+- 2026-12-04 · 15.4 · Scorecard says if the rule is ahead of each baseline · ea15fbb4..12c0156a
+- 2026-12-04 · 11.3 · Daily loop files an idea by pull request · c86f9ee3..4fda1571
+- 2026-12-04 · 11.4 · A new strategy type is one table entry · 17e33a40..944e3cb4
+- 2026-12-04 · 13.2 · A set, unreadable or empty stop path lets no order through · 1299072e..086bcf35
+- 2026-12-04 · 16.3 · Panel is about the new rule on a change day · d5e92828..25c67a95
+- 2026-12-04 · 11 · spec complete: Claude proposes new trading rules from the daily results · absorbed into bearings · deleted in the settle commit after 74917dc
+- 2026-12-04 · 16 · spec complete: The luck panel's "months needed" is an estimate, not a floor · absorbed into bearings · deleted in the settle commit after 74917dc
