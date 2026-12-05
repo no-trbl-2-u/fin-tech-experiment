@@ -33,6 +33,12 @@ rule's entry has (`stressed` and `fragile` too), then `decisions` (files replaye
 `ai_trader_note`, just before `costs_used`, is null, or one line saying why there is no entry or which files
 were not replayed. A bad log never stops the rules from being scored, and the exit is still 0. Without the
 flag the file is byte for byte what it was. Contract: docs/specs/loop-log.md, "AI trader in the forward file".
+After tax (plan/14): each result ends with `realised_pnl` (net realised P&L of its base run, in dollars),
+`start_equity` and `end_equity` (its curve's first and last points, not rounded); the AI trader's entry has
+them before `decisions`. The benchmark's three are the top-level `benchmark_result`, just after
+`benchmark_curve`. No tax rate is read or applied here: scripts/loop_scorecard.py --tax works out the
+after-tax return from these. Every older field is as it was. Contract: docs/specs/loop-log.md, "After-tax
+fields in the forward file".
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -79,22 +85,26 @@ def candidates(path, rules_path):
     return out
 
 
-def _curve(rule, bars, end, limits, costs):
-    return _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs)
+def _curve(rule, bars, end, limits, costs, pnl=False):
+    return _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
+                pnl=pnl)
 
 
-def _run(strategy, bars, end, limits, costs, runner=run):
+def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
     """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals).
 
     `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay and a
     baseline over several symbols).
+    With `pnl`, a fourth item: the run's net realised P&L in dollars (SimBroker.realised_pnl).
     """
     with tempfile.TemporaryDirectory() as tmp:
         led = Ledger(Path(tmp) / "l.jsonl")
-        curve = runner(strategy, bars, SimBroker(CAPITAL, limits, costs, led), led, FORWARD_START, end)
+        broker = SimBroker(CAPITAL, limits, costs, led)
+        curve = runner(strategy, bars, broker, led, FORWARD_START, end)
         if curve[0].date < FORWARD_START:
             raise RuntimeError("scored a date inside the holdout")
-        return curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"])
+        out = (curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"]))
+        return out + (float(broker.realised_pnl),) if pnl else out
 
 
 def bars_file(bars_dir, sym):
@@ -191,9 +201,9 @@ def score_baselines(read, bcurve, limits, costs):
 
 
 def _result(rule, label, current, base, curve2, bcurve, bcurve2):
-    """One entry of `results`. `base` is `_run`'s answer at the costs as loaded; `curve2` and `bcurve2` are the
-    entry's curve and the benchmark's at STRESS_MULTIPLIER times those costs."""
-    curve, fills, refusals = base
+    """One entry of `results`. `base` is `_run`'s answer with `pnl` at the costs as loaded; `curve2` and
+    `bcurve2` are the entry's curve and the benchmark's at STRESS_MULTIPLIER times those costs."""
+    curve, fills, refusals, realised = base
     m = compare(curve, [(p.date, p.equity) for p in bcurve])
     s, bm = m["strategy"], m["benchmark"]
     m2 = compare(curve2, [(p.date, p.equity) for p in bcurve2])
@@ -211,7 +221,9 @@ def _result(rule, label, current, base, curve2, bcurve, bcurve2):
         "stressed": {"cost_multiplier": STRESS_MULTIPLIER, "total_return": m2["strategy"]["total_return"],
                      "max_drawdown": m2["strategy"]["max_drawdown"],
                      "benchmark_return": m2["benchmark"]["total_return"], "beats_return": beats2},
-        "fragile": (not beats2) if beats else None}
+        "fragile": (not beats2) if beats else None,
+        # the three below are new with the after-tax line (14.5), the grid's names; no rate is applied here
+        "realised_pnl": realised, "start_equity": s["start_equity"], "end_equity": s["end_equity"]}
 
 
 def _left_out(replay, fwd):
@@ -305,12 +317,14 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
         return res
-    bcurve, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs)
+    bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
+    res["benchmark_result"] = {"realised_pnl": bpnl, "start_equity": float(bcurve[0].equity),
+                               "end_equity": float(bcurve[-1].equity)}      # 14.5: the base run, not rounded
     doubled = scale_costs(costs, STRESS_MULTIPLIER)
     bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
     for c, current in cands:
-        base = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs)
+        base = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs, pnl=True)
         curve2, _, _ = _curve(c, bars(c["symbol"]), fwd[-1], limits, doubled)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
@@ -319,7 +333,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                                                    lambda sym: price_series(bars_file(bars_dir, sym), sym))
         if replay is not None:
             try:
-                base = _run(replay, feeds, fwd[-1], limits, costs, run_multi)
+                base = _run(replay, feeds, fwd[-1], limits, costs, run_multi, pnl=True)
                 curve2, _, _ = _run(replay, feeds, fwd[-1], limits, doubled, run_multi)
             except (DataError, ValueError) as e:          # an AITraderError is a ValueError
                 replay, note = None, f"replay failed ({type(e).__name__}: {e})"

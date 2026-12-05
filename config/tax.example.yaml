@@ -1,0 +1,16 @@
+# The short-term tax rate for the after-tax line of the daily scorecard (plan/14, ADR-0025).
+#
+# This file is an example and holds no rate. To set one:
+#   1. Copy this file to config/tax.yaml.
+#   2. Replace the placeholder below with your rate as a fraction from 0 to 1 (30% is written 0.3).
+#
+# The owner writes the rate. No agent asks for it, writes it or repeats it in chat.
+# scripts/loop_scorecard.py reads it only when the file is named with --tax, and writes it into the
+# scorecard file. It is used in reports only: tax on net realised gains, open positions untaxed,
+# losses give no credit. It never changes cash, a trade or the gate. Not tax advice.
+#
+# Until the placeholder is replaced by a number, there is no rate and the after-tax line is left out.
+# The rate in config/costs.yaml is a different dial (grids and the check-in dashboard) and is never
+# used in its place.
+
+short_term_tax_rate: WRITE-YOUR-RATE-HERE
