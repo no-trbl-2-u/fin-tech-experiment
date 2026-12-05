@@ -24,7 +24,7 @@ claimed against a benchmark without dividends or of an unknown series (a forward
 the field reads as unknown). A symbol fetched with another adjustment than the benchmark's is bad input.
 
 Luck panel (chunk 08.5): the top-level `luck` section is about the rule in use (`results[].current`
-in the forward file): forward days, rules ever tried (the last decision line's `attempt_count`), its
+in the forward file; on a day the rule changes, the new rule, see below): forward days, rules ever tried (the last decision line's `attempt_count`), its
 forward return, the gap to its backtest return (each per year; the backtest figure comes from the
 optional `--backtest`, a scripts/run_grid.py output, and is labelled "not evidence"), and one plain
 sentence: "too early to tell" under 20 forward days, then how many more months of the same daily
@@ -43,6 +43,11 @@ Small samples (chunk 16.2): under 60 forward days (`TRUSTED_DAYS`) a lead that p
 verdict: `verdict` is null and the sentence says the pass is not trusted yet, because the normal
 distribution's critical value is too low for so few days. The statistic and the critical value are
 still given. From 60 days the verdict is "luck is an unlikely explanation", as before.
+
+The rule in use (chunk 16.3): when the last decision line is dated on or after the forward file's last
+day and its `rule_after` is another rule than the one the forward file marks, the panel is about that
+rule and `rule_note` says so. If the forward file has no curve for it, every forward figure and the
+verdict are null and the sentence says there is no curve yet. Otherwise `rule_note` is null.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -285,6 +290,35 @@ def _current(forward):
                   f"today.")
 
 
+def rule_in_use(decisions, forward):
+    """(rule, note, why not): the rule the luck panel is about (16.3).
+
+    The forward file's `current` mark, unless the last decision line is dated on or after the forward
+    file's last day and its `rule_after` is another rule (by `rule_key`): then that rule, with one
+    sentence saying so in `note`. A forward file newer than the last line already read the rules the
+    loop left, so its mark stands. With no single marked rule there is nothing to compare with, and
+    the panel does not guess: None, None and `_current`'s sentence.
+    """
+    rule, why = _current(forward)
+    if rule is None or not decisions or forward["last_date"] is None:
+        return rule, None, why
+    last = decisions[-1]
+    key = loop_log.rule_key(last["rule_after"])
+    if last["date"] < forward["last_date"] or key == loop_log.rule_key(rule):      # ISO dates sort as text
+        return rule, None, None
+    new, marked = paper_rules.label(last["rule_after"]), paper_rules.label(rule)
+    note = (f"The decision record's last line ({last['date']}) has {new} as the rule in use, not {marked} as the "
+            f"forward file marks, and this panel is about {new}.")
+    for d in reversed(decisions):                    # the line that brought this rule in, kept lines passed over
+        if loop_log.rule_key(d["rule_after"]) != key:
+            break
+        if d["action"] == "changed":
+            note = (f"The rule changed on {d['date']} from {paper_rules.label(d['rule_before'])} to {new}, and "
+                    f"this panel is about the new rule.")
+            break
+    return dict(last["rule_after"]), note, None
+
+
 def backtest_figure(backtest, rule):
     """(return per year, window, note) of `rule` in a backtest file; the first two are None with a note why.
 
@@ -349,10 +383,10 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
     """
     n = forward["days"]
     tried = decisions[-1]["attempt_count"] if decisions else None
-    rule, why = _current(forward)
+    rule, note, why = rule_in_use(decisions, forward)
     g, window, bnote = backtest_figure(backtest, rule)
-    out = {"rule": rule, "label": None if rule is None else paper_rules.label(rule), "forward_days": n,
-           "rules_tried": tried,
+    out = {"rule": rule, "label": None if rule is None else paper_rules.label(rule), "rule_note": note,
+           "forward_days": n, "rules_tried": tried,
            "rules_tried_note": None if decisions else "no decision lines yet, so the count of rules tried is not known",
            "forward_return": None, "forward_return_per_year": None,
            "backtest_return_per_year": g, "backtest_window": window, "backtest_note": bnote,
@@ -363,7 +397,11 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
            "days_needed_floor": None, "months_needed_floor": None, "sentence": why}
     if rule is None:
         return out
-    eq = curves[loop_log.rule_key(rule)]
+    eq = curves.get(loop_log.rule_key(rule))
+    if eq is None:                                   # only a rule from the decision record can lack a curve (16.3)
+        out["sentence"] = (f"The forward file has no curve yet for the rule in use, {out['label']}, so there is no "
+                           f"forward return and no luck test for it today.")
+        return out
     out["forward_return"] = _ret(eq, 0)
     span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days
     if n >= MIN_DAYS and span > 0:                   # a few days, annualised, is a wild number: not given

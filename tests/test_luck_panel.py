@@ -1,5 +1,5 @@
-"""Luck panel of the scorecard (plan/08, chunk 08.5, acceptance A6 and A7; plan/16, chunk 16.1, acceptance A1;
-docs/specs/loop-log.md "Luck panel").
+"""Luck panel of the scorecard (plan/08, chunk 08.5, acceptance A6 and A7; plan/16, chunks 16.1 to 16.3,
+acceptance A1 to A3; docs/specs/loop-log.md "Luck panel").
 
 Made-up curves, decision lines and backtest files built here: no network, no market data, nothing
 dated inside the holdout (2024-12-03 to 2026-12-02).
@@ -21,7 +21,16 @@ Plan 16, A2 (under 60 forward days the panel never says luck is an unlikely expl
                        test_a2_a_passing_lead_gets_the_verdict_only_from_sixty_forward_days,
                        test_a2_under_sixty_days_the_sentence_says_the_test_is_not_trusted_yet,
                        test_a2_no_curve_of_under_sixty_days_ever_reads_unlikely
+Plan 16, A3 (on a day the rule changes, the panel is about the new rule, or says it has no curve for it):
+                       test_a3_change_on_the_last_forward_day_makes_the_panel_about_the_new_rule,
+                       test_a3_change_to_a_rule_the_forward_file_does_not_track_says_no_curve,
+                       test_a3_change_dated_before_the_last_forward_day_leaves_the_forward_files_mark,
+                       test_a3_a_kept_line_leaves_the_forward_files_mark,
+                       test_a3_no_decision_lines_leave_the_forward_files_mark,
+                       test_a3_the_same_rule_written_two_ways_is_not_a_change,
+                       test_a3_changes_totals_and_forward_are_byte_for_byte_what_they_were
 """
+import hashlib
 import json
 import math
 import re
@@ -34,10 +43,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import loop_scorecard as sc  # noqa: E402
-from test_loop_scorecard import QQQ, TREND, WEEKLY, days, files, forward, line  # noqa: E402
+from test_loop_scorecard import MOM, QQQ, TREND, WEEKLY, days, files, forward, line  # noqa: E402
 
 SKILL = (ROOT / ".claude" / "skills" / "daily-loop" / "SKILL.md").read_text(encoding="utf-8")
-KEYS = ["rule", "label", "forward_days", "rules_tried", "rules_tried_note", "forward_return",
+KEYS = ["rule", "label", "rule_note", "forward_days", "rules_tried", "rules_tried_note", "forward_return",
         "forward_return_per_year", "backtest_return_per_year", "backtest_window", "backtest_note", "backtest_label",
         "gap_per_year", "lead_days", "mean_daily_lead", "daily_lead_stdev", "alpha", "power",
         "critical_value", "t_statistic", "verdict", "days_needed", "months_needed",
@@ -719,6 +728,173 @@ def test_reads_a_grid_file_the_repo_already_has():
     assert lk["label"] == "QQQ hold + vol target 15%"
     assert lk["backtest_return_per_year"] == pytest.approx(0.104102, abs=1e-6)
     assert lk["backtest_window"] == "1986-01-02 to 2015-12-31" and lk["gap_per_year"] is not None
+
+
+# ---- plan 16, A3: on a day the rule changes, the panel is about the new rule (16.3) -------------
+
+LAST, DAY_BEFORE = days(21)[-1], days(21)[-2]                # 2026-12-31 and 2026-12-30
+# The forward file marks QQQ hold as in use (LEAD) and also tracks QQQ weekly 26 (a lead that passes the test).
+CHANGE_DAY = forward([(QQQ, LEAD), (WEEKLY, strong(21))], flat(21))
+FORWARD_FIGURES = ("forward_return", "forward_return_per_year", "gap_per_year", "lead_days", "mean_daily_lead",
+                   "daily_lead_stdev", "critical_value", "t_statistic", "verdict", *NEEDED)
+
+
+def record(day, before, after, n=160):
+    """Two decision lines: a kept line on the first forward day, then one on `day`."""
+    return [line("2026-12-03", before, before, 154), line(day, before, after, n)]
+
+
+def test_a3_change_on_the_last_forward_day_makes_the_panel_about_the_new_rule():
+    lk = sc.score(record(LAST, QQQ, WEEKLY), CHANGE_DAY)["luck"]
+    assert lk["rule"] == WEEKLY and lk["label"] == "QQQ weekly 26"
+    assert lk["rule_note"] == ("The rule changed on 2026-12-31 from QQQ hold to QQQ weekly 26, and this panel is "
+                               "about the new rule.")
+    assert list(lk) == KEYS
+    # Every figure is the new rule's curve's, exactly what the panel says when the forward file marks that rule.
+    marked = forward([(WEEKLY, strong(21)), (QQQ, LEAD)], flat(21))
+    want = sc.score(record(LAST, QQQ, WEEKLY), marked)["luck"]
+    assert want["rule_note"] is None and want["rule"] == WEEKLY
+    assert {k: v for k, v in lk.items() if k != "rule_note"} == {k: v for k, v in want.items() if k != "rule_note"}
+    assert lk["forward_return"] == pytest.approx(strong(21)[-1] / 2000.0 - 1, abs=1e-6)
+    assert lk["forward_return"] != sc.score(record(LAST, QQQ, QQQ), CHANGE_DAY)["luck"]["forward_return"]
+    assert lk["forward_days"] == 21 and lk["rules_tried"] == 160
+
+
+def test_a3_a_new_rules_curve_of_under_sixty_days_falls_under_the_sixty_day_rule():
+    lk = sc.score(record(LAST, QQQ, WEEKLY), CHANGE_DAY)["luck"]
+    assert lk["t_statistic"] > lk["critical_value"] and lk["verdict"] is None
+    assert "not trusted yet" in lk["sentence"] and "21 forward days" in lk["sentence"]
+    early = forward([(QQQ, LEAD[:5]), (WEEKLY, strong(5))], flat(5))
+    lk = sc.score(record(days(5)[-1], QQQ, WEEKLY), early)["luck"]
+    assert lk["rule"] == WEEKLY and lk["rule_note"] is not None and lk["verdict"] == "too early to tell"
+
+
+def test_a3_change_to_a_rule_the_forward_file_does_not_track_says_no_curve():
+    lk = sc.score(record(LAST, QQQ, MOM), CHANGE_DAY, BT)["luck"]
+    assert lk["rule"] == MOM and lk["label"] == "QQQ momentum 12m"
+    assert lk["rule_note"] == ("The rule changed on 2026-12-31 from QQQ hold to QQQ momentum 12m, and this panel is "
+                               "about the new rule.")
+    for k in FORWARD_FIGURES:
+        assert lk[k] is None, k
+    assert lk["sentence"] == ("The forward file has no curve yet for the rule in use, QQQ momentum 12m, so there is "
+                              "no forward return and no luck test for it today.")
+    assert list(lk) == KEYS
+    assert lk["forward_days"] == 21 and lk["rules_tried"] == 160 and lk["rules_tried_note"] is None
+    assert lk["alpha"] == 0.05 and lk["power"] == 0.9
+    assert lk["backtest_return_per_year"] is None                # BT holds the replaced rule, not this one
+    assert "no result for this rule" in lk["backtest_note"]
+
+
+@pytest.mark.parametrize("adjustment, n", [("raw", 21), ("all", 5), (None, 21)])
+def test_a3_no_curve_is_said_before_anything_else_is_tested(adjustment, n):
+    f = forward([(QQQ, LEAD[:n]), (WEEKLY, strong(n))], flat(n), adjustment=adjustment)
+    lk = sc.score(record(days(n)[-1], QQQ, MOM), f)["luck"]
+    assert lk["rule"] == MOM and lk["verdict"] is None and lk["sentence"].startswith("The forward file has no curve")
+    assert all(lk[k] is None for k in FORWARD_FIGURES)
+
+
+def test_a3_change_dated_before_the_last_forward_day_leaves_the_forward_files_mark():
+    lk = sc.score(record(DAY_BEFORE, QQQ, WEEKLY), CHANGE_DAY)["luck"]
+    assert lk["rule"] == QQQ and lk["label"] == "QQQ hold" and lk["rule_note"] is None
+    assert lk == sc.score(record(DAY_BEFORE, QQQ, QQQ), CHANGE_DAY)["luck"]
+    assert sc.score(record(DAY_BEFORE, QQQ, MOM), CHANGE_DAY)["luck"]["rule"] == QQQ     # untracked: still the mark
+
+
+def test_a3_change_dated_after_the_last_forward_day_also_counts():
+    lk = sc.score(record("2027-01-04", QQQ, WEEKLY), CHANGE_DAY)["luck"]
+    assert lk["rule"] == WEEKLY and lk["rule_note"].startswith("The rule changed on 2027-01-04 from QQQ hold")
+
+
+def test_a3_a_kept_line_leaves_the_forward_files_mark():
+    lk = sc.score(record(LAST, QQQ, QQQ), CHANGE_DAY)["luck"]
+    assert lk["rule"] == QQQ and lk["rule_note"] is None and lk["verdict"] == "more months needed"
+
+
+def test_a3_no_decision_lines_leave_the_forward_files_mark():
+    lk = sc.score([], CHANGE_DAY)["luck"]
+    assert lk["rule"] == QQQ and lk["rule_note"] is None and lk["rules_tried"] is None
+
+
+def test_a3_the_same_rule_written_two_ways_is_not_a_change():
+    f = forward([(TREND, LEAD), (WEEKLY, strong(21))], flat(21))               # SPY trend, 10 months by default
+    spelled = {"months": 10, "strategy": "trend", "symbol": "SPY"}             # the default written out, other order
+    lines = record(LAST, TREND, spelled)
+    assert lines[-1]["action"] == "kept" and lines[-1]["rule_after"] != f["results"][0]["rule"]
+    lk = sc.score(lines, f)["luck"]
+    assert lk["rule"] == TREND and lk["rule_note"] is None                     # the forward file's own spelling
+    assert lk == sc.score(record(LAST, TREND, TREND), f)["luck"]
+    # And a new rule is found among the curves by rule_key, not by comparing dicts.
+    lk = sc.score(record(LAST, QQQ, spelled), forward([(QQQ, LEAD), (TREND, strong(21))], flat(21)))["luck"]
+    assert lk["label"] == "SPY trend 10m" and lk["forward_return"] is not None and lk["rule_note"] is not None
+
+
+def test_a3_a_kept_line_after_the_change_still_names_the_day_the_rule_changed():
+    # The rule changed on 12-30; the forward file to 12-31 still marks the old rule; 12-31's line kept the new one.
+    lines = [line("2026-12-03", QQQ, QQQ, 154), line(DAY_BEFORE, QQQ, WEEKLY, 160), line(LAST, WEEKLY, WEEKLY, 160)]
+    lk = sc.score(lines, CHANGE_DAY)["luck"]
+    assert lk["rule"] == WEEKLY
+    assert lk["rule_note"] == ("The rule changed on 2026-12-30 from QQQ hold to QQQ weekly 26, and this panel is "
+                               "about the new rule.")
+    # No changed line in the record explains the difference: the note says what the record says, and no date.
+    lk = sc.score([line(LAST, WEEKLY, WEEKLY, 160)], CHANGE_DAY)["luck"]
+    assert lk["rule"] == WEEKLY
+    assert lk["rule_note"] == ("The decision record's last line (2026-12-31) has QQQ weekly 26 as the rule in use, "
+                               "not QQQ hold as the forward file marks, and this panel is about QQQ weekly 26.")
+
+
+def test_a3_with_no_single_marked_rule_the_panel_still_does_not_guess():
+    f = forward([(QQQ, LEAD), (WEEKLY, strong(21))], flat(21))
+    f["results"][0]["current"] = False
+    lk = sc.score(record(LAST, QQQ, WEEKLY), f)["luck"]
+    assert lk["rule"] is None and lk["rule_note"] is None and "No rule is marked" in lk["sentence"]
+    lk = sc.score(record(LAST, QQQ, WEEKLY), forward([], []))["luck"]         # a forward file with no days
+    assert lk["rule"] is None and lk["rule_note"] is None
+
+
+def test_a3_the_backtest_figure_follows_the_rule_the_panel_is_about():
+    lk = sc.score(record(LAST, QQQ, WEEKLY), CHANGE_DAY, BT)["luck"]          # BT holds both rules
+    assert lk["backtest_return_per_year"] == 0.5 and lk["gap_per_year"] is not None
+    old_only = grid(({"symbol": "QQQ", "strategy": "buyhold"}, 0.12, "1999-03-10", "2015-12-31"))
+    lk = sc.score(record(LAST, QQQ, WEEKLY), CHANGE_DAY, old_only)["luck"]    # the replaced rule's file
+    assert lk["backtest_return_per_year"] is None and lk["gap_per_year"] is None
+    assert lk["backtest_note"] == "the backtest file has no result for this rule"
+    mom = grid(({"symbol": "QQQ", "strategy": "tsmom"}, 0.09, "1999-03-10", "2015-12-31"))
+    lk = sc.score(record(LAST, QQQ, MOM), CHANGE_DAY, mom)["luck"]            # no curve, but a backtest row
+    assert lk["backtest_return_per_year"] == 0.09 and lk["gap_per_year"] is None and lk["forward_return"] is None
+
+
+# `forward`, `totals` and `changes` for these inputs, as the scorecard wrote them before 16.3: the SHA-256 of
+# `dumps` of the three sections, taken from the code at 81f02e1.
+BEFORE_16_3 = [
+    ("tracked", lambda: record(LAST, QQQ, WEEKLY), "30120907ed7847cc200f8349574df4a076a3b2c04188d7e636d2438eb4a02915"),
+    ("untracked", lambda: record(LAST, QQQ, MOM), "b6b6bcf6e0bfd06d6753adda5ac771d1f6f6758a202cc4449d4a496df3301f71"),
+    ("earlier", lambda: record(DAY_BEFORE, QQQ, WEEKLY),
+     "1b19fd0addb7138712e200f1b4f327f3683124df2aaae6c8164324f0e2a3a174"),
+    ("kept", lambda: record(LAST, QQQ, QQQ), "0e2adea40f40978bad3b6e729c91d06e0f1e3320696e9cde3c8f7bd38c584996"),
+    ("none", lambda: [], "971220bded920653bcda361180bec5ef9734a6d34ca342c60b1eef89114eb1bf"),
+]
+
+
+@pytest.mark.parametrize("name, lines, sha", BEFORE_16_3, ids=[b[0] for b in BEFORE_16_3])
+def test_a3_changes_totals_and_forward_are_byte_for_byte_what_they_were(name, lines, sha):
+    out = sc.score(lines(), CHANGE_DAY)
+    text = sc.dumps({k: out[k] for k in ("forward", "totals", "changes")})
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha
+    assert out["schema"] == 3 and list(out) == ["schema", "forward", "totals", "luck", "changes"]
+
+
+def test_a3_rule_note_sits_right_after_label_in_the_written_file(tmp_path, capsys):
+    dec, f, out = files(tmp_path, record(LAST, QQQ, MOM), CHANGE_DAY)
+    assert cli(dec, f, out) == 0                              # no curve is information, not an error
+    first = out.read_bytes()
+    assert cli(dec, f, out) == 0 and out.read_bytes() == first
+    rows = first.decode("utf-8").split("\n")
+    at = rows.index('  "label": "QQQ momentum 12m",')
+    assert rows[at + 1].startswith('  "rule_note": "The rule changed on 2026-12-31 from QQQ hold')
+    assert rows[at + 2] == '  "forward_days": 21,'
+    assert "loop_scorecard: luck: The forward file has no curve yet for the rule in use" in capsys.readouterr().out
+    keys = list(json.loads(first)["luck"])
+    assert keys == KEYS and keys[keys.index("label") + 1] == "rule_note"
 
 
 # ---- A7: the skill's text ----------------------------------------------------------------------
