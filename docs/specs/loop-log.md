@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included.
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Every other field is ignored, `total_return` included; that takes in the `baselines` list (chunk 15.1, "Baselines in the forward file"), which the scorecard does not read until chunk 15.4.
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -502,3 +502,84 @@ Made-up curves built in the test from chosen daily returns; made-up decision lin
 - Plan 16, A2 (16.2): `test_a2_a_passing_lead_gets_the_verdict_only_from_sixty_forward_days` (a lead that passes at 20, 59, 60 and 61 forward days, with one rule tried and with 160: `null` under 60, the verdict from 60); `test_a2_under_sixty_days_the_sentence_says_the_test_is_not_trusted_yet` (the sentence word for word, one day and 40 days to go); `test_a2_no_curve_of_under_sixty_days_ever_reads_unlikely` (six curves cut at every length up to 59 days, five rule counts); 60 is counted in forward days, not daily leads; under 60 days a lead that does not pass still reads `more months needed` with its figures against a hand computation, and `too early to tell`, `no lead`, no decision lines, zero variance and no dividends read as before; the statistic, the bar and the gap are still given; the written file is byte for byte the same on a second run and the command prints the sentence. `test_a_lead_already_significant` moved from 21 to 61 forward days, and `test_the_same_pass_on_21_days_is_not_called` keeps the 21-day curve. In `tests/test_daily_loop_skill.py`: steps 5 and 8 say a passed test under 60 forward days is a null verdict and no beat.
 - Shape: the section order, every key present for every verdict, rounding, inputs untouched, the other sections unchanged by `--backtest`, byte-identical output, the `--backtest` flag, exit 2 for a bad backtest file with the old output untouched.
 - A7: `test_a7_dashboard_shows_the_luck_panel_beside_every_result` and `test_a7_dashboard_labels_backtests_not_evidence`; in `tests/test_daily_loop_skill.py`, the scorecard command's `--backtest` and where its file comes from, the second run and the log page, `benchmark_note`, and never claiming a beat while `beat_benchmark` is null. These check the skill's words, not what an agent then does.
+
+## Baselines in the forward file
+
+Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (chunk 15.1, plan 15, part of acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
+
+### What does not change
+
+- `results` rows stay paper rules. A baseline is never a row of `results`, so `loop_log.rule_key`, the scorecard and the luck panel read `results` as before.
+- `baselines` is the last key of the file. For the same inputs, every other field (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) is byte for byte what it was before the chunk, in the same order.
+- A baseline's bars are never added to `series`. `series` still lists the benchmark's symbol and each result's symbol and nothing else, so the scorecard's rule that every series matches the benchmark's is not touched by a baseline. A baseline row does not say which price series its bars came from; for the two SPY baselines it is the benchmark's (`benchmark_series`) whenever the benchmark is SPY.
+- A forward file from before this chunk has no `baselines` key. It is still a valid forward file.
+
+### The list
+
+One entry for each entry of `engine.baselines.BASELINES`, in that order, always all four: `spy-trend`, `spy-vol-target`, `dual-momentum`, `btc-trend`. The list is the same whatever `--candidates` and `--rules` hold, an empty candidates file included, and `forward_sim.py` has no flag that changes it.
+
+| Field | In | Meaning |
+|---|---|---|
+| `id` | every entry | The baseline's fixed id. |
+| `label` | every entry | Its name for a person. The word "baseline" is not in it: the list it sits in marks it, and anything shown to the owner adds the word. |
+| `symbols` | every entry | The symbols it trades, a list. |
+| `parameters` | every entry | Its fixed parameters, an object (empty for one not built). |
+| `status` | every entry | `ran`, `no bars` or `not built`. |
+| `reason` | `no bars`, `not built` | One line saying why, for example `SPY: bars too short, 2 of 10 completed months before 2026-12`. |
+| `total_return`, `max_drawdown` | `ran` | Fractions over the forward days, computed as for a candidate. |
+| `fills`, `refusals` | `ran` | Counts of the simulated broker's fills and of orders refused, as for a candidate. |
+| `curve` | `ran` | `[date, equity]` pairs on exactly the benchmark curve's dates, equity rounded to cents. |
+
+There is no `current`, no `rule`, no `benchmark_return`, no `beats_return` and no `drawdown_ok` in a baseline entry. A baseline is never the rule in use, and whether the rule in use is ahead of it is the scorecard's to say (chunk 15.4), from curve points, never from `total_return`.
+
+Example, one of each status:
+
+```json
+"baselines": [
+ {"id": "spy-trend", "label": "SPY 10-month trend", "symbols": ["SPY"], "parameters": {"months": 10},
+  "status": "ran", "total_return": 0.0123, "max_drawdown": 0.004, "fills": 1, "refusals": 0,
+  "curve": [["2026-12-03", 2000.0], ["2026-12-04", 1999.0]]},
+ {"id": "spy-vol-target", "label": "SPY volatility target 15%", "symbols": ["SPY"],
+  "parameters": {"target": 0.15, "lookback": 21, "step": 0.25, "max_weight": 1.0},
+  "status": "no bars", "reason": "SPY: bars too short, 12 of 22 closes in completed weeks before 2026-12-03"},
+ {"id": "dual-momentum", "label": "Dual momentum SPY, QQQ, IWM or IEF", "symbols": ["SPY", "QQQ", "IWM", "IEF"],
+  "parameters": {}, "status": "not built", "reason": "its strategy has not shipped yet"}
+]
+```
+
+### How a baseline is scored
+
+The same way as a candidate: a fresh virtual $2,000 on `forward_start`, the `--limits` file through the governor, the `--costs` file, a fill at the next session's open, bars before `forward_start` used only to warm the signal up, and a bar not yet complete at run time dropped. A baseline written out as a candidate too gets the candidate's numbers exactly.
+
+### `status`
+
+- `ran`: scored on every forward day.
+- `not built`: the id is in the list but its strategy has not shipped (`dual-momentum` and `btc-trend` until chunk 15.3).
+- `no bars`: the baseline could not be scored. `reason` is one of:
+  - `<SYMBOL>: no bars file`: `<bars-dir>/<SYMBOL>.csv` is not there.
+  - `<SYMBOL>: bars file not readable (...)`: the file is there but the loader refused it.
+  - `<SYMBOL>: bars too short, N of M ...`: the bars do not reach back far enough for the rule to have a signal on the first forward day (`engine.baselines.history_gap`; 10 completed months for `spy-trend`, 22 closes in completed weeks for `spy-vol-target`). A baseline that would only sit in cash for want of history reads `no bars`, never `ran`.
+  - `<SYMBOL>: its forward dates are not the benchmark's`: its bars on or after `forward_start` are not exactly the benchmark curve's dates.
+  - `no forward days yet`: the file has `days` 0, so nothing is scored.
+
+A baseline that cannot run never stops the candidates from being scored, and the run still exits 0. An error while a baseline that has its bars is being simulated is not caught: it would be a fault in the engine, and the candidates run through the same code.
+
+### On the command line
+
+After the candidates' lines, one line for each baseline, marked with the word: `baseline SPY 10-month trend: +1.23%, drop 0.40%`, or `baseline BTC/USD 200-day trend: not built (its strategy has not shipped yet)`.
+
+### Not covered (baselines in the forward file)
+
+- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4. `scripts/loop_scorecard.py` is not changed by this chunk and ignores the list.
+- `dual-momentum` and `btc-trend` running, a rule over several symbols, crypto bars, and the bars file name for a symbol with `/`: chunk 15.3.
+- The daily simulation on GitHub fetching IEF, IWM or BTC/USD (`plan/15-baselines.md`, "Open questions"). No workflow is changed.
+
+### Tests (`tests/test_forward_sim.py`)
+
+Made-up bars written by the test; no network, no broker call, no real data.
+
+- Listed apart from `results` and marked: `test_baselines_are_listed_apart_from_results_and_marked`, `test_no_baseline_scores_a_day_before_the_first_forward_day`.
+- The candidates' capital, limits and costs: `test_a_baseline_is_scored_with_the_candidates_capital_limits_and_costs` (each SPY baseline equals the same rule written as a candidate, with costs above zero and a limit that refuses orders).
+- Every existing field byte for byte the same: `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines`, `test_series_fields_are_added_and_nothing_else_changes`, `test_a_baselines_bars_never_add_to_series`.
+- Refusing a change: `test_the_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold` (an empty list, an empty file, and files holding rules with a baseline's settings), `test_a_candidate_with_a_baseline_key_is_refused`, `test_a_rules_file_with_a_baseline_key_is_refused`, `test_no_flag_changes_the_list`; the parameters are pinned in `tests/test_baselines.py`.
+- Cannot run: `test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0`, `test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored`, `test_no_forward_days_lists_the_baselines_with_nothing_scored`, `test_an_unreadable_file_or_other_forward_dates_read_no_bars`.
