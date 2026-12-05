@@ -25,6 +25,11 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   (ADR-0028 "bonds when out", e.g. alt=IEF). Weights always sum to 1.
 - TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
   check-in 1 "weekly signals"). Uses ctx.is_week_end the way TrendSMA uses is_month_end.
+- TrendSMADaily(symbol, days=200): the same rule on daily closes (plan 15, the fixed `btc-trend`
+  baseline; source and departures in docs/specs/strategies.md). At each close, hold if the latest
+  visible close is strictly above the simple average of the last `days` daily closes (that one
+  included), else cash. Every bar of the symbol counts, so for crypto weekends count. With fewer
+  than `days` closes the answer is cash. It reads no month-end or week-end flag.
 - DualMomentum(risky, out, months=12): Antonacci's dual momentum (plan 15, a fixed baseline;
   sources and departures in docs/specs/strategies.md). At each completed month-end, rank the
   `risky` symbols by return over the last `months` calendar months (month-end close over the
@@ -129,6 +134,20 @@ class TrendSMAWeekly:
             return {self.symbol: 0.0}
         window = closes[-self.weeks:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.weeks else 0.0}
+
+
+class TrendSMADaily:
+    def __init__(self, symbol, days=200):
+        if not isinstance(days, int) or isinstance(days, bool) or days < 1:
+            raise ValueError("days must be a positive integer")
+        self.symbol, self.days = symbol, days
+
+    def target_weights(self, bars, ctx):
+        closes = [b.close for b in bars if b.symbol == self.symbol]
+        if len(closes) < self.days:
+            return {self.symbol: 0.0}
+        window = closes[-self.days:]
+        return {self.symbol: 1.0 if window[-1] > sum(window) / self.days else 0.0}
 
 
 class TSMOM(TrendSMA):

@@ -12,9 +12,9 @@ Code: `engine/strategies.py`. Status: draft. These are the two controls (ROADMAP
 
 ## Dual momentum (`DualMomentum`), a published baseline
 
-Plan 15, chunk 15.2. A fixed baseline to beat, not a chosen strategy. It is not in `engine/paper_rules.py` or `config/candidates.yaml`: the daily loop cannot select or tune it. Nothing runs it yet; plan 15.3 wires it into the forward simulation. It has not been run on real bars.
+Plan 15, chunk 15.2. A fixed baseline to beat, not a chosen strategy. It is not in `engine/paper_rules.py` or `config/candidates.yaml`: the daily loop cannot select or tune it. Since chunk 15.3 the forward simulation runs it as the `dual-momentum` baseline ("Baselines" below). It has not been run on real bars.
 
-`DualMomentum(risky, out, months=12)`, run by `engine.backtest.run_multi`. The baseline will use `risky=("SPY", "QQQ", "IWM")`, `out="IEF"` (the plan's symbols).
+`DualMomentum(risky, out, months=12)`, run by `engine.backtest.run_multi`. The baseline uses `risky=("SPY", "QQQ", "IWM")`, `out="IEF"` (the plan's symbols).
 
 ### The rules as built
 
@@ -67,6 +67,53 @@ Each parameter, and where it comes from:
 - Through `run_multi` with the simulated broker: buys at the next open after the fourth month-end, switches to the out symbol, signals only at month-ends; the governor refuses its orders as it would any rule's; bars after a decision cannot change it; two runs give the same result; a missing bar for one symbol stops the run.
 - `engine/paper_rules.py` does not name it.
 
+## Daily trend (`TrendSMADaily`), a published baseline
+
+Plan 15, chunk 15.3. A fixed baseline to beat, not a chosen strategy. It is not in `engine/paper_rules.py` or `config/candidates.yaml`: the daily loop cannot select or tune it. The forward simulation runs it on BTC/USD as the `btc-trend` baseline ("Baselines" below). It has not been run on real bars.
+
+`TrendSMADaily(symbol, days=200)`, run by `engine.backtest.run` with `asset_class="crypto"` for BTC/USD.
+
+### The rules as built
+
+1. **When.** At every close. The signal is read from the latest bar the clock gate shows, and the trade happens at the next bar's open. For crypto a daily bar covers 00:00 to 24:00 UTC and the next bar opens at the same instant (`engine/data.py`).
+2. **The average.** The simple average of the symbol's last `days` daily closes, the latest one included. `days` is 200 by default. Every bar of the symbol counts as a day, so for crypto weekends and holidays count.
+3. **Hold or cash.** Weight 1.0 when the latest close is strictly above that average, else 0.0. A close equal to the average is cash.
+4. **Too little history is cash.** With fewer than `days` closes the weight is 0.0.
+5. **Shape.** One symbol in the answer. It reads no month-end or week-end flag, and bars of other symbols are ignored.
+
+### Source opened
+
+Read 2026-12-04.
+
+- Opened: Wojciech Maciejewski, "Two Out of Three Crosses Fail. Here's What the 200-Day Line Is Good For.", CoinPaprika, 2026-10-26. <https://coinpaprika.com/education/bitcoin-200-day-moving-average-backtest>
+- What it publishes: a rule that holds Bitcoin while its price is above the average of the last 200 daily prices and sits in cash while it is below, switching at the next day's price, with 0.1% charged on every switch, on CoinPaprika's daily prices from July 2014 to October 2026. So 200 days for Bitcoin is the source's figure. The article's own verdict on the rule is mixed: it reports many short-lived crosses, and it calls its dollar results an illustration, not prices that could have been traded.
+- It is an article by a data site, not a paper in a journal. No peer-reviewed source that could be opened publishes 200 days for Bitcoin: Rozario, Holt, West and Ng, "A Decade of Evidence of Trend Following Investing in Cryptocurrencies" (arXiv 2009.12155, opened at <https://ar5iv.labs.arxiv.org/html/2009.12155>) tests pairs of moving averages on hourly prices, not a 200-day line.
+- Would not open: <https://seekingalpha.com/article/4678880-bitcoin-strategy-using-200-day-simple-moving-average> (HTTP 403). Gerritsen, Bouri, Ramezanifar and Roubaud, "The profitability of technical trading rules in the Bitcoin market" (Finance Research Letters 34, 2020) was found by search only; its text was not opened and nothing here rests on it.
+
+| Parameter | Value here | Source |
+|---|---|---|
+| `days` | 200 | Maciejewski 2026 |
+| Held above the average, cash below | As rule 3 | Maciejewski 2026 |
+| Trade at the next bar | As rule 1 | Maciejewski 2026 ("switched at the next day's price") |
+| The latest close is one of the 200; equal to the average is cash; too little history is cash | As rules 2, 3 and 4 | No source opened; the choice is this build's. |
+
+### Where this departs from the source
+
+1. **Daily closes, not daily average prices.** The source's daily price is the average price of the day, which is smoother than a close. Here the bar's close is used, as every other rule here does.
+2. **At the average.** The source counts a day "on or above the line" as a cross. Here a close equal to the average is cash, as with `TrendSMA`.
+3. **Costs.** The source charges 0.1% a switch. Here each fill pays the crypto costs of the costs file (fee, half spread and slippage), and the order goes through the governor like any rule's.
+4. **Prices.** The source uses CoinPaprika's prices. Here the bars are whatever the bars file holds; a fetched file is Alpaca's BTC/USD.
+5. **Cash earns nothing**, as in the source.
+
+### Tests (`tests/test_strategies.py`, made-up bars only)
+
+- `test_daily_trend_default_is_200_days`.
+- Hold above, cash below, cash at equality: `test_daily_trend_holds_when_the_latest_close_is_above_the_average_and_cash_below`, `test_daily_trend_equal_to_the_average_is_cash`.
+- The average: `test_daily_trend_the_latest_close_is_one_of_the_closes_averaged`, `test_daily_trend_reads_every_daily_close_weekends_included_and_only_the_last_days`.
+- `test_daily_trend_is_cash_until_there_are_enough_closes`, `test_daily_trend_does_not_wait_for_a_month_end_or_a_week_end`, `test_daily_trend_ignores_other_symbols_and_validates_days`.
+- Through the backtest as crypto, the buy at the bar after the signal: `test_daily_trend_through_the_backtest_buys_at_the_next_bar_after_the_signal`.
+- `test_daily_trend_is_not_a_rule_the_daily_loop_can_select`.
+
 ## How a type is added
 
 The paper rules (`engine/paper_rules.py`) name a strategy type by a word in `strategy:`. Every type is one entry in one table there, `TABLE`: the name, a builder (rules to a strategy object), a label (the words after the symbol, for example `trend 10m`) and the keys of its own that it reads (`months`, `weeks`). `STRATEGIES`, `check`, `build` and `label` all read that table, so a type cannot be allowed in one place and missing in another. A name that is not in the table is a `RulesError` in `check`, `build` and `label`; it never trades as some other type.
@@ -104,13 +151,13 @@ Code: `engine/baselines.py`. A baseline is a well-known simple rule run beside t
 |---|---|---|---|---|---|
 | `spy-trend` | SPY 10-month trend | SPY | us_equity | `{"months": 10}` | yes |
 | `spy-vol-target` | SPY volatility target 15% | SPY | us_equity | `{"target": 0.15, "lookback": 21, "step": 0.25, "max_weight": 1.0}` | yes |
-| `dual-momentum` | Dual momentum SPY, QQQ, IWM or IEF | SPY, QQQ, IWM, IEF | us_equity | `{}` | no |
-| `btc-trend` | BTC/USD 200-day trend | BTC/USD | crypto | `{}` | no |
+| `dual-momentum` | Dual momentum SPY, QQQ, IWM or IEF | SPY, QQQ, IWM, IEF | us_equity | `{"months": 12}` | yes |
+| `btc-trend` | BTC/USD 200-day trend | BTC/USD | crypto | `{"days": 200}` | yes |
 
 - Each entry has `id`, `label`, `symbols` (a tuple), `asset_class`, `parameters` (read-only) and `built`. An entry cannot be changed in place.
-- `build(id)` returns the strategy: `TrendSMA("SPY", 10)` for `spy-trend`, `VolTarget(BuyAndHold("SPY"), target=0.15, lookback=21, step=0.25)` for `spy-vol-target`. It raises `NotBuilt` for `dual-momentum` and `btc-trend`, and `KeyError` for an id not in the list.
-- `dual-momentum` and `btc-trend` are in the list so every forward file names all four, but their strategies have not shipped. Their parameters are empty until chunk 15.3 looks up their sources and fills them in here and in the code together. The 200 days in the `btc-trend` label is the plan's figure (`plan/15-baselines.md`), not yet a parameter.
-- `history_gap(id, bars, start)` says whether a symbol's bars reach back far enough for the rule to have a signal on day `start`: `None`, or one line saying what is missing. `spy-trend` needs 10 calendar months with a bar, each before the month `start` is in. `spy-vol-target` needs 22 closes (`lookback` + 1) in ISO weeks before the week `start` is in. Bars of the running month or week do not count, because the rules do not read them.
+- `build(id)` returns the strategy: `TrendSMA("SPY", 10)` for `spy-trend`, `VolTarget(BuyAndHold("SPY"), target=0.15, lookback=21, step=0.25)` for `spy-vol-target`, `DualMomentum(("SPY", "QQQ", "IWM"), "IEF", months=12)` for `dual-momentum` (the last symbol of the entry is the out symbol; it is never wrapped in `VolTarget` or `Rotate`) and `TrendSMADaily("BTC/USD", 200)` for `btc-trend`. It raises `KeyError` for an id not in the list.
+- All four are built since chunk 15.3. `NotBuilt` is still raised, by `build` and by `history_gap`, for an entry whose `built` is false: none today, and the forward file's `not built` status stays for an id added to the list before its strategy.
+- `history_gap(id, bars, start)` says whether a symbol's bars reach back far enough for the rule to have a signal on day `start`: `None`, or one line saying what is missing. `spy-trend` needs 10 calendar months with a bar, each before the month `start` is in. `spy-vol-target` needs 22 closes (`lookback` + 1) in ISO weeks before the week `start` is in. Bars of the running month or week do not count, because the rules do not read them. `dual-momentum` needs, for each of SPY, QQQ and IWM, a bar in the month before the month `start` is in and a bar in the month 12 months before that one, and for IEF a bar in the first of the two: for the first forward day, 2026-12-03, that is November 2026 and November 2025, about 13 months of bars. The line names the first symbol and month missing, in the entry's order. Nothing between the two months is checked, because the rule reads nothing there. `btc-trend` needs 200 daily closes of BTC/USD dated before `start`.
 
 ### Never tuned, and not the daily loop's
 
@@ -152,13 +199,22 @@ Read on 2026-12-04. "Opened" means the page or file was fetched and read on that
   - The paper scales the excess return of the whole US market (Kenneth French's market factor). This baseline holds SPY, and its cash earns nothing.
   - The trade is at the next session's open, with the simulated broker's costs.
 
+**`dual-momentum`.** Gary Antonacci's dual momentum. The sources opened, each parameter's source and every departure are in "Dual momentum (`DualMomentum`), a published baseline" above. `months = 12` is the look-back the summaries opened give; the symbols are the plan's.
+
+**`btc-trend`.** The 200-day line on Bitcoin. The source opened, each parameter's source and every departure are in "Daily trend (`TrendSMADaily`), a published baseline" above. `days = 200` is the source's figure.
+
 ### In the forward simulation
 
 `scripts/forward_sim.py` scores the list with the same $2,000 start, limits file and costs file as every candidate, and writes it to the forward file's top-level `baselines` list. The contract of that list is in `docs/specs/loop-log.md`, "Baselines in the forward file".
 
+- `dual-momentum` runs over SPY, QQQ, IWM and IEF through `engine.backtest.run_multi`, SPY first. Under `config/limits.yaml` as it stands all four are exempt from the 25% position cap (`index_etf_symbols`), so its full-weight orders are not refused for size; a test runs it under that file, read only.
+- `btc-trend` loads BTC/USD as crypto from `<bars-dir>/BTC_USD.csv`, runs on every calendar day, and its curve is then cut to the benchmark's dates. BTC/USD is exempt from the position cap too (`crypto_exempt_symbols`).
+- **On the daily simulation on GitHub these two read `no bars` today.** `.github/workflows/daily-sim.yml` fetches SPY, the rule in use's symbol and the candidates' symbols, as US equities. It fetches IWM and IEF only when a candidate names them, and it cannot fetch BTC/USD at all: it refuses a symbol that is not all capitals and fetches every symbol as a US equity, and nothing writes `data/forward/BTC_USD.csv`. This chunk changed neither the workflow nor `config/candidates.yaml`. Both baselines are proven on made-up bars only, and stay `no bars` on real runs until the owner changes the fetch. One more thing stands in the way of `btc-trend` after that: the workflow runs at 21:23 UTC, and the day's BTC/USD bar is complete at 00:00 UTC, so at run time the last session has no completed BTC/USD bar and the entry still reads `no bars` ("Baselines in the forward file", `status`).
+
 ### Not covered (baselines)
 
-- `dual-momentum` and `btc-trend` running: chunk 15.3. Until then both read `not built`.
+- The daily simulation fetching IWM, IEF or BTC/USD for the baselines, and a run late enough for the day's BTC/USD bar to be complete: the owner's call (`plan/15-baselines.md`, "Open questions").
+- Which price series a baseline's bars came from. The forward file does not say; a BTC/USD file has no dividend adjustment.
 - Whether the rule in use is ahead of each baseline: the scorecard's `baselines` section and the daily table, chunk 15.4.
 - Leverage and option selling as baselines: leverage is not allowed by the limits, and options wait on spec 05.
 - A backtest of any baseline on real bars. None was run for this chunk.
@@ -169,7 +225,7 @@ Made-up bars only: no network, no broker call, nothing dated in the holdout load
 
 - The list: `test_the_list_is_four_fixed_entries_in_a_fixed_order`, `test_symbols_and_asset_classes`, `test_an_entry_cannot_be_changed_in_place`, `test_the_list_is_read_from_no_file`.
 - Parameters pinned: `test_each_built_baseline_has_its_published_parameters`, `test_the_spec_table_and_the_code_say_the_same_thing`, `test_build_returns_the_strategy_with_the_pinned_parameters`, `test_the_volatility_target_never_holds_more_than_full_weight`.
-- Not built and unknown ids: `test_an_id_whose_strategy_has_not_shipped_is_not_built`, `test_an_unknown_id_is_refused`.
+- Not built and unknown ids: `test_an_id_whose_strategy_has_not_shipped_is_not_built` (an entry marked not built, added for the test), `test_an_unknown_id_is_refused`.
 - Not a paper rule: `test_a_baseline_is_not_a_paper_rule`; in `tests/test_paper_rules.py`, `test_a_baseline_key_is_refused_in_a_rule_and_in_a_rules_file`.
-- History: `test_trend_needs_ten_months_before_the_month_of_the_first_forward_day`, `test_volatility_target_needs_22_closes_in_weeks_before_the_first_forward_week`, `test_history_gap_ignores_other_symbols_and_refuses_unbuilt_ids`.
+- History: `test_trend_needs_ten_months_before_the_month_of_the_first_forward_day`, `test_volatility_target_needs_22_closes_in_weeks_before_the_first_forward_week`, `test_history_gap_ignores_other_symbols_and_refuses_unknown_ids`, `test_dual_momentum_needs_both_ends_of_the_look_back_for_each_risky_symbol_and_the_out_symbol_now`, `test_dual_momentum_with_no_gap_has_a_signal_on_the_first_forward_day`, `test_bitcoin_trend_needs_200_daily_closes_before_the_first_forward_day`.
 - In the forward simulation: see `docs/specs/loop-log.md`, "Baselines in the forward file".
