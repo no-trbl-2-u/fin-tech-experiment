@@ -71,3 +71,4 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-05 · 13.3 · Dropped by the owner; order-path changes are not held · 67e09a8c..67e09a8c
 - 2026-12-05 · 12.4 · Daily loop writes the AI trader's decision file each day · f2dae78c..a306aa70
 - 2026-12-05 · 12.6 · Daily simulation carries the AI trader and fetches baseline bars · 46907826..9cf8e194
+- 2026-12-05 · 12 · spec complete: An AI paper trader competes in the forward simulation · absorbed into bearings · deleted in the settle commit after 90a8d45

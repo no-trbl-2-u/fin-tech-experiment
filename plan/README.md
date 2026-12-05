@@ -34,7 +34,6 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 6 | QuantConnect re-run for a finalist | [06-quantconnect-crosscheck.md](06-quantconnect-crosscheck.md) | planned | not chunked |
 | 9 | The build loop runs unattended on GitHub Actions | [09-cloud-build-loop.md](09-cloud-build-loop.md) | planned | 1 left |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
-| 12 | An AI paper trader competes in the forward simulation | [12-agent-paper-trader.md](12-agent-paper-trader.md) | planned | 0 left |
 | 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 1 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
 
