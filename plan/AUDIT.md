@@ -107,4 +107,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-log.md`, "Luck panel". `POWER = 0.9` in `scripts/loop_scorecard.py` (NIST e-Handbook 7.2.2.2). The old figure stays as `months_needed_floor`, and the scorecard's `schema` is 3. 80% would give a shorter wait; a higher chance a longer one. The handbook's correction for a small sample is not applied (the standard library has no t quantile), so the figure is slightly low when it is under about 100 days. Months quoted in log pages written before this change are floors. Specs 12, 14 and 15 still say "`schema` stays 2"; it is 3 now.
 - default taken: 90%, as spec 16 says. Your call: keep 90%, or name another chance.
 
+### [ ] [needs-user-call] Dollar-buy fills: what the tests pin and what stays open (04.2)
+- category: product
+- context: `docs/specs/reconcile.md`, `docs/specs/alpaca-adapter.md`. A dollar buy's fill is recorded with the shares and price Alpaca reports, and reconciliation compares those, never the sized quantity. Nothing needed fixing. Still open: whether real Alpaca paper cash stays within the $0.01 tolerance over many fills (not provable without a real run); a fill increase of one billionth of a share is not recorded as its own fill; `reconcile(..., broker=...)` drops the starting cash unless it was recorded with the same broker tag, and then fails closed.
+- default taken: tolerances unchanged (one millionth of a share; one cent of cash in tests).
+
 (no audit findings yet — run `/iterate audit` to populate)
