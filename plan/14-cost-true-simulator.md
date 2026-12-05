@@ -186,6 +186,22 @@ Decisions made upfront (do not ask):
   `.claude/settings.json`, or pushes `paper-config`,
   `paper-ledger` or `daily-sim`.
 
+- **From 14.1** (binds 14.2 and later forward-file chunks):
+  - `python scripts/sim_gap.py --ledger <paper ledger>
+    --forward <forward file> --out <file>`; `--costs`
+    defaults to `config/costs.yaml`. Any non-zero exit is "no
+    gap report today".
+  - A forward file from before 14.1 has no `opens` and gives
+    exit 2: so does every file on `daily-sim` until the
+    simulation next runs.
+  - `total_gap_usd` is `null`, never 0, when nothing was
+    compared: show "no total". Show `rows`, `left_out` with
+    each `reason`, and the report's `what` sentence.
+  - Fills whose signal date is before the forward window are
+    left out as `no open`.
+  - In the forward file `opens` sits just before `baselines`,
+    which stays the last key.
+
 ## Contracts
 
 - `docs/specs/sim-broker.md`, `docs/specs/backtest-metrics.md`,
@@ -226,27 +242,8 @@ Decisions made upfront (do not ask):
 ## Chunks
 Measure: 3 open · 0 closed · next A4
 
-- [ ] **14.1** A gap report prices each paper fill as the
-  simulator would have · M · partial A1 · needs —
-  - Contract first: `engine/sim_gap.py` `gap(...)`, the row
-    fields and the sign of `gap_usd` as in Design, written
-    into a new `docs/specs/sim-gap.md`.
-  - `scripts/forward_sim.py` writes `opens`. Existing fields
-    are byte for byte the same for the same inputs (a test).
-    `docs/specs/loop-log.md` notes the added field.
-  - `scripts/sim_gap.py` as in Design. A new runner: add it to
-    the CLI list in `plan/bearings.md` through the pending
-    close.
-  - Tests on a made-up ledger and made-up opens: a buy and a
-    sell with a hand-computed gap; a crypto fill uses the
-    crypto costs; a fill with no order, no `signal_date` or no
-    open is listed with its reason and left out of the total;
-    simulated fills (no `broker` field) are ignored; an empty
-    ledger gives an empty report and exit 0.
-  - Read only. It imports no broker client, sends nothing and
-    does not touch `engine/alpaca_adapter.py`.
 - [ ] **14.2** The daily loop shows the gap per fill and in
-  total each day · S · closes A1 · needs 14.1
+  total each day · S · closes A1 · needs —
   - `.claude/skills/daily-loop/SKILL.md`: run
     `scripts/sim_gap.py` on the fetched paper ledger and the
     day's forward file; the log page and the dashboard show
