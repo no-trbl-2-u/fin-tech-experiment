@@ -705,15 +705,14 @@ For the same inputs, `forward_start`, `last_date`, `days`, `benchmark`, `benchma
 - `opens` gains a key for each baseline symbol whose file was loaded and was not loaded already: QQQ, IWM and IEF in that order (each only if every symbol before it in the baseline's list loaded), then BTC/USD. They come after the keys that were there. With none of those files in `--bars-dir`, `opens` is what it was. The BTC/USD list has an entry for every calendar day it has a completed bar on or after `forward_start`, weekends included, and may run past the benchmark's last date. A symbol loaded for a baseline that then read `no bars` (too short, other dates) keeps its key, as SPY's did before.
 - Nothing is added to `series` for a baseline.
 
-### The daily simulation does not fetch these bars yet
+### The daily simulation fetches the baselines' bars
 
-`.github/workflows/daily-sim.yml` and `config/candidates.yaml` are not changed by chunk 15.3. The workflow fetches SPY, the rule in use's symbol and each candidate's symbol, as US equities, into `data/forward/<SYMBOL>.csv`. So on real runs today:
+Since chunk 12.6 (the owner allowed the one edit to `.github/workflows/daily-sim.yml` on 2026-12-05), the workflow fetches SPY, QQQ, IWM and IEF as US equities and BTC/USD as crypto into `data/forward/BTC_USD.csv`, after the rules' own symbols. A failed fetch of a baseline's bars prints a notice and fails nothing; a failed fetch of a rule's bars still stops the run.
 
-- `dual-momentum` reads `no bars` unless the candidates happen to name QQQ, IWM and IEF (and SPY is always there). The workflow fetches from 2025-01-01, which is far enough back for the look-back.
-- `btc-trend` reads `no bars`: the workflow refuses a symbol that is not all capitals, fetches only US equities, and nothing writes `data/forward/BTC_USD.csv`.
-- Even with that file fetched, the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC, so `btc-trend` would read `no completed bar on` the last session until the run is later or the rule for the last point is changed.
+- `dual-momentum` runs. It still reads `no bars` if IWM or IEF lacks a bar on one of SPY's forward days.
+- `btc-trend` still reads `no completed bar on` the last session: the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC. A later run or a different rule for the last point is the owner's call (a `[needs-user-call]` row in `plan/AUDIT.md`).
 
-Both baselines are proven on made-up bars only. The fetch is the owner's to change (spec 15 (complete; `plan/bearings.md`), "Open questions"; a `[needs-user-call]` row in `plan/AUDIT.md`).
+The real fetches, the crypto one especially, are proven by the first scheduled run, not by a test.
 
 ### Not covered (baselines in the forward file)
 
