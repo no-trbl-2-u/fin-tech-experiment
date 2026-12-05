@@ -5,7 +5,7 @@ Code: `engine/alpaca_adapter.py`. Status: draft. Paper only (ADR-0004, ADR-0008)
 ## What it does
 
 - `AlpacaPaperBroker` implements the `Broker` protocol over alpaca-py's `TradingClient(paper=True)`.
-- Refuses to construct unless `paper is True`, both `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` are set and non-empty, `deposited_usd` is positive, and the limits file says `mode: paper`. Keys come from the environment only and are not stored, logged or written to the ledger.
+- Refuses to construct unless `paper is True`, one pair of key names is set and non-empty (`APCA_API_KEY_ID` + `APCA_API_SECRET_KEY` first, else `ALPACA_API_KEY` + `ALPACA_API_SECRET`; `engine/envkeys.py`; one name from each pair is refused), `deposited_usd` is positive, and the limits file says `mode: paper`. Keys come from the environment only and are not stored, logged or written to the ledger. The adapter and `scripts/daily_paper_run.py` do not read `.env`, and nothing reads a base-URL variable (`ALPACA_API_BASE_URL` is ignored): the trading client is always built with `paper=True`.
 - `alpaca-py` is imported only when no client is injected, so tests need neither the package nor the network.
 - Every `submit` runs the governor first (state from the account: equity, cash, positions; cumulative loss = deposits - equity; daily loss from `last_equity`; orders today counted from the ledger). Refusals go to the ledger as `refusal`; sent orders as `order`; fills as `fill`.
 - Only market orders, for us_equity and crypto; anything else is refused by the adapter (source `broker`). A client exception becomes a `Rejection` that names only the exception type.

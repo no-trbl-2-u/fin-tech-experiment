@@ -288,9 +288,18 @@ Nothing is deployed. `pnpm deploy:check` runs with
 
 ### `ALPACA_API_KEY` / `ALPACA_API_SECRET` — the owner's
 
-Paper-account keys. They live as GitHub Actions secrets and are
-read only by the workflows. A session never asks for one in
-chat, never reads one and never writes one to a file.
+Paper-account keys. They live as GitHub Actions secrets (the
+workflows map them to `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY`)
+and, on the owner's PC, in `.env` under the same `ALPACA_*`
+names. The code reads `APCA_API_KEY_ID` + `APCA_API_SECRET_KEY`
+first, else `ALPACA_API_KEY` + `ALPACA_API_SECRET`, never one
+name from each pair (`engine/envkeys.py`). Only
+`scripts/fetch_bars.py` falls back to `.env`, and only for those
+four names; `scripts/daily_paper_run.py` does not.
+`ALPACA_API_BASE_URL` is never read: the paper endpoint is fixed
+in the adapter. A session never asks for a key in chat, never
+reads one and never writes one to a file. `.env.example` lists
+the names.
 
 ### `GH_TOKEN` — issue triage
 

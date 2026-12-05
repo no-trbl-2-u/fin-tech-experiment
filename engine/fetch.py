@@ -7,7 +7,8 @@ compare_csv(a_path, b_path) lists rows that differ between two CSVs.
 
 Rules:
 - alpaca-py is imported lazily, only when no client is injected. Keys come from the
-  environment (APCA_API_KEY_ID / APCA_API_SECRET_KEY) and are never stored or logged.
+  environment (APCA_API_KEY_ID / APCA_API_SECRET_KEY first, else ALPACA_API_KEY /
+  ALPACA_API_SECRET; engine.envkeys) and are never stored or logged.
 - A bar's date is its timestamp converted to America/New_York (daily bars are stamped
   at the session's start, 04:00 or 05:00 UTC).
 - Output is validated (ascending, no duplicates, positive prices) and fails closed.
@@ -15,7 +16,7 @@ Rules:
 - Crypto (asset_class="crypto"): alpaca-py CryptoHistoricalDataClient.get_crypto_bars, symbol
   like BTC/USD, 1Day bars. A bar's date is its timestamp in UTC (24/7 market, daily bars
   are taken to cover a UTC day; see engine.data). feed and adjustment do not apply and are
-  ignored. Crypto data needs no key; keys are passed only if both env vars are set.
+  ignored. Crypto data needs no key; keys are passed only if one pair of names is set.
 - Free plan: IEX feed only for recent data, 200 historical calls a minute
   (docs/ACCOUNT-FACTS.md). One fetch is one paginated request, far below that.
 - IEX prices and volume differ from SIP (data/raw/spy_daily.csv is SIP): --compare
@@ -29,10 +30,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from engine import envkeys
 from engine.data import COLUMNS
 
 NY = ZoneInfo("America/New_York")
-ENV_KEY, ENV_SECRET = "APCA_API_KEY_ID", "APCA_API_SECRET_KEY"
 FEEDS = ("iex", "sip", "otc")
 ADJUSTMENTS = ("raw", "split", "dividend", "all")
 # alpaca-py's Adjustment enum: raw = unadjusted, split = stock splits only, dividend = dividends
@@ -84,14 +85,14 @@ def _alpaca_crypto_request(symbol, start, end, feed=None, adjustment=None):  # p
 
 def _alpaca_crypto_client(env):  # pragma: no cover - needs alpaca-py
     from alpaca.data.historical import CryptoHistoricalDataClient
-    key, secret = env.get(ENV_KEY), env.get(ENV_SECRET)
+    key, secret = envkeys.resolve(env)
     return CryptoHistoricalDataClient(key, secret) if key and secret else CryptoHistoricalDataClient()
 
 
 def _alpaca_client(env):  # pragma: no cover - needs alpaca-py
-    key, secret = env.get(ENV_KEY), env.get(ENV_SECRET)
+    key, secret = envkeys.resolve(env)
     if not key or not secret:
-        raise FetchError(f"{ENV_KEY} and {ENV_SECRET} must be set in the environment")
+        raise FetchError(envkeys.MISSING)
     from alpaca.data.historical import StockHistoricalDataClient
     return StockHistoricalDataClient(key, secret)
 

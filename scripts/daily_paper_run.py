@@ -13,7 +13,9 @@ Refuses (exit 2) when: the experiment file is missing or its status is not shake
 the newest bar is stale; --submit while the STOP flag (--stop-path, default config/STOP) is set or
 cannot be checked, an empty --stop-path "" included (engine.stop; a dry run goes on); or --submit
 would repeat orders already logged today (UTC).
-Keys come from APCA_API_KEY_ID / APCA_API_SECRET_KEY only and are never printed.
+Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
+first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
+a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
 """
 import argparse
 import sys
