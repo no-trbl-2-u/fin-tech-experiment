@@ -1,5 +1,5 @@
 """Keeps the daily-loop skill honest (plan/08, chunks 08.3 and 08.5, acceptance A4 and A7; plan/16, chunks
-16.1 to 16.3): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
+16.1 to 16.3; plan/12, chunks 12.4 and 12.5): the text the loop follows must name the decision script, the scorecard and its rules, the luck panel,
 what its months figure means and the "not evidence" label, and still carry every hard limit.
 
 Reads one tracked file. It checks words, not behaviour: the loop itself is run by an agent.
@@ -117,9 +117,9 @@ def test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behi
 
 def ai_sentences():
     """What 12.5 appended to the dashboard step: from its first words to the end of its last sentence."""
-    line = line_starting("8. **Dashboard.**")
+    line = line_starting("9. **Dashboard.**")
     start, last = " Show the AI trader beside the rules", "never call it a beat of SPY or of a rule."
-    assert line.count(start) == 1 and line.count(last) == 1, "the AI trader's sentences are not in step 8"
+    assert line.count(start) == 1 and line.count(last) == 1, "the AI trader's sentences are not in step 9"
     said = line[line.index(start):line.index(last) + len(last)]
     assert said in step("Dashboard")[1]
     return said
@@ -155,13 +155,121 @@ def test_a3_dashboard_says_the_ai_trader_has_had_no_luck_test_and_never_calls_it
 
 
 def test_a3_the_ai_traders_sentences_are_appended_and_the_step_writes_no_decision_file():
-    line = line_starting("8. **Dashboard.**")
+    line = line_starting("9. **Dashboard.**")
     said = ai_sentences()
     assert line.index(said) > line.index(" Say beside it that the total is information")      # after 14.2's sentences
     assert line.index(said) > line.index("Show each baseline of the scorecard's `baselines` section")
     text = step("Dashboard")[1]
     assert "scripts/ai_decision.py" not in text and "paper-config:ai_trader" not in text
-    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report", "idea")] == [5, 6, 7, 8, 9, 10]
+    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report", "idea")] == [5, 6, 7, 9, 10, 11]
+
+
+# ---- 12.4: the loop writes the AI trader's decision file, one a day (plan/12, acceptance A3, part; ADR-0034) ----
+
+def ai_command():
+    cmd = re.search(r"`PY scripts/ai_decision\.py ([^`]*)`", SKILL)
+    assert cmd, "no ai_decision.py command"
+    return cmd.group(1)
+
+
+def test_a3_ai_trader_step_comes_right_after_the_rule_decision_is_logged():
+    n, text = step("AI trader")
+    assert n == step("log")[0] + 1 == step("Dashboard")[0] - 1 == 8
+    assert "scripts/ai_decision.py" in text and "ADR-0034" in text
+    assert SKILL.count("scripts/ai_decision.py") == 1                        # one command, in one place
+    assert SKILL.index("scripts/ai_decision.py") > SKILL.index("scripts/loop_decision.py --log")
+    assert SKILL.index("scripts/ai_decision.py") > SKILL.index("Then write `<pc>/log/YYYY-MM-DD.md`")
+    assert SKILL.index("scripts/ai_decision.py") < SKILL.index("9. **Dashboard.**")
+    assert "After the rule decision is logged" in text
+    assert "Step 11 adds one line" in step("Report")[1] and "Step 10 adds one line" not in SKILL
+
+
+def test_a3_ai_trader_decides_from_what_the_loop_has_already_read_and_no_news():
+    text = step("AI trader")[1]
+    m = re.search(r"from what this run has already read and nothing else: ([^.]*)\.", text)
+    assert m, "no sentence on what the decision rests on"
+    for word in ("forward file", "paper ledger", "scorecard"):
+        assert word in m.group(1), word
+    assert re.search(r"No news \(ADR-0012\)", text)
+
+
+def test_a3_ai_trader_command_passes_every_required_flag_the_script_has_and_never_now():
+    src = (ROOT / "scripts" / "ai_decision.py").read_text(encoding="utf-8")
+    args = re.findall(r'add_argument\("(--[a-z-]+)"(, required=True)?', src)
+    has = {flag for flag, _ in args}
+    required = {flag for flag, req in args if req}
+    assert has == {"--dir", "--session", "--targets", "--reason", "--rules", "--candidates", "--now"}
+    assert required == has - {"--now"}
+    passed = set(re.findall(r"--[a-z-]+", ai_command()))
+    assert passed == required, passed ^ required
+    assert re.search(r"Never pass `--now`", step("AI trader")[1])
+
+
+def test_a3_ai_trader_command_writes_into_the_paper_config_checkout_with_the_days_rules():
+    cmd = ai_command()
+    assert cmd.startswith("--dir <pc>/ai_trader ")
+    assert "--session YYYY-MM-DD" in cmd and "--targets '<json>'" in cmd and '--reason "<one line>"' in cmd
+    assert "--rules <pc>/paper_rules.yaml" in cmd and "--candidates <pc>/candidates.yaml" in cmd
+    text = step("AI trader")[1]
+    assert re.search(r"`--session` is the next US session that has not opened yet", text)
+
+
+def test_a3_ai_trader_step_names_the_scripts_three_exit_codes():
+    import ai_decision
+    text = step("AI trader")[1]
+    for code in ("Exit 0:", "Exit 10:", "Exit 2:"):
+        assert text.count(code) == 1, code
+    assert ai_decision.ALREADY_WRITTEN == 10
+    already = text[text.index("Exit 10:"):text.index("Exit 2:")]
+    assert re.search(r"Exit 10: already written[^.]*\. That is fine", already) and "never overwritten" in already
+    refused = text[text.index("Exit 2:"):]
+    assert re.search(r"Exit 2: there is no decision file today", refused)
+    assert '"no decision file today"' in refused
+    assert re.search(r"the script's message in the day's page and the report", refused)
+    assert "do not run it again" in refused
+
+
+def test_a3_ai_trader_file_is_never_written_by_hand_and_never_backdated():
+    text = step("AI trader")[1]
+    assert re.search(r"Never write or edit a decision file by hand", text)
+    assert re.search(r"never backdate one", text)
+    assert "cannot be written afterwards" in text and "hold" in text
+
+
+def test_a3_ai_trader_step_is_paper_only_and_the_file_is_the_only_output():
+    text = step("AI trader")[1]
+    assert text.startswith("Paper only")
+    assert "The decision file is the AI trader's only output" in text
+    assert "never place, cancel or modify an order" in text
+    assert "never call a broker tool, connector or outside app" in text
+    assert "ADR-0026" in text
+    assert re.search(r"does not drive the paper account", text)
+
+
+def test_a3_ai_traders_first_decision_file_adds_one_to_new_rules_tried():
+    text = step("AI trader")[1]
+    assert re.search(r"first decision file adds 1 to `--new-rules-tried`", text)
+    said = step("log")[1]                                       # where K is worked out
+    m = re.search(r"The AI trader counts as one rule tried, once[^.]*\.", said)
+    assert m, "the log step does not say when the AI trader is counted"
+    for word in ("add 1 to K", "`<pc>/ai_trader/`", '"AI trader counted as one rule tried"'):
+        assert word in m.group(0), word
+
+
+def test_a3_ai_trader_file_is_committed_with_the_days_log_and_pushed_to_paper_config():
+    text = step("AI trader")[1]
+    assert re.search(r"add one line to `<pc>/log/YYYY-MM-DD\.md`", text)
+    assert re.search(r"commit `ai_trader/` together with the day's page[^.]*in one commit[^.]*push `paper-config`", text)
+    assert "git push origin main" not in SKILL
+    for word in ("AI trader", "no decision file today"):
+        assert word in step("Report")[1], word
+
+
+def test_a3_hard_limits_hold_word_for_word_after_the_ai_trader_step():
+    m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
+    bullets = [line for line in m.group(1).splitlines() if line.strip()]
+    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert "## Hard limits (never change)" in SKILL
 
 
 # ---- 08.5: the luck panel (acceptance A7; see also tests/test_luck_panel.py) -------------------
@@ -309,7 +417,7 @@ def test_a1_a_non_zero_exit_is_no_gap_report_today_never_an_older_report():
 def test_a1_a_null_total_is_no_total_never_zero():
     text = gap_point()
     assert re.search(r"`total_gap_usd` of null[^.]*nothing was compared[^.]*\"no total\"[^.]*never 0", text)
-    for line in (line_starting("Then write `<pc>/log/YYYY-MM-DD.md`"), line_starting("8. **Dashboard.**")):
+    for line in (line_starting("Then write `<pc>/log/YYYY-MM-DD.md`"), line_starting("9. **Dashboard.**")):
         assert re.search(r"\"no total\" when it is null, never (as )?(0|zero)", line), line[-400:]
 
 
@@ -331,7 +439,7 @@ def test_a1_log_page_shows_the_rows_the_total_the_fills_left_out_and_the_what_se
 
 
 def test_a1_dashboard_shows_the_rows_the_total_the_fills_left_out_and_the_what_sentence():
-    line = line_starting("8. **Dashboard.**")
+    line = line_starting("9. **Dashboard.**")
     assert " Add the gap report of step 5" in line
     m = re.search(r" Add the gap report of step 5[^.]*\. Say beside it[^.]*\.", line)
     assert m, "no sentences on the gap report in the dashboard step"
@@ -347,7 +455,7 @@ def test_a1_the_total_is_information_and_changes_no_cost_number():
     assert re.search(r"`config/costs\.yaml` is not edited because of it", text)
     assert re.search(r"not a reason by itself to change the rule", text)
     assert re.search(r"Say beside it that the total is information[^.]*no cost number",
-                     line_starting("8. **Dashboard.**"))
+                     line_starting("9. **Dashboard.**"))
 
 
 def test_a1_hard_limits_and_step_numbers_are_unchanged():
@@ -355,8 +463,9 @@ def test_a1_hard_limits_and_step_numbers_are_unchanged():
     bullets = [line for line in m.group(1).splitlines() if line.strip()]
     assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
     assert "## Hard limits (never change)" in SKILL
+    # 12.4 put the AI trader's step at 8: the steps before it kept their numbers, the three after it moved by one
     assert [step(w)[0] for w in ("forward simulation", "Paper results", "Current rules", "scorecard", "Decide",
-                                 "log", "Dashboard", "Report", "idea")] == [2, 3, 4, 5, 6, 7, 8, 9, 10]
+                                 "log", "AI trader", "Dashboard", "Report", "idea")] == [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 # ---- 14.3: "fragile" beside a rule's forward result (plan/14, acceptance A2) -------------------------
 
@@ -397,8 +506,8 @@ def test_a2_idea_step_comes_after_the_decision_is_logged():
     assert n > step("log")[0] and "scripts/loop_idea.py" in text
     assert SKILL.index("scripts/loop_idea.py") > SKILL.index("scripts/loop_decision.py --log")
     assert SKILL.index("scripts/loop_idea.py") > SKILL.index("push `paper-config`")
-    # no older step moved: other documents cite these numbers
-    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report")] == [5, 6, 7, 8, 9]
+    # steps 5 to 7 never moved: other documents cite these numbers (12.4 moved the dashboard and the report by one)
+    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report")] == [5, 6, 7, 9, 10]
     assert "Most days there is none" in text and "cannot express" in text and "never a rule" in text
 
 
