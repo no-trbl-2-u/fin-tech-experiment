@@ -13,6 +13,9 @@ Binding choices (ADR-0019, ADR-0011):
   max drawdown <= 0.75 * benchmark max drawdown. Labelled tuning-window only, not a pass.
 - config/limits.yaml is never modified: each combo gets a variant file in a temp dir.
 - Memory: one combo at a time; bars are loaded once, curves and ledgers are discarded.
+- Cost sweep (plan/14): each combination is run a second time at STRESS_MULTIPLIER (2) times its own costs.
+  That run is a field of the result (`stressed`, `fragile`), never a combination: attempt_count and
+  grid_size do not count it. It gets the same bars and the same holdout check as the first run.
 """
 import copy
 import itertools
@@ -23,7 +26,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from engine.backtest import run, run_multi
-from engine.broker import SimBroker, load_costs
+from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, BrokerError, SimBroker, load_costs, scale_costs,
+                           stress_mark, validate_costs)
 from engine.data import SessionClock, load_bars_csv
 from engine.governor import load_limits
 from engine.ledger import Ledger
@@ -203,10 +207,9 @@ def _write_variants(tmp, combo, spec, base_limits, base_costs):
         lim.pop("daily_loss_stop_usd", None)      # exactly one daily-stop key allowed
     if "max_order_pct" in combo:
         lim.pop("max_order_usd", None)            # exactly one order-cap key allowed
-    cost = dict(base_costs)
-    m = combo.get("cost_multiplier", 1.0)
-    for k in ("half_spread_bps", "slippage_bps", "commission_usd"):
-        cost[k] = cost[k] * m
+    # Every cost, the crypto section included (the loop this replaced left that section alone). No dial is a
+    # whole 1, so the variant holds the numbers of the costs file exactly as loaded.
+    cost = scale_costs(base_costs, combo.get("cost_multiplier", 1))
     import yaml
     lp, cp = Path(tmp) / "limits.yaml", Path(tmp) / "costs.yaml"
     lp.write_text(yaml.safe_dump(lim), encoding="utf-8")
@@ -270,30 +273,42 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
             tmp = Path(work) / "c"
             tmp.mkdir()
             lp, cp = _write_variants(tmp, combo, spec, base_limits, base_costs)
-            ledger = Ledger(tmp / "ledger.jsonl")
-            broker = SimBroker(spec["capital"], load_limits(lp), load_costs(cp), ledger)
-            strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
-                     else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
-                     else TSMOM(combo["symbol"], combo["months"]) if combo["strategy"] == "tsmom"
-                     else TrendSMA(combo["symbol"], combo["months"]))
-            if "vol_target" in combo:
-                strat = VolTarget(strat, combo["vol_target"])
+            try:
+                used = load_costs(cp)                     # this combination's costs: `costs_used`
+                doubled = validate_costs(scale_costs(used, STRESS_MULTIPLIER))
+            except BrokerError as e:
+                raise GridError(f"combo {combo}: costs cannot be used at {STRESS_MULTIPLIER}x: {e}")
             ac = _ac(combo["symbol"])
-            if "out" in combo:
-                if _ac(combo["out"]) != ac:
-                    raise GridError("out symbol must be the same asset class as the symbol")
-                strat = Rotate(strat, combo["out"])
-                out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped
-                curve = run_multi(strat, {combo["symbol"]: bars, combo["out"]: out_bars}, broker, ledger,
-                                  spec["start"], te, asset_class=ac)
-            else:
-                curve = run(strat, bars, broker, ledger, spec["start"], te, asset_class=ac)
-            if ac == "crypto":
-                # Crypto trades every day; the SPY yardstick only on sessions. Compare on SPY dates.
-                bdates = {b.date for b in bench_bars}
-                curve = [p for p in curve if p.date in bdates]
-            if curve[-1].date > te:
-                raise HoldoutError(f"combo {combo} touched {curve[-1].date}, after tuning end {te}")
+            if "out" in combo and _ac(combo["out"]) != ac:
+                raise GridError("out symbol must be the same asset class as the symbol")
+
+            def play(costs, ledger, what=""):
+                """One run of this combination at `costs`: (curve, broker). The holdout check is here, so
+                the doubled-cost run gets it too."""
+                broker = SimBroker(spec["capital"], load_limits(lp), costs, ledger)
+                strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
+                         else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
+                         else TSMOM(combo["symbol"], combo["months"]) if combo["strategy"] == "tsmom"
+                         else TrendSMA(combo["symbol"], combo["months"]))
+                if "vol_target" in combo:
+                    strat = VolTarget(strat, combo["vol_target"])
+                if "out" in combo:
+                    strat = Rotate(strat, combo["out"])
+                    out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped
+                    curve = run_multi(strat, {combo["symbol"]: bars, combo["out"]: out_bars}, broker, ledger,
+                                      spec["start"], te, asset_class=ac)
+                else:
+                    curve = run(strat, bars, broker, ledger, spec["start"], te, asset_class=ac)
+                if ac == "crypto":
+                    # Crypto trades every day; the SPY yardstick only on sessions. Compare on SPY dates.
+                    bdates = {b.date for b in bench_bars}
+                    curve = [p for p in curve if p.date in bdates]
+                if curve[-1].date > te:
+                    raise HoldoutError(f"{what}combo {combo} touched {curve[-1].date}, after tuning end {te}")
+                return curve, broker
+
+            ledger = Ledger(tmp / "ledger.jsonl")
+            curve, broker = play(used, ledger)
             dates = [p.date for p in curve]
             try:
                 bcurve = benchmark_curve(bench_bars, dates, spec["capital"])
@@ -315,6 +330,18 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
                 "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
+            # The same combination again at the doubled costs, against the same frictionless benchmark.
+            (tmp / "stressed").mkdir()
+            curve2, broker2 = play(doubled, Ledger(tmp / "stressed" / "ledger.jsonl"), "the doubled-cost run of ")
+            try:
+                s2 = compare(curve2, bcurve)["strategy"]
+            except Exception as e:
+                raise GridError(f"the doubled-cost run of {combo} does not match the benchmark dates: {e}")
+            results[-1]["stressed"], results[-1]["fragile"] = stress_mark(
+                s["total_return"], b["total_return"], s2["total_return"], s2["max_drawdown"], b["total_return"],
+                STRESS_MULTIPLIER)
+            results[-1]["costs_used"] = used
+            del curve2, broker2
             if spec.get("montecarlo"):
                 # ADR-0028: robustness VIEW for the dashboard (tuning window only), never a gate.
                 results[-1]["montecarlo"] = replay([p.equity for p in curve], [v for _, v in bcurve],
@@ -334,7 +361,7 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                      "tuning_end": {s: te.isoformat() for s, (te, _) in windows.items()},
                      "holdout_untouched": True, "holdout_starts_after": hold_from.isoformat(),
                      "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX}",
-                     "verdict_label": VERDICT_LABEL,
+                     "verdict_label": VERDICT_LABEL, "cost_model": COST_MODEL,
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],

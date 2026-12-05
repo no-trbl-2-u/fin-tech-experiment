@@ -156,7 +156,7 @@ It is information only (ADR-0030). It never blocks a change, and it exits 0 on e
 ### Inputs
 
 - `--decisions`: the decision record above, read with `loop_log.read`. A file that does not exist is an empty record: zero decisions, not an error.
-- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file"). Since chunk 12.3 `results` may hold the AI trader's entry (`"kind": "ai_trader"`): its `kind` and `curve` are read and its `rule` must be `null`; `ai_trader_note` is taken in and not read (see "AI trader in the forward file", What the scorecard does with it).
+- `--forward`: one forward file as `scripts/forward_sim.py` writes it, normally the newest. These fields are read: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_curve`, and for each entry of `results` its `rule` and `curve`; and, when they are there, `benchmark_series` and `series` (see "Price series"). A curve is a list of `[date, equity]` pairs. Since chunk 15.4 the `baselines` list is read too, when it is there: each entry's `id`, `label`, `status`, `reason` and `curve` (see "Baselines in the scorecard"). Every other field is ignored, `total_return` included, a baseline's too. Also taken in and not read: `costs_used`, `cost_model` and each result's `stressed` and `fragile` (chunk 14.3, "Cost sweep in the forward file"). Since chunk 12.3 `results` may hold the AI trader's entry (`"kind": "ai_trader"`): its `kind` and `curve` are read and its `rule` must be `null` (see "AI trader in the forward file", What the scorecard does with it). Since chunk 12.5 that entry's `decisions`, `fills` and `refusals` and the top-level `ai_trader_note` are read too, for the `ai_trader` section only (see "AI trader in the scorecard").
 - `--out`: where the scorecard is written. The folder is created if it is missing.
 - `--backtest`: optional. A `scripts/run_grid.py` output that holds the rule in use; only the luck panel reads it (see "Luck panel", The backtest figure).
 
@@ -236,7 +236,7 @@ A forward file from before this chunk has neither field. It is still valid input
 
 ### Output
 
-One JSON object with six named sections, in this order: `schema`, `forward`, `totals`, `luck`, `changes`, `baselines`. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
+One JSON object with seven named sections, in this order: `schema`, `forward`, `totals`, `luck`, `changes`, `baselines`, `ai_trader`. Later chunks add sections or fields; they do not rename or remove these. `schema` goes up only when a field here changes meaning.
 
 | Field | Meaning |
 |---|---|
@@ -263,7 +263,8 @@ One JSON object with six named sections, in this order: `schema`, `forward`, `to
 | `changes[].new_rule`, `changes[].old_rule` | `rule` (the decision's rule object), `label` (`paper_rules.label`, for display), `status` (`tracked` or `not tracked`), `return` (fraction or `null`). |
 | `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
 | `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
-| `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added last section, which left `schema` at `3`. The example below is from before it. |
+| `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added section, which left `schema` at `3`. The example below is from before it. |
+| `ai_trader` | The AI paper trader beside the rules, since 12.5: see "AI trader in the scorecard" for its fields. Always there, and the last section. An added section, which left `schema` at `3`. The example below is from before it. |
 
 The totals always add up: `decisions = kept + changes_made`, and `changes_made = changes_scored + changes_not_tracked + changes_not_scored_yet`.
 
@@ -522,7 +523,7 @@ Made-up curves built in the test from chosen daily returns; made-up decision lin
 
 ## Baselines in the scorecard
 
-Code: `scripts/loop_scorecard.py`, functions `baselines` and `load_baselines` (chunk 15.4, plan 15, acceptance A3). It is the scorecard's last section, `baselines`. It answers, for each entry of the forward file's `baselines` list ("Baselines in the forward file", below): over the forward days, is the rule in use ahead of this baseline?
+Code: `scripts/loop_scorecard.py`, functions `baselines` and `load_baselines` (chunk 15.4, plan 15, acceptance A3). It is the scorecard's `baselines` section, the last until chunk 12.5 added `ai_trader` after it. It answers, for each entry of the forward file's `baselines` list ("Baselines in the forward file", below): over the forward days, is the rule in use ahead of this baseline?
 
 ### The rule in use
 
@@ -886,9 +887,9 @@ The first line still counts rules only (`3 rules scored`). With the flag, the AI
 - The answer of `load_forward` holds rules only. The AI trader's curve is not in it.
 - It is never the rule in use: `_marked`, and so `rule_in_use`, the luck panel and the `baselines` section, pass it over even if it is marked `current`. No change is scored against it and no luck test is run on it.
 - `series` need not list its symbols: the entry does not name them.
-- `ai_trader_note` is not read.
-- Every section of the scorecard (`schema`, `forward`, `totals`, `luck`, `changes`, `baselines`) is byte for byte the same with and without the entry. `schema` stays `3`.
-- The scorecard's own `ai_trader` section and the dashboard row are chunk 12.5's. Until then the scorecard says nothing about the AI trader.
+- `ai_trader_note` is read by the `ai_trader` section and by nothing else.
+- Every other section of the scorecard (`schema`, `forward`, `totals`, `luck`, `changes`, `baselines`) is byte for byte the same with and without the entry, and with and without the note. `schema` stays `3`.
+- The scorecard's own `ai_trader` section and the dashboard row came with chunk 12.5: see "AI trader in the scorecard".
 
 ### Not covered (AI trader in the forward file)
 
@@ -905,4 +906,80 @@ Made-up bars, decision files and forward dicts; no network; nothing scored befor
 - A bad log, one test for each row of the table: `test_a_folder_that_is_not_there_gives_no_entry_and_a_note`, `test_an_empty_folder_gives_no_entry_and_a_note`, `test_a_refused_file_gives_no_entry_and_a_note_naming_it`, `test_a_late_file_gives_no_entry_and_a_note`, `test_a_file_that_is_not_a_decision_gives_no_entry_and_a_note`, `test_the_blocked_symbol_is_refused_before_any_bar_is_read`, `test_a_symbol_with_no_bars_gives_no_entry_and_a_note`, `test_a_symbol_with_other_forward_days_gives_no_entry_and_leaves_no_trace`, `test_a_symbol_fetched_with_another_adjustment_gives_no_entry_and_a_note`, `test_only_a_file_for_the_first_forward_day_gives_no_entry`, `test_no_forward_days_gives_no_entry_and_a_note`. Each checks exit 0 and that the file without the note is the file a run without the flag writes. The last row (`replay failed`) has no test: the checks before the run leave no known way to reach it.
 - The command line: `test_the_command_line_says_whether_the_ai_trader_was_scored`.
 - Both scripts in a row: `test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_without_the_entry`.
-- The scorecard: `test_every_section_is_byte_for_byte_the_same_with_and_without_the_entry`, `test_the_rule_in_use_comes_from_rule_entries_only`, `test_load_forward_takes_the_entry_in_and_answers_rules_only`, `test_score_leaves_a_file_with_the_entry_alone`, `test_a_bad_ai_entry_is_refused_by_field_name`, `test_cli_a_bad_ai_entry_exits_two_and_writes_nothing`.
+- The scorecard: `test_every_section_is_byte_for_byte_the_same_with_and_without_the_entry` (since 12.5: every section but `ai_trader`), `test_the_rule_in_use_comes_from_rule_entries_only`, `test_load_forward_takes_the_entry_in_and_answers_rules_only`, `test_score_leaves_a_file_with_the_entry_alone`, `test_a_bad_ai_entry_is_refused_by_field_name`, `test_cli_a_bad_ai_entry_exits_two_and_writes_nothing`.
+
+## AI trader in the scorecard
+
+Code: `scripts/loop_scorecard.py`, function `ai_trader` (chunk 12.5 of plan 12, part of acceptance A3). It is the scorecard's last section, `ai_trader`, and it is always there. It answers: over the forward days, how has the AI paper trader done beside the benchmark, and is it in the forward file at all? Paper simulation only. The scorecard calls no model and reads no decision file: it reads the one forward file it is given.
+
+### Tracked or not
+
+The entry is looked for first, with `is_ai` over the forward file's `results` (`load_forward` has already checked it: `rule` null, the benchmark curve's dates, at most one). The note is read after that, because a note does not mean there is no entry ("AI trader in the forward file", `ai_trader_note`).
+
+- **An entry: `tracked` is `true`.** The figures below come from the entry and the benchmark curve. `note` is the forward file's `ai_trader_note` when that is a line of text (it then names the decision files left out), else `null`.
+- **No entry: `tracked` is `false`.** Every figure is `null`: `days`, `decisions`, `forward_return`, `benchmark_return`, `ahead`, `fills` and `refusals`. Never a zero and never `false`. `note` is the forward file's `ai_trader_note` when that is a line of text (why the log was not scored), else `not in the forward file`. That second note covers a file written without `--ai-decisions`, which is every file on `daily-sim` until chunk 12.6, and a note that is `null`, empty or not text.
+
+### Fields
+
+Keys in this order, all always present.
+
+| Field | Meaning |
+|---|---|
+| `tracked` | `true` when the forward file's `results` holds the AI trader's entry, else `false`. |
+| `label` | `"AI trader"`, tracked or not. The scorecard's own constant: the entry's `label` is not read. |
+| `days` | The forward file's `days`: the forward days the entry's curve covers. |
+| `decisions` | The entry's `decisions`: decision files replayed. |
+| `forward_return` | The AI trader's return over the whole curve: its last point over its first, minus 1, rounded to 6 decimals, as `luck.forward_return`. The entry's `total_return` is not read. |
+| `benchmark_return` | The benchmark's return over the same days, from `benchmark_curve` the same way. The entry's `benchmark_return` is not read. |
+| `ahead` | `true` when `forward_return` is greater than `benchmark_return`, `false` when it is not (equal returns are `false`, as with `helped`), and `null` when the benchmark's `benchmark_series.dividends` is not `true` or a return is not known. |
+| `fills`, `refusals` | The entry's own counts: orders filled, and orders the governor refused. |
+| `note` | `null`, or one line: see above and below. |
+
+- `ahead` follows `beat_benchmark`'s rule ("Price series"): against a benchmark without dividends, or of an unknown series, it is `null` whatever the two returns are, and `forward.benchmark_note` says why. The two returns are still given.
+- `ahead` is not a beat. No luck test is run on the AI trader, the `luck` section is never about it, and the section's own text never uses the word. Anything shown to the owner says "ahead of SPY so far" or "behind SPY so far", and that it has had no luck test.
+- With under two forward days a return needs two closes: both returns and `ahead` are `null` and `note` says `1 forward day: a return needs two closes`. (`forward_sim.py` writes no entry with no forward days.)
+- A count the entry does not give as a whole number of 0 or more reads `null`, and `note` names it: `fills is not given as a count in the forward file`. The scorecard is not refused for it. A file `forward_sim.py` wrote always has all three.
+- When more than one of these applies, `note` joins them with `; `, the forward file's note first.
+- The section does not depend on the decision record, on the rule in use or on `--backtest`. It has no `too_few_days` of its own: `totals.too_few_days` is the same warning for the same days.
+
+Tracked, five forward days, a benchmark with dividends:
+
+```json
+"ai_trader": {"tracked": true, "label": "AI trader", "days": 5, "decisions": 2, "forward_return": 3.5,
+ "benchmark_return": 1.1, "ahead": true, "fills": 3, "refusals": 1, "note": null}
+```
+
+Not tracked:
+
+```json
+"ai_trader": {"tracked": false, "label": "AI trader", "days": null, "decisions": null, "forward_return": null,
+ "benchmark_return": null, "ahead": null, "fills": null, "refusals": null, "note": "not in the forward file"}
+```
+
+### Schema and the other sections
+
+`schema` stays `3`, by the rule in "Output": a section is added and no field that existed changed meaning. Plan 12 says "after `changes`" and "`schema` stays `2`"; both were written before chunks 15.4 and 16.1. The section sits after `baselines`, so it is the tail of the file and every earlier byte keeps its place. For the same inputs `schema`, `forward`, `totals`, `luck`, `changes` and `baselines` are byte for byte what they were, with or without the entry and the note. The command line prints no line for the section.
+
+### On the dashboard
+
+`.claude/skills/daily-loop/SKILL.md`, step 8: the AI trader is shown beside the rules, marked "AI trader". Tracked: its curve (the forward file's entry) on the forward chart with the rules, and a row in the forward table with the two returns, the decision files replayed, fills, refusals, and "ahead of SPY so far", "behind SPY so far" ("level" when the returns are equal) or "no lead is claimed" for a `null`. Not tracked: the row stays, with "not tracked" and `ai_trader.note` word for word, no curve, never a zero. The luck sentence is not applied to it: the page says it has had no luck test, and never calls it a beat. Steps 5 and 7 are unchanged: the day's log page does not carry the row.
+
+### Not covered (AI trader in the scorecard)
+
+- Writing the decision file each day (chunk 12.4) and passing `--ai-decisions` in the daily simulation (chunk 12.6). Until 12.6 the section reads not tracked on every scheduled day.
+- A luck test on the AI trader, and whether it is ahead of the rule in use or of a baseline. Only its return and the benchmark's are compared.
+- The entry's `stressed` and `fragile`: not read here.
+- Risk: returns only, not drawdown.
+
+### Tests (`tests/test_loop_scorecard.py`, `tests/test_forward_ai_trader.py`, `tests/test_daily_loop_skill.py`)
+
+Made-up forward dicts and decision lines built in the test; no network, no model call, nothing dated in the holdout.
+
+- Always there, and last: `test_a3_ai_section_is_always_there_and_is_the_last`.
+- Tracked: `test_a3_ai_tracked_gives_the_figures_from_the_entry` (ahead, behind, and a tie that is not ahead); `test_a3_ai_returns_are_curve_ratios_never_total_return`; `test_a3_ai_the_section_does_not_depend_on_the_decision_record_or_the_rule_in_use`; `test_a3_ai_a_note_does_not_mean_no_entry`.
+- Not tracked: `test_a3_ai_not_tracked_is_null_never_zero` (no note key, a note, a note that says nothing, no forward days).
+- `ahead`: `test_a3_ai_ahead_is_null_unless_the_benchmark_has_dividends` (`all` and `dividend`; `raw`, `split`, unknown and a file from before the series fields).
+- `test_a3_ai_one_forward_day_gives_no_return_and_says_why`; `test_a3_ai_a_count_the_entry_does_not_give_is_null_and_named`; `test_a3_ai_section_never_says_beat`.
+- The other sections: `test_a3_ai_every_other_section_is_byte_for_byte_what_it_was` (the SHA-256 of the six sections, taken from the code before the chunk, for five records, each without the entry, with it, with it and a note, and with a note alone; the new section is the file's tail). `test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice`.
+- The section order pinned in `tests/test_loop_scorecard.py`, `tests/test_luck_panel.py` and `tests/test_forward_ai_trader.py` gained `ai_trader` and nothing else. In `tests/test_forward_ai_trader.py`, the two tests that compared whole scorecards now compare every section but `ai_trader`, and `test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_without_the_entry` checks the section against the entry `forward_sim.py` itself wrote.
+- In `tests/test_daily_loop_skill.py`: `test_a3_dashboard_shows_the_ai_trader_on_the_forward_chart_and_in_the_forward_table`, `test_a3_dashboard_shows_the_note_when_the_ai_trader_is_not_tracked_never_a_zero`, `test_a3_dashboard_says_the_ai_trader_has_had_no_luck_test_and_never_calls_it_a_beat`, `test_a3_the_ai_traders_sentences_are_appended_and_the_step_writes_no_decision_file`. These check the skill's words, not what an agent then does.

@@ -303,11 +303,27 @@ def test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_w
     for name in ("o", "plain"):
         assert sc.main(["--decisions", str(tmp_path / "d.jsonl"), "--forward", str(tmp_path / f"{name}.json"),
                         "--out", str(tmp_path / f"card-{name}.json")]) == 0
-        cards.append((tmp_path / f"card-{name}.json").read_bytes())
-    assert cards[0] == cards[1] and capsys.readouterr().err == ""
-    card = json.loads(cards[0])
-    assert list(card) == ["schema", "forward", "totals", "luck", "changes", "baselines"] and card["schema"] == 3
+        cards.append(json.loads((tmp_path / f"card-{name}.json").read_bytes()))
+    assert rules_only(cards[0]) == rules_only(cards[1]) and capsys.readouterr().err == ""
+    card = cards[0]
+    assert list(card) == ["schema", "forward", "totals", "luck", "changes", "baselines", "ai_trader"]
+    assert card["schema"] == 3
     assert card["luck"]["label"] == "QQQ hold" and card["changes"][0]["status"] == "scored"
+    # 12.5: the real writer's entry fills the scorecard's own section; without the flag it reads not tracked
+    e = ai_of(json.loads(text))[0]
+    ai = card["ai_trader"]
+    assert (ai["tracked"], ai["label"], ai["days"], ai["decisions"]) == (True, "AI trader", 10, 2)
+    assert (ai["fills"], ai["refusals"], ai["note"]) == (e["fills"], e["refusals"], None)
+    assert ai["forward_return"] == round(e["curve"][-1][1] / e["curve"][0][1] - 1, 6)
+    assert ai["ahead"] is (ai["forward_return"] > ai["benchmark_return"])                # these bars have dividends
+    assert cards[1]["ai_trader"] == {"tracked": False, "label": "AI trader", "days": None, "decisions": None,
+                                     "forward_return": None, "benchmark_return": None, "ahead": None, "fills": None,
+                                     "refusals": None, "note": "not in the forward file"}
+
+
+def rules_only(card):
+    """The scorecard's text without its `ai_trader` section (12.5): the sections that are about the rules."""
+    return sc.dumps({k: v for k, v in card.items() if k != "ai_trader"})
 
 
 QQQ = {"symbol": "QQQ", "strategy": "buyhold"}
@@ -356,16 +372,17 @@ LINES = {"none": [], "kept": [line("2026-12-03", QQQ, QQQ)],
 
 @pytest.mark.parametrize("name", sorted(LINES))
 def test_every_section_is_byte_for_byte_the_same_with_and_without_the_entry(name):
+    # Every section but the scorecard's own `ai_trader` (12.5), which is the one place the entry and note are read.
     for current in (0, 1, None):
         f = made_up(current)
-        want = sc.dumps(sc.score(LINES[name], f))
-        assert sc.dumps(sc.score(LINES[name], with_ai(f))) == want
-        assert sc.dumps(sc.score(LINES[name], with_ai(f, current=True))) == want       # never the rule in use
+        want = rules_only(sc.score(LINES[name], f))
+        assert rules_only(sc.score(LINES[name], with_ai(f))) == want
+        assert rules_only(sc.score(LINES[name], with_ai(f, current=True))) == want     # never the rule in use
         g = with_ai(f)
         g["results"].insert(0, g["results"].pop())                                    # wherever it sits
-        assert sc.dumps(sc.score(LINES[name], g)) == want
-        g["ai_trader_note"] = "1 decision file not replayed: 2026-12-03 (made up)"     # the note is not read
-        assert sc.dumps(sc.score(LINES[name], g)) == want
+        assert rules_only(sc.score(LINES[name], g)) == want
+        g["ai_trader_note"] = "1 decision file not replayed: 2026-12-03 (made up)"     # the note changes none of them
+        assert rules_only(sc.score(LINES[name], g)) == want
 
 
 def test_the_rule_in_use_comes_from_rule_entries_only():

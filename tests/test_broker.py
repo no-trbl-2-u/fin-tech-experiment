@@ -243,3 +243,38 @@ def test_scale_costs_refuses_costs_it_cannot_read():
 
 def test_cost_model_is_an_integer_starting_at_1():
     assert COST_MODEL == 1 and type(COST_MODEL) is int
+
+
+# ---- 14.4: the doubled-cost multiplier and the fragile mark, shared with the grid and the backtest ----
+
+def test_stress_multiplier_is_2_and_the_forward_simulation_uses_the_same_number():
+    import os
+    import sys
+    from engine.broker import STRESS_MULTIPLIER
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+    import forward_sim
+    assert STRESS_MULTIPLIER == 2 and type(STRESS_MULTIPLIER) is int
+    assert forward_sim.STRESS_MULTIPLIER == STRESS_MULTIPLIER
+
+
+def test_stress_mark_is_fragile_only_when_the_lead_is_lost_at_doubled_costs():
+    from engine.broker import stress_mark
+    stressed, fragile = stress_mark(0.10, 0.09, 0.08, 0.2, 0.09)          # leads at base, not at doubled
+    assert fragile is True
+    assert stressed == {"cost_multiplier": 2, "total_return": 0.08, "max_drawdown": 0.2,
+                        "benchmark_return": 0.09, "beats_return": False}
+    assert list(stressed) == ["cost_multiplier", "total_return", "max_drawdown", "benchmark_return", "beats_return"]
+    stressed, fragile = stress_mark(0.10, 0.09, 0.095, 0.2, 0.09)         # leads at both
+    assert fragile is False and stressed["beats_return"] is True
+    stressed, fragile = stress_mark(0.05, 0.09, 0.04, 0.2, 0.09)          # behind at base: no mark
+    assert fragile is None and stressed["beats_return"] is False
+    stressed, fragile = stress_mark(0.05, 0.09, 0.10, 0.2, 0.09)          # behind at base stays no mark
+    assert fragile is None and stressed["beats_return"] is True
+
+
+def test_stress_mark_counts_a_tie_as_a_beat_at_both_cost_levels():
+    from engine.broker import stress_mark
+    stressed, fragile = stress_mark(0.09, 0.09, 0.09, 0.0, 0.09)
+    assert fragile is False and stressed["beats_return"] is True
+    assert stress_mark(0.09, 0.09, 0.0899, 0.0, 0.09)[1] is True
+    assert stress_mark(0.1, 0.09, 0.2, 0.1, 0.3, multiplier=7)[0]["cost_multiplier"] == 7

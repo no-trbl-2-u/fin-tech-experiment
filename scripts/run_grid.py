@@ -60,6 +60,8 @@ def main(argv=None):
           f"to {res['meta']['tuning_end']}; holdout untouched.")
     print(f"best (gate then return): {b['combo']} return {b['metrics']['total_return']:.2%}, "
           f"gate_pass {b['metrics']['gate_pass']} [{b['verdict_label']}]")
+    print(f"at {res['results'][0]['stressed']['cost_multiplier']}x costs: "
+          f"{sum(1 for x in res['results'] if x['fragile'])} of {len(res['results'])} results fragile")
     print(f"wrote {out}")
     return 0
 
