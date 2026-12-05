@@ -87,4 +87,19 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-fence.md`. `scripts/loop_fence.py` refuses a loop branch that touches a path or branch in ADR-0032 point 4, and nothing else: its list equals the ADR's. The fence script, its tests and its spec are not in that list, so a loop pull request could weaken them; only the `tests` check and the review stand in the way. Also not caught: a link elsewhere that points at a fenced file, and Windows short names.
 - default taken: the list is kept equal to the ADR. Adding the fence's own files (and `scripts/pr_hold.py`, the review skill) to the list needs a new ADR, since ADR-0032 is Accepted.
 
+### [ ] [needs-user-call] The ledger's head record: choices made by the builder (03.1)
+- category: tooling
+- context: `docs/specs/ledger.md`. Every append now also writes `<ledger>.head` (the last record's number and hash), after the ledger line, through a temporary file. Appends are about 3.7 times slower on this PC (500 appends: 0.36 s before, 1.32 s after), which grids and the forward simulation also pay on their throwaway ledgers. A failed head write raises a plain `OSError` after the record is already in the ledger; the next append catches the head up. Also found, not changed: on Windows the ledger's lines end in CRLF (the file is opened in text mode), so a ledger appended on Windows after Linux has mixed endings; hashes are unaffected.
+- default taken: built as the spec says, with the sync kept. The paper ledger on GitHub is unaffected: the workflow commits `ledger.jsonl` only.
+
+### [ ] [needs-user-call] The dollar rule for paper buys (04.1)
+- category: product
+- context: `docs/specs/alpaca-adapter.md`. A fractional stock buy now goes to Alpaca paper as a dollar order for `qty` times the signal close, rounded down to whole cents; a result under $1 is refused. Sells, whole-share buys, buys with no price and all crypto stay quantity orders. One difference from the simulator remains: the simulator spends `qty` times the next open (clipped to its cash), paper spends `qty` times the signal close, so the two differ by the overnight move on each buy. Alpaca also accepts dollar orders for crypto; crypto was left as quantity orders.
+- default taken: built as spec 04 says. The simulator was not changed, because that would move every backtest number.
+
+### [ ] [needs-user-call] The dashboard page in the repo: choices made by the builder (07.1)
+- category: product
+- context: `docs/specs/dashboard.md`. `scripts/build_dashboard.py` now also writes `docs/dashboard/index.html` on every build (about 590 KB, the curves inside it), unless `--no-static` is given. All outputs are written as UTF-8 with Unix line ends on every OS. The page still links Google Fonts, as the template always did; offline it falls back to a system font. The tracked check-in 2 page is one template line behind until that check-in is rebuilt. A failed write of the static page after the check-in pair is written leaves a partial build.
+- default taken: built as spec 07 says. The first page was made from check-in 2's stored curves; no grid was re-run and no bar file read.
+
 (no audit findings yet — run `/iterate audit` to populate)
