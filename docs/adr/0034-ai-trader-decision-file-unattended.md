@@ -1,7 +1,7 @@
 # ADR-0034: A scheduled Claude run may write the AI trader's daily decision file
 
-- Status: Proposed
-- Date: 2026-12-04
+- Status: Accepted
+- Date: 2026-12-04 (accepted by the owner 2026-12-05)
 - Decided by: owner
 
 ## Context
