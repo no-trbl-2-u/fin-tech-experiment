@@ -1,6 +1,6 @@
 # Spec: the check-in dashboard builder
 
-Code: `scripts/build_dashboard.py`, `scripts/export_curves.py`. Template: `docs/checkins/template/dashboard.html`. Status: draft. Plan: `plan/07-dashboard-in-repo.md` (chunk 07.1, acceptance A1). ADR-0022 (cockpit stage 2: "a static page in the repo later"), ADR-0025 (return before and after tax).
+Code: `scripts/build_dashboard.py`, `scripts/export_curves.py`. Template: `docs/checkins/template/dashboard.html`. Status: draft. Plan: spec 07 (complete; `plan/bearings.md`) (chunks 07.1 and 07.2, acceptance A1 and A2). ADR-0022 (cockpit stage 2: "a static page in the repo later"), ADR-0025 (return before and after tax).
 
 ## What it does
 
@@ -84,12 +84,44 @@ The font link to `fonts.googleapis.com` is in both pages. It is the only outside
 
 A check-in page built before chunk 07.1 lacks the template's `curvesData` line. It still works as it did. It is not rewritten until that check-in is built again.
 
+## How to check that the two pages match
+
+The static page must show what the check-in's artifact page shows, before and after tax (plan 07, acceptance A2). The artifact is the tracked check-in page, published.
+
+By test, on the tracked files only:
+
+    uv run --no-project --python 3.14 --with-requirements requirements-dev.txt python -m pytest -q tests/test_build_dashboard.py
+
+The test finds the check-in from the static page's own `curves` key, then reads three files: `docs/dashboard/index.html`, that check-in's page and that check-in's curves file. It passes only if:
+
+- the two data objects are equal apart from `curvesData`: every row, the tax rate, the selected setting, the curves file's name;
+- `curvesData` equals the curves file's content;
+- the title, headline, lead and footer are the same text;
+- every other line is the same, markup, style and script, apart from the one known template line (a page built before chunk 07.1 lacks the `if(D.curvesData)CURVES=D.curvesData;else ` prefix);
+- both pages carry the same tax dial and the same `se`, `ee`, `rp`, `ret` and `bret` on every row.
+
+The page works out every number it shows in its script, from its data. Return before tax is `ret`. Return after tax is `(ee - tax * max(0, rp)) / se - 1`, with `tax` starting at the data's rate. The same script on the same data gives the same numbers, so the test compares the script and the data and does not need a browser. It runs no grid, reads no bar file and uses no network.
+
+A second test changes copies of the three files in a temporary folder, one value at a time, and checks that each change is reported. This is what happens when one page is built again and the other is not.
+
+If the test fails, it lists each difference. Build both pages again from the same inputs (see "Where the curves come from"). Do not edit a page by hand.
+
+By eye, which only a person can do:
+
+1. Open `docs/dashboard/index.html` from disk by double-click. Open the check-in's artifact beside it.
+2. Compare the headline, the lead and the footer.
+3. With the same setting selected in both, compare the three numbers: Return, Worst drop, After tax.
+4. Move the tax dial to the same rate in both and compare After tax again.
+5. Check that the history curves draw in both, at a wide window and at a phone's width.
+
+What the test cannot see: whether a browser draws the page correctly (the curves, the figures, the layout at a width, the font), whether the console is clean, and whether the published artifact is the tracked check-in page. The test compares the tracked file, not what was published; if the artifact was published from another build, only step 1 finds it.
+
 ## Not covered
 
 - Hosting. The static page is opened from the repo; nothing is deployed (plan 07, open question).
 - Publishing the artifact: the `checkin-dashboard` skill does that.
-- The check that the static page shows what the artifact page shows (plan 07, chunk 07.2).
+- Whether a browser draws the page correctly. No test opens a browser; see the steps by eye above.
 
 ## Tests
 
-`tests/test_build_dashboard.py`: the template's slots, `headline()`, `label()`, and `build()` and `main()` on made-up results, experiments and curves in a temporary folder. No test re-runs a grid, reads a bar file or uses the network.
+`tests/test_build_dashboard.py`: the template's slots, `headline()`, `label()`, and `build()` and `main()` on made-up results, experiments and curves in a temporary folder; and the tracked static page against the tracked check-in page and curves file (above). No test re-runs a grid, reads a bar file or uses the network.
