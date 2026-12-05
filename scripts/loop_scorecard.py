@@ -33,6 +33,11 @@ one-sample test of the mean daily lead against zero at the 5% level, two-sided, 
 the rules tried (Bonferroni), with the normal distribution's critical value. Formula, sources and
 weaknesses: docs/specs/loop-log.md, "Luck panel". No lead figure and no verdict unless the
 benchmark's series includes dividends.
+
+Months needed (chunk 16.1): `days_needed` and `months_needed` are for a 9 in 10 chance that a real
+lead of the size seen passes the test (`power`, 0.9), from the sample-size formula of the
+NIST/SEMATECH e-Handbook, 7.2.2.2. The figure with no such allowance, which a real lead of that
+size reaches only about half the time, stays as `days_needed_floor` and `months_needed_floor`.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -52,7 +57,8 @@ sys.path.insert(0, str(ROOT))
 from engine import loop_log, paper_rules  # noqa: E402
 from engine.fetch import includes_dividends  # noqa: E402
 
-SCHEMA = 2               # 2 since 08.4: `beat_benchmark` true or false now also says the benchmark has dividends
+SCHEMA = 3               # 3 since 16.1: `luck.days_needed` and `luck.months_needed` allow for a 9 in 10 chance to
+#                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends)
 UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
 PLACES = 6
@@ -61,6 +67,7 @@ SCORED, NOT_SCORED_YET = "scored", "not scored yet"
 
 # Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
 ALPHA = 0.05             # the 5% level, before it is divided by the rules tried
+POWER = 0.9              # the chance a real lead of the size seen passes the test by `days_needed` (16.1)
 MONTH = 21               # trading days in a month, for "months needed"
 LEAD_PLACES = 8          # a daily lead is a small number: 0.0001 is one hundredth of a percent
 STAT_PLACES = 4
@@ -239,6 +246,24 @@ def critical_value(rules_tried):
     return statistics.NormalDist().inv_cdf(1 - ALPHA / (2 * max(1, rules_tried)))
 
 
+def power_value():
+    """The allowance for an unlucky run: the standard normal quantile at POWER, `z_{1-beta}` with beta 1 - POWER.
+
+    1.282 for 0.9. From Python's statistics.NormalDist, never a typed-in constant.
+    """
+    return statistics.NormalDist().inv_cdf(POWER)
+
+
+def days_to_pass(z, sd, mean):
+    """The sample size `N = z ** 2 * (sd / mean) ** 2`, rounded up: NIST/SEMATECH e-Handbook 7.2.2.2.
+
+    `z` is the handbook's `z_{1-alpha/2} + z_{1-beta}`: `critical_value(m) + power_value()` for a POWER
+    chance to pass, `critical_value(m)` alone for the floor (`z_{1-beta}` is 0 at an even chance).
+    `sd` is its sigma and `mean` its delta, the shift to detect; `mean` must be above 0.
+    """
+    return math.ceil((z * sd / mean) ** 2)
+
+
 def _current(forward):
     """(rule, why not): the one rule marked `current` in the forward file, or None and a plain sentence."""
     seen = {}
@@ -326,8 +351,9 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
            "backtest_return_per_year": g, "backtest_window": window, "backtest_note": bnote,
            "backtest_label": BACKTEST_LABEL, "gap_per_year": None,
            "lead_days": None, "mean_daily_lead": None, "daily_lead_stdev": None,
-           "alpha": ALPHA, "critical_value": None, "t_statistic": None,
-           "verdict": None, "days_needed": None, "months_needed": None, "sentence": why}
+           "alpha": ALPHA, "power": POWER, "critical_value": None, "t_statistic": None,
+           "verdict": None, "days_needed": None, "months_needed": None,
+           "days_needed_floor": None, "months_needed_floor": None, "sentence": why}
     if rule is None:
         return out
     eq = curves[loop_log.rule_key(rule)]
@@ -378,12 +404,15 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
         out["sentence"] = (f"Luck is an unlikely explanation for this lead over {sym} after {n} forward days, "
                            f"{counting}. The test is rough: it treats every day as independent of the others.")
         return out
-    need = max(k, math.ceil((z * sd / mean) ** 2))    # daily leads in all for the same mean and spread to pass z
     out["verdict"] = MORE_MONTHS
-    out["days_needed"] = need
-    out["months_needed"] = max(1, math.ceil((need - k) / MONTH))
-    out["sentence"] = (f"At this lead it would take about {_months(out['months_needed'])} before luck is an "
-                       f"unlikely explanation, {counting}.")
+    # Daily leads in all: for a POWER chance that a true lead of this mean and spread passes z, and, as the
+    # floor, for the same mean and spread to just reach z (which a true lead of that size does half the time).
+    for key, need in (("", days_to_pass(z + power_value(), sd, mean)), ("_floor", days_to_pass(z, sd, mean))):
+        need = max(k, need)
+        out["days_needed" + key] = need
+        out["months_needed" + key] = max(1, math.ceil((need - k) / MONTH))
+    out["sentence"] = (f"At this lead it would take about {_months(out['months_needed'])} for a "
+                       f"{round(POWER * 10)} in 10 chance that luck is then an unlikely explanation, {counting}.")
     return out
 
 
