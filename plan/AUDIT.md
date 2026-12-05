@@ -132,4 +132,9 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/specs/loop-log.md`, "Luck panel"; `TRUSTED_DAYS` in `scripts/loop_scorecard.py`. Under 60 forward days `luck.verdict` is `null` and the sentence says the pass is not trusted yet, with the days still to go; the statistic and the bar are still shown. 60 is the builder's setting, not from a source: it is where the handbook's t table is about 2% (one rule) to 5% (25 rules) above the normal bar. It is a cut-off, not a correction: from day 60 the bar is still the normal one, and a strong real lead also waits until day 60.
 - default taken: 60. Owner's call: keep 60, pick another number, or ask for a real t quantile (needs a dependency or a typed-in table).
 
+### [ ] [needs-user-call] The two dashboard pages are compared by a test, not looked at in a browser (07.2)
+- category: engineering
+- context: `docs/specs/dashboard.md`, "How to check that the two pages match". `tests/test_build_dashboard.py` shows the page in the repo and the check-in's page carry the same data and the same script, so they show the same before-tax and after-tax numbers. Nobody opened the page at 1280 and 390 wide: the Browser pane refused the local file and Playwright has no browser installed on this PC. The test does not compare the committed pages against today's template, and it tolerates the one line by which check-in 2's page (built before 07.1) differs.
+- default taken: closed on the test plus five by-eye steps written in the spec. Owner's call: open `docs/dashboard/index.html` once at both widths, or install a Playwright browser so later chunks can check rendering.
+
 (no audit findings yet — run `/iterate audit` to populate)
