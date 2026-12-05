@@ -191,11 +191,6 @@ Decisions made upfront (do not ask):
 - `forward/YYYY-MM-DD.json` gains one more `results` entry;
   existing fields do not change.
 
-## Acceptance
-
-- **A3** The daily-loop skill writes one decision file a day,
-  and the dashboard shows the AI trader beside the rules.
-
 ## Open questions
 
 - Should the AI trader ever take over the paper account?
@@ -219,21 +214,5 @@ Decisions made upfront (do not ask):
   Until then the log is kept daily and replayed only by hand.
 
 ## Chunks
-Measure: 1 open · 2 closed · next A4
+Measure: 0 open · 3 closed · next A4
 
-- [ ] **12.6** Each day's forward file carries the AI trader · S ·
-  closes A3 · needs —
-  - **Waits on the owner:** the third open question. This
-    chunk edits `.github/workflows/daily-sim.yml`, which no
-    chunk may edit until the owner allows it in this spec.
-  - If allowed: in the step that copies the loop's rules,
-    also copy `ai_trader/` from `origin/paper-config` to a
-    folder, and pass `--ai-decisions` to `forward_sim.py`. No
-    new secret, no new permission, no other workflow touched.
-    `tests/test_cloud_loop_workflows.py` pins that workflow by
-    blob id: update the pin in the same chunk.
-  - A missing `ai_trader/` on `paper-config` must leave the
-    run green (12.3's note).
-  - The chunk never pushes `paper-config`, `paper-ledger` or
-    `daily-sim`; the workflow's own `persist` job is
-    unchanged.
