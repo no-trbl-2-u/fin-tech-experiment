@@ -113,6 +113,57 @@ def test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behi
     assert re.search(r"Never call a rule a beat of a baseline", text)
 
 
+# ---- 12.5: the AI trader beside the rules on the dashboard (plan/12, acceptance A3, part) ---------
+
+def ai_sentences():
+    """What 12.5 appended to the dashboard step: from its first words to the end of its last sentence."""
+    line = line_starting("8. **Dashboard.**")
+    start, last = " Show the AI trader beside the rules", "never call it a beat of SPY or of a rule."
+    assert line.count(start) == 1 and line.count(last) == 1, "the AI trader's sentences are not in step 8"
+    said = line[line.index(start):line.index(last) + len(last)]
+    assert said in step("Dashboard")[1]
+    return said
+
+
+def test_a3_dashboard_shows_the_ai_trader_on_the_forward_chart_and_in_the_forward_table():
+    said = ai_sentences()
+    assert 'marked "AI trader"' in said and "from the scorecard's `ai_trader` section" in said
+    assert re.search(r"when `tracked` is true, draw its curve \([^)]*`\"kind\": \"ai_trader\"`\) on the forward chart "
+                     r"with the rules and give it a row in the forward table", said)
+    for word in ("`forward_return`", "`benchmark_return`", "decision files replayed", "fills and refusals", "`ahead`",
+                 '"ahead of SPY so far" (true)', '"behind SPY so far" (false', '"no lead is claimed" (null'):
+        assert word in said, word
+    assert "never as behind or as a zero" in said
+
+
+def test_a3_dashboard_shows_the_note_when_the_ai_trader_is_not_tracked_never_a_zero():
+    said = ai_sentences()
+    m = re.search(r"When `tracked` is false, [^.]*`ai_trader\.note` word for word[^.]*\.", said)
+    assert m, "no sentence for the AI trader when it is not tracked"
+    for word in ("keep its row in the forward table", '"not tracked"', "in place of the figures",
+                 "draw no curve for it", "never show it as a zero"):
+        assert word in m.group(0), word
+    assert '"not known yet", never a zero' in said           # a null figure of a tracked row
+
+
+def test_a3_dashboard_says_the_ai_trader_has_had_no_luck_test_and_never_calls_it_a_beat():
+    said = ai_sentences()
+    assert "The luck sentence is not applied to the AI trader: say beside its row that it has had no luck test" in said
+    assert said.endswith("never call it a beat of SPY or of a rule.")
+    assert "beat" not in said.replace("never call it a beat of SPY or of a rule.", "")
+    assert "`luck.sentence`" not in said and "`luck.verdict`" not in said
+
+
+def test_a3_the_ai_traders_sentences_are_appended_and_the_step_writes_no_decision_file():
+    line = line_starting("8. **Dashboard.**")
+    said = ai_sentences()
+    assert line.index(said) > line.index(" Say beside it that the total is information")      # after 14.2's sentences
+    assert line.index(said) > line.index("Show each baseline of the scorecard's `baselines` section")
+    text = step("Dashboard")[1]
+    assert "scripts/ai_decision.py" not in text and "paper-config:ai_trader" not in text
+    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report", "idea")] == [5, 6, 7, 8, 9, 10]
+
+
 # ---- 08.5: the luck panel (acceptance A7; see also tests/test_luck_panel.py) -------------------
 
 def test_scorecard_command_passes_the_backtest_file_and_says_where_it_comes_from():

@@ -58,8 +58,16 @@ A baseline that ran with a curve on other dates than the benchmark's is bad inpu
 AI trader (chunk 12.3, plan 12 A2): an entry of `results` with `"kind": "ai_trader"` (scripts/forward_sim.py
 --ai-decisions) is taken in: its `rule` is null and is not read, and its curve must have the benchmark curve's
 dates, as a rule's must. It is no rule: it is never the rule in use, it is in no change, and no luck test is
-run on it. Every section is byte for byte the same with and without it. The forward file's `ai_trader_note`
-is not read. The scorecard's own `ai_trader` section is chunk 12.5's.
+run on it. Every section but `ai_trader` is byte for byte the same with and without it.
+
+AI trader's section (chunk 12.5, plan 12 A3): the last section, `ai_trader`, is always there. With the entry:
+`tracked` true, the forward days, the decision files replayed, the AI trader's return and the benchmark's over
+the whole curve (each the ratio of its curve's last point to its first; the entry's `total_return` is not
+read), `ahead` (true or false only when the benchmark's series includes dividends, else null, as
+`beat_benchmark` is), fills and refusals. Without it: `tracked` false, every figure null, and `note` is the
+forward file's `ai_trader_note` or "not in the forward file". Never a zero for what is not known. No luck test
+is run on it and the section claims nothing more than "ahead". Spec: docs/specs/loop-log.md, "AI trader in the
+scorecard".
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -81,7 +89,8 @@ from engine.fetch import includes_dividends  # noqa: E402
 
 SCHEMA = 3               # 3 since 16.1: `luck.days_needed` and `luck.months_needed` allow for a 9 in 10 chance to
 #                          pass (2 since 08.4: `beat_benchmark` true or false also says the benchmark has dividends).
-#                          15.4 added the `baselines` section and left it at 3: nothing that was there changed
+#                          15.4 added the `baselines` section and left it at 3: nothing that was there changed.
+#                          12.5 added the `ai_trader` section and left it at 3, for the same reason
 UNKNOWN = "unknown"
 MIN_DAYS = 20            # about one month of trading days: CHARTER.md stage 3's minimum paper period
 TRUSTED_DAYS = 60        # forward days from which a passed luck test is said (16.2): under it the normal
@@ -90,6 +99,8 @@ PLACES = 6
 TRACKED, NOT_TRACKED = "tracked", "not tracked"
 RAN, NO_BARS, NOT_BUILT = "ran", "no bars", "not built"      # a baseline's `status` in the forward file (15.1)
 AI_KIND = "ai_trader"    # `kind` of the AI trader's entry of the forward file's `results` (12.3); a rule has no `kind`
+AI_LABEL = "AI trader"   # the section's `label` (12.5): the one forward_sim.py gives the entry, tracked or not
+AI_ABSENT = "not in the forward file"                        # the section's `note` with no entry and no note to copy
 SCORED, NOT_SCORED_YET = "scored", "not scored yet"
 
 # Luck panel (08.5). Formula and sources: docs/specs/loop-log.md, "Luck panel".
@@ -589,6 +600,47 @@ def baselines(decisions, forward, ds, curves):
             "entries": entries}
 
 
+def _count(v):
+    """`v` when it is a whole number, 0 or more; else None (not known, never a zero)."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def ai_trader(forward, bench, bs):
+    """The `ai_trader` section (12.5): the AI paper trader beside the rules. Call after `load_forward`.
+
+    `bench` is `load_forward`'s benchmark equities; `bs` is `benchmark_series`'s. The entry is found with
+    `is_ai`, and looked for before the note is read: `ai_trader_note` may be set beside an entry (files
+    left out). Every key is always there. A return is the ratio of a curve's last point to its first; the
+    entry's `total_return` and `benchmark_return` are not read. `ahead` is null unless the benchmark's
+    series includes dividends, as `beat_benchmark` is, and no luck test is run.
+    """
+    said = forward.get("ai_trader_note")
+    said = said if isinstance(said, str) and said else None
+    entry = next((r for r in forward["results"] if is_ai(r)), None)
+    out = {"tracked": entry is not None, "label": AI_LABEL, "days": None, "decisions": None,
+           "forward_return": None, "benchmark_return": None, "ahead": None, "fills": None, "refusals": None,
+           "note": said or AI_ABSENT}
+    if entry is None:
+        return out
+    n, why = forward["days"], [said] if said else []
+    out["days"] = n
+    for k in ("decisions", "fills", "refusals"):
+        out[k] = _count(entry.get(k))
+    if n < 2:
+        why.append(f"{n} forward day{'' if n == 1 else 's'}: a return needs two closes")
+    else:
+        out["forward_return"] = _ret([p[1] for p in entry["curve"]], 0)
+        out["benchmark_return"] = _ret(bench, 0)
+        if bs["dividends"] is True:
+            out["ahead"] = _beat(out["forward_return"], out["benchmark_return"])
+    lost = [k for k in ("decisions", "fills", "refusals") if out[k] is None]
+    if lost:
+        names = lost[0] if len(lost) == 1 else f"{', '.join(lost[:-1])} and {lost[-1]}"
+        why.append(f"{names} {'is' if len(lost) == 1 else 'are'} not given as a count in the forward file")
+    out["note"] = "; ".join(why) or None
+    return out
+
+
 def score(decisions, forward, backtest=None):
     """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
     `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure).
@@ -632,6 +684,7 @@ def score(decisions, forward, backtest=None):
         "luck": luck(decisions, forward, ds, bench, curves, bs, backtest),
         "changes": changes,
         "baselines": baselines(decisions, forward, ds, curves),
+        "ai_trader": ai_trader(forward, bench, bs),
     }
 
 
