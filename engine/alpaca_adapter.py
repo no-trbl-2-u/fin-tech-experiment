@@ -1,9 +1,11 @@
 """Alpaca PAPER broker behind our Broker interface (ROADMAP build order, paper only).
 
 Rules (fail closed):
-- Constructing refuses unless paper is exactly True and both env vars
-  APCA_API_KEY_ID and APCA_API_SECRET_KEY are non-empty. Keys are read from the
-  environment only and are never stored in attributes, logged or put in the ledger.
+- Constructing refuses unless paper is exactly True and one pair of key names is set and
+  non-empty: APCA_API_KEY_ID and APCA_API_SECRET_KEY first, else ALPACA_API_KEY and
+  ALPACA_API_SECRET (engine.envkeys; one name from each pair is refused). Keys are read from the
+  environment only and are never stored in attributes, logged or put in the ledger. No
+  base-URL variable is read: the client is always built with paper=True.
 - The alpaca-py package is imported lazily, only when no client is injected (tests
   inject a fake client and never need alpaca-py or the network).
 - Every submit goes through engine.governor.check first; refusals, orders and fills
@@ -63,11 +65,11 @@ from datetime import datetime, timezone
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
+from engine import envkeys
 from engine.broker import Fill, Order, Pending, Rejection
 from engine.governor import check
 from engine.stop import is_stopped
 
-ENV_KEY, ENV_SECRET = "APCA_API_KEY_ID", "APCA_API_SECRET_KEY"
 DEFAULT_STOP_PATH = Path(__file__).resolve().parent.parent / "config" / "STOP"
 FINAL_STATUSES = ("filled", "canceled", "expired", "rejected", "replaced")
 BROKER = "alpaca_paper"
@@ -166,9 +168,9 @@ class AlpacaPaperBroker:
         if paper is not True:
             raise AdapterError("paper must be True: this adapter is paper only")
         env = os.environ if env is None else env
-        key, secret = env.get(ENV_KEY), env.get(ENV_SECRET)
+        key, secret = envkeys.resolve(env)
         if not key or not secret:
-            raise AdapterError(f"{ENV_KEY} and {ENV_SECRET} must be set in the environment")
+            raise AdapterError(envkeys.MISSING)
         if isinstance(deposited_usd, bool) or not isinstance(deposited_usd, (int, float)) or deposited_usd <= 0:
             raise AdapterError("deposited_usd must be a positive number")
         if limits.get("mode") != "paper":

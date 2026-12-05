@@ -1,6 +1,6 @@
 # Spec: bar fetch, ledger-branch check
 
-Code: `engine/fetch.py`, `scripts/fetch_bars.py`, `engine/ledger_branch.py`. Status: draft. Mechanical only: no strategy, no orders. Reads market data with the owner's paper keys from the environment (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`), never stored or printed.
+Code: `engine/fetch.py`, `scripts/fetch_bars.py`, `engine/ledger_branch.py`. Status: draft. Mechanical only: no strategy, no orders. Reads market data with the owner's paper keys from the environment, never stored or printed. Key names, in order (`engine/envkeys.py`): `APCA_API_KEY_ID` + `APCA_API_SECRET_KEY`, else `ALPACA_API_KEY` + `ALPACA_API_SECRET`. A pair counts only when both names are set; one name from each pair is refused.
 
 ## What it does
 
@@ -10,6 +10,7 @@ Code: `engine/fetch.py`, `scripts/fetch_bars.py`, `engine/ledger_branch.py`. Sta
 - `compare_csv` / `scripts/fetch_bars.py --compare FILE` (or `--compare-only A B`): lists dates only in one file and cells that differ (price tolerance 0.0051 absolute, volume exact unless `--ignore-volume`). Exit 1 on any difference. Purpose: verify the hand-copied `data/raw/spy_daily.csv` later (its meta says rows 2017-2026 were transcribed by hand; feed `sip`).
 - Free plan facts (`docs/ACCOUNT-FACTS.md`): IEX only for recent data, 200 historical calls a minute. A fetch is one paginated request. The default feed is IEX, so a compare against the SIP file will show volume (and some price) differences by design; fetch with `--feed sip` only if the account allows it and the end date is 15+ minutes old.
 - `engine/ledger_branch.py`: `prepare_update(old_path, new_path) -> (ok, reason)` for ADR-0016. Refuses unless the stored ledger's hash chain verifies, the new ledger's chain verifies, the stored bytes are an exact prefix of the new file, and at least one record was added. It never runs git. `python -m engine.ledger_branch OLD NEW` exits 0 (ok), 1 (refused), 3 (nothing new).
+- Local runs: when the environment has neither pair, `scripts/fetch_bars.py` reads the same four names from `<repo root>/.env` (`engine.envkeys.with_env_file`). The reader takes `KEY=VALUE` lines (comments, blank lines, optional quotes, optional `export `), keeps those four names and ignores every other line, `ALPACA_API_BASE_URL` included. The environment always wins, a half pair in the environment is not completed from the file, `os.environ` is not changed, and no value is printed, logged, written or put in an error. The GitHub workflows set the `APCA_*` names themselves and have no `.env`. Nothing reads a base URL: the data clients use alpaca-py's default endpoints.
 
 ## Not covered
 
@@ -20,3 +21,5 @@ Pagination limits beyond what alpaca-py does, retry and rate-limit back-off, spl
 `tests/test_fetch.py` (fake client only): default feed iex and adjustment all reach the request; NY-date conversion in winter and summer; sorting, duplicate, non-positive and naive-timestamp refusals; empty result, bad arguments and error messages not leaking; missing keys refused; CSV format and meta; the existing CSV round-trips through the writer; crypto: crypto endpoint only, UTC dates, error text not leaking, CLI writes csv and meta (`tests/test_fractional_crypto.py`); compare reports mismatches, missing rows, tolerance, `--ignore-volume`; CLI exit codes and no overwrite.
 
 `tests/test_ledger_branch.py`: first run ok; strict extension ok; equal file refused as "no new records"; shorter or divergent new ledger refused; broken remote chain refused; broken new chain refused; missing/empty/garbage files refused; CLI exit codes.
+
+`tests/test_envkeys.py` (made-up values in dicts and temporary files): the order of the two pairs; no mixing of names across pairs; the reader's parsing and that it keeps only the four names; the environment wins over the file; the CLI falls back to the file, changes no environment and prints no value; missing keys refuse naming both pairs and no value.
