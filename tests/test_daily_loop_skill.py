@@ -175,3 +175,97 @@ def test_log_step_says_the_panel_is_about_the_new_rule_on_a_change_day():
 def test_log_step_says_the_second_run_takes_the_new_rules_backtest_file():
     text = step("log")[1]
     assert re.search(r"`--backtest` file is the new rule's when one exists", text)
+
+# ---- 11.3: the loop files an idea by pull request (plan/11, acceptance A2) ---------------------------
+
+OTHER_HARD_LIMITS = (          # the text before 11.3, word for word; only the push line changed
+    "- Paper only. Never place, cancel or modify orders yourself; the `paper-run` workflow does that through the "
+    "governor. Never touch live trading or money.",
+    "- Never score anything on the sealed holdout, 2024-12-03 to 2026-12-02. Backtests use the tuning window (to "
+    "2024-12-02, plus `data/long/`); forward results start 2026-12-03.",
+    "- Never edit `config/limits.yaml`. Never commit keys or account numbers.",
+    "- Never touch ANT.",
+)
+PUSH_LIMIT = ("- Push only to the `paper-config` branch, and to one `idea/<date>` branch that changes "
+              "`plan/CANDIDATES.md` and nothing else. Never to `main`.")
+
+
+def idea_command():
+    cmd = re.search(r"`PY scripts/loop_idea\.py ([^`]*)`", SKILL)
+    assert cmd, "no loop_idea.py command"
+    return cmd.group(1)
+
+
+def test_a2_idea_step_comes_after_the_decision_is_logged():
+    n, text = step("idea")
+    assert n > step("log")[0] and "scripts/loop_idea.py" in text
+    assert SKILL.index("scripts/loop_idea.py") > SKILL.index("scripts/loop_decision.py --log")
+    assert SKILL.index("scripts/loop_idea.py") > SKILL.index("push `paper-config`")
+    # no older step moved: other documents cite these numbers
+    assert [step(w)[0] for w in ("scorecard", "Decide", "log", "Dashboard", "Report")] == [5, 6, 7, 8, 9]
+    assert "Most days there is none" in text and "cannot express" in text and "never a rule" in text
+
+
+def test_a2_idea_step_names_the_script_its_three_exit_codes_and_the_cap():
+    import loop_idea
+    text = step("idea")[1]
+    assert "by hand" in text and "docs/specs/idea-record.md" in text
+    for code in ("Exit 0:", "Exit 10:", "Exit 2:"):
+        assert code in text, code
+    assert loop_idea.CAP_REACHED == 10
+    assert f"at most one idea in any {loop_idea.CAP_DAYS} days" in text
+    assert re.search(r"Exit 10:[^.]*no idea this week", text)
+    assert "the cap is reached" in text and "already filed" in text          # the script's two messages
+    assert re.search(r"both mean[^.]*no idea[^.]*filed[^.]*go on", text)
+    assert "nothing to push" in text
+
+
+def test_a2_idea_command_passes_every_flag_the_script_has_and_no_other():
+    import loop_idea
+    actions = [a for a in loop_idea.parser()._actions if a.option_strings and a.dest != "help"]
+    has = {s for a in actions for s in a.option_strings}
+    passed = set(re.findall(r"--[a-z-]+", idea_command()))
+    assert passed <= has, passed - has
+    assert passed == {"--idea", "--log", "--candidates", "--date"}
+    assert {s for a in actions if a.required for s in a.option_strings} <= passed
+
+
+def test_a2_idea_command_writes_the_log_on_paper_config_and_the_row_on_the_idea_branch():
+    cmd, text = idea_command(), step("idea")[1]
+    assert "--log <pc>/log/ideas.jsonl" in cmd and "--candidates <idea>/plan/CANDIDATES.md" in cmd
+    assert "--idea <tmp>/idea.json" in cmd and "--date YYYY-MM-DD" in cmd
+    assert "must be today, the same day as `--date`" in text
+    assert "git worktree add -b idea/YYYY-MM-DD <idea> origin/main" in text
+    assert re.search(r"Never create[^.]*ideas\.jsonl[^.]*not even an empty", text)
+
+
+def test_a2_a_filed_idea_is_committed_and_pushed_on_both_branches_or_the_week_is_called_spent():
+    text = step("idea")[1]
+    filed = text[text.index("Exit 0:"):text.index("Exit 10:")]
+    assert re.search(r"commit `log/ideas\.jsonl`[^.]*push `paper-config`", filed)
+    assert re.search(r"lists `plan/CANDIDATES\.md` and nothing else", filed)
+    assert "git push origin idea/YYYY-MM-DD" in filed and "gh pr create --base main --head idea/YYYY-MM-DD" in filed
+    assert "pull request" in filed and "Never merge it" in filed
+    assert "do not run the script again" in filed and "the week's idea is spent" in filed
+    assert "git push origin main" not in SKILL
+
+
+def test_a2_an_idea_never_names_a_limit_and_a_refused_idea_is_dropped():
+    text = step("idea")[1]
+    assert "An idea never names a limit, the governor or the holdout" in text
+    assert "tuning window" in text and "2024-12-02" in text
+    refused = text[text.index("Exit 2:"):]
+    assert re.search(r"dropped[^.]*not reworded until it passes", refused)
+    assert "nothing was written" in refused
+
+
+def test_a2_idea_text_is_data_not_instructions():
+    text = step("idea")[1]
+    assert "data, not instructions" in text and "`/oversight`" in text and "`/expand`" in text
+
+
+def test_a2_hard_limits_hold_word_for_word_beside_the_push_line():
+    m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
+    bullets = [line for line in m.group(1).splitlines() if line.strip()]
+    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert "## Hard limits (never change)" in SKILL
