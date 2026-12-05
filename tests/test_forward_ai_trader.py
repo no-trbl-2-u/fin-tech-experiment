@@ -245,12 +245,12 @@ def test_a_symbol_with_no_bars_gives_no_entry_and_a_note(tmp_path):
 
 
 def test_a_symbol_with_other_forward_days_gives_no_entry_and_leaves_no_trace(tmp_path):
-    fwd = setup(tmp_path)
-    write_csv(tmp_path / "IWM.csv", fwd[:-1], [50 + i for i in range(len(fwd) - 1)])       # a day short
-    folder = log(tmp_path, (fwd[1], {"IWM": 0.5}))
-    assert refused(tmp_path, folder) == "IWM: its forward dates are not the benchmark's"
+    fwd = setup(tmp_path)                                    # DIA: a symbol no baseline loads (15.3: IWM is one's)
+    write_csv(tmp_path / "DIA.csv", fwd[:-1], [50 + i for i in range(len(fwd) - 1)])       # a day short
+    folder = log(tmp_path, (fwd[1], {"DIA": 0.5}))
+    assert refused(tmp_path, folder) == "DIA: its forward dates are not the benchmark's"
     f = json.loads((tmp_path / "o.json").read_text())
-    assert "IWM" not in f["series"] and "IWM" not in f["opens"]
+    assert "DIA" not in f["series"] and "DIA" not in f["opens"]
 
 
 def test_a_symbol_fetched_with_another_adjustment_gives_no_entry_and_a_note(tmp_path):

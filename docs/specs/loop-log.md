@@ -619,7 +619,7 @@ Made-up forward dicts and decision lines; no network, no market data, nothing da
 
 ## Baselines in the forward file
 
-Code: `scripts/forward_sim.py` (`score_baselines`) and `engine/baselines.py` (chunk 15.1, plan 15, part of acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
+Code: `scripts/forward_sim.py` (`score_baselines`, `bars_file`) and `engine/baselines.py` (chunks 15.1 and 15.3, plan 15, acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
 
 ### What does not change
 
@@ -637,7 +637,7 @@ One entry for each entry of `engine.baselines.BASELINES`, in that order, always 
 | `id` | every entry | The baseline's fixed id. |
 | `label` | every entry | Its name for a person. The word "baseline" is not in it: the list it sits in marks it, and anything shown to the owner adds the word. |
 | `symbols` | every entry | The symbols it trades, a list. |
-| `parameters` | every entry | Its fixed parameters, an object (empty for one not built). |
+| `parameters` | every entry | Its fixed parameters, an object: `{"months": 12}` for `dual-momentum` and `{"days": 200}` for `btc-trend` since chunk 15.3 (both were `{}` before it). |
 | `status` | every entry | `ran`, `no bars` or `not built`. |
 | `reason` | `no bars`, `not built` | One line saying why, for example `SPY: bars too short, 2 of 10 completed months before 2026-12`. |
 | `total_return`, `max_drawdown` | `ran` | Fractions over the forward days, computed as for a candidate. |
@@ -657,22 +657,36 @@ Example, one of each status:
   "parameters": {"target": 0.15, "lookback": 21, "step": 0.25, "max_weight": 1.0},
   "status": "no bars", "reason": "SPY: bars too short, 12 of 22 closes in completed weeks before 2026-12-03"},
  {"id": "dual-momentum", "label": "Dual momentum SPY, QQQ, IWM or IEF", "symbols": ["SPY", "QQQ", "IWM", "IEF"],
+  "parameters": {"months": 12}, "status": "no bars", "reason": "IWM: no bars file"},
+ {"id": "later", "label": "A rule added before its strategy", "symbols": ["SPY"],
   "parameters": {}, "status": "not built", "reason": "its strategy has not shipped yet"}
 ]
 ```
+
+The last entry shows the shape of `not built`. No entry of today's list reads it: all four are built since chunk 15.3.
 
 ### How a baseline is scored
 
 The same way as a candidate: a fresh virtual $2,000 on `forward_start`, the `--limits` file through the governor, the `--costs` file, a fill at the next session's open, bars before `forward_start` used only to warm the signal up, and a bar not yet complete at run time dropped. A baseline written out as a candidate too gets the candidate's numbers exactly.
 
+Since chunk 15.3:
+
+- **Several symbols (`dual-momentum`).** SPY, QQQ, IWM and IEF are read in that order and run through `engine.backtest.run_multi`, as the AI trader's replay is. SPY's dates are the sessions. Each of the four must have, on or after `forward_start`, exactly the benchmark curve's dates.
+- **Crypto (`btc-trend`).** BTC/USD is loaded as crypto: every calendar day is a session, and a daily bar is complete at 00:00 UTC of the next day (`engine/data.py`). The rule is run through `engine.backtest.run` with `asset_class="crypto"` on every calendar day from `forward_start` to the benchmark's last date, so weekend moves and weekend trades are in it, and each fill pays the `crypto` section of the costs file. The curve is then cut to the benchmark curve's dates, as `engine/grid.py` does: a point is the equity at the close of that date's BTC/USD bar (24:00 UTC), not at the US close. `fills` and `refusals` count every day of the run, weekends too. `total_return` and `max_drawdown` are computed from the cut curve, so a low on a weekend is not in `max_drawdown`.
+- **The bars file of a symbol with `/`.** `<bars-dir>/<SYMBOL>.csv` with each `/` written as `_`: BTC/USD is `<bars-dir>/BTC_USD.csv` (`forward_sim.bars_file`), and its meta file `BTC_USD.meta.json`. A folder `BTC/` holding `USD.csv` is not read. Every symbol without `/` has the name it had. `scripts/fetch_bars.py` takes the file name from `--out` and has no rule of its own for such a symbol; `data/verified/btc_usd_daily.csv` already writes the pair with an underscore.
+
 ### `status`
 
 - `ran`: scored on every forward day.
-- `not built`: the id is in the list but its strategy has not shipped (`dual-momentum` and `btc-trend` until chunk 15.3).
+- `not built`: the id is in the list but its strategy has not shipped. No entry reads it since chunk 15.3; the status is kept for an id added to the list before its strategy, and the scorecard still knows it.
 - `no bars`: the baseline could not be scored. `reason` is one of:
-  - `<SYMBOL>: no bars file`: `<bars-dir>/<SYMBOL>.csv` is not there.
+  - `<SYMBOL>: no bars file`: `<bars-dir>/<SYMBOL>.csv` is not there (`BTC_USD.csv` for BTC/USD). Before chunk 15.3 this case read `bars file not readable (DataError)`, because the loader reports a missing file as its own error; it now reads as written here.
+  - A baseline's symbols are read in its own order, and the first one that cannot be used gives the reason. A symbol after it is not loaded.
   - `<SYMBOL>: bars file not readable (...)`: the file is there but the loader refused it.
-  - `<SYMBOL>: bars too short, N of M ...`: the bars do not reach back far enough for the rule to have a signal on the first forward day (`engine.baselines.history_gap`; 10 completed months for `spy-trend`, 22 closes in completed weeks for `spy-vol-target`). A baseline that would only sit in cash for want of history reads `no bars`, never `ran`.
+  - `<SYMBOL>: bars too short, N of M ...`: the bars do not reach back far enough for the rule to have a signal on the first forward day (`engine.baselines.history_gap`; 10 completed months for `spy-trend`, 22 closes in completed weeks for `spy-vol-target`, 200 daily closes for `btc-trend`). A baseline that would only sit in cash for want of history reads `no bars`, never `ran`.
+  - `<SYMBOL>: bars too short, no bar in YYYY-MM (the 12-month look-back needs YYYY-MM and YYYY-MM)`: `dual-momentum` only. SPY, QQQ and IWM each need a bar in the month before `forward_start`'s and in the month 12 months before that; IEF needs one in the first of the two. About 13 months of bars.
+  - `BTC/USD: no completed bar on YYYY-MM-DD, a forward day of the benchmark's`: `btc-trend` only. The cut curve must sit on exactly the benchmark's dates, so each of them needs a BTC/USD bar complete at run time. On a run after the US close and before 00:00 UTC, the last session's BTC/USD bar is not complete yet and the entry reads this. A missing weekend day does not matter.
+  - `BTC/USD: the costs file has no crypto section`: `btc-trend` only. The simulated broker would refuse every crypto order, and a flat $2,000 line would read as a run.
   - `<SYMBOL>: its forward dates are not the benchmark's`: its bars on or after `forward_start` are not exactly the benchmark curve's dates.
   - `no forward days yet`: the file has `days` 0, so nothing is scored.
 
@@ -680,13 +694,33 @@ A baseline that cannot run never stops the candidates from being scored, and the
 
 ### On the command line
 
-After the candidates' lines, one line for each baseline, marked with the word: `baseline SPY 10-month trend: +1.23%, drop 0.40%`, or `baseline BTC/USD 200-day trend: not built (its strategy has not shipped yet)`.
+After the candidates' lines, one line for each baseline, marked with the word: `baseline SPY 10-month trend: +1.23%, drop 0.40%`, or `baseline BTC/USD 200-day trend: no bars (BTC/USD: no bars file)`.
+
+### What chunk 15.3 changed in the forward file
+
+For the same inputs, `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `ai_trader_note`, `costs_used` and `cost_model` are byte for byte what they were, and so are the `spy-trend` and `spy-vol-target` entries of `baselines` when they ran. `baselines` is still the last key, with the same four ids in the same order. What changed:
+
+- The `dual-momentum` and `btc-trend` entries: `parameters` is filled, and `status` is `ran` or `no bars`, never `not built`.
+- A `no bars` entry whose file is missing has the reason `<SYMBOL>: no bars file` (see `status`).
+- `opens` gains a key for each baseline symbol whose file was loaded and was not loaded already: QQQ, IWM and IEF in that order (each only if every symbol before it in the baseline's list loaded), then BTC/USD. They come after the keys that were there. With none of those files in `--bars-dir`, `opens` is what it was. The BTC/USD list has an entry for every calendar day it has a completed bar on or after `forward_start`, weekends included, and may run past the benchmark's last date. A symbol loaded for a baseline that then read `no bars` (too short, other dates) keeps its key, as SPY's did before.
+- Nothing is added to `series` for a baseline.
+
+### The daily simulation does not fetch these bars yet
+
+`.github/workflows/daily-sim.yml` and `config/candidates.yaml` are not changed by chunk 15.3. The workflow fetches SPY, the rule in use's symbol and each candidate's symbol, as US equities, into `data/forward/<SYMBOL>.csv`. So on real runs today:
+
+- `dual-momentum` reads `no bars` unless the candidates happen to name QQQ, IWM and IEF (and SPY is always there). The workflow fetches from 2025-01-01, which is far enough back for the look-back.
+- `btc-trend` reads `no bars`: the workflow refuses a symbol that is not all capitals, fetches only US equities, and nothing writes `data/forward/BTC_USD.csv`.
+- Even with that file fetched, the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC, so `btc-trend` would read `no completed bar on` the last session until the run is later or the rule for the last point is changed.
+
+Both baselines are proven on made-up bars only. The fetch is the owner's to change (`plan/15-baselines.md`, "Open questions"; a `[needs-user-call]` row in `plan/AUDIT.md`).
 
 ### Not covered (baselines in the forward file)
 
-- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4, "Baselines in the scorecard" above. Chunk 15.1 itself did not change `scripts/loop_scorecard.py`.
-- `dual-momentum` and `btc-trend` running, a rule over several symbols, crypto bars, and the bars file name for a symbol with `/`: chunk 15.3.
-- The daily simulation on GitHub fetching IEF, IWM or BTC/USD (`plan/15-baselines.md`, "Open questions"). No workflow is changed.
+- The scorecard's `baselines` section and the daily table's ahead, behind or not known: chunk 15.4, "Baselines in the scorecard" above. Chunks 15.1 and 15.3 did not change `scripts/loop_scorecard.py`.
+- The daily simulation on GitHub fetching IEF, IWM or BTC/USD (above). No workflow is changed.
+- A crypto symbol as a candidate or as the rule in use: `engine.paper_rules` still takes one US equity ticker, and `results` rows are loaded as US equities.
+- A baseline at doubled costs, and the price series of a baseline's bars.
 
 ### Tests (`tests/test_forward_sim.py`)
 
@@ -698,11 +732,23 @@ Made-up bars written by the test; no network, no broker call, no real data.
 - Refusing a change: `test_the_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold` (an empty list, an empty file, and files holding rules with a baseline's settings), `test_a_candidate_with_a_baseline_key_is_refused`, `test_a_rules_file_with_a_baseline_key_is_refused`, `test_no_flag_changes_the_list`; the parameters are pinned in `tests/test_baselines.py`.
 - Cannot run: `test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0`, `test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored`, `test_no_forward_days_lists_the_baselines_with_nothing_scored`, `test_an_unreadable_file_or_other_forward_dates_read_no_bars`.
 
+Chunk 15.3 (closes A2), the same file:
+
+- All four run: `test_all_four_baselines_run_on_made_up_bars`.
+- Several symbols through `run_multi`: `test_dual_momentum_runs_over_its_four_symbols_through_run_multi` (the entry equals the engine called directly; it buys the winner, then goes to IEF after the December month-end).
+- The real limits file: `test_dual_momentum_under_the_real_limits_file_has_no_refusal_for_size` (`config/limits.yaml` read only: no refusal; with the exemption taken away in a copy, the same orders are refused).
+- Crypto, cut to the benchmark's dates: `test_bitcoin_trend_runs_as_crypto_and_its_curve_is_cut_to_the_benchmarks_dates`, `test_the_bars_file_of_a_symbol_with_a_slash_has_an_underscore_in_its_place`.
+- One cannot run, the others do: `test_with_the_crypto_file_missing_bitcoin_trend_reads_no_bars_and_the_others_run`, `test_with_ief_missing_dual_momentum_reads_no_bars_and_the_others_run`, `test_dual_momentum_with_one_symbol_short_of_history_or_of_a_session_reads_no_bars`, `test_bitcoin_trend_with_too_few_days_or_a_missing_day_or_no_crypto_costs_reads_no_bars`, `test_bitcoin_trend_reads_no_bars_while_the_last_sessions_crypto_bar_is_not_complete`.
+- The other fields: `test_baseline_symbols_add_to_opens_only_and_every_other_field_is_byte_for_byte_the_same`.
+- Refusing a change, all four: `test_the_four_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold`; the third status: `test_an_entry_marked_not_built_still_reads_not_built`.
+- The scorecard reads the file as written: `test_the_scorecard_takes_a_file_with_all_four_baselines_and_with_two_that_have_no_bars`.
+- In `tests/test_forward_ai_trader.py`, `test_a_symbol_with_other_forward_days_gives_no_entry_and_leaves_no_trace` now uses DIA, a symbol no baseline loads; IWM is one of `dual-momentum`'s.
+
 ## Opens in the forward file
 
 Code: `scripts/forward_sim.py` (`forward_opens`), chunk 14.1 of plan 14. The forward file has a top-level `opens`, read by the gap report (`scripts/sim_gap.py`, `docs/specs/sim-gap.md`). The scorecard does not read it.
 
-- Shape: an object, one key for each symbol the simulation loaded, in the order it loaded them: the benchmark, each result's symbol, then any symbol loaded for a baseline only. Each value is a list of `[date, open]`, one entry for each of that symbol's forward days (2026-12-03 and later), oldest first; `date` is `YYYY-MM-DD` and `open` is the bar's open as a number, not rounded. Example: `"opens": {"SPY": [["2026-12-03", 684.12], ["2026-12-04", 686.4]]}`.
+- Shape: an object, one key for each symbol the simulation loaded, in the order it loaded them: the benchmark, each result's symbol, then any symbol loaded for a baseline only (since chunk 15.3 that can be QQQ, IWM, IEF and BTC/USD; BTC/USD's list has every calendar day, weekends included: see "What chunk 15.3 changed in the forward file"). Each value is a list of `[date, open]`, one entry for each of that symbol's forward days (2026-12-03 and later), oldest first; `date` is `YYYY-MM-DD` and `open` is the bar's open as a number, not rounded. Example: `"opens": {"SPY": [["2026-12-03", 684.12], ["2026-12-04", 686.4]]}`.
 - It comes from the bars already loaded. Nothing is fetched, and a bar not yet complete at run time is not in it. No day before the first forward day is in it, so none from the holdout. A symbol whose bars file could not be loaded has no key.
 - With no forward days the key is there and each symbol's list is empty.
 - Where it sits: just before `baselines`, which is still the last key. Every field before it (`forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`) and `baselines` itself are byte for byte what they were for the same inputs, in the same order. Since chunk 14.3, `costs_used` and `cost_model` sit between `benchmark_curve` and `opens`.

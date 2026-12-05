@@ -349,3 +349,102 @@ def test_dual_momentum_is_not_a_rule_the_daily_loop_can_select():
     import engine.paper_rules as pr
     src = open(pr.__file__, encoding="utf-8").read()
     assert "DualMomentum" not in src and "dual" not in src.lower()
+
+
+# --- TrendSMADaily (plan 15, the btc-trend baseline; rules and source in docs/specs/strategies.md) ---
+def every_day(closes, symbol="BTC/USD", first=date(2026, 1, 1)):
+    """One bar on every calendar day from `first`, weekends included, as crypto bars are."""
+    from datetime import timedelta
+    return make_bars([first + timedelta(days=i) for i in range(len(closes))], closes, symbol=symbol)
+
+
+def tsd(days=3):
+    from engine.strategies import TrendSMADaily
+    return TrendSMADaily("BTC/USD", days=days)
+
+
+def test_daily_trend_default_is_200_days():
+    from engine.strategies import TrendSMADaily
+    s = TrendSMADaily("BTC/USD")
+    assert (s.symbol, s.days) == ("BTC/USD", 200)
+
+
+def test_daily_trend_holds_when_the_latest_close_is_above_the_average_and_cash_below():
+    assert tsd().target_weights(every_day([10, 10, 13]), ctx(False)) == {"BTC/USD": 1.0}      # 13 > 11
+    assert tsd().target_weights(every_day([10, 13, 10]), ctx(False)) == {"BTC/USD": 0.0}      # 10 < 11
+
+
+def test_daily_trend_equal_to_the_average_is_cash():
+    assert tsd().target_weights(every_day([10, 10, 10]), ctx(False)) == {"BTC/USD": 0.0}
+
+
+def test_daily_trend_the_latest_close_is_one_of_the_closes_averaged():
+    # the last three closes are 1, 11 and 12.5: average 8.17, so 12.5 is above it. Were the latest left
+    # out, the average would be (30 + 1 + 11) / 3 = 14 and the answer cash.
+    assert tsd().target_weights(every_day([30, 1, 11, 12.5]), ctx(False)) == {"BTC/USD": 1.0}
+    assert tsd(days=1).target_weights(every_day([5, 9]), ctx(False)) == {"BTC/USD": 0.0}            # 9 is its own average
+
+
+def test_daily_trend_is_cash_until_there_are_enough_closes():
+    rising = [100 + i for i in range(200)]
+    assert tsd(days=200).target_weights(every_day(rising[:199]), ctx(False)) == {"BTC/USD": 0.0}
+    assert tsd(days=200).target_weights(every_day(rising), ctx(False)) == {"BTC/USD": 1.0}
+    assert tsd().target_weights((), ctx(False)) == {"BTC/USD": 0.0}
+
+
+def test_daily_trend_reads_every_daily_close_weekends_included_and_only_the_last_days():
+    bars = every_day([500, 10, 10, 13])                 # the old 500 is outside the last three closes
+    assert {b.date.weekday() for b in every_day([1] * 7)} == set(range(7))
+    assert tsd().target_weights(bars, ctx(False)) == {"BTC/USD": 1.0}
+    assert tsd(days=4).target_weights(bars, ctx(False)) == {"BTC/USD": 0.0}
+
+
+def test_daily_trend_does_not_wait_for_a_month_end_or_a_week_end():
+    bars = every_day([10, 10, 13])
+    answers = {str(tsd().target_weights(bars, Context(NOW, m, w))) for m in (False, True) for w in (False, True)}
+    assert answers == {"{'BTC/USD': 1.0}"}
+
+
+def test_daily_trend_ignores_other_symbols_and_validates_days():
+    from engine.strategies import TrendSMADaily
+    mixed = tuple(sorted(every_day([10, 10, 13]) + every_day([99, 99, 1], symbol="ETH/USD"), key=lambda b: (b.date, b.symbol)))
+    assert tsd().target_weights(mixed, ctx(False)) == {"BTC/USD": 1.0}
+    assert tsd().target_weights(every_day([10, 10, 13], symbol="ETH/USD"), ctx(False)) == {"BTC/USD": 0.0}
+    for bad in (0, -1, 2.5, True, "200", None):
+        with pytest.raises(ValueError):
+            TrendSMADaily("BTC/USD", days=bad)
+
+
+def test_daily_trend_through_the_backtest_buys_at_the_next_bar_after_the_signal():
+    """As crypto: the close of day 3 is above the average, and the fill is at day 4's open."""
+    from datetime import timedelta
+    from engine.backtest import run
+    from engine.broker import SimBroker
+    from engine.data import SessionClock, build_bar
+    from engine.ledger import Ledger
+    from helpers import costs, relaxed_limits
+    import os
+    import tempfile
+    clock = SessionClock(asset_class="crypto")
+    closes = [10, 10, 9, 13, 14, 15, 5, 5]
+    days = [date(2026, 1, 1) + timedelta(days=i) for i in range(len(closes))]
+    opens = closes[:1] + closes[:-1]                # a crypto bar opens where the one before closed
+    bars = tuple(build_bar("BTC/USD", d, o, max(o, c) + 1, min(o, c) - 1, c, 1000, clock)
+                 for d, o, c in zip(days, opens, closes))
+    crypto = {"fee_taker_bps": 0, "fee_maker_bps": 0, "half_spread_bps": 0, "slippage_bps": 0}
+    with tempfile.TemporaryDirectory() as tmp:
+        led = Ledger(os.path.join(tmp, "l.jsonl"))
+        curve = run(tsd(), bars, SimBroker(2000.0, relaxed_limits(), costs(crypto=crypto), led), led, days[0],
+                    days[-1], asset_class="crypto")
+        fills = [r for r in led if r["kind"] == "fill"]
+    assert [p.date for p in curve] == days
+    assert [(f["payload"]["side"], f["payload"]["date"]) for f in fills] == [
+        ("buy", days[4].isoformat()), ("sell", days[7].isoformat())]
+    assert curve[3].equity == 2000.0 and curve[5].equity > 2000.0
+
+
+def test_daily_trend_is_not_a_rule_the_daily_loop_can_select():
+    import inspect
+    from engine import paper_rules
+    assert "TrendSMADaily" not in inspect.getsource(paper_rules)
+    assert not {"trend_daily", "btc-trend", "daily"} & set(paper_rules.STRATEGIES)

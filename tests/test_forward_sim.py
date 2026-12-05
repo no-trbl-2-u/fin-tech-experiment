@@ -206,7 +206,7 @@ def test_baselines_are_listed_apart_from_results_and_marked(tmp_path, capsys):
     assert run(tmp_path) == 0
     r = out(tmp_path)
     assert [b["id"] for b in r["baselines"]] == IDS
-    assert [b["status"] for b in r["baselines"]] == ["ran", "ran", "not built", "not built"]
+    assert [b["status"] for b in r["baselines"]] == ["ran", "ran", "no bars", "no bars"]   # no IWM, IEF or BTC/USD file
     dates = [d for d, _ in r["benchmark_curve"]]
     for b, entry in zip(r["baselines"], bl.BASELINES):
         assert (b["label"], b["symbols"], b["parameters"]) == (entry.label, list(entry.symbols),
@@ -223,7 +223,7 @@ def test_baselines_are_listed_apart_from_results_and_marked(tmp_path, capsys):
     text = capsys.readouterr().out
     for b in r["baselines"]:
         assert f"baseline {b['label']}: " in text
-    assert text.count("not built") == 2
+    assert text.count(": no bars (") == 2 and "not built" not in text
 
 
 def test_a_baseline_is_scored_with_the_candidates_capital_limits_and_costs(tmp_path):
@@ -338,8 +338,9 @@ def test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored(t
     cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ",
                     now=datetime_utc(2027, 6, 1))
-    assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
-    assert all("SPY" in b["reason"] and list(b) == IDLE_KEYS for b in r["baselines"][:2])
+    assert [b["status"] for b in r["baselines"]] == ["no bars"] * 4
+    assert all("SPY" in b["reason"] and list(b) == IDLE_KEYS for b in r["baselines"][:3])     # dual momentum reads SPY first
+    assert [b["reason"] for b in r["baselines"]] == ["SPY: no bars file"] * 3 + ["BTC/USD: no bars file"]
     assert len(r["results"]) == 1 and r["results"][0]["curve"][-1][0] == ds[-1].isoformat()
     assert "SPY" not in r["series"]
 
@@ -358,9 +359,9 @@ def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
     assert run(tmp_path) == 0
     r = out(tmp_path)
     assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines"]
-    assert [b["status"] for b in r["baselines"]] == ["no bars", "no bars", "not built", "not built"]
+    assert [b["status"] for b in r["baselines"]] == ["no bars"] * 4
     assert all(list(b) == IDLE_KEYS for b in r["baselines"])
-    assert all("no forward days" in b["reason"] for b in r["baselines"][:2])
+    assert all(b["reason"] == "no forward days yet" for b in r["baselines"])
 
 
 def test_no_baseline_scores_a_day_before_the_first_forward_day(tmp_path):
@@ -381,7 +382,7 @@ def test_an_unreadable_file_or_other_forward_dates_read_no_bars(tmp_path):
 
     def statuses():
         r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
-        assert len(r["results"]) == 1 and [b["status"] for b in r["baselines"][2:]] == ["not built", "not built"]
+        assert len(r["results"]) == 1 and [b["status"] for b in r["baselines"][2:]] == ["no bars", "no bars"]
         return [(b["status"], b["reason"]) for b in r["baselines"][:2]]
 
     write_csv(tmp_path / "SPY.csv", ds[:-1], [100 + i * 0.1 for i in range(len(ds) - 1)])   # one forward day short
@@ -655,3 +656,326 @@ def test_the_command_line_shows_the_doubled_run_and_the_fragile_mark(tmp_path, c
     assert run(tmp_path) == 0
     shown = capsys.readouterr().out
     assert shown.count("FRAGILE") == 1 and shown.count("at 2x costs") == 4
+
+
+# ---- 15.3: dual momentum over four symbols and the Bitcoin trend rule, as baselines (plan/15, A2) ----
+
+CRYPTO = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
+GROWTH = {"SPY": 0.04, "QQQ": 0.06, "IWM": 0.02}        # over the 15 months before the first forward day
+BTC_FILE = "BTC_USD.csv"                                 # the bars file of BTC/USD: `/` written as `_`
+
+
+def four_setup(tmp_path, forward=30, btc_from=date(2026, 3, 1), btc_after=2):
+    """setup's rules, limits and costs (the costs with a crypto section), and made-up bars for every baseline.
+
+    SPY, QQQ, IWM and IEF share their sessions, from September 2025: the three stock funds climb to the first
+    forward day, QQQ fastest, then lose 0.5% a session, so dual momentum holds QQQ in December and goes to
+    IEF after the December month-end. BTC/USD has a bar on every calendar day from `btc_from` to `btc_after`
+    days past the last session, climbing. Returns (sessions, forward sessions, BTC/USD days)."""
+    from datetime import timedelta
+    setup(tmp_path)
+    ds = weekdays(date(2025, 9, 1), 420)
+    pre, fwd = [d for d in ds if d < fs.FORWARD_START], [d for d in ds if d >= fs.FORWARD_START][:forward]
+    for sym, g in GROWTH.items():
+        top = 100 * (1 + g)
+        write_csv(tmp_path / f"{sym}.csv", pre + fwd,
+                  [round(100 * (1 + g * i / len(pre)), 4) for i in range(len(pre))]
+                  + [round(top * 0.995 ** (k + 1), 4) for k in range(len(fwd))])
+    write_csv(tmp_path / "IEF.csv", pre + fwd, [round(90 + 0.01 * i, 4) for i in range(len(pre) + len(fwd))])
+    last = (fwd[-1] if fwd else pre[-1]) + timedelta(days=btc_after)
+    days = [btc_from + timedelta(days=i) for i in range((last - btc_from).days + 1)]
+    write_csv(tmp_path / BTC_FILE, days, [50000.0 + 100 * i for i in range(len(days))])
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs(half_spread_bps=2.0, slippage_bps=3.0, crypto=CRYPTO)))
+    return pre + fwd, fwd, days
+
+
+def by_id(r):
+    return {b["id"]: b for b in r["baselines"]}
+
+
+def test_all_four_baselines_run_on_made_up_bars(tmp_path, capsys):
+    _, fwd, _ = four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert [b["id"] for b in r["baselines"]] == IDS
+    assert [b["status"] for b in r["baselines"]] == ["ran"] * 4
+    dates = [d for d, _ in r["benchmark_curve"]]
+    assert dates == [d.isoformat() for d in fwd] and len(dates) == 30
+    for b, entry in zip(r["baselines"], bl.BASELINES):
+        assert list(b) == RAN_KEYS
+        assert (b["label"], b["symbols"], b["parameters"]) == (entry.label, list(entry.symbols), dict(entry.parameters))
+        assert [d for d, _ in b["curve"]] == dates              # on the benchmark curve's dates, BTC/USD too
+        assert b["curve"][0][1] == 2000.0 and b["fills"] > 0 and b["refusals"] == 0
+        assert "current" not in b and "rule" not in b and "baseline" not in b["label"]
+    assert by_id(r)["dual-momentum"]["parameters"] == {"months": 12}
+    assert by_id(r)["btc-trend"]["parameters"] == {"days": 200}
+    assert list(r)[-1] == "baselines" and len(r["results"]) == 3 and all("id" not in x for x in r["results"])
+    text = capsys.readouterr().out
+    for b in r["baselines"]:
+        assert f"baseline {b['label']}: {b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}" in text
+
+
+def engine_run(tmp_path, strategy, syms, last, limits, cost, asset_class="us_equity"):
+    """The engine called directly, with no forward_sim.score_baselines in sight: (curve, fills, refusals)."""
+    from functools import partial
+    from engine.backtest import run as run_one, run_multi
+    from engine.data import load_bars_csv
+    now = datetime_utc(2027, 6, 1)
+    feeds = {s: tuple(x for x in load_bars_csv(str(tmp_path / f"{s.replace('/', '_')}.csv"), symbol=s,
+                                               asset_class=asset_class) if x.known_at <= now) for s in syms}
+    if len(syms) > 1:
+        return fs._run(strategy, feeds, last, limits, cost, run_multi)
+    return fs._run(strategy, feeds[syms[0]], last, limits, cost, partial(run_one, asset_class=asset_class))
+
+
+def test_dual_momentum_runs_over_its_four_symbols_through_run_multi(tmp_path):
+    from engine.strategies import DualMomentum
+    _, fwd, _ = four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    b = by_id(out(tmp_path))["dual-momentum"]
+    cost = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    curve, fills, refusals = engine_run(tmp_path, DualMomentum(("SPY", "QQQ", "IWM"), "IEF"),
+                                        ["SPY", "QQQ", "IWM", "IEF"], fwd[-1], relaxed_limits(), cost)
+    assert b["curve"] == [[p.date.isoformat(), round(p.equity, 2)] for p in curve]
+    assert (b["fills"], b["refusals"]) == (fills, refusals) == (3, 0)        # buys QQQ; sells it and buys IEF in January
+    eq = dict(b["curve"])
+    january = [d.isoformat() for d in fwd if d.year == 2027]
+    assert len(january) >= 5
+    # in QQQ through December it loses about 0.5% a session; in IEF from the first January session it does not
+    assert eq[fwd[10].isoformat()] / eq[fwd[5].isoformat()] < 0.98
+    assert eq[january[-1]] / eq[january[1]] > 0.999
+
+
+def test_dual_momentum_under_the_real_limits_file_has_no_refusal_for_size(tmp_path):
+    """config/limits.yaml as it is, read only: SPY, QQQ, IWM and IEF are exempt from the position cap, so a
+    full-weight buy of the winner and the switch to IEF go through. Take the exemption away and they do not."""
+    import copy
+    from helpers import LIMITS_PATH
+    from engine.governor import load_limits
+    _, fwd, _ = four_setup(tmp_path)
+    before = open(LIMITS_PATH, "rb").read()
+    real = load_limits(LIMITS_PATH)
+    assert real["max_position_pct"] == 25 and {"SPY", "QQQ", "IWM", "IEF"} <= set(real["index_etf_symbols"])
+    cands = fs.candidates(tmp_path / "c.yaml", tmp_path / "r.yaml")
+    cost = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    r = fs.simulate(cands, tmp_path, real, cost, now=datetime_utc(2027, 6, 1))
+    b = by_id(r)["dual-momentum"]
+    assert b["status"] == "ran" and b["refusals"] == 0 and b["fills"] == 3
+    assert b["curve"][-1][1] != 2000.0                                      # it was in the market at full weight
+    assert by_id(r)["btc-trend"]["status"] == "ran" and by_id(r)["btc-trend"]["refusals"] == 0   # BTC/USD is exempt too
+    capped = copy.deepcopy(real)
+    capped["index_etf_symbols"] = ["SPY"]                                   # QQQ and IEF now under the 25% cap
+    refused = by_id(fs.simulate(cands, tmp_path, capped, cost, now=datetime_utc(2027, 6, 1)))["dual-momentum"]
+    assert refused["status"] == "ran" and refused["refusals"] > 0 and refused["fills"] == 0
+    assert open(LIMITS_PATH, "rb").read() == before                         # the real file was only read
+
+
+def test_bitcoin_trend_runs_as_crypto_and_its_curve_is_cut_to_the_benchmarks_dates(tmp_path):
+    from engine.strategies import TrendSMADaily
+    _, fwd, days = four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    b = by_id(r)["btc-trend"]
+    cost = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    curve, fills, refusals = engine_run(tmp_path, TrendSMADaily("BTC/USD", 200), ["BTC/USD"], fwd[-1], relaxed_limits(),
+                                        cost, asset_class="crypto")
+    every_day = [p.date for p in curve]
+    assert every_day == [d for d in days if fs.FORWARD_START <= d <= fwd[-1]]     # the run steps through weekends
+    assert any(d.weekday() >= 5 for d in every_day) and len(every_day) > len(fwd)
+    keep = set(fwd)
+    assert b["curve"] == [[p.date.isoformat(), round(p.equity, 2)] for p in curve if p.date in keep]
+    assert [d for d, _ in b["curve"]] == [d for d, _ in r["benchmark_curve"]]
+    assert all(date.fromisoformat(d).weekday() < 5 for d, _ in b["curve"])
+    assert (b["fills"], b["refusals"]) == (fills, refusals) == (1, 0)
+    assert b["total_return"] == pytest.approx(b["curve"][-1][1] / 2000.0 - 1, abs=1e-5)
+    # held over a weekend: Monday's point has the weekend's climb in it
+    eq = dict(b["curve"])
+    fri, mon = next((a, c) for a, c in zip(fwd[2:], fwd[3:]) if (c - a).days == 3)
+    assert eq[mon.isoformat()] > eq[fri.isoformat()]
+    # the crypto costs were charged: with none, the same run ends higher
+    free = dict(cost, crypto={k: 0 for k in CRYPTO})
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(free))
+    assert run(tmp_path) == 0
+    assert by_id(out(tmp_path))["btc-trend"]["curve"][-1][1] > b["curve"][-1][1]
+
+
+def others_ran(r, idle):
+    assert [b["status"] for b in r["baselines"]] == ["no bars" if i == idle else "ran" for i in IDS]
+    assert len(r["results"]) == 3 and r["days"] == 30
+    row = by_id(r)[idle]
+    assert list(row) == IDLE_KEYS
+    return row["reason"]
+
+
+def test_with_the_crypto_file_missing_bitcoin_trend_reads_no_bars_and_the_others_run(tmp_path, capsys):
+    four_setup(tmp_path)
+    os.remove(tmp_path / BTC_FILE)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert others_ran(r, "btc-trend") == "BTC/USD: no bars file"
+    assert "BTC/USD" not in r["opens"] and "BTC/USD" not in r["series"]
+    assert "baseline BTC/USD 200-day trend: no bars (BTC/USD: no bars file)" in capsys.readouterr().out
+
+
+def test_with_ief_missing_dual_momentum_reads_no_bars_and_the_others_run(tmp_path, capsys):
+    four_setup(tmp_path)
+    os.remove(tmp_path / "IEF.csv")
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert others_ran(r, "dual-momentum") == "IEF: no bars file"
+    assert "baseline Dual momentum SPY, QQQ, IWM or IEF: no bars (IEF: no bars file)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("sym", ["QQQ", "IWM", "IEF"])
+def test_dual_momentum_with_one_symbol_short_of_history_or_of_a_session_reads_no_bars(tmp_path, sym):
+    ds, fwd, _ = four_setup(tmp_path)
+    closes = [100 + 0.01 * i for i in range(len(ds))]
+    recent = [d for d in ds if d >= date(2026, 1, 2)]                       # eleven months before the first forward day
+    write_csv(tmp_path / f"{sym}.csv", recent, closes[:len(recent)])
+    assert run(tmp_path) == 0
+    if sym == "IEF":                                                        # the out symbol needs the latest month only
+        assert [b["status"] for b in out(tmp_path)["baselines"]] == ["ran"] * 4
+    else:
+        reason = others_ran(out(tmp_path), "dual-momentum")
+        assert reason.startswith(f"{sym}: bars too short") and "2025-11" in reason
+
+    def spy_only():                                                         # no rule of the loop's on `sym`
+        r = fs.simulate([({"symbol": "SPY", "strategy": "buyhold"}, True)], tmp_path, relaxed_limits(),
+                        costs(crypto=CRYPTO), now=datetime_utc(2027, 6, 1))
+        assert [b["status"] for b in r["baselines"]] == ["ran", "ran", "no bars", "ran"] and len(r["results"]) == 1
+        return by_id(r)["dual-momentum"]["reason"]
+
+    write_csv(tmp_path / f"{sym}.csv", ds[:-1], closes[:-1])                # one forward session short
+    assert spy_only() == f"{sym}: its forward dates are not the benchmark's"
+    (tmp_path / f"{sym}.csv").write_text("date,open,high,low,close,volume\n2026-12-03,oops,1,1,1,1\n")
+    assert spy_only().startswith(f"{sym}: bars file not readable")
+
+
+def test_bitcoin_trend_with_too_few_days_or_a_missing_day_or_no_crypto_costs_reads_no_bars(tmp_path):
+    from datetime import timedelta
+    _, fwd, _ = four_setup(tmp_path, btc_from=date(2026, 5, 18))            # 199 days before the first forward day
+    assert run(tmp_path) == 0
+    assert others_ran(out(tmp_path), "btc-trend") == "BTC/USD: bars too short, 199 of 200 daily closes before 2026-12-03"
+    four_setup(tmp_path, btc_from=date(2026, 5, 17))                        # 200
+    assert run(tmp_path) == 0
+    assert [b["status"] for b in out(tmp_path)["baselines"]] == ["ran"] * 4
+    _, fwd, days = four_setup(tmp_path)
+    gone = fwd[7]                                                           # a session of the benchmark's with no BTC/USD bar
+    kept = [d for d in days if d != gone]
+    write_csv(tmp_path / BTC_FILE, kept, [50000.0 + 100 * i for i in range(len(kept))])
+    assert run(tmp_path) == 0
+    assert others_ran(out(tmp_path), "btc-trend") == (f"BTC/USD: no completed bar on {gone.isoformat()}, a forward "
+                                                      "day of the benchmark's")
+    four_setup(tmp_path)
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs(half_spread_bps=2.0, slippage_bps=3.0)))
+    assert run(tmp_path) == 0
+    assert others_ran(out(tmp_path), "btc-trend") == "BTC/USD: the costs file has no crypto section"
+    four_setup(tmp_path)
+    (tmp_path / BTC_FILE).write_text("date,open,high,low,close,volume\n2026-12-03,oops,1,1,1,1\n")
+    assert run(tmp_path) == 0
+    assert others_ran(out(tmp_path), "btc-trend").startswith("BTC/USD: bars file not readable")
+    # a weekend day missing is not a forward day of the benchmark's: the rule still runs
+    _, fwd, days = four_setup(tmp_path)
+    saturday = next(d for d in days if d > fwd[3] and d.weekday() == 5)
+    kept = [d for d in days if d != saturday]
+    write_csv(tmp_path / BTC_FILE, kept, [50000.0 + 100 * i for i in range(len(kept))])
+    assert run(tmp_path) == 0
+    assert [b["status"] for b in out(tmp_path)["baselines"]] == ["ran"] * 4
+    assert saturday - timedelta(days=1) in fwd
+
+
+def test_bitcoin_trend_reads_no_bars_while_the_last_sessions_crypto_bar_is_not_complete(tmp_path):
+    """A BTC/USD daily bar is complete at 00:00 UTC the next day (engine/data.py); the benchmark's session is
+    complete at the US close. Between the two the last session has no BTC/USD bar yet."""
+    _, fwd, _ = four_setup(tmp_path)
+    last = fwd[-1]
+    assert run(tmp_path, now=f"{last.isoformat()}T22:00:00") == 0           # after the US close, before midnight UTC
+    r = out(tmp_path)
+    assert r["last_date"] == last.isoformat()
+    assert others_ran(r, "btc-trend") == f"BTC/USD: no completed bar on {last.isoformat()}, a forward day of the benchmark's"
+    assert r["opens"]["BTC/USD"][-1][0] < last.isoformat()                  # the bar not yet complete is nowhere in the file
+    assert run(tmp_path, now=f"{last.isoformat()}T23:59:59") == 0
+    assert by_id(out(tmp_path))["btc-trend"]["status"] == "no bars"
+    from datetime import timedelta
+    assert run(tmp_path, now=f"{(last + timedelta(days=1)).isoformat()}T00:00:00") == 0
+    r = out(tmp_path)
+    assert [b["status"] for b in r["baselines"]] == ["ran"] * 4 and r["last_date"] == last.isoformat()
+
+
+def test_the_bars_file_of_a_symbol_with_a_slash_has_an_underscore_in_its_place(tmp_path):
+    assert fs.bars_file(tmp_path, "BTC/USD") == tmp_path / "BTC_USD.csv"
+    assert fs.bars_file(tmp_path, "SPY") == tmp_path / "SPY.csv"            # every other symbol: as before
+    four_setup(tmp_path)
+    (tmp_path / "BTC").mkdir()
+    os.replace(tmp_path / BTC_FILE, tmp_path / "BTC" / "USD.csv")           # a folder named for the pair is not read
+    assert run(tmp_path) == 0
+    assert others_ran(out(tmp_path), "btc-trend") == "BTC/USD: no bars file"
+
+
+def test_baseline_symbols_add_to_opens_only_and_every_other_field_is_byte_for_byte_the_same(tmp_path, monkeypatch):
+    _, fwd, days = four_setup(tmp_path)
+    for sym in ("SPY", "QQQ", "IWM", "IEF"):
+        (tmp_path / f"{sym}.meta.json").write_text(json.dumps({"symbol": sym, "feed": "iex", "adjustment": "all"}))
+
+    def parts():
+        full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines"]
+        rest = json.dumps({k: v for k, v in full.items() if k not in ("opens", "baselines")}, indent=1)
+        return rest, full
+
+    assert run(tmp_path) == 0
+    with_text, full = parts()
+    monkeypatch.setattr(bl, "BASELINES", ())
+    assert run(tmp_path) == 0
+    without_text, bare = parts()
+    assert with_text == without_text                              # results, curves, series, costs: untouched
+    assert (tmp_path / "o.json").read_text().startswith(without_text[:-2])
+    assert list(full["series"]) == ["SPY", "QQQ"] == list(bare["series"])   # a baseline's bars never add to `series`
+    assert list(bare["opens"]) == ["SPY", "QQQ"]
+    assert list(full["opens"]) == ["SPY", "QQQ", "IWM", "IEF", "BTC/USD"]   # the order they were loaded in
+    assert {k: full["opens"][k] for k in bare["opens"]} == bare["opens"]
+    for sym in ("IWM", "IEF"):
+        assert [d for d, _ in full["opens"][sym]] == [d.isoformat() for d in fwd]
+    btc = [d for d, _ in full["opens"]["BTC/USD"]]                # every calendar day it has, weekends included
+    assert btc == [d.isoformat() for d in days if d >= fs.FORWARD_START] and len(btc) > len(fwd)
+    assert all(isinstance(o, float) for _, o in full["opens"]["BTC/USD"])
+
+
+def test_the_scorecard_takes_a_file_with_all_four_baselines_and_with_two_that_have_no_bars(tmp_path):
+    import loop_scorecard as sc
+    four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    card = sc.score([], out(tmp_path))
+    assert [(e["id"], e["status"]) for e in card["baselines"]["entries"]] == [(i, "ran") for i in IDS]
+    assert all(isinstance(e["ahead"], bool) for e in card["baselines"]["entries"])
+    os.remove(tmp_path / BTC_FILE)
+    os.remove(tmp_path / "IEF.csv")
+    assert run(tmp_path) == 0
+    card = sc.score([], out(tmp_path))
+    assert [e["status"] for e in card["baselines"]["entries"]] == ["ran", "ran", "no bars", "no bars"]
+    assert [e["ahead"] for e in card["baselines"]["entries"][2:]] == [None, None]
+
+
+def test_an_entry_marked_not_built_still_reads_not_built(tmp_path, monkeypatch):
+    """All four have shipped. The third status stays for an id added to the list before its strategy."""
+    import dataclasses
+    setup(tmp_path)
+    later = dataclasses.replace(bl.BASELINES[3], id="later", label="Later", built=False)
+    monkeypatch.setattr(bl, "BASELINES", bl.BASELINES[:2] + (later,))
+    assert run(tmp_path) == 0
+    rows = out(tmp_path)["baselines"]
+    assert [b["status"] for b in rows] == ["ran", "ran", "not built"]
+    assert list(rows[2]) == IDLE_KEYS and rows[2]["reason"] == "its strategy has not shipped yet"
+
+
+def test_the_four_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold(tmp_path):
+    four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    want = out(tmp_path)["baselines"]
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "IWM", "strategy": "tsmom", "months": 12},
+                                                     {"symbol": "IEF", "strategy": "buyhold"}]))
+    (tmp_path / "r.yaml").write_text("symbol: IWM\nstrategy: trend\nmonths: 3\nset_on: 2026-12-04\nreason: x\n")
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["baselines"] == want and [b["status"] for b in want] == ["ran"] * 4
+    assert list(r["series"]) == ["SPY", "IWM", "IEF"]             # the loop's own symbols, not a baseline's

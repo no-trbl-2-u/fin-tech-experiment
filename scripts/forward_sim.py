@@ -8,6 +8,7 @@ Scoring starts on FORWARD_START (2026-12-03), the first session after the holdou
 Each candidate starts with a fresh virtual $2,000 on FORWARD_START. Benchmark: the rule
 "SPY hold" run through the same engine (same next-open fill and costs), so every rule and the
 benchmark start the same way. Bars not yet complete at run time (known_at after now) are dropped. Bars come from <bars-dir>/<SYMBOL>.csv (scripts/fetch_bars.py output).
+A symbol with `/` in it has `_` in its place in the file name: BTC/USD is <bars-dir>/BTC_USD.csv (`bars_file`).
 The output names the price series of every symbol loaded (`series`, and `benchmark_series` for the
 benchmark): feed, adjustment and whether that adjustment counts dividends in, read from the
 <SYMBOL>.meta.json that fetch_bars.py writes beside each CSV. No readable meta: "unknown", never true.
@@ -16,6 +17,8 @@ costs and written to a top-level `baselines` list, apart from `results`. It is t
 --candidates and --rules hold, and no flag changes it. Each entry has `status`: "ran", "no bars" (a
 symbol's file is missing, unreadable or too short; `reason` says which) or "not built". A baseline
 that cannot run never stops the candidates from being scored. Contract: docs/specs/loop-log.md.
+Since chunk 15.3 all four run: `dual-momentum` over SPY, QQQ, IWM and IEF through run_multi, and `btc-trend`
+on BTC/USD loaded as crypto, run on every calendar day and its curve then cut to the benchmark's dates.
 Opens (plan/14): a top-level `opens`, just before `baselines`: for each symbol loaded, [date, open] for
 each of its forward days, from the bars already loaded. scripts/sim_gap.py reads it.
 Cost sweep (plan/14): each result has `stressed`, the same rule run again at STRESS_MULTIPLIER (2) times the
@@ -48,6 +51,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+from functools import partial  # noqa: E402
 
 import yaml  # noqa: E402
 
@@ -88,7 +93,8 @@ def _curve(rule, bars, end, limits, costs, pnl=False):
 def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
     """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals).
 
-    `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay).
+    `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay and a
+    baseline over several symbols).
     With `pnl`, a fourth item: the run's net realised P&L in dollars (SimBroker.realised_pnl).
     """
     with tempfile.TemporaryDirectory() as tmp:
@@ -99,6 +105,11 @@ def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
             raise RuntimeError("scored a date inside the holdout")
         out = (curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"]))
         return out + (float(broker.realised_pnl),) if pnl else out
+
+
+def bars_file(bars_dir, sym):
+    """Where a symbol's bars are: <bars-dir>/<SYMBOL>.csv, a `/` in the symbol written as `_` (BTC_USD.csv)."""
+    return Path(bars_dir) / f"{sym.replace('/', '_')}.csv"
 
 
 def price_series(csv_path, sym):
@@ -127,9 +138,14 @@ def price_series(csv_path, sym):
 def score_baselines(read, bcurve, limits, costs):
     """The forward file's `baselines` list: every entry of engine.baselines.BASELINES, in its order.
 
-    `read(sym)` gives a symbol's completed bars; `bcurve` is the benchmark's curve, or None when there
-    are no forward days. Nothing here reads the candidates or the rules file. An entry that ran has
-    total_return, max_drawdown, fills, refusals and curve; any other has `reason` instead.
+    `read(sym, asset_class)` gives a symbol's completed bars; `bcurve` is the benchmark's curve, or None
+    when there are no forward days. Nothing here reads the candidates or the rules file. An entry that ran
+    has total_return, max_drawdown, fills, refusals and curve; any other has `reason` instead.
+
+    A baseline's symbols are read in its own order and the first that cannot be used gives the reason.
+    One US equity symbol runs through `run`, as a candidate does; several through `run_multi`, the first
+    symbol's dates being the sessions. A crypto symbol runs through `run` on every calendar day it has a
+    bar, and its curve is then cut to the benchmark's dates; it needs a completed bar on each of them.
     """
     out = []
     for b in baselines.BASELINES:
@@ -141,21 +157,43 @@ def score_baselines(read, bcurve, limits, costs):
         if not bcurve:
             row.update(status="no bars", reason="no forward days yet")
             continue
-        # Chunk 15.3 adds the several-symbol and crypto paths; both built baselines are one US equity symbol.
-        sym = b.symbols[0]
-        try:
-            mine = read(sym)
-        except (OSError, DataError, ValueError) as e:
-            what = "no bars file" if isinstance(e, FileNotFoundError) else f"bars file not readable ({type(e).__name__})"
-            row.update(status="no bars", reason=f"{sym}: {what}")
-            continue
-        gap = baselines.history_gap(b.id, mine, FORWARD_START)
-        if gap is None and [x.date for x in mine if x.date >= FORWARD_START] != [p.date for p in bcurve]:
-            gap = f"{sym}: its forward dates are not the benchmark's"
+        crypto = b.asset_class == "crypto"
+        feeds, gap = {}, None
+        for sym in b.symbols:
+            try:
+                feeds[sym] = read(sym, b.asset_class)
+            except (OSError, DataError, ValueError) as e:     # load_bars_csv turns a missing file into a DataError
+                missing = isinstance(e, FileNotFoundError) or isinstance(e.__context__, FileNotFoundError)
+                gap = f"{sym}: " + ("no bars file" if missing else f"bars file not readable ({type(e).__name__})")
+                break
+        if gap is None:
+            gap = baselines.history_gap(b.id, [x for mine in feeds.values() for x in mine], FORWARD_START)
+        if gap is None and crypto and "crypto" not in costs:  # the broker would refuse every order: not a run
+            gap = f"{b.symbols[0]}: the costs file has no crypto section"
+        want = [p.date for p in bcurve]
+        for sym, mine in feeds.items() if gap is None else ():
+            if crypto:                                        # bars every calendar day: each session needs one
+                have = {x.date for x in mine}
+                lost = next((d for d in want if d not in have), None)
+                if lost is not None:
+                    gap = f"{sym}: no completed bar on {lost.isoformat()}, a forward day of the benchmark's"
+            elif [x.date for x in mine if x.date >= FORWARD_START] != want:
+                gap = f"{sym}: its forward dates are not the benchmark's"
+            if gap:
+                break
         if gap:
             row.update(status="no bars", reason=gap)
             continue
-        curve, fills, refusals = _run(baselines.build(b.id), mine, bcurve[-1].date, limits, costs)
+        strategy = baselines.build(b.id)
+        if crypto:
+            curve, fills, refusals = _run(strategy, feeds[b.symbols[0]], want[-1], limits, costs,
+                                          partial(run, asset_class="crypto"))
+            keep = set(want)
+            curve = [p for p in curve if p.date in keep]      # as engine/grid.py: the benchmark's sessions only
+        elif len(feeds) > 1:
+            curve, fills, refusals = _run(strategy, feeds, want[-1], limits, costs, run_multi)
+        else:
+            curve, fills, refusals = _run(strategy, feeds[b.symbols[0]], want[-1], limits, costs)
         m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
         row.update(status="ran", total_return=m["total_return"], max_drawdown=m["max_drawdown"], fills=fills,
                    refusals=refusals, curve=[[p.date.isoformat(), round(p.equity, 2)] for p in curve])
@@ -254,15 +292,16 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     now = now or datetime.now(timezone.utc)
     load, series = {}, {}
 
-    def read(sym):                                        # a baseline's bars: loaded, never added to `series`
+    def read(sym, asset_class="us_equity"):               # a baseline's bars: loaded, never added to `series`
         if sym not in load:
-            load[sym] = tuple(x for x in load_bars_csv(str(Path(bars_dir) / f"{sym}.csv"), symbol=sym)
+            load[sym] = tuple(x for x in load_bars_csv(str(bars_file(bars_dir, sym)), symbol=sym,
+                                                       asset_class=asset_class)
                               if x.known_at <= now)       # drop today's bar before it is complete
         return load[sym]
 
     def bars(sym):
         if sym not in series:
-            series[sym] = price_series(Path(bars_dir) / f"{sym}.csv", sym)
+            series[sym] = price_series(bars_file(bars_dir, sym), sym)
         return read(sym)
 
     used = copy.deepcopy(costs)                           # the costs as loaded, for `costs_used`
@@ -291,7 +330,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
         had = set(load)
         replay, feeds, described, note = ai_replay(ai_dir, bench, fwd, read,
-                                                   lambda sym: price_series(Path(bars_dir) / f"{sym}.csv", sym))
+                                                   lambda sym: price_series(bars_file(bars_dir, sym), sym))
         if replay is not None:
             try:
                 base = _run(replay, feeds, fwd[-1], limits, costs, run_multi, pnl=True)
