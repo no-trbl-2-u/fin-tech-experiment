@@ -8,7 +8,7 @@ Paper-only trading engine pieces. No broker calls, no network, no orders. Shaked
 - `broker.py`: `Broker` protocol, `Order`, `Fill`, `Rejection`, `SimBroker` (next-open fills, spread and slippage, governor first, ledger writes).
 - `alpaca_adapter.py`: `AlpacaPaperBroker` (paper only, keys from env, lazy alpaca-py import). Also `refresh_pending` (record fills/final status by `client_order_id`, idempotent), `cancel_stale` (bypasses governor), and a stop-flag refusal in `submit`.
 - `reconcile.py`: `reconcile(ledger, broker_positions, broker_cash, tolerance)` -> `Report`; ledger kind `reconcile`. Spec: `../docs/specs/reconcile.md`.
-- `stop.py`: `is_stopped(path)`, fail closed. Kill switch per ADR-0022: disabling the workflow; this flag stays available and the Alpaca adapter reads it.
+- `stop.py`: `is_stopped(path)`, fail closed. Kill switch per ADR-0022: disabling the workflow; `CHARTER.md` s4 adds this flag beside it. Three readers: the Alpaca adapter, `scripts/daily_paper_run.py` and `scripts/alerts.py`.
 - `strategies.py`: `BuyAndHold`, `TrendSMA`, `weights_to_orders` (fractional by default, 6-decimal round-down, orders under $1 skipped and reported; `fractional=False` for whole shares). `backtest.py`: `run`. `metrics.py`: return, CAGR, drawdown, volatility, benchmark compare.
 - `../scripts/run_backtest.py`: backtest CLI (needs a registered experiment id or prints UNREGISTERED). Specs: `../docs/specs/`.
 - `../config/costs.yaml`: PLACEHOLDER costs and tax rate (TBD). The `crypto:` section has taker 25 bps and maker 15 bps fees (sourced to `docs/ACCOUNT-FACTS.md`) and placeholder spread and slippage.

@@ -1,12 +1,22 @@
-"""STOP-flag check (building block; the owner has not chosen the kill-switch design).
+"""STOP-flag check.
+
+The kill switch is chosen: ADR-0022 (Accepted) chose disabling the workflow in GitHub, and
+CHARTER.md s4 adds this flag (default config/STOP) beside it. docs/specs/stop-flag.md has the
+whole picture.
 
 is_stopped(path) is True when the flag file exists. Fails closed: the answer is
 False only when the flag is absent AND its parent directory exists and is a
 directory (a bare filename's parent is the current directory). Anything else
-(permission error, bad path, parent missing or not a directory, any other error)
-is True. The parent is checked explicitly because a flag path whose parent is a
-regular file raises NotADirectoryError on Linux but FileNotFoundError on Windows.
-Read by AlpacaPaperBroker.submit and scripts/daily_paper_run.py.
+(permission error, bad path, empty path, parent missing or not a directory, any
+other error) is True. The parent is checked explicitly because a flag path whose
+parent is a regular file raises NotADirectoryError on Linux but FileNotFoundError
+on Windows. An empty path ("" or b"") is refused by name: its lookup fails as "not
+found" and its parent would fall back to the current directory, which would read as
+"not stopped" (plan/13-safety-rails.md, chunk 13.2).
+
+Three places read the flag: AlpacaPaperBroker.submit (every order),
+scripts/daily_paper_run.py (once per run) and scripts/alerts.py (to report it).
+Nothing in the repo writes it.
 """
 import os
 import stat
@@ -15,6 +25,8 @@ import stat
 def is_stopped(path):
     try:
         p = os.fspath(path)
+        if not p:               # "" or b"": no path was given, so nothing can be checked
+            return True
         try:
             os.stat(p)
             return True

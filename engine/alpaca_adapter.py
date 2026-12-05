@@ -47,8 +47,11 @@ Rules (fail closed):
   THE GOVERNOR AND THE STOP FLAG: a cancel can only reduce risk. The request and its
   result are ledger notes; the order's final/partial outcome is then refreshed.
 - STOP flag (engine.stop): submit refuses new orders while the flag file exists
-  (default config/STOP; unreadable counts as stopped). BUILDING BLOCK ONLY: the owner
-  has not chosen the kill-switch design; nothing else reads it yet.
+  (default config/STOP), and whenever the flag cannot be checked: unreadable, parent
+  missing, or a stop_path that is empty or None all count as stopped. The kill switch is
+  chosen: ADR-0022 (Accepted) chose disabling the workflow in GitHub, and CHARTER.md s4
+  adds this flag beside it. The flag has three readers: this submit (every order),
+  scripts/daily_paper_run.py (once per run) and scripts/alerts.py (to report it).
 This module never runs against a live endpoint: paper=True is the only accepted value.
 """
 import inspect
