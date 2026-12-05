@@ -25,6 +25,14 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   (ADR-0028 "bonds when out", e.g. alt=IEF). Weights always sum to 1.
 - TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
   check-in 1 "weekly signals"). Uses ctx.is_week_end the way TrendSMA uses is_month_end.
+- DualMomentum(risky, out, months=12): Antonacci's dual momentum (plan 15, a fixed baseline;
+  sources and departures in docs/specs/strategies.md). At each completed month-end, rank the
+  `risky` symbols by return over the last `months` calendar months (month-end close over the
+  month-end close `months` months earlier, adjusted prices). Hold the top one if its return
+  is strictly above zero, else hold `out`. Ties go to the symbol listed first. Every symbol
+  is always in the answer; weights are 0 or 1. Cash (all 0) unless every risky symbol has
+  both month-end closes and `out` has a bar in the latest completed month: it never ranks
+  part of the list. Run it with engine.backtest.run_multi.
 
 weights_to_orders is the small runner step: turns target weights into orders against
 current positions. Sizing uses last close * (1 + buffer) so a gap up at the open is less
@@ -129,6 +137,55 @@ class TSMOM(TrendSMA):
         if len(closes) < self.months + 1:
             return {self.symbol: 0.0}
         return {self.symbol: 1.0 if closes[-1] > closes[-1 - self.months] else 0.0}
+
+
+class DualMomentum:
+    def __init__(self, risky, out, months=12):
+        if not isinstance(months, int) or isinstance(months, bool) or months < 1:
+            raise ValueError("months must be a positive integer")
+        if isinstance(risky, str) or not risky:
+            raise ValueError("risky must be a non-empty list of symbols")
+        risky = tuple(risky)
+        if len(set(risky)) != len(risky) or out in risky:
+            raise ValueError("risky symbols must be distinct and must not include the out symbol")
+        self.risky, self.out, self.months = risky, out, months
+
+    def returns(self, bars, ctx):
+        """{risky symbol: return over `months` calendar months to the last completed month-end},
+        or None when any symbol lacks a close it needs."""
+        symbols = set(self.risky) | {self.out}
+        last_of = {}                                 # (symbol, (year, month)) -> last bar of that month
+        for b in bars:
+            if b.symbol in symbols:
+                k = (b.symbol, (b.date.year, b.date.month))
+                if k not in last_of or b.date > last_of[k].date:
+                    last_of[k] = b
+        months = sorted({k[1] for k in last_of})
+        if months and not ctx.is_month_end:
+            months = months[:-1]                     # latest month is still running
+        if not months:
+            return None
+        y, m = months[-1]
+        n = y * 12 + (m - 1) - self.months
+        base = (n // 12, n % 12 + 1)
+        if (self.out, months[-1]) not in last_of:
+            return None
+        out = {}
+        for s in self.risky:
+            end, start = last_of.get((s, months[-1])), last_of.get((s, base))
+            if end is None or start is None or not start.close > 0:
+                return None
+            out[s] = end.close / start.close - 1
+        return out
+
+    def target_weights(self, bars, ctx):
+        w = {s: 0.0 for s in self.risky + (self.out,)}
+        r = self.returns(bars, ctx)
+        if r is None:
+            return w
+        best = max(self.risky, key=lambda s: r[s])   # max keeps the first of equals
+        w[best if r[best] > 0 else self.out] = 1.0
+        return w
 
 
 class VolTarget:
