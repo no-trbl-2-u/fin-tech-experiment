@@ -314,3 +314,8 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - 0016's re-run is price only on both legs (S&P 500 price index from Yahoo ^GSPC, to 2015-12-31), since no free daily total-return Nasdaq-100 reaches 1986. Weekly 26 +vt15 passes only against this benchmark; against the total-return market it still fails on return;
   - the doubled-cost run stands in for the gap-cost sensitivity; no separate gap model was built;
   - both re-runs stay `shakedown`, as 0015 and 0016 were.
+
+### [ ] [needs-user-call] QuantConnect ports start with $100,000, not $2,000 (06.2)
+- category: engineering
+- context: `docs/specs/quantconnect-crosscheck.md` "Cash and whole shares", `quantconnect/spy_buyhold.py`, `results/0023-qc-spy-buyhold.json`.
+- default taken: QuantConnect buys US equities in whole shares; at $2,000 a whole-share SPY buy leaves up to about 8% idle and could move the yearly return by about a point, the whole gap limit. Both sides start with $100,000 (ours via `--capital 100000`); with $0 commission and costs in basis points our returns do not depend on the cash. The port keeps QuantConnect's 0.25% cash buffer and fills by market-on-open order at the next open, as our engine does.

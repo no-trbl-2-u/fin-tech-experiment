@@ -1,0 +1,165 @@
+{
+  "asset_class": "us_equity",
+  "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates",
+  "capital": 100000.0,
+  "cost_model": 1,
+  "costs_file": "config/costs.yaml",
+  "costs_used": {
+    "commission_usd": 0.0,
+    "crypto": {
+      "fee_maker_bps": 15,
+      "fee_taker_bps": 25,
+      "half_spread_bps": 5,
+      "slippage_bps": 5
+    },
+    "half_spread_bps": 0.5,
+    "short_term_tax_rate": 0.24,
+    "slippage_bps": 1.0
+  },
+  "counts_as_result": false,
+  "data_sha256": {
+    "data/verified/spy_daily.csv": "d1cc636dfcdc29f12ede4c28687604bf04e73eb2ab892d8f4848fa29725f8c28"
+  },
+  "end": "2024-11-29",
+  "engine_commit": "75eeeaedf50004fd56bd9e33324f251a6fedfc55",
+  "engine_dirty": false,
+  "experiment": "0023",
+  "experiment_status": "shakedown",
+  "fills": 1,
+  "fractional": true,
+  "fragile": null,
+  "limits_file": "config/limits.yaml",
+  "limits_version": "sha256:98df67cc3399a5fbb0ed317a3d3efe8f28a4db367484a2ba47e632544d946d63",
+  "loss_basket": {
+    "benchmark": {
+      "calmar": 0.441631188974618,
+      "cvar95": 0.02733528229360707,
+      "cvar95_21d": 0.1068169379309376,
+      "time_under_water": 488,
+      "ulcer": 0.07420378322024361,
+      "worst_21d": -0.3282868263078039
+    },
+    "bootstrap": {
+      "block": 21,
+      "level": 0.9,
+      "n": 200,
+      "seed": 0
+    },
+    "intervals": {
+      "benchmark": {
+        "calmar": [
+          0.09295349848297034,
+          1.4328360541623621
+        ],
+        "cvar95": [
+          0.02231172022985604,
+          0.03380707953730942
+        ],
+        "cvar95_21d": [
+          0.06475632126221413,
+          0.15762620417265275
+        ],
+        "time_under_water": [
+          179,
+          1191
+        ],
+        "ulcer": [
+          0.04250467072914625,
+          0.2279088579441479
+        ],
+        "worst_21d": [
+          -0.32828682630780404,
+          -0.11651893050833406
+        ]
+      },
+      "strategy": {
+        "calmar": [
+          0.09284150878069201,
+          1.4315824686286887
+        ],
+        "cvar95": [
+          0.022274226568248918,
+          0.03374250545063875
+        ],
+        "cvar95_21d": [
+          0.06466244374665389,
+          0.15733879416713842
+        ],
+        "time_under_water": [
+          179,
+          1191
+        ],
+        "ulcer": [
+          0.04243874859948025,
+          0.227561827948427
+        ],
+        "worst_21d": [
+          -0.32771032058823857,
+          -0.11636560639593962
+        ]
+      }
+    },
+    "note": "ADR-0035: CVaR95 is gated in the grid (<= 0.75 x the benchmark's); the rest are reported only",
+    "ratio_to_benchmark": {
+      "cvar95": 0.998137106288239,
+      "cvar95_21d": 0.9983791869215771,
+      "ulcer": 0.9986363967365457
+    },
+    "strategy": {
+      "calmar": 0.44077824795839354,
+      "cvar95": 0.0272843595681131,
+      "cvar95_21d": 0.10664380764094206,
+      "time_under_water": 488,
+      "ulcer": 0.07410259869928383,
+      "worst_21d": -0.3277103205882388
+    }
+  },
+  "metrics": {
+    "benchmark": {
+      "cagr": 0.14924435011024562,
+      "days": 3252,
+      "end": "2024-11-29",
+      "end_equity": 345049.2149050855,
+      "max_drawdown": 0.3379388816644994,
+      "start": "2016-01-04",
+      "start_equity": 100000.0,
+      "total_return": 2.450492149050855,
+      "volatility": 0.17570006245999883
+    },
+    "difference": {
+      "cagr": -0.0005460720576555556,
+      "max_drawdown": -0.0005849429405854201,
+      "total_return": -0.014570135266640971,
+      "volatility": -0.0003322062845867446
+    },
+    "strategy": {
+      "cagr": 0.14869827805259006,
+      "days": 3252,
+      "end": "2024-11-29",
+      "end_equity": 343592.2013784214,
+      "max_drawdown": 0.337353938723914,
+      "start": "2016-01-04",
+      "start_equity": 100000.0,
+      "total_return": 2.435922013784214,
+      "volatility": 0.1753678561754121
+    }
+  },
+  "refusals": 0,
+  "session_close_source": "exchange_calendars XNYS",
+  "start": "2016-01-04",
+  "strategy": "buyhold",
+  "stressed": {
+    "beats_return": false,
+    "benchmark_return": 2.450492149050855,
+    "cost_multiplier": 2,
+    "max_drawdown": 0.3373539911217845,
+    "total_return": 2.4354090608974768
+  },
+  "symbol": "SPY",
+  "tax_report": {
+    "estimated_tax": 0.0,
+    "realised_pnl": 0.0,
+    "realised_pnl_after_tax": 0.0,
+    "short_term_tax_rate": 0.24
+  }
+}
