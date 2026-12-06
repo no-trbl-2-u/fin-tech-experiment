@@ -300,3 +300,21 @@ def test_derisk_halves_the_order_until_equity_is_back_within_ten_percent(env, ca
     assert qty[8_800.0] == pytest.approx(qty[10_000.0] * 0.5, rel=0.02)      # stays cut
     assert qty[9_000.0] == pytest.approx(qty[10_000.0], rel=0.02)            # back to the full target
     assert out.count("de-risk (ADR-0038)") == 2
+
+
+# -- the drawdown halt in the daily run: 22% below the peak, no buy until the owner clears it (A7) --
+def test_drawdown_halt_blocks_buys_across_runs_until_the_owner_clears_it(env, capsys):
+    led, flag = str(env / "p" / "ledger.jsonl"), flag_path(env)
+    days = [datetime(2024, 11, d, 15, 0, tzinfo=UTC) for d in (21, 22, 25, 26)]
+    t1 = FakeTrading(equity=10_000.0)
+    assert _next_day_run(env, led, flag, t1, days[0]) == 0 and len(t1.submitted) == 1       # sets the peak
+    t2 = FakeTrading(equity=7_800.0)                                                        # 22% below it
+    assert _next_day_run(env, led, flag, t2, days[1]) == 0
+    assert t2.submitted == [] and "drawdown halt" in capsys.readouterr().out
+    assert os.path.exists(led + ".latch-halt")
+    t3 = FakeTrading(equity=10_000.0)                                                       # recovered, still halted
+    assert _next_day_run(env, led, flag, t3, days[2]) == 0
+    assert t3.submitted == [] and "halt" in capsys.readouterr().out
+    os.remove(led + ".latch-halt")                                                          # the owner clears it
+    t4 = FakeTrading(equity=10_000.0)
+    assert _next_day_run(env, led, flag, t4, days[3]) == 0 and len(t4.submitted) == 1

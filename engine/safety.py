@@ -3,7 +3,7 @@
 The governor (engine.governor.check) is pure: no file, no memory. This module is the memory. A broker
 asks Safety.observe(equity, cumulative_loss_usd) for the extra account_state fields before each check.
 
-A latch is a small JSON file beside the ledger, at "<ledger path>.latch-<kind>" (kinds: permanent_stop).
+A latch is a small JSON file beside the ledger, at "<ledger path>.latch-<kind>" (kinds: permanent_stop, halt).
 Writing it is whole-or-nothing (temporary file, then os.replace). A trip is also written to the ledger as
 a note, so the hash-chained ledger shows when and why. Clearing is the owner's act: delete the file on the
 PC, the way config/STOP is cleared. Nothing in this repo deletes one, and any entry at that path
@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from engine.governor import drawdown_limits, drawdown_pct
 
 PERMANENT_STOP = "permanent_stop"
+HALT = "halt"                        # 22% below the equity peak (ADR-0038)
 PEAK_NOTE = "safety_peak"            # ledger note: a new equity peak
 DERISK_NOTES = ("safety_derisk_on", "safety_derisk_off")
 
@@ -96,7 +97,11 @@ class Safety:
             derisk = False
             self._ledger.append("note", {"msg": DERISK_NOTES[1], "equity": equity, "peak_equity": peak,
                                          "drawdown_pct": dd})
-        out = {"permanent_stop_latched": self.is_latched(PERMANENT_STOP), "derisk": derisk}
+        if dd >= lim["halt_drawdown_pct"]:
+            self._trip(HALT, "equity at or below the drawdown halt", equity=equity, peak_equity=peak, drawdown_pct=dd,
+                       halt_drawdown_pct=lim["halt_drawdown_pct"])
+        out = {"permanent_stop_latched": self.is_latched(PERMANENT_STOP), "derisk": derisk,
+               "halt_latched": self.is_latched(HALT)}
         if peak > 0:
             out["peak_equity"] = peak
         return out

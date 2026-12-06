@@ -19,6 +19,11 @@ def lim(**kw):
     return relaxed_limits(**kw)
 
 
+def stops_only(**kw):
+    """Limits whose drawdown numbers are out of the way, so a test of the permanent stop sees only that."""
+    return lim(derisk_drawdown_pct=90, derisk_resume_pct=50, halt_drawdown_pct=95, **kw)
+
+
 def gov_order(**kw):
     d = dict(symbol="SPY", asset_class="us_equity", side="buy", qty=1, est_price=10.0, order_type="market")
     d.update(kw)
@@ -49,7 +54,7 @@ def test_latch_flag_must_be_a_bool():
 
 def test_latch_is_set_once_the_loss_reaches_the_stop_and_noted_in_the_ledger(tmp_path):
     led = Ledger(tmp_path / "l.jsonl")
-    sf = Safety(led, lim(permanent_stop_usd=2000))
+    sf = Safety(led, stops_only(permanent_stop_usd=2000))
     assert sf.observe(equity=1500.0, cumulative_loss_usd=1999.99)["permanent_stop_latched"] is False
     assert not os.path.exists(latch_path(led.path, PERMANENT_STOP))
     assert sf.observe(equity=1000.0, cumulative_loss_usd=2000.0)["permanent_stop_latched"] is True
@@ -63,14 +68,14 @@ def test_latch_is_set_once_the_loss_reaches_the_stop_and_noted_in_the_ledger(tmp
 
 def test_latch_stays_after_the_account_recovers_and_in_a_new_process(tmp_path):
     path = tmp_path / "l.jsonl"
-    Safety(Ledger(path), lim(permanent_stop_usd=2000)).observe(equity=0.0, cumulative_loss_usd=2000.0)
-    fresh = Safety(Ledger(path), lim(permanent_stop_usd=2000))             # "the next run"
+    Safety(Ledger(path), stops_only(permanent_stop_usd=2000)).observe(equity=0.0, cumulative_loss_usd=2000.0)
+    fresh = Safety(Ledger(path), stops_only(permanent_stop_usd=2000))             # "the next run"
     assert fresh.observe(equity=2000.0, cumulative_loss_usd=0.0)["permanent_stop_latched"] is True
 
 
 def test_clearing_the_latch_is_deleting_its_file(tmp_path):
     led = Ledger(tmp_path / "l.jsonl")
-    sf = Safety(led, lim(permanent_stop_usd=2000))
+    sf = Safety(led, stops_only(permanent_stop_usd=2000))
     sf.observe(equity=0.0, cumulative_loss_usd=2000.0)
     os.remove(latch_path(led.path, PERMANENT_STOP))                          # the owner, on the PC
     assert sf.observe(equity=2000.0, cumulative_loss_usd=0.0)["permanent_stop_latched"] is False
@@ -91,7 +96,7 @@ def test_safety_needs_a_ledger_with_a_path():
 # -- across runs, through the simulated broker --------------------------------------------------------
 
 def test_buys_stay_refused_in_a_later_run_after_the_permanent_stop(tmp_path):
-    limits = lim(permanent_stop_usd=500)
+    limits = stops_only(permanent_stop_usd=500)
     # Run 1: buy 100 shares at 100, the price then falls to 40 and the loss passes 500.
     from engine.data import SessionClock, build_bar
     ds = weekdays(date(2024, 1, 2), 6)
@@ -194,3 +199,64 @@ def test_a_simulated_broker_refuses_buys_over_half_while_derisked_and_allows_the
     assert not isinstance(day(2, 81.25, "sell", 40), Rejection)    # sells go through while de-risked
     assert isinstance(day(3, 81.25, "buy", 40), Rejection)         # 80 shares is over 50% of 8,500 again
     assert not isinstance(day(4, 91.0, "buy", 1), Rejection)       # equity 9,280: within 10%, normal again
+
+
+# -- halt: 22% below the peak, all buys blocked until the owner clears it (A7, ADR-0038) ----------
+
+def test_governor_halt_blocks_opening_orders_and_lets_sells_through():
+    held = {"SPY": 3}
+    at_22 = gov_state(equity=7_800.0, peak_equity=10_000.0, positions=held)           # exactly 22% below the peak
+    d = check(gov_order(), at_22, lim())
+    assert not d.allowed and any("drawdown halt" in r for r in d.reasons)
+    assert check(gov_order(side="sell", qty=3), at_22, lim()).allowed
+    latched = gov_state(equity=10_000.0, halt_latched=True, positions=held)           # recovered, but latched
+    assert not check(gov_order(), latched, lim()).allowed
+    assert check(gov_order(side="sell", qty=3), latched, lim()).allowed
+
+
+def test_halt_sets_at_22_percent_and_survives_recovery_and_a_new_process(tmp_path):
+    path = tmp_path / "l.jsonl"
+    sf = Safety(Ledger(path), lim())
+    assert sf.observe(10_000.0, 0.0)["halt_latched"] is False
+    assert sf.observe(7_801.0, 0.0)["halt_latched"] is False                          # 21.99% below
+    assert not os.path.exists(latch_path(str(path), "halt"))
+    assert sf.observe(7_800.0, 0.0)["halt_latched"] is True                           # 22.00% below
+    assert os.path.exists(latch_path(str(path), "halt"))
+    out = Safety(Ledger(path), lim()).observe(10_000.0, 0.0)                           # next run, fully recovered
+    assert out["halt_latched"] is True and out["derisk"] is False
+    led = Ledger(path)
+    assert led.verify() == (True, None)
+    assert sum(1 for r in led if r["payload"].get("msg") == "safety_latch_set" and r["payload"]["latch"] == "halt") == 1
+
+
+def test_clearing_the_halt_is_deleting_its_file_and_the_peak_stays(tmp_path):
+    path = tmp_path / "l.jsonl"
+    sf = Safety(Ledger(path), lim())
+    sf.observe(10_000.0, 0.0)
+    sf.observe(7_000.0, 0.0)
+    os.remove(latch_path(str(path), "halt"))                                           # the owner
+    assert sf.observe(9_000.0, 0.0)["halt_latched"] is False                           # back within 10%: stays clear
+    assert sf.observe(7_000.0, 0.0)["halt_latched"] is True                            # the old peak still counts
+
+
+def test_a_simulated_broker_blocks_buys_after_the_halt_in_this_run_and_the_next(tmp_path):
+    from engine.data import SessionClock, build_bar
+    limits = lim()
+    ds = weekdays(date(2024, 1, 2), 6)
+    clock = SessionClock(ds[0], ds[-1])
+    led = Ledger(tmp_path / "sim.jsonl")
+    br = SimBroker(10_000.0, limits, costs(), led, safety=Safety(led, limits))
+
+    def day(b, i, px, side, qty):
+        bar = build_bar("SPY", ds[i], px, px, px, px, 1000, clock)
+        b.begin_session(bar)
+        return b.submit(Order("SPY", side, qty, est_price=px, signal_date=ds[i - 1] if i else date(2023, 12, 29)))
+
+    assert not isinstance(day(br, 0, 100, "buy", 90), Rejection)       # 9,000 in SPY: equity 10,000 is the peak
+    res = day(br, 2, 70.0, "buy", 1)                                    # equity 7,300: 27% below the peak
+    assert isinstance(res, Rejection) and any("drawdown halt" in r for r in res.reasons)
+    assert not isinstance(day(br, 3, 70.0, "sell", 10), Rejection)     # sells stay allowed
+    led2 = Ledger(tmp_path / "sim.jsonl")                               # the next run: a fresh broker on the ledger
+    br2 = SimBroker(10_000.0, limits, costs(), led2, safety=Safety(led2, limits))
+    res = day(br2, 4, 100.0, "buy", 1)                                  # equity back at 10,000, still latched
+    assert isinstance(res, Rejection) and any("halt" in r for r in res.reasons)
