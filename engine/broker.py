@@ -192,7 +192,8 @@ def load_costs(path):
 
 
 class SimBroker:
-    def __init__(self, starting_cash, limits, costs, ledger, fractional=True):
+    def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None):
+        self._safety = safety     # engine.safety.Safety or None (off: backtests and grids run without latches)
         self._fractional = bool(fractional)
         self._start = _fnn(starting_cash, "starting_cash")
         if self._start <= 0:
@@ -228,10 +229,14 @@ class SimBroker:
 
     def _gov_state(self):
         eq = self.equity()
-        return {"equity": eq, "cash": self._cash, "positions": self.positions(),
-                "cumulative_loss_usd": max(0.0, self._start - eq),
-                "today_loss_usd": max(0.0, self._day_start_equity - eq),
-                "orders_today": self._orders_today}
+        loss = max(0.0, self._start - eq)
+        st = {"equity": eq, "cash": self._cash, "positions": self.positions(),
+              "cumulative_loss_usd": loss,
+              "today_loss_usd": max(0.0, self._day_start_equity - eq),
+              "orders_today": self._orders_today}
+        if self._safety is not None:
+            st.update(self._safety.observe(eq, loss))
+        return st
 
     @property
     def starting_cash(self):

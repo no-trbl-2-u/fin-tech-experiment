@@ -7,6 +7,9 @@ Judgement calls (documented):
 - Permanent stop (ADR-0005): refuses every order that opens or increases exposure,
   including all buys. A sell that only reduces an existing long (qty <= held) is
   ALLOWED, so the system can de-risk after the stop.
+- Latched permanent stop (ADR-0038): account_state may carry permanent_stop_latched (a bool, kept by
+  engine.safety in a file beside the ledger). True refuses opening orders whatever the loss figure now says.
+  check() stays pure: it only reads the flag it is handed.
 - Daily loss stop: same treatment (opening orders refused, reducing sells allowed).
 - Order size cap (ADR-0027): exactly one of max_order_pct (% of current equity) or
   max_order_usd. It applies to opening orders only: a sell that only reduces an
@@ -40,6 +43,7 @@ REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset
             "max_orders_per_day")
 DAILY_STOP_KEYS = ("daily_loss_stop_pct", "daily_loss_stop_usd")   # exactly one
 ORDER_CAP_KEYS = ("max_order_pct", "max_order_usd")                # exactly one (ADR-0027)
+LATCH_FLAGS = ("permanent_stop_latched",)                          # optional account_state flags (engine.safety)
 ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
 MULTIPLIER = {"us_option": 100}
 
@@ -151,6 +155,9 @@ def _check(order, state, limits, reasons):
             or isinstance(state.get("orders_today"), bool)
             or not isinstance(state.get("orders_today"), int) or state["orders_today"] < 0):
         return reasons.append("malformed: account_state")
+    for k in LATCH_FLAGS:        # optional, written by engine.safety; present means it must be a real bool
+        if k in state and not isinstance(state[k], bool):
+            return reasons.append("malformed: account_state")
 
     sym_u = sym.strip().upper()
     held = pos.get(sym, pos.get(sym_u, 0))
@@ -175,6 +182,8 @@ def _check(order, state, limits, reasons):
         reasons.append("would create or increase a short; shorting not allowed")
     if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
         reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
+    if state.get("permanent_stop_latched") is True and opens:      # ADR-0038: the stop does not lift itself
+        reasons.append("permanent stop latched (ADR-0038): opening orders refused until the owner clears it")
     if "daily_loss_stop_pct" in limits:
         daily_stop = state["equity"] * limits["daily_loss_stop_pct"] / 100
     else:

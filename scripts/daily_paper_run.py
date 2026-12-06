@@ -32,6 +32,7 @@ from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.safety import Safety  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
@@ -113,7 +114,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
-    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path}
+    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path,
+          "safety": Safety(ledger, limits)}      # ADR-0038: latches that outlive this run
     if order_builder is not None:
         kw["request_builder"] = order_builder
     try:

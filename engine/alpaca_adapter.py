@@ -164,7 +164,7 @@ class FollowUp:
 
 class AlpacaPaperBroker:
     def __init__(self, ledger, limits, deposited_usd, paper=True, client=None,
-                 env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH):
+                 env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH, safety=None):
         if paper is not True:
             raise AdapterError("paper must be True: this adapter is paper only")
         env = os.environ if env is None else env
@@ -187,6 +187,7 @@ class AlpacaPaperBroker:
         except (TypeError, ValueError):
             self._build_takes_coid = False
         self._stop_path = stop_path
+        self._safety = safety     # engine.safety.Safety or None: latches and drawdown limits (ADR-0038)
 
     # -- state --------------------------------------------------------------
     def positions(self):
@@ -206,10 +207,14 @@ class AlpacaPaperBroker:
     def _gov_state(self):
         acct = self._client.get_account()
         eq = float(acct.equity)
-        return {"equity": eq, "cash": float(acct.cash), "positions": self.positions(),
-                "cumulative_loss_usd": max(0.0, self._deposited - eq),
-                "today_loss_usd": max(0.0, float(acct.last_equity) - eq),
-                "orders_today": self._orders_today()}
+        loss = max(0.0, self._deposited - eq)
+        st = {"equity": eq, "cash": float(acct.cash), "positions": self.positions(),
+              "cumulative_loss_usd": loss,
+              "today_loss_usd": max(0.0, float(acct.last_equity) - eq),
+              "orders_today": self._orders_today()}
+        if self._safety is not None:
+            st.update(self._safety.observe(eq, loss))
+        return st
 
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order, coid=None):

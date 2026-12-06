@@ -245,3 +245,33 @@ def test_is_stopped_never_raises(tmp_path, monkeypatch):
         raise RuntimeError("anything")
     monkeypatch.setattr(stop.os, "stat", boom)
     assert stop.is_stopped(tmp_path / "STOP") is True
+
+
+# -- the permanent stop latches across runs (plan/13-safety-rails.md, A1; ADR-0038) ---------------
+def test_permanent_stop_latch_holds_across_runs_until_the_owner_clears_it(env, capsys):
+    (env / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits(permanent_stop_usd=2000)))
+    flag = flag_path(env)
+    led = str(env / "p" / "ledger.jsonl")
+    # Run 1: $2,500 below the deposits. The stop is hit, the buy is refused, the latch is written.
+    t1 = FakeTrading(equity=7_500.0)
+    assert go(env, flag, "--submit", "--deposited-usd", "10000", trading=t1) == 0
+    assert t1.submitted == []
+    assert "permanent stop" in capsys.readouterr().out
+    assert os.path.exists(led + ".latch-permanent_stop")
+    # Run 2, the next day: the account is back at the deposits, so the loss figure says 0. Still refused.
+    t2 = FakeTrading(equity=10_000.0)
+    cli_now = datetime(2024, 11, 22, 15, 0, tzinfo=UTC)
+    argv = ["--experiment", "0001", "--limits", str(env / "limits.yaml"), "--experiments-dir", str(env / "exp"),
+            "--ledger", led, "--stop-path", str(flag), "--submit", "--deposited-usd", "10000"]
+    assert cli.main(argv, data_client=MadeUpBars(last=date(2024, 11, 21)), trading_client=t2,
+                    request_builder=lambda *a: a, order_builder=lambda o: ("REQ", o.symbol, o.side, o.qty),
+                    env=ENV, now=cli_now) == 0
+    assert t2.submitted == []
+    assert "latched" in capsys.readouterr().out
+    # The owner deletes the latch file: the next run sends its order.
+    os.remove(led + ".latch-permanent_stop")
+    t3 = FakeTrading(equity=10_000.0)
+    assert cli.main(argv, data_client=MadeUpBars(last=date(2024, 11, 21)), trading_client=t3,
+                    request_builder=lambda *a: a, order_builder=lambda o: ("REQ", o.symbol, o.side, o.qty),
+                    env=ENV, now=cli_now) == 0
+    assert len(t3.submitted) == 1
