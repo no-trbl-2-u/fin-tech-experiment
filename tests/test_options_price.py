@@ -1,0 +1,115 @@
+"""The model price for calls and puts (plan 05.2, acceptance A3)."""
+import math
+from datetime import date, timedelta
+
+import pytest
+
+from engine.governor import _OCC, _key
+from engine.options import (Contract, OptionsError, annual_rate, bs_price, intrinsic, model_price, parse_occ,
+                            realised_vol, years_to_expiry)
+from synth import make_bars, weekdays
+
+
+# -- the symbol --------------------------------------------------------------------------------------------------
+def test_parse_occ_compact_and_padded_are_one_contract():
+    a = parse_occ("SPY240315C00500000")
+    b = parse_occ("SPY   240315C00500000")
+    assert a == b == Contract("SPY", date(2024, 3, 15), "C", 500.0)
+    assert parse_occ("spy240315p00512500") == Contract("SPY", date(2024, 3, 15), "P", 512.5)
+
+
+@pytest.mark.parametrize("sym", ["SPY", "SPY240315X00500000", "SPY241315C00500000", "SPY240315C00000000",
+                                 "TOOLONGX240315C00500000", "", None, 123])
+def test_parse_occ_refuses_what_is_not_a_contract(sym):
+    with pytest.raises(OptionsError):
+        parse_occ(sym)
+
+
+def test_parse_occ_agrees_with_the_governor_pattern():
+    for s in ("SPY240315C00500000", "BRK.B240621P00400000", "QQQ   241115C00450000"):
+        assert _OCC.match(_key(s))
+        parse_occ(s)
+
+
+# -- Black-Scholes against published values ----------------------------------------------------------------------
+def test_hull_example_call_and_put():
+    # Hull, Options, Futures and Other Derivatives: S=42, K=40, r=10%, vol=20%, T=0.5 -> c=4.76, p=0.81
+    assert bs_price("C", 42, 40, 0.5, 0.10, 0.20) == pytest.approx(4.7594, abs=1e-4)
+    assert bs_price("P", 42, 40, 0.5, 0.10, 0.20) == pytest.approx(0.8086, abs=1e-4)
+
+
+def test_at_the_money_one_year_textbook_values():
+    # S=K=100, r=5%, vol=20%, T=1: c=10.4506, p=5.5735 (standard textbook figures)
+    assert bs_price("C", 100, 100, 1.0, 0.05, 0.20) == pytest.approx(10.4506, abs=1e-4)
+    assert bs_price("P", 100, 100, 1.0, 0.05, 0.20) == pytest.approx(5.5735, abs=1e-4)
+
+
+@pytest.mark.parametrize("s,k,t,r,v", [(42, 40, 0.5, 0.1, 0.2), (100, 120, 0.1, 0.0, 0.5), (500, 480, 45 / 365, 0.05, 0.13),
+                                       (10, 11, 2.0, 0.03, 0.9)])
+def test_put_call_parity(s, k, t, r, v):
+    c, p = bs_price("C", s, k, t, r, v), bs_price("P", s, k, t, r, v)
+    assert c - p == pytest.approx(s - k * math.exp(-r * t), abs=1e-9)
+
+
+@pytest.mark.parametrize("s,k", [(110, 100), (100, 100), (90, 100)])
+def test_zero_days_is_the_intrinsic_value(s, k):
+    assert bs_price("C", s, k, 0.0, 0.05, 0.3) == max(s - k, 0)
+    assert bs_price("P", s, k, 0.0, 0.05, 0.3) == max(k - s, 0)
+    c = Contract("SPY", date(2024, 3, 15), "C", k)
+    assert model_price(c, s, date(2024, 3, 15), [], 0.05, 20) == max(s - k, 0)    # expiry day: no volatility needed
+
+
+def test_zero_volatility_is_the_discounted_intrinsic_value():
+    assert bs_price("C", 100, 95, 1.0, 0.05, 0.0) == pytest.approx(100 - 95 * math.exp(-0.05))
+    assert bs_price("P", 100, 95, 1.0, 0.05, 0.0) == 0.0
+
+
+@pytest.mark.parametrize("args", [("X", 100, 100, 1, 0, 0.2), ("C", 0, 100, 1, 0, 0.2), ("C", 100, -1, 1, 0, 0.2),
+                                  ("C", 100, 100, float("nan"), 0, 0.2), ("C", 100, 100, 1, 0, -0.1),
+                                  ("C", True, 100, 1, 0, 0.2)])
+def test_bad_inputs_are_refused(args):
+    with pytest.raises(OptionsError):
+        bs_price(*args)
+
+
+# -- volatility and rate -----------------------------------------------------------------------------------------
+def test_realised_vol_of_alternating_returns():
+    a = 0.01
+    closes = [100.0]
+    for i in range(20):
+        closes.append(closes[-1] * math.exp(a if i % 2 == 0 else -a))
+    want = a * math.sqrt(20 / 19 * 252)          # mean 0, sample variance 20 a^2 / 19
+    assert realised_vol(closes, 20) == pytest.approx(want)
+    assert realised_vol([1.0, 50.0] + closes, 20) == pytest.approx(want)     # only the last 21 closes count
+
+
+def test_realised_vol_needs_window_plus_one_closes():
+    with pytest.raises(OptionsError):
+        realised_vol([100.0] * 20, 20)
+    assert realised_vol([100.0] * 21, 20) == 0.0
+    with pytest.raises(OptionsError):
+        realised_vol([100.0] * 20 + [0.0], 20)
+
+
+def test_annual_rate_and_years():
+    assert annual_rate(None) == 0.0
+    assert annual_rate(0.0002) == pytest.approx(252 * math.log(1.0002))
+    assert years_to_expiry(date(2024, 1, 1), date(2024, 1, 31)) == pytest.approx(30 / 365)
+    assert years_to_expiry(date(2024, 2, 1), date(2024, 1, 31)) == 0.0
+
+
+# -- a model price from the underlying's bars ---------------------------------------------------------------------
+def test_model_price_from_bars_is_black_scholes_on_their_realised_vol():
+    days = weekdays(date(2024, 1, 2), 22)
+    closes = [470 + 3 * math.sin(i) for i in range(22)]
+    bars = make_bars(days, closes)
+    today = days[-1] + timedelta(days=1)
+    hist = [b.close for b in bars if b.date < today]
+    vol = realised_vol(hist, 20)
+    assert 0 < vol < 1
+    call = Contract("SPY", date(2024, 3, 15), "C", 470.0)
+    put = Contract("SPY", date(2024, 3, 15), "P", 470.0)
+    t = years_to_expiry(today, call.expiry)
+    assert model_price(call, 471.0, today, hist, 0.05, 20) == pytest.approx(bs_price("C", 471, 470, t, 0.05, vol))
+    assert model_price(put, 471.0, today, hist, 0.05, 20) == pytest.approx(bs_price("P", 471, 470, t, 0.05, vol))
+    assert intrinsic("C", 471, 470) == 1 and intrinsic("P", 471, 470) == 0

@@ -71,3 +71,4 @@ A script (`scripts/fetch_option_bars.py`) fetches daily bars of a small fixed se
 ## Tests
 
 - `tests/test_options_config.py`: the repo file loads with the ADR-0040 values; every value is marked; each bad value is refused.
+- `tests/test_options_price.py`: OCC parsing (compact and padded, agrees with the governor's pattern, bad symbols refused); Black-Scholes against published values (Hull's S=42, K=40, r=10%, vol=20%, T=0.5: call 4.7594, put 0.8086; S=K=100, r=5%, vol=20%, T=1: call 10.4506, put 5.5735); put-call parity; zero days is the intrinsic value; zero volatility; realised volatility of a known series and its minimum history; the rate conversion; a model price from synthetic bars.
