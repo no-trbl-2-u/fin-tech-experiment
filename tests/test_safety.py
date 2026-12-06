@@ -1,4 +1,4 @@
-"""Latches and drawdown limits that survive a restart (plan/13-safety-rails.md, ADR-0038).
+"""Latches and drawdown limits that survive a restart (spec 13, plan/ARCHIVE.md, ADR-0038).
 
 Made-up ledgers in pytest's temporary folder and the simulated broker only. No network, no broker.
 """

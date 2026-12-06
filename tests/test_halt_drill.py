@@ -1,4 +1,4 @@
-"""Halt drill (plan/13-safety-rails.md, A4): a stop flag that is set, cannot be checked or has an
+"""Halt drill (spec 13, plan/ARCHIVE.md, A4): a stop flag that is set, cannot be checked or has an
 empty path lets no order through a full paper run.
 
 Each drill runs scripts/daily_paper_run.py end to end through its entry point with made-up bars
@@ -247,7 +247,7 @@ def test_is_stopped_never_raises(tmp_path, monkeypatch):
     assert stop.is_stopped(tmp_path / "STOP") is True
 
 
-# -- the permanent stop latches across runs (plan/13-safety-rails.md, A1; ADR-0038) ---------------
+# -- the permanent stop latches across runs (spec 13, plan/ARCHIVE.md, A1; ADR-0038) ---------------
 def test_permanent_stop_latch_holds_across_runs_until_the_owner_clears_it(env, capsys):
     (env / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits(permanent_stop_usd=2000)))
     flag = flag_path(env)

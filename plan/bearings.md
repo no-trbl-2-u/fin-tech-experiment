@@ -72,6 +72,7 @@ python scripts/loop_decision.py
 python scripts/sim_gap.py
 python scripts/ai_decision.py
 python scripts/loop_idea.py
+python scripts/loop_postmortem.py
 python scripts/pr_hold.py
 python scripts/alerts.py
 python scripts/analyze_checkin.py
@@ -223,6 +224,22 @@ The kit's defaults for a new adoption. Skills read them through
   tick a day is the ceiling: a small tick bills about 10
   minutes. Operator notes: `.github/CLOUD_LOOP.md` (spec 09,
   complete 2026-12-05).
+- **The governor's stops latch and its check stays pure**
+  (ADR-0038). `engine.governor.check(order, account_state,
+  limits)` reads no file, network or memory; latches live in
+  `engine/safety.py` as files beside the ledger (permanent stop,
+  halt at 22% below peak), cleared only by the owner. Daily stop
+  3%; at 15% below peak the run halves its targets until back
+  within 10%. `engine.stop.is_stopped` never raises. A change to
+  a rail updates `docs/specs/governor.md` or `stop-flag.md` in
+  the same pull request (spec 13, complete 2026-12-06).
+- **Build chunks never edit the owner's files**: the five older
+  workflows, `.claude/settings.json`, `config/limits.yaml`,
+  `config/paper_rules.yaml`, `config/candidates.yaml`. A chunk
+  that needs one parks with the exact edit for the owner. No
+  test reads live plan content (`CANDIDATES.md`, `AUDIT.md`,
+  `ARCHIVE.md`); a refused cloud tick ends red (spec 17,
+  complete 2026-12-06).
 - **No beat of SPY is claimed unless the benchmark includes
   dividends**, and a backtest number is always labelled "not
   evidence": only forward days count.
