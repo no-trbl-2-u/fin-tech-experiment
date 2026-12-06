@@ -1,0 +1,9 @@
+# QuantConnect cross-check gap limits (ADR-0041, owner, 2026-12-06; plan spec 06).
+# A finalist is blocked until explained when QuantConnect's yearly return (compounding annual return)
+# differs from ours by MORE than max_return_gap_pts percentage points, or its largest drop (drawdown)
+# by MORE than max_drawdown_gap_pts percentage points. A gap equal to the limit passes.
+# Both are dashboard knobs (ADR-0041). Read by scripts/crosscheck_gap.py; a missing or bad value fails closed.
+# Procedure: docs/specs/quantconnect-crosscheck.md.
+
+max_return_gap_pts: 1.0       # ADR-0041, owner's number
+max_drawdown_gap_pts: 3.0     # ADR-0041, owner's number
