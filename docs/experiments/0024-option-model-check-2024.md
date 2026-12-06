@@ -4,6 +4,7 @@
 - date written: 2026-12-06
 - status: shakedown (a check of the option price model, plan 05.5; no rule, no new attempt)
 - attempt count so far: 159 (unchanged)
+- correction (2026-12-06): this check ran at a 0% rate, not the T-bill rate the hypothesis names (`--compare` was run without `--rate`). At the T-bill rate the same setting gives calls +4.3% and puts +19.7%: the miss is mostly on puts, not calls. See experiment 0025, "First: 0024 ran at rate 0". The numbers and reading below are left as first written.
 
 ## Hypothesis
 
