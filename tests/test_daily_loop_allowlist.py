@@ -7,7 +7,6 @@ import json
 import re
 from pathlib import Path
 
-import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = (ROOT / ".claude" / "skills" / "daily-loop" / "SKILL.md").read_text(encoding="utf-8")
@@ -69,13 +68,6 @@ def test_scripts_run_with_plain_python_are_allowed():
     assert not gaps, f"the unattended allow-list does not cover: {', '.join(gaps)}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="[needs-user-call] on the owner's PC `PY` is the uv form, and `.claude/settings.json` allows only "
-           "`python scripts/` and `python3 scripts/`: every script of the skill would stop for approval. "
-           "The owner adds `Bash(uv run --no-project --with-requirements requirements.txt python scripts/:*)`. "
-           "Remove this marker once it is added.",
-)
 def test_scripts_run_with_the_owners_pc_form_are_allowed():
     gaps = uncovered(py_forms()["owner's PC"])
     assert not gaps, f"the unattended allow-list does not cover: {', '.join(gaps)}"
