@@ -259,3 +259,4 @@ Repo variables, all optional (`gh variable set <NAME> --body <value>`):
 | A "Cloud build tick crashed" issue | a job failed | open the run from the issue, fix the cause, close the issue |
 | A "Loop paused: weekly quota" issue | the Claude weekly quota is used up | nothing; ticks skip until it resets |
 | "OAuth token expired" in the build job | the model token was revoked or has aged out | step 1 above, again |
+| "Not logged in", an authentication error or a refused token in the build job; the job ends red | the model token is blank, revoked or has aged out | the build job fails on purpose (`scripts/cloud/refused.mjs`) and a "Cloud build tick crashed" issue opens: step 1 above, again, then close the issue |
