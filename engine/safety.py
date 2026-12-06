@@ -1,4 +1,4 @@
-"""Latches that keep the governor's stops tripped across runs (ADR-0038, plan/13-safety-rails.md).
+"""Latches that keep the governor's stops tripped across runs (ADR-0038, spec 13, plan/ARCHIVE.md).
 
 The governor (engine.governor.check) is pure: no file, no memory. This module is the memory. A broker
 asks Safety.observe(equity, cumulative_loss_usd) for the extra account_state fields before each check.

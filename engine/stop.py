@@ -12,7 +12,7 @@ other error) is True. The parent is checked explicitly because a flag path whose
 parent is a regular file raises NotADirectoryError on Linux but FileNotFoundError
 on Windows. An empty path ("" or b"") is refused by name: its lookup fails as "not
 found" and its parent would fall back to the current directory, which would read as
-"not stopped" (plan/13-safety-rails.md, chunk 13.2).
+"not stopped" (spec 13, plan/ARCHIVE.md, chunk 13.2).
 
 Three places read the flag: AlpacaPaperBroker.submit (every order),
 scripts/daily_paper_run.py (once per run) and scripts/alerts.py (to report it).

@@ -75,3 +75,27 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-05 · 09.4 · Cloud tick dry run done; minutes and notes recorded · be7df9cc..d9d4c6f9
 - 2026-12-05 · 09.5 · Local simulation output is ignored, .env.example is tracked · c8e66941..c8e66941
 - 2026-12-05 · 09 · spec complete: The build loop runs unattended on GitHub Actions · absorbed into bearings · deleted in the settle commit after 7f3e070
+- 2026-12-06 · 13.4 · Permanent stop latches across runs until the owner deletes its file · 2058f13d..2058f13d
+- 2026-12-06 · 13.5 · 3% daily loss stop proven on the real limits file · ecbe51a8..ecbe51a8
+- 2026-12-06 · 13.6 · At 15% below peak the run cuts targets to 50% until within 10% · 7849c5f5..7849c5f5
+- 2026-12-06 · 13.7 · At 22% below peak buys stay blocked until the owner clears it · 439e26ff..439e26ff
+- 2026-12-06 · 17.1 · Daily-loop scripts are checked against the unattended allow-list · aa18f34f..aa18f34f
+- 2026-12-06 · 17.2 · A model-refused cloud tick ends red and opens one issue · c7f3a505..c7f3a505
+- 2026-12-06 · 17.3 · No test depends on what is filed in a live plan file · 9af94a72..9af94a72
+- 2026-12-06 · 17.4 · Bitcoin baseline at 21:23 UTC proven; spec says what it does · 648017cd..648017cd
+- 2026-12-06 · 17.5 · Dead spec paths and the TBD-owner text are gone · 6c5f7009..6c5f7009
+- 2026-12-06 · 17.6 · Daily-loop skill covers what its first run guessed · 0e4e4973..0e4e4973
+- 2026-12-06 · 17.7 · The daily loop says whether paper orders are being sent · 0e4e4973..0e4e4973
+- 2026-12-06 · 18.1 · Every evaluation is counted in an append-only trial registry · 50034978..50034978
+- 2026-12-06 · 18.10 · Grid-0011 non-reproduction has a written cause · 63d8d924..63d8d924
+- 2026-12-06 · 18.12 · The loop tags each day's regime and keeps a loss post-mortem · f4ba29c8..f4ba29c8
+- 2026-12-06 · 18.2 · The scorecard shows DSR at N and effective N, and PBO · 5e81418a..5e81418a
+- 2026-12-06 · 18.3 · Grid, backtest and dashboard report the loss basket · 905d0c72..905d0c72
+- 2026-12-06 · 18.4 · Grid verdict fails a CVaR95 above 0.75x SPY's · 24ca3c65..24ca3c65
+- 2026-12-06 · 18.5 · Tuning loaders stop at 2024-12-02; holdout bars sealed · ea43b002..ea43b002
+- 2026-12-06 · 18.6 · CI fails result files ending inside the holdout · 32ad865d..32ad865d
+- 2026-12-06 · 18.7 · A rule change is refused unless the evidence bar is met · 3f78363e..3f78363e
+- 2026-12-06 · 18.8 · A never-change shadow runs beside the loop · 32a1eab5..32a1eab5
+- 2026-12-06 · 18.9 · New result files pin engine commit, limits and data hashes · e38c98f1..e38c98f1
+- 2026-12-06 · 13 · spec complete: Safety rails before any real money · absorbed into bearings · deleted in the settle commit after c43c095
+- 2026-12-06 · 17 · spec complete: What the first real runs showed · absorbed into bearings · deleted in the settle commit after c43c095

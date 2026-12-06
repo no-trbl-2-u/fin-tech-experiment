@@ -31,10 +31,8 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 5 | A simple options fill model | [05-options-fill-model.md](05-options-fill-model.md) | planned | not chunked |
 | 6 | QuantConnect re-run for a finalist | [06-quantconnect-crosscheck.md](06-quantconnect-crosscheck.md) | planned | not chunked |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
-| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 4 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
-| 17 | What the first real runs showed | [17-after-the-first-real-runs.md](17-after-the-first-real-runs.md) | planned | 7 left |
-| 18 | The loop proves an edge before it changes a rule | [18-audit-fixes.md](18-audit-fixes.md) | planned · priority 1 | 13 left |
+| 18 | The loop proves an edge before it changes a rule | [18-audit-fixes.md](18-audit-fixes.md) | planned · priority 1 | 2 left |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).
