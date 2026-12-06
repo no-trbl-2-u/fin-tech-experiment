@@ -1,6 +1,6 @@
 # ADR-0040: Option prices from a model checked on free quotes; fills at the far side
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-06
 - Decided by: owner, on Claude's proposals (round 5, `docs/interview/round-5.md`)
 
