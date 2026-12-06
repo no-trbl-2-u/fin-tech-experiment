@@ -249,6 +249,32 @@ class SimBroker:
         except opt.OptionsError as e:
             raise BrokerError(f"no model price for {contract.root} option: {e}")
 
+    def _settle_expired(self, day):
+        """Close in cash every option position whose expiry date is before `day` (ADR-0040): the intrinsic value
+        at the underlying's close on the expiry date (the latest close on or before it), x100 per contract. A
+        ledger `fill` with settlement true, no fee; not an order, so it skips the governor."""
+        for sym in sorted(s for s in self._options if self._pos.get(s, 0) > 0):
+            c = opt.parse_occ(sym)
+            if c.expiry >= day:
+                continue
+            closes = {d: x for d, x in self._closes.get(c.root, {}).items() if d <= c.expiry}
+            if not closes:
+                raise BrokerError(f"no close of {c.root} on or before {c.expiry} to settle {sym}")
+            cd = max(closes)
+            px = opt.intrinsic(c.right, closes[cd], c.strike)
+            q = self._pos[sym]
+            proceeds = q * opt.MULTIPLIER * px
+            pnl = proceeds - self._avg[sym] * q
+            self._cash += proceeds
+            self._realised += pnl
+            self._pos[sym] = 0.0
+            self._avg.pop(sym, None)
+            self._ledger.append("fill", {"symbol": sym, "side": "sell", "qty": q, "price": px, "fee": 0.0,
+                                         "date": day.isoformat(), "realised_pnl": pnl, "asset_class": "us_option",
+                                         "multiplier": opt.MULTIPLIER, "settlement": True,
+                                         "expiry": c.expiry.isoformat(), "underlying_close": closes[cd],
+                                         "underlying_close_date": cd.isoformat()})
+
     # -- state --------------------------------------------------------------
     def positions(self):
         return {s: q for s, q in self._pos.items() if q > 0}
@@ -333,6 +359,8 @@ class SimBroker:
                     credit = self._cash * self._cash_rate[bar.date]
                     self._cash += credit
                     self._interest += credit
+            if self._options:
+                self._settle_expired(bar.date)      # options past expiry close in cash before anything else
             self._day_start_equity = self.equity()
             self._orders_today = 0
             self._today = bar.date
