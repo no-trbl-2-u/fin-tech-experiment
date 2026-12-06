@@ -126,7 +126,14 @@ def validate_bars(bars):
 
 
 def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):
-    """Load daily bars from CSV (date,open,high,low,close,volume). Fail closed."""
+    """Load daily bars from CSV (date,open,high,low,close,volume). Fail closed.
+
+    Not clamped: the forward path uses this. It refuses the sealed holdout file (ADR-0039)."""
+    from engine import holdout
+    try:
+        holdout.refuse_sealed(path)
+    except holdout.HoldoutError as e:
+        raise DataError(str(e))
     rows = []
     try:
         with open(path, newline="", encoding="utf-8") as f:
@@ -147,6 +154,19 @@ def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):
     clock = clock or SessionClock(rows[0][0], rows[-1][0], asset_class=asset_class)
     bars = [build_bar(symbol, d, *nums, clock) for d, nums in rows]
     return tuple(validate_bars(bars))
+
+
+def load_tuning_bars(path, symbol="SPY", clock=None, asset_class="us_equity"):
+    """The loader for a backtest, a grid or an analysis (ADR-0039): `load_bars_csv` clamped at
+    engine.holdout.TUNING_END (2024-12-02). No bar after that date is ever returned. Refuses the sealed
+    holdout file and the forward bars folder (`data/forward/` is never a tuning input)."""
+    from engine import holdout
+    if holdout.is_forward_path(path):
+        raise DataError(f"{path} is forward data: never a tuning or backtest input")
+    bars = holdout.clamp(load_bars_csv(path, symbol=symbol, clock=clock, asset_class=asset_class))
+    if not bars:
+        raise DataError(f"{path}: no bar on or before {holdout.TUNING_END}")
+    return bars
 
 
 def _aware(now):

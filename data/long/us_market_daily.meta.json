@@ -16,5 +16,13 @@
     "Source data begins 1926-07-01 and has gaps only on non-trading days; early years included Saturday trading days in the CRSP calendar and are NOT XNYS sessions per exchange_calendars (see load check).",
     "Calendar: 1158 rows (1926-07-10..1952-05-24) are Saturdays, a real CRSP trading day then but not an XNYS session in exchange_calendars: load_bars_csv with the default SessionClock fails; load with clock=SessionClock(use_calendar=False) (known_at then 16:00 New York on every date, incl. 1926-52 Saturday half-days, slightly late, i.e. safe direction)."
   ],
-  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 457,
+    "sealed_file": "data/sealed/holdout.csv",
+    "last_date_kept": "2024-12-02",
+    "rows_kept": 25881,
+    "note": "rows dated after 2024-12-02 moved to the sealed file; first_date, last_date and row_count above describe the fetch, not this file"
+  }
 }

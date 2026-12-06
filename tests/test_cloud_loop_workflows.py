@@ -23,6 +23,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -740,3 +741,105 @@ def test_the_operators_notes_say_what_the_loop_may_not_touch():
                  "docs/specs/loop-fence.md", *PROTECTED_BRANCHES, *(n.removesuffix(".yml") for n in EXISTING)):
         assert name in section, name
     assert "09.2 adds" not in doc, "the fence is built: the notes no longer promise it"
+
+
+# ---- plan/17, chunk 17.2: a tick the model refuses is a failure, not a quiet day ---------------------------
+
+
+REFUSED = ROOT / "scripts" / "cloud" / "refused.mjs"
+
+
+def stream(*messages):
+    return "\n".join(json.dumps(m) for m in messages) + "\n"
+
+
+def refused_check(tmp_path, text, *extra):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not on PATH: scripts/cloud/refused.mjs cannot run here")
+    f = tmp_path / "claude.jsonl"
+    f.write_text(text, encoding="utf-8")
+    out = tmp_path / "out"
+    r = subprocess.run([node, str(REFUSED), "check", str(f), *extra], cwd=ROOT, capture_output=True, text=True,
+                       timeout=60, env={**os.environ, "GITHUB_OUTPUT": str(out)})
+    outputs = dict(l.split("=", 1) for l in (out.read_text(encoding="utf-8").splitlines() if out.exists() else []))
+    return r, outputs
+
+
+def test_a_tick_the_model_refused_ends_red(tmp_path):
+    for said in ("Not logged in · Please run /login", "Invalid API key · Please run /login",
+                 "OAuth token has expired. Please obtain a new token or refresh your existing token.",
+                 'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}'):
+        r, out = refused_check(tmp_path, stream({"type": "result", "subtype": "success", "is_error": True,
+                                                 "num_turns": 1, "result": said}))
+        assert r.returncode == 1, said
+        assert out["refused"] == "true" and out["why"], said
+        assert "::error" in r.stdout
+
+
+def test_an_authentication_failure_on_the_assistants_turn_ends_red_too(tmp_path):
+    r, out = refused_check(tmp_path, stream({"type": "assistant", "error": "authentication_failed",
+                                             "message": {"content": [{"type": "text", "text": "Not logged in"}]}}))
+    assert r.returncode == 1 and out["refused"] == "true"
+
+
+def test_a_tick_that_built_nothing_stays_green(tmp_path):
+    for said in ("No ready chunk: the plan has nothing to build today.",
+                 "Built 17.3 and committed it. The gate is green.",
+                 # a long report that mentions a token is the agent's own words, not the CLI's refusal
+                 "I read the notes on the model token being not logged in or revoked in a past run. " + "Done. " * 60):
+        r, out = refused_check(tmp_path, stream({"type": "result", "subtype": "success", "is_error": False,
+                                                 "num_turns": 31, "result": said}))
+        assert r.returncode == 0, said
+        assert out["refused"] == "false"
+
+
+def test_a_missing_or_empty_execution_file_is_not_a_refusal(tmp_path):
+    r, out = refused_check(tmp_path, "")
+    assert r.returncode == 0 and out["refused"] == "false"
+
+
+def test_the_weekly_quota_pause_is_unchanged(tmp_path):
+    limit = stream({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached"})
+    r, _ = refused_check(tmp_path, limit)
+    assert r.returncode == 0
+    r, _ = refused_check(tmp_path, stream({"type": "result", "is_error": True, "result": "Not logged in"}),
+                         "--quota-status", "rejected")
+    assert r.returncode == 0, "a lockout is the quota job's pause issue, not a crash"
+
+
+def test_march_fails_the_build_job_on_a_refused_model_call():
+    wf = load("march.yml")
+    build = wf["jobs"]["build"]["steps"]
+    step = next(s for s in build if "refused.mjs\" check" in s.get("run", ""))
+    assert "continue-on-error" not in step and "||" not in step["run"] and "exit 0" not in step["run"]
+    assert "always()" in str(step.get("if", "")), "it runs after the quota, lost and bundle steps, whatever they did"
+    assert "claude.jsonl" in step["run"] and "--quota-status" in step["run"]
+    assert build.index(step) == len(build) - 1, "last, so every other step has finished and the job then ends red"
+    assert any("cp scripts/cloud/refused.mjs" in s.get("run", "") for s in build), \
+        "the copy the agent's checkout cannot edit is the one that runs"
+    assert MODEL_SECRET not in json.dumps(step), "the check holds no credential"
+
+
+def test_a_failed_build_job_opens_the_crash_issue_and_a_quota_lockout_does_not():
+    wf = load("march.yml")
+    release = wf["jobs"]["release"]["steps"]
+    issue = next(s for s in release if "gh issue create" in s.get("run", ""))
+    cond = " ".join(str(issue["if"]).split())
+    assert "needs.build.result == 'failure'" in cond and "quota_status != 'rejected'" in cond
+    assert "Cloud build tick crashed" in issue["run"]
+    assert "gh issue list" in issue["run"] and 'existing" -eq 0' in issue["run"], "one issue, not one per tick"
+
+
+def test_a_tick_with_nothing_to_build_ends_green_and_opens_no_issue():
+    wf = load("march.yml")
+    build = wf["jobs"]["build"]
+    assert " ".join(build["if"].split()) == "needs.pick.outputs.id != ''", "no ready chunk: the build job never runs"
+    release_if = " ".join(str(wf["jobs"]["release"]["if"]).split())
+    assert "needs.pick.outputs.id != ''" in release_if
+
+
+def test_the_operators_notes_have_a_row_for_a_refused_model_call():
+    doc = read(ROOT / ".github" / "CLOUD_LOOP.md")
+    section = doc.split("## When something goes wrong")[1]
+    assert "Not logged in" in section and "refused.mjs" in section

@@ -1,0 +1,140 @@
+{
+ "tuning_end": {
+  "SPY": "2024-12-02",
+  "QQQ": "2024-12-02"
+ },
+ "rows": [
+  {
+   "combo": {
+    "symbol": "SPY",
+    "strategy": "trend",
+    "months": 6,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 1.649707416751343,
+   "max_drawdown": 0.24566992723258096,
+   "refusals": 0,
+   "trades": 35,
+   "gate_pass": false,
+   "stored": {
+    "total_return": 1.649707416751343,
+    "max_drawdown": 0.24566992723258096,
+    "refusals": 0,
+    "trades": 35,
+    "gate_pass": false
+   },
+   "match": true
+  },
+  {
+   "combo": {
+    "symbol": "SPY",
+    "strategy": "trend_weekly",
+    "weeks": 26,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 1.540404916748225,
+   "max_drawdown": 0.1948930791159842,
+   "refusals": 5,
+   "trades": 41,
+   "gate_pass": false,
+   "stored": {
+    "total_return": 1.540404916748225,
+    "max_drawdown": 0.1948930791159842,
+    "refusals": 5,
+    "trades": 41,
+    "gate_pass": false
+   },
+   "match": true
+  },
+  {
+   "combo": {
+    "symbol": "SPY",
+    "strategy": "trend_weekly",
+    "weeks": 40,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 1.9238353481105266,
+   "max_drawdown": 0.2016577937037221,
+   "refusals": 3,
+   "trades": 37,
+   "gate_pass": false,
+   "stored": {
+    "total_return": 1.9238353481105266,
+    "max_drawdown": 0.2016577937037221,
+    "refusals": 3,
+    "trades": 37,
+    "gate_pass": false
+   },
+   "match": true
+  },
+  {
+   "combo": {
+    "symbol": "QQQ",
+    "strategy": "trend",
+    "months": 6,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 3.3125327198907657,
+   "max_drawdown": 0.29151132558862786,
+   "refusals": 1,
+   "trades": 25,
+   "gate_pass": false,
+   "stored": {
+    "total_return": 3.3125327198907657,
+    "max_drawdown": 0.29151132558862786,
+    "refusals": 1,
+    "trades": 25,
+    "gate_pass": false
+   },
+   "match": true
+  },
+  {
+   "combo": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 26,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 3.7055144667078137,
+   "max_drawdown": 0.23205813099808062,
+   "refusals": 4,
+   "trades": 39,
+   "gate_pass": true,
+   "stored": {
+    "total_return": 3.7055144667078137,
+    "max_drawdown": 0.23205813099808062,
+    "refusals": 4,
+    "trades": 39,
+    "gate_pass": true
+   },
+   "match": true
+  },
+  {
+   "combo": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 40,
+    "out": "IEF",
+    "cost_multiplier": 1
+   },
+   "total_return": 3.8275761238669386,
+   "max_drawdown": 0.26436436515015344,
+   "refusals": 2,
+   "trades": 15,
+   "gate_pass": false,
+   "stored": {
+    "total_return": 3.8275761238669386,
+    "max_drawdown": 0.26436436515015344,
+    "refusals": 2,
+    "trades": 15,
+    "gate_pass": false
+   },
+   "match": true
+  }
+ ]
+}

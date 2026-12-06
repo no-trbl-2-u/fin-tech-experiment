@@ -15,5 +15,13 @@
     "Dates follow FRED's calendar; dropped missing-value days mean some returns span more than one trading day.",
     "Calendar: 2019-04-19 (Good Friday, market closed) has a stale FRED value (7998.063) and is not an XNYS session: default SessionClock load fails; load with clock=SessionClock(use_calendar=False) or drop that row."
   ],
-  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 502,
+    "sealed_file": "data/sealed/holdout.csv",
+    "last_date_kept": "2024-12-02",
+    "rows_kept": 13574,
+    "note": "rows dated after 2024-12-02 moved to the sealed file; first_date, last_date and row_count above describe the fetch, not this file"
+  }
 }

@@ -6,7 +6,7 @@ run-name: pr-flow ${{ github.event.action }} PR ${{ github.event.pull_request.nu
 # pull request has closed leaves the claims branch (`claims prune` asks
 # GitHub for each claimed pull request's state), and a merged loop
 # branch is deleted. The owner's settle folds a merged pull request's
-# pending file in afterwards (ADR-0032, plan/09-cloud-build-loop.md).
+# pending file in afterwards (ADR-0032; plan/bearings.md, .github/CLOUD_LOOP.md).
 #
 # Adapted from the nexus kit's pr-flow.yml. The kit runs the job for
 # every closed pull request. Here the job's `if` passes only for a loop

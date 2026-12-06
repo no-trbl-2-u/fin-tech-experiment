@@ -45,7 +45,7 @@ def test_runs_counts_attempts_and_json_shape(env, capsys):
     assert cli.main(argv(t)) == 0
     assert open(t / 'limits.yaml').read() == before
     r = json.loads((t / "g.json").read_text())
-    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}
+    assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # PINS: 18.9
     assert r["meta"]["attempt_count"] == len(r["results"]) == 12
     assert r["dials"]["max_position_pct"] == [25, 100] and r["dials"]["strategy"] == ["buyhold", "trend3", "trend6"]
     for k in ("combo", "metrics"):
@@ -116,10 +116,10 @@ def test_expand_and_bad_specs(env):
 
 
 def test_verdict_gate():
-    b = {"total_return": 0.5, "max_drawdown": 0.4}
-    assert grid.verdict({"total_return": 0.5, "max_drawdown": 0.3}, b)["gate_pass"]
-    assert not grid.verdict({"total_return": 0.49, "max_drawdown": 0.1}, b)["gate_pass"]
-    assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31}, b)["gate_pass"]
+    b = {"total_return": 0.5, "max_drawdown": 0.4, "cvar95": 0.02}
+    assert grid.verdict({"total_return": 0.5, "max_drawdown": 0.3, "cvar95": 0.015}, b)["gate_pass"]
+    assert not grid.verdict({"total_return": 0.49, "max_drawdown": 0.1, "cvar95": 0.01}, b)["gate_pass"]
+    assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31, "cvar95": 0.01}, b)["gate_pass"]
 
 
 def test_after_tax_column_and_tax_dial(env):
@@ -246,19 +246,31 @@ METRIC_KEYS = ["after_tax_total_return", "benchmark_cagr", "benchmark_max_drawdo
                "refusals", "return_diff", "return_ok", "shortfall", "start", "start_equity", "total_return",
                "trades", "verdict_label"]
 NEW_RESULT_KEYS = ["costs_used", "fragile", "stressed"]
+SPEC18_META = ["loss_bootstrap"]                   # added by plan spec 18; checked in their own tests
+SPEC18_RESULT = ["loss_basket"]
+PINS = ["data_sha256", "engine_commit", "engine_dirty", "limits_version"]      # 18.9, the CLI file only
+SPEC18_METRICS = ["benchmark_cvar95", "cvar95", "cvar_ok", "cvar_ratio"]
 
 
 def old_fields(r):
     """The output as text with the keys of chunk 14.4 taken out, after checking they are the only new ones."""
     r = json.loads(json.dumps(r))
     assert sorted(r) == ["best", "dials", "meta", "results", "tax_dial"]
+    for k in SPEC18_META:
+        r["meta"].pop(k, None)
     assert sorted(r["meta"]) == sorted(META_KEYS + ["cost_model"])
     del r["meta"]["cost_model"]
     for x in r["results"]:
+        for k in SPEC18_RESULT:
+            x.pop(k, None)
+        for k in SPEC18_METRICS:
+            x["metrics"].pop(k, None)
         assert sorted(x["metrics"]) == METRIC_KEYS
         assert sorted(set(x) - {"montecarlo", "curve"}) == sorted(["combo", "metrics"] + NEW_RESULT_KEYS)
         for k in NEW_RESULT_KEYS:
             del x[k]
+    for k in SPEC18_METRICS:
+        r["best"]["metrics"].pop(k, None)
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"] and sorted(r["best"]["metrics"]) == METRIC_KEYS
     return json.dumps(r, indent=1, sort_keys=True)
 
@@ -475,7 +487,7 @@ def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, cap
     t, _ = env
     assert cli.main(argv(t)) == 0
     r = json.loads((t / "g.json").read_text())
-    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}     # no new top-level key
+    assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # no other new top-level key
     assert r["meta"]["cost_model"] == 1
     assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]

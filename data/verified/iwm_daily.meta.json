@@ -14,5 +14,13 @@
     "source_run": "GitHub Actions verify-data run 47297626760 (artifact downloaded 2026-12-04)",
     "checks": "no non-positive prices; high >= open/close >= low on every row; same trading dates as SPY (plus 2026-12-03); largest daily moves fall on known market days (2020-03, 2021-05, 2025-04-09)",
     "caveat": "adjustment=all prices shift after each dividend; re-fetch rather than append"
+  },
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 502,
+    "sealed_file": "data/sealed/holdout.csv",
+    "last_date_kept": "2024-12-02",
+    "rows_kept": 2244,
+    "note": "rows dated after 2024-12-02 moved to the sealed file; first_date, last_date and row_count above describe the fetch, not this file"
   }
 }
