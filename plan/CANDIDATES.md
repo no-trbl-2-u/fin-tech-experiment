@@ -21,6 +21,63 @@
 - kind: product
 - conflicts: ADR-0020 (no unattended AI with an API key): it must run on the owner's subscription, by hand; whether SkillOpt's `claude_code_exec` backend does that is not checked. The score must not be forward return alone while forward days are few, and no run may read the sealed holdout (2024-12-03 to 2026-12-02). An edit to a skill's hard limits is never kept. Adopting it is a new rule for how the agent is tuned, so it needs the owner's ADR before any chunk is built.
 
+### [ ] [score 7.0] The paper loop generates new candidate rules, and every try is counted
+- proposed: 2026-12-06, filed from the skeptic audit (not an expand pass)
+- source signals:
+  - Audit design stream: the loop chooses among 8 hand-written entries in `candidates.yaml` (buy-and-hold, weekly trend, TSMOM, with or without a 15% vol target). Nothing proposes new rules. Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+  - The owner's goal: a loop that finds patterns and improves itself.
+- rationale: spec 18 counts and gates changes, but the pool it picks from stays fixed. A generator (parameter neighbours of the leader, new signals from the regime tags of 18.12) gives the loop something to learn, and every generated rule enters the 18.1 trial registry.
+- proposed scope: N-chunk spec
+- estimated chunks: 3
+- kind: product
+- conflicts: each generated rule raises N and so lowers DSR (ADR-0036). Generation must stay inside the tuning window and must never read the holdout (ADR-0039). Needs 18.1, 18.2 and 18.7 first.
+
+### [ ] [score 6.5] Main-window grids credit cash at the risk-free rate and start invested like the benchmark
+- proposed: 2026-12-06, filed from the skeptic audit
+- source signals:
+  - Audit gate stream: in the 2016-2024 grids, cash earns 0% and a strategy starts in cash while SPY is fully invested from day 1. Both handicap trend and rotation rules. The verifier could not confirm the size of the effect. Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+- rationale: chunk 18.11 fixes this for the long-history runs 0015 and 0016 only. The tuning-window grid that picks rules still has it, so verdicts there are biased against rules that hold cash.
+- proposed scope: 1-2 chunks (in `engine/grid.py` and `engine/backtest.py`, using `data/long/rf_daily.csv`)
+- estimated chunks: 2
+- kind: engineering
+- conflicts: changes every registered grid verdict when re-run. The re-runs must be logged as new results in `docs/experiments/`; registered numbers are never edited.
+
+### [ ] [score 5.5] Gate v2: a second benchmark, a rolling-window robustness test and a hurdle set by random data
+- proposed: 2026-12-06, filed from the skeptic audit
+- source signals:
+  - Audit gate and loop streams: the only gate pass passes in 2 of 9 calendar years and fails without 2020. On zero-edge data the best of 144 rules has a 95th-percentile excess of about +60 points (block shuffle). Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+  - The audit synthesis proposed passing on 2 or more benchmarks (SPY plus a beta-matched one or 60/40), a rolling 3-year pass rate, and a hurdle taken from shuffled data.
+- rationale: ADR-0035 widened the loss test but kept one benchmark and one full-window verdict. A rule can still pass on one lucky crash.
+- proposed scope: owner ADR first, then a 2-3 chunk spec
+- estimated chunks: 3
+- kind: product
+- conflicts: `CHARTER.md` s1 and ADR-0018 (the S&P 500 is the only yardstick). This is the owner's call and needs a new ADR and a re-signed charter before any chunk.
+
+### [ ] [score 4.5] Costs the simulator still leaves out: sell-side SEC/TAF fees, and IEX data in paper vs SIP in backtests
+- proposed: 2026-12-06, filed from the skeptic audit
+- source signals:
+  - Audit fills stream:
+    - Regulatory fees on sells are not modelled (about 0.3 bps, estimate).
+    - Paper trading prices on IEX, but backtests use SIP bars.
+    - Slippage of 1 bp and the crypto spread and slippage are placeholders.
+    - One IEX quote showed an IEF spread of 4.4 bps against the assumed 0.5.
+  - Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+- rationale: at the rule in force's turnover the drag is small (about 5-7 bps a year), so no verdict flips. The fixes stay cheap now, and they matter once turnover or crypto rules grow.
+- proposed scope: 1-2 chunks after spec 14
+- estimated chunks: 2
+- kind: engineering
+- conflicts: measured costs need paper fills (ADR-0037 asks for at least 30). Paid SIP data needs an owner ADR (ADR-0009).
+
+### [ ] [score 3.5] Paper sizing: dollar-notional orders fill a different quantity, and some fill only in part
+- proposed: 2026-12-06, filed from the skeptic audit
+- source signals:
+  - Audit fills stream: a notional paper order fills a quantity the simulator does not predict. Alpaca paper fills about 10% of orders in part. Neither is modelled. Rated low. Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+- rationale: once paper orders run, these show up as gaps between simulator and paper that `scripts/sim_gap.py` reports without a cause.
+- proposed scope: 1 chunk
+- estimated chunks: 1
+- kind: engineering
+- conflicts: none known. Waits until paper fills exist.
+
 ## Promoted
 
 (empty — populated as `/oversight` promotes candidates to the

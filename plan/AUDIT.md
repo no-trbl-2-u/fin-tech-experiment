@@ -276,6 +276,10 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
 - default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
 
+### [ ] [needs-user-call] Paper orders are still off: switch them on from your PC
+- category: tooling
+- context: on 2026-12-06 you chose to switch paper orders on so fills start to build up (ADR-0037 needs at least 30). This cloud container's GitHub proxy refused the Actions-variables call (HTTP 403).
+- default taken: nothing changed. On your PC, run `gh variable set PAPER_RUN_ACTIVE --body true` in the repo. Alpaca paper only; no real money.
 
 ### [ ] [needs-user-call] Drawdown limits: values live in code until you add the keys, and what clearing a halt does
 - category: engineering
