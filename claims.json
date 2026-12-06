@@ -1,1 +1,9 @@
-{}
+{
+  "05.1": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "05.2": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "05.3": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "05.4": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "05.5": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "06.1": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega",
+  "06.2": "privileged_agent_session|10.0.0.208|Artemis|2026-12-06T21:13:41.182Z|s:df459ae2~vega"
+}
