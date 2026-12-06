@@ -46,3 +46,8 @@ Filled in after the run. Leave empty before.
   - Even confounded, QQQ weekly 26 > IEF passed: 370.55% vs SPY 245.67%, drawdown ratio 0.687, and 290.89% after tax (above SPY's 245.67%). Same QQQ hindsight caveat as 0010.
   - A clean re-run needs 6 more attempts; check-in 2 has used 50 of 50. The owner decides.
   - Attempt count now 133.
+
+## Reproduction (2026-12-06, plan spec 18, chunk 18.10)
+
+- **Non-reproducible with today's engine; cause found.** The rows above come from the engine of commit 9a2addc, before the switch-day fix in 039afba. That engine reproduces all six rows exactly on the same bars (cut at 2024-12-02); the fixed engine gives the rows of 0013. The data did not change. Details: `docs/experiments/analysis-grid-0011-2026-12-06.md`.
+- Treat the QQQ weekly 26 > IEF pass as a bug artefact, not a pass. 0013 is the clean re-run. `results/grid-0011.json` is kept as it was.
