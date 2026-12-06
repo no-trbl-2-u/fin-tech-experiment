@@ -589,3 +589,119 @@ def test_the_rule_changes_only_past_the_evidence_bar_and_is_kept_until_the_check
     assert "Only the owner overrides it; the loop never does." in decide
     assert "changes the paper rules freely" not in SKILL
 
+
+
+# ---- 17.6: what the first real run (2026-12-05) had to guess (plan/17, acceptance A6) -------------
+
+
+def point(n, start):
+    """The sub-point of step n that starts with `start`, whole."""
+    text = step_text(n)
+    pts = [p for p in re.split(r"\n\s*- ", "\n" + text) if p.startswith(start)]
+    assert len(pts) == 1, f"step {n}: no single sub-point starting {start!r}"
+    return " ".join(pts[0].split())
+
+
+def step_text(n):
+    m = re.search(rf"^{n}\. \*\*.*?$(.*?)(?=^\d+\. \*\*|\Z)", SKILL, re.M | re.S)
+    assert m, f"no step {n}"
+    return m.group(0)
+
+
+def test_a6_step_4_gives_the_commands_for_an_empty_paper_config_and_copies_from_origin_main():
+    text = step("Current rules")[1]
+    for cmd in ("git ls-remote --exit-code --heads origin paper-config",
+                "git worktree add -B paper-config <pc> origin/paper-config",
+                "git worktree add --detach <pc>", "git -C <pc> checkout --orphan paper-config",
+                "git -C <pc> rm -rf --quiet ."):
+        assert cmd in text, cmd
+    assert text.index("git worktree add --detach <pc>") < text.index("git -C <pc> checkout --orphan paper-config")
+    assert "git fetch origin main" in text
+    for name in ("paper_rules.yaml", "candidates.yaml"):
+        assert f"git show origin/main:config/{name} > <pc>/{name}" in text, name
+    assert "not from this checkout" in text and "Git Bash" in text
+
+
+def test_a6_forward_days_of_n_is_n_minus_1_days_of_returns():
+    said = point(5, "Reading the numbers")
+    assert "`days` of N is N-1 days of returns" in said
+    assert 'never "N days of returns"' in said
+
+
+def test_a6_a_null_fragile_reads_not_known_and_beat_benchmark_is_on_the_change_rows_only():
+    said = point(5, "Reading the numbers")
+    assert "`beat_benchmark` is a field of the rows of `changes` only" in said
+    assert "no beat is claimed" in said
+    assert "or a `fragile` of null" in step("log")[1]
+    assert '"not known", never "not fragile"' in step("log")[1]
+
+
+def test_a6_step_8_expects_not_tracked_on_the_first_day_and_never_invents_a_reason():
+    text = step("AI trader")[1]
+    first = point(8, "On the first day")
+    assert 'the scorecard says the AI trader is "not tracked"' in first and "expected" in first
+    assert "next simulation run" in first and "not a failure" in first
+    none = point(8, "Nothing to separate the choices")
+    assert "nothing separates the choices" in none and "Never invent a reason" in none
+    assert "holdings of the rule in use" in none and "`{}`" not in none
+    assert text.index("On the first day") > text.index("Write the file with the script")
+
+
+def test_a6_step_9_names_the_publishing_tools_the_empty_paper_curve_the_confidence_scale_and_the_push():
+    for needle in ("mcp__claude-artifacts__guide", "mcp__claude-artifacts__publish_version",
+                   "mcp__claude-artifacts__get_artifact"):
+        assert needle in step("Dashboard")[1], needle
+    tool = point(9, "Publishing tool")
+    assert "`Artifact` tool" in tool and "`base_version`" in tool and "never invent a URL" in tool
+    curve = point(9, "The paper curve")
+    assert "no paper fills yet" in curve and "never draw a flat line" in curve
+    conf = point(9, "Confidence score")
+    assert "whole number from 1 to 5" in conf and "under 20 forward days" in conf and "ADR-0036" in conf
+    push = point(9, "Push the link")
+    assert "`dashboard_url.txt`" in push and "push `paper-config`" in push
+
+
+def test_a6_commits_use_the_pcs_git_identity():
+    said = " ".join(section("Steps").split())
+    assert "the PC's own git identity" in said and "never set one" in said
+    assert "`git config user.name`" in said
+
+
+def test_a6_the_hard_limits_are_still_word_for_word():
+    test_hard_limits_are_all_still_there()
+    test_a2_hard_limits_hold_word_for_word_beside_the_push_line()
+
+
+# ---- 17.7: the loop says whether paper orders are being sent (plan/17, acceptance A7) -------------
+
+
+def test_a7_step_3_reads_each_ledger_lines_mode_and_rule():
+    said = point(3, "Sent or dry run")
+    for words in ("`payload.dry_run`", "`payload.rules`", "`payload.strategy`", "`payload.symbol`",
+                  "`true`: the paper run printed the orders it would send and sent none",
+                  "Only `fill` lines are paper results", "`PAPER_RUN_ACTIVE`", "cannot read it",
+                  "never sets it and never edits `paper-run.yml`", "a line made under another rule is that rule's"):
+        assert words in said, words
+
+
+def test_a7_the_log_page_and_the_dashboard_say_dry_run_or_name_the_fills():
+    said = point(3, "Sent or dry run")
+    assert '"dry run: no paper orders are being sent"' in said
+    assert "name the fills" in said and "the rule each belongs to" in said
+    assert "never shown as a result" in said and "no return, no equity point and no curve" in said
+    log = step("log")[1]
+    assert "step 3's line on paper orders" in log
+    assert "step 3's line on paper orders" in step("Dashboard")[1]
+
+
+def test_a7_the_skill_never_sets_the_variable_or_edits_the_workflow():
+    for text in SKILL.splitlines():
+        assert "gh variable set" not in text, text
+        assert "paper-run.yml" not in text or "never edits" in text
+
+
+def test_a7_the_spec_describes_the_paper_mode_line():
+    spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
+    sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]
+    for words in ("dry run: no paper orders are being sent", "payload.dry_run", "payload.rules", "PAPER_RUN_ACTIVE"):
+        assert words in sec, words
