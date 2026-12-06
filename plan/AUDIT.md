@@ -319,3 +319,12 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - category: engineering
 - context: `docs/specs/quantconnect-crosscheck.md` "Cash and whole shares", `quantconnect/spy_buyhold.py`, `results/0023-qc-spy-buyhold.json`.
 - default taken: QuantConnect buys US equities in whole shares; at $2,000 a whole-share SPY buy leaves up to about 8% idle and could move the yearly return by about a point, the whole gap limit. Both sides start with $100,000 (ours via `--capital 100000`); with $0 commission and costs in basis points our returns do not depend on the cash. The port keeps QuantConnect's 0.25% cash buffer and fills by market-on-open order at the next open, as our engine does.
+
+### [ ] [needs-user-call] Options fill model: spot, fees, ledger shape and model version (05.3)
+- category: engineering
+- context: `docs/specs/options-fill.md`, `engine/options.py`, `engine/broker.py`, `config/options.yaml` (ADR-0040).
+- default taken:
+  - an option order fills at the model price on the underlying's open of the fill session (the bar an equity order fills at); equity marks use the underlying's current mark; volatility uses only closes dated before the session;
+  - the SEC fee (a share of trade value on sells) is charged beside the per-contract ORF, OCC and CAT fees, because Alpaca passes it through; Alpaca's daily round-up to the cent is not modelled;
+  - an option fill is a `fill` record with `asset_class: us_option` and `multiplier: 100` (price per share, qty in contracts); `engine.reconcile` multiplies by `multiplier`;
+  - `COST_MODEL` stays 1 (equity and crypto fills are unchanged); option rules carry their own `engine.options.OPTION_MODEL = 1`.

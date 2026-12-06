@@ -2,7 +2,8 @@
 
 reconcile(ledger, broker_positions, broker_cash, tolerance) rebuilds positions and cash
 from the ledger: starting cash (note with msg "starting_cash", or the starting_cash
-argument) plus every "fill" record (buys cost qty*price + fee, sells return qty*price - fee).
+argument) plus every "fill" record (buys cost qty*price + fee, sells return qty*price - fee; an option fill
+carries multiplier 100 and counts qty*multiplier*price).
 It compares them with the broker's and returns a Report. The report is appended to the
 ledger as kind "reconcile" unless record=False. Read-only against the broker.
 """
@@ -42,9 +43,10 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
             start = float(p["usd"])
         elif r["kind"] == "fill":
             q, px, fee = float(p["qty"]), float(p["price"]), float(p.get("fee", 0.0) or 0.0)
+            mult = float(p.get("multiplier", 1) or 1)       # an option fill: 100 shares a contract
             sign = 1 if p["side"] == "buy" else -1
             pos[p["symbol"]] = pos.get(p["symbol"], 0.0) + sign * q
-            cash = (cash or 0.0) - sign * q * px - fee
+            cash = (cash or 0.0) - sign * q * mult * px - fee
     if start is None:
         diffs.append({"item": "starting_cash", "ledger": None, "broker": None,
                       "diff": "no starting-cash record: cannot reconcile"})

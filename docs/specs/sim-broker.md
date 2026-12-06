@@ -51,7 +51,7 @@ Chunk 14.5 of plan 14 (part of acceptance A3). There are two rates. Neither chan
 
 ## Not covered
 
-Partial fills, liquidity limits, limit/stop orders, maker fills, crypto spreads measured from data, options, shorting, dividends.
+Partial fills, liquidity limits, limit/stop orders, maker fills, crypto spreads measured from data, shorting, dividends. Options (`asset_class: us_option`) are filled by the option model when `SimBroker(..., options=...)` is given: `docs/specs/options-fill.md`.
 
 ## Tests that prove it (`tests/test_broker.py`)
 

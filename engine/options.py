@@ -1,0 +1,194 @@
+"""The options fill model (plan spec 05, ADR-0040). Contract: docs/specs/options-fill.md.
+
+Config: load_options_config(path) -> dict, validated; validate_options_config(d) -> d. Both raise OptionsError on
+any problem (fail closed): a missing key, an unknown fill point, a number that is not finite and 0 or more, a half
+spread of 1 or more, a volatility window under 2 days.
+
+Price (plan 05.2):
+- parse_occ(symbol) -> Contract(root, expiry, right, strike). Uses the governor's OCC pattern; whitespace is
+  ignored, so the padded and compact forms are one contract.
+- bs_price(right, spot, strike, years, rate, vol): Black-Scholes, European, no dividends. years <= 0 is the
+  intrinsic value. vol 0 is the discounted forward's intrinsic value.
+- realised_vol(closes, window): sample standard deviation of the last `window` daily log returns, times
+  sqrt(252). Needs window + 1 closes.
+- annual_rate(daily): a simple daily rate (data/long/rf_daily.csv) as a continuous annual rate, 252 ln(1 + d).
+- years_to_expiry(today, expiry): calendar days / 365, never below 0.
+- model_price(contract, spot, today, closes, rate, window): the four above put together.
+"""
+import math
+import re
+from dataclasses import dataclass
+from datetime import date
+
+from engine.governor import _OCC, _key
+
+OPTION_MODEL = 1          # numbers the option price and fee rules; raise by one on any change to them
+MULTIPLIER = 100          # shares per contract (engine.governor.MULTIPLIER["us_option"])
+TRADING_DAYS = 252
+_OCC_PARTS = re.compile(r"^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
+
+FILL_POINTS = ("far", "half", "mid")
+FEE_KEYS = ("commission_per_contract", "orf_per_contract", "occ_per_contract", "cat_per_contract",
+            "taf_per_contract_sell", "sec_fee_rate_sell")
+
+
+class OptionsError(Exception):
+    pass
+
+
+def _fnn(x, name):
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < 0:
+        raise OptionsError(f"{name} must be a finite number, 0 or more")
+    return float(x)
+
+
+def validate_options_config(d):
+    if not isinstance(d, dict):
+        raise OptionsError("options config must be a mapping")
+    for k in ("fill_point", "half_spread", "vol_window_days", "fees"):
+        if k not in d:
+            raise OptionsError(f"missing options key: {k}")
+    if d["fill_point"] not in FILL_POINTS:
+        raise OptionsError(f"fill_point must be one of {FILL_POINTS}")
+    if _fnn(d["half_spread"], "half_spread") >= 1:
+        raise OptionsError("half_spread is a fraction of the price and must be under 1")
+    w = d["vol_window_days"]
+    if isinstance(w, bool) or not isinstance(w, int) or w < 2:
+        raise OptionsError("vol_window_days must be a whole number, 2 or more")
+    fees = d["fees"]
+    if not isinstance(fees, dict):
+        raise OptionsError("fees must be a mapping")
+    for k in FEE_KEYS:
+        if k not in fees:
+            raise OptionsError(f"missing fee key: {k}")
+        _fnn(fees[k], f"fees.{k}")
+    if fees["sec_fee_rate_sell"] >= 1:
+        raise OptionsError("fees.sec_fee_rate_sell is a fraction of trade value and must be under 1")
+    return d
+
+
+def load_options_config(path):
+    """Load and validate config/options.yaml. Raises OptionsError on any problem."""
+    try:
+        import yaml
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except Exception as e:
+        raise OptionsError(f"cannot load options config: {e}")
+    return validate_options_config(data)
+
+
+# -- the model price (plan 05.2) ---------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Contract:
+    root: str
+    expiry: date
+    right: str              # "C" | "P"
+    strike: float
+
+
+def parse_occ(symbol):
+    """An OCC contract symbol as a Contract. Raises OptionsError when it is not one."""
+    if not isinstance(symbol, str):
+        raise OptionsError("option symbol must be text")
+    key = _key(symbol)
+    m = _OCC_PARTS.match(key)
+    if not _OCC.match(key) or not m:
+        raise OptionsError(f"not an OCC option symbol: {symbol!r}")
+    root, yy, mm, dd, right, strike = m.groups()
+    try:
+        expiry = date(2000 + int(yy), int(mm), int(dd))
+    except ValueError:
+        raise OptionsError(f"bad expiry date in option symbol: {symbol!r}")
+    k = int(strike) / 1000.0
+    if k <= 0:
+        raise OptionsError(f"strike must be positive: {symbol!r}")
+    return Contract(root, expiry, right, k)
+
+
+def _ncdf(x):
+    return 0.5 * math.erfc(-x / math.sqrt(2.0))
+
+
+def intrinsic(right, spot, strike):
+    return max(spot - strike, 0.0) if right == "C" else max(strike - spot, 0.0)
+
+
+def bs_price(right, spot, strike, years, rate, vol):
+    """Black-Scholes price per share of a European option with no dividends."""
+    if right not in ("C", "P"):
+        raise OptionsError("right must be C or P")
+    for name, x in (("spot", spot), ("strike", strike)):
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x <= 0:
+            raise OptionsError(f"{name} must be a positive number")
+    for name, x in (("years", years), ("rate", rate), ("vol", vol)):
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+            raise OptionsError(f"{name} must be a finite number")
+    if vol < 0:
+        raise OptionsError("vol must be 0 or more")
+    if years <= 0:
+        return intrinsic(right, spot, strike)
+    disc = math.exp(-rate * years)
+    if vol == 0:
+        return intrinsic(right, spot, strike * disc)
+    sd = vol * math.sqrt(years)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * vol * vol) * years) / sd
+    d2 = d1 - sd
+    if right == "C":
+        return spot * _ncdf(d1) - strike * disc * _ncdf(d2)
+    return strike * disc * _ncdf(-d2) - spot * _ncdf(-d1)
+
+
+def realised_vol(closes, window):
+    """Annualised sample standard deviation of the last `window` daily log returns of `closes` (oldest first)."""
+    if isinstance(window, bool) or not isinstance(window, int) or window < 2:
+        raise OptionsError("window must be a whole number, 2 or more")
+    closes = list(closes)
+    if len(closes) < window + 1:
+        raise OptionsError(f"need {window + 1} closes for a {window}-day volatility, have {len(closes)}")
+    xs = closes[-(window + 1):]
+    if not all(isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) and c > 0 for c in xs):
+        raise OptionsError("closes must be positive numbers")
+    rets = [math.log(xs[i + 1] / xs[i]) for i in range(window)]
+    mean = sum(rets) / window
+    var = sum((r - mean) ** 2 for r in rets) / (window - 1)
+    return math.sqrt(var * TRADING_DAYS)
+
+
+def annual_rate(daily):
+    """A simple daily rate as a continuous annual rate; None is 0."""
+    if daily is None:
+        return 0.0
+    if isinstance(daily, bool) or not isinstance(daily, (int, float)) or not math.isfinite(daily) or daily <= -1:
+        raise OptionsError("daily rate must be a finite number above -1")
+    return TRADING_DAYS * math.log1p(daily)
+
+
+def years_to_expiry(today, expiry):
+    return max((expiry - today).days, 0) / 365.0
+
+
+def model_price(contract, spot, today, closes, rate, window):
+    """The model price (the mid) per share of `contract` on `today`, with the underlying at `spot`, the
+    underlying's closes before `today` (oldest first), a continuous annual `rate` and a `window`-day volatility."""
+    years = years_to_expiry(today, contract.expiry)
+    if years <= 0:
+        return intrinsic(contract.right, spot, contract.strike)
+    return bs_price(contract.right, spot, contract.strike, years, rate, realised_vol(closes, window))
+
+
+def fill_price(mid, side, fill_point, half_spread):
+    """The fill price per share: the mid moved toward the far side by the fill point (ADR-0040)."""
+    move = {"far": half_spread, "half": half_spread / 2.0, "mid": 0.0}[fill_point]
+    return mid * (1 + move) if side == "buy" else mid * (1 - move)
+
+
+def fees(side, contracts, price, fee_cfg):
+    """Fees in dollars for one fill of `contracts` at `price` per share (docs/specs/options-fill.md, "Fees")."""
+    per = (fee_cfg["commission_per_contract"] + fee_cfg["orf_per_contract"] + fee_cfg["occ_per_contract"]
+           + fee_cfg["cat_per_contract"])
+    total = per * contracts
+    if side == "sell":
+        total += fee_cfg["taf_per_contract_sell"] * contracts
+        total += fee_cfg["sec_fee_rate_sell"] * contracts * MULTIPLIER * price
+    return total

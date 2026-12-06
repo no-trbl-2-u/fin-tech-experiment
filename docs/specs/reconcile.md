@@ -4,7 +4,7 @@ Code: `engine/reconcile.py`. Status: draft. Backs the ADR-0013 caveat "the broke
 
 ## What it does
 
-- `reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=None, qty_tolerance=1e-6, broker=None, record=True)` rebuilds positions and cash from the ledger: a starting-cash record (`note` with `msg: "starting_cash"`, written by `record_starting_cash`, or the `starting_cash` argument) plus every `fill` (buy: cash falls by qty x price + fee; sell: rises by qty x price - fee).
+- `reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=None, qty_tolerance=1e-6, broker=None, record=True)` rebuilds positions and cash from the ledger: a starting-cash record (`note` with `msg: "starting_cash"`, written by `record_starting_cash`, or the `starting_cash` argument) plus every `fill` (buy: cash falls by qty x price + fee; sell: rises by qty x price - fee). A fill with a `multiplier` (an option fill, 100 shares a contract: `docs/specs/options-fill.md`) counts qty x multiplier x price; a fill without one counts 1.
 - Cash differences beyond `tolerance` (USD) and position differences beyond `qty_tolerance` (shares) are listed. A symbol held only by the broker, or only by the ledger, is a difference. No starting cash is a failure, not a pass.
 - Returns `Report(ok, differences, ledger_cash, ledger_positions)`. Unless `record=False` it appends the report as a ledger record of kind `reconcile` (new kind in `engine/ledger.py`).
 - `reconcile_broker(ledger, broker, tolerance)` reads `positions()` and `cash()` from a broker; `SimBroker.starting_cash` is used, so the SimBroker reconciles against its own fills.

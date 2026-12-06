@@ -1,0 +1,35 @@
+# Options fill model (plan spec 05, ADR-0040). Read by engine.options.load_options_config, which fails
+# closed on any missing or bad value. Engineering values, not owner decisions, except where an ADR says so.
+# Every value is marked SOURCE or ASSUMPTION, as config/costs.yaml does. Contract: docs/specs/options-fill.md.
+
+# Where a simulated option order fills, measured from the model price (the "mid"):
+#   far  = buy at mid x (1 + half_spread), sell at mid x (1 - half_spread)   (the ask / the bid)
+#   half = halfway between mid and far
+#   mid  = the model price itself (the kindest; flatters option strategies most)
+fill_point: far               # SOURCE: ADR-0040 (accepted 2026-12-06): far side is the default; the knob is the owner's.
+
+half_spread: 0.063            # ASSUMPTION: half of the 12.6% average retail option bid-ask spread
+                              # (research/raw/41-options-evidence.md, J. Finance 78(6) 2023, confidence 92 for the
+                              # figure). A fraction of the model price, not bps. Not measured on our own contracts;
+                              # the quote check (plan 05.5) compares it with Alpaca's free option data.
+
+vol_window_days: 20           # SOURCE: plan/05-options-fill-model.md "Decisions made upfront": trailing 20-day
+                              # realised volatility of the underlying's closes, annualised with sqrt(252).
+
+# Fees per contract (one contract = 100 shares of the underlying). No commission.
+# SOURCE for every fee below: Alpaca Brokerage Fee Schedule, "Pass-Through Regulatory and Exchange Fees",
+# Options table (https://files.alpaca.markets/disclosures/library/BrokFeeSched.pdf, linked from
+# https://alpaca.markets/disclosures and https://docs.alpaca.markets/us/docs/regulatory-fees; read 2026-12-06).
+# Alpaca says the rates "are subject to change without notice". It rounds each day's fee total up to the
+# cent per account; the model does not (a few cents a day at most).
+fees:
+  commission_per_contract: 0.0      # SOURCE: same schedule: no commission on equity/ETF options (index options pay
+                                    # $0.50; none are traded here). ADR-0040: no commission.
+  orf_per_contract: 0.015           # SOURCE: Options Regulatory Fee, buys and sells.
+  occ_per_contract: 0.025           # SOURCE: OCC clearing fee, buys and sells.
+  cat_per_contract: 0.0003          # SOURCE: FINRA CAT $0.000003 per executed equivalent share, 1 contract = 100
+                                    # equivalent shares; buys and sells.
+  taf_per_contract_sell: 0.0        # SOURCE: FINRA TAF on options, sells only: $0 per contract.
+  sec_fee_rate_sell: 0.0000206      # SOURCE: SEC transaction fee, sells only, $0.0000206 x trade value (premium x
+                                    # 100 x contracts). The one fee that is not per contract; kept because Alpaca
+                                    # passes it through.

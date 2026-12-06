@@ -42,6 +42,12 @@ SimBroker rules:
   then taxes it with the realised P&L and reports it as `interest`.
 - STRESS_MULTIPLIER (2) is the multiplier of the second, doubled-cost run that the grid and the backtest
   script add to each result; stress_mark() gives that result's `stressed` and `fragile` fields.
+- Options (plan spec 05, ADR-0040, docs/specs/options-fill.md): with options=<config/options.yaml>, a us_option
+  order on an OCC symbol fills at the engine.options model price (Black-Scholes on the underlying's open of the
+  session, the underlying's realised volatility from the closes marked before today, the cash_rate's rate or 0)
+  moved by the fill point, plus per-contract fees. Whole contracts only, long only, x100 per contract. options=None
+  refuses every option order. Equity marks options at the model price. Option fills carry asset_class and
+  multiplier in the ledger. COST_MODEL is unchanged: the option rules are numbered by engine.options.OPTION_MODEL.
 """
 import copy
 import math
@@ -49,6 +55,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date
 from typing import Optional, Protocol, Union
 
+from engine import options as opt
 from engine.governor import check
 
 
@@ -197,7 +204,8 @@ def load_costs(path):
 
 
 class SimBroker:
-    def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None, cash_rate=None):
+    def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None, cash_rate=None,
+                 options=None):
         self._safety = safety     # engine.safety.Safety or None (off: backtests and grids run without latches)
         self._fractional = bool(fractional)
         self._start = _fnn(starting_cash, "starting_cash")
@@ -217,6 +225,55 @@ class SimBroker:
         self._n_refusals = 0
         self._cash_rate = cash_rate     # None: cash earns nothing (default); else {date: simple daily rate}
         self._interest = 0.0
+        try:            # None: option orders are refused (default); else the validated options config
+            self._opts = None if options is None else opt.validate_options_config(options)
+        except opt.OptionsError as e:
+            raise BrokerError(str(e))
+        self._closes = {}       # symbol -> {date: close}, from mark_close (the option model's volatility input)
+        self._options = set()   # symbols ever filled as us_option (marked by the model, x100 per contract)
+
+    # -- options ------------------------------------------------------------
+    def _option_mid(self, contract, day):
+        """The model price per share of `contract` at the underlying's current mark on `day`."""
+        spot = self._marks.get(contract.root)
+        if spot is None:
+            raise BrokerError(f"no mark for the underlying {contract.root}")
+        window = self._opts["vol_window_days"] if self._opts else 20
+        hist = [c for d, c in sorted(self._closes.get(contract.root, {}).items()) if d < day]
+        rate = 0.0
+        if self._cash_rate is not None:
+            known = [d for d in self._cash_rate if d <= day]
+            rate = opt.annual_rate(self._cash_rate[max(known)]) if known else 0.0
+        try:
+            return opt.model_price(contract, spot, day, hist, rate, window)
+        except opt.OptionsError as e:
+            raise BrokerError(f"no model price for {contract.root} option: {e}")
+
+    def _settle_expired(self, day):
+        """Close in cash every option position whose expiry date is before `day` (ADR-0040): the intrinsic value
+        at the underlying's close on the expiry date (the latest close on or before it), x100 per contract. A
+        ledger `fill` with settlement true, no fee; not an order, so it skips the governor."""
+        for sym in sorted(s for s in self._options if self._pos.get(s, 0) > 0):
+            c = opt.parse_occ(sym)
+            if c.expiry >= day:
+                continue
+            closes = {d: x for d, x in self._closes.get(c.root, {}).items() if d <= c.expiry}
+            if not closes:
+                raise BrokerError(f"no close of {c.root} on or before {c.expiry} to settle {sym}")
+            cd = max(closes)
+            px = opt.intrinsic(c.right, closes[cd], c.strike)
+            q = self._pos[sym]
+            proceeds = q * opt.MULTIPLIER * px
+            pnl = proceeds - self._avg[sym] * q
+            self._cash += proceeds
+            self._realised += pnl
+            self._pos[sym] = 0.0
+            self._avg.pop(sym, None)
+            self._ledger.append("fill", {"symbol": sym, "side": "sell", "qty": q, "price": px, "fee": 0.0,
+                                         "date": day.isoformat(), "realised_pnl": pnl, "asset_class": "us_option",
+                                         "multiplier": opt.MULTIPLIER, "settlement": True,
+                                         "expiry": c.expiry.isoformat(), "underlying_close": closes[cd],
+                                         "underlying_close_date": cd.isoformat()})
 
     # -- state --------------------------------------------------------------
     def positions(self):
@@ -228,7 +285,9 @@ class SimBroker:
     def equity(self):
         total = self._cash
         for s, q in self._pos.items():
-            if q > 0:
+            if q > 0 and s in self._options:        # an option: the model price x 100 per contract
+                total += q * opt.MULTIPLIER * self._option_mid(opt.parse_occ(s), self._today)
+            elif q > 0:
                 if s not in self._marks:
                     raise BrokerError(f"no mark for held symbol {s}")
                 total += q * self._marks[s]
@@ -300,6 +359,8 @@ class SimBroker:
                     credit = self._cash * self._cash_rate[bar.date]
                     self._cash += credit
                     self._interest += credit
+            if self._options:
+                self._settle_expired(bar.date)      # options past expiry close in cash before anything else
             self._day_start_equity = self.equity()
             self._orders_today = 0
             self._today = bar.date
@@ -309,6 +370,7 @@ class SimBroker:
 
     def mark_close(self, bar):
         self._marks[bar.symbol] = bar.close
+        self._closes.setdefault(bar.symbol, {})[bar.date] = bar.close
 
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order):
@@ -320,6 +382,10 @@ class SimBroker:
 
     def _normalise(self, order):
         """Apply the qty rules. Returns (order, None) or (order, refusal reason)."""
+        if order.asset_class == "us_option":
+            if order.qty != int(order.qty):
+                return order, "options trade in whole contracts: qty must be a whole number"
+            return order, None
         if self._fractional or order.asset_class == "crypto":
             q = math.floor(order.qty * QTY_SCALE + 1e-6) / QTY_SCALE
             px = order.est_price if order.est_price is not None else self._marks.get(order.symbol)
@@ -338,6 +404,12 @@ class SimBroker:
             if why:
                 return self._refuse("broker", [why], order)
             gov_order = order.to_governor()
+            option = order.asset_class == "us_option"
+            if option and gov_order["est_price"] is None and self._today is not None:
+                try:            # the governor prices the premium x 100; no model price leaves it to refuse
+                    gov_order["est_price"] = self._option_mid(opt.parse_occ(order.symbol), self._today)
+                except (opt.OptionsError, BrokerError):
+                    pass
             if gov_order["est_price"] is None and order.symbol in self._marks:
                 gov_order["est_price"] = self._marks[order.symbol]
             decision = check(gov_order, self._gov_state(), self._limits)
@@ -348,23 +420,42 @@ class SimBroker:
         self._orders_today += 1
         self._ledger.append("order", {"order": order.to_payload(), "sim_date": self._today.isoformat()})
 
-        bar = self._bars.get(order.symbol)
+        contract = None
+        if option:
+            if self._opts is None:
+                return self._refuse("broker", ["no options config"], order)
+            try:
+                contract = opt.parse_occ(order.symbol)
+            except opt.OptionsError as e:
+                return self._refuse("broker", [str(e)], order)
+        bar = self._bars.get(contract.root if option else order.symbol)
         if bar is None or self._today is None:
             return self._refuse("broker", ["no session in progress for this symbol"], order)
         if order.signal_date is None or bar.date <= order.signal_date:
             return self._refuse("broker", ["fill bar must be later than the signal bar"], order)
         crypto = order.asset_class == "crypto"
-        c = self._costs.get("crypto") if crypto else self._costs
-        if c is None:
-            return self._refuse("broker", ["no crypto costs configured"], order)
-        adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
-        price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)
-        fee = order.qty * price * c["fee_taker_bps"] / 10_000.0 if crypto else c["commission_usd"]
+        mult = opt.MULTIPLIER if option else 1
+        if option:
+            if contract.expiry < bar.date:
+                return self._refuse("broker", [f"option expired on {contract.expiry}"], order)
+            try:
+                mid = self._option_mid(contract, bar.date)
+            except BrokerError as e:
+                return self._refuse("broker", [str(e)], order)
+            price = opt.fill_price(mid, order.side, self._opts["fill_point"], self._opts["half_spread"])
+            fee = opt.fees(order.side, order.qty, price, self._opts["fees"])
+        else:
+            c = self._costs.get("crypto") if crypto else self._costs
+            if c is None:
+                return self._refuse("broker", ["no crypto costs configured"], order)
+            adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
+            price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)
+            fee = order.qty * price * c["fee_taker_bps"] / 10_000.0 if crypto else c["commission_usd"]
         held = self._pos.get(order.symbol, 0.0)
         pnl = 0.0
         if order.side == "buy":
-            cost = order.qty * price + fee
-            if cost > self._cash and self._fractional and not crypto and self._cash > fee:
+            cost = order.qty * mult * price + fee
+            if cost > self._cash and self._fractional and not crypto and not option and self._cash > fee:
                 # The order was sized at the signal close; the open (plus costs) can be higher.
                 # Fill what the cash buys, like an Alpaca notional market order for the cash
                 # (PLAN item G). Rounded down to 6 decimals; logged as a note.
@@ -382,7 +473,7 @@ class SimBroker:
         else:
             if order.qty > held + 1e-9:
                 return self._refuse("broker", ["insufficient shares (no shorting)"], order)
-            proceeds = order.qty * price - fee
+            proceeds = order.qty * mult * price - fee
             pnl = proceeds - self._avg[order.symbol] * order.qty
             self._cash += proceeds
             self._pos[order.symbol] = round(max(held - order.qty, 0.0), 9)
@@ -390,9 +481,15 @@ class SimBroker:
                 self._avg.pop(order.symbol, None)
             self._realised += pnl
         self._n_fills += 1
+        if option:
+            self._options.add(order.symbol)
         fill = Fill(order.symbol, order.side, order.qty, price, fee, bar.date, pnl)
-        self._ledger.append("fill", {"symbol": fill.symbol, "side": fill.side, "qty": fill.qty,
-                                     "price": fill.price, "fee": fill.fee, "bar_open": bar.open,
-                                     "date": fill.date.isoformat(), "realised_pnl": pnl,
-                                     "signal_date": order.signal_date.isoformat()})
+        payload = {"symbol": fill.symbol, "side": fill.side, "qty": fill.qty,
+                   "price": fill.price, "fee": fill.fee, "bar_open": bar.open,
+                   "date": fill.date.isoformat(), "realised_pnl": pnl,
+                   "signal_date": order.signal_date.isoformat()}
+        if option:              # price is per share, qty in contracts; bar_open is the underlying's
+            payload.update(asset_class="us_option", multiplier=mult, model_price=mid,
+                           fill_point=self._opts["fill_point"])
+        self._ledger.append("fill", payload)
         return fill
