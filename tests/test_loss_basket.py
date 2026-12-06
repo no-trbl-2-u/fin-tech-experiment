@@ -129,3 +129,50 @@ def test_dashboard_rows_carry_the_basket_when_the_result_has_one(tmp_path):
     assert set(rows[1]) >= {"cv", "bcv", "cvi", "c21", "ul", "w21", "tuw", "cal"}
     html = (bd.TEMPLATE).read_text(encoding="utf-8")
     assert "function loss(r)" in html and "Bad-day loss" in html
+
+
+# ---- 18.4: the CVaR95 limb of the grid verdict (acceptance A4) ----------------------------------------------
+
+def test_verdict_fails_a_rule_whose_cvar95_is_over_three_quarters_of_the_benchmarks():
+    b = {"total_return": 0.5, "max_drawdown": 0.4, "cvar95": 0.02}
+    good = {"total_return": 0.6, "max_drawdown": 0.2}
+    assert grid.verdict({**good, "cvar95": 0.015}, b)["gate_pass"]                 # exactly 0.75x passes
+    v = grid.verdict({**good, "cvar95": 0.0151}, b)
+    assert not v["gate_pass"] and v["return_ok"] and v["drawdown_ok"] and not v["cvar_ok"]
+    assert v["cvar_ratio"] == pytest.approx(0.755)
+    assert not grid.verdict(good, b)["gate_pass"]                                  # no CVaR: fails closed
+    assert not grid.verdict({**good, "cvar95": 0.001}, {**b, "cvar95": 0.0})["gate_pass"]
+
+
+def test_grid_gates_on_cvar_over_the_same_dates_as_spy(tmp_path):
+    """A rule with SPY's return and a smaller drawdown but SPY-sized bad days fails on the new limb only."""
+    ds = weekdays(date(2018, 1, 2), 700)
+    spy, rule = [100.0], [100.0]
+    for i in range(1, len(ds)):
+        shock = -0.03 if i % 20 == 0 else 0.004
+        spy.append(spy[-1] * (1 + shock))
+        rule.append(rule[-1] * (1 + shock * (1.0 if shock < 0 else 1.02)))
+    write_csv(tmp_path / "spy.csv", ds, spy)
+    write_csv(tmp_path / "abc.csv", ds, rule)
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    spec = grid.load_spec({"symbols": ["ABC"], "csv": {"ABC": str(tmp_path / "abc.csv")},
+                           "benchmark": {"symbol": "SPY", "csv": str(tmp_path / "spy.csv")},
+                           "window": {"start": "2018-01-02", "end": ds[-1].isoformat()},
+                           "strategies": [{"name": "buyhold"}], "limits": str(tmp_path / "lim.yaml"),
+                           "costs": COSTS_PATH, "loss_bootstrap": {"n": 5}})
+    r = grid.run_grid(spec)
+    met = r["results"][0]["metrics"]
+    assert met["cvar95"] == pytest.approx(r["results"][0]["loss_basket"]["strategy"]["cvar95"])
+    assert met["benchmark_cvar95"] == pytest.approx(r["results"][0]["loss_basket"]["benchmark"]["cvar95"])
+    assert met["cvar_ratio"] > 0.75 and met["cvar_ok"] is False and met["gate_pass"] is False
+    assert "cvar_ratio <= 0.75" in r["meta"]["gate"]
+
+
+def test_dashboard_pass_needs_the_cvar_limb_on_new_rows_only():
+    import build_dashboard as bd
+    old = {"ret": 0.6, "bret": 0.5, "ddr": 0.6}
+    assert bd.passes(old)
+    assert bd.passes({**old, "cvr": 0.75}) and not bd.passes({**old, "cvr": 0.76})
+    assert not bd.passes({**old, "cvr": None})
+    html = bd.TEMPLATE.read_text(encoding="utf-8")
+    assert 'r.cvr<=.75' in html

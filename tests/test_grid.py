@@ -116,10 +116,10 @@ def test_expand_and_bad_specs(env):
 
 
 def test_verdict_gate():
-    b = {"total_return": 0.5, "max_drawdown": 0.4}
-    assert grid.verdict({"total_return": 0.5, "max_drawdown": 0.3}, b)["gate_pass"]
-    assert not grid.verdict({"total_return": 0.49, "max_drawdown": 0.1}, b)["gate_pass"]
-    assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31}, b)["gate_pass"]
+    b = {"total_return": 0.5, "max_drawdown": 0.4, "cvar95": 0.02}
+    assert grid.verdict({"total_return": 0.5, "max_drawdown": 0.3, "cvar95": 0.015}, b)["gate_pass"]
+    assert not grid.verdict({"total_return": 0.49, "max_drawdown": 0.1, "cvar95": 0.01}, b)["gate_pass"]
+    assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31, "cvar95": 0.01}, b)["gate_pass"]
 
 
 def test_after_tax_column_and_tax_dial(env):
@@ -248,6 +248,7 @@ METRIC_KEYS = ["after_tax_total_return", "benchmark_cagr", "benchmark_max_drawdo
 NEW_RESULT_KEYS = ["costs_used", "fragile", "stressed"]
 SPEC18_META = ["loss_bootstrap"]                   # added by plan spec 18; checked in their own tests
 SPEC18_RESULT = ["loss_basket"]
+SPEC18_METRICS = ["benchmark_cvar95", "cvar95", "cvar_ok", "cvar_ratio"]
 
 
 def old_fields(r):
@@ -261,10 +262,14 @@ def old_fields(r):
     for x in r["results"]:
         for k in SPEC18_RESULT:
             x.pop(k, None)
+        for k in SPEC18_METRICS:
+            x["metrics"].pop(k, None)
         assert sorted(x["metrics"]) == METRIC_KEYS
         assert sorted(set(x) - {"montecarlo", "curve"}) == sorted(["combo", "metrics"] + NEW_RESULT_KEYS)
         for k in NEW_RESULT_KEYS:
             del x[k]
+    for k in SPEC18_METRICS:
+        r["best"]["metrics"].pop(k, None)
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"] and sorted(r["best"]["metrics"]) == METRIC_KEYS
     return json.dumps(r, indent=1, sort_keys=True)
 

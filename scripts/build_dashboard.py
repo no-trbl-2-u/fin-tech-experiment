@@ -49,6 +49,8 @@ def rows_for(exp, results_dir):
         lb = x.get("loss_basket")
         if lb:                                     # ADR-0035 (18.3): a result file from before it has none
             out[-1].update(loss_row(lb))
+        if m.get("cvar_ratio") is not None or "cvar_ok" in m:     # ADR-0035 limb (18.4): newer grids only
+            out[-1]["cvr"] = None if m.get("cvar_ratio") is None else round(m["cvar_ratio"], 4)
     return out
 
 
@@ -75,6 +77,10 @@ def label(r):
 
 
 def passes(r):
+    """The gate on one row. A row from a grid since 18.4 carries `cvr` and needs CVaR95 <= 0.75x SPY's too
+    (ADR-0035; None there fails); an older row has no `cvr` and is read under the gate it ran with."""
+    if "cvr" in r and (r["cvr"] is None or r["cvr"] > 0.75):
+        return False
     return r["ret"] >= r["bret"] and r["ddr"] <= 0.75
 
 

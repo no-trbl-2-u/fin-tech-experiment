@@ -11,7 +11,8 @@ Binding choices (ADR-0019, ADR-0011):
 - Every combination is one attempt. attempt_count == len(results) == the grid size the
   experiment file states.
 - Gate verdict: pass iff strategy total return >= benchmark total return AND
-  max drawdown <= 0.75 * benchmark max drawdown. Labelled tuning-window only, not a pass.
+  max drawdown <= 0.75 * benchmark max drawdown AND (ADR-0035) CVaR95 of daily returns <= 0.75 * the
+  benchmark's CVaR95 over the same dates. Labelled tuning-window only, not a pass.
 - config/limits.yaml is never modified: each combo gets a variant file in a temp dir.
 - Memory: one combo at a time; bars are loaded once, curves and ledgers are discarded.
 - Loss basket (ADR-0035, plan/18 chunk 18.3): each result has `loss_basket` (engine.metrics.basket_report: CVaR95,
@@ -36,11 +37,13 @@ from engine.data import SessionClock, load_tuning_bars
 from engine.holdout import TUNING_END
 from engine.governor import load_limits
 from engine.ledger import Ledger
-from engine.metrics import after_tax_return, basket_intervals, basket_ranks, basket_report, benchmark_curve, compare
+from engine.metrics import (after_tax_return, basket_intervals, basket_ranks, basket_report, benchmark_curve,
+                            compare, loss_basket)
 from engine.montecarlo import replay
 from engine.strategies import TSMOM, BuyAndHold, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
 
 DD_RATIO_MAX = 0.75
+CVAR_RATIO_MAX = 0.75       # ADR-0035: CVaR95 of daily returns at most 0.75 x the benchmark's, same dates
 MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
 LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
@@ -201,13 +204,20 @@ def expand(spec):
 
 
 def verdict(strategy_metrics, bench_metrics):
-    """ADR-0019 gate on one window. Always labelled tuning-window only."""
+    """ADR-0019 gate with ADR-0035's third limb, on one window. Always labelled tuning-window only.
+
+    Both dicts need `total_return`, `max_drawdown` and `cvar95` (engine.metrics.cvar of daily returns, a positive
+    loss) over the same dates. A missing CVaR95, or a benchmark CVaR95 that is not a positive loss, fails the
+    limb: the gate fails closed."""
     bmdd = bench_metrics["max_drawdown"]
     ratio = strategy_metrics["max_drawdown"] / bmdd if bmdd > 0 else None
     ret_ok = strategy_metrics["total_return"] >= bench_metrics["total_return"]
     dd_ok = ratio is not None and ratio <= DD_RATIO_MAX
-    return {"dd_ratio": ratio, "return_ok": ret_ok, "drawdown_ok": dd_ok, "gate_pass": bool(ret_ok and dd_ok),
-            "label": VERDICT_LABEL}
+    cv, bcv = strategy_metrics.get("cvar95"), bench_metrics.get("cvar95")
+    cvar_ratio = cv / bcv if (cv is not None and bcv is not None and bcv > 0) else None
+    cvar_ok = cvar_ratio is not None and cvar_ratio <= CVAR_RATIO_MAX
+    return {"dd_ratio": ratio, "return_ok": ret_ok, "drawdown_ok": dd_ok, "cvar_ratio": cvar_ratio,
+            "cvar_ok": cvar_ok, "gate_pass": bool(ret_ok and dd_ok and cvar_ok), "label": VERDICT_LABEL}
 
 
 def _write_variants(tmp, combo, spec, base_limits, base_costs):
@@ -330,7 +340,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
             except Exception as e:
                 raise GridError(f"benchmark does not cover {combo['symbol']} dates: {e}")
             s, b = cmp_["strategy"], cmp_["benchmark"]
-            v = verdict(s, b)
+            lb = loss_basket(curve), loss_basket(bcurve)                 # same dates: compare() checked them
+            v = verdict({**s, "cvar95": lb[0]["cvar95"]}, {**b, "cvar95": lb[1]["cvar95"]})
             results.append({"combo": combo, "metrics": {
                 "total_return": s["total_return"], "cagr": s["cagr"], "max_drawdown": s["max_drawdown"],
                 "benchmark_total_return": b["total_return"], "benchmark_cagr": b["cagr"],
@@ -343,7 +354,10 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                                                            broker.tax_report()["realised_pnl"], tax_rate),
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
-                "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
+                "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat(),
+                # the four below are new with 18.4 (ADR-0035); gate_pass now needs cvar_ok too
+                "cvar95": lb[0]["cvar95"], "benchmark_cvar95": lb[1]["cvar95"], "cvar_ratio": v["cvar_ratio"],
+                "cvar_ok": v["cvar_ok"]}})
             # ADR-0035 loss basket (18.3): reported for the strategy and the benchmark, with block-bootstrap intervals.
             key = (dates[0], dates[-1], len(dates))
             if key not in bench_ci:
@@ -381,7 +395,7 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                      "window_end_full": spec["end"].isoformat(), "holdout_years": spec["holdout_years"],
                      "tuning_end": {s: te.isoformat() for s, (te, _) in windows.items()},
                      "holdout_untouched": True, "holdout_starts_after": hold_from.isoformat(),
-                     "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX}",
+                     "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX} AND cvar_ratio <= {CVAR_RATIO_MAX}",
                      "verdict_label": VERDICT_LABEL, "cost_model": COST_MODEL, "loss_bootstrap": boot,
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
