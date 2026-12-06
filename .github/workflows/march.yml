@@ -1,6 +1,6 @@
 name: march
 
-# The cloud build loop (ADR-0032, plan/09-cloud-build-loop.md). One run
+# The cloud build loop (ADR-0032; plan/bearings.md, .github/CLOUD_LOOP.md). One run
 # is one tick: it builds at most one chunk of plan/ and opens a pull
 # request. It never pushes main, never merges, and never trades: no
 # broker key and no alert key is named anywhere in this file, and
@@ -143,6 +143,7 @@ jobs:
       quota_status: ${{ steps.quota.outputs.status }}
       quota_resets: ${{ steps.quota.outputs.resets }}
       lost: ${{ steps.lost.outputs.lost }}
+      refused: ${{ steps.refused.outputs.refused }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -163,6 +164,7 @@ jobs:
           cp scripts/cloud/quota.mjs "$RUNNER_TEMP/quota.mjs"
           cp scripts/cloud/lost.mjs "$RUNNER_TEMP/lost.mjs"
           cp scripts/cloud/idle.mjs "$RUNNER_TEMP/idle.mjs"
+          cp scripts/cloud/refused.mjs "$RUNNER_TEMP/refused.mjs"
 
       # The Claude Code CLI at a pinned version, not the GitHub action:
       # the action fetches a token of its own, and this step must hold
@@ -309,6 +311,20 @@ jobs:
           path: ${{ runner.temp }}/tick.bundle
           retention-days: 3
 
+      # A tick the model refused (not logged in, a token that was
+      # refused or has expired) is a failure, not a quiet day: this step
+      # fails the job, so the release job opens the "Cloud build tick
+      # crashed" issue. It runs last so every step above has finished,
+      # and it stands down on a weekly quota lockout (the quota job's
+      # pause issue). A tick with nothing to build never gets here with
+      # a refusal, and ends green. Plan/17, chunk 17.2.
+      - name: A refused model call fails the tick
+        id: refused
+        if: always() && steps.run_next.conclusion != 'skipped'
+        env:
+          QUOTA_STATUS: ${{ steps.quota.outputs.status }}
+        run: node "$RUNNER_TEMP/refused.mjs" check "$RUNNER_TEMP/claude.jsonl" --quota-status "$QUOTA_STATUS"
+
   land:
     needs: [pick, build]
     if: needs.build.outputs.commits != '' && needs.build.outputs.commits != '0'
@@ -434,7 +450,7 @@ jobs:
           if [ "$existing" -eq 0 ]; then
             gh issue create \
               --title "Cloud build tick crashed: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-              --body "A cloud build tick failed (the land job's fence names any path it refused). Run: $RUN_URL"
+              --body "A cloud build tick failed (the land job's fence names any path it refused; a refused model call, such as 'Not logged in', is a failure too: renew the model token, see .github/CLOUD_LOOP.md). Run: $RUN_URL"
           fi
 
   # A weekly lockout is not a crash: ONE pause issue, no crash issue

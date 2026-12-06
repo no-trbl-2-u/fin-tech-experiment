@@ -12,7 +12,7 @@ Code: `engine/strategies.py`. Status: draft. These are the two controls (ROADMAP
 
 ## Dual momentum (`DualMomentum`), a published baseline
 
-Plan 15, chunk 15.2. A fixed baseline to beat, not a chosen strategy. It is not in `engine/paper_rules.py` or `config/candidates.yaml`: the daily loop cannot select or tune it. Since chunk 15.3 the forward simulation runs it as the `dual-momentum` baseline ("Baselines" below). It has not been run on real bars.
+Plan 15, chunk 15.2. A fixed baseline to beat, not a chosen strategy. It is not in `engine/paper_rules.py` or `config/candidates.yaml`: the daily loop cannot select or tune it. Since chunk 15.3 the forward simulation runs it as the `dual-momentum` baseline ("Baselines" below). It has not been run on real bars on a scheduled day: at the daily simulation's 21:23 UTC the day's BTC/USD bar is not complete (00:00 UTC), so the entry reads `no bars` that day and `ran` on a run after 00:00 UTC (`docs/specs/loop-log.md`, "The daily simulation fetches the baselines' bars"; chunk 17.4).
 
 `DualMomentum(risky, out, months=12)`, run by `engine.backtest.run_multi`. The baseline uses `risky=("SPY", "QQQ", "IWM")`, `out="IEF"` (the plan's symbols).
 

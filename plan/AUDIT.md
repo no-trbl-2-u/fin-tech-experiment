@@ -286,3 +286,8 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - the governor cannot see the rule's own target, so the daily run halves the target weights and the governor caps a buy at 50% of the position cap while de-risked;
   - the drawdown is measured on the account equity the broker reports (the whole paper account), not the virtual $2,000 of ADR-0024, so it will rarely trip on paper until that is settled;
   - clearing a halt (deleting its file) does not reset the peak: if equity is still 22% below the old peak the halt sets again at the next run.
+
+### [ ] [needs-user-call] The daily loop's scripts are not all on the unattended allow-list (17.1)
+- category: tooling
+- context: `tests/test_daily_loop_allowlist.py` reads `.claude/skills/daily-loop/SKILL.md` and `.claude/settings.json`. With `PY` as plain `python` every script is covered. On this PC `PY` is the `uv run` form, and none of `scripts/loop_scorecard.py`, `loop_decision.py`, `sim_gap.py`, `ai_decision.py`, `loop_idea.py`, `run_grid.py`, `run_backtest.py` is covered, so a scheduled run stops at the first one. Other commands the skill runs and the list lacks: `python -c` (step 6's candidates check), `gh pr create` and `git push origin idea/<date>` (step 11). The agent never edits `.claude/settings.json`.
+- default taken: the uv test is an expected failure that names the gap. To close it, add to `permissions.allow`: `Bash(uv run --no-project --with-requirements requirements.txt python scripts/:*)`, `Bash(uv run --no-project --with-requirements requirements.txt python -c:*)`, `Bash(gh pr create:*)`, `Bash(git push origin idea/:*)`, and, since 17.6 names `git -C <pc> ...` in step 4, `Bash(git -C:*)`, then delete the `xfail` marker in the test.
