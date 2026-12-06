@@ -276,3 +276,11 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
 - default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
 
+
+### [ ] [needs-user-call] Trial registry: where it lives and what one line is (18.1)
+- category: engineering
+- context: `engine/trials.py`, `docs/specs/loop-log.md` "Trial registry" (ADR-0036).
+- default taken:
+  - the registry is `log/trials.jsonl` on `paper-config`, beside `log/decisions.jsonl`; the loop's `scripts/loop_decision.py --trials` adds the day's forward entries and every stored `results/` file before it logs, so check-in grids run on `main` are counted there too;
+  - a forward test is one evaluation per rule and forward start, not one per day; each grid combination is one per experiment, each cost dial value its own line;
+  - N, the count a decision line carries and the Deflated Sharpe uses, is every line (153 from the stored files alone); distinct and effective N are reported beside it.

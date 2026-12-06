@@ -1106,3 +1106,48 @@ Made-up forward dicts, bars and rates; every rate is in the test or in a tempora
 - Also: `test_a3_a_rate_of_zero_changes_nothing_and_a_higher_rate_takes_more`, `test_a3_figures_come_from_the_three_fields_not_from_the_curve_or_total_return`, `test_a3_a_field_that_is_not_a_usable_number_gives_null_figures_and_says_so`, `test_a3_one_forward_day_gives_no_figures_never_a_zero`, `test_a3_the_ai_trader_is_no_rule_and_gets_no_line`, `test_a3_the_section_is_the_last_and_every_other_section_is_what_it_is_without_the_flag`, `test_a3_score_leaves_its_inputs_alone`.
 - The command line: `test_cli_with_a_rate_writes_the_section_and_never_prints_the_rate`, `test_cli_a_bad_forward_file_with_the_flag_still_exits_two_and_writes_nothing`.
 - The real writer's fields: `test_forward_sim_then_the_scorecard_with_a_made_up_rate`.
+
+## Trial registry
+
+Code: `engine/trials.py` (plan spec 18, chunk 18.1, acceptance A1; ADR-0036). Every evaluation of a rule is one JSON line in an append-only file, `log/trials.jsonl`, beside `log/decisions.jsonl` on the `paper-config` branch. `engine/trials.py` is the only writer. It is given a file path; it reads no git, no network and no market data.
+
+### The line
+
+| Field | Meaning |
+|---|---|
+| `recorded` | The day the line was written, `YYYY-MM-DD`. |
+| `source` | `grid` (`scripts/run_grid.py` or a stored `results/grid-NNNN.json`), `backtest` (a stored `results/NNNN-*.json`), `forward` (an entry of a forward file's `results`) or `loop`. |
+| `run` | The experiment number for a grid or a backtest; null for a forward evaluation. |
+| `rule` | The rule as evaluated: a grid's whole `combo` (its cost dial and any limit dial included), a forward entry's `rule`, or null for the AI trader. |
+| `key` | `distinct_key(rule)`: the rule as it trades, by `engine.loop_log.rule_key` for the paper keys plus `; k=v` for any other key, the cost dial left out. `AI trader` for null. |
+| `window` | `{start, end}` of the evaluation. |
+| `returns` | The return series as `[date, return]` pairs (weekly for a grid run with `--trials`, daily for a forward entry), or null when none was kept (a stored result file keeps no curve). |
+| `returns_sha256` | sha256 of `returns` as stored (compact JSON), or null. |
+| `costs` | The costs used, or null. |
+| `gate` | The gate numbers of the evaluation (return, the benchmark's, max drawdown, ratio, pass, `fragile`), or null. |
+
+Fields are added, never renamed. A line is never deleted or rewritten, so a candidate dropped from `candidates.yaml` stays counted.
+
+### One evaluation, one line
+
+`identity(line)` is the source, the run, the whole rule and the window start. `append` skips a line whose identity is already in the file. A forward test that grows by a day keeps its window start, so a rule is counted once per forward start however many days it is scored. A grid's combinations are counted once per experiment, each cost dial value on its own line.
+
+### The three counts
+
+`counts(lines)`:
+
+- `n`: every line. This is the trial count N that a decision line's `attempt_count` carries (below) and that the evidence bar's Deflated Sharpe uses (ADR-0036).
+- `distinct`: the number of `key`s. The cost dial does not make a new rule.
+- `effective`: the distinct rules clustered by the correlation of their return series: each key's longest series; Pearson correlation on the dates two series share (under 20 shared dates, or no series, reads as 0); average linkage, merging while the average correlation between two clusters is at least `cut`, 0.7. A rule with no series is a cluster of its own. The stored result files keep no curves, so until grids are re-run with `--trials` their rules count one each. The cut is an engineering default (plan/AUDIT.md, `[needs-user-call]`).
+
+On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the audit's 38.
+
+### What feeds it
+
+- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
+- `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted. The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
+- `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
+
+### Tests (`tests/test_trials.py`)
+
+Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 38 distinct rules; `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.

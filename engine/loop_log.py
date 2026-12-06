@@ -18,6 +18,8 @@ Contract:
   line raises with its line number (`e.line`); no line is ever skipped.
 - `append(path, decision)` checks the whole file and the new line before it writes anything, then
   writes exactly one UTF-8 line ending in a newline.
+- `trial_counts(trials_path)` is where the attempt count comes from once the trial registry
+  (engine/trials.py, plan/18) is given: its `n`, every evaluation ever recorded.
 """
 import json
 import os
@@ -123,6 +125,15 @@ def check(d, prev=None):
         if d["attempt_count"] < prev["attempt_count"]:
             raise _bad("attempt_count", f"{d['attempt_count']} is less than the last line's {prev['attempt_count']}")
     return d
+
+
+def trial_counts(trials_path, pending=()):
+    """The trial registry's counts (engine/trials.py, plan/18 chunk 18.1): {"n", "distinct", "effective",
+    "cut"}, with the lines of `pending` that are not yet in the file counted as if written. `n` is the
+    attempt count a decision line carries when the registry is given; nothing here writes."""
+    from engine import trials                      # trials imports this module
+    existing = trials.read(trials_path)
+    return trials.counts(existing + trials.new_lines(existing, list(pending)))
 
 
 def _load(path):

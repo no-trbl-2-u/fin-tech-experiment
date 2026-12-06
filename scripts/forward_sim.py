@@ -39,6 +39,8 @@ them before `decisions`. The benchmark's three are the top-level `benchmark_resu
 `benchmark_curve`. No tax rate is read or applied here: scripts/loop_scorecard.py --tax works out the
 after-tax return from these. Every older field is as it was. Contract: docs/specs/loop-log.md, "After-tax
 fields in the forward file".
+Trial registry (plan/18, chunk 18.1): with --trials <file>, each entry of `results` that the registry has not
+counted yet (engine/trials.py: same rule, same forward start) is added to it, once. The forward file is the same.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -56,7 +58,7 @@ from functools import partial  # noqa: E402
 
 import yaml  # noqa: E402
 
-from engine import ai_trader, baselines, paper_rules  # noqa: E402
+from engine import ai_trader, baselines, paper_rules, trials  # noqa: E402
 from engine.backtest import run, run_multi  # noqa: E402
 from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
 from engine.data import DataError, load_bars_csv  # noqa: E402
@@ -363,12 +365,18 @@ def main(argv=None):
     ap.add_argument("--now", type=datetime.fromisoformat, help="replay as of this UTC time (default: now)")
     ap.add_argument("--ai-decisions", help="optional: the AI trader's decision folder (ai_trader/); its log is "
                                            "replayed and scored as one more entry of results")
+    ap.add_argument("--trials", help="optional: the trial registry (log/trials.jsonl, plan/18); each entry of "
+                                     "results not yet counted is added to it. The forward file is the same with "
+                                     "or without it")
     a = ap.parse_args(argv)
     now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
     res = simulate(candidates(a.candidates, a.rules), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
                    now=now, ai_dir=a.ai_decisions)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
+    if a.trials:
+        added = trials.append(a.trials, trials.from_forward(json.loads(json.dumps(res, default=str))))
+        print(f"trial registry: {len(added)} line{'' if len(added) == 1 else 's'} added -> {a.trials}")
     print(f"forward days {res['days']} (from {res['forward_start']} to {res['last_date']}); "
           f"{sum(1 for r in res['results'] if r.get('kind') != AI_KIND)} rules scored -> {a.out}")
     bs = res["benchmark_series"]
