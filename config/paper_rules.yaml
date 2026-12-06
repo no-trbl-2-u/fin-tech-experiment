@@ -6,4 +6,4 @@ strategy: buyhold
 vol_target: 0.15
 set_on: 2026-12-04
 set_by: claude
-reason: "Best Sharpe 2016-24 (1.09 vs SPY 0.88, 0014) and the only setting to pass the gate on 1986-2015 (0016)."
+reason: "risk-reduction rule, fails return limb; 0016 supporting only; Sharpe 1.09 is an upper bound (95% interval 0.41 to 1.76)"

@@ -28,3 +28,10 @@ def test_a_new_reason_alone_is_logged_as_kept():
     rule = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
     d = ld.decide([], "2026-12-08", rule, dict(rule), LABEL, 4, 0, first_count=154)
     assert d["action"] == "kept"
+
+
+def test_the_fallback_rules_file_on_main_carries_the_label():
+    import yaml
+    rules = yaml.safe_load((ROOT / "config" / "paper_rules.yaml").read_text(encoding="utf-8"))
+    assert rules["reason"] == LABEL
+    assert (rules["symbol"], rules["strategy"], rules["vol_target"]) == ("QQQ", "buyhold", 0.15)
