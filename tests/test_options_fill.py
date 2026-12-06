@@ -14,6 +14,8 @@ from helpers import ROOT, costs, relaxed_limits
 from synth import make_bars, weekdays
 
 OPTS = load_options_config(os.path.join(ROOT, "config", "options.yaml"))
+OPTS["vol_window_days"] = 20          # the synthetic history is 26 sessions; the repo's premium is kept
+W, PREM, KIND = OPTS["vol_window_days"], OPTS["vol_premium"], OPTS["vol_premium_kind"]
 DAYS = weekdays(date(2024, 1, 2), 26)
 CLOSES = [470 + 4 * math.sin(i * 1.3) + 0.3 * i for i in range(26)]
 OPENS = [c - 0.5 for c in CLOSES]
@@ -42,7 +44,7 @@ def run_to(b, n):
 
 
 def expected_mid(sym, n):
-    return model_price(parse_occ(sym), BARS[n].open, DAYS[n], CLOSES[:n], 0.0, 20)
+    return model_price(parse_occ(sym), BARS[n].open, DAYS[n], CLOSES[:n], 0.0, W, PREM, KIND)
 
 
 def buy(sym, qty, n):
@@ -163,7 +165,7 @@ def test_equity_marks_the_option_at_the_model_price(tmp_path):
     mid_open = expected_mid(CALL, 22)
     assert b.equity() == pytest.approx(b.cash() + 3 * 100 * mid_open)
     b.mark_close(BARS[22])
-    mid_close = model_price(parse_occ(CALL), BARS[22].close, DAYS[22], CLOSES[:22], 0.0, 20)
+    mid_close = model_price(parse_occ(CALL), BARS[22].close, DAYS[22], CLOSES[:22], 0.0, W, PREM, KIND)
     assert b.equity() == pytest.approx(b.cash() + 3 * 100 * mid_close)
     assert b.equity() < 100_000                               # the far side and fees cost something at once
     assert f.price > mid_open
@@ -175,9 +177,23 @@ def test_rate_comes_from_the_cash_rate_when_the_run_has_one(tmp_path):
     b = SimBroker(100_000, relaxed_limits(), costs(), led, cash_rate=rate, options=opts(fill_point="mid"))
     run_to(b, 22)
     f = b.submit(buy(CALL, 1, 22))
-    want = model_price(parse_occ(CALL), BARS[22].open, DAYS[22], CLOSES[:22], 252 * math.log1p(0.0002), 20)
+    want = model_price(parse_occ(CALL), BARS[22].open, DAYS[22], CLOSES[:22], 252 * math.log1p(0.0002), W, PREM,
+                       KIND)
     assert f.price == pytest.approx(want)
     assert f.price > expected_mid(CALL, 22)                   # a call is worth more with a positive rate
+
+
+@pytest.mark.parametrize("kind,premium", [("mult", 0.2), ("add", 0.03)])
+def test_the_volatility_premium_raises_the_fill(tmp_path, kind, premium):
+    """Plan 05.6: the broker prices at the config's volatility premium; 0 is realised volatility itself."""
+    got = {}
+    for p in (0.0, premium):
+        (tmp_path / str(p)).mkdir()
+        b, _ = mk(tmp_path / str(p), options=opts(fill_point="mid", vol_premium=p, vol_premium_kind=kind))
+        run_to(b, 22)
+        got[p] = b.submit(buy(CALL, 1, 22)).price
+    assert got[0.0] == pytest.approx(model_price(parse_occ(CALL), BARS[22].open, DAYS[22], CLOSES[:22], 0.0, 20))
+    assert got[premium] > got[0.0]
 
 
 def test_an_expired_contract_cannot_be_bought(tmp_path):
@@ -188,7 +204,7 @@ def test_an_expired_contract_cannot_be_bought(tmp_path):
 
 
 def test_option_model_version_and_fee_helper():
-    assert OPTION_MODEL == 1
+    assert OPTION_MODEL == 2          # plan 05.6 added the volatility premium
     cfg = OPTS["fees"]
     assert fees("buy", 3, 5.0, cfg) == pytest.approx(3 * 0.0403)
     assert fees("sell", 3, 5.0, cfg) == pytest.approx(3 * 0.0403 + 0.0000206 * 3 * 100 * 5.0)

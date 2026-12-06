@@ -13,8 +13,18 @@ half_spread: 0.063            # ASSUMPTION: half of the 12.6% average retail opt
                               # figure). A fraction of the model price, not bps. Not measured on our own contracts;
                               # the quote check (plan 05.5) compares it with Alpaca's free option data.
 
-vol_window_days: 20           # SOURCE: plan/05-options-fill-model.md "Decisions made upfront": trailing 20-day
-                              # realised volatility of the underlying's closes, annualised with sqrt(252).
+# The model's volatility: the trailing realised volatility of the underlying's closes (annualised with sqrt(252)),
+# raised by a volatility premium (plan 05.6). All three values were fitted together on the February-June 2024
+# expiries of the 05.5 check set and reported on July-November (docs/experiments/0025-option-vol-premium-2024.md,
+# results/option-vol-premium-fit-2024.json). Fitted on 170 contract-days of one underlying: re-fit when more data
+# comes. The plan's first value was a 20-day window and no premium.
+vol_window_days: 60           # ASSUMPTION: fitted (plan 05.6, experiment 0025): of 10/20/30/40/60 days, the window
+                              # with the smallest Feb-Jun median absolute gap. 60 is the most the fetched SPY history
+                              # allows for the first contract.
+vol_premium_kind: add         # ASSUMPTION: fitted (plan 05.6, experiment 0025): add = realised + points, mult =
+                              # realised x (1 + premium). add fitted Feb-Jun slightly better than mult at 60 days.
+vol_premium: 0.01425          # ASSUMPTION: fitted (plan 05.6, experiment 0025): +1.425 volatility points (0.01 = one
+                              # point), the value that balances the Feb-Jun call and put median gaps.
 
 # Fees per contract (one contract = 100 shares of the underlying). No commission.
 # SOURCE for every fee below: Alpaca Brokerage Fee Schedule, "Pass-Through Regulatory and Exchange Fees",

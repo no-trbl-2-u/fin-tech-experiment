@@ -6,7 +6,7 @@ import pytest
 
 from engine.governor import _OCC, _key
 from engine.options import (Contract, OptionsError, annual_rate, bs_price, intrinsic, model_price, parse_occ,
-                            realised_vol, years_to_expiry)
+                            premium_vol, realised_vol, years_to_expiry)
 from synth import make_bars, weekdays
 
 
@@ -113,3 +113,32 @@ def test_model_price_from_bars_is_black_scholes_on_their_realised_vol():
     assert model_price(call, 471.0, today, hist, 0.05, 20) == pytest.approx(bs_price("C", 471, 470, t, 0.05, vol))
     assert model_price(put, 471.0, today, hist, 0.05, 20) == pytest.approx(bs_price("P", 471, 470, t, 0.05, vol))
     assert intrinsic("C", 471, 470) == 1 and intrinsic("P", 471, 470) == 0
+
+
+# -- the volatility premium (plan 05.6) ---------------------------------------------------------------------------
+def test_premium_vol_times_or_plus_points():
+    assert premium_vol(0.15) == pytest.approx(0.15)                    # no premium: realised itself
+    assert premium_vol(0.15, 0.2, "mult") == pytest.approx(0.18)
+    assert premium_vol(0.15, 0.02, "add") == pytest.approx(0.17)       # two volatility points
+    assert premium_vol(0.0, 0.02, "add") == pytest.approx(0.02)
+
+
+@pytest.mark.parametrize("args", [(0.15, 0.1, "both"), (0.15, -0.01, "add"), (-0.1, 0.1, "mult"),
+                                  (0.15, float("nan"), "mult"), (0.15, True, "add")])
+def test_premium_vol_refuses_bad_inputs(args):
+    with pytest.raises(OptionsError):
+        premium_vol(*args)
+
+
+@pytest.mark.parametrize("kind,premium", [("mult", 0.13), ("add", 0.01425)])
+def test_model_price_prices_at_the_raised_volatility(kind, premium):
+    days = weekdays(date(2024, 1, 2), 22)
+    hist = [470 + 3 * math.sin(i) for i in range(22)]
+    today = days[-1] + timedelta(days=1)
+    vol = premium_vol(realised_vol(hist, 20), premium, kind)
+    t = years_to_expiry(today, date(2024, 3, 15))
+    for right in ("C", "P"):
+        c = Contract("SPY", date(2024, 3, 15), right, 470.0)
+        got = model_price(c, 471.0, today, hist, 0.05, 20, premium, kind)
+        assert got == pytest.approx(bs_price(right, 471, 470, t, 0.05, vol))
+        assert got > model_price(c, 471.0, today, hist, 0.05, 20)     # more volatility, dearer option

@@ -2,7 +2,7 @@
 
 Config: load_options_config(path) -> dict, validated; validate_options_config(d) -> d. Both raise OptionsError on
 any problem (fail closed): a missing key, an unknown fill point, a number that is not finite and 0 or more, a half
-spread of 1 or more, a volatility window under 2 days.
+spread of 1 or more, a volatility window under 2 days, an unknown volatility premium kind or a negative premium.
 
 Price (plan 05.2):
 - parse_occ(symbol) -> Contract(root, expiry, right, strike). Uses the governor's OCC pattern; whitespace is
@@ -13,7 +13,9 @@ Price (plan 05.2):
   sqrt(252). Needs window + 1 closes.
 - annual_rate(daily): a simple daily rate (data/long/rf_daily.csv) as a continuous annual rate, 252 ln(1 + d).
 - years_to_expiry(today, expiry): calendar days / 365, never below 0.
-- model_price(contract, spot, today, closes, rate, window): the four above put together.
+- premium_vol(vol, premium, kind): the volatility the model prices at (plan 05.6): realised x (1 + premium) for
+  "mult", realised + premium for "add" (annualised points as a fraction, 0.01 = one point).
+- model_price(contract, spot, today, closes, rate, window, premium, kind): the five above put together.
 """
 import math
 import re
@@ -22,12 +24,13 @@ from datetime import date
 
 from engine.governor import _OCC, _key
 
-OPTION_MODEL = 1          # numbers the option price and fee rules; raise by one on any change to them
+OPTION_MODEL = 2          # numbers the option price and fee rules; raise by one on any change to them
 MULTIPLIER = 100          # shares per contract (engine.governor.MULTIPLIER["us_option"])
 TRADING_DAYS = 252
 _OCC_PARTS = re.compile(r"^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
 
 FILL_POINTS = ("far", "half", "mid")
+VOL_PREMIUM_KINDS = ("mult", "add")
 FEE_KEYS = ("commission_per_contract", "orf_per_contract", "occ_per_contract", "cat_per_contract",
             "taf_per_contract_sell", "sec_fee_rate_sell")
 
@@ -45,7 +48,7 @@ def _fnn(x, name):
 def validate_options_config(d):
     if not isinstance(d, dict):
         raise OptionsError("options config must be a mapping")
-    for k in ("fill_point", "half_spread", "vol_window_days", "fees"):
+    for k in ("fill_point", "half_spread", "vol_window_days", "vol_premium_kind", "vol_premium", "fees"):
         if k not in d:
             raise OptionsError(f"missing options key: {k}")
     if d["fill_point"] not in FILL_POINTS:
@@ -55,6 +58,10 @@ def validate_options_config(d):
     w = d["vol_window_days"]
     if isinstance(w, bool) or not isinstance(w, int) or w < 2:
         raise OptionsError("vol_window_days must be a whole number, 2 or more")
+    if d["vol_premium_kind"] not in VOL_PREMIUM_KINDS:
+        raise OptionsError(f"vol_premium_kind must be one of {VOL_PREMIUM_KINDS}")
+    if _fnn(d["vol_premium"], "vol_premium") >= 10:
+        raise OptionsError("vol_premium must be under 10")
     fees = d["fees"]
     if not isinstance(fees, dict):
         raise OptionsError("fees must be a mapping")
@@ -168,13 +175,25 @@ def years_to_expiry(today, expiry):
     return max((expiry - today).days, 0) / 365.0
 
 
-def model_price(contract, spot, today, closes, rate, window):
+def premium_vol(vol, premium=0.0, kind="mult"):
+    """The volatility the model prices at: realised `vol` raised by the volatility premium (plan 05.6)."""
+    if kind not in VOL_PREMIUM_KINDS:
+        raise OptionsError(f"vol premium kind must be one of {VOL_PREMIUM_KINDS}")
+    for name, x in (("vol", vol), ("premium", premium)):
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < 0:
+            raise OptionsError(f"{name} must be a finite number, 0 or more")
+    return vol * (1.0 + premium) if kind == "mult" else vol + premium
+
+
+def model_price(contract, spot, today, closes, rate, window, premium=0.0, kind="mult"):
     """The model price (the mid) per share of `contract` on `today`, with the underlying at `spot`, the
-    underlying's closes before `today` (oldest first), a continuous annual `rate` and a `window`-day volatility."""
+    underlying's closes before `today` (oldest first), a continuous annual `rate` and a `window`-day volatility
+    raised by the volatility premium (`premium`, `kind`; 0 is realised volatility itself)."""
     years = years_to_expiry(today, contract.expiry)
     if years <= 0:
         return intrinsic(contract.right, spot, contract.strike)
-    return bs_price(contract.right, spot, contract.strike, years, rate, realised_vol(closes, window))
+    vol = premium_vol(realised_vol(closes, window), premium, kind)
+    return bs_price(contract.right, spot, contract.strike, years, rate, vol)
 
 
 def fill_price(mid, side, fill_point, half_spread):

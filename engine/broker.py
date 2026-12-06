@@ -245,7 +245,9 @@ class SimBroker:
             known = [d for d in self._cash_rate if d <= day]
             rate = opt.annual_rate(self._cash_rate[max(known)]) if known else 0.0
         try:
-            return opt.model_price(contract, spot, day, hist, rate, window)
+            premium = self._opts["vol_premium"] if self._opts else 0.0
+            kind = self._opts["vol_premium_kind"] if self._opts else "mult"
+            return opt.model_price(contract, spot, day, hist, rate, window, premium, kind)
         except opt.OptionsError as e:
             raise BrokerError(f"no model price for {contract.root} option: {e}")
 

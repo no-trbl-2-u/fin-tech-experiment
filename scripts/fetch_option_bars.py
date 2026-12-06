@@ -1,7 +1,8 @@
 """Fetch daily bars of a fixed set of SPY option contracts and check the option model against them (plan 05.5).
 
   python scripts/fetch_option_bars.py --fetch [--out data/options]
-  python scripts/fetch_option_bars.py --compare [--out data/options] [--rate data/long/rf_daily.csv] [--json FILE]
+  python scripts/fetch_option_bars.py --compare [--out data/options] [--rate FILE|0] [--json FILE]
+  python scripts/fetch_option_bars.py --fit [--out data/options] [--rate FILE|0] [--json FILE]
 
 Read-only market data; no orders. Keys come from the environment only (engine.envkeys: APCA_API_KEY_ID /
 APCA_API_SECRET_KEY, else ALPACA_API_KEY / ALPACA_API_SECRET). This script never reads .env. Keys are never
@@ -19,7 +20,11 @@ before anything is written.
 and meta.json (the contract list, windows, source, fetch time, row counts).
 --compare reads them back, prices each contract on each day with engine.options at SPY's close that day
 (volatility from the closes before it), and reports the gap (bar close - model) / model against the half spread.
-The free plan has daily option bars; the check uses the bar close, not a quote.
+The free plan has daily option bars; the check uses the bar close, not a quote. It prices with the options
+config's window and volatility premium, and splits the gaps by half (February-June expiries, July-November) and by
+call and put.
+--fit (plan 05.6) fits the volatility premium on the February-June expiries for each trailing window and kind
+(times realised volatility, or plus points), picks one setting on those days only, and reports each on July-November.
 """
 import argparse
 import csv
@@ -45,6 +50,7 @@ PICK_DAYS = 45                    # the strike is set from SPY's close this many
 WINDOW = (60, 30)                 # days before expiry: first and last day of each contract's window
 SPY_START = date(2023, 10, 2)     # 21+ sessions before the first window (2023-12-18): a 20-day volatility
 DEFAULT_OUT = ROOT / "data" / "options"
+DEFAULT_RATE = ROOT / "data" / "long" / "rf_daily.csv"   # the model's rate (plan 05); 05.5's check ran at rate 0
 
 
 def third_friday(year, month):
@@ -165,18 +171,31 @@ def _quantile(xs, q):
     return xs[lo] + (xs[hi] - xs[lo]) * (i - lo)
 
 
-def compare(out, half_spread, window_days=20, rate=None):
-    """Model against bar close for every contract day in the fetched set. `rate`: {date: simple daily rate}
-    or None (0). Returns a summary mapping; gaps are (bar close - model) / model."""
+FIT_LAST_MONTH = 6                # plan 05.6: fit on February-June 2024 expiries, report on July-November
+FIT_WINDOWS = (10, 20, 30, 40, 60)                 # trailing windows tried (60 is the most the SPY history allows)
+FIT_RULE = ("per window and kind, the grid premium with the smallest fit-half worst median (max of |call median "
+            "gap|, |put median gap|); across them, among those within the half spread on the fit half, the smallest "
+            "fit-half median absolute gap, then the smaller worst median. The oos half never chooses.")
+FIT_GRIDS = {"mult": [i * 0.0025 for i in range(0, 401)],      # 0 to +100% of realised volatility
+             "add": [i * 0.00025 for i in range(0, 401)]}      # 0 to +10 volatility points
+
+
+def half_of(expiry):
+    """'fit' for a February-June expiry, 'oos' (out of sample) for July-November."""
+    return "fit" if expiry.month <= FIT_LAST_MONTH else "oos"
+
+
+def observations(out, rate=None, windows=(20,)):
+    """Every contract day of the fetched set that every window in `windows` can price: dicts with the contract,
+    day, spot, years, annual rate, bar close and {window: realised volatility}."""
     out = Path(out)
     meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
     spy = {d: v[3] for d, v in read_csv_rows(out / "spy_raw_daily.csv").items() if d <= TUNING_END}
     days = sorted(spy)
-    per, gaps = [], []
+    obs = []
     for c in meta["contracts"]:
         con = opt.parse_occ(c["symbol"])
         rows = read_csv_rows(out / f"{c['symbol']}.csv")
-        cg = []
         for d, v in sorted(rows.items()):
             if d > TUNING_END or d not in spy:
                 continue
@@ -186,21 +205,97 @@ def compare(out, half_spread, window_days=20, rate=None):
                 known = [x for x in rate if x <= d]
                 r = opt.annual_rate(rate[max(known)]) if known else 0.0
             try:
-                m = opt.model_price(con, spy[d], d, hist, r, window_days)
+                vols = {w: opt.realised_vol(hist, w) for w in windows}
             except opt.OptionsError:
                 continue
-            if m > 0:
-                cg.append((v[3] - m) / m)
-        if cg:
-            per.append({"symbol": c["symbol"], "days": len(cg), "median_gap": statistics.median(cg)})
-            gaps += cg
-    if not gaps:
-        return {"days": 0, "contracts": per}
-    return {"days": len(gaps), "contracts": per, "median_gap": statistics.median(gaps),
-            "p25_gap": _quantile(gaps, 0.25), "p75_gap": _quantile(gaps, 0.75),
-            "median_abs_gap": statistics.median(abs(g) for g in gaps),
-            "share_within_half_spread": sum(abs(g) <= half_spread for g in gaps) / len(gaps),
-            "half_spread": half_spread, "compared_with": "daily bar close (no historical quotes used)"}
+            obs.append({"symbol": c["symbol"], "contract": con, "day": d, "spot": spy[d],
+                        "years": opt.years_to_expiry(d, con.expiry), "rate": r, "close": v[3], "vols": vols})
+    return obs
+
+
+def _gap(o, window, premium, kind):
+    c = o["contract"]
+    if o["years"] <= 0:
+        m = opt.intrinsic(c.right, o["spot"], c.strike)
+    else:
+        m = opt.bs_price(c.right, o["spot"], c.strike, o["years"], o["rate"],
+                         opt.premium_vol(o["vols"][window], premium, kind))
+    return None if m <= 0 else (o["close"] - m) / m
+
+
+def _stats(gaps, half_spread):
+    return {"days": len(gaps), "median_gap": statistics.median(gaps), "p25_gap": _quantile(gaps, 0.25),
+            "p75_gap": _quantile(gaps, 0.75), "median_abs_gap": statistics.median(abs(g) for g in gaps),
+            "share_within_half_spread": sum(abs(g) <= half_spread for g in gaps) / len(gaps)}
+
+
+def score(obs, half_spread, window, premium=0.0, kind="mult"):
+    """Gaps of `obs` at one setting: overall, per contract, and per half ('fit', 'oos') and right ('C', 'P').
+    `worst_median` of a half is the larger of its |call median| and |put median|; A6 wants it within the half
+    spread."""
+    per, allg, groups = {}, [], {}
+    for o in obs:
+        g = _gap(o, window, premium, kind)
+        if g is None:
+            continue
+        per.setdefault(o["symbol"], []).append(g)
+        allg.append(g)
+        groups.setdefault(half_of(o["contract"].expiry), {}).setdefault(o["contract"].right, []).append(g)
+    if not allg:
+        return {"days": 0, "contracts": []}
+    res = {"contracts": [{"symbol": s, "days": len(v), "median_gap": statistics.median(v)} for s, v in per.items()]}
+    res.update(_stats(allg, half_spread))
+    res["calls_median_gap"] = statistics.median(g for v in groups.values() for g in v.get("C", []))
+    res["puts_median_gap"] = statistics.median(g for v in groups.values() for g in v.get("P", []))
+    res["by_half"] = {}
+    for h in sorted(groups):
+        rec = {right: _stats(groups[h][right], half_spread) for right in sorted(groups[h])}
+        rec["all"] = _stats([g for v in groups[h].values() for g in v], half_spread)
+        rec["worst_median"] = max(abs(rec[r]["median_gap"]) for r in ("C", "P") if r in rec)
+        rec["both_within_half_spread"] = rec["worst_median"] <= half_spread and "C" in rec and "P" in rec
+        res["by_half"][h] = rec
+    return res
+
+
+def compare(out, half_spread, window_days=20, rate=None, premium=0.0, kind="mult"):
+    """Model against bar close for every contract day in the fetched set. `rate`: {date: simple daily rate}
+    or None (0). Returns a summary mapping; gaps are (bar close - model) / model."""
+    res = score(observations(out, rate, (window_days,)), half_spread, window_days, premium, kind)
+    res.update(half_spread=half_spread, vol_window_days=window_days, vol_premium=premium, vol_premium_kind=kind,
+               rate="daily T-bill (--rate)" if rate else "0",
+               halves=f"fit: February-{FIT_LAST_MONTH:02d} 2024 expiries; oos: the later ones",
+               compared_with="daily bar close (no historical quotes used)")
+    return res
+
+
+def fit(out, half_spread, rate=None, windows=FIT_WINDOWS, grids=None):
+    """Fit the volatility premium on the 'fit' half only (plan 05.6), for each window and kind, then pick one
+    setting, also on the 'fit' half only; the 'oos' half is reported, never used to choose.
+
+    Per window and kind: the premium on the grid with the smallest fit-half worst median (the larger of |call
+    median gap| and |put median gap|). Across them: among settings whose fit-half worst median is within the
+    half spread, the smallest fit-half median absolute gap (calls and puts pooled), then the smaller worst
+    median. Each row carries the out-of-sample numbers at its fitted premium and at premium 0."""
+    grids = grids or FIT_GRIDS
+    obs = observations(out, rate, windows)
+    fit_obs = [o for o in obs if half_of(o["contract"].expiry) == "fit"]
+    rows = []
+    for w in windows:
+        for kind, grid in grids.items():
+            best = min(grid, key=lambda p: (score(fit_obs, half_spread, w, p, kind)["by_half"]["fit"]["worst_median"], p))
+            at = score(obs, half_spread, w, best, kind)
+            zero = score(obs, half_spread, w, 0.0, kind)
+            rows.append({"vol_window_days": w, "vol_premium_kind": kind, "vol_premium": best,
+                         "fit": at["by_half"]["fit"], "oos": at["by_half"]["oos"],
+                         "oos_at_premium_0": zero["by_half"]["oos"]})
+    ok = [r for r in rows if r["fit"]["worst_median"] <= half_spread] or rows
+    chosen = min(ok, key=lambda r: (r["fit"]["all"]["median_abs_gap"], r["fit"]["worst_median"]))
+    return {"days": len(obs), "fit_days": len(fit_obs), "half_spread": half_spread,
+            "rate": "daily T-bill (--rate)" if rate else "0", "windows": list(windows),
+            "grids": {k: [v[0], v[-1], len(v)] for k, v in grids.items()},
+            "rule": fit.__doc__.split("\n\n")[1].replace("\n    ", " ").strip(),
+            "chosen": {k: chosen[k] for k in ("vol_window_days", "vol_premium_kind", "vol_premium")},
+            "rows": rows, "compared_with": "daily bar close (no historical quotes used)"}
 
 
 def main(argv=None, stock_client=None, option_client=None, stock_request=None, option_request=None,
@@ -209,8 +304,10 @@ def main(argv=None, stock_client=None, option_client=None, stock_request=None, o
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--fetch", action="store_true")
     g.add_argument("--compare", action="store_true")
+    g.add_argument("--fit", action="store_true", help="fit the volatility premium on Feb-Jun, report Jul-Nov")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
-    ap.add_argument("--rate", default=None, help="a date,rf file (data/long/rf_daily.csv); default rate 0")
+    ap.add_argument("--rate", default=str(DEFAULT_RATE),
+                    help="a date,rf file (default data/long/rf_daily.csv, as the model uses it); 0 for rate 0")
     ap.add_argument("--options-config", default=str(ROOT / "config" / "options.yaml"))
     ap.add_argument("--json", default=None, help="also write the comparison summary here")
     a = ap.parse_args(argv)
@@ -222,8 +319,12 @@ def main(argv=None, stock_client=None, option_client=None, stock_request=None, o
             print(f"wrote {len(meta['contracts'])} contracts and SPY to {a.out}")
             return 0
         cfg = opt.load_options_config(a.options_config)
-        rate = load_rate_csv(a.rate) if a.rate else None
-        res = compare(a.out, cfg["half_spread"], cfg["vol_window_days"], rate)
+        rate = None if a.rate in ("0", "none") else load_rate_csv(a.rate)
+        if a.fit:
+            res = fit(a.out, cfg["half_spread"], rate)
+        else:
+            res = compare(a.out, cfg["half_spread"], cfg["vol_window_days"], rate, cfg["vol_premium"],
+                          cfg["vol_premium_kind"])
         text = json.dumps(res, indent=2)
         print(text)
         if a.json:
