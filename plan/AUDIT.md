@@ -314,3 +314,12 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - 0016's re-run is price only on both legs (S&P 500 price index from Yahoo ^GSPC, to 2015-12-31), since no free daily total-return Nasdaq-100 reaches 1986. Weekly 26 +vt15 passes only against this benchmark; against the total-return market it still fails on return;
   - the doubled-cost run stands in for the gap-cost sensitivity; no separate gap model was built;
   - both re-runs stay `shakedown`, as 0015 and 0016 were.
+
+### [ ] [needs-user-call] Options fill model: spot, fees, ledger shape and model version (05.3)
+- category: engineering
+- context: `docs/specs/options-fill.md`, `engine/options.py`, `engine/broker.py`, `config/options.yaml` (ADR-0040).
+- default taken:
+  - an option order fills at the model price on the underlying's open of the fill session (the bar an equity order fills at); equity marks use the underlying's current mark; volatility uses only closes dated before the session;
+  - the SEC fee (a share of trade value on sells) is charged beside the per-contract ORF, OCC and CAT fees, because Alpaca passes it through; Alpaca's daily round-up to the cent is not modelled;
+  - an option fill is a `fill` record with `asset_class: us_option` and `multiplier: 100` (price per share, qty in contracts); `engine.reconcile` multiplies by `multiplier`;
+  - `COST_MODEL` stays 1 (equity and crypto fills are unchanged); option rules carry their own `engine.options.OPTION_MODEL = 1`.
