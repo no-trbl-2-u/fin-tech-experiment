@@ -110,3 +110,58 @@ def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
         f.write("\n".join(kept) + "\n")
     return len(moved)
 
+
+# ---- result files (chunk 18.6, acceptance A6) ---------------------------------------------------------------
+
+EXPOSED_RESULTS = ("0001-buyhold.json", "0002-trend.json")    # ran to 2026-12-02 before the seal; noted in
+                                                              # docs/experiments/0001-* and 0002-* (ADR-0039)
+END_KEYS = ("end", "last_date", "tuning_end", "end_date")
+START_KEYS = ("start", "first_date", "window_start", "start_date")
+
+
+def _iso(x):
+    if isinstance(x, str) and len(x) >= 10:
+        try:
+            return date.fromisoformat(x[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _vals(v):
+    if isinstance(v, dict):
+        return list(v.values())
+    return [v]
+
+
+def holdout_hits(obj):
+    """Why a result file (parsed JSON) touches the holdout: a list of short reasons, empty when it does not.
+
+    A file touches it when an end date it records (`end`, `last_date`, `tuning_end`, `end_date`, or the last
+    item of a `window` list) falls in 2024-12-03..2026-12-02, or when one object records a start and an end
+    whose span overlaps those dates. Dates are read from those keys only, at any depth."""
+    hits = []
+
+    def walk(o, where):
+        if isinstance(o, dict):
+            ends = [d for k in END_KEYS if k in o for d in map(_iso, _vals(o[k])) if d]
+            w = o.get("window")
+            if isinstance(w, list) and w:
+                ends += [d for d in [_iso(w[-1])] if d]
+                starts = [d for d in [_iso(w[0])] if d]
+            else:
+                starts = []
+            starts += [d for k in START_KEYS if k in o for d in map(_iso, _vals(o[k])) if d]
+            for d in ends:
+                if in_holdout(d):
+                    hits.append(f"{where or '/'}: ends {d}")
+            if starts and ends and min(starts) < HOLDOUT_START and max(ends) > HOLDOUT_END:
+                hits.append(f"{where or '/'}: spans {min(starts)}..{max(ends)}")
+            for k, v in o.items():
+                walk(v, f"{where}/{k}")
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, f"{where}[{i}]")
+
+    walk(obj, "")
+    return hits
