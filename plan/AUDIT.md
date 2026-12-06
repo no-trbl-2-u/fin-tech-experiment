@@ -328,3 +328,8 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - the SEC fee (a share of trade value on sells) is charged beside the per-contract ORF, OCC and CAT fees, because Alpaca passes it through; Alpaca's daily round-up to the cent is not modelled;
   - an option fill is a `fill` record with `asset_class: us_option` and `multiplier: 100` (price per share, qty in contracts); `engine.reconcile` multiplies by `multiplier`;
   - `COST_MODEL` stays 1 (equity and crypto fills are unchanged); option rules carry their own `engine.options.OPTION_MODEL = 1`.
+
+### [ ] [needs-user-call] The option model's volatility input changes after the 2024 check (05.5)
+- category: engineering
+- context: `docs/experiments/0024-option-model-check-2024.md`, `results/option-model-check-2024.json`, ADR-0040 "What would change this".
+- default taken: the model missed Alpaca's free option bars by more than the half spread (median +12.5%, calls +18.2%, 21% of days inside 6.3%), which ADR-0040 names as the trigger to change the model or its volatility input. A follow-up chunk raises the volatility input (a premium over realised volatility, fitted on the 2024 days and re-checked) rather than changing the pricing formula; option backtests are not evidence until the re-check passes.
