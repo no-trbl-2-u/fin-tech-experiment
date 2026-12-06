@@ -99,3 +99,10 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-06 · 18.9 · New result files pin engine commit, limits and data hashes · e38c98f1..e38c98f1
 - 2026-12-06 · 13 · spec complete: Safety rails before any real money · absorbed into bearings · deleted in the settle commit after c43c095
 - 2026-12-06 · 17 · spec complete: What the first real runs showed · absorbed into bearings · deleted in the settle commit after c43c095
+- 2026-12-06 · 05.1 · Options fill spec and validated config/options.yaml exist · 052658eb..052658eb
+- 2026-12-06 · 05.2 · Black-Scholes call and put price from the underlying's bars · 405e0114..405e0114
+- 2026-12-06 · 05.3 · SimBroker fills long calls and puts, x100, with fees · 7e736901..a9645a1c
+- 2026-12-06 · 05.4 · Options held to expiry settle in cash at the difference · 8b7bcff6..bf6e50c5
+- 2026-12-06 · 06.1 · crosscheck_gap.py prints PASS or BLOCK from both results · 2005bcf3..2005bcf3
+- 2026-12-06 · 06.2 · SPY buy-and-hold port ready for the owner to paste · 08a540d2..08a540d2
+- 2026-12-06 · 18.11 · 0015 and 0016 re-run on one basis, cash at T-bills · c02ed679..49fe26f5

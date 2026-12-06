@@ -49,14 +49,9 @@ holdout is used on a finalist.
 
 ## Acceptance
 
-- **A1** `docs/specs/quantconnect-crosscheck.md` gives the
-  procedure and what counts as a large gap.
 - **A2** One existing control rule is ported and its
   QuantConnect result is recorded beside ours in
   `docs/experiments/`.
-- **A3** `scripts/crosscheck_gap.py` reports pass or block for
-  a finalist from our result and QuantConnect's, using the gap
-  limits in the config.
 
 ## Open questions
 
@@ -71,25 +66,10 @@ holdout is used on a finalist.
 - None left open.
 
 ## Chunks
-Measure: 3 open · 0 closed · next A4
+Measure: 1 open · 2 closed · next A4
 
-- [ ] **06.1** The cross-check spec and the gap script · M ·
-  closes A1, A3 · needs —
-  - `docs/specs/quantconnect-crosscheck.md`: the owner's
-    paste-and-run steps, what to hand back, the cost match,
-    the holdout rule, the gap limits (as Design above).
-  - `config/crosscheck.yaml` (new) and
-    `scripts/crosscheck_gap.py` with tests: pass, block on
-    return, block on drop, a bad input fails closed.
-- [ ] **06.2** Port SPY buy-and-hold to QuantConnect · S ·
-  partial A2 · needs 06.1
-  - `quantconnect/spy_buyhold.py`: costs matched, window
-    2016-01-04 to 2024-11-29, no holdout date anywhere in the
-    file (a test reads it and checks).
-  - Our own result for the same window and costs saved under
-    `results/` for the comparison.
 - [ ] **06.3** Record the QuantConnect result beside ours · S ·
-  closes A2 · needs 06.2
+  closes A2 · needs —
   - waits on the owner: pasting `quantconnect/spy_buyhold.py`
     into QuantConnect's free cloud, running it, and handing
     back the yearly return and largest drop.
