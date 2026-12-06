@@ -130,4 +130,13 @@ It imports no network library and never calls QuantConnect.
 
 ## Ports
 
-None yet. First: SPY buy-and-hold (06.2), then SPY weekly 26-week trend (plan 06, Design).
+| Port | Rule | Window | Our result | Status |
+|---|---|---|---|---|
+| `quantconnect/spy_buyhold.py` | SPY buy-and-hold (control) | 2016-01-04 to 2024-11-29 | `results/0023-qc-spy-buyhold.json`: 14.87%/yr, largest drop 33.74% | waiting on the owner's run (06.3); `docs/experiments/0023-qc-crosscheck-spy-buyhold.md` |
+
+Our side of the buy-and-hold port: `data/verified/spy_daily.csv` (Alpaca SIP, `adjustment=all`; tuning rows
+only), `config/costs.yaml` us_equity (0.5 + 1.0 bps, $0 commission), `config/limits.yaml`, $100,000,
+fractional shares, cash earning nothing. The result file pins the data hash, the costs used and the engine
+commit.
+
+Next: SPY weekly 26-week trend (plan 06, Design).
