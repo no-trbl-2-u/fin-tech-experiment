@@ -407,3 +407,18 @@ def test_option_whose_underlying_cannot_be_worked_out_is_refused(sym):
 def test_stock_orders_are_not_asked_for_an_option_symbol():
     for sym in ("SPY", "BRK.B", "SPY" + OPT):
         assert not any("option symbol" in r for r in check(order(symbol=sym), state(), L).reasons)
+
+
+def test_real_limits_file_daily_loss_stop_is_3_percent_adr_0038():
+    """ADR-0038 (2026-12-06): the owner's value, read from the real file so an edit cannot go unnoticed."""
+    real = load_limits(CFG)
+    assert real["daily_loss_stop_pct"] == 3 and "daily_loss_stop_usd" not in real
+    eq = 10_000.0
+    held = {SYM: 5}
+    lost_3 = state(equity=eq, positions=held, today_loss_usd=eq * 3 / 100)       # 3% of equity lost today
+    d = check(order(), lost_3, real)
+    assert not d.allowed and d.reasons == ["daily loss stop reached: opening orders refused"]
+    assert check(order(side="sell", qty=5), lost_3, real).allowed                # a sell that reduces passes
+    just_under = state(equity=eq, positions=held, today_loss_usd=eq * 3 / 100 - 0.01)
+    assert check(order(), just_under, real).allowed                              # 2.9999% does not trip it
+    assert not check(order(), state(equity=eq, today_loss_usd=eq * 0.04), real).allowed
