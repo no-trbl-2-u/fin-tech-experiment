@@ -99,3 +99,44 @@ Defaults taken in 18.9:
 - `limits_version` is `sha256:<hex>` of the limits file: `config/limits.yaml` has no version field.
 - `engine_dirty` is added beside `engine_commit` (true when `engine/` or `scripts/` differ from that commit), so a commit pin is not over-trusted.
 - The pins sit at the top level of both files; for the grid they are added by `scripts/run_grid.py`, so `engine.grid.run_grid`'s dict is unchanged.
+
+Defaults taken in 05.1:
+- Kept the SEC fee (a share of trade value on sells) beside the per-contract fees, because Alpaca passes it through.
+- Alpaca's daily round-up of fees to the cent is not modelled.
+
+Defaults taken in 05.2:
+- Time to expiry is calendar days over 365; volatility is annualised with sqrt(252) trading days.
+- The rate file's simple daily rate becomes a continuous annual rate, 252 x ln(1 + d).
+- Volatility is the sample (n - 1) standard deviation of daily log returns.
+
+Defaults taken in 05.3:
+- A fill prices the option at the underlying's open of the fill session; marks use the underlying's current mark.
+- Without an options config (SimBroker's default) every option order is refused.
+- Option fills carry asset_class and multiplier 100 in the ledger; reconcile multiplies by it.
+
+Defaults taken in 05.4:
+- Settlement pays no fee: it is not a trade, so no order and no governor check.
+- When the expiry date has no session close, the latest close before it is used.
+- Settlement is a fill record with settlement true, dated the first session after expiry.
+
+Defaults taken in 06.1:
+- A gap equal to a limit passes (ADR-0041 says "more than" blocks).
+- Bad input exits 2 and prints REFUSED (counts as BLOCK); BLOCK exits 1, PASS 0.
+- QuantConnect numbers come typed (--qc-return/--qc-drawdown, percent) or as its statistics JSON (--qc-json, "-" for stdin).
+- The script also refuses a result file that touches the sealed holdout (engine.holdout.holdout_hits).
+- Ports start with $100,000 on both sides, not $2,000: QuantConnect buys whole shares (spec, "Cash and whole shares").
+
+Defaults taken in 06.2:
+- Our comparison run is experiment 0023 (shakedown, no new attempt): data/verified/spy_daily.csv tuning rows, config/costs.yaml us_equity, config/limits.yaml, $100,000, fractional; 14.87%/yr, largest drop 33.74%.
+- The port uses QuantConnect's snake_case Python API (set_start_date etc.); the test accepts either casing.
+- Half-spread goes into ConstantSlippageModel (1.5 bps total): QuantConnect adds no spread to daily trade bars.
+- Fills by market-on-open order after the daily close, adjusted prices, 0.25% default cash buffer kept; a rejected buy retries next session.
+- The holdout years 2025 and 2026 and December 2024 do not appear in any port file, even in comments (tests/test_quantconnect_port.py).
+
+Defaults taken in 18.11:
+- Experiment numbers 0021 (re-run of 0015) and 0022 (re-run of 0016); both shakedown, as the originals.
+- 0022 is price only on both legs: S&P 500 price index (Yahoo ^GSPC, fetched to 2015-12-31) against the FRED Nasdaq-100; no free daily total-return Nasdaq-100 reaches 1986.
+- Warmup is one year of bars before window.start (1927-07-01, 1987-01-02).
+- Cash interest is credited on overnight cash before the open, fee-free, and taxed with realised gains in the after-tax column.
+- The doubled-cost run is the gap-cost sensitivity; no separate gap model.
+- No --trials on run_grid: the loop's registry picks up results/ files.

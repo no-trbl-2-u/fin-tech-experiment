@@ -154,9 +154,6 @@ Decided upfront (do not ask):
 
 ## Acceptance
 
-- **A11** Experiments 0015 and 0016 are re-run on one basis
-  with cash at the risk-free rate, and their notes say how the
-  verdict moved.
 - **A13** The rule in force reads as failing the return limb on
   the dashboard, in `config/paper_rules.yaml` and in the rules
   file on `paper-config`.
@@ -183,12 +180,8 @@ Decided upfront (do not ask):
   committed, that is the owner's word.
 
 ## Chunks
-Measure: 2 open · 11 closed · next A14
+Measure: 1 open · 12 closed · next A14
 
-- [ ] **18.11** The long-history runs 0015 and 0016 are re-run on one basis · L · closes A11 · needs —
-  - New experiment numbers; the old files stay.
-  - Warmup bars are pre-loaded before `window.start`, never
-    into the holdout.
 - [ ] **18.13** The rule in force is labelled as failing the return limb · S · closes A13 · needs —
   - The rule in force lives on the `paper-config` branch since
     2026-12-05; `config/paper_rules.yaml` on `main` is only the
