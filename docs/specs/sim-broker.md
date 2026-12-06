@@ -14,6 +14,13 @@ Code: `engine/broker.py`, `config/costs.yaml`. Status: draft. Cost model version
 - Tax: a flat short-term rate (`short_term_tax_rate` in `config/costs.yaml`: since ADR-0025 the default of the tax dial, no longer "TBD-owner") applied to net positive realised P&L in `tax_report()` only. See "Which tax rate is used where". It does not change cash or equity. No loss carry-forward, wash sales or long-term rate.
 - Governor account state: cumulative loss = max(0, starting cash - equity); daily loss = fall from the session-start equity; orders today = orders accepted this session.
 
+## Cash at the risk-free rate (plan spec 18, chunk 18.11)
+
+- Off by default (`cash_rate=None`): cash earns nothing, as before.
+- `SimBroker(..., cash_rate={date: simple daily rate})`: the first `begin_session` of each new date after the first credits the cash held overnight (if positive) with that date's rate, before any fill. Positions earn nothing extra. A date with no rate raises `BrokerError`.
+- `interest` is the total credited. With `cash_rate` set, `tax_report()` taxes `realised_pnl + interest` and adds an `interest` key; without it the report is unchanged.
+- Tests: `tests/test_cash_rate.py`.
+
 ## Scaled costs and the cost model version
 
 Chunk 14.3 of plan 14 (part of acceptance A2).

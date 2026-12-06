@@ -1,0 +1,23 @@
+# Experiment 0022: re-run of 0016 (plan/18 chunk 18.11). Best QQQ settings unchanged on the Nasdaq-100, both legs
+# price only (no free daily total-return Nasdaq-100 reaches 1986), cash earning the 1-month T-bill rate. Check-in 3.
+# "QQQ" labels data/long/nasdaq100_daily.csv (FRED, price only); "SPY" labels data/long/sp500_price_daily.csv
+# (S&P 500 price index, Yahoo ^GSPC). Warmup: both files start before 1986-01-02; the window starts on
+# 1987-01-02 so the Nasdaq-100 file's first year warms the 26-week and 21-day signals.
+calendar: false
+symbols: [QQQ]
+csv: {QQQ: data/long/nasdaq100_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/sp500_price_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 1987-01-02, end: 2017-12-31}     # tuning end 2015-12-31
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold}                               # reference
+  - {name: trend_weekly, weeks: [26]}             # 0010, the only 2016-2024 gate pass
+  - {name: trend_weekly, weeks: [26], vol_target: 0.15}   # 0014
+  - {name: buyhold, vol_target: 0.15}             # 0014, best Sharpe
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}

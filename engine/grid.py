@@ -21,6 +21,13 @@ Binding choices (ADR-0019, ADR-0011):
 - Cost sweep (plan/14): each combination is run a second time at STRESS_MULTIPLIER (2) times its own costs.
   That run is a field of the result (`stressed`, `fragile`), never a combination: attempt_count and
   grid_size do not count it. It gets the same bars and the same holdout check as the first run.
+- Cash at the risk-free rate (plan/18 chunk 18.11): spec key `cash_rate: <path to a date,rf file>` (off when
+  absent). Every run of every combination, the doubled-cost run too, credits cash held overnight at that day's
+  rate (engine.broker.SimBroker cash_rate); the benchmark is unchanged. Results then carry `cash_interest`, the
+  after-tax column taxes it with realised P&L, and meta names the file. A session with no rate refuses the grid.
+- Warmup: every bar in the CSV before window.start is visible to the rules (the runner steps from window.start,
+  the clock gate shows all earlier bars), so a long-history spec warms its signals by starting the window after
+  the first bar. Nothing after the tuning end is ever loaded.
 """
 import copy
 import itertools
@@ -33,7 +40,7 @@ from pathlib import Path
 from engine.backtest import run, run_multi
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, BrokerError, SimBroker, load_costs, scale_costs,
                            stress_mark, validate_costs)
-from engine.data import SessionClock, load_tuning_bars
+from engine.data import DataError, SessionClock, load_rate_csv, load_tuning_bars
 from engine.holdout import TUNING_END
 from engine.governor import load_limits
 from engine.ledger import Ledger
@@ -49,7 +56,7 @@ VERDICT_LABEL = "tuning-window only, not a pass"
 LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
 TOP_KEYS = {"calendar", "symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
-            "capital", "limits", "costs", "montecarlo", "loss_bootstrap"}
+            "capital", "limits", "costs", "montecarlo", "loss_bootstrap", "cash_rate"}
 
 
 class GridError(Exception):
@@ -162,10 +169,13 @@ def load_spec(path_or_dict, root=None):
         raise GridError("loss_bootstrap: {n: int >= 1, block: int >= 1, seed: int} (all optional)")
     lb = {"n": (lb or {}).get("n", 200), "block": (lb or {}).get("block", 21), "seed": (lb or {}).get("seed", 0)}
     base = Path(root) if root else Path.cwd()
+    cash_rate = raw.get("cash_rate")
+    if cash_rate is not None and (not isinstance(cash_rate, str) or not cash_rate.strip()):
+        raise GridError("cash_rate: a path to a date,rf file (e.g. data/long/rf_daily.csv), or absent")
     cal = raw.get("calendar", True)
     if not isinstance(cal, bool):
         raise GridError("calendar must be true or false")
-    return {"calendar": cal, "montecarlo": mc, "loss_bootstrap": lb, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+    return {"calendar": cal, "cash_rate": cash_rate, "montecarlo": mc, "loss_bootstrap": lb, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
             "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
             "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
             "capital": float(raw.get("capital", 2000.0)),
@@ -278,6 +288,12 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     bench_bars = load_tuning_bars(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
                                clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
+    rates = None
+    if spec.get("cash_rate"):
+        try:
+            rates = load_rate_csv(spec["cash_rate"])
+        except DataError as e:
+            raise GridError(f"cash_rate: {e}")
     windows = {}
     for s, bars in bars_by.items():
         if s not in spec["symbols"]:
@@ -309,7 +325,7 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
             def play(costs, ledger, what=""):
                 """One run of this combination at `costs`: (curve, broker). The holdout check is here, so
                 the doubled-cost run gets it too."""
-                broker = SimBroker(spec["capital"], load_limits(lp), costs, ledger)
+                broker = SimBroker(spec["capital"], load_limits(lp), costs, ledger, cash_rate=rates)
                 strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
                          else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
                          else TSMOM(combo["symbol"], combo["months"]) if combo["strategy"] == "tsmom"
@@ -332,7 +348,12 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                 return curve, broker
 
             ledger = Ledger(tmp / "ledger.jsonl")
-            curve, broker = play(used, ledger)
+            try:
+                curve, broker = play(used, ledger)
+            except BrokerError as e:
+                if rates is None:
+                    raise
+                raise GridError(f"combo {combo}: {e}")
             dates = [p.date for p in curve]
             try:
                 bcurve = benchmark_curve(bench_bars, dates, spec["capital"])
@@ -351,13 +372,16 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                 "shortfall": max(0.0, b["total_return"] - s["total_return"]),
                 "realised_pnl": broker.tax_report()["realised_pnl"],
                 "after_tax_total_return": after_tax_return(s["start_equity"], s["end_equity"],
-                                                           broker.tax_report()["realised_pnl"], tax_rate),
+                                                           broker.tax_report()["realised_pnl"] + broker.interest,
+                                                           tax_rate),
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
                 "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat(),
                 # the four below are new with 18.4 (ADR-0035); gate_pass now needs cvar_ok too
                 "cvar95": lb[0]["cvar95"], "benchmark_cvar95": lb[1]["cvar95"], "cvar_ratio": v["cvar_ratio"],
                 "cvar_ok": v["cvar_ok"]}})
+            if rates is not None:
+                results[-1]["metrics"]["cash_interest"] = broker.interest      # 18.11; absent when cash_rate is off
             # ADR-0035 loss basket (18.3): reported for the strategy and the benchmark, with block-bootstrap intervals.
             key = (dates[0], dates[-1], len(dates))
             if key not in bench_ci:
@@ -390,7 +414,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     for r, rank in zip(results, basket_ranks([r["loss_basket"]["strategy"] for r in results])):
         r["loss_basket"]["rank"] = rank                   # mean rank over the six figures, 1 = best (ADR-0035)
     best = max(results, key=lambda r: (r["metrics"]["gate_pass"], r["metrics"]["total_return"]))
-    return {"meta": {"experiment": experiment, "attempt_count": len(results), "grid_size": len(combos),
+    extra = {"cash_rate": spec["cash_rate"]} if rates is not None else {}
+    return {"meta": {**extra,"experiment": experiment, "attempt_count": len(results), "grid_size": len(combos),
                      "symbols": spec["symbols"], "window_start": spec["start"].isoformat(),
                      "window_end_full": spec["end"].isoformat(), "holdout_years": spec["holdout_years"],
                      "tuning_end": {s: te.isoformat() for s, (te, _) in windows.items()},

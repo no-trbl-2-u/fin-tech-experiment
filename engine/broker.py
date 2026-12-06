@@ -35,6 +35,11 @@ SimBroker rules:
   after mark_close().
 - scale_costs(costs, multiplier) gives a copy with every cost above scaled (the tax rate is not a
   cost and is left alone). COST_MODEL numbers the way costs are applied here; outputs record it.
+- Cash at the risk-free rate (plan/18 chunk 18.11): off by default (cash_rate=None, cash earns nothing, as
+  before). With cash_rate = {date: simple daily rate} (engine.data.load_rate_csv), the first begin_session of
+  each new date after the first credits the cash held overnight (cash > 0) with that date's rate, before any
+  fill. A session date with no rate raises BrokerError (fail closed). The credit is `interest`; tax_report()
+  then taxes it with the realised P&L and reports it as `interest`.
 - STRESS_MULTIPLIER (2) is the multiplier of the second, doubled-cost run that the grid and the backtest
   script add to each result; stress_mark() gives that result's `stressed` and `fragile` fields.
 """
@@ -192,7 +197,7 @@ def load_costs(path):
 
 
 class SimBroker:
-    def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None):
+    def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None, cash_rate=None):
         self._safety = safety     # engine.safety.Safety or None (off: backtests and grids run without latches)
         self._fractional = bool(fractional)
         self._start = _fnn(starting_cash, "starting_cash")
@@ -210,6 +215,8 @@ class SimBroker:
         self._realised = 0.0
         self._n_fills = 0
         self._n_refusals = 0
+        self._cash_rate = cash_rate     # None: cash earns nothing (default); else {date: simple daily rate}
+        self._interest = 0.0
 
     # -- state --------------------------------------------------------------
     def positions(self):
@@ -254,12 +261,21 @@ class SimBroker:
     def realised_pnl(self):
         return self._realised
 
+    @property
+    def interest(self):
+        """Total credited to cash at the risk-free rate (0.0 when cash_rate is off)."""
+        return self._interest
+
     def tax_report(self):
         """Reporting only: flat short-term rate (the costs file's dial default, ADR-0025) on net realised gains."""
         rate = self._costs["short_term_tax_rate"]
-        tax = rate * max(0.0, self._realised)
-        return {"realised_pnl": self._realised, "short_term_tax_rate": rate,
-                "estimated_tax": tax, "realised_pnl_after_tax": self._realised - tax}
+        if self._cash_rate is None:
+            tax = rate * max(0.0, self._realised)
+            return {"realised_pnl": self._realised, "short_term_tax_rate": rate,
+                    "estimated_tax": tax, "realised_pnl_after_tax": self._realised - tax}
+        tax = rate * max(0.0, self._realised + self._interest)      # interest is taxed as income
+        return {"realised_pnl": self._realised, "interest": self._interest, "short_term_tax_rate": rate,
+                "estimated_tax": tax, "realised_pnl_after_tax": self._realised + self._interest - tax}
 
     def sizing_buffer(self, asset_class="us_equity"):
         """Fraction of price the runner should add when sizing an all-in buy so the modelled
@@ -277,6 +293,13 @@ class SimBroker:
         if self._today is not None and bar.date < self._today:
             raise BrokerError("sessions must move forward")
         if bar.date != self._today:
+            if self._cash_rate is not None:
+                if bar.date not in self._cash_rate:
+                    raise BrokerError(f"cash_rate has no rate for {bar.date}")
+                if self._today is not None and self._cash > 0:
+                    credit = self._cash * self._cash_rate[bar.date]
+                    self._cash += credit
+                    self._interest += credit
             self._day_start_equity = self.equity()
             self._orders_today = 0
             self._today = bar.date
