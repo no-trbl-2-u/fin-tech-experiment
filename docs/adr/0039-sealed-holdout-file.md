@@ -28,7 +28,7 @@ The holdout (2024-12-03 to 2026-12-02, ADR-0025) sits in the same CSVs as the tu
 ## Consequences
 
 - Any SPY hold or SPY trend finalist needs a different out-of-sample test.
-- Engineering work in plan spec 15.
+- Engineering work in plan spec 18.
 
 ## What would change this
 

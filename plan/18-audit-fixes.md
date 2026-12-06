@@ -1,4 +1,4 @@
-# 15 — The loop proves an edge before it changes a rule
+# 18 — The loop proves an edge before it changes a rule
 
 > The daily loop tells skill from luck: every trial is counted,
 > loss spikes are measured by more than max drawdown, the
@@ -79,9 +79,15 @@ Reference material only, to cite and not to act on, is in
   bootstrap intervals are reported on each figure.
 - **Sealed holdout (ADR-0039).** Bars from 2024-12-03 on move
   to one sealed file, read only by the owner-armed holdout
-  script. Every loader (`engine/data.py`, `scripts/fetch_bars.py`,
-  `scripts/run_backtest.py`, `scripts/loop_scorecard.py`, the
-  idea path) clamps at 2024-12-02. A CI test fails any file in
+  script. Every tuning and backtest loader (`engine/data.py`
+  when called for a backtest or a grid, `scripts/run_backtest.py`,
+  `scripts/run_grid.py`, the idea path) clamps at 2024-12-02
+  (ADR-0039: "clamps the tuning window"). The forward path is
+  not clamped: `scripts/fetch_bars.py` and `scripts/forward_sim.py`
+  need bars from 2026-12-03 on, and read holdout-dated bars as
+  look-back for a signal only. No day before 2026-12-03 is ever
+  scored there. `scripts/loop_scorecard.py` reads forward files,
+  not bars. A CI test fails any file in
   `results/` that ends inside 2024-12-03 to 2026-12-02, except
   the noted 0001 and 0002. The exposure of 0001 and 0002 is
   recorded in their experiment notes (ADR-0039).
@@ -144,7 +150,7 @@ Decided upfront (do not ask):
   (`scripts/loop_scorecard.py`, `load_forward`).
 - `config/paper_rules.yaml` belongs to the daily loop. The
   owner's decision of 2026-12-06 allows the one relabel in
-  chunk 15.13 and nothing else.
+  chunk 18.13 and nothing else.
 
 ## Acceptance
 
@@ -159,9 +165,11 @@ Decided upfront (do not ask):
   dashboard output, with intervals.
 - **A4** The grid verdict fails a rule whose CVaR95 exceeds
   0.75x SPY's over the same dates, shown by a test.
-- **A5** No loader returns a bar after 2024-12-02, and the
-  holdout bars sit in one sealed file that only the holdout
-  script reads, shown by tests.
+- **A5** No tuning or backtest loader returns a bar after
+  2024-12-02; the holdout bars sit in one sealed file that only
+  the holdout script reads; and the forward simulation scores
+  no day before 2026-12-03, reading earlier bars as look-back
+  only. Shown by tests.
 - **A6** A CI test fails any result file that ends inside
   2024-12-03 to 2026-12-02, except 0001 and 0002, and those two
   carry a note that they saw the holdout.
@@ -180,7 +188,8 @@ Decided upfront (do not ask):
 - **A12** The loop writes a regime tag per day and a loss
   post-mortem file, and the next run reads it.
 - **A13** The rule in force reads as failing the return limb on
-  the dashboard and in `config/paper_rules.yaml`.
+  the dashboard, in `config/paper_rules.yaml` and in the rules
+  file on `paper-config`.
 
 ## Open questions
 
@@ -192,6 +201,13 @@ Decided upfront (do not ask):
 - Which price basis do 0015 and 0016 use? Default: total return
   on both legs. If no total-return index exists for the NDX
   leg, price-only on both, said in the note.
+- The forward simulation needs look-back bars dated inside
+  the holdout (the daily simulation fetches from 2025-01-01).
+  Default: it keeps fetching them fresh from Alpaca into
+  `data/forward/`, which is never a tuning input, and nothing
+  under `data/verified/` holds a bar after 2024-12-02. An
+  engineering call, logged in `plan/AUDIT.md` as
+  `[needs-user-call]`.
 - Where does the sealed file live? Default: `data/sealed/`,
   ignored by git, kept on the owner's PC. If the owner wants it
   committed, that is the owner's word.
@@ -199,35 +215,42 @@ Decided upfront (do not ask):
 ## Chunks
 Measure: 13 open · 0 closed · next A14
 
-- [ ] **15.1** Every evaluation is counted in an append-only trial registry · M · closes A1 · needs —
+- [ ] **18.1** Every evaluation is counted in an append-only trial registry · M · closes A1 · needs —
   - `engine/trials.py`, `log/trials.jsonl`, and the feeds in
     `scripts/run_grid.py`, `scripts/forward_sim.py` and
     `engine/loop_log.py`. N, distinct N and effective N.
   - Tests on made-up series only. Update `docs/specs/loop-log.md`.
-- [ ] **15.2** DSR, PBO and CSCV live in the engine and the scorecard shows them · M · closes A2 · needs 15.1
+- [ ] **18.2** DSR, PBO and CSCV live in the engine and the scorecard shows them · M · closes A2 · needs 18.1
   - Move from `scripts/analyze_checkin.py`; keep its numbers.
   - `scripts/loop_scorecard.py` reports DSR at N and at
     effective N, and PBO.
-- [ ] **15.3** Loss spikes are reported as a basket · M · closes A3 · needs —
+- [ ] **18.3** Loss spikes are reported as a basket · M · closes A3 · needs —
   - `engine/metrics.py`, the grid output, `scripts/run_backtest.py`
     and `scripts/build_dashboard.py`. ADR-0035 lists the six.
   - Block bootstrap intervals on each. Update
     `docs/specs/backtest-metrics.md`.
-- [ ] **15.4** The grid verdict fails a CVaR95 above 0.75x SPY's · S · closes A4 · needs 15.3
+- [ ] **18.4** The grid verdict fails a CVaR95 above 0.75x SPY's · S · closes A4 · needs 18.3
   - `engine/grid.py` verdict and `docs/specs/grid.md`. Same dates
     as the SPY comparison.
-- [ ] **15.5** The holdout is sealed by code: a sealed file and clamped loaders · L · closes A5 · needs —
-  - Split the bars; clamp `engine/data.py`, `scripts/fetch_bars.py`,
-    `scripts/run_backtest.py`, `scripts/loop_scorecard.py`
-    and the idea path at 2024-12-02.
+- [ ] **18.5** The holdout is sealed by code: a sealed file and clamped loaders · L · closes A5 · needs —
+  - Split the bars; clamp the tuning and backtest loaders
+    (`engine/data.py` for a backtest or a grid,
+    `scripts/run_backtest.py`, `scripts/run_grid.py`, the idea
+    path) at 2024-12-02.
+  - The forward path keeps working: `scripts/fetch_bars.py`
+    and `scripts/forward_sim.py` still read bars after
+    2026-12-02, and holdout-dated bars as look-back only. A
+    test shows no forward result has a day before 2026-12-03.
+    How the forward path gets its look-back bars once the
+    sealed file exists is the fourth open question.
   - Do not read the holdout bars to test this: use made-up bars.
   - The holdout script is not written here; only the file and
     its one reader's path are named.
-- [ ] **15.6** CI fails a result file that ends inside the holdout · S · closes A6 · needs 15.5
+- [ ] **18.6** CI fails a result file that ends inside the holdout · S · closes A6 · needs 18.5
   - A test over `results/`; the exception list is 0001 and 0002.
   - Add the exposure note to `docs/experiments/` for 0001 and
     0002. Read only their start and end fields.
-- [ ] **15.7** A rule changes only when the evidence bar is met · L · closes A7 · needs 15.1, 15.2
+- [ ] **18.7** A rule changes only when the evidence bar is met · L · closes A7 · needs 18.1, 18.2
   - `scripts/loop_decision.py`, `engine/loop_log.py`, tests in
     `tests/test_loop_decision.py`, and steps 6 and 7 of
     `.claude/skills/daily-loop/SKILL.md` (`tests/test_daily_loop_skill.py`).
@@ -235,21 +258,28 @@ Measure: 13 open · 0 closed · next A14
     crypto is scaled too, which the dial does not do today
     (spec 14 notes it).
   - The override is a flag the owner passes; the skill never does.
-- [ ] **15.8** A "never change" shadow runs beside the loop · M · closes A8 · needs 15.7
+- [ ] **18.8** A "never change" shadow runs beside the loop · M · closes A8 · needs 18.7
   - `scripts/forward_sim.py` adds one entry, `loop_scorecard.py`
     compares against it.
-- [ ] **15.9** Result files carry the engine commit and the data hashes · M · closes A9 · needs —
+- [ ] **18.9** Result files carry the engine commit and the data hashes · M · closes A9 · needs —
   - `scripts/run_grid.py`, `scripts/run_backtest.py`; fields added,
     never renamed.
-- [ ] **15.10** Grid-0011's non-reproduction has a cause · S · closes A10 · needs 15.9
+- [ ] **18.10** Grid-0011's non-reproduction has a cause · S · closes A10 · needs 18.9
   - Tuning window only. Write the finding in `docs/experiments/`.
-- [ ] **15.11** The long-history runs 0015 and 0016 are re-run on one basis · L · closes A11 · needs 15.5, 15.9
+- [ ] **18.11** The long-history runs 0015 and 0016 are re-run on one basis · L · closes A11 · needs 18.5, 18.9
   - New experiment numbers; the old files stay.
   - Warmup bars are pre-loaded before `window.start`, never
     into the holdout.
-- [ ] **15.12** The loop tags each day's regime and keeps a loss post-mortem · M · closes A12 · needs 15.1
+- [ ] **18.12** The loop tags each day's regime and keeps a loss post-mortem · M · closes A12 · needs 18.1
   - Price-only tag. The loop skill reads the file on its next
     run.
-- [ ] **15.13** The rule in force is labelled as failing the return limb · S · closes A13 · needs —
-  - `config/paper_rules.yaml` reason text and the dashboard
-    label. Edits nothing else under `config/`.
+- [ ] **18.13** The rule in force is labelled as failing the return limb · S · closes A13 · needs —
+  - The rule in force lives on the `paper-config` branch since
+    2026-12-05; `config/paper_rules.yaml` on `main` is only the
+    fallback, and no chunk pushes `paper-config`. So the chunk
+    changes three things: the fallback file's reason text, the
+    dashboard label, and a line in
+    `.claude/skills/daily-loop/SKILL.md` telling the loop to
+    write the same reason on `paper-config` at its next run.
+  - Edits nothing else under `config/`. Closed when one day's
+    page on `paper-config` carries the label.

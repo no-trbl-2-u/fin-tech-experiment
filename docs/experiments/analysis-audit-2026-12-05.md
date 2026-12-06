@@ -9,7 +9,9 @@ An analysis, not an experiment. No new rule was tried on real data, so the attem
 
 ## What changed
 
-Nothing in the engine, config or rules. This file and the results folder are the only additions.
+Nothing in the engine, config or rules, by the audit itself. This file and the results folder are its only additions.
+
+What followed on 2026-12-06 is recorded elsewhere: the owner answered the six questions below (ADRs 0035 to 0039), and the daily loss stop went from 10% to 3% (`0020-daily-stop-3pct.md`).
 
 ## Findings (verifier corrections applied)
 

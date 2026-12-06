@@ -38,7 +38,7 @@ The owner can override with a flag; each override is logged. Claude still runs t
 ## Consequences
 
 - No rule change can happen before about 60 forward sessions; the first is possible around early March 2027.
-- Needs the trial registry, `engine/overfit.py` and the gate in the loop's decision step (plan spec 15).
+- Needs the trial registry, `engine/overfit.py` and the gate in the loop's decision step (plan spec 18).
 
 ## What would change this
 
