@@ -15,7 +15,11 @@ import json
 import os
 from datetime import datetime, timezone
 
+from engine.governor import drawdown_limits, drawdown_pct
+
 PERMANENT_STOP = "permanent_stop"
+PEAK_NOTE = "safety_peak"            # ledger note: a new equity peak
+DERISK_NOTES = ("safety_derisk_on", "safety_derisk_off")
 
 
 class SafetyError(Exception):
@@ -57,9 +61,49 @@ class Safety:
             raise
         self._ledger.append("note", {"msg": "safety_latch_set", "latch": kind, "why": why, **detail})
 
+    def _scan(self):
+        """(peak equity or None, de-risk on?) as the ledger's notes say. The peak is only ever read from the
+        ledger, whose hash chain makes an edit visible; it is never taken from the model."""
+        peak, derisk = None, False
+        for r in self._ledger:
+            if r["kind"] != "note":
+                continue
+            msg = r["payload"].get("msg")
+            if msg == PEAK_NOTE:
+                v = r["payload"].get("peak_equity")
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and (peak is None or v > peak):
+                    peak = float(v)
+            elif msg in DERISK_NOTES:
+                derisk = msg == "safety_derisk_on"
+        return peak, derisk
+
     def observe(self, equity, cumulative_loss_usd):
         """Trip what the numbers call for, and return the extra account_state fields for the governor."""
         if cumulative_loss_usd >= self._limits["permanent_stop_usd"]:
             self._trip(PERMANENT_STOP, "cumulative loss at or above permanent_stop_usd",
                        cumulative_loss_usd=cumulative_loss_usd, permanent_stop_usd=self._limits["permanent_stop_usd"])
-        return {"permanent_stop_latched": self.is_latched(PERMANENT_STOP)}
+        peak, derisk = self._scan()
+        if peak is None or equity > peak:
+            peak = float(equity)
+            if peak > 0:
+                self._ledger.append("note", {"msg": PEAK_NOTE, "peak_equity": peak})
+        dd, lim = drawdown_pct(equity, peak), drawdown_limits(self._limits)
+        if not derisk and dd >= lim["derisk_drawdown_pct"]:
+            derisk = True
+            self._ledger.append("note", {"msg": DERISK_NOTES[0], "equity": equity, "peak_equity": peak,
+                                         "drawdown_pct": dd})
+        elif derisk and dd <= lim["derisk_resume_pct"]:
+            derisk = False
+            self._ledger.append("note", {"msg": DERISK_NOTES[1], "equity": equity, "peak_equity": peak,
+                                         "drawdown_pct": dd})
+        out = {"permanent_stop_latched": self.is_latched(PERMANENT_STOP), "derisk": derisk}
+        if peak > 0:
+            out["peak_equity"] = peak
+        return out
+
+    def scale_targets(self, targets, derisk):
+        """The rule's target weights, cut to derisk_exposure_factor (50%) of themselves while de-risking."""
+        if not derisk:
+            return dict(targets)
+        f = drawdown_limits(self._limits)["derisk_exposure_factor"]
+        return {k: w * f for k, w in targets.items()}

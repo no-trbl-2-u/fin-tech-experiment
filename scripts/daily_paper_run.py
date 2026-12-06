@@ -114,8 +114,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
-    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path,
-          "safety": Safety(ledger, limits)}      # ADR-0038: latches that outlive this run
+    safety = Safety(ledger, limits)           # ADR-0038: latches and drawdown limits that outlive this run
+    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path, "safety": safety}
     if order_builder is not None:
         kw["request_builder"] = order_builder
     try:
@@ -132,6 +132,11 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         broker.refresh_pending(a.stale_minutes)
     if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
         broker.cancel_stale(a.stale_minutes)
+
+    derisked = broker.derisk_active()         # ADR-0038: 15% below the peak, the targets are cut to 50%
+    if derisked:
+        targets = safety.scale_targets(targets, True)
+        out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
 
     # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance.
     equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions()

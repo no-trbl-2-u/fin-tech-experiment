@@ -10,6 +10,12 @@ Judgement calls (documented):
 - Latched permanent stop (ADR-0038): account_state may carry permanent_stop_latched (a bool, kept by
   engine.safety in a file beside the ledger). True refuses opening orders whatever the loss figure now says.
   check() stays pure: it only reads the flag it is handed.
+- Drawdown (ADR-0038): account_state may carry peak_equity (from the ledger, never from the model), derisk
+  and halt_latched. A buy is refused when the resulting position is over derisk_exposure_factor (50%) of its
+  usual cap while derisk is True or equity is derisk_drawdown_pct (15) below the peak; every opening order is
+  refused while halt_latched is True or equity is halt_drawdown_pct (22) below the peak. The numbers have
+  defaults here (DRAWDOWN_DEFAULTS) and a limits file may override them; the governor cannot see the
+  rule's own target, so engine.safety.scale_targets halves the targets and this check is the backstop.
 - Daily loss stop: same treatment (opening orders refused, reducing sells allowed).
 - Order size cap (ADR-0027): exactly one of max_order_pct (% of current equity) or
   max_order_usd. It applies to opening orders only: a sell that only reduces an
@@ -43,7 +49,24 @@ REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset
             "max_orders_per_day")
 DAILY_STOP_KEYS = ("daily_loss_stop_pct", "daily_loss_stop_usd")   # exactly one
 ORDER_CAP_KEYS = ("max_order_pct", "max_order_usd")                # exactly one (ADR-0027)
-LATCH_FLAGS = ("permanent_stop_latched",)                          # optional account_state flags (engine.safety)
+LATCH_FLAGS = ("permanent_stop_latched", "derisk", "halt_latched")   # optional account_state flags (engine.safety)
+# ADR-0038 drawdown limits. Not yet keys in config/limits.yaml (the owner's file), so these are the
+# defaults; a limits file may set the same-named keys (DRAWDOWN_KEYS) to override them.
+DRAWDOWN_DEFAULTS = {"derisk_drawdown_pct": 15, "derisk_resume_pct": 10, "halt_drawdown_pct": 22,
+                     "derisk_exposure_factor": 0.5}
+DRAWDOWN_KEYS = tuple(DRAWDOWN_DEFAULTS)
+
+
+def drawdown_limits(limits):
+    """The four ADR-0038 drawdown numbers: the limits file's value where it has the key, else the default."""
+    return {k: limits.get(k, v) for k, v in DRAWDOWN_DEFAULTS.items()}
+
+
+def drawdown_pct(equity, peak):
+    """Percent below the peak (0 or more); 0 when there is no usable peak."""
+    if not _num(peak, positive=True) or not _num(equity):
+        return 0.0
+    return max(0.0, (peak - equity) / peak * 100)
 ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
 MULTIPLIER = {"us_option": 100}
 
@@ -99,6 +122,13 @@ def validate_limits(d):
     for k in ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct"):
         if k in d and d[k] > 100:
             raise LimitsError(f"{k} must be <= 100")
+    dd = drawdown_limits(d)
+    if not all(_num(dd[k], positive=True) for k in DRAWDOWN_KEYS):
+        raise LimitsError(f"{list(DRAWDOWN_KEYS)} must be positive numbers")
+    if not (dd["derisk_resume_pct"] < dd["derisk_drawdown_pct"] < dd["halt_drawdown_pct"] <= 100):
+        raise LimitsError("need derisk_resume_pct < derisk_drawdown_pct < halt_drawdown_pct <= 100")
+    if dd["derisk_exposure_factor"] > 1:
+        raise LimitsError("derisk_exposure_factor must be <= 1")
     for k in ("index_etf_symbols", "crypto_exempt_symbols"):
         if k in d:
             v = d[k]
@@ -158,6 +188,8 @@ def _check(order, state, limits, reasons):
     for k in LATCH_FLAGS:        # optional, written by engine.safety; present means it must be a real bool
         if k in state and not isinstance(state[k], bool):
             return reasons.append("malformed: account_state")
+    if "peak_equity" in state and not _num(state["peak_equity"], positive=True):
+        return reasons.append("malformed: account_state")
 
     sym_u = sym.strip().upper()
     held = pos.get(sym, pos.get(sym_u, 0))
@@ -184,6 +216,11 @@ def _check(order, state, limits, reasons):
         reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
     if state.get("permanent_stop_latched") is True and opens:      # ADR-0038: the stop does not lift itself
         reasons.append("permanent stop latched (ADR-0038): opening orders refused until the owner clears it")
+    dd_lim = drawdown_limits(limits)
+    below_peak = drawdown_pct(state["equity"], state.get("peak_equity"))     # the peak comes from the ledger
+    if (state.get("halt_latched") is True or below_peak >= dd_lim["halt_drawdown_pct"]) and opens:
+        reasons.append(f"drawdown halt (ADR-0038): {dd_lim['halt_drawdown_pct']:g}% below the equity peak, "
+                       "opening orders refused until the owner clears it")
     if "daily_loss_stop_pct" in limits:
         daily_stop = state["equity"] * limits["daily_loss_stop_pct"] / 100
     else:
@@ -204,6 +241,10 @@ def _check(order, state, limits, reasons):
         cap_pct = 100 if exempt else limits["max_position_pct"]
         if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100:
             reasons.append("resulting position exceeds max_position_pct of equity")
+        if state.get("derisk") is True or below_peak >= dd_lim["derisk_drawdown_pct"]:   # ADR-0038
+            if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100 * dd_lim["derisk_exposure_factor"]:
+                reasons.append(f"de-risk (ADR-0038): resulting position exceeds {dd_lim['derisk_exposure_factor']:.0%} "
+                               "of what max_position_pct allows")
     if "stop_price" in order:
         sp = order["stop_price"]
         if not _num(sp, positive=True):

@@ -46,7 +46,7 @@ def test_paper_run_uses_rules_file(tmp_path, capsys):
     assert t.go(tmp_path, "--rules", str(rules)) == 0
     out = capsys.readouterr().out
     assert "TrendSMAWeekly on SPY" in out
-    rec = list(t.Ledger(tmp_path / "p" / "ledger.jsonl"))[0]["payload"]
+    rec = t.records(tmp_path)[0]["payload"]
     assert rec["rules"] == "SPY weekly 4"
     rules.write_text("symbol: SPY\n")
     assert t.go(tmp_path, "--rules", str(rules)) == 2

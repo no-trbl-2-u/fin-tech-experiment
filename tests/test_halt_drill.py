@@ -11,7 +11,7 @@ Not pinned here, because the owner has still to rule on it (docs/specs/stop-flag
 import dataclasses
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 
 import pytest
@@ -275,3 +275,28 @@ def test_permanent_stop_latch_holds_across_runs_until_the_owner_clears_it(env, c
                     request_builder=lambda *a: a, order_builder=lambda o: ("REQ", o.symbol, o.side, o.qty),
                     env=ENV, now=cli_now) == 0
     assert len(t3.submitted) == 1
+
+
+def _next_day_run(env, led, flag, trading, now):
+    argv = ["--experiment", "0001", "--limits", str(env / "limits.yaml"), "--experiments-dir", str(env / "exp"),
+            "--ledger", led, "--stop-path", str(flag), "--submit", "--deposited-usd", "10000"]
+    return cli.main(argv, data_client=MadeUpBars(last=(now.date() - timedelta(days=1))),
+                    trading_client=trading, request_builder=lambda *a: a,
+                    order_builder=lambda o: ("REQ", o.symbol, o.side, o.qty), env=ENV, now=now)
+
+
+# -- de-risk in the daily run: 15% below the peak the target is cut to 50% (A6, ADR-0038) --------
+def test_derisk_halves_the_order_until_equity_is_back_within_ten_percent(env, capsys):
+    led, flag = str(env / "p" / "ledger.jsonl"), flag_path(env)
+    days = [datetime(2024, 11, d, 15, 0, tzinfo=UTC) for d in (21, 22, 25, 26)]
+    qty = {}
+    for day, equity in zip(days, (10_000.0, 8_500.0, 8_800.0, 9_000.0)):     # peak, 15% below, 12% below, 10% below
+        t = FakeTrading(equity=equity)
+        assert _next_day_run(env, led, flag, t, day) == 0
+        (req,) = t.submitted
+        qty[equity] = req[3]
+    out = capsys.readouterr().out
+    assert qty[8_500.0] == pytest.approx(qty[10_000.0] * 0.5, rel=0.02)
+    assert qty[8_800.0] == pytest.approx(qty[10_000.0] * 0.5, rel=0.02)      # stays cut
+    assert qty[9_000.0] == pytest.approx(qty[10_000.0], rel=0.02)            # back to the full target
+    assert out.count("de-risk (ADR-0038)") == 2

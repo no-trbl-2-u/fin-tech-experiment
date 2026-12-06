@@ -216,6 +216,11 @@ class AlpacaPaperBroker:
             st.update(self._safety.observe(eq, loss))
         return st
 
+    def derisk_active(self):
+        """True while ADR-0038's de-risk is on (15% below the equity peak, until back within 10%). False when
+        this broker has no safety. Reads the account and may write ledger notes, like a submit does."""
+        return bool(self._gov_state().get("derisk"))
+
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order, coid=None):
         p = {"source": source, "reasons": list(reasons), "order": order.to_payload(), "broker": BROKER}

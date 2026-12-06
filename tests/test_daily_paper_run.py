@@ -67,7 +67,9 @@ def go(env, *extra, trading=None, data=None, now=NOW):
 
 
 def records(env):
-    return list(Ledger(env / "p" / "ledger.jsonl"))
+    """The run's ledger records, without the notes engine.safety keeps (peak and de-risk, ADR-0038)."""
+    return [r for r in Ledger(env / "p" / "ledger.jsonl")
+            if not str(r["payload"].get("msg", "")).startswith("safety_")]
 
 
 def test_dry_run_is_default_and_sends_nothing(env, capsys):
