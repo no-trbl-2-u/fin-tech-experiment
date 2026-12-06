@@ -281,8 +281,25 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: on 2026-12-06 you chose to switch paper orders on so fills start to build up (ADR-0037 needs at least 30). This cloud container's GitHub proxy refused the Actions-variables call (HTTP 403).
 - default taken: nothing changed. On your PC, run `gh variable set PAPER_RUN_ACTIVE --body true` in the repo. Alpaca paper only; no real money.
 
-### [ ] [needs-user-call] The /heads-down run of 2026-12-06 stopped before any build
-- category: tooling
-- context: the run claimed spec 18's chunks (18.1-18.13) as a package. It was interrupted before any worktree or commit, and the claims are no longer held (`claims.mjs list`: no claims). The planned cloud sessions for specs 13 and 17 were never started.
-- default taken: nothing built and nothing claimed. Spec 18 (priority 1), spec 13 (13.4-13.7) and spec 17 (17.1-17.7) are all still ready. Re-run `/heads-down` to start again.
+### [ ] [needs-user-call] Drawdown limits: values live in code until you add the keys, and what clearing a halt does
+- category: engineering
+- context: `plan/13-safety-rails.md` chunks 13.6 and 13.7 (ADR-0038); `docs/specs/governor.md`, "Latches and drawdown limits".
+- default taken:
+  - the de-risk (15% below peak, back within 10%, factor 0.5) and halt (22%) numbers are defaults in `engine/governor.py`, overridden by the keys `derisk_drawdown_pct`, `derisk_resume_pct`, `halt_drawdown_pct`, `derisk_exposure_factor` if you add them to `config/limits.yaml` (the build lane may not edit that file);
+  - the equity peak is kept as ledger notes, not in the head record (its shape is pinned by the ledger spec);
+  - the governor cannot see the rule's own target, so the daily run halves the target weights and the governor caps a buy at 50% of the position cap while de-risked;
+  - the drawdown is measured on the account equity the broker reports (the whole paper account), not the virtual $2,000 of ADR-0024, so it will rarely trip on paper until that is settled;
+  - clearing a halt (deleting its file) does not reset the peak: if equity is still 22% below the old peak the halt sets again at the next run.
 
+### [ ] [needs-user-call] The daily loop's scripts are not all on the unattended allow-list (17.1)
+- category: tooling
+- context: `tests/test_daily_loop_allowlist.py` reads `.claude/skills/daily-loop/SKILL.md` and `.claude/settings.json`. With `PY` as plain `python` every script is covered. On this PC `PY` is the `uv run` form, and none of `scripts/loop_scorecard.py`, `loop_decision.py`, `sim_gap.py`, `ai_decision.py`, `loop_idea.py`, `run_grid.py`, `run_backtest.py` is covered, so a scheduled run stops at the first one. Other commands the skill runs and the list lacks: `python -c` (step 6's candidates check), `gh pr create` and `git push origin idea/<date>` (step 11). The agent never edits `.claude/settings.json`.
+- default taken: the uv test is an expected failure that names the gap. To close it, add to `permissions.allow`: `Bash(uv run --no-project --with-requirements requirements.txt python scripts/:*)`, `Bash(uv run --no-project --with-requirements requirements.txt python -c:*)`, `Bash(gh pr create:*)`, `Bash(git push origin idea/:*)`, and, since 17.6 names `git -C <pc> ...` in step 4, `Bash(git -C:*)`, then delete the `xfail` marker in the test.
+
+### [ ] [needs-user-call] Trial registry: where it lives and what one line is (18.1)
+- category: engineering
+- context: `engine/trials.py`, `docs/specs/loop-log.md` "Trial registry" (ADR-0036).
+- default taken:
+  - the registry is `log/trials.jsonl` on `paper-config`, beside `log/decisions.jsonl`; the loop's `scripts/loop_decision.py --trials` adds the day's forward entries and every stored `results/` file before it logs, so check-in grids run on `main` are counted there too;
+  - a forward test is one evaluation per rule and forward start, not one per day; each grid combination is one per experiment, each cost dial value its own line;
+  - N, the count a decision line carries and the Deflated Sharpe uses, is every line (153 from the stored files alone); distinct and effective N are reported beside it.

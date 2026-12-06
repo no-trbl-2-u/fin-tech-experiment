@@ -7,19 +7,15 @@ Refs: Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio; Bailey, Borwein, Lop
 Zhu (2015) Probability of Backtest Overfitting (CSCV). Standard library only.
 """
 import argparse
-import itertools
 import json
 import math
 import sys
 from datetime import date
 from pathlib import Path
-from statistics import NormalDist
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-ND = NormalDist()
-EULER = 0.5772156649015329
 RUNS = [("0006", "docs/checkins/2026-12-04d-grid.yaml"), ("0008", "docs/checkins/2026-12-04e-grid.yaml"),
         ("0010", "docs/checkins/2026-12-04g-grid.yaml"), ("0013", "docs/checkins/2026-12-04j-grid.yaml")]
 CRISES = [("2018-09-21", "2019-04-30"), ("2020-02-14", "2020-08-31"), ("2022-01-01", "2023-01-31")]
@@ -27,47 +23,13 @@ TARGET = ("0010", {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 26, "co
 
 
 # ---------- pure maths ----------
+# DSR, PBO and CSCV live in engine/overfit.py since plan/18 chunk 18.2; imported here under the old names.
+from engine.overfit import (EULER, ND, cscv, dsr, expected_max_sharpe, mean, psr, sd, sharpe,  # noqa: E402,F401
+                            skew_kurt)
+
+
 def rets(values):
     return [values[i + 1] / values[i] - 1 for i in range(len(values) - 1)]
-
-
-def mean(x):
-    return sum(x) / len(x)
-
-
-def sd(x):
-    m = mean(x)
-    return math.sqrt(sum((v - m) ** 2 for v in x) / (len(x) - 1))
-
-
-def sharpe(r, ann=1.0):
-    """Mean/sd of returns (zero risk-free), times sqrt(ann)."""
-    s = sd(r)
-    return mean(r) / s * math.sqrt(ann) if s > 0 else 0.0
-
-
-def skew_kurt(r):
-    """Population skewness and (non-excess) kurtosis."""
-    m, n = mean(r), len(r)
-    m2 = sum((v - m) ** 2 for v in r) / n
-    m3 = sum((v - m) ** 3 for v in r) / n
-    m4 = sum((v - m) ** 4 for v in r) / n
-    return m3 / m2 ** 1.5, m4 / m2 ** 2
-
-
-def psr(sr, sr_star, T, skew, kurt):
-    """Probabilistic Sharpe Ratio (per-period Sharpes). P(true SR > sr_star)."""
-    den = 1 - skew * sr + (kurt - 1) / 4 * sr * sr
-    return ND.cdf((sr - sr_star) * math.sqrt(T - 1) / math.sqrt(den))
-
-
-def expected_max_sharpe(var, n):
-    """E[max SR] over n independent trials with Sharpe variance var (Bailey & LdP 2014)."""
-    return math.sqrt(var) * ((1 - EULER) * ND.inv_cdf(1 - 1 / n) + EULER * ND.inv_cdf(1 - 1 / (n * math.e)))
-
-
-def dsr(sr, var, n, T, skew, kurt):
-    return psr(sr, expected_max_sharpe(var, n), T, skew, kurt)
 
 
 def ols(y, x):
@@ -125,43 +87,6 @@ def splice_year(dates, strat_r, spy_r, year):
     return path
 
 
-def cscv(matrix, S=16):
-    """matrix: trials x days (returns). Returns dict with pbo, logits, n_combos.
-    Leading remainder days are dropped so blocks are equal. Best-by-Sharpe in sample; OOS rank by
-    Sharpe (ties share the average rank); omega = rank/(N+1); logit = ln(omega/(1-omega))."""
-    n, T = len(matrix), len(matrix[0])
-    L = T // S
-    off = T - L * S
-    stats = []                       # stats[trial][block] = (sum, sumsq)
-    for row in matrix:
-        r = row[off:]
-        stats.append([(sum(r[b * L:(b + 1) * L]), sum(v * v for v in r[b * L:(b + 1) * L])) for b in range(S)])
-
-    def sr(i, blocks):
-        m = len(blocks) * L
-        s1 = sum(stats[i][b][0] for b in blocks)
-        s2 = sum(stats[i][b][1] for b in blocks)
-        var = (s2 - s1 * s1 / m) / (m - 1)
-        return (s1 / m) / math.sqrt(var) if var > 0 else 0.0
-
-    logits = []
-    for ins in itertools.combinations(range(S), S // 2):
-        oos = [b for b in range(S) if b not in ins]
-        sin = [sr(i, ins) for i in range(n)]
-        best = max(range(n), key=lambda i: sin[i])
-        sout = [sr(i, oos) for i in range(n)]
-        lower = sum(1 for v in sout if v < sout[best])
-        ties = sum(1 for v in sout if v == sout[best])
-        rank = lower + (ties + 1) / 2
-        w = rank / (n + 1)
-        logits.append(math.log(w / (1 - w)))
-    ls = sorted(logits)
-    med = (ls[len(ls) // 2 - 1] + ls[len(ls) // 2]) / 2 if len(ls) % 2 == 0 else ls[len(ls) // 2]
-    return {"pbo": sum(1 for v in logits if v < 0) / len(logits),
-            "pbo_le_median": sum(1 for v in logits if v <= 0) / len(logits),
-            "median_logit": med, "n_combos": len(logits), "block_days": L, "days_used": L * S, "days_dropped": off}
-
-
 # ---------- engine re-runs ----------
 def rerun(exp, spec_path):
     """Re-run one registered grid at cost 1. Returns [(combo, dates, equity, holds)] after checking
@@ -204,8 +129,8 @@ def rerun(exp, spec_path):
 
 
 def bars_close(path, dates):
-    from engine.data import load_bars_csv
-    close = {b.date: b.close for b in load_bars_csv(str(ROOT / path), symbol="X")}
+    from engine.data import load_tuning_bars          # clamped at 2024-12-02 (ADR-0039)
+    close = {b.date: b.close for b in load_tuning_bars(str(ROOT / path), symbol="X")}
     base = close[dates[0]]
     return [close[d] / base for d in dates]
 

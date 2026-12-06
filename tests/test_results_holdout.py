@@ -1,0 +1,65 @@
+"""CI fails a result file that ends inside the holdout (plan spec 18, chunk 18.6, acceptance A6; ADR-0039).
+
+Every JSON file under `results/` is checked, except the two runs made before the seal (0001 and 0002),
+which are not opened here: their experiment notes carry the exposure instead. `results/forward/` is local
+output (ignored by git) and starts after the holdout.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from engine import holdout
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "results"
+
+
+def _files():
+    return sorted(p for p in RESULTS.rglob("*.json")
+                  if p.name not in holdout.EXPOSED_RESULTS and "forward" not in p.relative_to(RESULTS).parts)
+
+
+def test_there_are_result_files_to_check():
+    assert len(_files()) >= 10
+
+
+@pytest.mark.parametrize("path", _files(), ids=lambda p: p.relative_to(RESULTS).as_posix())
+def test_no_result_file_ends_inside_the_holdout(path):
+    assert holdout.holdout_hits(json.loads(path.read_text(encoding="utf-8"))) == []
+
+
+def test_the_exception_list_is_exactly_0001_and_0002():
+    assert holdout.EXPOSED_RESULTS == ("0001-buyhold.json", "0002-trend.json")
+    for name in holdout.EXPOSED_RESULTS:
+        assert (RESULTS / name).exists()
+
+
+@pytest.mark.parametrize("exp", ["0001", "0002"])
+def test_the_exposed_runs_carry_a_note_that_they_saw_the_holdout(exp):
+    note = next((ROOT / "docs" / "experiments").glob(f"{exp}-*.md")).read_text(encoding="utf-8")
+    assert "## Holdout exposure" in note and "ADR-0039" in note
+    assert "2024-12-03 to 2026-12-02" in note
+
+
+@pytest.mark.parametrize("obj", [
+    {"start": "2016-01-04", "end": "2024-12-03"},                                  # a backtest one day in
+    {"meta": {"tuning_end": {"SPY": "2024-12-02", "QQQ": "2025-06-30"}}},          # a grid, one symbol in
+    {"results": [{"metrics": {"start": "2020-01-02", "end": "2026-12-02"}}]},      # a grid row, last holdout day
+    {"window": ["2016-01-04", "2025-01-02"]},                                      # an analysis
+    {"last_date": "2026-01-15"},
+    {"start": "2016-01-04", "end": "2027-03-01"},                                  # runs straight through it
+])
+def test_a_file_touching_the_holdout_is_caught(obj):
+    assert holdout.holdout_hits(obj)
+
+
+@pytest.mark.parametrize("obj", [
+    {"start": "2016-01-04", "end": "2024-12-02"},
+    {"meta": {"tuning_end": {"SPY": "2015-12-31"}}, "results": [{"metrics": {"end": "2015-12-31"}}]},
+    {"forward_start": "2026-12-03", "last_date": "2026-12-20", "results": [{"curve": [["2026-12-03", 2000]]}]},
+    {"window": ["2016-01-04", "2024-12-02"], "note": "end of 2025 is a word here, not a date key"},
+    {},
+])
+def test_a_file_clear_of_the_holdout_passes(obj):
+    assert holdout.holdout_hits(obj) == []

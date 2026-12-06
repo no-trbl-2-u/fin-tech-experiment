@@ -2,11 +2,11 @@
 
 Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec format: `docs/checkins/README.md`.
 
-- Runs every combination of strategy x dial values on the TUNING window only. tuning_end = last bar on or before (window.end minus holdout_years). Bars after it are removed before any strategy sees them and each curve is re-checked (HoldoutError). holdout_years < 2 is refused (ADR-0019).
+- Runs every combination of strategy x dial values on the TUNING window only. tuning_end = last bar on or before (window.end minus holdout_years), and never after 2024-12-02 whatever window.end says (ADR-0039: bars are read through `engine.data.load_tuning_bars`, which clamps there). Bars after it are removed before any strategy sees them and each curve is re-checked (HoldoutError). holdout_years < 2 is refused (ADR-0019).
 - Each combination is one attempt (ADR-0011). attempt_count = number of results = the "grid size: N" in the registered experiment file. Mismatch or missing = refusal.
 - Per combination, a limits file and a costs file variant are written to a temp dir; `config/limits.yaml` is never modified. Dials: `max_position_pct`, `daily_loss_stop_pct` (removes `daily_loss_stop_usd`), `risk_per_trade_pct`, `cost_multiplier` (scales every cost through `engine.broker.scale_costs`: half_spread_bps, slippage_bps and commission_usd, and in the `crypto:` section half_spread_bps, slippage_bps and both fees; the tax rate is not scaled. See "Doubled costs and the fragile mark").
 - Metrics: total return, CAGR, max drawdown, benchmark (SPY, frictionless, same dates), dd_ratio = strategy / benchmark drawdown (null if benchmark never fell), return_diff, shortfall = max(0, benchmark return - strategy return), trades (fills), refusals.
-- Gate (ADR-0019): pass iff total return >= benchmark AND dd_ratio <= 0.75. Every verdict is labelled "tuning-window only, not a pass". Return is total return over the window, not per year.
+- Gate (ADR-0019, ADR-0035): pass iff total return >= benchmark AND dd_ratio <= 0.75 AND cvar_ratio <= 0.75, where cvar_ratio is the rule's CVaR95 of daily returns over SPY's CVaR95 on the same dates (`engine.metrics.cvar`, the mean of the worst 5% of days as a loss). A missing CVaR95, or a benchmark CVaR95 that is not a positive loss, fails the limb (fail closed). Since chunk 18.4 `metrics` adds `cvar95`, `benchmark_cvar95`, `cvar_ratio` and `cvar_ok`, and `meta.gate` names the third limb. A result file from before 18.4 was judged on two limbs; `scripts/build_dashboard.py` reads such a row (no `cvr`) under the gate it ran with. The Monte Carlo view's per-path gate is still return and drawdown only: a view, not the gate. Every verdict is labelled "tuning-window only, not a pass". Return is total return over the window, not per year.
 - Best = max by (gate_pass, total_return). It is a pointer for the check-in, not a selection.
 - Memory: bars loaded once; one combination at a time; curves and ledgers discarded.
 - Limit: refusals under the real limits (for example max_order_usd) can leave a combination in cash; check `refusals`.
@@ -21,6 +21,16 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 
 - A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
 - A symbol with `/` (e.g. `BTC/USD`) is loaded and traded as crypto. Crypto trades every day; its curve is compared with SPY on SPY's session dates only.
+
+## Pins (plan spec 18, chunk 18.9)
+
+`engine/provenance.py`. Every result file `scripts/run_grid.py` writes (the symbols' CSVs and the benchmark's) since 18.9 carries four top-level keys (added, never renamed): `engine_commit` (`git rev-parse HEAD` of the checkout, or `"unknown"`), `engine_dirty` (true when `git status` lists a change under `engine/` or `scripts/`, so the code that ran is not exactly that commit; null when unknown), `limits_version` (`"sha256:<hex>"` of the limits file's bytes; `config/limits.yaml` has no version field) and `data_sha256` (path as given to the run -> sha256 of each CSV it read). A file written before 18.9 has none of them: read that as not known. No result file in `results/` was rewritten.
+
+## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
+
+- Each entry of `results` gains `loss_basket`: `engine.metrics.basket_report` of the combination's curve against the benchmark's over the same dates (`docs/specs/backtest-metrics.md`, "Loss basket"), plus `rank`, the mean rank of the strategy's basket over the six figures among every result of the grid (1 = best). The benchmark's intervals are worked out once per date range.
+- Optional top-level spec key `loss_bootstrap: {n, block, seed}` (defaults 200, 21, 0); `meta.loss_bootstrap` records what was used. A basket figure is reported, not gated; the CVaR95 limb is the verdict's (chunk 18.4).
+- `scripts/build_dashboard.py` copies the basket onto each row (`cv`, `bcv`, `cvi`, `c21`, `ul`, `w21`, `tuw`, `cal`, `lr`) and the template shows a "Bad-day loss" card beside the return, drop and after-tax numbers. A result file from before 18.3 has no basket and the card is left out.
 
 ## Doubled costs and the fragile mark
 

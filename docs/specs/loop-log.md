@@ -8,7 +8,7 @@ Each loop day ends in one decision: the paper rules were kept, or they were chan
 
 ## The line
 
-One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. Any other field is refused.
+One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). Any other field is refused.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -711,6 +711,7 @@ Since chunk 12.6 (the owner allowed the one edit to `.github/workflows/daily-sim
 
 - `dual-momentum` runs. It still reads `no bars` if IWM or IEF lacks a bar on one of SPY's forward days.
 - `btc-trend` still reads `no completed bar on` the last session: the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC. A later run or a different rule for the last point is the owner's call (a `[needs-user-call]` row in `plan/AUDIT.md`).
+  - What the baseline reports, by the hour of the run (`test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_reads_no_bars`, plan/17 chunk 17.4). At 21:23 UTC on a weekday the fetch has written the day's unfinished BTC/USD bar, dated today. It is dropped like any bar not complete at run time (the file is exactly what it is without that bar), so the entry reads `no bars` with `BTC/USD: no completed bar on <today>, a forward day of the benchmark's`; it has no curve, no return and no fills, and it is never filled in from yesterday's bar. The other three baselines run as normal. A run after 00:00 UTC (a hand-dispatched run on the weekend, or the next morning) finds that bar complete: the entry reads `ran`, and the last date of its curve is the benchmark's last date, the last session. On 2026-12-05 the first run with baselines was a hand-dispatched one at 19:43 UTC, a Saturday after the Friday session, so it read `ran` with 0 fills; 0 fills is a rule that did not cross its line, not a missing bar. The spec and the code agree: the scheduled hour reads `no bars`.
 
 The real fetches, the crypto one especially, are proven by the first scheduled run, not by a test.
 
@@ -1106,3 +1107,155 @@ Made-up forward dicts, bars and rates; every rate is in the test or in a tempora
 - Also: `test_a3_a_rate_of_zero_changes_nothing_and_a_higher_rate_takes_more`, `test_a3_figures_come_from_the_three_fields_not_from_the_curve_or_total_return`, `test_a3_a_field_that_is_not_a_usable_number_gives_null_figures_and_says_so`, `test_a3_one_forward_day_gives_no_figures_never_a_zero`, `test_a3_the_ai_trader_is_no_rule_and_gets_no_line`, `test_a3_the_section_is_the_last_and_every_other_section_is_what_it_is_without_the_flag`, `test_a3_score_leaves_its_inputs_alone`.
 - The command line: `test_cli_with_a_rate_writes_the_section_and_never_prints_the_rate`, `test_cli_a_bad_forward_file_with_the_flag_still_exits_two_and_writes_nothing`.
 - The real writer's fields: `test_forward_sim_then_the_scorecard_with_a_made_up_rate`.
+
+## Paper orders: sent or dry run
+
+Plan 17, chunk 17.7, acceptance A7. The `paper-run` workflow (`.github/workflows/paper-run.yml`) sends orders on a scheduled run only when the repository variable `PAPER_RUN_ACTIVE` is `true`; with it unset, every scheduled run is a dry run and the paper ledger's only line is a `decision` line with `payload.dry_run` `true` and no order or fill. The owner sets the variable (it was set to `true` on 2026-12-06); the daily loop never sets it, never edits the workflow and cannot read the variable, so it reads the ledger.
+
+What the day's page (`log/YYYY-MM-DD.md`) and the dashboard say, from the `paper-ledger` branch's `ledger.jsonl`:
+
+- Each `decision` line from `scripts/daily_paper_run.py` has `payload.dry_run` (`true`: printed, nothing sent; `false`: sent), `payload.rules` (the label of the rule it was made under, `null` with no rules file), `payload.strategy` and `payload.symbol`. A line made under a rule other than the rule in use belongs to that rule.
+- With no `fill` line, or every `decision` line since the last `fill` a dry run: the words `dry run: no paper orders are being sent`. No paper curve, no return and no equity are drawn from a dry run.
+- Otherwise: the fills (date, symbol, side, quantity, price), each with the rule it belongs to.
+
+The daily-loop skill's step 3 holds this reading, step 7 puts the line on the page and step 9 on the dashboard. Tests: `tests/test_daily_loop_skill.py` (`test_a7_*`), on the skill's text; no script changes.
+
+## Trial registry
+
+Code: `engine/trials.py` (plan spec 18, chunk 18.1, acceptance A1; ADR-0036). Every evaluation of a rule is one JSON line in an append-only file, `log/trials.jsonl`, beside `log/decisions.jsonl` on the `paper-config` branch. `engine/trials.py` is the only writer. It is given a file path; it reads no git, no network and no market data.
+
+### The line
+
+| Field | Meaning |
+|---|---|
+| `recorded` | The day the line was written, `YYYY-MM-DD`. |
+| `source` | `grid` (`scripts/run_grid.py` or a stored `results/grid-NNNN.json`), `backtest` (a stored `results/NNNN-*.json`), `forward` (an entry of a forward file's `results`) or `loop`. |
+| `run` | The experiment number for a grid or a backtest; null for a forward evaluation. |
+| `rule` | The rule as evaluated: a grid's whole `combo` (its cost dial and any limit dial included), a forward entry's `rule`, or null for the AI trader. |
+| `key` | `distinct_key(rule)`: the rule as it trades, by `engine.loop_log.rule_key` for the paper keys plus `; k=v` for any other key, the cost dial left out. `AI trader` for null. |
+| `window` | `{start, end}` of the evaluation. |
+| `returns` | The return series as `[date, return]` pairs (weekly for a grid run with `--trials`, daily for a forward entry), or null when none was kept (a stored result file keeps no curve). |
+| `returns_sha256` | sha256 of `returns` as stored (compact JSON), or null. |
+| `costs` | The costs used, or null. |
+| `gate` | The gate numbers of the evaluation (return, the benchmark's, max drawdown, ratio, pass, `fragile`), or null. |
+
+Fields are added, never renamed. A line is never deleted or rewritten, so a candidate dropped from `candidates.yaml` stays counted.
+
+### One evaluation, one line
+
+`identity(line)` is the source, the run, the whole rule and the window start. `append` skips a line whose identity is already in the file. A forward test that grows by a day keeps its window start, so a rule is counted once per forward start however many days it is scored. A grid's combinations are counted once per experiment, each cost dial value on its own line.
+
+### The three counts
+
+`counts(lines)`:
+
+- `n`: every line. This is the trial count N that a decision line's `attempt_count` carries (below) and that the evidence bar's Deflated Sharpe uses (ADR-0036).
+- `distinct`: the number of `key`s. The cost dial does not make a new rule.
+- `effective`: the distinct rules clustered by the correlation of their return series: each key's longest series; Pearson correlation on the dates two series share (under 20 shared dates, or no series, reads as 0); average linkage, merging while the average correlation between two clusters is at least `cut`, 0.7. A rule with no series is a cluster of its own. The stored result files keep no curves, so until grids are re-run with `--trials` their rules count one each. The cut is an engineering default (plan/AUDIT.md, `[needs-user-call]`).
+
+On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the audit's 38.
+
+### What feeds it
+
+- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
+- `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted. The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
+- `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
+
+### Tests (`tests/test_trials.py`)
+
+Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 38 distinct rules; `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+
+## Overfitting in the scorecard
+
+Code: `engine/overfit.py`, `scripts/loop_scorecard.py --trials` (plan spec 18, chunk 18.2, acceptance A2).
+
+`engine/overfit.py` holds the Deflated Sharpe Ratio (Bailey and López de Prado 2014), the Probabilistic Sharpe Ratio it rests on, the expected best Sharpe of N trials and CSCV with its PBO (Bailey, Borwein, López de Prado and Zhu 2015). They moved from `scripts/analyze_checkin.py`, which now imports them, with the same formulas: check-in 2's DSR 0.90 at N=143 and 0.96 at N=29 come back from the inputs stored in `results/analysis-checkin2.json`, and a pinned run of the pre-move CSCV gives the same answer. Pure functions on lists of returns: no file, no network. `dsr_of(returns, trial_returns, n)` and `pbo_of(matrix)` give null when there is too little to work with (under 3 returns, under 2 trials, no spread; for PBO under 4 blocks of 5 days; 16 blocks are used when there are 80 days, else 8, else 4).
+
+With `--trials <file>` the scorecard reads the registry (never writes it), counts today's forward entries as if added, and adds an `overfit` section before `after_tax`:
+
+| Field | Meaning |
+|---|---|
+| `n`, `distinct`, `effective`, `cut` | The registry's counts ("Trial registry"). |
+| `forward_days` | The forward file's `days`. |
+| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current`, `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
+| `pbo`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. |
+| `note` | Under 20 forward days: every figure is null and this says why. Otherwise null. |
+
+Each change record gains `overfit`: the new rule's `dsr_at_n` and `dsr_at_n_effective`, `n`, `effective` and `pbo`. The DSR is reported as a range, at N (strict) and at effective N (lenient). It is information; the evidence bar in `scripts/loop_decision.py` is the gate (ADR-0036). Without `--trials` the scorecard is byte for byte what it was.
+
+### Tests (`tests/test_overfit.py`)
+
+Check-in 2's DSR numbers from its stored inputs and its PBO; the pinned pre-move CSCV and DSR; `analyze_checkin.py` uses the engine's functions; `dsr_of` falls with more trials and is null with too little; `pbo_of` picks its blocks by length; the scorecard's section and the change record's figures match the engine's; null under 20 days; without the flag no section; the command line reads the registry and leaves it alone.
+
+## Evidence bar
+
+Code: `scripts/loop_decision.py` (`evidence`), `engine/loop_log.py` (the `evidence` field). Plan spec 18, chunk 18.7, acceptance A7; ADR-0036.
+
+A `changed` line is written only past the bar. The script checks six limbs; the numbers are the ADR's:
+
+| Limb | Passes when |
+|---|---|
+| `challenger_sessions` | The challenger (`--after`) has a curve of at least 60 forward sessions in the forward file. |
+| `dwell` | The rule in force has been in place at least 20 sessions: forward sessions (the benchmark curve's dates) after the day of the last `changed` line, or every forward session when there is none. |
+| `change_budget` | At most 1 change in the last 20 sessions, this one included. |
+| `deflated_sharpe` | The challenger's Deflated Sharpe (`engine.overfit.dsr_of` on its daily returns, the Sharpes of the forward file's rules spreading the bar) is at least 0.95 at the trial registry's N. The note gives it at effective N too. Needs `--trials`. |
+| `beats_shadow` | Its return is above the forward file's `shadow` (the never-change rule, chunk 18.8) over the sessions both have. |
+| `not_fragile` | Its `fragile` mark in the forward file is not true. The doubled-cost run uses `engine.broker.scale_costs`, which scales the crypto section too (chunk 14.4). |
+
+A limb that cannot be judged fails: no forward file, no curve for the challenger, no `--trials`, no shadow, no `fragile` key. "Not known" is never a pass.
+
+- A refused change is exit 2. stderr reads `loop_decision: evidence bar refused the change (ADR-0036); nothing written.` and names each failing limb with its value and bar. Neither the decision line nor the registry is written. The loop then restores the rule in use and logs a kept line.
+- `--owner-override` is the owner's flag; the daily-loop skill never passes it. With it a refused change is logged, and the line's `evidence.owner_override` is true.
+- Every `changed` line the script writes carries `evidence`: `passed`, `owner_override` and `limbs` (each `ok`, `value`, `bar`, `note`). `loop_log.check` refuses `evidence` on a `kept` line and a line whose bar failed without the override. Lines written before 18.7 have no `evidence` and stay valid.
+- A `kept` line is never checked against the bar.
+
+### Tests (`tests/test_evidence_bar.py`)
+
+Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.
+
+## Never-change shadow
+
+Code: `scripts/forward_sim.py` (`SHADOW_RULE`, `score_shadow`), `scripts/loop_scorecard.py` (`shadow_section`). Plan spec 18, chunk 18.8, acceptance A8; ADR-0036 limb 5.
+
+### In the forward file
+
+A top-level `shadow`, the last key. Its rule is `SHADOW_RULE`, QQQ hold + vol target 15%: the rule in force on the loop's day one (the first line of `log/decisions.jsonl` on `paper-config`, 2026-12-05, and the fallback `config/paper_rules.yaml`), carried forward without change. It is fixed in code; no file, flag or candidate list moves it.
+
+| Field | Meaning |
+|---|---|
+| `rule`, `label`, `since` | The shadow's rule, its label and `"2026-12-05"`. |
+| `status` | `ran`, or `no bars` with `reason` (no forward days yet, or its symbol's bars missing, unreadable or on other forward dates than the benchmark's). |
+| `total_return`, `max_drawdown`, `fills`, `refusals`, `curve` | With `ran`: scored from 2026-12-03 like a candidate, at the base costs, on the benchmark's dates. |
+
+Every other field of the forward file is byte for byte what it was. `opens` is computed before the shadow is read, so its bars do not add to it. A shadow that cannot be scored never stops the rules.
+
+### In the scorecard
+
+When the forward file has `shadow`, a `shadow` section after `ai_trader`: `rule`, `label`, `since`, `tracked`, `forward_return` (the shadow over the forward days), `rule_in_use` and `rule_in_use_return` (the luck panel's rule), `ahead` (true when the rule in use's return is the greater, null when either is not known), `note`, and `changes`: for each `changed` line, `new_rule_return` and `shadow_return` from the close of its day and `beat_shadow`. A shadow curve on other dates than the benchmark's is bad input (exit 2). A forward file without `shadow` gives no section.
+
+The evidence bar (above) reads the same `shadow` curve for its `beats_shadow` limb.
+
+### Tests (`tests/test_shadow.py`, and the key lists in `tests/test_forward_sim.py`, `tests/test_forward_ai_trader.py`, `tests/test_tax.py`)
+
+Made-up bars. The shadow rule is the day-one rule; it is written last whatever the candidates, on the benchmark's dates, and equals the same rule's candidate curve; every other field is the same without it; no bars and no forward days say why; the scorecard compares the rule in use and each change with it; a file without it scores as before; a curve on other dates is refused.
+
+## Regime tags and the loss post-mortem
+
+Code: `engine/regime.py`, `scripts/loop_postmortem.py`. Plan spec 18, chunk 18.12, acceptance A12.
+
+```
+python3 scripts/loop_postmortem.py --forward <tmp>/forward.json --out <pc>/log/postmortem.json
+```
+
+The daily loop runs it at step 5. It reads the last run's file at `--out` first, then overwrites it, so each run reads what the one before wrote. The file lives in `log/` on `paper-config` and is committed with the day's page.
+
+- **Regime tag**, price-only, one per forward day, from the benchmark's curve alone (no news, ADR-0012): trend `up` when the close is at or above the mean of the last 20 closes, else `down`; volatility `volatile` when the annualised spread of the last 20 daily returns is at least 20%, else `calm`. The tag is `<trend>-<volatility>`, or `unknown` before 21 forward days.
+- **Worst days**: the 5 lowest daily returns of the rule in use (the forward file's one `current` rule), worst first, each with the benchmark's return that day and the day's tag.
+- **Episodes**: each drawdown of the rule in use of at least 1%: `peak` (the last day at the high), `trough`, `recovered` (the first day back at the high, or null), `depth`, `sessions_down` and the tag on the trough day.
+- **`since_last`**: against the last file: its date, the worst days that are new, how many episodes are new (by peak), the deepest episode now and before, and `deeper`. With no last file every worst day and episode counts as new.
+
+Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
+
+### Tests (`tests/test_postmortem.py`)
+
+Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.

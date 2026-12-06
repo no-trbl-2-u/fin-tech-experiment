@@ -154,39 +154,9 @@ Decided upfront (do not ask):
 
 ## Acceptance
 
-- **A1** Every grid, forward and loop evaluation appends one
-  line to the trial registry, and N and effective N come from
-  it, shown by a test that a pruned candidate stays counted.
-- **A2** `engine/overfit.py` gives DSR, PBO and CSCV with tests
-  that match the check-in 2 numbers, and the scorecard reports
-  them.
-- **A3** CVaR95, rolling-21d CVaR95, Ulcer, worst-21d, time
-  under water and Calmar appear in the grid, backtest and
-  dashboard output, with intervals.
-- **A4** The grid verdict fails a rule whose CVaR95 exceeds
-  0.75x SPY's over the same dates, shown by a test.
-- **A5** No tuning or backtest loader returns a bar after
-  2024-12-02; the holdout bars sit in one sealed file that only
-  the holdout script reads; and the forward simulation scores
-  no day before 2026-12-03, reading earlier bars as look-back
-  only. Shown by tests.
-- **A6** A CI test fails any result file that ends inside
-  2024-12-03 to 2026-12-02, except 0001 and 0002, and those two
-  carry a note that they saw the holdout.
-- **A7** `scripts/loop_decision.py` refuses a rule change that
-  misses any part of the ADR-0036 bar, passes it with the owner
-  override and logs the override, shown by tests.
-- **A8** The forward file carries a "never change" shadow
-  baseline, and the scorecard compares a change against it.
-- **A9** Every new result file carries the engine commit and
-  the data hashes.
-- **A10** Grid-0011's non-reproduction has a written cause or a
-  written "cause not found", and 0011 is marked.
 - **A11** Experiments 0015 and 0016 are re-run on one basis
   with cash at the risk-free rate, and their notes say how the
   verdict moved.
-- **A12** The loop writes a regime tag per day and a loss
-  post-mortem file, and the next run reads it.
 - **A13** The rule in force reads as failing the return limb on
   the dashboard, in `config/paper_rules.yaml` and in the rules
   file on `paper-config`.
@@ -213,66 +183,12 @@ Decided upfront (do not ask):
   committed, that is the owner's word.
 
 ## Chunks
-Measure: 13 open · 0 closed · next A14
+Measure: 2 open · 11 closed · next A14
 
-- [ ] **18.1** Every evaluation is counted in an append-only trial registry · M · closes A1 · needs —
-  - `engine/trials.py`, `log/trials.jsonl`, and the feeds in
-    `scripts/run_grid.py`, `scripts/forward_sim.py` and
-    `engine/loop_log.py`. N, distinct N and effective N.
-  - Tests on made-up series only. Update `docs/specs/loop-log.md`.
-- [ ] **18.2** DSR, PBO and CSCV live in the engine and the scorecard shows them · M · closes A2 · needs 18.1
-  - Move from `scripts/analyze_checkin.py`; keep its numbers.
-  - `scripts/loop_scorecard.py` reports DSR at N and at
-    effective N, and PBO.
-- [ ] **18.3** Loss spikes are reported as a basket · M · closes A3 · needs —
-  - `engine/metrics.py`, the grid output, `scripts/run_backtest.py`
-    and `scripts/build_dashboard.py`. ADR-0035 lists the six.
-  - Block bootstrap intervals on each. Update
-    `docs/specs/backtest-metrics.md`.
-- [ ] **18.4** The grid verdict fails a CVaR95 above 0.75x SPY's · S · closes A4 · needs 18.3
-  - `engine/grid.py` verdict and `docs/specs/grid.md`. Same dates
-    as the SPY comparison.
-- [ ] **18.5** The holdout is sealed by code: a sealed file and clamped loaders · L · closes A5 · needs —
-  - Split the bars; clamp the tuning and backtest loaders
-    (`engine/data.py` for a backtest or a grid,
-    `scripts/run_backtest.py`, `scripts/run_grid.py`, the idea
-    path) at 2024-12-02.
-  - The forward path keeps working: `scripts/fetch_bars.py`
-    and `scripts/forward_sim.py` still read bars after
-    2026-12-02, and holdout-dated bars as look-back only. A
-    test shows no forward result has a day before 2026-12-03.
-    How the forward path gets its look-back bars once the
-    sealed file exists is the fourth open question.
-  - Do not read the holdout bars to test this: use made-up bars.
-  - The holdout script is not written here; only the file and
-    its one reader's path are named.
-- [ ] **18.6** CI fails a result file that ends inside the holdout · S · closes A6 · needs 18.5
-  - A test over `results/`; the exception list is 0001 and 0002.
-  - Add the exposure note to `docs/experiments/` for 0001 and
-    0002. Read only their start and end fields.
-- [ ] **18.7** A rule changes only when the evidence bar is met · L · closes A7 · needs 18.1, 18.2
-  - `scripts/loop_decision.py`, `engine/loop_log.py`, tests in
-    `tests/test_loop_decision.py`, and steps 6 and 7 of
-    `.claude/skills/daily-loop/SKILL.md` (`tests/test_daily_loop_skill.py`).
-  - Fragile at 2x costs uses the grid's `cost_multiplier` dial;
-    crypto is scaled too, which the dial does not do today
-    (spec 14 notes it).
-  - The override is a flag the owner passes; the skill never does.
-- [ ] **18.8** A "never change" shadow runs beside the loop · M · closes A8 · needs 18.7
-  - `scripts/forward_sim.py` adds one entry, `loop_scorecard.py`
-    compares against it.
-- [ ] **18.9** Result files carry the engine commit and the data hashes · M · closes A9 · needs —
-  - `scripts/run_grid.py`, `scripts/run_backtest.py`; fields added,
-    never renamed.
-- [ ] **18.10** Grid-0011's non-reproduction has a cause · S · closes A10 · needs 18.9
-  - Tuning window only. Write the finding in `docs/experiments/`.
-- [ ] **18.11** The long-history runs 0015 and 0016 are re-run on one basis · L · closes A11 · needs 18.5, 18.9
+- [ ] **18.11** The long-history runs 0015 and 0016 are re-run on one basis · L · closes A11 · needs —
   - New experiment numbers; the old files stay.
   - Warmup bars are pre-loaded before `window.start`, never
     into the holdout.
-- [ ] **18.12** The loop tags each day's regime and keeps a loss post-mortem · M · closes A12 · needs 18.1
-  - Price-only tag. The loop skill reads the file on its next
-    run.
 - [ ] **18.13** The rule in force is labelled as failing the return limb · S · closes A13 · needs —
   - The rule in force lives on the `paper-config` branch since
     2026-12-05; `config/paper_rules.yaml` on `main` is only the

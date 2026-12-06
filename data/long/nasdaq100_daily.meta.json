@@ -16,5 +16,13 @@
     "Calendar: Rows 1998-07-03, 2001-01-01 and 2019-04-19 are market holidays with FRED values and not XNYS sessions: default SessionClock load fails; load with clock=SessionClock(use_calendar=False) or drop those rows."
   ],
   "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
-  "cleaning_2026_12_04": "Dropped 3 rows on NYSE holidays (1998-07-03, 2001-01-01, 2019-04-19) carrying stale FRED values, before experiment 0016 ran. open of the next row still equals the previous kept close only approximately; values unchanged otherwise."
+  "cleaning_2026_12_04": "Dropped 3 rows on NYSE holidays (1998-07-03, 2001-01-01, 2019-04-19) carrying stale FRED values, before experiment 0016 ran. open of the next row still equals the previous kept close only approximately; values unchanged otherwise.",
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 502,
+    "sealed_file": "data/sealed/holdout.csv",
+    "last_date_kept": "2024-12-02",
+    "rows_kept": 9807,
+    "note": "rows dated after 2024-12-02 moved to the sealed file; first_date, last_date and row_count above describe the fetch, not this file"
+  }
 }

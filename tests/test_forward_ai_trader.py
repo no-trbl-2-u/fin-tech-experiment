@@ -28,7 +28,7 @@ RULE_KEYS = ["rule", "label", "current", "total_return", "max_drawdown", "benchm
              "benchmark_max_drawdown", "beats_return", "drawdown_ok", "fills", "refusals", "curve", "stressed",
              "fragile", "realised_pnl", "start_equity", "end_equity"]      # the last three since 14.5
 TOP_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
-            "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens", "baselines"]
+            "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens", "baselines", "shadow"]
 COSTS = dict(half_spread_bps=5.0, slippage_bps=5.0)          # not zero: a fill must cost what a rule's costs
 
 
@@ -181,7 +181,7 @@ def test_without_the_flag_there_is_no_ai_key_and_with_it_every_other_byte_is_the
     _, text = run(tmp_path, log(tmp_path, (fwd[1], {"QQQ": 0.6, "SPY": 0.3})))
     f = json.loads(text)
     i = TOP_KEYS.index("costs_used")
-    assert list(f) == TOP_KEYS[:i] + ["ai_trader_note"] + TOP_KEYS[i:] and list(f)[-1] == "baselines"
+    assert list(f) == TOP_KEYS[:i] + ["ai_trader_note"] + TOP_KEYS[i:] and list(f)[-1] == "shadow"
     assert without_ai(f) == plain
 
 
@@ -306,8 +306,8 @@ def test_forward_sim_then_the_scorecard_exit_0_and_the_scorecard_is_what_it_is_w
         cards.append(json.loads((tmp_path / f"card-{name}.json").read_bytes()))
     assert rules_only(cards[0]) == rules_only(cards[1]) and capsys.readouterr().err == ""
     card = cards[0]
-    assert list(card) == ["schema", "forward", "totals", "luck", "changes", "baselines", "ai_trader"]
-    assert card["schema"] == 3
+    assert list(card) == ["schema", "forward", "totals", "luck", "changes", "baselines", "ai_trader", "shadow"]
+    assert card["schema"] == 3                                    # `shadow` since 18.8: forward_sim.py writes one
     assert card["luck"]["label"] == "QQQ hold" and card["changes"][0]["status"] == "scored"
     # 12.5: the real writer's entry fills the scorecard's own section; without the flag it reads not tracked
     e = ai_of(json.loads(text))[0]

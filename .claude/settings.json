@@ -30,7 +30,12 @@
       "Bash(mkdir:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
-      "Bash(date:*)"
+      "Bash(date:*)",
+      "Bash(uv run --no-project --with-requirements requirements.txt python scripts/:*)",
+      "Bash(uv run --no-project --with-requirements requirements.txt python -c:*)",
+      "Bash(gh pr create:*)",
+      "Bash(git push origin idea/:*)",
+      "Bash(git -C:*)"
     ]
   }
 }
