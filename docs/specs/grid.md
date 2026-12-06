@@ -22,6 +22,12 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 - A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
 - A symbol with `/` (e.g. `BTC/USD`) is loaded and traded as crypto. Crypto trades every day; its curve is compared with SPY on SPY's session dates only.
 
+## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
+
+- Each entry of `results` gains `loss_basket`: `engine.metrics.basket_report` of the combination's curve against the benchmark's over the same dates (`docs/specs/backtest-metrics.md`, "Loss basket"), plus `rank`, the mean rank of the strategy's basket over the six figures among every result of the grid (1 = best). The benchmark's intervals are worked out once per date range.
+- Optional top-level spec key `loss_bootstrap: {n, block, seed}` (defaults 200, 21, 0); `meta.loss_bootstrap` records what was used. A basket figure is reported, not gated; the CVaR95 limb is the verdict's (chunk 18.4).
+- `scripts/build_dashboard.py` copies the basket onto each row (`cv`, `bcv`, `cvi`, `c21`, `ul`, `w21`, `tuw`, `cal`, `lr`) and the template shows a "Bad-day loss" card beside the return, drop and after-tax numbers. A result file from before 18.3 has no basket and the card is left out.
+
 ## Doubled costs and the fragile mark
 
 Code: `engine/grid.py` (`run_grid`, `_write_variants`), `engine/broker.py` (`scale_costs`, `stress_mark`, `STRESS_MULTIPLIER`, `COST_MODEL`; `docs/specs/sim-broker.md`). Chunk 14.4 of plan 14, closes acceptance A2. The same shape as the forward file (`docs/specs/loop-log.md`, "Cost sweep in the forward file").

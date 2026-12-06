@@ -46,7 +46,25 @@ def rows_for(exp, results_dir):
                     "tr": m["trades"], "ref": m["refusals"], "bret": round(m["benchmark_total_return"], 5),
                     "bdd": round(m["benchmark_max_drawdown"], 5), "start": m["start"], "end": m["end"],
                     "mc": None if not mc else round(mc["gate_pass_rate"], 3)})
+        lb = x.get("loss_basket")
+        if lb:                                     # ADR-0035 (18.3): a result file from before it has none
+            out[-1].update(loss_row(lb))
     return out
+
+
+def _r(v, n=5):
+    return None if v is None else round(v, n)
+
+
+def loss_row(lb):
+    """The loss basket of one result as the page's short keys: cv/bcv CVaR95 of the rule and SPY, cvi its
+    interval, c21 rolling-21d CVaR95, ul Ulcer, w21 worst 21 days, tuw longest time under water (sessions),
+    cal Calmar, lr the mean rank over the six (1 = best)."""
+    s, b, ci = lb["strategy"], lb["benchmark"], lb["intervals"]["strategy"]
+    return {"cv": _r(s["cvar95"]), "bcv": _r(b["cvar95"]),
+            "cvi": None if not ci.get("cvar95") else [_r(v) for v in ci["cvar95"]],
+            "c21": _r(s["cvar95_21d"]), "ul": _r(s["ulcer"]), "w21": _r(s["worst_21d"]),
+            "tuw": s["time_under_water"], "cal": _r(s["calmar"], 3), "lr": _r(lb.get("rank"), 2)}
 
 
 def label(r):

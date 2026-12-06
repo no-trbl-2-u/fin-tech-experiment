@@ -246,15 +246,21 @@ METRIC_KEYS = ["after_tax_total_return", "benchmark_cagr", "benchmark_max_drawdo
                "refusals", "return_diff", "return_ok", "shortfall", "start", "start_equity", "total_return",
                "trades", "verdict_label"]
 NEW_RESULT_KEYS = ["costs_used", "fragile", "stressed"]
+SPEC18_META = ["loss_bootstrap"]                   # added by plan spec 18; checked in their own tests
+SPEC18_RESULT = ["loss_basket"]
 
 
 def old_fields(r):
     """The output as text with the keys of chunk 14.4 taken out, after checking they are the only new ones."""
     r = json.loads(json.dumps(r))
     assert sorted(r) == ["best", "dials", "meta", "results", "tax_dial"]
+    for k in SPEC18_META:
+        r["meta"].pop(k, None)
     assert sorted(r["meta"]) == sorted(META_KEYS + ["cost_model"])
     del r["meta"]["cost_model"]
     for x in r["results"]:
+        for k in SPEC18_RESULT:
+            x.pop(k, None)
         assert sorted(x["metrics"]) == METRIC_KEYS
         assert sorted(set(x) - {"montecarlo", "curve"}) == sorted(["combo", "metrics"] + NEW_RESULT_KEYS)
         for k in NEW_RESULT_KEYS:

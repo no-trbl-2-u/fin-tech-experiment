@@ -10,6 +10,24 @@ Per session D: begin D (open is the fill price) -> submit orders decided at the 
 
 Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, peak to trough), volatility (sample sd of daily returns x sqrt(252); sqrt(365) for crypto runs, which have a bar every calendar day). `compare` needs identical dates and returns strategy, benchmark and differences. It does not judge pass or fail: ADR-0007 leaves "about equal" and "clearly smaller" to the charter. The benchmark is a frictionless buy and hold of the same CSV's closes, so the strategy's costs and its first-day lag are the only differences. Metrics are before tax; the tax estimate is reported beside them. `quantstats` is not used.
 
+## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
+
+`engine/metrics.py`. Six figures of one equity curve, from its per-point (daily) returns; losses are positive numbers:
+
+| Key | Meaning |
+|---|---|
+| `cvar95` | CVaR95: the mean of the worst 5% of daily returns, as a loss. k = ceil(5% of the days), at least 1. |
+| `cvar95_21d` | Rolling 21-day CVaR95: the same on overlapping 21-session returns. `null` with 21 points or fewer. |
+| `ulcer` | Ulcer index: square root of the mean squared drawdown from the running peak, as a fraction. |
+| `worst_21d` | The lowest 21-session return (a return: -0.12 is a 12% fall). `null` with 21 points or fewer. |
+| `time_under_water` | The longest run of points below the running peak, in sessions. |
+| `calmar` | CAGR (calendar days, as `compute`) over max drawdown; `null` with no drawdown. |
+
+- `basket_report(strategy, benchmark, n=200, block=21, seed=0)` gives both baskets over identical dates, `ratio_to_benchmark` (CVaR95, 21-day CVaR95, Ulcer), and `intervals`: a 90% block-bootstrap interval of each figure (blocks of 21 consecutive daily returns, start drawn by `random.Random(seed)`, rebuilt to the same length; Calmar in a redrawn curve uses days / 252, or 365 for crypto). `bootstrap` names n, block, seed and level.
+- `basket_ranks(baskets)`: the mean rank of each basket over the six figures, 1 = best, ties share the lower rank, a `null` figure ranks last.
+- Reported only. The one gated figure is CVaR95, in the grid verdict (`docs/specs/grid.md`).
+- `scripts/run_backtest.py` adds `loss_basket` (the `basket_report` of the run against its benchmark) and prints one line, `loss spikes: CVaR95 ...`. A result file from before 18.3 has no `loss_basket`: read that as not known.
+
 ## CLI
 
 `scripts/run_backtest.py --csv --strategy buyhold|trend --start --end --out results/<name>.json [--experiment NNNN]`. With `--experiment`, the file `docs/experiments/NNNN-*.md` must exist with status `shakedown` or `counts`, else exit code 2 and nothing is written. Without it the run prints UNREGISTERED. Never overwrites existing results. An `--end` after 2024-12-02 is refused (exit 2, nothing written), and the bars are read through `engine.data.load_tuning_bars`, which returns none after that date (ADR-0039; `docs/specs/data-clock-gate.md`, "Sealed holdout"). Writes `<name>.json` and `<name>.ledger.jsonl`. Limits come from `config/limits.yaml` unless `--limits` is given: under the placeholder limits (10% position cap, $200 order cap) a full-weight order is refused, and the output says so.
