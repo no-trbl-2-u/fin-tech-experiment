@@ -160,7 +160,7 @@ def main(argv=None):
           f"{stressed['benchmark_return']:+.2%}" + (" FRAGILE" if fragile else ""))
     t = result["tax_report"]
     print(f"fills {broker.n_fills}, refusals {broker.n_refusals}; realised P&L {t['realised_pnl']:.2f}, "
-          f"est. tax {t['estimated_tax']:.2f} at {t['short_term_tax_rate']:.0%} (TBD-owner, not in cash)")
+          f"est. tax {t['estimated_tax']:.2f} at {t['short_term_tax_rate']:.0%} (a flat rate; read from config/tax.yaml once the owner creates it, chunk 14.6; not in cash)")
     if broker.n_refusals:
         print("NOTE: the governor refused orders under these limits; see the ledger.")
     print(f"wrote {out} and {ledger_path}")

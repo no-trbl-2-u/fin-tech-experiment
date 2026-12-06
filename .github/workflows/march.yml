@@ -1,6 +1,6 @@
 name: march
 
-# The cloud build loop (ADR-0032, plan/09-cloud-build-loop.md). One run
+# The cloud build loop (ADR-0032; plan/bearings.md, .github/CLOUD_LOOP.md). One run
 # is one tick: it builds at most one chunk of plan/ and opens a pull
 # request. It never pushes main, never merges, and never trades: no
 # broker key and no alert key is named anywhere in this file, and
