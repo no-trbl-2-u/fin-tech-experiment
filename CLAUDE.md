@@ -34,7 +34,7 @@ Follow `docs/interview/RULES.md` whenever you need a decision or information fro
 
 ## Boundaries already agreed
 
-- Claude builds, backtests and paper-tests, and changes paper-trading strategy rules freely, at least daily (ADR-0030). The owner sets limits, chooses any real-money strategy and arms live trading.
+- Claude builds, backtests and paper-tests, and runs the paper loop at least daily (ADR-0030), and changes paper-trading strategy rules only past the evidence bar (ADR-0036). The owner sets limits, chooses any real-money strategy and arms live trading.
 - Agents do not place, cancel or modify real orders, and do not move money.
 - No credentials, API keys or account numbers in the repo, in logs or in chat.
 - Every run and rule change is logged in `docs/experiments/` (what changed, why, result). Pre-registration is not required and there is no attempt cap (ADR-0030). The holdout stays sealed and is used once, at the owner's call.

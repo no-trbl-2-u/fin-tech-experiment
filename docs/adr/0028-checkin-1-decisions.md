@@ -1,6 +1,6 @@
 # ADR-0028: Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-04
 - Decided by: owner
 

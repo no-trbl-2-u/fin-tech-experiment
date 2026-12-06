@@ -1,6 +1,6 @@
 # ADR-0033: Pull requests are reviewed by Claude on the owner's PC and merge when green; `plot` pull requests wait for the owner
 
-- Status: Proposed (owner's answers given 2026-12-04)
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-04
 - Decided by: owner
 - Supersedes: "pull requests the owner merges" in ADR-0031, except for `plot` pull requests.

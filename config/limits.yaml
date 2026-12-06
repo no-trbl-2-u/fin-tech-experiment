@@ -23,6 +23,6 @@ crypto_exempt_symbols: [BTC/USD, ETH/USD]   # ADR-0029, owner 2026-12-04: crypto
 risk_per_trade_pct: 0.5       # ADR-0017: refuse if qty*|est_price-stop_price| > this % of equity.
                               # Only checked when the order carries stop_price; no stop_price
                               # (e.g. buy-and-hold has no planned exit) = not checked.
-daily_loss_stop_pct: 10       # ADR-0017: refuse opening orders when today_loss_usd >= this % of equity
+daily_loss_stop_pct: 3        # ADR-0038 (was 10, ADR-0017): refuse opening orders when today_loss_usd >= this % of equity
 max_order_pct: 100           # ADR-0027, owner's number: a BUY may be up to 100% of current equity; reducing sells exempt; a dashboard dial
 max_orders_per_day: 50       # ADR-0027, owner's number: total orders sent per day, buys + sells, all symbols

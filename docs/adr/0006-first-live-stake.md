@@ -1,6 +1,6 @@
 # ADR-0006: First live stake $500, after at least one month of paper trading
 
-- Status: Accepted (owner, 2026-12-04)
+- Status: Accepted (owner, 2026-12-04); the paper stage's role partly superseded by ADR-0037
 - Date: 2026-12-02
 - Decided by: owner
 

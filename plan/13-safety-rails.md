@@ -19,7 +19,15 @@ in the builder's control. Checked 2026-12-04
   experiment "stops for good"; today buys resume if the
   account recovers (`governor.md`, difference 1). `check`
   reads no file and keeps no memory; each broker hands it
-  `cumulative_loss_usd`. Not built.
+  `cumulative_loss_usd`. Not built. The owner answered on
+  2026-12-06 (ADR-0038): it latches.
+- The runtime limits are too loose to bind. The 10% daily stop
+  is 20 times the 0.5% per-trade risk and cannot bind on
+  SPY or QQQ; the per-trade check is dead code; nothing acts
+  on a fall from the equity peak (audit 2026-12-05,
+  `docs/experiments/analysis-audit-2026-12-05.md`). ADR-0038
+  sets a daily loss stop of 3%, a de-risk at 15% below peak and
+  a halt at 22% below peak.
 - The kill switch is chosen. Checked 2026-12-04: this spec
   said the design was not chosen. ADR-0022 (Accepted) chose
   disabling the workflow in GitHub, and `CHARTER.md` s4 adds
@@ -95,8 +103,18 @@ the live adapter (`CHARTER.md` s9: the owner's ADR).
   (below).
 - **Latch.** Once the permanent stop is hit, a record in the
   ledger keeps the governor refusing opening orders until the
-  owner clears it. Needs the owner's answer first (below).
-  Nothing more is designed here.
+  owner clears it. The owner answered yes (ADR-0038, 2026-12-06).
+  The halt below latches the same way, through the same record.
+- **Daily loss stop (ADR-0038).** A loss of 3% of equity in a
+  day blocks new buys. Sells are always allowed. The next
+  session starts clean.
+- **De-risk (ADR-0038).** At 15% below the equity peak the run
+  cuts exposure to 50% of equity, and holds that until equity
+  is back within 10% of the peak. The peak comes from the
+  ledger, never from the model.
+- **Halt (ADR-0038).** At 22% below the peak, all buys are
+  blocked and the halt latches until the owner clears it.
+  Sells stay allowed.
 
 Decisions made upfront (do not ask):
 
@@ -129,29 +147,44 @@ Decisions made upfront (do not ask):
 - **A1** After the permanent stop is hit, opening orders stay
   refused across runs until the owner clears the latch, shown
   by a test.
+- **A5** A loss of 3% of equity in a day blocks new buys and
+  lets sells through, shown by a test.
+- **A6** At 15% below the equity peak the exposure is cut to
+  50% and stays cut until equity is within 10% of the peak,
+  shown by a test.
+- **A7** At 22% below the peak all buys are blocked across runs
+  until the owner clears the halt, shown by a test.
 
 ## Open questions
 
-- Should the permanent stop latch, as ADR-0005's "stops for
-  good" reads? Money and limits are the owner's: no default.
-  The owner answered "Not sure yet" on 2026-12-04. A1 is not
-  built until answered. How the owner clears the latch is
-  part of the same answer.
 - Holding order-path changes: the owner said no on
   2026-12-04 and dropped chunk 13.3 on 2026-12-05.
+- How does the owner clear a latch? Default: delete the latch
+  record's file on the PC (the way `config/STOP` is cleared),
+  never a command the loop can run. An engineering call,
+  logged in `plan/AUDIT.md` as `[needs-user-call]` (ADR-0031).
 
 ## Chunks
-Measure: 1 open · 3 closed · next A5
+Measure: 4 open · 3 closed · next A8
 
-- [ ] **13.4** The permanent stop, once hit, stays hit across
-  runs until the owner clears it · M · closes A1 · needs —
-  - waits on the owner: whether the permanent stop latches.
-    The owner answered "Not sure yet" on 2026-12-04. Money and
-    limits are the owner's; there is no default.
-  - Built only as the owner's answer says. Design above gives
-    all that is decided: a record in the ledger, and the
-    owner clears it.
-  - `check` stays pure (Contracts). `config/limits.yaml` is
-    not edited. `docs/specs/governor.md` (difference 1) is
-    updated in the same pull request.
+- [ ] **13.4** The permanent stop, once hit, stays hit across runs until the owner clears it · M · closes A1 · needs —
+  - The owner answered on 2026-12-06 (ADR-0038): it latches.
+  - Design above gives what is decided: a record in the
+    ledger, and the owner clears it.
+  - `check` stays pure (Contracts). `docs/specs/governor.md`
+    (difference 1) is updated in the same pull request.
   - Tests on made-up ledgers and the simulated broker only.
+- [ ] **13.5** A loss of 3% of equity in a day blocks new buys · S · closes A5 · needs —
+  - Reads the daily stop value ADR-0038 puts in
+    `config/limits.yaml`; the chunk edits no config.
+  - Sells and reducing orders are allowed. Update
+    `docs/specs/governor.md`.
+- [ ] **13.6** At 15% below the equity peak the exposure is cut to 50% · M · closes A6 · needs 13.4
+  - The equity peak is kept in the ledger's head record
+    (`<ledger>.head`), so `check` stays pure and gets the peak
+    in `account_state`.
+  - Back to normal only when equity is within 10% of the peak.
+  - Tests on made-up ledgers only.
+- [ ] **13.7** At 22% below the peak all buys are blocked until the owner clears it · M · closes A7 · needs 13.4, 13.6
+  - Latches through the record of 13.4. Sells stay allowed.
+  - The halt drill (`tests/test_halt_drill.py`) covers it too.

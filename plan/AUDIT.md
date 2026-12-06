@@ -260,4 +260,18 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - engine commit and data sha256 in result files, and a diagnosis of the grid-0011 non-reproduction;
   - same-basis benchmark and cash at the risk-free rate in long-history runs;
   - an honest label for the paper rule ("fails return limb").
-- default taken: nothing built yet. Waiting on Q-AUD-1 to Q-AUD-6, because some items depend on those answers.
+- default taken: nothing built yet. The owner answered Q-AUD-1 to Q-AUD-6 on 2026-12-06 (ADRs 0035-0039). The work is queued as plan spec 15 and chunks 13.5-13.7.
+
+### [ ] [needs-user-call] Spec 15 defaults: effective N, price basis, sealed-file location
+- category: engineering
+- context: `plan/15-audit-fixes.md`, Open questions.
+- default taken:
+  - effective N uses average linkage on 1 minus correlation, cut at correlation 0.7 (about 11 in the audit);
+  - 0015 and 0016 are re-run on total return for both legs, or price-only for both if no total-return NDX series exists;
+  - the sealed holdout file lives in `data/sealed/`, ignored by git and kept on your PC. Its bars stay in git history.
+
+### [ ] [needs-user-call] How you clear a latched halt or permanent stop
+- category: engineering
+- context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
+- default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
+

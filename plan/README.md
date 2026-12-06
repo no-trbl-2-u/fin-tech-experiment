@@ -22,7 +22,6 @@ line goes; each line is a lock that times out:
 condition> · max_age: 14d`, an optional `· fallback: release`):
 
 - **10.3** · the required check and the scheduled task are set with the owner present · since: 2026-12-04 · until: the owner is at the PC · max_age: 14d
-- **13.4** · the owner is not sure yet whether the permanent stop latches · since: 2026-12-04 · until: the owner answers · max_age: 14d
 - **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
 
 ## Specs
@@ -32,14 +31,16 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 5 | A simple options fill model | [05-options-fill-model.md](05-options-fill-model.md) | planned | not chunked |
 | 6 | QuantConnect re-run for a finalist | [06-quantconnect-crosscheck.md](06-quantconnect-crosscheck.md) | planned | not chunked |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
-| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 1 left |
+| 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 4 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
+| 15 | The loop proves an edge before it changes a rule | [15-audit-fixes.md](15-audit-fixes.md) | planned · priority 1 | 13 left |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).
 > Not in this queue, and only by the owner's ADR: the live
-> adapter, measured costs, a drawdown halt, shorting
-> (`CHARTER.md` s9, `docs/QUESTIONS.md`). The daily loop's
+> adapter, measured costs, shorting (`CHARTER.md` s9,
+> `docs/QUESTIONS.md`). The drawdown halt is decided (ADR-0038)
+> and built in spec 13. The daily loop's
 > rule changes are not chunks; they live on `paper-config`.
 
 ## How the loop reads this folder
@@ -78,6 +79,9 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
   children. The line reads `Measure: 2 open · 5 closed · next
   A8`, and `open + closed = next − 1`: IDs are never
   renumbered or reused.
+- **No bloat.** A new infrastructure spec links to a learning
+  or risk metric it improves. Owner questions are batched
+  weekly.
 - **Closing shrinks the plan.** In the commit that ships a
   chunk: remove its line and the A-IDs it closed, fix the
   Measure line, drop it from other chunks' `needs` and from

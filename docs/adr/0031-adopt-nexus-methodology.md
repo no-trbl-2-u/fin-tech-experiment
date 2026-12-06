@@ -1,6 +1,6 @@
 # ADR-0031: Adopt the nexus methodology for building; `plan/` replaces `PLAN.md`
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-04
 - Decided by: owner
 - Supersedes: rank 4 of the binding order in `CLAUDE.md` (`PLAN.md`), and its "ask the owner" rule for engineering questions.
