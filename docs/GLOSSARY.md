@@ -42,3 +42,10 @@ Plain meanings, added the first time a term comes up.
 | OAuth scope | One permission an outside app is granted, such as read data or place orders (`trading`). |
 | QuantConnect | A cloud backtesting service; used here only to re-run finalists as a cross-check (ADR-0026). |
 | After-tax return | Return after subtracting tax at the dashboard's tax dial rate. Reports only. |
+| Mid price | Halfway between the bid and the ask. |
+| Far-side fill | A buy filled at the ask and a sale at the bid: the full spread is paid (ADR-0040). |
+| Indicative feed | Alpaca's free option data: derived from the real quotes, not the quotes themselves; history from February 2024. |
+| Model price | An option price calculated from the share price and expected volatility, not read from the market. |
+| In the money | An option worth exercising at expiry: for a call, the share is above the strike. |
+| LEAN | QuantConnect's open-source backtesting engine. |
+| Cross-check gap | How far QuantConnect's result for a rule is from ours (ADR-0041). |

@@ -30,11 +30,17 @@ fills (checked 2026-12-04; `plan/CURRENT-STATE.md` item B).
 
 ## Open questions
 
-- The fill details. `plan/CURRENT-STATE.md` lists "the options
-  fill details" as not covered by any ADR or spec and says to
-  ask the owner. A1 cannot close until the owner answers.
-- Where option prices come from, within "free data only"
-  (`CHARTER.md` s3).
+- Answered by the owner in round 5 (2026-12-06,
+  `docs/interview/round-5.md`, ADR-0040, Proposed):
+  - Prices: a model price for long backtests, checked against
+    Alpaca's free indicative quotes (from February 2024, none
+    after 2024-12-02).
+  - Fills: buy at the ask, sell at the bid, plus fees; the
+    fill point is a dashboard knob, far side by default.
+  - Expiry: in the money pays the difference x 100; out of the
+    money expires at $0. Fees: no commission, per-contract
+    regulatory fees only.
+- None left open.
 
 ## Chunks
 Measure: 2 open · 0 closed · next A3

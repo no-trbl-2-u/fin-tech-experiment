@@ -43,3 +43,5 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0037](0037-paper-stage-plumbing-and-gross-failure.md) | Paper trading checks plumbing and gross failure; the edge claim rests on long history and the forward record | Accepted (owner, 2026-12-06) |
 | [0038](0038-runtime-drawdown-limits.md) | Daily stop 3%; cut to half at 15% below peak; halt at 22%, latched; permanent stop latches | Accepted (owner, 2026-12-06) |
 | [0039](0039-sealed-holdout-file.md) | Holdout bars move to a sealed file; 0001 and 0002 exposed the holdout for SPY hold and trend | Accepted (owner, 2026-12-06) |
+| [0040](0040-options-fill-model.md) | Option prices from a model checked on Alpaca's free quotes; fills at the far side (knob); expiry settles at the difference | Proposed |
+| [0041](0041-quantconnect-crosscheck-method.md) | QuantConnect re-runs by hand on the free cloud; a gap over 1 pt/yr return or 3 pt drop blocks (knobs) | Proposed |

@@ -34,9 +34,15 @@ holdout is used on a finalist.
 
 ## Open questions
 
-- QuantConnect's cost. ADR-0026 says it was not checked, and
-  `CHARTER.md` s3 allows free data and hosting only.
-- What size of gap blocks a finalist.
+- Answered by the owner in round 5 (2026-12-06,
+  `docs/interview/round-5.md`, ADR-0041, Proposed):
+  - Cost: QuantConnect's free cloud, $0. Claude writes the
+    port; the owner pastes and runs it (about 10 minutes per
+    finalist) and hands back the result.
+  - Gap: more than 1 point a year of return, or more than 3
+    points of largest drop, blocks a finalist until explained.
+    Both limits are dashboard knobs.
+- None left open.
 
 ## Chunks
 Measure: 2 open · 0 closed · next A3
