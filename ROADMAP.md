@@ -1,6 +1,6 @@
 # Roadmap: from research to an aligned, simulator-tested plan
 
-Status on 2026-12-04: Phases 0–2 done (interview rounds 0–4). ADR-0002 to ADR-0026 accepted. Charter signed by merging the PR that adds `CHARTER.md`. Next: phase 3 (Q6), `PLAN.md`, `TEST-PLAN.md`, then stage 1 experiments.
+Status on 2026-12-06: Phases 0–2 done (interview rounds 0–4). Charter signed. The analysis audit is done (`docs/experiments/analysis-audit-2026-12-05.md`). ADRs 0027, 0028, 0029, 0030, 0031 and 0033 accepted on 2026-12-06; ADRs 0035–0039 record the owner's 2026-12-06 decisions (CVaR gate limb, daily-loop evidence bar, paper stage as a plumbing check, runtime limits, sealed holdout). Next: plan spec 15, 'The loop proves an edge before it changes a rule'.
 
 Each phase does two things: it settles something with the owner, and it leaves the repo with more of the project in it. A phase is done when its "repo gains" exist and the owner has signed off. Rules for what is binding are in `CLAUDE.md`.
 
@@ -9,7 +9,7 @@ Each phase does two things: it settles something with the owner, and it leaves t
 These matter more than any tool choice, and every phase feeds them.
 
 1. **One order of authority.** Charter, then ADRs, then specs. Research is evidence only (ADR-0001).
-2. **Results are written down before they are seen.** Every test has its hypothesis and pass/fail numbers recorded first, and every tuning attempt is counted. Without this a simulator produces good-looking noise.
+2. **Results are written down.** Every test has its hypothesis and pass/fail numbers recorded and every attempt is counted. Pre-registration is no longer required and there is no attempt cap (ADR-0030). Without this a simulator produces good-looking noise.
 3. **Limits live in one file that the code reads.** The charter's numbers go into `config/limits.yaml`, and the risk governor reads that file. Nobody retypes a limit.
 
 ## Phase 0: Foundation
@@ -56,7 +56,7 @@ Four rounds, run with the `fin-tech-interview` skill under the rules in `docs/in
 - **Repo gains:**
   - `CHARTER.md`: goal and benchmark, scope, money, hard limits, stage gates with pass/fail numbers, kill criteria, roles.
   - `config/limits.yaml`: the charter's limits in a form the code reads.
-  - `docs/experiments/README.md` and `0000-template.md`: the experiment register. An entry has a hypothesis, the metric, the pass/fail numbers and the count of tuning attempts, all written before the run.
+  - `docs/experiments/README.md` and `0000-template.md`: the experiment register. An entry has a hypothesis, the metric, the pass/fail numbers and the count of tuning attempts, all written with the run (ADR-0030).
 
 ## Phase 5: Project plan
 
@@ -90,9 +90,9 @@ News archiving no longer applies: the news idea is dropped (ADR-0012, accepted).
 
 Stages:
 
-1. **Historical backtest, rules only.** No AI in the loop. Costs included. Compared with buy and hold. The most recent data is held back and used once. Tuning attempts are capped: at most 50 combinations per check-in, each counted (ADR-0024). Newest 2 years held out (ADR-0025).
+1. **Historical backtest, rules only.** No AI in the loop. Costs included. Compared with buy and hold. The most recent data is held back and used once. Every attempt is counted; the 50-per-check-in cap is lifted (ADR-0030, supersedes ADR-0024's cap). Newest 2 years held out in a sealed file (ADR-0025, ADR-0039). The gate adds CVaR95 at most 0.75x SPY's (ADR-0035).
 2. **AI component, post-cutoff data only.** A model already knows what happened before its training cutoff, and date fences in the prompt do not reliably stop that. AI decisions are scored only on data after the cutoff and on live data.
-3. **Paper trading.** The full system on live prices with simulated money for at least 1 month (ADR-0006).
+3. **Paper trading.** The full system on live prices with simulated money for at least 1 month (ADR-0006). A plumbing and gross-failure check: at least 30 paper fills, drawdown at most 0.75x SPY, return shortfall inside the tracking-error CI (ADR-0037). The daily loop changes rules only past the ADR-0036 evidence bar.
 4. **Small live stake.** $500, unattended once the owner arms it (ADR-0013). The broker statement is reconciled with the log.
 
 A failed gate sends the work back a stage or triggers the kill criteria. It is not tuned around.

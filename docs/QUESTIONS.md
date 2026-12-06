@@ -13,6 +13,12 @@ A question stays here until an ADR or the charter settles it.
 
 | # | Question | Closed by |
 |---|---|---|
+| Q-AUD-1 | How "least loss spikes" is measured | ADR-0035 (accepted 2026-12-06): CVaR95 at most 0.75x SPY's, max drawdown ceiling kept. |
+| Q-AUD-2 | Evidence bar for daily rule changes | ADR-0036 (accepted 2026-12-06). |
+| Q-AUD-3 | What paper trading must prove | ADR-0037 (accepted 2026-12-06): plumbing and gross failure. |
+| Q-AUD-4 | Proposed ADRs 0027-0031, 0033 | Accepted by the owner, 2026-12-06. |
+| Q-AUD-5 | Holdout status | ADR-0039 (accepted 2026-12-06): sealed file; SPY hold and trend exposed. |
+| Q-AUD-6 | Runtime drawdown limits | ADR-0038 (accepted 2026-12-06). |
 | Q9 | Holdout length with all-history windows | ADR-0025 (accepted): newest 2 years, fixed. |
 | Q10 | Tax treatment for reports | ADR-0025 (accepted): show pre-tax and after-tax; rate is a dial, starts at 24%. |
 | Q2 | Is Robinhood the right broker? | ADR-0004 (accepted): build against Alpaca's practice account first. |

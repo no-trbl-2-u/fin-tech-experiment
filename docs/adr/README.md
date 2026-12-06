@@ -30,11 +30,16 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0024](0024-paper-size-window-daily-stop-attempt-cap.md) | Paper size $2,000, all available history, daily stop blocks buys, 50 attempts per check-in | Accepted |
 | [0025](0025-holdout-tax-failed-gate.md) | Two-year holdout, pre- and after-tax reports, failed gate goes back one stage | Accepted |
 | [0026](0026-quantconnect-finalist-crosscheck.md) | Finalists are re-run on QuantConnect as an independent backtest | Accepted |
-| [0027](0027-order-size-and-count-limits.md) | A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day | Proposed |
-| [0028](0028-checkin-1-decisions.md) | Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob | Proposed |
-| [0029](0029-position-cap-exemptions.md) | QQQ, IWM, IEF, BTC and ETH may each be 100% of the account | Proposed |
-| [0030](0030-daily-self-improving-paper-loop.md) | Daily self-improving paper loop: Claude changes paper rules freely; no attempt cap or pre-registration; holdout sealed | Proposed |
-| [0031](0031-adopt-nexus-methodology.md) | Adopt the nexus methodology for building; `plan/` replaces `PLAN.md` | Proposed |
+| [0027](0027-order-size-and-count-limits.md) | A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day | Accepted (owner, 2026-12-06) |
+| [0028](0028-checkin-1-decisions.md) | Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob | Accepted (owner, 2026-12-06) |
+| [0029](0029-position-cap-exemptions.md) | QQQ, IWM, IEF, BTC and ETH may each be 100% of the account | Accepted (owner, 2026-12-06) |
+| [0030](0030-daily-self-improving-paper-loop.md) | Daily self-improving paper loop: Claude changes paper rules freely; no attempt cap or pre-registration; holdout sealed | Accepted (owner, 2026-12-06) |
+| [0031](0031-adopt-nexus-methodology.md) | Adopt the nexus methodology for building; `plan/` replaces `PLAN.md` | Accepted (owner, 2026-12-06) |
 | [0032](0032-unattended-build-loop.md) | An unattended Claude build loop on GitHub Actions; it builds and opens pull requests, and never trades | Accepted |
-| [0033](0033-review-on-pc-and-auto-merge.md) | Pull requests are reviewed by Claude on the owner's PC and merge when green; `plot` pull requests wait for the owner | Proposed |
-| [0034](0034-ai-trader-decision-file-unattended.md) | A scheduled Claude run, on the subscription and with no API key, may write the AI trader's daily decision file; the trader is scored in the simulator only | Proposed |
+| [0033](0033-review-on-pc-and-auto-merge.md) | Pull requests are reviewed by Claude on the owner's PC and merge when green; `plot` pull requests wait for the owner | Accepted (owner, 2026-12-06) |
+| [0034](0034-ai-trader-decision-file-unattended.md) | A scheduled Claude run, on the subscription and with no API key, may write the AI trader's daily decision file; the trader is scored in the simulator only | Accepted |
+| [0035](0035-loss-spikes-cvar-gate.md) | Loss spikes are measured by CVaR95; the gate adds CVaR95 at most 0.75x SPY's beside the max drawdown ceiling | Accepted (owner, 2026-12-06) |
+| [0036](0036-evidence-bar-for-rule-changes.md) | The daily loop changes a paper rule only past an evidence bar and a change budget | Accepted (owner, 2026-12-06) |
+| [0037](0037-paper-stage-plumbing-and-gross-failure.md) | Paper trading checks plumbing and gross failure; the edge claim rests on long history and the forward record | Accepted (owner, 2026-12-06) |
+| [0038](0038-runtime-drawdown-limits.md) | Daily stop 3%; cut to half at 15% below peak; halt at 22%, latched; permanent stop latches | Accepted (owner, 2026-12-06) |
+| [0039](0039-sealed-holdout-file.md) | Holdout bars move to a sealed file; 0001 and 0002 exposed the holdout for SPY hold and trend | Accepted (owner, 2026-12-06) |

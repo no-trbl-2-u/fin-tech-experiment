@@ -1,6 +1,6 @@
 # ADR-0019: Gate numbers: match the S&P 500, with at most 75% of its largest drop
 
-- Status: Accepted (owner, 2026-12-04)
+- Status: Accepted (owner, 2026-12-04); the loss test is widened by ADR-0035
 - Date: 2026-12-03
 - Decided by: owner
 

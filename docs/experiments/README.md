@@ -1,6 +1,6 @@
 # Experiment register
 
-Every backtest or paper run and every rule change is logged here (ADR-0030: no pre-registration, no attempt cap; the attempt count is still reported). Entries 0001-0016 were written before their runs under the earlier rule.
+Every backtest or paper run and every rule change is logged here (ADR-0030: no pre-registration, no attempt cap; the attempt count is still reported). Rule changes in the daily loop also need the ADR-0036 evidence bar. Entries 0001-0016 were written before their runs under the earlier rule.
 
 ## How it works
 
@@ -47,5 +47,6 @@ From ADR-0030, new entries default to `counts`. `shakedown` is for plumbing chec
 | 0017 | Daily self-improving paper loop (ADR-0030) | counts | running; log on the `paper-config` branch |
 | 0018 | Forward simulation: each rule also run at doubled costs, with a fragile mark (plan 14, chunk 14.3) | shakedown | a change to what is reported; no run, no new attempt, no earlier number moved |
 | 0019 | Grids and backtests: each result also run at doubled costs, with a fragile mark; the grid's cost dial now scales crypto costs too (plan 14, chunk 14.4) | shakedown | a change to what is reported; no run, no new attempt, no registered number moved |
+| 0020 | Daily loss stop 10% -> 3% (ADR-0038) | shakedown | a limit change; no run, no new attempt |
 
-Attempt count: 154. Check-in 2 used 50 of 50; check-in 3 has used 17 (0013-0016). Holdout (2024-12-03 to 2026-12-02) untouched by 0003-0016. Analyses (no new attempts): `analysis-checkin2.md`.
+Attempt count: 154. Check-in 2 used 50 of 50; check-in 3 has used 17 (0013-0016). Holdout (2024-12-03 to 2026-12-02): untouched by 0003-0016. Not untouched by 0001 and 0002: their result files (`results/0001-buyhold.json`, `results/0002-trend.json`) span 2016-01-04 to 2026-12-02, so SPY buy-and-hold and SPY 10-month trend are exposed (ADR-0039). Do not use those two as evidence. The holdout stays valid for other finalists. Analyses (no new attempts): `analysis-checkin2.md`; `analysis-audit-2026-12-05.md` (audit of the analysis, 2026-12-05; no runs, no new attempts).

@@ -1,6 +1,6 @@
 # ADR-0027: A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-04
 - Decided by: owner
 

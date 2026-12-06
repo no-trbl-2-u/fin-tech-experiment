@@ -1,6 +1,6 @@
 # ADR-0030: Daily self-improving paper loop; Claude changes paper rules freely; no attempt cap; no pre-registration
 
-- Status: Proposed (owner's words given 2026-12-04; owner accepts)
+- Status: Accepted (owner, 2026-12-06); "changes freely" superseded by ADR-0036
 - Date: 2026-12-04
 - Decided by: owner
 - Supersedes: the attempt cap in ADR-0024; the pre-registration rule in CLAUDE.md and `CHARTER.md` s5; "owner chooses strategy" for paper trading in CLAUDE.md and `CHARTER.md` s8.

@@ -8,7 +8,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 |---|---|---|
 | Goal | Find a strategy that beats the S&P 500 in simulation and paper trading before any real money moves. In the owner's words: "I'm not trading a dime until we beat the index funds". | ADR-0007, ADR-0018 |
 | Benchmark | An S&P 500 fund (SPY). The S&P 500 test is the only yardstick; the savings-account goal of ADR-0002 is superseded. | ADR-0018 |
-| Meaning of "beat" | After costs, over the same dates: return at least the fund's (0 points behind), and largest drop at most 75% of the fund's largest drop. | ADR-0019 |
+| Meaning of "beat" | After costs, over the same dates: return at least the fund's (0 points behind); largest drop at most 75% of the fund's largest drop (the ceiling); and CVaR95 of daily returns (mean of the worst 5% of days) at most 75% of the fund's. Also reported, not gated: rolling 21-day CVaR95, Ulcer index, worst 21-day return, time under water, Calmar. | ADR-0019, ADR-0035 |
 | The money | Spare. Never needed back. Losing all of it would affect nothing else. | ADR-0002 |
 
 ## 2. Scope
@@ -44,8 +44,10 @@ All live in `config/limits.yaml`, which the risk governor reads. The first three
 |---|---|---|
 | Largest single position | 25% of equity. Broad index ETFs (SPY, VOO, VTI, IVV) exempt. | ADR-0017 |
 | Risk per trade | 0.5% of equity to the trade's planned exit. | ADR-0017 |
-| Daily loss stop | 10% of equity. When hit, new buys are blocked for the day; sells still allowed. | ADR-0017, ADR-0024 |
-| Permanent stop | $2,000 total real losses, ever, ends the experiment. | ADR-0005 |
+| Daily loss stop | 3% of equity. When hit, new buys are blocked for the day; sells still allowed. | ADR-0038 |
+| De-risk | At 15% below the equity peak, exposure is cut to 50% until equity is back within 10% of the peak. | ADR-0038 |
+| Drawdown halt | At 22% below the equity peak, all buys are blocked until the owner clears it. Sells still allowed. | ADR-0038 |
+| Permanent stop | $2,000 total real losses, ever, ends the experiment. It latches until the owner clears it. | ADR-0005, ADR-0038 |
 | Live-stake stop | $125 lost on the first $500 stake sends trading back to paper. | ADR-0021 |
 | Order check | The risk governor, plain code outside the AI, checks every order and fails closed. | ADR-0013 |
 | Live trading | Unattended once armed. Armed by the owner only. Not armed. | ADR-0013 |
@@ -59,7 +61,7 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 |---|---|---|
 | 1. Backtest | Rules only, costs included, all available history. Newest 2 years held back, used once on the finalist the owner picks. No attempt cap; the attempt count is reported. | ADR-0011, ADR-0019, ADR-0025, ADR-0030 |
 | 2. AI on paper | Scored on data after the model's training cutoff only. | ADR-0020 |
-| 3. Paper trading | At least 1 month on live prices. | ADR-0006 |
+| 3. Paper trading | At least 1 month on live prices. A plumbing and gross-failure check, not an edge test: at least 30 paper fills, drawdown at most 75% of SPY's on the same dates, return shortfall inside the tracking-error interval. | ADR-0006, ADR-0037 |
 | 4. Small live stake | $500. Broker statement matches the ledger. | ADR-0006 |
 | A failed gate | Back one stage. The failure counts as an attempt. | ADR-0025 |
 
@@ -86,13 +88,12 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 | Role | Duty | Source |
 |---|---|---|
 | Owner | Sets limits, chooses any real-money strategy, accepts ADRs, arms live trading, holds the keys as GitHub secrets. | CLAUDE.md, ADR-0013, ADR-0030 |
-| Claude | Builds, backtests, paper-tests. Changes paper-trading rules freely, at least daily (ADR-0030). Never places, cancels or modifies real orders. Never moves money. | CLAUDE.md |
+| Claude | Builds, backtests, paper-tests. Runs the paper loop at least daily (ADR-0030) and changes the paper rule only past the evidence bar (ADR-0036). Never places, cancels or modifies real orders. Never moves money. | CLAUDE.md |
 | Risk governor | Code that refuses any order breaking `config/limits.yaml`. Not a person. | ADR-0013 |
 
 ## 9. Not decided (not limits until an ADR says so)
 
 - Maximum order size and orders per day: stand-ins in `config/limits.yaml`.
-- A drawdown halt (stop at a fall from peak).
 - Real-money broker, live keys, live runtime, SMS service, taxes for filing (Q6, Q10 filing side, Q11).
 
 ## 10. Signature

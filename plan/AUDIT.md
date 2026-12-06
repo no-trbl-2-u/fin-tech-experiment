@@ -249,3 +249,29 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - default taken: one tick a day is written down as the ceiling, and the schedule stays off (10.3 is yours). Not done: the GitHub App, which would start tests without the close and reopen.
 
 (no audit findings yet — run `/iterate audit` to populate)
+
+### [ ] [needs-user-call] Skeptic audit 2026-12-05: engineering fixes proposed, none built
+- category: engineering
+- context: `docs/experiments/analysis-audit-2026-12-05.md`. Proposed:
+  - trial registry giving N and effective N;
+  - `engine/overfit.py`, promoted from `scripts/analyze_checkin.py`, with DSR and PBO on every rule change;
+  - holdout bars in a sealed file, with clamped loaders and a CI test;
+  - a loss-metric basket in `engine/metrics.py`;
+  - engine commit and data sha256 in result files, and a diagnosis of the grid-0011 non-reproduction;
+  - same-basis benchmark and cash at the risk-free rate in long-history runs;
+  - an honest label for the paper rule ("fails return limb").
+- default taken: nothing built yet. The owner answered Q-AUD-1 to Q-AUD-6 on 2026-12-06 (ADRs 0035-0039). The work is queued as plan spec 15 and chunks 13.5-13.7.
+
+### [ ] [needs-user-call] Spec 15 defaults: effective N, price basis, sealed-file location
+- category: engineering
+- context: `plan/15-audit-fixes.md`, Open questions.
+- default taken:
+  - effective N uses average linkage on 1 minus correlation, cut at correlation 0.7 (about 11 in the audit);
+  - 0015 and 0016 are re-run on total return for both legs, or price-only for both if no total-return NDX series exists;
+  - the sealed holdout file lives in `data/sealed/`, ignored by git and kept on your PC. Its bars stay in git history.
+
+### [ ] [needs-user-call] How you clear a latched halt or permanent stop
+- category: engineering
+- context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
+- default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
+

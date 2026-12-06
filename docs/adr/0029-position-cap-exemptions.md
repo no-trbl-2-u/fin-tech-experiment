@@ -1,6 +1,6 @@
 # ADR-0029: QQQ, IWM, IEF, BTC and ETH may each be 100% of the account
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-06)
 - Date: 2026-12-04
 - Decided by: owner
 
