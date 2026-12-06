@@ -1,0 +1,12 @@
+{
+  "adjustment": "raw",
+  "asset_class": "us_equity",
+  "feed": "iex",
+  "fetched_at_utc": "2026-12-06T23:19:56Z",
+  "first_date": "2023-10-02",
+  "last_date": "2024-12-02",
+  "row_count": 295,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "SPY",
+  "timeframe": "1Day"
+}

@@ -1,0 +1,102 @@
+{
+  "days": 377,
+  "contracts": [
+    {
+      "symbol": "SPY240315C00491000",
+      "days": 19,
+      "median_gap": 0.34453410471320856
+    },
+    {
+      "symbol": "SPY240315P00491000",
+      "days": 18,
+      "median_gap": -0.00979508005420944
+    },
+    {
+      "symbol": "SPY240419C00507000",
+      "days": 22,
+      "median_gap": 0.1448277970232711
+    },
+    {
+      "symbol": "SPY240419P00507000",
+      "days": 22,
+      "median_gap": -0.07345792356190445
+    },
+    {
+      "symbol": "SPY240517C00519000",
+      "days": 22,
+      "median_gap": 0.5482605523974168
+    },
+    {
+      "symbol": "SPY240517P00519000",
+      "days": 22,
+      "median_gap": -0.001253948856358219
+    },
+    {
+      "symbol": "SPY240621C00517000",
+      "days": 23,
+      "median_gap": 0.14037717890127543
+    },
+    {
+      "symbol": "SPY240621P00517000",
+      "days": 22,
+      "median_gap": -0.10929495934099834
+    },
+    {
+      "symbol": "SPY240719C00528000",
+      "days": 21,
+      "median_gap": 0.1818208007803682
+    },
+    {
+      "symbol": "SPY240719P00528000",
+      "days": 21,
+      "median_gap": 0.2420203277830558
+    },
+    {
+      "symbol": "SPY240816C00549000",
+      "days": 17,
+      "median_gap": 0.7003266272857899
+    },
+    {
+      "symbol": "SPY240816P00549000",
+      "days": 17,
+      "median_gap": 0.7876891358579577
+    },
+    {
+      "symbol": "SPY240920C00522000",
+      "days": 18,
+      "median_gap": 0.09526350778960374
+    },
+    {
+      "symbol": "SPY240920P00522000",
+      "days": 23,
+      "median_gap": 0.04501520857083991
+    },
+    {
+      "symbol": "SPY241018C00552000",
+      "days": 22,
+      "median_gap": 0.005189780208625098
+    },
+    {
+      "symbol": "SPY241018P00552000",
+      "days": 22,
+      "median_gap": -0.13026294075706019
+    },
+    {
+      "symbol": "SPY241115C00569000",
+      "days": 23,
+      "median_gap": 0.3806908192585915
+    },
+    {
+      "symbol": "SPY241115P00569000",
+      "days": 23,
+      "median_gap": 0.0623372512119544
+    }
+  ],
+  "median_gap": 0.12501002075128617,
+  "p25_gap": -0.04528979276587185,
+  "p75_gap": 0.3920667175024125,
+  "median_abs_gap": 0.1866482470956899,
+  "share_within_half_spread": 0.21485411140583555,
+  "half_spread": 0.063,
+  "compared_with": "daily bar close (no historical quotes used)"
+}

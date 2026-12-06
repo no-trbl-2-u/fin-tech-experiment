@@ -1,0 +1,149 @@
+{
+  "source": "alpaca-py OptionHistoricalDataClient.get_option_bars (free plan), 1Day",
+  "underlying": "spy_raw_daily.csv (StockHistoricalDataClient, IEX, unadjusted)",
+  "fetched_at_utc": "2026-12-06T23:19:56Z",
+  "last_allowed_date": "2024-12-02",
+  "rule": "strike = whole dollar nearest SPY's close 45 days before expiry; window 60 to 30 days before expiry",
+  "contracts": [
+    {
+      "symbol": "SPY240216C00473000",
+      "expiry": "2024-02-16",
+      "start": "2023-12-18",
+      "end": "2024-01-17",
+      "rows": 0
+    },
+    {
+      "symbol": "SPY240216P00473000",
+      "expiry": "2024-02-16",
+      "start": "2023-12-18",
+      "end": "2024-01-17",
+      "rows": 0
+    },
+    {
+      "symbol": "SPY240315C00491000",
+      "expiry": "2024-03-15",
+      "start": "2024-01-15",
+      "end": "2024-02-14",
+      "rows": 19
+    },
+    {
+      "symbol": "SPY240315P00491000",
+      "expiry": "2024-03-15",
+      "start": "2024-01-15",
+      "end": "2024-02-14",
+      "rows": 18
+    },
+    {
+      "symbol": "SPY240419C00507000",
+      "expiry": "2024-04-19",
+      "start": "2024-02-19",
+      "end": "2024-03-20",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY240419P00507000",
+      "expiry": "2024-04-19",
+      "start": "2024-02-19",
+      "end": "2024-03-20",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY240517C00519000",
+      "expiry": "2024-05-17",
+      "start": "2024-03-18",
+      "end": "2024-04-17",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY240517P00519000",
+      "expiry": "2024-05-17",
+      "start": "2024-03-18",
+      "end": "2024-04-17",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY240621C00517000",
+      "expiry": "2024-06-21",
+      "start": "2024-04-22",
+      "end": "2024-05-22",
+      "rows": 23
+    },
+    {
+      "symbol": "SPY240621P00517000",
+      "expiry": "2024-06-21",
+      "start": "2024-04-22",
+      "end": "2024-05-22",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY240719C00528000",
+      "expiry": "2024-07-19",
+      "start": "2024-05-20",
+      "end": "2024-06-19",
+      "rows": 21
+    },
+    {
+      "symbol": "SPY240719P00528000",
+      "expiry": "2024-07-19",
+      "start": "2024-05-20",
+      "end": "2024-06-19",
+      "rows": 21
+    },
+    {
+      "symbol": "SPY240816C00549000",
+      "expiry": "2024-08-16",
+      "start": "2024-06-17",
+      "end": "2024-07-17",
+      "rows": 17
+    },
+    {
+      "symbol": "SPY240816P00549000",
+      "expiry": "2024-08-16",
+      "start": "2024-06-17",
+      "end": "2024-07-17",
+      "rows": 17
+    },
+    {
+      "symbol": "SPY240920C00522000",
+      "expiry": "2024-09-20",
+      "start": "2024-07-22",
+      "end": "2024-08-21",
+      "rows": 18
+    },
+    {
+      "symbol": "SPY240920P00522000",
+      "expiry": "2024-09-20",
+      "start": "2024-07-22",
+      "end": "2024-08-21",
+      "rows": 23
+    },
+    {
+      "symbol": "SPY241018C00552000",
+      "expiry": "2024-10-18",
+      "start": "2024-08-19",
+      "end": "2024-09-18",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY241018P00552000",
+      "expiry": "2024-10-18",
+      "start": "2024-08-19",
+      "end": "2024-09-18",
+      "rows": 22
+    },
+    {
+      "symbol": "SPY241115C00569000",
+      "expiry": "2024-11-15",
+      "start": "2024-09-16",
+      "end": "2024-10-16",
+      "rows": 23
+    },
+    {
+      "symbol": "SPY241115P00569000",
+      "expiry": "2024-11-15",
+      "start": "2024-09-16",
+      "end": "2024-10-16",
+      "rows": 23
+    }
+  ]
+}
