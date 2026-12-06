@@ -1,7 +1,7 @@
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import yaml
@@ -979,3 +979,46 @@ def test_the_four_baselines_are_the_same_whatever_the_candidates_and_rules_files
     r = out(tmp_path)
     assert r["baselines"] == want and [b["status"] for b in want] == ["ran"] * 4
     assert list(r["series"]) == ["SPY", "IWM", "IEF"]             # the loop's own symbols, not a baseline's
+
+
+# ---- 17.4: the Bitcoin baseline's last point, at the hour the workflow runs (plan/17, acceptance A4) ----
+
+def test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_reads_no_bars(tmp_path):
+    """daily-sim.yml runs at 21:23 UTC. The session's SPY bar is complete (US close), BTC/USD's bar for the same
+    date is the day's unfinished bar, as the fetch writes it: dated today, complete at 00:00 UTC tomorrow."""
+    _, fwd, days = four_setup(tmp_path, btc_after=0)
+    last = fwd[-1]
+    assert days[-1] == last                                                  # the file's last bar is today's
+    now = f"{last.isoformat()}T21:23:00"
+    assert run(tmp_path, now=now) == 0
+    with_bar = out(tmp_path)
+    assert with_bar["last_date"] == last.isoformat() and with_bar["days"] == 30
+    row = by_id(with_bar)["btc-trend"]
+    assert row["status"] == "no bars" and list(row) == IDLE_KEYS
+    assert row["reason"] == f"BTC/USD: no completed bar on {last.isoformat()}, a forward day of the benchmark's"
+    assert "curve" not in row and "total_return" not in row                  # no last point at all, not a stale one
+    assert [b["status"] for b in with_bar["baselines"]] == ["ran", "ran", "ran", "no bars"]
+    assert with_bar["opens"]["BTC/USD"][-1][0] == (last - timedelta(days=1)).isoformat()
+    # Not used means not read: the whole file is what it is with that bar gone.
+    path = tmp_path / BTC_FILE
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[-1].startswith(last.isoformat())
+    path.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")
+    assert run(tmp_path, now=now) == 0
+    assert out(tmp_path) == with_bar
+    # a run after 00:00 UTC (a hand-dispatched one next morning) completes it: the last point is that session's
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert run(tmp_path, now=f"{(last + timedelta(days=1)).isoformat()}T00:00:00") == 0
+    done = by_id(out(tmp_path))["btc-trend"]
+    assert done["status"] == "ran" and done["curve"][-1][0] == last.isoformat()
+
+
+def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
+    """A trend rule trades only when the price crosses its line. 'ran' with few or no fills is the baseline holding
+    (or sitting in cash), and says nothing about a missing bar. A run on the weekend after, with the bar complete,
+    is a run."""
+    _, fwd, _ = four_setup(tmp_path)
+    assert run(tmp_path, now=f"{(fwd[-1] + timedelta(days=1)).isoformat()}T19:43:00") == 0
+    row = by_id(out(tmp_path))["btc-trend"]
+    assert row["status"] == "ran" and row["fills"] <= 1 and row["refusals"] == 0
+    assert row["curve"][-1][0] == fwd[-1].isoformat()
