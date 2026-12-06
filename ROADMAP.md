@@ -1,6 +1,6 @@
 # Roadmap: from research to an aligned, simulator-tested plan
 
-Status on 2026-12-06: Phases 0–2 done (interview rounds 0–4). Charter signed. The analysis audit is done (`docs/experiments/analysis-audit-2026-12-05.md`). ADRs 0027, 0028, 0029, 0030, 0031 and 0033 accepted on 2026-12-06; ADRs 0035–0039 record the owner's 2026-12-06 decisions (CVaR gate limb, daily-loop evidence bar, paper stage as a plumbing check, runtime limits, sealed holdout). Next: plan spec 15, 'The loop proves an edge before it changes a rule'.
+Status on 2026-12-06: Phases 0–2 done (interview rounds 0–4). Charter signed. The analysis audit is done (`docs/experiments/analysis-audit-2026-12-05.md`). ADRs 0027, 0028, 0029, 0030, 0031 and 0033 accepted on 2026-12-06; ADRs 0035–0039 record the owner's 2026-12-06 decisions (CVaR gate limb, daily-loop evidence bar, paper stage as a plumbing check, runtime limits, sealed holdout). Next: plan spec 18, 'The loop proves an edge before it changes a rule'.
 
 Each phase does two things: it settles something with the owner, and it leaves the repo with more of the project in it. A phase is done when its "repo gains" exist and the owner has signed off. Rules for what is binding are in `CLAUDE.md`.
 

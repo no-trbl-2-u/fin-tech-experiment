@@ -34,7 +34,7 @@ The charter's goal is the highest gains with the least loss spikes. Today the on
 ## Consequences
 
 - The rule in force sits at 0.74 × SPY's CVaR95, just inside the limit. The trend rule (0.97 ×) fails the new limb.
-- `engine/metrics.py` and the grid verdict need CVaR95 and the reported set (plan spec 15).
+- `engine/metrics.py` and the grid verdict need CVaR95 and the reported set (plan spec 18).
 
 ## What would change this
 

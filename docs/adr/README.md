@@ -33,7 +33,7 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0027](0027-order-size-and-count-limits.md) | A buy may be up to 100% of current equity, exits never blocked by size; at most 50 orders a day | Accepted (owner, 2026-12-06) |
 | [0028](0028-checkin-1-decisions.md) | Check-in 1 decisions: next grids, daily cadence, paper control, Monte Carlo knob | Accepted (owner, 2026-12-06) |
 | [0029](0029-position-cap-exemptions.md) | QQQ, IWM, IEF, BTC and ETH may each be 100% of the account | Accepted (owner, 2026-12-06) |
-| [0030](0030-daily-self-improving-paper-loop.md) | Daily self-improving paper loop: Claude changes paper rules freely; no attempt cap or pre-registration; holdout sealed | Accepted (owner, 2026-12-06) |
+| [0030](0030-daily-self-improving-paper-loop.md) | Daily paper loop, run at least daily; no attempt cap or pre-registration; holdout sealed. "Changes paper rules freely" is superseded by ADR-0036 | Accepted (owner, 2026-12-06) |
 | [0031](0031-adopt-nexus-methodology.md) | Adopt the nexus methodology for building; `plan/` replaces `PLAN.md` | Accepted (owner, 2026-12-06) |
 | [0032](0032-unattended-build-loop.md) | An unattended Claude build loop on GitHub Actions; it builds and opens pull requests, and never trades | Accepted |
 | [0033](0033-review-on-pc-and-auto-merge.md) | Pull requests are reviewed by Claude on the owner's PC and merge when green; `plot` pull requests wait for the owner | Accepted (owner, 2026-12-06) |

@@ -109,7 +109,8 @@ the live adapter (`CHARTER.md` s9: the owner's ADR).
   day blocks new buys. Sells are always allowed. The next
   session starts clean.
 - **De-risk (ADR-0038).** At 15% below the equity peak the run
-  cuts exposure to 50% of equity, and holds that until equity
+  cuts exposure to 50% of the rule's target (ADR-0038's
+  words), and holds that until equity
   is back within 10% of the peak. The peak comes from the
   ledger, never from the model.
 - **Halt (ADR-0038).** At 22% below the peak, all buys are
@@ -147,8 +148,10 @@ Decisions made upfront (do not ask):
 - **A1** After the permanent stop is hit, opening orders stay
   refused across runs until the owner clears the latch, shown
   by a test.
-- **A5** A loss of 3% of equity in a day blocks new buys and
-  lets sells through, shown by a test.
+- **A5** The 3% daily loss stop is proven at the owner's value:
+  a test reads the real `config/limits.yaml` and shows a 3%
+  loss blocks new buys and lets sells through, and
+  `docs/specs/governor.md` names ADR-0038.
 - **A6** At 15% below the equity peak the exposure is cut to
   50% and stays cut until equity is within 10% of the peak,
   shown by a test.
@@ -174,11 +177,17 @@ Measure: 4 open · 3 closed · next A8
   - `check` stays pure (Contracts). `docs/specs/governor.md`
     (difference 1) is updated in the same pull request.
   - Tests on made-up ledgers and the simulated broker only.
-- [ ] **13.5** A loss of 3% of equity in a day blocks new buys · S · closes A5 · needs —
-  - Reads the daily stop value ADR-0038 puts in
-    `config/limits.yaml`; the chunk edits no config.
-  - Sells and reducing orders are allowed. Update
-    `docs/specs/governor.md`.
+- [ ] **13.5** The 3% daily loss stop is proven at the owner's value · S · closes A5 · needs —
+  - The stop is already enforced: `engine/governor.py` reads
+    `daily_loss_stop_pct` and refuses opening orders past it,
+    and ADR-0038 set the value to 3 on 2026-12-06. Nothing new
+    is built in the governor.
+  - Adds a test that reads the real `config/limits.yaml` (the
+    value is 3; a 3% loss blocks a buy, a sell passes), so a
+    later edit of the value cannot go unnoticed. The chunk
+    edits no config.
+  - Updates `docs/specs/governor.md`, which still quotes
+    ADR-0017's 10%.
 - [ ] **13.6** At 15% below the equity peak the exposure is cut to 50% · M · closes A6 · needs 13.4
   - The equity peak is kept in the ledger's head record
     (`<ledger>.head`), so `check` stays pure and gets the peak

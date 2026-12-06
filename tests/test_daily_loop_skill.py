@@ -574,3 +574,18 @@ def test_a2_hard_limits_hold_word_for_word_beside_the_push_line():
     bullets = [line for line in m.group(1).splitlines() if line.strip()]
     assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
     assert "## Hard limits (never change)" in SKILL
+
+
+# ---- ADR-0036: the evidence bar, until the check is built (plan spec 18, chunk 18.7) --------------
+
+
+def test_the_rule_changes_only_past_the_evidence_bar_and_is_kept_until_the_check_is_built():
+    _, decide = step("Decide")
+    assert "ADR-0036" in decide
+    for words in ("at least 60 forward sessions", "at least 20 sessions", "at most 1 change in any 20 sessions",
+                  "Deflated Sharpe is at least 0.95", '"never change" baseline', "not fragile at 2x costs"):
+        assert words in decide, words
+    assert "keep the rule in use" in decide
+    assert "Only the owner overrides it; the loop never does." in decide
+    assert "changes the paper rules freely" not in SKILL
+

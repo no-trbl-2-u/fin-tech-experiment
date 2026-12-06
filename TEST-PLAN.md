@@ -92,6 +92,6 @@ Limits (position, per-trade risk, daily stop 3% per ADR-0038) are locked per exp
 
 ## Status today
 
-- Experiments 0001-0019 are logged in `docs/experiments/README.md`; most are `shakedown`. 0001 and 0002 used placeholder costs and their result files span the sealed holdout (ADR-0039): do not use them as evidence.
+- Experiments 0001-0020 are logged in `docs/experiments/README.md`; most are `shakedown`. 0001 and 0002 used placeholder costs and their result files span the sealed holdout (ADR-0039): do not use them as evidence.
 - The daily paper loop runs under ADR-0030, with rule changes held to the ADR-0036 bar (at least 60 forward sessions for a challenger, at least 20-session dwell, at most 1 change per 20 sessions, Deflated Sharpe at least 0.95 with the trial-registry N, beat a 'never change' shadow, not fragile at 2x costs; owner override).
 - Known limit: costs are placeholders, so no result can count until they are measured or the owner accepts them. Not covered by any ADR; see `docs/QUESTIONS.md`.
