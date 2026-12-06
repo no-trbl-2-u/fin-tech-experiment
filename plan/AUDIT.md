@@ -299,3 +299,14 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - the registry is `log/trials.jsonl` on `paper-config`, beside `log/decisions.jsonl`; the loop's `scripts/loop_decision.py --trials` adds the day's forward entries and every stored `results/` file before it logs, so check-in grids run on `main` are counted there too;
   - a forward test is one evaluation per rule and forward start, not one per day; each grid combination is one per experiment, each cost dial value its own line;
   - N, the count a decision line carries and the Deflated Sharpe uses, is every line (153 from the stored files alone); distinct and effective N are reported beside it.
+
+### [ ] [needs-user-call] Long-history re-runs: cash at the T-bill rate, warmup, price-only benchmark (18.11)
+- category: engineering
+- context: `docs/experiments/0021-long-history-rerun-us-market.md`, `docs/experiments/0022-long-history-rerun-nasdaq100.md`; `engine/broker.py` and `engine/grid.py` (`cash_rate`), `data/long/sp500_price_daily.csv`.
+- default taken:
+  - cash earns the day's T-bill rate (`data/long/rf_daily.csv`) on the cash held overnight, credited before the open, no fee; off unless a spec names `cash_rate`;
+  - interest is taxed with realised gains in the after-tax column;
+  - warmup is one year: the windows start 1927-07-01 and 1987-01-02, a year after each file's first bar;
+  - 0016's re-run is price only on both legs (S&P 500 price index from Yahoo ^GSPC, to 2015-12-31), since no free daily total-return Nasdaq-100 reaches 1986. Weekly 26 +vt15 passes only against this benchmark; against the total-return market it still fails on return;
+  - the doubled-cost run stands in for the gap-cost sensitivity; no separate gap model was built;
+  - both re-runs stay `shakedown`, as 0015 and 0016 were.
