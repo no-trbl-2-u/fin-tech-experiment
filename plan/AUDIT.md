@@ -276,3 +276,13 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
 - default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
 
+### [ ] [needs-user-call] Paper orders are still off: switch them on from your PC
+- category: tooling
+- context: on 2026-12-06 you chose to switch paper orders on so fills start to build up (ADR-0037 needs at least 30). This cloud container's GitHub proxy refused the Actions-variables call (HTTP 403).
+- default taken: nothing changed. On your PC, run `gh variable set PAPER_RUN_ACTIVE --body true` in the repo. Alpaca paper only; no real money.
+
+### [ ] [needs-user-call] The /heads-down run of 2026-12-06 stopped before any build
+- category: tooling
+- context: the run claimed spec 18's chunks (18.1-18.13) as a package. It was interrupted before any worktree or commit, and the claims are no longer held (`claims.mjs list`: no claims). The planned cloud sessions for specs 13 and 17 were never started.
+- default taken: nothing built and nothing claimed. Spec 18 (priority 1), spec 13 (13.4-13.7) and spec 17 (17.1-17.7) are all still ready. Re-run `/heads-down` to start again.
+
