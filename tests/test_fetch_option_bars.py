@@ -10,7 +10,7 @@ import pytest
 
 from engine.fetch import FetchError
 from engine.holdout import TUNING_END
-from engine.options import bs_price, parse_occ, realised_vol, years_to_expiry
+from engine.options import bs_price, parse_occ, premium_vol, realised_vol, years_to_expiry
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import fetch_option_bars as fob  # noqa: E402
@@ -53,8 +53,9 @@ class FakeStock:
 class FakeOptions:
     """Prices every contract at the model value times (1 + bias), so the check should find the bias."""
 
-    def __init__(self, bias=0.0, late=False, fail=False):
+    def __init__(self, bias=0.0, late=False, fail=False, premium=None):
         self.bias, self.late, self.fail, self.calls = bias, late, fail, []
+        self.premium = premium or (lambda expiry: 0.0)       # added volatility points, by expiry
 
     def get_option_bars(self, req):
         sym, start, end = req
@@ -67,7 +68,8 @@ class FakeOptions:
         for d in days:
             if start <= d <= end:
                 hist = [SPY[x] for x in days if x < d]
-                m = bs_price(c.right, SPY[d], c.strike, years_to_expiry(d, c.expiry), 0.0, realised_vol(hist, 20))
+                vol = premium_vol(realised_vol(hist, 20), self.premium(c.expiry), "add")
+                m = bs_price(c.right, SPY[d], c.strike, years_to_expiry(d, c.expiry), 0.0, vol)
                 out.append(bar(d, m * (1 + self.bias)))
         if self.late:
             out.append(bar(TUNING_END + timedelta(days=3), 1.0))
@@ -158,5 +160,37 @@ def test_compare_finds_the_gap_between_bar_close_and_model(tmp_path, bias):
 def test_compare_from_the_command_line_writes_json(tmp_path, capsys):
     fetch(tmp_path, opts=FakeOptions(bias=0.02))
     j = tmp_path / "check.json"
-    assert fob.main(["--compare", "--out", str(tmp_path / "options"), "--json", str(j)]) == 0
-    assert json.loads(j.read_text())["median_gap"] == pytest.approx(0.02, abs=1e-6)
+    cfg = tmp_path / "options.yaml"
+    cfg.write_text(open(os.path.join(fob.ROOT, "config", "options.yaml"), encoding="utf-8").read()
+                   .replace("vol_window_days: 60", "vol_window_days: 20").replace("vol_premium: 0.01425", "vol_premium: 0"),
+                   encoding="utf-8")
+    assert fob.main(["--compare", "--out", str(tmp_path / "options"), "--json", str(j), "--rate", "0",
+                     "--options-config", str(cfg)]) == 0
+    res = json.loads(j.read_text())
+    assert res["median_gap"] == pytest.approx(0.02, abs=1e-6) and res["rate"] == "0"
+    assert res["vol_window_days"] == 20 and res["vol_premium"] == 0
+
+
+def test_compare_splits_by_half_and_right_and_uses_the_premium(tmp_path):
+    fetch(tmp_path, opts=FakeOptions(premium=lambda e: 0.02))
+    flat = fob.compare(tmp_path / "options", 0.063)
+    assert flat["calls_median_gap"] > 0.063 and flat["puts_median_gap"] > 0.063    # the market is dearer
+    res = fob.compare(tmp_path / "options", 0.063, 20, None, 0.02, "add")
+    assert res["median_gap"] == pytest.approx(0.0, abs=1e-9)
+    for h in ("fit", "oos"):
+        assert set(res["by_half"][h]) >= {"C", "P", "all"} and res["by_half"][h]["both_within_half_spread"]
+    assert res["by_half"]["fit"]["all"]["days"] + res["by_half"]["oos"]["all"]["days"] == res["days"]
+
+
+def test_fit_chooses_on_the_first_half_only_and_reports_the_second(tmp_path):
+    # Feb-Jun contracts carry +2 points over realised volatility, Jul-Nov +5: the fit must find 2 points from the
+    # first half alone and show the second half missing.
+    fetch(tmp_path, opts=FakeOptions(premium=lambda e: 0.02 if e.month <= 6 else 0.05))
+    grids = {"add": [i * 0.005 for i in range(0, 13)], "mult": [i * 0.05 for i in range(0, 13)]}
+    res = fob.fit(tmp_path / "options", 0.063, None, windows=(10, 20), grids=grids)
+    assert res["chosen"] == {"vol_window_days": 20, "vol_premium_kind": "add", "vol_premium": pytest.approx(0.02)}
+    row = next(r for r in res["rows"] if r["vol_window_days"] == 20 and r["vol_premium_kind"] == "add")
+    assert row["fit"]["worst_median"] == pytest.approx(0.0, abs=1e-9)
+    assert row["oos"]["worst_median"] > 0.063 and not row["oos"]["both_within_half_spread"]
+    assert row["oos_at_premium_0"]["worst_median"] > row["oos"]["worst_median"]
+    assert res["fit_days"] < res["days"]

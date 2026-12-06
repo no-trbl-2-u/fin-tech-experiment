@@ -1,0 +1,167 @@
+{
+  "contracts": [
+    {
+      "symbol": "SPY240315C00491000",
+      "days": 19,
+      "median_gap": -0.01634564380334506
+    },
+    {
+      "symbol": "SPY240315P00491000",
+      "days": 18,
+      "median_gap": 0.04255386227510621
+    },
+    {
+      "symbol": "SPY240419C00507000",
+      "days": 22,
+      "median_gap": -0.04028060173622799
+    },
+    {
+      "symbol": "SPY240419P00507000",
+      "days": 22,
+      "median_gap": 0.06087496896429265
+    },
+    {
+      "symbol": "SPY240517C00519000",
+      "days": 22,
+      "median_gap": 0.06045586205138276
+    },
+    {
+      "symbol": "SPY240517P00519000",
+      "days": 22,
+      "median_gap": -0.0046570633931165605
+    },
+    {
+      "symbol": "SPY240621C00517000",
+      "days": 23,
+      "median_gap": -0.06730615101985711
+    },
+    {
+      "symbol": "SPY240621P00517000",
+      "days": 22,
+      "median_gap": -0.03379710002427398
+    },
+    {
+      "symbol": "SPY240719C00528000",
+      "days": 21,
+      "median_gap": -0.10929540096143718
+    },
+    {
+      "symbol": "SPY240719P00528000",
+      "days": 21,
+      "median_gap": -0.018256563568209507
+    },
+    {
+      "symbol": "SPY240816C00549000",
+      "days": 17,
+      "median_gap": -0.006209548881463511
+    },
+    {
+      "symbol": "SPY240816P00549000",
+      "days": 17,
+      "median_gap": -0.027642448503185698
+    },
+    {
+      "symbol": "SPY240920C00522000",
+      "days": 18,
+      "median_gap": 0.0976835186733552
+    },
+    {
+      "symbol": "SPY240920P00522000",
+      "days": 23,
+      "median_gap": 1.2651718164441188
+    },
+    {
+      "symbol": "SPY241018C00552000",
+      "days": 22,
+      "median_gap": -0.11423477534297016
+    },
+    {
+      "symbol": "SPY241018P00552000",
+      "days": 22,
+      "median_gap": -0.0638611068026362
+    },
+    {
+      "symbol": "SPY241115C00569000",
+      "days": 23,
+      "median_gap": -0.036932499594013964
+    },
+    {
+      "symbol": "SPY241115P00569000",
+      "days": 23,
+      "median_gap": -0.047265183587255184
+    }
+  ],
+  "days": 377,
+  "median_gap": -0.014172965782491767,
+  "p25_gap": -0.08020115773888074,
+  "p75_gap": 0.055566255941653535,
+  "median_abs_gap": 0.07231204059340846,
+  "share_within_half_spread": 0.4350132625994695,
+  "calls_median_gap": -0.038272534839033326,
+  "puts_median_gap": 0.011995560186807096,
+  "by_half": {
+    "fit": {
+      "C": {
+        "days": 86,
+        "median_gap": -0.020402406389696582,
+        "p25_gap": -0.06960698061788702,
+        "p75_gap": 0.04291224621036472,
+        "median_abs_gap": 0.06548371080168001,
+        "share_within_half_spread": 0.4883720930232558
+      },
+      "P": {
+        "days": 84,
+        "median_gap": 0.019539189623855716,
+        "p25_gap": -0.03166015061422997,
+        "p75_gap": 0.06008140089394076,
+        "median_abs_gap": 0.04410921046617476,
+        "share_within_half_spread": 0.6309523809523809
+      },
+      "all": {
+        "days": 170,
+        "median_gap": 0.0004688035634858998,
+        "p25_gap": -0.04664042026734202,
+        "p75_gap": 0.054860457970941565,
+        "median_abs_gap": 0.05453482344709369,
+        "share_within_half_spread": 0.5588235294117647
+      },
+      "worst_median": 0.020402406389696582,
+      "both_within_half_spread": true
+    },
+    "oos": {
+      "C": {
+        "days": 101,
+        "median_gap": -0.06653432791660431,
+        "p25_gap": -0.12192264779411353,
+        "p75_gap": 0.021677120650848734,
+        "median_abs_gap": 0.09597966820156667,
+        "share_within_half_spread": 0.32673267326732675
+      },
+      "P": {
+        "days": 106,
+        "median_gap": -0.006575803833274551,
+        "p25_gap": -0.07304247148430958,
+        "p75_gap": 0.4043271295814883,
+        "median_abs_gap": 0.09138277812430085,
+        "share_within_half_spread": 0.33962264150943394
+      },
+      "all": {
+        "days": 207,
+        "median_gap": -0.028751133017165368,
+        "p25_gap": -0.10356162618334579,
+        "p75_gap": 0.06162625767337024,
+        "median_abs_gap": 0.09282119665888258,
+        "share_within_half_spread": 0.3333333333333333
+      },
+      "worst_median": 0.06653432791660431,
+      "both_within_half_spread": false
+    }
+  },
+  "half_spread": 0.063,
+  "vol_window_days": 60,
+  "vol_premium": 0.01425,
+  "vol_premium_kind": "add",
+  "rate": "daily T-bill (--rate)",
+  "halves": "fit: February-06 2024 expiries; oos: the later ones",
+  "compared_with": "daily bar close (no historical quotes used)"
+}

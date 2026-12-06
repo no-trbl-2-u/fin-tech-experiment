@@ -13,6 +13,7 @@ from helpers import ROOT, costs, relaxed_limits
 from synth import make_bars, weekdays
 
 OPTS = load_options_config(os.path.join(ROOT, "config", "options.yaml"))
+OPTS["vol_window_days"] = 20          # the synthetic history is 30 sessions
 DAYS = weekdays(date(2024, 1, 2), 30)
 EXP_I = 25                                            # the contracts expire on DAYS[25]
 CLOSES = [470 + 4 * math.sin(i * 1.3) + 0.3 * i for i in range(30)]

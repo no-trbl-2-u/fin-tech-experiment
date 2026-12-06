@@ -5,7 +5,8 @@ import os
 import pytest
 import yaml
 
-from engine.options import FEE_KEYS, FILL_POINTS, OptionsError, load_options_config, validate_options_config
+from engine.options import (FEE_KEYS, FILL_POINTS, VOL_PREMIUM_KINDS, OptionsError, load_options_config,
+                            validate_options_config)
 from helpers import ROOT
 
 OPTIONS_PATH = os.path.join(ROOT, "config", "options.yaml")
@@ -19,7 +20,9 @@ def test_repo_file_loads_with_the_adr_0040_values():
     d = load_options_config(OPTIONS_PATH)
     assert d["fill_point"] == "far"                       # ADR-0040 default
     assert d["half_spread"] == pytest.approx(0.063)       # half of 12.6%
-    assert d["vol_window_days"] == 20
+    assert d["vol_window_days"] == 60                     # plan 05.6: fitted on Feb-Jun 2024 (experiment 0025)
+    assert d["vol_premium_kind"] in VOL_PREMIUM_KINDS
+    assert d["vol_premium"] == pytest.approx(0.01425)
     assert d["fees"]["commission_per_contract"] == 0      # no commission
     assert set(FEE_KEYS) <= set(d["fees"])
 
@@ -55,6 +58,13 @@ def test_each_fill_point_is_accepted(fp):
     lambda d: d.update(vol_window_days=1),
     lambda d: d.update(vol_window_days=20.5),
     lambda d: d.update(vol_window_days=True),
+    lambda d: d.pop("vol_premium"),
+    lambda d: d.pop("vol_premium_kind"),
+    lambda d: d.update(vol_premium_kind="both"),
+    lambda d: d.update(vol_premium=-0.01),
+    lambda d: d.update(vol_premium=10),
+    lambda d: d.update(vol_premium="0.01"),
+    lambda d: d.update(vol_premium=float("inf")),
     lambda d: d.update(fees=[]),
     lambda d: d["fees"].pop("orf_per_contract"),
     lambda d: d["fees"].update(occ_per_contract=-1),
