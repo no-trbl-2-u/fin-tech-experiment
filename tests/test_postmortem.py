@@ -1,0 +1,104 @@
+"""Regime tags and the loss post-mortem (plan/18, chunk 18.12, acceptance A12).
+
+Made-up curves only: no network, no market data, nothing in the holdout.
+"""
+import json
+import re
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import loop_postmortem as lp  # noqa: E402
+
+from engine import regime  # noqa: E402
+
+QQQ_VT = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
+SKILL = (ROOT / ".claude" / "skills" / "daily-loop" / "SKILL.md").read_text(encoding="utf-8")
+
+
+def days(n):
+    out, d = [], date(2026, 12, 3)
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def path(values):
+    return [[d, v] for d, v in zip(days(len(values)), values)]
+
+
+def forward(values, bench):
+    return {"forward_start": "2026-12-03", "last_date": days(len(values))[-1], "days": len(values),
+            "benchmark": "SPY", "benchmark_curve": path(bench),
+            "results": [{"rule": QQQ_VT, "current": True, "curve": path(values)},
+                        {"rule": {"symbol": "SPY", "strategy": "buyhold"}, "current": False, "curve": path(bench)}]}
+
+
+def test_tags_are_unknown_early_then_trend_and_volatility():
+    calm_up = [100 * 1.001 ** i for i in range(30)]
+    t = regime.tags(path(calm_up))
+    assert all(x[1] == "unknown" for x in t[:20]) and t[20][1] == "up-calm" and len(t) == 30
+    wild_down = [100 * (0.97 if i % 2 else 1.02) ** 1 * (0.995 ** i) for i in range(30)]
+    assert regime.tags(path(wild_down))[-1][1] == "down-volatile"
+
+
+def test_worst_days_are_the_lowest_returns_with_the_benchmark_and_the_regime():
+    v = [100, 101, 95, 96, 90, 91, 92]
+    w = regime.worst_days(path(v), path([100] * 7), regime.tags(path([100] * 7)), n=2)
+    assert [x["date"] for x in w] == [days(7)[4], days(7)[2]]
+    assert w[0]["return"] == round(90 / 96 - 1, 6) and w[0]["benchmark_return"] == 0.0 and w[0]["regime"] == "unknown"
+
+
+def test_episodes_from_peak_to_trough_to_recovery():
+    v = [100, 110, 99, 105, 111, 111, 108.9, 109.5]
+    eps = regime.episodes(path(v), [])
+    d = days(len(v))
+    assert eps == [{"peak": d[1], "trough": d[2], "recovered": d[4], "depth": 0.1, "sessions_down": 1,
+                    "regime_at_trough": "unknown"},
+                   {"peak": d[5], "trough": d[6], "recovered": None, "depth": round(1 - 108.9 / 111, 6),
+                    "sessions_down": 1, "regime_at_trough": "unknown"}]          # a level high is the latest peak
+    assert regime.episodes(path([100, 99.5, 101]), []) == []           # under 1%: no episode
+
+
+def test_the_script_writes_the_file_and_the_next_run_reads_it(tmp_path, capsys):
+    out = tmp_path / "log" / "postmortem.json"
+    v = [100 + (i % 7) - (5 if i == 12 else 0) for i in range(25)]
+    (tmp_path / "f.json").write_text(json.dumps(forward(v, [100 + i * 0.1 for i in range(25)])))
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(out)]) == 0
+    first = json.loads(out.read_text())
+    assert first["label"] == "QQQ hold + vol target 15%" and len(first["regimes"]) == 25
+    assert first["since_last"]["previous_date"] is None and first["worst_days"]
+    v2 = v + [80, 81]                                                   # a new, deeper loss the next day
+    (tmp_path / "f.json").write_text(json.dumps(forward(v2, [100 + i * 0.1 for i in range(27)])))
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(out)]) == 0
+    s = json.loads(out.read_text())["since_last"]
+    assert s["previous_date"] == first["date"] and days(27)[25] in s["new_worst_days"] and s["deeper"] is True
+    assert "since " + first["date"] in capsys.readouterr().out
+
+
+def test_bad_input_is_exit_2_and_writes_nothing(tmp_path, capsys):
+    out = tmp_path / "postmortem.json"
+    f = forward([100, 101, 99], [100, 100, 100])
+    f["results"][1]["current"] = True
+    (tmp_path / "f.json").write_text(json.dumps(f))
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(out)]) == 2
+    assert not out.exists() and "2 rules are marked" in capsys.readouterr().err
+    (tmp_path / "f.json").write_text(json.dumps(forward([100, 101, 99], [100, 100, 100])))
+    out.write_text("not json")
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(out)]) == 2
+    assert out.read_text() == "not json"
+
+
+def test_the_skill_runs_it_reads_the_last_file_and_commits_it():
+    flat = " ".join(SKILL.split())
+    cmd = re.search(r"`PY scripts/loop_postmortem\.py([^`]*)`", SKILL).group(1)
+    assert "--forward <tmp>/forward.json" in cmd and "--out <pc>/log/postmortem.json" in cmd
+    src = (ROOT / "scripts" / "loop_postmortem.py").read_text(encoding="utf-8")
+    assert all(f'"{flag}"' in src for flag in re.findall(r"--[a-z-]+", cmd))
+    assert "reads the last run's `<pc>/log/postmortem.json` first" in flat
+    assert "no post-mortem today" in flat and "Commit the file with `log/` in step 7" in flat
+    assert flat.index("loop_postmortem.py") < flat.index("6. **Decide.**")

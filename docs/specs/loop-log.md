@@ -1225,3 +1225,24 @@ The evidence bar (above) reads the same `shadow` curve for its `beats_shadow` li
 ### Tests (`tests/test_shadow.py`, and the key lists in `tests/test_forward_sim.py`, `tests/test_forward_ai_trader.py`, `tests/test_tax.py`)
 
 Made-up bars. The shadow rule is the day-one rule; it is written last whatever the candidates, on the benchmark's dates, and equals the same rule's candidate curve; every other field is the same without it; no bars and no forward days say why; the scorecard compares the rule in use and each change with it; a file without it scores as before; a curve on other dates is refused.
+
+## Regime tags and the loss post-mortem
+
+Code: `engine/regime.py`, `scripts/loop_postmortem.py`. Plan spec 18, chunk 18.12, acceptance A12.
+
+```
+python3 scripts/loop_postmortem.py --forward <tmp>/forward.json --out <pc>/log/postmortem.json
+```
+
+The daily loop runs it at step 5. It reads the last run's file at `--out` first, then overwrites it, so each run reads what the one before wrote. The file lives in `log/` on `paper-config` and is committed with the day's page.
+
+- **Regime tag**, price-only, one per forward day, from the benchmark's curve alone (no news, ADR-0012): trend `up` when the close is at or above the mean of the last 20 closes, else `down`; volatility `volatile` when the annualised spread of the last 20 daily returns is at least 20%, else `calm`. The tag is `<trend>-<volatility>`, or `unknown` before 21 forward days.
+- **Worst days**: the 5 lowest daily returns of the rule in use (the forward file's one `current` rule), worst first, each with the benchmark's return that day and the day's tag.
+- **Episodes**: each drawdown of the rule in use of at least 1%: `peak` (the last day at the high), `trough`, `recovered` (the first day back at the high, or null), `depth`, `sessions_down` and the tag on the trough day.
+- **`since_last`**: against the last file: its date, the worst days that are new, how many episodes are new (by peak), the deepest episode now and before, and `deeper`. With no last file every worst day and episode counts as new.
+
+Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
+
+### Tests (`tests/test_postmortem.py`)
+
+Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
