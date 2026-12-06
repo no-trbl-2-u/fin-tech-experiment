@@ -39,6 +39,9 @@ them before `decisions`. The benchmark's three are the top-level `benchmark_resu
 `benchmark_curve`. No tax rate is read or applied here: scripts/loop_scorecard.py --tax works out the
 after-tax return from these. Every older field is as it was. Contract: docs/specs/loop-log.md, "After-tax
 fields in the forward file".
+Shadow (plan/18, chunk 18.8): a top-level `shadow`, the last key: SHADOW_RULE, the rule in force on the loop's day one,
+scored like a candidate at the base costs and never changed, so a rule change can be compared with never changing
+(scripts/loop_decision.py's evidence bar, scripts/loop_scorecard.py's `shadow` section). Contract: docs/specs/loop-log.md.
 Trial registry (plan/18, chunk 18.1): with --trials <file>, each entry of `results` that the registry has not
 counted yet (engine/trials.py: same rule, same forward start) is added to it, once. The forward file is the same.
 Paper simulation only; no orders, no keys.
@@ -73,6 +76,10 @@ GATE_DD = 0.75
 STRESS_MULTIPLIER = 2       # the second run of each rule and of the benchmark: this many times the costs
 UNKNOWN = "unknown"
 AI_KIND, AI_LABEL = "ai_trader", "AI trader"    # the AI trader's entry of `results` (plan/12)
+# The never-change shadow (plan/18, chunk 18.8; ADR-0036): the rule in force on the loop's day one, the first line of
+# log/decisions.jsonl on paper-config (2026-12-05), carried forward without change. Fixed here: no file or flag moves it.
+SHADOW_RULE = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
+SHADOW_SINCE = "2026-12-05"
 
 
 def candidates(path, rules_path):
@@ -283,6 +290,28 @@ def ai_replay(folder, bench, fwd, read, describe):
     return replay, feeds, series, (_left_out(replay, fwd) if replay.unused else None)
 
 
+def score_shadow(read, bcurve, limits, costs):
+    """The forward file's `shadow` (18.8): SHADOW_RULE scored from FORWARD_START at the base costs, as a candidate is.
+
+    {rule, label, since, status, ...}: with status "ran", total_return, max_drawdown, fills, refusals and curve on the
+    benchmark's dates; otherwise "no bars" and `reason`. It never stops the rules from being scored."""
+    row = {"rule": dict(SHADOW_RULE), "label": paper_rules.label(SHADOW_RULE), "since": SHADOW_SINCE}
+    if not bcurve:
+        return {**row, "status": "no bars", "reason": "no forward days yet"}
+    want = [p.date for p in bcurve]
+    sym = SHADOW_RULE["symbol"]
+    try:
+        bars = read(sym)
+    except (OSError, DataError, ValueError) as e:
+        return {**row, "status": "no bars", "reason": f"{sym}: bars file not readable ({type(e).__name__})"}
+    if [x.date for x in bars if x.date >= FORWARD_START] != want:
+        return {**row, "status": "no bars", "reason": f"{sym}: its forward dates are not the benchmark's"}
+    curve, fills, refusals = _curve(SHADOW_RULE, bars, want[-1], limits, costs)
+    m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
+    return {**row, "status": "ran", "total_return": m["total_return"], "max_drawdown": m["max_drawdown"],
+            "fills": fills, "refusals": refusals, "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve]}
+
+
 def forward_opens(load):
     """The forward file's `opens`: {symbol: [[date, open], ...]} for each symbol in `load`, its forward days only."""
     return {sym: [[x.date.isoformat(), float(x.open)] for x in bars if x.date >= FORWARD_START]
@@ -318,6 +347,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
             res["ai_trader_note"] = ai_replay(ai_dir, bench, fwd, read, None)[3]
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
+        res["shadow"] = score_shadow(read, None, limits, costs)
         return res
     bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -350,7 +380,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         res["ai_trader_note"] = note
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
     res["costs_used"], res["cost_model"] = used, COST_MODEL
-    res["opens"], res["baselines"] = forward_opens(load), rows          # last two: every field above is as before
+    res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
+    res["shadow"] = score_shadow(read, bcurve, limits, costs)          # 18.8: last, after `opens`, which stays as it was
     return res
 
 
@@ -391,6 +422,9 @@ def main(argv=None):
         scored = any(r.get("kind") == AI_KIND for r in res["results"])
         print(f"    AI trader: {'scored' if scored else 'not scored'}"
               + (f" ({res['ai_trader_note']})" if res["ai_trader_note"] else ""))
+    sh = res["shadow"]
+    print(f"    never-change shadow {sh['label']}: " + (f"{sh['total_return']:+.2%}" if sh["status"] == "ran"
+                                                      else f"{sh['status']} ({sh['reason']})"))
     for b in res["baselines"]:
         print(f"    baseline {b['label']}: " + (f"{b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}"
                                                 if b["status"] == "ran" else f"{b['status']} ({b['reason']})"))

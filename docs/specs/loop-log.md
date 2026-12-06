@@ -1199,3 +1199,29 @@ A limb that cannot be judged fails: no forward file, no curve for the challenger
 ### Tests (`tests/test_evidence_bar.py`)
 
 Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.
+
+## Never-change shadow
+
+Code: `scripts/forward_sim.py` (`SHADOW_RULE`, `score_shadow`), `scripts/loop_scorecard.py` (`shadow_section`). Plan spec 18, chunk 18.8, acceptance A8; ADR-0036 limb 5.
+
+### In the forward file
+
+A top-level `shadow`, the last key. Its rule is `SHADOW_RULE`, QQQ hold + vol target 15%: the rule in force on the loop's day one (the first line of `log/decisions.jsonl` on `paper-config`, 2026-12-05, and the fallback `config/paper_rules.yaml`), carried forward without change. It is fixed in code; no file, flag or candidate list moves it.
+
+| Field | Meaning |
+|---|---|
+| `rule`, `label`, `since` | The shadow's rule, its label and `"2026-12-05"`. |
+| `status` | `ran`, or `no bars` with `reason` (no forward days yet, or its symbol's bars missing, unreadable or on other forward dates than the benchmark's). |
+| `total_return`, `max_drawdown`, `fills`, `refusals`, `curve` | With `ran`: scored from 2026-12-03 like a candidate, at the base costs, on the benchmark's dates. |
+
+Every other field of the forward file is byte for byte what it was. `opens` is computed before the shadow is read, so its bars do not add to it. A shadow that cannot be scored never stops the rules.
+
+### In the scorecard
+
+When the forward file has `shadow`, a `shadow` section after `ai_trader`: `rule`, `label`, `since`, `tracked`, `forward_return` (the shadow over the forward days), `rule_in_use` and `rule_in_use_return` (the luck panel's rule), `ahead` (true when the rule in use's return is the greater, null when either is not known), `note`, and `changes`: for each `changed` line, `new_rule_return` and `shadow_return` from the close of its day and `beat_shadow`. A shadow curve on other dates than the benchmark's is bad input (exit 2). A forward file without `shadow` gives no section.
+
+The evidence bar (above) reads the same `shadow` curve for its `beats_shadow` limb.
+
+### Tests (`tests/test_shadow.py`, and the key lists in `tests/test_forward_sim.py`, `tests/test_forward_ai_trader.py`, `tests/test_tax.py`)
+
+Made-up bars. The shadow rule is the day-one rule; it is written last whatever the candidates, on the benchmark's dates, and equals the same rule's candidate curve; every other field is the same without it; no bars and no forward days say why; the scorecard compares the rule in use and each change with it; a file without it scores as before; a curve on other dates is refused.

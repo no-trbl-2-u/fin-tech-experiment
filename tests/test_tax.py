@@ -149,7 +149,7 @@ def test_each_result_and_the_benchmark_get_the_three_fields(tmp_path):
         assert "realised_pnl" not in x["stressed"]                # the doubled run carries none
     assert list(r["benchmark_result"]) == FIELDS
     keys = list(r)
-    assert keys.index("benchmark_result") == keys.index("benchmark_curve") + 1 and keys[-1] == "baselines"
+    assert keys.index("benchmark_result") == keys.index("benchmark_curve") + 1 and keys[-2:] == ["baselines", "shadow"]
     assert all("realised_pnl" not in b for b in r["baselines"])   # the baselines are as they were
 
 
@@ -183,7 +183,7 @@ def test_no_forward_days_gives_no_benchmark_result(tmp_path):
 def test_the_three_fields_are_added_and_every_other_byte_is_what_it_was(tmp_path):
     r = simulate(tmp_path, [(CHOPPY, True), (SPY_HOLD, False)], cost=dict(half_spread_bps=20.0, slippage_bps=10.0))
     text = json.dumps(r, indent=1, default=str)
-    old = {k: v for k, v in r.items() if k != "benchmark_result"}
+    old = {k: v for k, v in r.items() if k not in ("benchmark_result", "shadow")}     # `shadow` since 18.8
     old["results"] = [{k: v for k, v in x.items() if k not in FIELDS} for x in r["results"]]
     assert list(old) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
                          "benchmark_curve", "costs_used", "cost_model", "opens", "baselines"]

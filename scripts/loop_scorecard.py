@@ -77,6 +77,10 @@ credit). With no rate (no file, or a file that is wrong) the section holds a nul
 figures. A forward file without the three fields gives null figures and a note, not an error. The rate is
 written to the output file and never printed. Without the flag there is no section, no file is read, and the
 scorecard is byte for byte what it was. Spec: docs/specs/loop-log.md, "After tax in the scorecard".
+Never-change shadow (chunk 18.8, plan 18 A8): when the forward file has `shadow` (the rule in force on the loop's
+day one, carried forward unchanged), a `shadow` section after `ai_trader`: its return and the rule in use's over the
+forward days, `ahead`, and for each change the new rule's return and the shadow's since the change's close, with
+`beat_shadow`. A forward file without `shadow` gives no section, so older files score byte for byte as before.
 Overfitting (chunk 18.2, plan 18 A2): with the optional `--trials <file>` (the trial registry, engine/trials.py),
 an `overfit` section before `after_tax`: the registry's N, distinct N and effective N (today's forward entries
 counted as if added; nothing is written), each rule's annualised Sharpe and Deflated Sharpe at N and at effective
@@ -708,6 +712,47 @@ def after_tax(forward, tax):
     return out
 
 
+def shadow_section(decisions, forward, ds, curves):
+    """The `shadow` section (18.8): the loop against never changing. Only when the forward file has `shadow`.
+
+    The shadow is the rule in force on the loop's day one, carried forward unchanged (scripts/forward_sim.py).
+    `forward_return` is its return over the forward days; `rule_in_use_return` the luck panel's rule's; `ahead`
+    true when the rule in use's is greater (null when either is not known). Each change gets the new rule's
+    return and the shadow's from the close of the change's day, and `beat_shadow`. A return is the ratio of
+    two curve points; a curve on other dates than the benchmark's is bad input.
+    """
+    sh = forward["shadow"]
+    if not isinstance(sh, dict):
+        raise _bad("shadow", "must be an object")
+    eq = None
+    if sh.get("status") == RAN:
+        sd_, eq = _points("shadow.curve", sh.get("curve"))
+        if sd_ != ds:
+            raise _bad("shadow.curve", "its dates are not the benchmark curve's")
+    n = forward["days"]
+    rule, _, _ = rule_in_use(decisions, forward)
+    mine = None if rule is None else curves.get(loop_log.rule_key(rule))
+    srule = sh.get("rule")
+    out = {"rule": srule, "label": sh.get("label"), "since": sh.get("since"), "tracked": eq is not None,
+           "forward_return": None if eq is None or n < 2 else _ret(eq, 0),
+           "rule_in_use": None if rule is None else paper_rules.label(rule),
+           "rule_in_use_return": None if mine is None or n < 2 else _ret(mine, 0), "ahead": None,
+           "note": None if eq is not None else f"no shadow curve: {sh.get('reason') or 'not scored'}", "changes": []}
+    out["ahead"] = _beat(out["rule_in_use_return"], out["forward_return"])
+    for d in decisions:
+        if d["action"] != "changed":
+            continue
+        i = bisect_right(ds, d["date"]) - 1
+        if i < 0 or i >= len(ds) - 1 or eq is None:
+            out["changes"].append({"date": d["date"], "new_rule_return": None, "shadow_return": None,
+                                   "beat_shadow": None})
+            continue
+        new = curves.get(loop_log.rule_key(d["rule_after"]))
+        a, b = (None if new is None else _ret(new, i)), _ret(eq, i)
+        out["changes"].append({"date": d["date"], "new_rule_return": a, "shadow_return": b, "beat_shadow": _beat(a, b)})
+    return out
+
+
 def _daily(eq):
     return [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq))]
 
@@ -809,6 +854,8 @@ def score(decisions, forward, backtest=None, tax=None, counted=None):
         "baselines": baselines(decisions, forward, ds, curves),
         "ai_trader": ai_trader(forward, bench, bs),
     }
+    if "shadow" in forward:                          # 18.8: a forward file without it gives no section
+        card["shadow"] = shadow_section(decisions, forward, ds, curves)
     if counted is not None:                          # only with --trials (18.2): without it the card is what it was
         card["overfit"] = overfit_section(forward, ds, curves, counted)
         for c in changes:                            # the new rule's DSR range and the PBO beside every change
@@ -897,6 +944,12 @@ def main(argv=None):
         else:
             print(f"loop_scorecard: baseline {e['label']}: {b['label']} is {'' if e['ahead'] else 'not '}ahead so far "
                   f"({e['rule_return']:+.2%} against {e['return']:+.2%}){few}")
+    if "shadow" in card:
+        s = card["shadow"]
+        print(f"loop_scorecard: never-change shadow {s['label']}: "
+              + (f"not known ({s['note']})" if s["ahead"] is None else
+                 f"{s['rule_in_use']} is {'' if s['ahead'] else 'not '}ahead of it so far "
+                 f"({s['rule_in_use_return']:+.2%} against {s['forward_return']:+.2%})"))
     if "overfit" in card:
         o = card["overfit"]
         cur = next((r for r in o["rules"] if r["current"]), None)

@@ -40,7 +40,8 @@ def forward(rules, n=5, start="2026-12-03"):
             "stressed": {"cost_multiplier": 2, "total_return": 0.0, "benchmark_return": 0.0}} for i, r in enumerate(rules)]
     return {"forward_start": start, "last_date": res[0]["curve"][-1][0], "days": n, "benchmark": "SPY",
             "benchmark_series": {"symbol": "SPY", "feed": "iex", "adjustment": "all", "dividends": True},
-            "results": res, "costs_used": {"half_spread_bps": 1}, "baselines": []}
+            "results": res, "costs_used": {"half_spread_bps": 1}, "baselines": [],
+            "shadow": {"label": "x", "status": "no bars", "reason": "made up"}}
 
 
 def series(n, seed, base=None, noise=1.0):
