@@ -1151,3 +1151,25 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 ### Tests (`tests/test_trials.py`)
 
 Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 38 distinct rules; `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+
+## Overfitting in the scorecard
+
+Code: `engine/overfit.py`, `scripts/loop_scorecard.py --trials` (plan spec 18, chunk 18.2, acceptance A2).
+
+`engine/overfit.py` holds the Deflated Sharpe Ratio (Bailey and López de Prado 2014), the Probabilistic Sharpe Ratio it rests on, the expected best Sharpe of N trials and CSCV with its PBO (Bailey, Borwein, López de Prado and Zhu 2015). They moved from `scripts/analyze_checkin.py`, which now imports them, with the same formulas: check-in 2's DSR 0.90 at N=143 and 0.96 at N=29 come back from the inputs stored in `results/analysis-checkin2.json`, and a pinned run of the pre-move CSCV gives the same answer. Pure functions on lists of returns: no file, no network. `dsr_of(returns, trial_returns, n)` and `pbo_of(matrix)` give null when there is too little to work with (under 3 returns, under 2 trials, no spread; for PBO under 4 blocks of 5 days; 16 blocks are used when there are 80 days, else 8, else 4).
+
+With `--trials <file>` the scorecard reads the registry (never writes it), counts today's forward entries as if added, and adds an `overfit` section before `after_tax`:
+
+| Field | Meaning |
+|---|---|
+| `n`, `distinct`, `effective`, `cut` | The registry's counts ("Trial registry"). |
+| `forward_days` | The forward file's `days`. |
+| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current`, `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
+| `pbo`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. |
+| `note` | Under 20 forward days: every figure is null and this says why. Otherwise null. |
+
+Each change record gains `overfit`: the new rule's `dsr_at_n` and `dsr_at_n_effective`, `n`, `effective` and `pbo`. The DSR is reported as a range, at N (strict) and at effective N (lenient). It is information; the evidence bar in `scripts/loop_decision.py` is the gate (ADR-0036). Without `--trials` the scorecard is byte for byte what it was.
+
+### Tests (`tests/test_overfit.py`)
+
+Check-in 2's DSR numbers from its stored inputs and its PBO; the pinned pre-move CSCV and DSR; `analyze_checkin.py` uses the engine's functions; `dsr_of` falls with more trials and is null with too little; `pbo_of` picks its blocks by length; the scorecard's section and the change record's figures match the engine's; null under 20 days; without the flag no section; the command line reads the registry and leaves it alone.
