@@ -1,0 +1,19 @@
+# Experiment 0021: re-run of 0015 (plan/18 chunk 18.11). SPY weekly 26 unchanged on the US market, both legs total
+# return (Ken French CRSP market with dividends), cash earning the 1-month T-bill rate. Check-in 3.
+# "SPY" here is a label for data/long/us_market_daily.csv (CRSP market), so the index-fund cap exemption applies.
+# Warmup: the file starts 1926-07-01; the window starts one year later so the 26-week signal is ready on day one.
+calendar: false                                   # Saturdays traded until 1952
+symbols: [SPY]
+csv: {SPY: data/long/us_market_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/us_market_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 1927-07-01, end: 2017-12-31}     # tuning end 2015-12-31; nothing after it is loaded
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: trend_weekly, weeks: [26]}             # 0008 best Sharpe, as in 0015
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}

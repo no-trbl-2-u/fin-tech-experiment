@@ -1,0 +1,27 @@
+{
+  "name": "S&P 500 price index (SPY proxy, price only)",
+  "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?period1=473385600&period2=1451606400&interval=1d&events=history",
+  "fetched_at_utc": "2026-12-06T14:55:00Z",
+  "basis": "price only (no dividends)",
+  "row_count": 7816,
+  "first_date": "1985-01-02",
+  "last_date": "2015-12-31",
+  "sha256": "74a237d966c8a6c0ded261c24f299d0efbcffc6584649ff0fcb52eb29ea0129b",
+  "construction_method": "Yahoo Finance chart API, symbol ^GSPC, daily, requested 1985-01-01 to 2016-01-01 (no API key). Daily close used unchanged (rounded to 6 decimals); rows with a missing close dropped; rows dated after 2015-12-31 dropped. The response's quote block (current price, dated after 2024-12-02) was discarded with the raw file and is stored nowhere. open = previous day's close (first row: open = close), high = max(open,close), low = min(open,close), volume = 0, the same construction as nasdaq100_daily.csv. Consequence: next-open fills equal prior-close fills. Spot checks: 1987-10-19 224.84, 2000-03-24 1527.46, 2008-11-20 752.44, 2015-12-31 2043.94.",
+  "purpose": "Benchmark for experiment 0022 (re-run of 0016, plan/18 chunk 18.11): on the same price-only basis as data/long/nasdaq100_daily.csv. No free daily total-return Nasdaq-100 series reaches back to 1986 (the Nasdaq-100 Total Return index, XNDX, starts in 1999), so both legs are price only.",
+  "limitations": [
+    "PRICE ONLY: no dividends. Understates the S&P 500's total return by its dividend yield (about 3.5%/yr in 1986 falling to about 2%/yr by 2015; roughly 2.3%/yr on average over 1986-2015), which is more than the Nasdaq-100's yield over the same years.",
+    "Index points, not the SPY price level; no fund fees or tracking error.",
+    "No intraday data in this file: open = previous close, high/low carry no intraday information, volume is 0 on every row.",
+    "Yahoo Finance redistributes S&P Dow Jones Indices data; check its terms before relying on or redistributing it.",
+    "Calendar: matches the Nasdaq-100 file's dates over 1986-01-02..2015-12-31 except 2002-01-29, which this file has and the Nasdaq-100 file lacks (the benchmark is read on the strategy's dates, so the extra bar is unused)."
+  ],
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 0,
+    "last_date_kept": "2015-12-31",
+    "rows_kept": 7816,
+    "note": "nothing dated after 2015-12-31 was fetched into or stored in this file; the holdout (2024-12-03..2026-12-02) is untouched"
+  }
+}
