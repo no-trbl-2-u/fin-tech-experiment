@@ -169,6 +169,46 @@ def load_tuning_bars(path, symbol="SPY", clock=None, asset_class="us_equity"):
     return bars
 
 
+RATE_COLUMNS = ("date", "rf")
+MAX_DAILY_RATE = 0.01          # 1% a day is not a T-bill rate: a percent column read as a decimal, fail closed
+
+
+def load_rate_csv(path):
+    """A daily risk-free rate file (`date,rf`, rf a simple daily return as a decimal, e.g. data/long/rf_daily.csv)
+    as {date: rate}, for cash at the risk-free rate (plan/18 chunk 18.11). Clamped like load_tuning_bars: no date
+    after engine.holdout.TUNING_END is returned, the sealed file and data/forward/ are refused. Fails closed."""
+    from engine import holdout
+    if holdout.is_forward_path(path):
+        raise DataError(f"{path} is forward data: never a tuning or backtest input")
+    try:
+        holdout.refuse_sealed(path)
+    except holdout.HoldoutError as e:
+        raise DataError(str(e))
+    out, prev = {}, None
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(RATE_COLUMNS):
+                raise DataError(f"header must be exactly {','.join(RATE_COLUMNS)}")
+            for n, r in enumerate(reader, start=2):
+                try:
+                    d, x = date.fromisoformat(r["date"].strip()), float(r["rf"])
+                except (ValueError, TypeError, AttributeError, KeyError) as e:
+                    raise DataError(f"line {n}: unparseable row ({e})")
+                if not (math.isfinite(x) and abs(x) < MAX_DAILY_RATE):
+                    raise DataError(f"line {n}: {x!r} is not a daily rate (|rf| < {MAX_DAILY_RATE})")
+                if prev is not None and d <= prev:
+                    raise DataError(f"line {n}: dates must be strictly ascending ({prev} then {d})")
+                prev = d
+                if d <= holdout.TUNING_END:
+                    out[d] = x
+    except OSError as e:
+        raise DataError(f"cannot read {path}: {e}")
+    if not out:
+        raise DataError(f"{path}: no rate on or before {holdout.TUNING_END}")
+    return out
+
+
 def _aware(now):
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise DataError("simulated now must be a timezone-aware datetime")

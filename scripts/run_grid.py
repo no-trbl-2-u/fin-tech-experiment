@@ -71,7 +71,7 @@ def main(argv=None):
     res["meta"]["experiment_status"] = status
     res["meta"]["counts_as_result"] = status == "counts"
     # 18.9: what the file was made from. Top-level keys added; every older key is as it was.
-    csvs = [spec["csv"][s] for s in sorted(spec["csv"])] + [spec["benchmark"]["csv"]]
+    csvs = [spec["csv"][s] for s in sorted(spec["csv"])] + [spec["benchmark"]["csv"]] + ([spec["cash_rate"]] if spec.get("cash_rate") else [])
     res.update(pins(csvs, spec["limits"]))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=1, sort_keys=True), encoding="utf-8")

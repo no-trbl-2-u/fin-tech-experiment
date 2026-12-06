@@ -32,6 +32,12 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 - Optional top-level spec key `loss_bootstrap: {n, block, seed}` (defaults 200, 21, 0); `meta.loss_bootstrap` records what was used. A basket figure is reported, not gated; the CVaR95 limb is the verdict's (chunk 18.4).
 - `scripts/build_dashboard.py` copies the basket onto each row (`cv`, `bcv`, `cvi`, `c21`, `ul`, `w21`, `tuw`, `cal`, `lr`) and the template shows a "Bad-day loss" card beside the return, drop and after-tax numbers. A result file from before 18.3 has no basket and the card is left out.
 
+## Cash at the risk-free rate and warmup (plan spec 18, chunk 18.11)
+
+- Optional top-level spec key `cash_rate: <path>`, a `date,rf` file of simple daily rates (`data/long/rf_daily.csv`), read by `engine.data.load_rate_csv` (clamped at 2024-12-02, refuses the sealed file and `data/forward/`). Absent: cash earns nothing and every number is as before.
+- Present: in every run of every combination (the doubled-cost run too) the broker credits the cash held overnight with that session's rate before the open (`engine/broker.py`, `SimBroker(cash_rate=...)`). The benchmark is unchanged. Each result's `metrics` gains `cash_interest`; the after-tax column taxes it with the realised P&L; `meta.cash_rate` names the file; `data_sha256` pins it. A session with no rate refuses the grid.
+- Warmup: bars in the CSV before `window.start` are visible to the rules but never scored (the runner steps from `window.start`). A long-history spec warms its signals by starting the window after the file's first bar.
+
 ## Doubled costs and the fragile mark
 
 Code: `engine/grid.py` (`run_grid`, `_write_variants`), `engine/broker.py` (`scale_costs`, `stress_mark`, `STRESS_MULTIPLIER`, `COST_MODEL`; `docs/specs/sim-broker.md`). Chunk 14.4 of plan 14, closes acceptance A2. The same shape as the forward file (`docs/specs/loop-log.md`, "Cost sweep in the forward file").
