@@ -194,7 +194,7 @@ const hk=h=>h.replace("/USD","");
 const M=new Map();D.rows.forEach(r=>M.set([r.sym,r.s,r.out,r.cm].join("|"),r));
 const ALL=[...M.values()],ONE=ALL.filter(r=>r.cm===1);
 const gapOf=r=>(r.ret-r.bret)*100;
-const passOf=r=>r.ret>=r.bret&&r.ddr<=.75;
+const passOf=r=>r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));
 const atax=(r,t)=>(r.ee-t*Math.max(0,r.rp))/r.se-1;
 let st={sym:D.sel.sym,s:D.sel.s,out:D.sel.out,tax:D.tax};
 const find=()=>ONE.find(r=>r.sym===st.sym&&r.s===st.s&&r.out===st.out);
@@ -375,7 +375,14 @@ const yrs=r=>(Date.parse(r.end)-Date.parse(r.start))/86400000/365.25,pct1=x=>(x*
 function nums(r){
   const y=yrs(r),py=v=>Math.pow(1+v,1/y)-1,at=atax(r,st.tax),a=r.ret>=r.bret,b=r.ddr<=.75,c=at>=r.bret,per=v=>`over ${y.toFixed(1)} years · ${pct1(v)} a year`;
   const mk=(l,big,sub,spy,ok)=>`<div class="num"><div class="nl"><span>${l}</span><span class="${ok?"ok":"no"}">${ok?"✓":"✗"}</span></div><div class="nb">${big}</div>${sub?`<div class="ny">${sub}</div>`:""}<div class="ns">SPY ${spy}</div></div>`;
-  $("nums").innerHTML=mk("Return",pct1(r.ret),per(r.cagr),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",a)+mk("Worst drop","−"+pct0(r.dd),"","−"+pct0(r.bdd),b)+mk("After tax",pct1(at),per(py(at)),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",c);
+  $("nums").innerHTML=mk("Return",pct1(r.ret),per(r.cagr),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",a)+mk("Worst drop","−"+pct0(r.dd),"","−"+pct0(r.bdd),b)+mk("After tax",pct1(at),per(py(at)),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",c)+loss(r);
+}
+/* ADR-0035 loss spikes: CVaR95 (mean of the worst 5% of days) and the reported basket; absent on older rows */
+function loss(r){
+  if(r.cv==null)return "";
+  const ok="cvr" in r?(r.cvr!==null&&r.cvr<=.75):(r.bcv>0&&r.cv<=.75*r.bcv),iv=r.cvi?` (${pct1(r.cvi[0])} to ${pct1(r.cvi[1])})`:"",f=(v,g)=>v==null?"n/a":g(v);
+  const sub=`21-day ${f(r.c21,pct1)} · Ulcer ${f(r.ul,v=>v.toFixed(3))} · worst 21 days ${f(r.w21,pct1)} · under water ${r.tuw} days · Calmar ${f(r.cal,v=>v.toFixed(2))}`;
+  return `<div class="num"><div class="nl"><span>Bad-day loss</span><span class="${ok?"ok":"no"}">${ok?"✓":"✗"}</span></div><div class="nb">${pct1(r.cv)}</div><div class="ny">${esc(iv.trim())}</div><div class="ny">${esc(sub)}</div><div class="ns">SPY ${pct1(r.bcv)}</div></div>`;
 }
 /* ---------- what mattered most ---------- */
 function med(a){if(!a.length)return 0;a=a.slice().sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2}

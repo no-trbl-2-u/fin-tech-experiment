@@ -15,6 +15,10 @@ the same frictionless benchmark) and `fragile`: true when the rule beats the ben
 costs and not at the doubled ones, false when at both, null when not at the base costs. It also names the
 costs it used: `costs_used` (the costs file as loaded) and `cost_model` (engine.broker.COST_MODEL). Every
 older field is as it was. Contract: docs/specs/backtest-metrics.md.
+Pins (18.9): `engine_commit`, `engine_dirty`, `limits_version` and `data_sha256` (engine/provenance.py).
+Loss basket (ADR-0035, 18.3): `loss_basket` (engine.metrics.basket_report), reported, never a gate here.
+Sealed holdout (ADR-0039): --end after 2024-12-02 is refused, and the bars are read through
+engine.data.load_tuning_bars, which never returns a later bar and refuses the sealed file.
 """
 import argparse
 import copy
@@ -32,10 +36,12 @@ sys.path.insert(0, str(ROOT))
 from engine.backtest import run  # noqa: E402
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, SimBroker, load_costs, scale_costs,  # noqa: E402
                            stress_mark, validate_costs)
-from engine.data import load_bars_csv  # noqa: E402
+from engine.data import load_tuning_bars  # noqa: E402
+from engine.holdout import TUNING_END  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
-from engine.metrics import benchmark_curve, compare  # noqa: E402
+from engine.provenance import pins  # noqa: E402
+from engine.metrics import basket_report, benchmark_curve, compare  # noqa: E402
 from engine.strategies import BuyAndHold, TrendSMA  # noqa: E402
 
 STATUS = re.compile(r"^\s*[-*]?\s*\**status\**\s*:\**\s*`?(\w+)`?", re.I | re.M)
@@ -111,8 +117,12 @@ def main(argv=None):
     if a.start > a.end:
         print("REFUSED: start is after end", file=sys.stderr)
         return 2
+    if a.end > TUNING_END:
+        print(f"REFUSED: end {a.end} is after {TUNING_END}; the holdout (2024-12-03 to 2026-12-02) is sealed "
+              "(ADR-0039) and a backtest never runs past it", file=sys.stderr)
+        return 2
 
-    bars = load_bars_csv(a.csv, symbol=a.symbol, asset_class=a.asset_class)
+    bars = load_tuning_bars(a.csv, symbol=a.symbol, asset_class=a.asset_class)   # clamped at TUNING_END
     limits, costs = load_limits(a.limits), load_costs(a.costs)
     costs_used = copy.deepcopy(costs)                     # the costs as loaded, for `costs_used`
     doubled = validate_costs(scale_costs(costs, STRESS_MULTIPLIER))     # refused here, before anything is written
@@ -123,8 +133,10 @@ def main(argv=None):
     curve = run(strat, bars, broker, ledger, a.start, a.end, asset_class=a.asset_class,
                 fractional=not a.whole_shares)
     dates = [p.date for p in curve]
-    cmp_ = compare(curve, benchmark_curve(bars, dates, a.capital),
-                   periods_per_year=365 if a.asset_class == "crypto" else 252)
+    ppy = 365 if a.asset_class == "crypto" else 252
+    bcurve = benchmark_curve(bars, dates, a.capital)
+    cmp_ = compare(curve, bcurve, periods_per_year=ppy)
+    basket = basket_report(curve, bcurve, periods_per_year=ppy)          # ADR-0035 (18.3): reported, not gated
     # The same rule again at the doubled costs. Its ledger is thrown away: the one beside the result is the base run's.
     with tempfile.TemporaryDirectory() as tmp:
         led2 = Ledger(Path(tmp) / "stressed.ledger.jsonl")
@@ -150,7 +162,9 @@ def main(argv=None):
               "limits_file": a.limits, "costs_file": a.costs,
               "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates",
               # the four below are new with the cost sweep (plan/14); every key above is as it was
-              "stressed": stressed, "fragile": fragile, "costs_used": costs_used, "cost_model": COST_MODEL}
+              "stressed": stressed, "fragile": fragile, "costs_used": costs_used, "cost_model": COST_MODEL,
+              "loss_basket": basket,                          # new with 18.3
+              **pins([a.csv], a.limits)}                      # new with 18.9: engine_commit, limits_version, ...
     out.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
     label = f"experiment {a.experiment} ({status})" if exp else "UNREGISTERED: counts for nothing"
@@ -158,6 +172,9 @@ def main(argv=None):
     print(table(cmp_))
     print(f"at {stressed['cost_multiplier']}x costs: total return {stressed['total_return']:+.2%} vs benchmark "
           f"{stressed['benchmark_return']:+.2%}" + (" FRAGILE" if fragile else ""))
+    lb = basket["strategy"]
+    print(f"loss spikes: CVaR95 {lb['cvar95']:.2%} (SPY {basket['benchmark']['cvar95']:.2%}), Ulcer {lb['ulcer']:.3f}, "
+          f"longest under water {lb['time_under_water']} sessions")
     t = result["tax_report"]
     print(f"fills {broker.n_fills}, refusals {broker.n_refusals}; realised P&L {t['realised_pnl']:.2f}, "
           f"est. tax {t['estimated_tax']:.2f} at {t['short_term_tax_rate']:.0%} (a flat rate; read from config/tax.yaml once the owner creates it, chunk 14.6; not in cash)")

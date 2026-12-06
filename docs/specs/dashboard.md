@@ -100,6 +100,8 @@ The test finds the check-in from the static page's own `curves` key, then reads 
 - every other line is the same, markup, style and script, apart from the one known template line (a page built before chunk 07.1 lacks the `if(D.curvesData)CURVES=D.curvesData;else ` prefix);
 - both pages carry the same tax dial and the same `se`, `ee`, `rp`, `ret` and `bret` on every row.
 
+Rows from a grid run since chunk 18.3 also carry the loss basket (`docs/specs/grid.md`, "Loss basket"); the template shows it as a "Bad-day loss" card and leaves the card out for older rows.
+
 The page works out every number it shows in its script, from its data. Return before tax is `ret`. Return after tax is `(ee - tax * max(0, rp)) / se - 1`, with `tax` starting at the data's rate. The same script on the same data gives the same numbers, so the test compares the script and the data and does not need a browser. It runs no grid, reads no bar file and uses no network.
 
 A second test changes copies of the three files in a temporary folder, one value at a time, and checks that each change is reported. This is what happens when one page is built again and the other is not.

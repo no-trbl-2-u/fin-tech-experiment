@@ -4,15 +4,20 @@ See docs/specs/grid.md. Public: load_spec, tuning_end_for, expand, run_grid, ver
 
 Binding choices (ADR-0019, ADR-0011):
 - The grid runs ONLY on the tuning window: [window.start, tuning_end], where tuning_end is the
-  last bar on or before (window.end minus holdout_years). Bars after tuning_end are dropped
+  last bar on or before (window.end minus holdout_years), and never after 2024-12-02 (ADR-0039: the
+  bars are loaded through engine.data.load_tuning_bars, which clamps there). Bars after tuning_end are dropped
   before any strategy sees them, and every curve is re-checked; a curve touching a holdout date
   raises HoldoutError. holdout_years below 2 is refused (loosening needs a new ADR).
 - Every combination is one attempt. attempt_count == len(results) == the grid size the
   experiment file states.
 - Gate verdict: pass iff strategy total return >= benchmark total return AND
-  max drawdown <= 0.75 * benchmark max drawdown. Labelled tuning-window only, not a pass.
+  max drawdown <= 0.75 * benchmark max drawdown AND (ADR-0035) CVaR95 of daily returns <= 0.75 * the
+  benchmark's CVaR95 over the same dates. Labelled tuning-window only, not a pass.
 - config/limits.yaml is never modified: each combo gets a variant file in a temp dir.
 - Memory: one combo at a time; bars are loaded once, curves and ledgers are discarded.
+- Loss basket (ADR-0035, plan/18 chunk 18.3): each result has `loss_basket` (engine.metrics.basket_report: CVaR95,
+  rolling-21d CVaR95, Ulcer, worst-21d, time under water, Calmar for the strategy and the benchmark, block-bootstrap
+  intervals, and `rank`, the mean rank over the six). Spec key `loss_bootstrap: {n, block, seed}` (200, 21, 0).
 - Cost sweep (plan/14): each combination is run a second time at STRESS_MULTIPLIER (2) times its own costs.
   That run is a field of the result (`stressed`, `fragile`), never a combination: attempt_count and
   grid_size do not count it. It gets the same bars and the same holdout check as the first run.
@@ -28,20 +33,23 @@ from pathlib import Path
 from engine.backtest import run, run_multi
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, BrokerError, SimBroker, load_costs, scale_costs,
                            stress_mark, validate_costs)
-from engine.data import SessionClock, load_bars_csv
+from engine.data import SessionClock, load_tuning_bars
+from engine.holdout import TUNING_END
 from engine.governor import load_limits
 from engine.ledger import Ledger
-from engine.metrics import after_tax_return, benchmark_curve, compare
+from engine.metrics import (after_tax_return, basket_intervals, basket_ranks, basket_report, benchmark_curve,
+                            compare, loss_basket)
 from engine.montecarlo import replay
 from engine.strategies import TSMOM, BuyAndHold, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
 
 DD_RATIO_MAX = 0.75
+CVAR_RATIO_MAX = 0.75       # ADR-0035: CVaR95 of daily returns at most 0.75 x the benchmark's, same dates
 MIN_HOLDOUT_YEARS = 2
 VERDICT_LABEL = "tuning-window only, not a pass"
 LIMIT_DIALS = ("max_position_pct", "daily_loss_stop_pct", "risk_per_trade_pct", "max_order_pct")
 DIAL_NAMES = LIMIT_DIALS + ("cost_multiplier",)
 TOP_KEYS = {"calendar", "symbols", "csv", "benchmark", "window", "holdout_years", "strategies", "dials",
-            "capital", "limits", "costs", "montecarlo"}
+            "capital", "limits", "costs", "montecarlo", "loss_bootstrap"}
 
 
 class GridError(Exception):
@@ -147,11 +155,17 @@ def load_spec(path_or_dict, root=None):
                 isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in mc.values()):
             raise GridError("montecarlo: {n: int, block: int, seed: int} (all optional)")
         mc = {"n": mc.get("n", 1000), "block": mc.get("block", 21), "seed": mc.get("seed", 0)}
+    lb = raw.get("loss_bootstrap")
+    if lb is not None and (not isinstance(lb, dict) or set(lb) - {"n", "block", "seed"} or any(
+            isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in lb.values())
+            or lb.get("n", 1) < 1 or lb.get("block", 1) < 1):
+        raise GridError("loss_bootstrap: {n: int >= 1, block: int >= 1, seed: int} (all optional)")
+    lb = {"n": (lb or {}).get("n", 200), "block": (lb or {}).get("block", 21), "seed": (lb or {}).get("seed", 0)}
     base = Path(root) if root else Path.cwd()
     cal = raw.get("calendar", True)
     if not isinstance(cal, bool):
         raise GridError("calendar must be true or false")
-    return {"calendar": cal, "montecarlo": mc, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
+    return {"calendar": cal, "montecarlo": mc, "loss_bootstrap": lb, "symbols": symbols, "csv": {k: str(v) for k, v in csv.items()},
             "benchmark": {"symbol": bench["symbol"], "csv": str(bench["csv"])},
             "start": start, "end": end, "holdout_years": hy, "strategies": strategies, "dials": dials,
             "capital": float(raw.get("capital", 2000.0)),
@@ -160,8 +174,9 @@ def load_spec(path_or_dict, root=None):
 
 
 def tuning_end_for(spec, bar_dates):
-    """Last bar date on or before (window.end minus holdout_years). Raises if no usable window."""
-    cutoff = _years_back(spec["end"], spec["holdout_years"])
+    """Last bar date on or before (window.end minus holdout_years), and never after TUNING_END (2024-12-02,
+    ADR-0039), whatever window.end says. Raises if no usable window."""
+    cutoff = min(_years_back(spec["end"], spec["holdout_years"]), TUNING_END)
     ok = [d for d in bar_dates if spec["start"] <= d <= cutoff]
     if len(ok) < 30:
         raise GridError(f"tuning window {spec['start']}..{cutoff} has {len(ok)} sessions; need at least 30")
@@ -189,13 +204,20 @@ def expand(spec):
 
 
 def verdict(strategy_metrics, bench_metrics):
-    """ADR-0019 gate on one window. Always labelled tuning-window only."""
+    """ADR-0019 gate with ADR-0035's third limb, on one window. Always labelled tuning-window only.
+
+    Both dicts need `total_return`, `max_drawdown` and `cvar95` (engine.metrics.cvar of daily returns, a positive
+    loss) over the same dates. A missing CVaR95, or a benchmark CVaR95 that is not a positive loss, fails the
+    limb: the gate fails closed."""
     bmdd = bench_metrics["max_drawdown"]
     ratio = strategy_metrics["max_drawdown"] / bmdd if bmdd > 0 else None
     ret_ok = strategy_metrics["total_return"] >= bench_metrics["total_return"]
     dd_ok = ratio is not None and ratio <= DD_RATIO_MAX
-    return {"dd_ratio": ratio, "return_ok": ret_ok, "drawdown_ok": dd_ok, "gate_pass": bool(ret_ok and dd_ok),
-            "label": VERDICT_LABEL}
+    cv, bcv = strategy_metrics.get("cvar95"), bench_metrics.get("cvar95")
+    cvar_ratio = cv / bcv if (cv is not None and bcv is not None and bcv > 0) else None
+    cvar_ok = cvar_ratio is not None and cvar_ratio <= CVAR_RATIO_MAX
+    return {"dd_ratio": ratio, "return_ok": ret_ok, "drawdown_ok": dd_ok, "cvar_ratio": cvar_ratio,
+            "cvar_ok": cvar_ok, "gate_pass": bool(ret_ok and dd_ok and cvar_ok), "label": VERDICT_LABEL}
 
 
 def _write_variants(tmp, combo, spec, base_limits, base_costs):
@@ -251,9 +273,9 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     outs = {c["out"] for c in combos if "out" in c}
     def _clock(sym):     # calendar: false -> long-history files with pre-1952 Saturdays (data/long/)
         return None if spec.get("calendar", True) else SessionClock(use_calendar=False, asset_class=_ac(sym))
-    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
+    bars_by = {s: load_tuning_bars(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
                for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
-    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
+    bench_bars = load_tuning_bars(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
                                clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
     windows = {}
@@ -267,6 +289,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     hold_from = min(te for te, _ in windows.values())
     tax_rate = base_costs["short_term_tax_rate"]          # ADR-0025: dial default, reports only
     results, work = [], tempfile.mkdtemp(prefix="grid-")
+    boot = spec.get("loss_bootstrap") or {"n": 200, "block": 21, "seed": 0}
+    bench_ci = {}                                         # the benchmark's intervals, once per date range
     try:
         for i, combo in enumerate(combos):
             te, bars = windows[combo["symbol"]]
@@ -316,7 +340,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
             except Exception as e:
                 raise GridError(f"benchmark does not cover {combo['symbol']} dates: {e}")
             s, b = cmp_["strategy"], cmp_["benchmark"]
-            v = verdict(s, b)
+            lb = loss_basket(curve), loss_basket(bcurve)                 # same dates: compare() checked them
+            v = verdict({**s, "cvar95": lb[0]["cvar95"]}, {**b, "cvar95": lb[1]["cvar95"]})
             results.append({"combo": combo, "metrics": {
                 "total_return": s["total_return"], "cagr": s["cagr"], "max_drawdown": s["max_drawdown"],
                 "benchmark_total_return": b["total_return"], "benchmark_cagr": b["cagr"],
@@ -329,7 +354,15 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                                                            broker.tax_report()["realised_pnl"], tax_rate),
                 "trades": broker.n_fills, "refusals": broker.n_refusals,
                 "gate_pass": v["gate_pass"], "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
-                "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat()}})
+                "verdict_label": VERDICT_LABEL, "start": dates[0].isoformat(), "end": dates[-1].isoformat(),
+                # the four below are new with 18.4 (ADR-0035); gate_pass now needs cvar_ok too
+                "cvar95": lb[0]["cvar95"], "benchmark_cvar95": lb[1]["cvar95"], "cvar_ratio": v["cvar_ratio"],
+                "cvar_ok": v["cvar_ok"]}})
+            # ADR-0035 loss basket (18.3): reported for the strategy and the benchmark, with block-bootstrap intervals.
+            key = (dates[0], dates[-1], len(dates))
+            if key not in bench_ci:
+                bench_ci[key] = basket_intervals(bcurve, **boot)
+            results[-1]["loss_basket"] = basket_report(curve, bcurve, benchmark_intervals=bench_ci[key], **boot)
             # The same combination again at the doubled costs, against the same frictionless benchmark.
             (tmp / "stressed").mkdir()
             curve2, broker2 = play(doubled, Ledger(tmp / "stressed" / "ledger.jsonl"), "the doubled-cost run of ")
@@ -354,14 +387,16 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                 progress(i + 1, len(combos))
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    for r, rank in zip(results, basket_ranks([r["loss_basket"]["strategy"] for r in results])):
+        r["loss_basket"]["rank"] = rank                   # mean rank over the six figures, 1 = best (ADR-0035)
     best = max(results, key=lambda r: (r["metrics"]["gate_pass"], r["metrics"]["total_return"]))
     return {"meta": {"experiment": experiment, "attempt_count": len(results), "grid_size": len(combos),
                      "symbols": spec["symbols"], "window_start": spec["start"].isoformat(),
                      "window_end_full": spec["end"].isoformat(), "holdout_years": spec["holdout_years"],
                      "tuning_end": {s: te.isoformat() for s, (te, _) in windows.items()},
                      "holdout_untouched": True, "holdout_starts_after": hold_from.isoformat(),
-                     "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX}",
-                     "verdict_label": VERDICT_LABEL, "cost_model": COST_MODEL,
+                     "capital": spec["capital"], "gate": f"return >= benchmark AND dd_ratio <= {DD_RATIO_MAX} AND cvar_ratio <= {CVAR_RATIO_MAX}",
+                     "verdict_label": VERDICT_LABEL, "cost_model": COST_MODEL, "loss_bootstrap": boot,
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],
