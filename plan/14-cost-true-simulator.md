@@ -269,6 +269,10 @@ Measure: 1 open · 2 closed · next A4
   the owner's rate · S · closes A3 · needs —
   - waits on the owner: the tax rate in `config/tax.yaml`.
     The owner creates the file; no chunk writes the rate.
+  - `config/tax.yaml` is not in `.gitignore` (seen
+    2026-12-05): whether the rate is committed is the owner's
+    choice when creating the file. The chunk does not decide
+    it and never prints the rate.
   - `.claude/skills/daily-loop/SKILL.md`: pass
     `--tax config/tax.yaml`; the log page and the dashboard
     show each rule and SPY held before and after tax and name

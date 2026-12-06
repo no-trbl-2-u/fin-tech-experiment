@@ -34,6 +34,7 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 | 13 | Safety rails before any real money | [13-safety-rails.md](13-safety-rails.md) | planned | 4 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
 | 15 | The loop proves an edge before it changes a rule | [15-audit-fixes.md](15-audit-fixes.md) | planned · priority 1 | 13 left |
+| 17 | What the first real runs showed | [17-after-the-first-real-runs.md](17-after-the-first-real-runs.md) | planned | 7 left |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).
