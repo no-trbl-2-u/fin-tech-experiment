@@ -9,7 +9,7 @@ run-name: resolve conflicts in PR ${{ inputs.pr }}
 # never forced, and nothing is merged into main.
 #
 # Adapted from the nexus kit's pr-resolve.yml, with two limits
-# (ADR-0032, plan/09-cloud-build-loop.md):
+# (ADR-0032; plan/bearings.md, .github/CLOUD_LOOP.md):
 #
 # - By hand only. The kit also runs it on every push to main, where it
 #   may start the model. This repo is private and each run spends
