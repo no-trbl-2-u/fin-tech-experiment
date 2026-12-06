@@ -106,3 +106,4 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-06 · 06.1 · crosscheck_gap.py prints PASS or BLOCK from both results · 2005bcf3..2005bcf3
 - 2026-12-06 · 06.2 · SPY buy-and-hold port ready for the owner to paste · 08a540d2..08a540d2
 - 2026-12-06 · 18.11 · 0015 and 0016 re-run on one basis, cash at T-bills · c02ed679..49fe26f5
+- 2026-12-06 · 05.5 · Option model checked against Alpaca's free 2024 option bars · 2ee9a69f..2ee9a69f
