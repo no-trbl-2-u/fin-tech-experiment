@@ -1,0 +1,174 @@
+"""The holdout is sealed by code (plan spec 18, chunk 18.5, acceptance A5; ADR-0039).
+
+Made-up bars only: no test reads the real holdout bars or the sealed file.
+"""
+import json
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import forward_sim as fs  # noqa: E402
+import run_backtest as rb  # noqa: E402
+import seal_holdout as sh  # noqa: E402
+
+from engine import grid, holdout  # noqa: E402
+from engine.data import DataError, load_bars_csv, load_tuning_bars  # noqa: E402
+from helpers import COSTS_PATH, costs, relaxed_limits  # noqa: E402
+from synth import weekdays, write_csv  # noqa: E402
+
+CUT = date(2024, 12, 2)
+
+
+def _series(tmp_path, name, start=date(2022, 1, 3), n=900):
+    ds = weekdays(start, n)                       # runs well past 2024-12-02 into made-up "holdout" days
+    write_csv(tmp_path / name, ds, [100 + i * 0.05 + (i % 40) * 0.2 for i in range(len(ds))])
+    return ds
+
+
+def test_constants_are_the_adrs():
+    assert holdout.HOLDOUT_START == date(2024, 12, 3) and holdout.HOLDOUT_END == date(2026, 12, 2)
+    assert holdout.TUNING_END == CUT and holdout.FORWARD_START == date(2026, 12, 3) == fs.FORWARD_START
+    assert holdout.SEALED_FILE == ROOT / "data" / "sealed" / "holdout.csv"
+    assert holdout.SEALED_READER == "scripts/run_holdout.py"
+
+
+def test_tuning_loader_never_returns_a_bar_after_the_cut(tmp_path):
+    ds = _series(tmp_path, "x.csv")
+    assert ds[-1] > date(2025, 6, 1)
+    full = load_bars_csv(str(tmp_path / "x.csv"))            # the forward path's loader is not clamped
+    tuned = load_tuning_bars(str(tmp_path / "x.csv"))
+    assert full[-1].date == ds[-1]
+    assert tuned[-1].date == max(d for d in ds if d <= CUT) and all(b.date <= CUT for b in tuned)
+    assert tuned == holdout.clamp(full)
+
+
+def test_tuning_loader_refuses_forward_bars_and_everyone_refuses_the_sealed_file(tmp_path):
+    for sub in (("data", "forward"), ("data", "sealed")):
+        d = tmp_path.joinpath(*sub)
+        d.mkdir(parents=True)
+        _series(d, "SPY.csv", n=50)
+    with pytest.raises(DataError, match="forward"):
+        load_tuning_bars(str(tmp_path / "data" / "forward" / "SPY.csv"))
+    for loader in (load_bars_csv, load_tuning_bars):
+        with pytest.raises(DataError, match="sealed"):
+            loader(str(tmp_path / "data" / "sealed" / "SPY.csv"))
+    with pytest.raises(DataError, match="sealed"):
+        load_bars_csv(str(holdout.SEALED_FILE))                 # refused before any read: the file need not exist
+
+
+def test_tuning_loader_refuses_a_file_with_only_later_bars(tmp_path):
+    _series(tmp_path, "late.csv", start=date(2025, 1, 2), n=40)
+    with pytest.raises(DataError, match="no bar on or before"):
+        load_tuning_bars(str(tmp_path / "late.csv"))
+
+
+def _bt(tmp_path, end):
+    return rb.main(["--csv", str(tmp_path / "x.csv"), "--strategy", "buyhold", "--start", "2023-01-03",
+                    "--end", end, "--out", str(tmp_path / "res" / f"bt-{end}.json"),
+                    "--limits", str(tmp_path / "lim.yaml"), "--costs", COSTS_PATH])
+
+
+def test_backtest_refuses_an_end_inside_the_holdout_and_clamps_the_bars(tmp_path, capsys):
+    _series(tmp_path, "x.csv")
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    assert _bt(tmp_path, "2024-12-03") == 2
+    assert "sealed" in capsys.readouterr().err
+    assert not (tmp_path / "res" / "bt-2024-12-03.json").exists()
+    assert _bt(tmp_path, "2024-12-02") == 0
+    r = json.loads((tmp_path / "res" / "bt-2024-12-02.json").read_text())
+    assert r["metrics"]["strategy"]["end"] <= "2024-12-02"
+
+
+def test_grid_never_runs_past_the_cut_whatever_the_window_says(tmp_path):
+    _series(tmp_path, "spy.csv")
+    lim = relaxed_limits()
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(lim))
+    spec = grid.load_spec({"symbols": ["SPY"], "csv": str(tmp_path / "spy.csv"),
+                           "window": {"start": "2022-01-03", "end": "2030-01-01"},   # minus 2 years: 2028
+                           "strategies": [{"name": "buyhold"}], "limits": str(tmp_path / "lim.yaml"),
+                           "costs": COSTS_PATH})
+    res = grid.run_grid(spec)
+    assert res["meta"]["tuning_end"]["SPY"] <= "2024-12-02"
+    assert all(r["metrics"]["end"] <= "2024-12-02" for r in res["results"])
+    dates = weekdays(date(2023, 1, 3), 40) + [date(2024, 11, 29), CUT, date(2024, 12, 3)]
+    assert grid.tuning_end_for(spec, dates) == CUT
+
+
+def test_seal_moves_rows_by_date_text_into_one_file(tmp_path):
+    (tmp_path / "data" / "verified").mkdir(parents=True)
+    (tmp_path / "data" / "long").mkdir(parents=True)
+    a = tmp_path / "data" / "verified" / "aaa_daily.csv"
+    ds = _series(a.parent, a.name, start=date(2024, 11, 20), n=20)
+    (a.parent / "aaa_daily.meta.json").write_text(json.dumps({"symbol": "AAA", "last_date": ds[-1].isoformat()}))
+    b = tmp_path / "data" / "long" / "rf_daily.csv"
+    b.write_text("date,rf\n2024-12-01,0.0001\n2024-12-02,0.0001\n2024-12-03,0.0002\n2026-12-03,0.0003\n")
+    sealed = tmp_path / "data" / "sealed" / "holdout.csv"
+    assert sh.main(["--root", str(tmp_path), "--sealed", str(sealed)]) == 0
+    kept = a.read_text().splitlines()
+    assert kept[0] == "date,open,high,low,close,volume" and kept[-1].startswith("2024-12-02,")
+    assert all(line[:10] <= "2024-12-02" for line in kept[1:])
+    assert b.read_text() == "date,rf\n2024-12-01,0.0001\n2024-12-02,0.0001\n"
+    rows = sealed.read_text().splitlines()
+    assert rows[0] == holdout.SEALED_HEADER
+    assert [r for r in rows if r.startswith("data/long/")] == ["data/long/rf_daily.csv,2024-12-03,0.0002",
+                                                         "data/long/rf_daily.csv,2026-12-03,0.0003"]
+    moved = [r for r in rows[1:] if r.startswith("data/verified/aaa_daily.csv,")]
+    assert len(moved) == len([d for d in ds if d > CUT]) and len(kept) - 1 + len(moved) == len(ds)
+    meta = json.loads((a.parent / "aaa_daily.meta.json").read_text())
+    assert meta["last_date"] == ds[-1].isoformat()                        # the fetch's fields stay
+    assert meta["holdout_split"]["rows_sealed"] == len(moved) and meta["holdout_split"]["last_date_kept"] == "2024-12-02"
+    assert sh.main(["--root", str(tmp_path), "--sealed", str(sealed)]) == 0     # a second run moves nothing
+    assert sealed.read_text().splitlines() == rows
+
+
+def test_split_rows_refuses_a_file_without_dates():
+    with pytest.raises(holdout.HoldoutError):
+        holdout.split_rows(["symbol,close", "SPY,1"])
+    with pytest.raises(holdout.HoldoutError):
+        holdout.split_rows(["date,close", "12/03/2024,1"])
+
+
+def test_forward_sim_scores_no_day_before_forward_start_and_reads_holdout_days_as_lookback(tmp_path):
+    ds = weekdays(date(2025, 1, 2), 520)                     # made-up bars, mostly holdout-dated
+    assert ds[0] < holdout.FORWARD_START < ds[-1]
+    for sym, k in (("SPY", 1.0), ("QQQ", 1.4)):
+        write_csv(tmp_path / f"{sym}.csv", ds, [100 + k * i * 0.1 for i in range(len(ds))])
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 26}]))
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
+    assert fs.main(["--now", "2028-01-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"),
+                    "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
+                    "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
+    r = json.loads((tmp_path / "o.json").read_text())
+    days = [d for d, _ in r["benchmark_curve"]]
+    for x in r["results"]:
+        days += [d for d, _ in x["curve"]]
+    for b in r["baselines"]:
+        days += [d for d, _ in b.get("curve", [])]
+    days += [d for rows in r["opens"].values() for d, _ in rows]
+    assert days and min(days) >= "2026-12-03"
+    trend = next(x for x in r["results"] if x["label"] == "QQQ weekly 26")
+    assert trend["fills"] >= 1           # a 26-week signal on day one: only holdout-dated look-back can give it
+
+
+def test_repo_tuning_files_hold_no_bar_after_the_cut():
+    """Reads the first column of the last line only, never a price."""
+    files = sorted(p for g in sh.DEFAULT_GLOBS for p in ROOT.glob(g))
+    assert files
+    for p in files:
+        last = p.read_text(encoding="utf-8").rstrip("\n").splitlines()[-1]
+        assert last.split(",", 1)[0] <= "2024-12-02", p.name
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
+def test_sealed_folder_is_ignored_by_git():
+    r = subprocess.run(["git", "check-ignore", "-q", "data/sealed/holdout.csv"], cwd=ROOT, capture_output=True)
+    assert r.returncode == 0

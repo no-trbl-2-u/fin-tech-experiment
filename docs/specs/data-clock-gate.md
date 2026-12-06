@@ -11,6 +11,16 @@ Code: `engine/data.py`. Status: draft, for owner review. Authority: spec (below 
 - `ClockGate(bars).visible(now)` returns only bars with `known_at <= now`. `bar_on(date, now)` raises `LookaheadError` for a bar not yet known. `now` must be timezone-aware.
 - Strategy code receives bars only from `visible()`. The backtest runner passes nothing else.
 
+## Sealed holdout (ADR-0039)
+
+Code: `engine/holdout.py`, `engine/data.py` (`load_tuning_bars`), `scripts/seal_holdout.py`. Plan spec 18, chunk 18.5.
+
+- The holdout is 2024-12-03 to 2026-12-02. Every bar dated after 2024-12-02 that a tuning file held (`data/verified/*.csv`, `data/long/*.csv`) sits in one sealed file, `data/sealed/holdout.csv`, ignored by git and kept on the owner's PC. Its first column names the file a row came from. The rows are in git history before the split. Only the owner-armed holdout script, `scripts/run_holdout.py` (not written yet), reads it.
+- `scripts/seal_holdout.py` moves the rows by their date text alone: no price is parsed and nothing is scored. It prints counts only. Each tuning CSV keeps its rows to 2024-12-02 and its meta JSON gains `holdout_split` (rows sealed, rows kept, last date kept). `--rev <git revision>` rebuilds the sealed file from the files as they were at that revision, leaving the tuning CSVs alone: run it once in the owner's checkout after the split merges.
+- `load_tuning_bars(path, ...)` is the loader for a backtest, a grid or an analysis: `load_bars_csv` with every bar after 2024-12-02 dropped (`engine.holdout.clamp`). It refuses a file under `data/forward/` (forward bars are never a tuning input) and a file with no bar on or before 2024-12-02. `engine/grid.py`, `scripts/run_backtest.py` and `scripts/analyze_checkin.py` use it. The idea path files a row through `scripts/loop_idea.py` and reads no bars; an idea is tested by the grid.
+- `load_bars_csv` itself is not clamped: the forward path (`scripts/forward_sim.py`, bars fetched by `scripts/fetch_bars.py` into `data/forward/`) reads bars after 2026-12-02 and reads holdout-dated bars as look-back for a signal only. It scores no day before 2026-12-03 (`FORWARD_START`). `load_bars_csv` refuses any path under `data/sealed/`.
+- Tests: `tests/test_holdout.py`, made-up bars only. No test reads the sealed file or a real holdout bar; `test_repo_tuning_files_hold_no_bar_after_the_cut` reads only the first column of each tuning file's last line.
+
 ## Not covered
 
 - Intraday bars (daily only), adjusted-price lookahead (splits and dividends added later; the CSV source must say how prices are adjusted), survivorship.

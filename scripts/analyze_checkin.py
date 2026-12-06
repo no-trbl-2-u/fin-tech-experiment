@@ -204,8 +204,8 @@ def rerun(exp, spec_path):
 
 
 def bars_close(path, dates):
-    from engine.data import load_bars_csv
-    close = {b.date: b.close for b in load_bars_csv(str(ROOT / path), symbol="X")}
+    from engine.data import load_tuning_bars          # clamped at 2024-12-02 (ADR-0039)
+    close = {b.date: b.close for b in load_tuning_bars(str(ROOT / path), symbol="X")}
     base = close[dates[0]]
     return [close[d] / base for d in dates]
 

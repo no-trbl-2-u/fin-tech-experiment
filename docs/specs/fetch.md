@@ -12,6 +12,8 @@ Code: `engine/fetch.py`, `scripts/fetch_bars.py`, `engine/ledger_branch.py`. Sta
 - `engine/ledger_branch.py`: `prepare_update(old_path, new_path) -> (ok, reason)` for ADR-0016. Refuses unless the stored ledger's hash chain verifies, the new ledger's chain verifies, the stored bytes are an exact prefix of the new file, and at least one record was added. It never runs git. `python -m engine.ledger_branch OLD NEW` exits 0 (ok), 1 (refused), 3 (nothing new).
 - Local runs: when the environment has neither pair, `scripts/fetch_bars.py` reads the same four names from `<repo root>/.env` (`engine.envkeys.with_env_file`). The reader takes `KEY=VALUE` lines (comments, blank lines, optional quotes, optional `export `), keeps those four names and ignores every other line, `ALPACA_API_BASE_URL` included. The environment always wins, a half pair in the environment is not completed from the file, `os.environ` is not changed, and no value is printed, logged, written or put in an error. The GitHub workflows set the `APCA_*` names themselves and have no `.env`. Nothing reads a base URL: the data clients use alpaca-py's default endpoints.
 
+- The forward path is not clamped by the sealed holdout (ADR-0039): bars fetched into `data/forward/` may be dated inside 2024-12-03 to 2026-12-02 and are read as look-back only; the forward simulation scores no day before 2026-12-03. No tuning loader reads `data/forward/` (`docs/specs/data-clock-gate.md`, "Sealed holdout").
+
 ## Not covered
 
 Pagination limits beyond what alpaca-py does, retry and rate-limit back-off, split/dividend checks, other symbols' calendars, detecting truncation of the stored ledger before the check (git history is the second witness).

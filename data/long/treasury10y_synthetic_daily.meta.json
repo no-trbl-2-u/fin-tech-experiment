@@ -15,5 +15,13 @@
     "Volume is 0 on every row.",
     "Calendar: 42 rows fall on days the NYSE was closed (bond market open; e.g. 26 Wednesdays in 1968 and various holidays) and 167 XNYS sessions are absent (bond-market holidays): default SessionClock load fails; load with clock=SessionClock(use_calendar=False)."
   ],
-  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)"
+  "csv_format": "date,open,high,low,close,volume (engine load_bars_csv)",
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "rows_sealed": 499,
+    "sealed_file": "data/sealed/holdout.csv",
+    "last_date_kept": "2024-12-02",
+    "rows_kept": 15714,
+    "note": "rows dated after 2024-12-02 moved to the sealed file; first_date, last_date and row_count above describe the fetch, not this file"
+  }
 }

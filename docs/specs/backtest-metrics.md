@@ -12,7 +12,7 @@ Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, pe
 
 ## CLI
 
-`scripts/run_backtest.py --csv --strategy buyhold|trend --start --end --out results/<name>.json [--experiment NNNN]`. With `--experiment`, the file `docs/experiments/NNNN-*.md` must exist with status `shakedown` or `counts`, else exit code 2 and nothing is written. Without it the run prints UNREGISTERED. Never overwrites existing results. Writes `<name>.json` and `<name>.ledger.jsonl`. Limits come from `config/limits.yaml` unless `--limits` is given: under the placeholder limits (10% position cap, $200 order cap) a full-weight order is refused, and the output says so.
+`scripts/run_backtest.py --csv --strategy buyhold|trend --start --end --out results/<name>.json [--experiment NNNN]`. With `--experiment`, the file `docs/experiments/NNNN-*.md` must exist with status `shakedown` or `counts`, else exit code 2 and nothing is written. Without it the run prints UNREGISTERED. Never overwrites existing results. An `--end` after 2024-12-02 is refused (exit 2, nothing written), and the bars are read through `engine.data.load_tuning_bars`, which returns none after that date (ADR-0039; `docs/specs/data-clock-gate.md`, "Sealed holdout"). Writes `<name>.json` and `<name>.ledger.jsonl`. Limits come from `config/limits.yaml` unless `--limits` is given: under the placeholder limits (10% position cap, $200 order cap) a full-weight order is refused, and the output says so.
 
 ## Doubled costs and the fragile mark
 
@@ -33,7 +33,7 @@ Chunk 14.4 of plan 14, closes acceptance A2. `scripts/run_backtest.py` runs the 
 
 ## Not covered
 
-Intraday runs, multiple assets, holdout enforcement (the entry records the windows; the script does not split data), checking the run window against the registered one.
+Intraday runs, multiple assets, checking the run window against the registered one.
 
 ## Tests that prove it
 

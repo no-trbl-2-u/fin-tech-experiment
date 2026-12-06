@@ -15,6 +15,8 @@ the same frictionless benchmark) and `fragile`: true when the rule beats the ben
 costs and not at the doubled ones, false when at both, null when not at the base costs. It also names the
 costs it used: `costs_used` (the costs file as loaded) and `cost_model` (engine.broker.COST_MODEL). Every
 older field is as it was. Contract: docs/specs/backtest-metrics.md.
+Sealed holdout (ADR-0039): --end after 2024-12-02 is refused, and the bars are read through
+engine.data.load_tuning_bars, which never returns a later bar and refuses the sealed file.
 """
 import argparse
 import copy
@@ -32,7 +34,8 @@ sys.path.insert(0, str(ROOT))
 from engine.backtest import run  # noqa: E402
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, SimBroker, load_costs, scale_costs,  # noqa: E402
                            stress_mark, validate_costs)
-from engine.data import load_bars_csv  # noqa: E402
+from engine.data import load_tuning_bars  # noqa: E402
+from engine.holdout import TUNING_END  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.metrics import benchmark_curve, compare  # noqa: E402
@@ -111,8 +114,12 @@ def main(argv=None):
     if a.start > a.end:
         print("REFUSED: start is after end", file=sys.stderr)
         return 2
+    if a.end > TUNING_END:
+        print(f"REFUSED: end {a.end} is after {TUNING_END}; the holdout (2024-12-03 to 2026-12-02) is sealed "
+              "(ADR-0039) and a backtest never runs past it", file=sys.stderr)
+        return 2
 
-    bars = load_bars_csv(a.csv, symbol=a.symbol, asset_class=a.asset_class)
+    bars = load_tuning_bars(a.csv, symbol=a.symbol, asset_class=a.asset_class)   # clamped at TUNING_END
     limits, costs = load_limits(a.limits), load_costs(a.costs)
     costs_used = copy.deepcopy(costs)                     # the costs as loaded, for `costs_used`
     doubled = validate_costs(scale_costs(costs, STRESS_MULTIPLIER))     # refused here, before anything is written

@@ -4,7 +4,8 @@ See docs/specs/grid.md. Public: load_spec, tuning_end_for, expand, run_grid, ver
 
 Binding choices (ADR-0019, ADR-0011):
 - The grid runs ONLY on the tuning window: [window.start, tuning_end], where tuning_end is the
-  last bar on or before (window.end minus holdout_years). Bars after tuning_end are dropped
+  last bar on or before (window.end minus holdout_years), and never after 2024-12-02 (ADR-0039: the
+  bars are loaded through engine.data.load_tuning_bars, which clamps there). Bars after tuning_end are dropped
   before any strategy sees them, and every curve is re-checked; a curve touching a holdout date
   raises HoldoutError. holdout_years below 2 is refused (loosening needs a new ADR).
 - Every combination is one attempt. attempt_count == len(results) == the grid size the
@@ -28,7 +29,8 @@ from pathlib import Path
 from engine.backtest import run, run_multi
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, BrokerError, SimBroker, load_costs, scale_costs,
                            stress_mark, validate_costs)
-from engine.data import SessionClock, load_bars_csv
+from engine.data import SessionClock, load_tuning_bars
+from engine.holdout import TUNING_END
 from engine.governor import load_limits
 from engine.ledger import Ledger
 from engine.metrics import after_tax_return, benchmark_curve, compare
@@ -160,8 +162,9 @@ def load_spec(path_or_dict, root=None):
 
 
 def tuning_end_for(spec, bar_dates):
-    """Last bar date on or before (window.end minus holdout_years). Raises if no usable window."""
-    cutoff = _years_back(spec["end"], spec["holdout_years"])
+    """Last bar date on or before (window.end minus holdout_years), and never after TUNING_END (2024-12-02,
+    ADR-0039), whatever window.end says. Raises if no usable window."""
+    cutoff = min(_years_back(spec["end"], spec["holdout_years"]), TUNING_END)
     ok = [d for d in bar_dates if spec["start"] <= d <= cutoff]
     if len(ok) < 30:
         raise GridError(f"tuning window {spec['start']}..{cutoff} has {len(ok)} sessions; need at least 30")
@@ -251,9 +254,9 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     outs = {c["out"] for c in combos if "out" in c}
     def _clock(sym):     # calendar: false -> long-history files with pre-1952 Saturdays (data/long/)
         return None if spec.get("calendar", True) else SessionClock(use_calendar=False, asset_class=_ac(sym))
-    bars_by = {s: load_bars_csv(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
+    bars_by = {s: load_tuning_bars(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
                for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
-    bench_bars = load_bars_csv(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
+    bench_bars = load_tuning_bars(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
                                clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])
     windows = {}
