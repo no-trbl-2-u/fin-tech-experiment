@@ -291,3 +291,11 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - category: tooling
 - context: `tests/test_daily_loop_allowlist.py` reads `.claude/skills/daily-loop/SKILL.md` and `.claude/settings.json`. With `PY` as plain `python` every script is covered. On this PC `PY` is the `uv run` form, and none of `scripts/loop_scorecard.py`, `loop_decision.py`, `sim_gap.py`, `ai_decision.py`, `loop_idea.py`, `run_grid.py`, `run_backtest.py` is covered, so a scheduled run stops at the first one. Other commands the skill runs and the list lacks: `python -c` (step 6's candidates check), `gh pr create` and `git push origin idea/<date>` (step 11). The agent never edits `.claude/settings.json`.
 - default taken: the uv test is an expected failure that names the gap. To close it, add to `permissions.allow`: `Bash(uv run --no-project --with-requirements requirements.txt python scripts/:*)`, `Bash(uv run --no-project --with-requirements requirements.txt python -c:*)`, `Bash(gh pr create:*)`, `Bash(git push origin idea/:*)`, and, since 17.6 names `git -C <pc> ...` in step 4, `Bash(git -C:*)`, then delete the `xfail` marker in the test.
+
+### [ ] [needs-user-call] Trial registry: where it lives and what one line is (18.1)
+- category: engineering
+- context: `engine/trials.py`, `docs/specs/loop-log.md` "Trial registry" (ADR-0036).
+- default taken:
+  - the registry is `log/trials.jsonl` on `paper-config`, beside `log/decisions.jsonl`; the loop's `scripts/loop_decision.py --trials` adds the day's forward entries and every stored `results/` file before it logs, so check-in grids run on `main` are counted there too;
+  - a forward test is one evaluation per rule and forward start, not one per day; each grid combination is one per experiment, each cost dial value its own line;
+  - N, the count a decision line carries and the Deflated Sharpe uses, is every line (153 from the stored files alone); distinct and effective N are reported beside it.

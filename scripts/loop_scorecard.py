@@ -77,6 +77,16 @@ credit). With no rate (no file, or a file that is wrong) the section holds a nul
 figures. A forward file without the three fields gives null figures and a note, not an error. The rate is
 written to the output file and never printed. Without the flag there is no section, no file is read, and the
 scorecard is byte for byte what it was. Spec: docs/specs/loop-log.md, "After tax in the scorecard".
+Never-change shadow (chunk 18.8, plan 18 A8): when the forward file has `shadow` (the rule in force on the loop's
+day one, carried forward unchanged), a `shadow` section after `ai_trader`: its return and the rule in use's over the
+forward days, `ahead`, and for each change the new rule's return and the shadow's since the change's close, with
+`beat_shadow`. A forward file without `shadow` gives no section, so older files score byte for byte as before.
+Overfitting (chunk 18.2, plan 18 A2): with the optional `--trials <file>` (the trial registry, engine/trials.py),
+an `overfit` section before `after_tax`: the registry's N, distinct N and effective N (today's forward entries
+counted as if added; nothing is written), each rule's annualised Sharpe and Deflated Sharpe at N and at effective
+N (engine/overfit.py, the Sharpes of the forward file's rules spreading the bar), and the PBO of picking the best
+of them (CSCV). Every change record gets `overfit` too: the new rule's two DSRs and the PBO. Under 20 forward
+days every figure is null with a note. Without the flag the scorecard is byte for byte what it was.
 No network, no market data, no git. The same inputs give the same bytes.
 """
 import argparse
@@ -93,7 +103,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine import loop_log, paper_rules  # noqa: E402
+from engine import loop_log, overfit, paper_rules, trials  # noqa: E402
 from engine.fetch import includes_dividends  # noqa: E402
 from engine.metrics import after_tax_return  # noqa: E402
 from engine.tax import load_rate  # noqa: E402
@@ -702,7 +712,103 @@ def after_tax(forward, tax):
     return out
 
 
-def score(decisions, forward, backtest=None, tax=None):
+def shadow_section(decisions, forward, ds, curves):
+    """The `shadow` section (18.8): the loop against never changing. Only when the forward file has `shadow`.
+
+    The shadow is the rule in force on the loop's day one, carried forward unchanged (scripts/forward_sim.py).
+    `forward_return` is its return over the forward days; `rule_in_use_return` the luck panel's rule's; `ahead`
+    true when the rule in use's is greater (null when either is not known). Each change gets the new rule's
+    return and the shadow's from the close of the change's day, and `beat_shadow`. A return is the ratio of
+    two curve points; a curve on other dates than the benchmark's is bad input.
+    """
+    sh = forward["shadow"]
+    if not isinstance(sh, dict):
+        raise _bad("shadow", "must be an object")
+    eq = None
+    if sh.get("status") == RAN:
+        sd_, eq = _points("shadow.curve", sh.get("curve"))
+        if sd_ != ds:
+            raise _bad("shadow.curve", "its dates are not the benchmark curve's")
+    n = forward["days"]
+    rule, _, _ = rule_in_use(decisions, forward)
+    mine = None if rule is None else curves.get(loop_log.rule_key(rule))
+    srule = sh.get("rule")
+    out = {"rule": srule, "label": sh.get("label"), "since": sh.get("since"), "tracked": eq is not None,
+           "forward_return": None if eq is None or n < 2 else _ret(eq, 0),
+           "rule_in_use": None if rule is None else paper_rules.label(rule),
+           "rule_in_use_return": None if mine is None or n < 2 else _ret(mine, 0), "ahead": None,
+           "note": None if eq is not None else f"no shadow curve: {sh.get('reason') or 'not scored'}", "changes": []}
+    out["ahead"] = _beat(out["rule_in_use_return"], out["forward_return"])
+    for d in decisions:
+        if d["action"] != "changed":
+            continue
+        i = bisect_right(ds, d["date"]) - 1
+        if i < 0 or i >= len(ds) - 1 or eq is None:
+            out["changes"].append({"date": d["date"], "new_rule_return": None, "shadow_return": None,
+                                   "beat_shadow": None})
+            continue
+        new = curves.get(loop_log.rule_key(d["rule_after"]))
+        a, b = (None if new is None else _ret(new, i)), _ret(eq, i)
+        out["changes"].append({"date": d["date"], "new_rule_return": a, "shadow_return": b, "beat_shadow": _beat(a, b)})
+    return out
+
+
+def _daily(eq):
+    return [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq))]
+
+
+def overfit_section(forward, ds, curves, counted):
+    """The `overfit` section (18.2): Deflated Sharpe of each rule in the forward file at the registry's N and
+    at its effective N, and the PBO of picking the best of them (engine/overfit.py). Information, as the
+    rest of the scorecard; the evidence bar in scripts/loop_decision.py is the gate (ADR-0036).
+
+    `counted` is `engine.loop_log.trial_counts`'s answer. The trials whose Sharpes spread the bar are the
+    forward file's rules over the same days. Under MIN_DAYS forward days every figure is null, with a note.
+    """
+    n = forward["days"]
+    keys = list(curves)
+    series = {k: _daily(curves[k]) for k in keys}
+    few = n < MIN_DAYS
+    note = (f"{n} forward day{'' if n == 1 else 's'}: under {MIN_DAYS} the Deflated Sharpe and the PBO are not "
+            f"worked out, they would be noise." if few else None)
+    marked = {loop_log.rule_key(r) for r in _marked(forward).values()}
+    rules = []
+    for r in forward["results"]:
+        if is_ai(r):
+            continue
+        k = loop_log.rule_key(r["rule"])
+        if any(x["key"] == k for x in rules):
+            continue
+        rets = series[k]
+        rd = {"key": k, "rule": r["rule"], "label": paper_rules.label(r["rule"]), "current": k in marked,
+              "sharpe_ann": None, "dsr_at_n": None, "dsr_at_n_effective": None}
+        if not few and len(rets) >= 2 and statistics.stdev(rets) > 0:
+            rd["sharpe_ann"] = round(overfit.sharpe(rets, 252), STAT_PLACES)
+            allr = [series[x] for x in keys]
+            for f, m in (("dsr_at_n", counted["n"]), ("dsr_at_n_effective", counted["effective"])):
+                v = overfit.dsr_of(rets, allr, m)
+                rd[f] = None if v is None else round(v, STAT_PLACES)
+        rules.append(rd)
+    p = None if few else overfit.pbo_of([series[k] for k in keys])
+    for rd in rules:
+        del rd["key"]
+    return {"n": counted["n"], "distinct": counted["distinct"], "effective": counted["effective"],
+            "cut": counted["cut"], "forward_days": n, "rules": rules,
+            "pbo": None if p is None else round(p["pbo"], STAT_PLACES), "pbo_blocks": None if p is None else p["blocks"],
+            "pbo_note": None if p is not None else (note or "under 2 rules, or too few days for 4 blocks of "
+                                                           f"{overfit.MIN_BLOCK}"),
+            "note": note}
+
+
+def _change_overfit(section, rule):
+    k = loop_log.rule_key(rule)
+    mine = next((r for r in section["rules"] if loop_log.rule_key(r["rule"]) == k), None)
+    return {"dsr_at_n": None if mine is None else mine["dsr_at_n"],
+            "dsr_at_n_effective": None if mine is None else mine["dsr_at_n_effective"],
+            "n": section["n"], "effective": section["effective"], "pbo": section["pbo"]}
+
+
+def score(decisions, forward, backtest=None, tax=None, counted=None):
     """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
     `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure);
     `tax` is `engine.tax.load_rate`'s answer, or None for no `after_tax` section (no --tax).
@@ -748,6 +854,12 @@ def score(decisions, forward, backtest=None, tax=None):
         "baselines": baselines(decisions, forward, ds, curves),
         "ai_trader": ai_trader(forward, bench, bs),
     }
+    if "shadow" in forward:                          # 18.8: a forward file without it gives no section
+        card["shadow"] = shadow_section(decisions, forward, ds, curves)
+    if counted is not None:                          # only with --trials (18.2): without it the card is what it was
+        card["overfit"] = overfit_section(forward, ds, curves, counted)
+        for c in changes:                            # the new rule's DSR range and the PBO beside every change
+            c["overfit"] = _change_overfit(card["overfit"], c["new_rule"]["rule"])
     if tax is not None:                              # only with --tax: without it the scorecard is what it was
         card["after_tax"] = after_tax(forward, tax)
     return card
@@ -784,6 +896,9 @@ def main(argv=None):
                                        "return per year goes in the luck panel, labelled not evidence")
     ap.add_argument("--tax", help="optional: a YAML file holding short_term_tax_rate (see config/tax.example.yaml); "
                                   "adds the after_tax section. No file is read without it")
+    ap.add_argument("--trials", help="optional: the trial registry (log/trials.jsonl, plan/18); adds the overfit "
+                                     "section (Deflated Sharpe at N and effective N, PBO) and the same beside every "
+                                     "change. The registry is read, never written")
     a = ap.parse_args(argv)
     try:
         try:
@@ -802,7 +917,13 @@ def main(argv=None):
                     backtest = json.load(f)
             except (OSError, ValueError) as e:
                 raise ValueError(f"backtest file: {e}") from None
-        text = dumps(score(decisions, forward, backtest, load_rate(a.tax) if a.tax is not None else None))
+        counted = None
+        if a.trials:
+            try:
+                counted = loop_log.trial_counts(a.trials, trials.from_forward(forward))
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                raise ValueError(f"trials file: {e}") from None
+        text = dumps(score(decisions, forward, backtest, load_rate(a.tax) if a.tax is not None else None, counted))
     except ValueError as e:
         print(f"loop_scorecard: bad input: {e}", file=sys.stderr)
         return 2
@@ -823,6 +944,21 @@ def main(argv=None):
         else:
             print(f"loop_scorecard: baseline {e['label']}: {b['label']} is {'' if e['ahead'] else 'not '}ahead so far "
                   f"({e['rule_return']:+.2%} against {e['return']:+.2%}){few}")
+    if "shadow" in card:
+        s = card["shadow"]
+        print(f"loop_scorecard: never-change shadow {s['label']}: "
+              + (f"not known ({s['note']})" if s["ahead"] is None else
+                 f"{s['rule_in_use']} is {'' if s['ahead'] else 'not '}ahead of it so far "
+                 f"({s['rule_in_use_return']:+.2%} against {s['forward_return']:+.2%})"))
+    if "overfit" in card:
+        o = card["overfit"]
+        cur = next((r for r in o["rules"] if r["current"]), None)
+        def f2(v):
+            return "not known" if v is None else f"{v:.2f}"
+        rng = ("not worked out" if cur is None or cur["dsr_at_n"] is None else
+               f"{f2(cur['dsr_at_n'])} at N={o['n']} to {f2(cur['dsr_at_n_effective'])} at N={o['effective']}")
+        print(f"loop_scorecard: overfit: {o['n']} trials, {o['distinct']} distinct, {o['effective']} effective; "
+              f"rule in use Deflated Sharpe {rng}; PBO {'not worked out' if o['pbo'] is None else o['pbo']}")
     if "after_tax" in card:                          # the rate goes to the file, never to the screen
         t = card["after_tax"]
         k = len(t["entries"])

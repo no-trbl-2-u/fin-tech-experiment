@@ -1,0 +1,165 @@
+"""engine/overfit.py (plan/18, chunk 18.2, acceptance A2): DSR, PBO and CSCV, moved from
+scripts/analyze_checkin.py with the same numbers.
+
+Made-up series, and check-in 2's stored inputs from results/analysis-checkin2.json (no bars are read).
+"""
+import json
+import math
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import analyze_checkin as ac  # noqa: E402
+
+from engine import overfit  # noqa: E402
+
+STORED = json.loads((ROOT / "results" / "analysis-checkin2.json").read_text(encoding="utf-8"))["part2"]
+
+
+def test_check_in_2_dsr_numbers_from_its_stored_inputs():
+    """DSR 0.90 at N=143 and 0.96 at N=29 (check-in 2), from the inputs the analysis stored."""
+    sr = STORED["best_sharpe_ann"] / math.sqrt(252)
+    args = (STORED["var_trial_sharpes_daily"], STORED["T_days"], STORED["best_skew"], STORED["best_kurtosis"])
+    for n, want in ((143, 0.90), (29, 0.96)):
+        got = overfit.dsr(sr, args[0], n, *args[1:])
+        assert got == pytest.approx(STORED["dsr"][f"N={n}"]["dsr"], abs=1e-9)
+        assert round(got, 2) == want
+        e = overfit.expected_max_sharpe(args[0], n) * math.sqrt(252)
+        assert e == pytest.approx(STORED["dsr"][f"N={n}"]["expected_max_sharpe_ann"], abs=1e-9)
+    f = STORED["focus"]
+    got = overfit.dsr(f["sharpe_ann"] / math.sqrt(252), args[0], 143, args[1], f["skew"], f["kurtosis"])
+    assert got == pytest.approx(f["dsr"]["N=143"], abs=1e-9)
+
+
+def test_check_in_2_pbo_is_the_stored_one():
+    """PBO 0.76 (check-in 2): 12870 splits of 16 blocks of 140 days, 3 days dropped."""
+    c = STORED["cscv"]
+    assert round(c["pbo"], 2) == 0.76
+    assert c["n_combos"] == math.comb(16, 8) and c["block_days"] == 140 and c["days_dropped"] == 3
+
+
+def test_cscv_gives_what_the_analysis_script_gave_before_the_move():
+    """A pinned run of the pre-move code (analyze_checkin.cscv at e292feb) on a seeded matrix."""
+    rnd = random.Random(7)
+    m = [[rnd.gauss(0.0003 * (i % 3), 0.01) for _ in range(330)] for i in range(10)]
+    assert overfit.cscv(m, 16) == {"pbo": 0.7275058275058275, "pbo_le_median": 0.7275058275058275,
+                                   "median_logit": pytest.approx(-0.5596157879354225, abs=1e-12),
+                                   "n_combos": 12870, "block_days": 20, "days_used": 320, "days_dropped": 10}
+    r = m[0]
+    s, k = overfit.skew_kurt(r)
+    assert overfit.sharpe(r) == pytest.approx(0.024405572374431923, abs=1e-15)
+    assert overfit.dsr(overfit.sharpe(r), 0.0004, 50, 330, s, k) == pytest.approx(0.351366300460627, abs=1e-12)
+
+
+def test_the_analysis_script_uses_the_engine():
+    for name in ("sharpe", "skew_kurt", "psr", "expected_max_sharpe", "dsr", "cscv", "mean", "sd"):
+        assert getattr(ac, name) is getattr(overfit, name)
+    assert ac.ND is overfit.ND and ac.EULER == overfit.EULER
+
+
+def test_dsr_of_falls_with_more_trials_and_needs_enough_to_work_with():
+    rnd = random.Random(3)
+    trials = [[rnd.gauss(0.001 * (i == 0), 0.01) for _ in range(250)] for i in range(8)]
+    hi, lo = overfit.dsr_of(trials[0], trials, 2), overfit.dsr_of(trials[0], trials, 200)
+    assert 0 <= lo < hi <= 1
+    assert overfit.dsr_of(trials[0], trials[:1], 10) is None          # one trial: no spread of Sharpes
+    assert overfit.dsr_of(trials[0][:2], trials, 10) is None          # two returns
+    assert overfit.dsr_of([0.01] * 50, trials, 10) is None            # no spread
+    assert overfit.dsr_of(trials[0], trials, None) is None
+
+
+def test_pbo_of_picks_blocks_by_length():
+    rnd = random.Random(1)
+    noise = [[rnd.gauss(0, 0.01) for _ in range(90)] for _ in range(6)]
+    assert overfit.pbo_of(noise)["blocks"] == 16                      # 90 // 16 = 5 days a block
+    assert overfit.pbo_of([r[:45] for r in noise])["blocks"] == 8
+    assert overfit.pbo_of([r[:20] for r in noise])["blocks"] == 4
+    assert overfit.pbo_of([r[:19] for r in noise]) is None
+    assert overfit.pbo_of(noise[:1]) is None
+    edge = [[x + 0.01 for x in noise[0]]] + noise[1:]
+    assert overfit.pbo_of(edge)["pbo"] == 0.0
+
+
+# ---- the scorecard reports them (A2) --------------------------------------------------------------
+import loop_scorecard as sc  # noqa: E402
+
+from engine import loop_log, trials  # noqa: E402
+
+QQQ_VT = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
+RULES = [QQQ_VT, {"symbol": "SPY", "strategy": "buyhold"}, {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 26},
+         {"symbol": "QQQ", "strategy": "buyhold"}]
+
+
+def fwd(n, seed=5):
+    from datetime import date, timedelta
+    days, d = [], date(2026, 12, 3)
+    while len(days) < n:
+        if d.weekday() < 5:
+            days.append(d.isoformat())
+        d += timedelta(days=1)
+    rnd = random.Random(seed)
+
+    def curve(drift):
+        v, out = 2000.0, []
+        for x in days:
+            out.append([x, round(v, 2)])
+            v *= 1 + rnd.gauss(drift, 0.01)
+        return out
+    res = [{"rule": r, "label": "x", "current": i == 0, "curve": curve(0.0005 * i)} for i, r in enumerate(RULES)]
+    return {"forward_start": days[0], "last_date": days[-1], "days": n, "benchmark": "SPY",
+            "benchmark_curve": curve(0.0), "results": res}
+
+
+def change_line(day):
+    return {"date": day, "action": "changed", "rule_before": RULES[1], "rule_after": QQQ_VT, "reason": "x",
+            "forward_days": 3, "attempt_count": 160}
+
+
+def test_scorecard_reports_dsr_at_n_and_effective_n_and_pbo():
+    f = fwd(60)
+    counted = {"n": 160, "distinct": 40, "effective": 12, "cut": 0.7}
+    card = sc.score([change_line(f["results"][0]["curve"][10][0])], f, counted=counted)
+    o = card["overfit"]
+    assert list(card)[-1] == "overfit"
+    assert (o["n"], o["distinct"], o["effective"]) == (160, 40, 12)
+    rets = [[b[1] / a[1] - 1 for a, b in zip(r["curve"], r["curve"][1:])] for r in f["results"]]
+    first = o["rules"][0]
+    assert first["current"] is True and first["label"] == "QQQ hold + vol target 15%"
+    assert first["dsr_at_n"] == round(overfit.dsr_of(rets[0], rets, 160), 4)
+    assert first["dsr_at_n_effective"] == round(overfit.dsr_of(rets[0], rets, 12), 4)
+    assert first["dsr_at_n"] <= first["dsr_at_n_effective"]
+    assert o["pbo"] == round(overfit.pbo_of(rets)["pbo"], 4) and o["pbo_blocks"] == 8
+    ch = card["changes"][0]["overfit"]
+    assert ch == {"dsr_at_n": first["dsr_at_n"], "dsr_at_n_effective": first["dsr_at_n_effective"],
+                  "n": 160, "effective": 12, "pbo": o["pbo"]}
+
+
+def test_scorecard_gives_no_figures_under_twenty_days():
+    o = sc.score([], fwd(10), counted={"n": 5, "distinct": 5, "effective": 5, "cut": 0.7})["overfit"]
+    assert o["pbo"] is None and all(r["dsr_at_n"] is None for r in o["rules"])
+    assert "under 20" in o["note"] and o["pbo_note"] == o["note"]
+
+
+def test_scorecard_without_trials_is_what_it_was():
+    f = fwd(30)
+    assert "overfit" not in sc.score([change_line("2026-12-08")], f)
+    assert "overfit" not in sc.score([change_line("2026-12-08")], f)["changes"][0]
+
+
+def test_scorecard_cli_reads_the_registry_and_writes_nothing_to_it(tmp_path, capsys):
+    f = fwd(30)
+    (tmp_path / "f.json").write_text(json.dumps(f))
+    reg = tmp_path / "trials.jsonl"
+    trials.append(reg, trials.from_results_dir(ROOT / "results"))
+    before = reg.read_bytes()
+    assert sc.main(["--decisions", str(tmp_path / "none.jsonl"), "--forward", str(tmp_path / "f.json"),
+                    "--out", str(tmp_path / "card.json"), "--trials", str(reg)]) == 0
+    assert reg.read_bytes() == before
+    card = json.loads((tmp_path / "card.json").read_text())
+    want = loop_log.trial_counts(reg, trials.from_forward(f))
+    assert card["overfit"]["n"] == want["n"] == len(trials.read(reg)) + len(RULES)
+    assert "overfit:" in capsys.readouterr().out
