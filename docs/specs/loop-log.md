@@ -711,6 +711,7 @@ Since chunk 12.6 (the owner allowed the one edit to `.github/workflows/daily-sim
 
 - `dual-momentum` runs. It still reads `no bars` if IWM or IEF lacks a bar on one of SPY's forward days.
 - `btc-trend` still reads `no completed bar on` the last session: the workflow runs at 21:23 UTC on weekdays and the day's BTC/USD bar is complete at 00:00 UTC. A later run or a different rule for the last point is the owner's call (a `[needs-user-call]` row in `plan/AUDIT.md`).
+  - What the baseline reports, by the hour of the run (`test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_reads_no_bars`, plan/17 chunk 17.4). At 21:23 UTC on a weekday the fetch has written the day's unfinished BTC/USD bar, dated today. It is dropped like any bar not complete at run time (the file is exactly what it is without that bar), so the entry reads `no bars` with `BTC/USD: no completed bar on <today>, a forward day of the benchmark's`; it has no curve, no return and no fills, and it is never filled in from yesterday's bar. The other three baselines run as normal. A run after 00:00 UTC (a hand-dispatched run on the weekend, or the next morning) finds that bar complete: the entry reads `ran`, and the last date of its curve is the benchmark's last date, the last session. On 2026-12-05 the first run with baselines was a hand-dispatched one at 19:43 UTC, a Saturday after the Friday session, so it read `ran` with 0 fills; 0 fills is a rule that did not cross its line, not a missing bar. The spec and the code agree: the scheduled hour reads `no bars`.
 
 The real fetches, the crypto one especially, are proven by the first scheduled run, not by a test.
 
@@ -1106,3 +1107,15 @@ Made-up forward dicts, bars and rates; every rate is in the test or in a tempora
 - Also: `test_a3_a_rate_of_zero_changes_nothing_and_a_higher_rate_takes_more`, `test_a3_figures_come_from_the_three_fields_not_from_the_curve_or_total_return`, `test_a3_a_field_that_is_not_a_usable_number_gives_null_figures_and_says_so`, `test_a3_one_forward_day_gives_no_figures_never_a_zero`, `test_a3_the_ai_trader_is_no_rule_and_gets_no_line`, `test_a3_the_section_is_the_last_and_every_other_section_is_what_it_is_without_the_flag`, `test_a3_score_leaves_its_inputs_alone`.
 - The command line: `test_cli_with_a_rate_writes_the_section_and_never_prints_the_rate`, `test_cli_a_bad_forward_file_with_the_flag_still_exits_two_and_writes_nothing`.
 - The real writer's fields: `test_forward_sim_then_the_scorecard_with_a_made_up_rate`.
+
+## Paper orders: sent or dry run
+
+Plan 17, chunk 17.7, acceptance A7. The `paper-run` workflow (`.github/workflows/paper-run.yml`) sends orders on a scheduled run only when the repository variable `PAPER_RUN_ACTIVE` is `true`; with it unset, every scheduled run is a dry run and the paper ledger's only line is a `decision` line with `payload.dry_run` `true` and no order or fill. The owner sets the variable (it was set to `true` on 2026-12-06); the daily loop never sets it, never edits the workflow and cannot read the variable, so it reads the ledger.
+
+What the day's page (`log/YYYY-MM-DD.md`) and the dashboard say, from the `paper-ledger` branch's `ledger.jsonl`:
+
+- Each `decision` line from `scripts/daily_paper_run.py` has `payload.dry_run` (`true`: printed, nothing sent; `false`: sent), `payload.rules` (the label of the rule it was made under, `null` with no rules file), `payload.strategy` and `payload.symbol`. A line made under a rule other than the rule in use belongs to that rule.
+- With no `fill` line, or every `decision` line since the last `fill` a dry run: the words `dry run: no paper orders are being sent`. No paper curve, no return and no equity are drawn from a dry run.
+- Otherwise: the fills (date, symbol, side, quantity, price), each with the rule it belongs to.
+
+The daily-loop skill's step 3 holds this reading, step 7 puts the line on the page and step 9 on the dashboard. Tests: `tests/test_daily_loop_skill.py` (`test_a7_*`), on the skill's text; no script changes.
