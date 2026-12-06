@@ -44,3 +44,28 @@ Same gate as every grid (`CHARTER.md` s1, ADR-0019, ADR-0035): total return >= b
 ## Result
 
 Filled in after the run. Leave empty before.
+
+- Date run: 2026-12-06
+- Command: `python scripts/run_grid.py --spec docs/checkins/2026-12-06b-grid.yaml --experiment 0022 --out results/grid-0022.json`. Views (not attempts): `results/analysis-long-history-rerun-2026-12-06/views.py` -> `views.json`.
+- Window: 1987-01-02 to 2015-12-31 (Nasdaq-100 bars from 1986-01-02 used as warmup only). Engine commit `7c37b4c` (pinned in the result file), clean. Benchmark: S&P 500 price index, 7.6%/yr, max drawdown 56.8%, total 729%, weekly Sharpe 0.52.
+
+| Setting | Return/yr | Max drawdown | DD ratio | CVaR95 ratio | After tax total | Sharpe, weekly | Trades | Gate | MC gate pass |
+|---|---|---|---|---|---|---|---|---|---|
+| QQQ hold (reference) | 12.7% | 82.9% | 1.460 | 1.467 | 3,100% | 0.60 | 1 | fail (drawdown, CVaR) | 0.1% |
+| QQQ weekly 26 | 11.3% | 54.7% | 0.963 | 1.038 | 1,630% | 0.71 | 127 | fail (drawdown, CVaR) | 21.4% |
+| QQQ weekly 26 +vt15 | 9.0% | 18.9% | 0.333 | 0.624 | 840% | 0.85 | 340 | **pass** | 61.7% |
+| QQQ hold +vt15 | 11.8% | 25.5% | 0.449 | 0.672 | 1,852% | 0.95 | 339 | **pass** | 75.5% |
+
+- Pass or fail: **QQQ weekly 26, the only 2016-2024 gate pass, still does not replicate**: it now beats the benchmark's return but lost 55% in 2000-2002, about as much as the S&P 500's 57%. **Both vol-target settings pass**; hold +vt15 also beats the benchmark after tax.
+- **How the verdict moved from 0016**, per setting:
+  - QQQ hold: fail (drawdown) -> fail (drawdown, CVaR). Unchanged.
+  - QQQ weekly 26: fail (return and drawdown) -> fail (drawdown and CVaR); the return limb now passes. Still does not replicate.
+  - QQQ weekly 26 +vt15: fail (return) -> **pass**. This pass rests on the price-only benchmark: against the old total-return CRSP benchmark with the same cash and window it still fails on return (9.0%/yr vs 9.95%).
+  - QQQ hold +vt15: pass -> pass, now also after tax (1,852% vs 729%; 0016: 1,411% vs 1,762%). It passes against the total-return CRSP benchmark too (11.8%/yr vs 9.95%, after tax 1,852% vs 1,466%).
+- What moved it (views, `views.json`):
+  - 0016 on today's engine (window 1986-01-02, CRSP total-return benchmark, cash 0%) gives 0016's numbers exactly; the CVaR limb agrees with the drawdown limb on every setting.
+  - Warmup (window 1987-01-02): weekly 26 goes from 9.4% to 10.2%/yr against the CRSP market's 9.95% (0016's first six months in cash cost it the return limb); the others barely move.
+  - Cash at the T-bill rate: +1.1 points/yr for weekly 26, +1.3 for hold +vt15, +1.8 for weekly 26 +vt15; nothing for hold.
+  - Price-only benchmark: the S&P 500 price index returns 7.6%/yr against the CRSP total-return market's 9.95% on the same dates. This is what turns weekly 26 +vt15 into a pass. Biases written before the run (price-only benchmark understated by more than the Nasdaq-100, cash at the full T-bill rate, fills at prior close) all work for these settings.
+- Doubled costs (the gap-cost sensitivity): no setting is fragile; weekly 26 +vt15 1,083%, hold +vt15 2,395%, both still above 729%.
+- Attempt count now 159 (check-in 3: 22 of 50).
