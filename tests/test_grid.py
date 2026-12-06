@@ -45,7 +45,7 @@ def test_runs_counts_attempts_and_json_shape(env, capsys):
     assert cli.main(argv(t)) == 0
     assert open(t / 'limits.yaml').read() == before
     r = json.loads((t / "g.json").read_text())
-    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}
+    assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # PINS: 18.9
     assert r["meta"]["attempt_count"] == len(r["results"]) == 12
     assert r["dials"]["max_position_pct"] == [25, 100] and r["dials"]["strategy"] == ["buyhold", "trend3", "trend6"]
     for k in ("combo", "metrics"):
@@ -248,6 +248,7 @@ METRIC_KEYS = ["after_tax_total_return", "benchmark_cagr", "benchmark_max_drawdo
 NEW_RESULT_KEYS = ["costs_used", "fragile", "stressed"]
 SPEC18_META = ["loss_bootstrap"]                   # added by plan spec 18; checked in their own tests
 SPEC18_RESULT = ["loss_basket"]
+PINS = ["data_sha256", "engine_commit", "engine_dirty", "limits_version"]      # 18.9, the CLI file only
 SPEC18_METRICS = ["benchmark_cvar95", "cvar95", "cvar_ok", "cvar_ratio"]
 
 
@@ -486,7 +487,7 @@ def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, cap
     t, _ = env
     assert cli.main(argv(t)) == 0
     r = json.loads((t / "g.json").read_text())
-    assert set(r) == {"meta", "dials", "tax_dial", "results", "best"}     # no new top-level key
+    assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # no other new top-level key
     assert r["meta"]["cost_model"] == 1
     assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]

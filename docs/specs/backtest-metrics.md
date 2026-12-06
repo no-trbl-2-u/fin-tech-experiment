@@ -28,6 +28,10 @@ Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, pe
 - Reported only. The one gated figure is CVaR95, in the grid verdict (`docs/specs/grid.md`).
 - `scripts/run_backtest.py` adds `loss_basket` (the `basket_report` of the run against its benchmark) and prints one line, `loss spikes: CVaR95 ...`. A result file from before 18.3 has no `loss_basket`: read that as not known.
 
+## Pins (plan spec 18, chunk 18.9)
+
+`engine/provenance.py`. Every result file `scripts/run_backtest.py` writes since 18.9 carries four top-level keys (added, never renamed): `engine_commit` (`git rev-parse HEAD` of the checkout, or `"unknown"`), `engine_dirty` (true when `git status` lists a change under `engine/` or `scripts/`, so the code that ran is not exactly that commit; null when unknown), `limits_version` (`"sha256:<hex>"` of the limits file's bytes; `config/limits.yaml` has no version field) and `data_sha256` (path as given to the run -> sha256 of each CSV it read). A file written before 18.9 has none of them: read that as not known. No result file in `results/` was rewritten.
+
 ## CLI
 
 `scripts/run_backtest.py --csv --strategy buyhold|trend --start --end --out results/<name>.json [--experiment NNNN]`. With `--experiment`, the file `docs/experiments/NNNN-*.md` must exist with status `shakedown` or `counts`, else exit code 2 and nothing is written. Without it the run prints UNREGISTERED. Never overwrites existing results. An `--end` after 2024-12-02 is refused (exit 2, nothing written), and the bars are read through `engine.data.load_tuning_bars`, which returns none after that date (ADR-0039; `docs/specs/data-clock-gate.md`, "Sealed holdout"). Writes `<name>.json` and `<name>.ledger.jsonl`. Limits come from `config/limits.yaml` unless `--limits` is given: under the placeholder limits (10% position cap, $200 order cap) a full-weight order is refused, and the output says so.

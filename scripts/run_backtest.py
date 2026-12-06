@@ -15,6 +15,7 @@ the same frictionless benchmark) and `fragile`: true when the rule beats the ben
 costs and not at the doubled ones, false when at both, null when not at the base costs. It also names the
 costs it used: `costs_used` (the costs file as loaded) and `cost_model` (engine.broker.COST_MODEL). Every
 older field is as it was. Contract: docs/specs/backtest-metrics.md.
+Pins (18.9): `engine_commit`, `engine_dirty`, `limits_version` and `data_sha256` (engine/provenance.py).
 Loss basket (ADR-0035, 18.3): `loss_basket` (engine.metrics.basket_report), reported, never a gate here.
 Sealed holdout (ADR-0039): --end after 2024-12-02 is refused, and the bars are read through
 engine.data.load_tuning_bars, which never returns a later bar and refuses the sealed file.
@@ -39,6 +40,7 @@ from engine.data import load_tuning_bars  # noqa: E402
 from engine.holdout import TUNING_END  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.provenance import pins  # noqa: E402
 from engine.metrics import basket_report, benchmark_curve, compare  # noqa: E402
 from engine.strategies import BuyAndHold, TrendSMA  # noqa: E402
 
@@ -161,7 +163,8 @@ def main(argv=None):
               "benchmark_note": "frictionless buy-and-hold of the same CSV closes, same dates",
               # the four below are new with the cost sweep (plan/14); every key above is as it was
               "stressed": stressed, "fragile": fragile, "costs_used": costs_used, "cost_model": COST_MODEL,
-              "loss_basket": basket}                          # new with 18.3
+              "loss_basket": basket,                          # new with 18.3
+              **pins([a.csv], a.limits)}                      # new with 18.9: engine_commit, limits_version, ...
     out.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
     label = f"experiment {a.experiment} ({status})" if exp else "UNREGISTERED: counts for nothing"

@@ -117,7 +117,7 @@ OLD_KEYS = ["asset_class", "benchmark_note", "capital", "costs_file", "counts_as
             "experiment_status", "fills", "fractional", "limits_file", "metrics", "refusals",
             "session_close_source", "start", "strategy", "symbol", "tax_report"]
 NEW_KEYS = ["cost_model", "costs_used", "fragile", "stressed"]
-SPEC18_KEYS = ["loss_basket"]                      # added by plan spec 18 (18.3); checked in their own tests
+SPEC18_KEYS = ["loss_basket", "data_sha256", "engine_commit", "engine_dirty", "limits_version"]                      # added by plan spec 18 (18.3); checked in their own tests
 
 
 def old_text(path):

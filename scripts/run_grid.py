@@ -6,6 +6,7 @@
 Needs a registered experiment (docs/experiments/NNNN-*.md, status shakedown or counts) whose
 text states the grid size as "grid size: N" matching the spec. Refuses to overwrite --out.
 Never modifies config/limits.yaml. See docs/specs/grid.md.
+The file also carries engine_commit, engine_dirty, limits_version and data_sha256 (engine/provenance.py, 18.9).
 """
 import argparse
 import json
@@ -18,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from engine.grid import GridError, expand, load_spec, run_grid  # noqa: E402
+from engine.provenance import pins  # noqa: E402
 from run_backtest import find_experiment  # noqa: E402
 
 GRID_SIZE = re.compile(r"grid\s*size\**\s*:?\**\s*(\d+)", re.I)
@@ -53,6 +55,9 @@ def main(argv=None):
         return 2
     res["meta"]["experiment_status"] = status
     res["meta"]["counts_as_result"] = status == "counts"
+    # 18.9: what the file was made from. Top-level keys added; every older key is as it was.
+    csvs = [spec["csv"][s] for s in sorted(spec["csv"])] + [spec["benchmark"]["csv"]]
+    res.update(pins(csvs, spec["limits"]))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(res, indent=1, sort_keys=True), encoding="utf-8")
     b = res["best"]

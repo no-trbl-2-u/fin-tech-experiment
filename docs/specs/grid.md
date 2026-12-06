@@ -22,6 +22,10 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 - A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
 - A symbol with `/` (e.g. `BTC/USD`) is loaded and traded as crypto. Crypto trades every day; its curve is compared with SPY on SPY's session dates only.
 
+## Pins (plan spec 18, chunk 18.9)
+
+`engine/provenance.py`. Every result file `scripts/run_grid.py` writes (the symbols' CSVs and the benchmark's) since 18.9 carries four top-level keys (added, never renamed): `engine_commit` (`git rev-parse HEAD` of the checkout, or `"unknown"`), `engine_dirty` (true when `git status` lists a change under `engine/` or `scripts/`, so the code that ran is not exactly that commit; null when unknown), `limits_version` (`"sha256:<hex>"` of the limits file's bytes; `config/limits.yaml` has no version field) and `data_sha256` (path as given to the run -> sha256 of each CSV it read). A file written before 18.9 has none of them: read that as not known. No result file in `results/` was rewritten.
+
 ## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
 
 - Each entry of `results` gains `loss_basket`: `engine.metrics.basket_report` of the combination's curve against the benchmark's over the same dates (`docs/specs/backtest-metrics.md`, "Loss basket"), plus `rank`, the mean rank of the strategy's basket over the six figures among every result of the grid (1 = best). The benchmark's intervals are worked out once per date range.
