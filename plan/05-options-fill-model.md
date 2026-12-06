@@ -64,9 +64,7 @@ fills (checked 2026-12-04; `plan/CURRENT-STATE.md` item B).
 
 ## Acceptance
 
-- **A5** A written check compares the model with Alpaca's free
-  option data for Feb to Nov 2024 expiries and says how far
-  apart they are, against the half spread.
+- **A6** The option model lands within the half spread of Alpaca's free 2024 option bars in the median, for calls and for puts, on a re-run of the 05.5 check.
 
 ## Open questions
 
@@ -83,17 +81,10 @@ fills (checked 2026-12-04; `plan/CURRENT-STATE.md` item B).
 - None left open.
 
 ## Chunks
-Measure: 1 open · 4 closed · next A6
+Measure: 1 open · 5 closed · next A7
 
-- [ ] **05.5** Check the model against Alpaca's free option data
-  · M · closes A5 · needs —
-  - A script fetches daily data for a small fixed set of SPY
-    contracts (near the money, 30 to 60 days, expiries Feb to
-    Nov 2024) from the free indicative feed, with keys from the
-    environment only, and writes them under `data/options/`
-    with a meta file. It refuses any date after 2024-12-02.
-  - `docs/experiments/` page: model against data per contract,
-    median and spread of the gap, against the half spread, and
-    what that means for the knob. No rule change.
-  - If the free feed refuses or no keys are set in the
-    session, park with the reason; the owner can run the fetch.
+- [ ] **05.6** Raise the option model's volatility input to fit the market · M · closes A6 · needs —
+  - `config/options.yaml` gets a volatility premium (an assumption, fitted on the 2024 check days and marked so); `engine/options.py` prices at realised volatility times (1 + premium), or plus a fixed number of points, whichever fits the calls and puts better with one number.
+  - Fit on the first half of the 2024 contracts (February to June expiries), report on the second half (July to November), so the fit is not graded on its own days.
+  - Re-run `scripts/fetch_option_bars.py --compare` and record it as a new experiment page beside 0024. No date after 2024-12-02.
+  - If no single premium brings both calls and puts inside the half spread on the second half, say so and park for the owner (ADR-0040: change the model, not just its input).

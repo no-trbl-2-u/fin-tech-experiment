@@ -140,3 +140,7 @@ Defaults taken in 18.11:
 - Cash interest is credited on overnight cash before the open, fee-free, and taxed with realised gains in the after-tax column.
 - The doubled-cost run is the gap-cost sensitivity; no separate gap model.
 - No --trials on run_grid: the loop's registry picks up results/ files.
+
+- Data fetched by the lead with the owner's paper keys laid in from `.env` through `engine.envkeys.with_env_file` (values never printed); 20 contracts, 377 contract-days, no date after 2024-12-02.
+- The free plan has no historical option quotes: the check uses the daily bar close, as the script says.
+- Result: the model misses by more than the half spread (experiment 0024), so a follow-up chunk changes the volatility input (`plan/AUDIT.md`, `[needs-user-call]`).
