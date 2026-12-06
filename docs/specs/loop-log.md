@@ -8,7 +8,7 @@ Each loop day ends in one decision: the paper rules were kept, or they were chan
 
 ## The line
 
-One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. Any other field is refused.
+One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). Any other field is refused.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -1173,3 +1173,29 @@ Each change record gains `overfit`: the new rule's `dsr_at_n` and `dsr_at_n_effe
 ### Tests (`tests/test_overfit.py`)
 
 Check-in 2's DSR numbers from its stored inputs and its PBO; the pinned pre-move CSCV and DSR; `analyze_checkin.py` uses the engine's functions; `dsr_of` falls with more trials and is null with too little; `pbo_of` picks its blocks by length; the scorecard's section and the change record's figures match the engine's; null under 20 days; without the flag no section; the command line reads the registry and leaves it alone.
+
+## Evidence bar
+
+Code: `scripts/loop_decision.py` (`evidence`), `engine/loop_log.py` (the `evidence` field). Plan spec 18, chunk 18.7, acceptance A7; ADR-0036.
+
+A `changed` line is written only past the bar. The script checks six limbs; the numbers are the ADR's:
+
+| Limb | Passes when |
+|---|---|
+| `challenger_sessions` | The challenger (`--after`) has a curve of at least 60 forward sessions in the forward file. |
+| `dwell` | The rule in force has been in place at least 20 sessions: forward sessions (the benchmark curve's dates) after the day of the last `changed` line, or every forward session when there is none. |
+| `change_budget` | At most 1 change in the last 20 sessions, this one included. |
+| `deflated_sharpe` | The challenger's Deflated Sharpe (`engine.overfit.dsr_of` on its daily returns, the Sharpes of the forward file's rules spreading the bar) is at least 0.95 at the trial registry's N. The note gives it at effective N too. Needs `--trials`. |
+| `beats_shadow` | Its return is above the forward file's `shadow` (the never-change rule, chunk 18.8) over the sessions both have. |
+| `not_fragile` | Its `fragile` mark in the forward file is not true. The doubled-cost run uses `engine.broker.scale_costs`, which scales the crypto section too (chunk 14.4). |
+
+A limb that cannot be judged fails: no forward file, no curve for the challenger, no `--trials`, no shadow, no `fragile` key. "Not known" is never a pass.
+
+- A refused change is exit 2. stderr reads `loop_decision: evidence bar refused the change (ADR-0036); nothing written.` and names each failing limb with its value and bar. Neither the decision line nor the registry is written. The loop then restores the rule in use and logs a kept line.
+- `--owner-override` is the owner's flag; the daily-loop skill never passes it. With it a refused change is logged, and the line's `evidence.owner_override` is true.
+- Every `changed` line the script writes carries `evidence`: `passed`, `owner_override` and `limbs` (each `ok`, `value`, `bar`, `note`). `loop_log.check` refuses `evidence` on a `kept` line and a line whose bar failed without the override. Lines written before 18.7 have no `evidence` and stay valid.
+- A `kept` line is never checked against the bar.
+
+### Tests (`tests/test_evidence_bar.py`)
+
+Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.

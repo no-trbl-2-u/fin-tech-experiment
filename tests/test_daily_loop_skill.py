@@ -576,7 +576,7 @@ def test_a2_hard_limits_hold_word_for_word_beside_the_push_line():
     assert "## Hard limits (never change)" in SKILL
 
 
-# ---- ADR-0036: the evidence bar, until the check is built (plan spec 18, chunk 18.7) --------------
+# ---- ADR-0036: the evidence bar, checked by scripts/loop_decision.py (plan spec 18, chunk 18.7) ------
 
 
 def test_the_rule_changes_only_past_the_evidence_bar_and_is_kept_until_the_check_is_built():
@@ -586,6 +586,15 @@ def test_the_rule_changes_only_past_the_evidence_bar_and_is_kept_until_the_check
                   "Deflated Sharpe is at least 0.95", '"never change" baseline', "not fragile at 2x costs"):
         assert words in decide, words
     assert "keep the rule in use" in decide
-    assert "Only the owner overrides it; the loop never does." in decide
+    assert "Only the owner overrides it, with `--owner-override`; the loop never does" in decide
     assert "changes the paper rules freely" not in SKILL
+
+
+def test_18_7_the_decision_script_checks_the_bar_and_the_loop_never_overrides_it():
+    _, decide = step("Decide")
+    _, log = step("log")
+    assert "scripts/loop_decision.py" in decide and "exit 2" in decide and "kept line" in decide
+    assert "evidence bar refused" in log and "--trials <pc>/log/trials.jsonl" in log
+    cmd = re.search(r"`[^`]*scripts/loop_decision\.py([^`]*)`", SKILL).group(1)
+    assert "--owner-override" not in cmd
 

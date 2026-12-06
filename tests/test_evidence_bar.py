@@ -1,0 +1,206 @@
+"""The evidence bar in scripts/loop_decision.py (plan/18, chunk 18.7, acceptance A7; ADR-0036).
+
+Made-up forward files and decision lines in a temporary folder: no network, no market data, nothing in
+the holdout.
+"""
+import json
+import random
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import loop_decision as ld  # noqa: E402
+
+from engine import loop_log, trials  # noqa: E402
+
+HOLD = {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}
+WEEKLY = {"strategy": "trend_weekly", "symbol": "QQQ", "weeks": 26}
+OTHERS = [{"symbol": "SPY", "strategy": "buyhold"}, {"symbol": "QQQ", "strategy": "buyhold"},
+          {"symbol": "SPY", "strategy": "trend_weekly", "weeks": 26}]
+HOLD_YAML = "symbol: QQQ\nstrategy: buyhold\nvol_target: 0.15\nset_on: 2026-12-04\nreason: \"start\"\n"
+WEEKLY_YAML = "symbol: QQQ\nstrategy: trend_weekly\nweeks: 26\nset_on: 2027-03-01\nreason: \"led\"\n"
+
+
+def sessions(n):
+    out, d = [], date(2026, 12, 3)
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def curve(days, drift, seed, sd=0.004):
+    rnd, v, out = random.Random(seed), 2000.0, []
+    for x in days:
+        out.append([x, round(v, 4)])
+        v *= 1 + drift + rnd.gauss(0, sd)
+    return out
+
+
+def forward(n=80, weekly_drift=0.008, fragile=False, shadow=True, weekly=True):
+    days = sessions(n)
+    res = [{"rule": HOLD, "current": True, "curve": curve(days, 0.0002, 1), "fragile": None}]
+    if weekly:
+        res.append({"rule": WEEKLY, "current": False, "curve": curve(days, weekly_drift, 2), "fragile": fragile})
+    res += [{"rule": r, "current": False, "curve": curve(days, 0.0002, 3 + i), "fragile": None}
+            for i, r in enumerate(OTHERS)]
+    doc = {"forward_start": days[0], "last_date": days[-1], "days": n, "benchmark": "SPY",
+           "benchmark_curve": curve(days, 0.0002, 9), "results": res}
+    if shadow:
+        doc["shadow"] = {"rule": HOLD, "curve": res[0]["curve"]}
+    return doc
+
+
+COUNTED = {"n": 10, "distinct": 10, "effective": 5, "cut": 0.7}
+
+
+def bar(existing=(), **kw):
+    return ld.evidence(list(existing), HOLD, WEEKLY, forward(**kw), COUNTED)
+
+
+def failing(ev):
+    return sorted(k for k, v in ev["limbs"].items() if not v["ok"])
+
+
+def changed(day):
+    return {"date": day, "action": "changed", "rule_before": OTHERS[0], "rule_after": HOLD, "reason": "x",
+            "forward_days": 1, "attempt_count": 1, "evidence": {"passed": True, "owner_override": False, "limbs": {}}}
+
+
+# ---- each limb ----------------------------------------------------------------------------------
+
+def test_a_strong_challenger_past_every_limb_passes():
+    ev = bar()
+    assert ev["passed"] is True and failing(ev) == [] and ev["owner_override"] is False
+    assert list(ev["limbs"]) == list(ld.LIMBS)
+    assert ev["limbs"]["deflated_sharpe"]["value"] >= 0.95 and ev["limbs"]["challenger_sessions"]["value"] == 80
+
+
+def test_under_60_forward_sessions_fails():
+    assert "challenger_sessions" in failing(bar(n=59))
+    assert "challenger_sessions" not in failing(bar(n=60))
+
+
+def test_the_rule_in_force_must_have_dwelt_20_sessions():
+    days = sessions(80)
+    ev = bar([changed(days[-20])])                     # 19 sessions after that close
+    assert {"dwell", "change_budget"} <= set(failing(ev))
+    ev = bar([changed(days[-21])])                     # 20 sessions after it
+    assert "dwell" not in failing(ev) and "change_budget" not in failing(ev)
+
+
+def test_at_most_one_change_in_twenty_sessions():
+    ev = bar([changed(sessions(80)[-5])])
+    assert ev["limbs"]["change_budget"]["value"] == 2 and "change_budget" in failing(ev)
+
+
+def test_a_challenger_with_no_edge_fails_the_deflated_sharpe():
+    ev = bar(weekly_drift=0.0002)
+    assert "deflated_sharpe" in failing(ev) and ev["limbs"]["deflated_sharpe"]["value"] < 0.95
+
+
+def test_more_trials_lower_the_deflated_sharpe():
+    f = forward(weekly_drift=0.0012)
+    lo = ld.evidence([], HOLD, WEEKLY, f, {**COUNTED, "n": 5000})["limbs"]["deflated_sharpe"]["value"]
+    hi = ld.evidence([], HOLD, WEEKLY, f, {**COUNTED, "n": 2})["limbs"]["deflated_sharpe"]["value"]
+    assert lo < hi
+
+
+def test_no_registry_means_the_deflated_sharpe_is_not_known_and_fails():
+    ev = ld.evidence([], HOLD, WEEKLY, forward(), None)
+    assert "deflated_sharpe" in failing(ev) and "N is not known" in ev["limbs"]["deflated_sharpe"]["note"]
+
+
+def test_it_must_beat_the_never_change_shadow():
+    f = forward()
+    f["shadow"]["curve"] = [[d, e * (1.01 ** i)] for i, (d, e) in enumerate(f["results"][1]["curve"])]
+    ev = ld.evidence([], HOLD, WEEKLY, f, COUNTED)
+    assert failing(ev) == ["beats_shadow"]
+    assert ev["limbs"]["beats_shadow"]["value"]["sessions"] == 80
+
+
+def test_no_shadow_in_the_forward_file_fails():
+    ev = bar(shadow=False)
+    assert failing(ev) == ["beats_shadow"] and "no never-change shadow" in ev["limbs"]["beats_shadow"]["note"]
+
+
+def test_fragile_at_double_costs_fails_and_not_known_is_not_not_fragile():
+    assert failing(bar(fragile=True)) == ["not_fragile"]
+    f = forward()
+    del f["results"][1]["fragile"]
+    assert failing(ld.evidence([], HOLD, WEEKLY, f, COUNTED)) == ["not_fragile"]
+
+
+def test_no_curve_for_the_challenger_fails_every_forward_limb():
+    ev = bar(weekly=False)
+    assert {"challenger_sessions", "deflated_sharpe", "beats_shadow", "not_fragile"} <= set(failing(ev))
+
+
+def test_no_forward_file_fails_everything():
+    ev = ld.evidence([], HOLD, WEEKLY, None, COUNTED)
+    assert failing(ev) == sorted(ld.LIMBS) and ev["passed"] is False
+
+
+# ---- the script --------------------------------------------------------------------------------
+
+@pytest.fixture
+def box(tmp_path):
+    (tmp_path / "hold.yaml").write_text(HOLD_YAML, encoding="utf-8")
+    (tmp_path / "weekly.yaml").write_text(WEEKLY_YAML, encoding="utf-8")
+    return tmp_path
+
+
+def run(box, f, after="weekly.yaml", extra=()):
+    (box / "f.json").write_text(json.dumps(f), encoding="utf-8")
+    return ld.main(["--log", str(box / "d.jsonl"), "--date", "2027-04-01", "--before", str(box / "hold.yaml"),
+                    "--after", str(box / after), "--reason", "made up", "--forward", str(box / "f.json"),
+                    "--trials", str(box / "trials.jsonl"), "--results-dir", str(box / "none")] + list(extra))
+
+
+def test_a_refused_change_is_exit_2_and_writes_nothing(box, capsys):
+    assert run(box, forward(n=30)) == 2
+    err = capsys.readouterr().err
+    assert "evidence bar refused" in err and "challenger_sessions" in err and "dwell" not in err.split("Failing:")[1]
+    assert not (box / "d.jsonl").exists() and not (box / "trials.jsonl").exists()
+
+
+def test_a_change_past_the_bar_is_logged_with_its_evidence(box, capsys):
+    assert run(box, forward()) == 0
+    (d,) = loop_log.read(box / "d.jsonl")
+    assert d["action"] == "changed" and d["evidence"]["passed"] is True and d["evidence"]["owner_override"] is False
+    assert d["evidence"]["limbs"]["deflated_sharpe"]["value"] >= 0.95
+    assert d["attempt_count"] == len(trials.read(box / "trials.jsonl")) == 5
+    assert "evidence bar met" in capsys.readouterr().out
+
+
+def test_the_owner_override_passes_a_refused_change_and_the_line_says_so(box, capsys):
+    assert run(box, forward(n=30), extra=["--owner-override"]) == 0
+    (d,) = loop_log.read(box / "d.jsonl")
+    assert d["evidence"]["passed"] is False and d["evidence"]["owner_override"] is True
+    assert not d["evidence"]["limbs"]["challenger_sessions"]["ok"]
+    assert "owner's override" in capsys.readouterr().out
+
+
+def test_a_kept_day_has_no_bar_and_no_evidence(box):
+    assert run(box, forward(n=3), after="hold.yaml") == 0
+    (d,) = loop_log.read(box / "d.jsonl")
+    assert d["action"] == "kept" and "evidence" not in d
+
+
+def test_the_log_refuses_a_refused_change_without_the_override():
+    bad = changed("2027-04-01")
+    bad["evidence"] = {"passed": False, "owner_override": False, "limbs": {}}
+    with pytest.raises(loop_log.LoopLogError, match="^evidence"):
+        loop_log.check(bad)
+    kept = {**changed("2027-04-01"), "action": "kept", "rule_before": HOLD}
+    with pytest.raises(loop_log.LoopLogError, match="^evidence"):
+        loop_log.check(kept)
+
+
+def test_the_thresholds_are_the_adrs():
+    assert (ld.MIN_CHALLENGER_SESSIONS, ld.MIN_DWELL, ld.CHANGE_WINDOW, ld.MAX_CHANGES, ld.DSR_BAR) == (60, 20, 20, 1, 0.95)

@@ -37,7 +37,7 @@ def run(box, day="2026-12-07", before="hold.yaml", after="hold.yaml", reason="ma
         argv += ["--forward-days", days]
     if first is not None:
         argv += ["--first-count", first]
-    return ld.main(argv + list(extra))
+    return ld.main(argv + ["--owner-override"] + list(extra))      # the evidence bar is tests/test_evidence_bar.py's
 
 
 def lines(box):
@@ -208,7 +208,8 @@ def test_command_line(box):
     import subprocess
     argv = [sys.executable, str(ROOT / "scripts" / "loop_decision.py"), "--log", str(box / "d.jsonl"),
             "--date", "2026-12-07", "--before", str(box / "hold.yaml"), "--after", str(box / "weekly.yaml"),
-            "--reason", "made up", "--forward-days", "3", "--new-rules-tried", "1", "--first-count", "154"]
+            "--reason", "made up", "--forward-days", "3", "--new-rules-tried", "1", "--first-count", "154",
+            "--owner-override"]
     r = subprocess.run(argv, capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.startswith("loop_decision: logged")
     assert subprocess.run(argv, capture_output=True, text=True).returncode == 10

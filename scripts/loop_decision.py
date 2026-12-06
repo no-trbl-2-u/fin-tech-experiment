@@ -7,7 +7,17 @@
 Exit 0: one line written; one line on stdout says what was logged.
 Exit 10: already logged today (the log's last line has this date); nothing written.
 Exit 2: bad input, or the log itself is corrupt; a message on stderr naming the flag, the field
-        or the log's line number; nothing written.
+        or the log's line number; nothing written. Also exit 2 on a change the evidence bar refuses
+        (ADR-0036, plan/18 chunk 18.7): the message starts "evidence bar refused" and names each limb
+        that failed; nothing is written, neither the line nor the registry.
+
+The evidence bar: a `changed` line is written only when the challenger (--after) has at least 60
+forward sessions, the rule in force has been in place at least 20 sessions, there is at most 1 change
+in the last 20 sessions (this one included), the challenger's Deflated Sharpe is at least 0.95 at the
+registry's N (--trials), it beats the forward file's never-change `shadow` over the same sessions, and
+it is not marked fragile at 2x costs. A limb that cannot be judged fails. --owner-override (the
+owner's flag; the skill never passes it) logs the change anyway. Every changed line carries
+`evidence`: passed, owner_override and each limb's value, bar and note.
 
 The daily-loop skill calls this and never writes a line by hand. The script works out two fields
 itself, so the loop cannot get them wrong:
@@ -37,9 +47,13 @@ sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
 
-from engine import loop_log, paper_rules, trials  # noqa: E402
+from engine import loop_log, overfit, paper_rules, trials  # noqa: E402
 
 ALREADY_LOGGED = 10
+
+
+class RefusedError(ValueError):
+    """A change the evidence bar refuses (ADR-0036)."""
 
 
 class DecisionError(ValueError):
@@ -116,6 +130,108 @@ def decide(existing, day, before, after, reason, forward_days, new_rules_tried, 
             "reason": reason, "forward_days": forward_days, "attempt_count": count}
 
 
+# The evidence bar (ADR-0036). Numbers are the ADR's; a chunk changes none.
+MIN_CHALLENGER_SESSIONS = 60     # 1. the challenger has at least this many forward sessions
+MIN_DWELL = 20                   # 2. the rule in force has been in place at least this many sessions
+CHANGE_WINDOW, MAX_CHANGES = 20, 1   # 3. no more than 1 change in any 20 sessions
+DSR_BAR = 0.95                   # 4. the challenger's Deflated Sharpe, at the registry's N
+LIMBS = ("challenger_sessions", "dwell", "change_budget", "deflated_sharpe", "beats_shadow", "not_fragile")
+
+
+def _curve(field, pts):
+    if not isinstance(pts, list) or any(not isinstance(p, list) or len(p) != 2 for p in pts):
+        raise DecisionError(f"forward: {field} must be a list of [date, equity] pairs")
+    return [(str(p[0]), float(p[1])) for p in pts]
+
+
+def _rets(curve):
+    return [b / a - 1 for (_, a), (_, b) in zip(curve, curve[1:])]
+
+
+def evidence(existing, before, after, fdoc, counted, override=False):
+    """The evidence bar for a change from `before` to `after` (ADR-0036): {passed, owner_override, limbs}.
+
+    Each limb is {ok, value, bar, note}. `fdoc` is the forward file read today (None: no forward file);
+    `counted` the registry's counts (None: no --trials). A limb that cannot be judged is not ok: a missing
+    curve, shadow, fragile mark or trial count never passes. Pure; reads no file.
+    """
+    limbs = {k: {"ok": False, "value": None, "bar": None, "note": None} for k in LIMBS}
+    limbs["challenger_sessions"]["bar"] = MIN_CHALLENGER_SESSIONS
+    limbs["dwell"]["bar"] = MIN_DWELL
+    limbs["change_budget"]["bar"] = f"at most {MAX_CHANGES} change in {CHANGE_WINDOW} sessions"
+    limbs["deflated_sharpe"]["bar"] = DSR_BAR
+    limbs["beats_shadow"]["bar"] = "challenger's return above the never-change shadow's, same sessions"
+    limbs["not_fragile"]["bar"] = "fragile is not true at 2x costs"
+    if fdoc is None:
+        for v in limbs.values():
+            v["note"] = "no forward file"
+    else:
+        key = loop_log.rule_key(after)
+        rules = [r for r in fdoc.get("results") or [] if isinstance(r, dict) and r.get("kind") != "ai_trader"]
+        mine = next((r for r in rules if loop_log.rule_key(r["rule"]) == key), None)
+        days = [d for d, _ in _curve("benchmark_curve", fdoc.get("benchmark_curve") or [])]
+        ch = None if mine is None else _curve("challenger curve", mine.get("curve") or [])
+        # 1. forward sessions of the challenger
+        L = limbs["challenger_sessions"]
+        L["value"] = 0 if ch is None else len(ch)
+        L["ok"] = L["value"] >= MIN_CHALLENGER_SESSIONS
+        if ch is None:
+            L["note"] = "the forward file has no curve for the challenger"
+        # 2. sessions the rule in force has been in place: forward sessions after the last change's day
+        changes = [d["date"] for d in existing if d["action"] == "changed"]
+        L = limbs["dwell"]
+        L["value"] = len([d for d in days if not changes or d > changes[-1]])
+        L["ok"] = L["value"] >= MIN_DWELL
+        if not changes:
+            L["note"] = "no change logged yet: in place since before the forward start"
+        # 3. changes in the last CHANGE_WINDOW sessions, this one included
+        L = limbs["change_budget"]
+        start = days[-CHANGE_WINDOW] if len(days) >= CHANGE_WINDOW else (days[0] if days else "")
+        L["value"] = 1 + len([d for d in changes if d >= start])
+        L["ok"] = L["value"] <= MAX_CHANGES
+        # 4. Deflated Sharpe at the registry's N, the Sharpes of the forward file's rules spreading the bar
+        L = limbs["deflated_sharpe"]
+        if counted is None:
+            L["note"] = "no trial registry (--trials): N is not known"
+        elif ch is None:
+            L["note"] = "no challenger curve"
+        else:
+            allr = [_rets(_curve("curve", r.get("curve") or [])) for r in rules]
+            v = overfit.dsr_of(_rets(ch), [r for r in allr if len(r) == len(ch) - 1], counted["n"])
+            L["value"] = None if v is None else round(v, 4)
+            L["ok"] = v is not None and v >= DSR_BAR
+            veff = overfit.dsr_of(_rets(ch), [r for r in allr if len(r) == len(ch) - 1], counted["effective"])
+            L["note"] = (f"N={counted['n']}; at effective N={counted['effective']}: "
+                         f"{'not known' if veff is None else round(veff, 4)}"
+                         + ("" if v is not None else "; too few returns or rules to work it out"))
+        # 5. beats the never-change shadow over the same sessions
+        L = limbs["beats_shadow"]
+        sh = fdoc.get("shadow")
+        if not isinstance(sh, dict) or not sh.get("curve"):
+            L["note"] = "the forward file has no never-change shadow"
+        elif ch is None:
+            L["note"] = "no challenger curve"
+        else:
+            sc = dict(_curve("shadow curve", sh["curve"]))
+            both = [(d, e) for d, e in ch if d in sc]
+            if len(both) < 2:
+                L["note"] = "the challenger and the shadow share under two sessions"
+            else:
+                mine_r = both[-1][1] / both[0][1] - 1
+                theirs = sc[both[-1][0]] / sc[both[0][0]] - 1
+                L["value"] = {"challenger": round(mine_r, 6), "shadow": round(theirs, 6), "sessions": len(both)}
+                L["ok"] = mine_r > theirs
+        # 6. not fragile at 2x costs (the forward file's mark; scale_costs scales crypto too)
+        L = limbs["not_fragile"]
+        if mine is None or "fragile" not in mine:
+            L["note"] = "no fragile mark for the challenger: not known is not 'not fragile'"
+        else:
+            L["value"] = mine["fragile"]
+            L["ok"] = mine["fragile"] is not True
+    passed = all(v["ok"] for v in limbs.values())
+    return {"passed": passed, "owner_override": bool(override), "limbs": limbs}
+
+
 def registry_lines(forward_doc, results_dir):
     """The registry lines the loop adds on a logged day (18.1): every rule of the forward file it read and
     every stored result file on main. `engine.trials.append` skips those already counted."""
@@ -140,6 +256,9 @@ def main(argv=None):
                                      "the forward file's rules and the stored result files are added to it first")
     ap.add_argument("--results-dir", default=str(ROOT / "results"),
                     help="with --trials: stored result files to count (default: results/ of this checkout)")
+    ap.add_argument("--owner-override", action="store_true",
+                    help="the owner's alone: log a change the evidence bar refuses; the line records it. "
+                         "The daily-loop skill never passes it")
     a = ap.parse_args(argv)
     counted = None
     try:
@@ -162,10 +281,20 @@ def main(argv=None):
                 raise DecisionError(f"trials: {e}") from None
         d = decide(existing, a.date, before, after, a.reason, days, a.new_rules_tried, a.first_count,
                    None if counted is None else counted["n"])
+        if d["action"] == "changed":                                 # the evidence bar (ADR-0036, 18.7)
+            d["evidence"] = evidence(existing, before, after, fdoc, counted, a.owner_override)
+            if not d["evidence"]["passed"] and not a.owner_override:
+                raise RefusedError("; ".join(
+                    f"{k}: {v['value']!r} against {v['bar']!r}" + (f" ({v['note']})" if v["note"] else "")
+                    for k, v in d["evidence"]["limbs"].items() if not v["ok"]))
         loop_log.check(d, existing[-1] if existing else None)       # nothing is written before the line passes
         if a.trials:
             trials.append(a.trials, pending)
         rec = loop_log.append(a.log, d)
+    except RefusedError as e:
+        print(f"loop_decision: evidence bar refused the change (ADR-0036); nothing written. Keep the rule in "
+              f"force and log a kept line. Failing: {' '.join(str(e).split())}", file=sys.stderr)
+        return 2
     except (OSError, ValueError) as e:
         print(f"loop_decision: bad input: {' '.join(str(e).split())}", file=sys.stderr)
         return 2
@@ -182,6 +311,10 @@ def main(argv=None):
         note = " (--first-count ignored: the log already has lines)" if existing and a.first_count is not None else ""
     print(f"loop_decision: logged {rec['date']} {what}; attempt count {rec['attempt_count']} "
           f"({how}){note}; {rec['forward_days']} forward days -> {a.log}")
+    if "evidence" in rec:
+        ev = rec["evidence"]
+        print("loop_decision: evidence bar " + ("met" if ev["passed"] else
+                                                "NOT met; logged on the owner's override, recorded in the line"))
     return 0
 
 

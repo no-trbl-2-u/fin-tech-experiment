@@ -11,7 +11,8 @@ Spec: docs/specs/loop-log.md.
 
 Contract:
 - `check(line, prev=None)` refuses a bad line with a LoopLogError whose message starts with the
-  field's name (`e.field`). All seven fields are required and no other field is allowed.
+  field's name (`e.field`). All seven fields are required; the one optional field is `evidence`
+  (18.7, a changed line's evidence bar, ADR-0036). No other field is allowed.
 - A rule holds the trading keys only (symbol, strategy, months, weeks, vol_target), the shape of
   `results[].rule` in a forward file. `rule_key(rule)` is the one way to compare two rules.
 - `read(path)` returns every line, checked, oldest first. A missing file is an empty list. A bad
@@ -28,6 +29,7 @@ from datetime import date, datetime
 from engine import paper_rules
 
 FIELDS = ("date", "action", "rule_before", "rule_after", "reason", "forward_days", "attempt_count")
+OPTIONAL = ("evidence",)     # 18.7: the evidence bar's numbers on a `changed` line (ADR-0036); older lines lack it
 ACTIONS = ("kept", "changed")
 RULE_META = ("set_on", "set_by", "reason")           # who, when, why: the decision line carries these itself
 RULE_KEYS = tuple(sorted(paper_rules.KEYS - set(RULE_META)))
@@ -88,7 +90,7 @@ def check(d, prev=None):
     """Return `d` if it is a valid decision line, and a valid next line after `prev` when given."""
     if not isinstance(d, dict):
         raise LoopLogError("a decision line must be a JSON object")
-    extra = sorted(set(d) - set(FIELDS), key=str)
+    extra = sorted(set(d) - set(FIELDS) - set(OPTIONAL), key=str)
     if extra:
         raise LoopLogError(f"unknown fields: {extra}", field=str(extra[0]))
     for f in FIELDS:
@@ -117,6 +119,14 @@ def check(d, prev=None):
         raise _bad("reason", "must be text that UTF-8 can hold") from None
     _check_count(d, "forward_days")
     _check_count(d, "attempt_count")
+    if "evidence" in d:
+        ev = d["evidence"]
+        if not isinstance(ev, dict) or not isinstance(ev.get("passed"), bool)                 or not isinstance(ev.get("owner_override"), bool) or not isinstance(ev.get("limbs"), dict):
+            raise _bad("evidence", "must be an object with passed, owner_override and limbs")
+        if d["action"] != "changed":
+            raise _bad("evidence", "only a changed line carries the evidence bar")
+        if not ev["passed"] and not ev["owner_override"]:
+            raise _bad("evidence", "a change the bar refused is logged only with the owner's override")
     if prev is not None:
         if day == prev["date"]:
             raise _bad("date", f"{day} already has a line; one line per loop day")
@@ -182,7 +192,7 @@ def append(path, decision):
     check(d, existing[-1] if existing else None)
     if not complete:
         raise LoopLogError("the file's last line does not end in a newline; fix the file first")
-    rec = {f: d[f] for f in FIELDS}
+    rec = {f: d[f] for f in FIELDS + OPTIONAL if f in d}
     text = json.dumps(rec, ensure_ascii=False, allow_nan=False) + "\n"
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
