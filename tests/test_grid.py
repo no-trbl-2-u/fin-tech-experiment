@@ -498,3 +498,40 @@ def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, cap
 def test_no_test_bar_reaches_the_holdout():
     # the made-up bars of this file end before the holdout (2024-12-03 to 2026-12-02) begins
     assert weekdays(date(2018, 1, 2), 1500)[-1] < date(2024, 12, 3)
+
+
+def test_regime_strategy_in_grid(env):
+    """Plan/19, chunk 19.3: a regime rule (engine/paper_rules.py, 19.2) can be the rule in use, so the daily loop's
+    step 5 can backtest it on the tuning window like any other type."""
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "regime", "regimes": [["up-volatile", "up-calm"], ["up-calm"]]},
+                         {"name": "regime", "regimes": [["down-calm", "up-calm"]], "vol_target": 0.15}]
+    raw["dials"] = {}
+    spec = grid.load_spec(raw)
+    assert grid.expand(spec) == [
+        {"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm", "up-volatile"]},
+        {"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm"]},
+        {"symbol": "SPY", "strategy": "regime", "regimes": ["down-calm", "up-calm"], "vol_target": 0.15}]
+    r = grid.run_grid(spec)
+    assert r["dials"]["strategy"] == ["regimeup-calm+up-volatile", "regimeup-calm", "regimedown-calm+up-calm+vt15"]
+    assert r["meta"]["attempt_count"] == 3 and r["meta"]["holdout_untouched"] is True
+    assert all(x["metrics"]["end"] <= "2024-12-02" for x in r["results"])
+    from engine import loop_log, paper_rules, trials
+    for x in r["results"]:                       # each combo is a paper rule, keyed as the forward file keys it
+        paper_rules.check({**x["combo"], "set_on": date(2026, 12, 4), "reason": "x"})
+        assert trials.distinct_key(x["combo"]) == loop_log.rule_key(x["combo"])
+    # the regime filter trades: not every result is plain buy-and-hold
+    assert len({round(x["metrics"]["total_return"], 6) for x in r["results"]}) > 1
+
+
+@pytest.mark.parametrize("bad", [{"name": "regime"}, {"name": "regime", "regimes": []},
+                                 {"name": "regime", "regimes": [[]]}, {"name": "regime", "regimes": ["up-calm"]},
+                                 {"name": "regime", "regimes": [["sideways"]]},
+                                 {"name": "regime", "regimes": [["up-calm", "up-calm"]]},
+                                 {"name": "regime", "regimes": [["up-calm"]], "out": "SPY"}])
+def test_bad_regime_entries_refused(env, bad):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "strategies": [bad]})
