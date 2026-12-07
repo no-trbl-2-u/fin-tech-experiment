@@ -242,6 +242,12 @@ The kit's defaults for a new adoption. Skills read them through
   (ADR-0042, proposed). Options on ANT stay refused. A change
   to the model updates `docs/specs/options-fill.md` and bumps
   `OPTION_MODEL` (spec 05, complete 2026-12-07).
+- **QuantConnect agrees with our engine on the control rule**
+  (experiment 0023): SPY buy-and-hold 2016-01-04 to 2024-11-29
+  differs by 0.13 points a year and 0.04 points of drop, inside
+  ADR-0041's 1 and 3. A finalist is re-run the same way: a port
+  in `quantconnect/`, pasted by the owner, checked with
+  `scripts/crosscheck_gap.py` (spec 06, complete 2026-12-07).
 - **Build chunks never edit the owner's files**: the five older
   workflows, `.claude/settings.json`, `config/limits.yaml`,
   `config/paper_rules.yaml`, `config/candidates.yaml`. A chunk

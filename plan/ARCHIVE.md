@@ -109,3 +109,5 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-06 · 05.5 · Option model checked against Alpaca's free 2024 option bars · 2ee9a69f..2ee9a69f
 - 2026-12-07 · 05.6 · Option volatility fitted; call miss accepted by owner · 9b2998a..1405e46
 - 2026-12-07 · 05 · spec complete: A simple options fill model · absorbed into bearings · deleted in (this commit)
+- 2026-12-07 · 06.3 · QuantConnect re-run recorded: PASS, gaps 0.13 and 0.04 · (this commit)
+- 2026-12-07 · 06 · spec complete: QuantConnect re-run for a finalist · absorbed into bearings · deleted in (this commit)
