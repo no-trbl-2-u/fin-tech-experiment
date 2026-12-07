@@ -44,6 +44,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from engine import archive as arc  # noqa: E402
 from engine import generator as gen  # noqa: E402
 from engine import holdout, paper_rules, trials  # noqa: E402
 from engine.broker import BrokerError, load_costs  # noqa: E402
@@ -127,17 +128,16 @@ def _yaml_list(flag, path, missing_ok):
 
 
 def read_rules(flag, path, missing_ok=False, archive=False):
-    """(raw bytes, [trading rules]) of a candidates-shaped file. An archive entry may be {rule: {...}, ...}
-    or a rule with more fields beside it (date, reason, numbers): its trading keys are taken."""
+    """(raw bytes, [trading rules]) of a candidates-shaped file. An archive entry (19.4, engine/archive.py) is the
+    rule's keys and archived_on, reason, sessions, return, rule_in_force_return: its trading keys are taken."""
     raw, doc = _yaml_list(flag, path, missing_ok)
     out = []
     for i, e in enumerate(doc, 1):
-        if archive:
-            e = e["rule"] if isinstance(e.get("rule"), dict) else \
-                {k: v for k, v in e.items() if k in paper_rules.KEYS}
         try:
+            if archive:
+                e = arc.rule_of(e)
             out.append(gen.checked(e))
-        except gen.GeneratorError as err:
+        except (gen.GeneratorError, arc.ArchiveError) as err:
             raise GenError(f"{flag}: entry {i}: {err}") from None
     return raw, out
 

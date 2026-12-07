@@ -167,7 +167,7 @@ def test_drops_rules_in_the_generated_and_archive_files(box):
         "- {symbol: QQQ, strategy: regime, regimes: [up-volatile, up-calm]}\n"               # any order
         "- {strategy: regime, symbol: QQQ, regimes: [up-calm, down-calm]}\n", encoding="utf-8")
     (box / "generated-archive.yaml").write_text(
-        "- {rule: {symbol: QQQ, strategy: buyhold, vol_target: 0.2}, archived_on: 2026-12-06, reason: trails}\n"
+        "- {symbol: QQQ, strategy: buyhold, vol_target: 0.2, archived_on: '2026-12-06', reason: trails}\n"
         "- {symbol: QQQ, strategy: regime, regimes: [up-volatile, down-calm, up-calm], reason: trails}\n",
         encoding="utf-8")
     before = snapshot(box)
