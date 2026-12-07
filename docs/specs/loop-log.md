@@ -1158,7 +1158,7 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 ### What feeds it
 
 - `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
-- `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted. The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
+- `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted, the generated rules of `--generated` included (19.3). The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
 - `scripts/loop_generate.py --trials <file>`: one line (source `loop`, run `generator`) for every rule the generator scores, kept or not, with its weekly return series and its tuning-window numbers as `gate`. A rule scored again on the same window is the same evaluation and is not counted again ("Generated rules", below).
 - `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
 
@@ -1332,7 +1332,15 @@ The registry is written first (`engine.trials.append`, the only writer): every r
 
 ### Not covered
 
-- The loop does not run it yet, and the forward simulation does not score `generated.yaml` (chunk 19.3). The archive is written by chunk 19.4.
+- The archive is written by chunk 19.4.
+
+### Scored forward and counted (19.3)
+
+`scripts/forward_sim.py --generated <file>` reads `generated.yaml` (a missing or empty file is an empty list). Each entry is checked by `engine.paper_rules.check`, as a candidate is, and scored the same way after the candidates (before the AI trader's entry). An entry that trades as the rule in force or a candidate (`engine.loop_log.rule_key`) is scored once, as that entry. A generated entry of `results` has every key a candidate's has and then `"generated": true`, last; no other entry has the key, so without the flag the forward file is byte for byte what it was. The daily simulation copies `generated.yaml` from `paper-config` to `config/generated.yaml` in the CI checkout (nothing when the branch or the file is missing), fetches its symbols with the candidates', and passes `--generated config/generated.yaml`.
+
+Every scored generated entry is an entry of `results`, so `scripts/loop_decision.py --trials` and `scripts/loop_scorecard.py --trials` add it to the registry as a `forward` line like any other (A2), and the day's N counts it. The loop runs `scripts/loop_generate.py` as the last sub-point of step 5 of `.claude/skills/daily-loop/SKILL.md` and commits `generated.yaml` and `log/generated.jsonl` in step 7. A generated rule becomes the rule in force only as `--after` of `scripts/loop_decision.py`, through the same evidence bar (ADR-0036): the challenger is found by `rule_key` in the forward file's `results`, and the `generated` mark changes no limb.
+
+Tests: `tests/test_forward_generated.py` (scored and marked; missing, empty or comment-only file changes nothing; scored once when it trades as a candidate or the rule in force; a bad entry refused; scored from the forward start only and a holdout-dated point refused; a registry line each, counted once; the decision line's N includes them; the evidence bar the same with or without the mark; A1 end to end: the generator writes a new rule beside untouched owner files and the next simulation scores and counts it), `tests/test_cloud_loop_workflows.py`, `tests/test_daily_loop_skill.py`.
 
 ### Tests (`tests/test_generator.py`, `tests/test_loop_generate.py`)
 

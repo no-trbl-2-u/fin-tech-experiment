@@ -44,6 +44,12 @@ scored like a candidate at the base costs and never changed, so a rule change ca
 (scripts/loop_decision.py's evidence bar, scripts/loop_scorecard.py's `shadow` section). Contract: docs/specs/loop-log.md.
 Trial registry (plan/18, chunk 18.1): with --trials <file>, each entry of `results` that the registry has not
 counted yet (engine/trials.py: same rule, same forward start) is added to it, once. The forward file is the same.
+Generated rules (plan/19, chunk 19.3): with --generated <file> (generated.yaml on paper-config, written by
+scripts/loop_generate.py), its entries are checked like candidates and scored like them, after the candidates; a
+missing file is an empty list. An entry that trades as the rule in force or a candidate does (engine.loop_log.rule_key)
+is scored once, as that entry. A generated entry of `results` ends with `"generated": true`; no other entry has the
+key, so without the flag (or with an empty file) the forward file is byte for byte what it was. With --trials each
+scored generated entry is a registry line like any other result, so N counts it.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -61,7 +67,7 @@ from functools import partial  # noqa: E402
 
 import yaml  # noqa: E402
 
-from engine import ai_trader, baselines, paper_rules, trials  # noqa: E402
+from engine import ai_trader, baselines, loop_log, paper_rules, trials  # noqa: E402
 from engine.backtest import run, run_multi  # noqa: E402
 from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
 from engine.data import DataError, load_bars_csv  # noqa: E402
@@ -82,15 +88,26 @@ SHADOW_RULE = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
 SHADOW_SINCE = "2026-12-05"
 
 
-def candidates(path, rules_path):
+def candidates(path, rules_path, generated_path=None):
+    """[(rule, current)] for the rule in force and each candidate, then [(rule, False, True)] for each entry of
+    `generated_path` (19.3) that trades as none of those (engine.loop_log.rule_key). A missing generated file is
+    empty. Every entry is checked by engine.paper_rules.check; a bad one raises RulesError."""
     out = []
     cur = paper_rules.load(rules_path) if rules_path else None
     if cur:
         out.append(({k: v for k, v in cur.items() if k not in ("set_on", "set_by", "reason")}, True))
     for c in yaml.safe_load(Path(path).read_text()) or []:
         paper_rules.check({**c, "set_on": FORWARD_START, "reason": "candidate"})
-        if not any(c == o for o, _ in out):
+        if not any(c == o[0] for o in out):
             out.append((c, False))
+    if generated_path is not None and Path(generated_path).exists():
+        seen = {loop_log.rule_key(o[0]) for o in out}
+        for c in yaml.safe_load(Path(generated_path).read_text(encoding="utf-8")) or []:
+            paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"})
+            k = loop_log.rule_key(c)
+            if k not in seen:
+                seen.add(k)
+                out.append((c, False, True))
     return out
 
 
@@ -355,10 +372,12 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                                "end_equity": float(bcurve[-1].equity)}      # 14.5: the base run, not rounded
     doubled = scale_costs(costs, STRESS_MULTIPLIER)
     bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
-    for c, current in cands:
+    for c, current, *made in cands:                      # a third item, true: a generated rule (19.3)
         base = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs, pnl=True)
         curve2, _, _ = _curve(c, bars(c["symbol"]), fwd[-1], limits, doubled)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
+        if made and made[0]:
+            res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
         had = set(load)
         replay, feeds, described, note = ai_replay(ai_dir, bench, fwd, read,
@@ -399,9 +418,11 @@ def main(argv=None):
     ap.add_argument("--trials", help="optional: the trial registry (log/trials.jsonl, plan/18); each entry of "
                                      "results not yet counted is added to it. The forward file is the same with "
                                      "or without it")
+    ap.add_argument("--generated", help="optional: generated.yaml (plan/19); its entries are scored like candidates "
+                                        "and marked \"generated\": true. A missing file is an empty list")
     a = ap.parse_args(argv)
     now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
-    res = simulate(candidates(a.candidates, a.rules), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
+    res = simulate(candidates(a.candidates, a.rules, a.generated), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
                    now=now, ai_dir=a.ai_decisions)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
@@ -414,7 +435,7 @@ def main(argv=None):
     print(f"benchmark {bs['symbol']}: feed {bs['feed']}, adjustment {bs['adjustment']}, "
           f"dividends {({True: 'yes', False: 'no'}).get(bs['dividends'], 'unknown')}")
     for r in res["results"]:
-        print(f"  {'*' if r['current'] else ' '} {r['label']}: {r['total_return']:+.2%} vs SPY "
+        print(f"  {'*' if r['current'] else ' '} {r['label']}{' (generated)' if r.get('generated') else ''}: {r['total_return']:+.2%} vs SPY "
               f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}; at {r['stressed']['cost_multiplier']}x "
               f"costs {r['stressed']['total_return']:+.2%} vs SPY {r['stressed']['benchmark_return']:+.2%}"
               + (" FRAGILE" if r["fragile"] else ""))
