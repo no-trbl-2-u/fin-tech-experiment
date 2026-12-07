@@ -1159,6 +1159,7 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 
 - `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
 - `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted. The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
+- `scripts/loop_generate.py --trials <file>`: one line (source `loop`, run `generator`) for every rule the generator scores, kept or not, with its weekly return series and its tuning-window numbers as `gate`. A rule scored again on the same window is the same evaluation and is not counted again ("Generated rules", below).
 - `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
 
 ### Tests (`tests/test_trials.py`)
@@ -1259,3 +1260,75 @@ Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it
 ### Tests (`tests/test_postmortem.py`)
 
 Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
+
+## Generated rules
+
+Code: `engine/generator.py` (pure: no file, no git, no network), `scripts/loop_generate.py`. Plan spec 19, chunk 19.1, acceptance A3 and A4, part of A1 and A2.
+
+```
+python3 scripts/loop_generate.py --rules <pc>/paper_rules.yaml --candidates config/candidates.yaml \
+    --generated <pc>/generated.yaml --archive <pc>/generated-archive.yaml --log <pc>/log/generated.jsonl \
+    --trials <pc>/log/trials.jsonl --date 2026-12-07
+```
+
+The generator proposes parameter neighbours of the rule in force (the leader, `--rules`). It never writes `config/` and never edits the candidates file or the rules file; its files live on `paper-config` beside the loop's other files.
+
+### Neighbours
+
+One dial of the leader is stepped; the strategy type never changes. Every neighbour passes `engine.paper_rules.check`.
+
+| Dial | Steps |
+|---|---|
+| `months` (trend, tsmom) | -3, -1, +1, +3, within 1-24; a missing `months` steps from the type's default (10, 12) |
+| `weeks` (trend_weekly) | -13, -4, +4, +13, within 1-104; default 40 |
+| `vol_target` | on: off, and 0.05 down and up (kept above 0, at most 2); off: on at 0.15 |
+| `symbol` | the other of SPY and QQQ; any other symbol has no swap |
+
+A neighbour whose key (`engine.trials.distinct_key`: key order, defaults and number spellings make no difference) is the leader's or is in the candidates file, the generated file or the archive file is dropped. A missing generated or archive file is empty. An archive entry is either `{rule: {...}, ...}` or a rule with other fields beside it (date, reason, numbers; chunk 19.4 sets the shape): its trading keys are read.
+
+### Scoring and ranking
+
+Each remaining neighbour is run through `engine.backtest.run` and `engine.broker.SimBroker` with `config/limits.yaml` and `config/costs.yaml` (the repo's cost model), $2,000 at the start, cash earning the T-bill rate of `--cash-rate` (default `data/long/rf_daily.csv`). Bars: `--csv SYMBOL=PATH`, defaults SPY = `data/long/sp500_price_daily.csv` and QQQ = `data/long/nasdaq100_daily.csv` (price only), read through `engine.data.load_tuning_bars`. The window runs from `--start` (default 1990-01-02, four years after the first bar, so a 24-month signal is warm) to the last bar on or before 2024-12-02.
+
+The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
+
+### The holdout (A3)
+
+`engine.generator.check_bars` raises `HoldoutError` for any bar dated after 2024-12-02 (in the ADR-0039 holdout, 2024-12-03 to 2026-12-02, or later), and `score` calls it before it runs. The loader clamps first; the check is the second lock. A `--start` after 2024-12-02 is bad input.
+
+### The cap (A4)
+
+At most 3 rules a calendar day (`engine.generator.DAILY_CAP`, the owner's, 2026-12-07), counted from the generator's log by `date`. A second run the same day keeps only the remainder; with none left it scores nothing.
+
+### `generated.yaml`
+
+A YAML list in the shape of `config/candidates.yaml`: one flow mapping a line, trading keys only (`symbol`, `strategy`, `months`, `weeks`, `vol_target`). The script appends; an existing entry is never rewritten. A new file starts with a two-line comment.
+
+### `log/generated.jsonl`
+
+One JSON line per kept rule, oldest first, dates in order:
+
+| Field | Meaning |
+|---|---|
+| `date` | The loop day (`--date`). |
+| `rule` | The rule, trading keys only. |
+| `key` | `engine.trials.distinct_key(rule)`. |
+| `leader` | The key of the rule in force it was stepped from. |
+| `window` | `{start, end}` it was scored on; `end` is on or before 2024-12-02. |
+| `sharpe`, `total_return`, `max_drawdown` | Its numbers on that window. |
+
+### Exit codes and writing
+
+- **0**: at least one rule kept: an entry in `generated.yaml` and a line in the log for each, one stdout line each.
+- **10**: nothing kept and nothing written: the cap is reached, or every neighbour is already known.
+- **2**: bad input (a bad date, an output path under `config/`, two outputs the same file, a corrupt log, registry, rules, candidates, generated or archive file, a symbol with no bars, a bar after 2024-12-02) or a failed run; a message on stderr, nothing written.
+
+The registry is written first (`engine.trials.append`, the only writer): every rule scored is an evaluation, kept or not. Then `generated.yaml` and the log, both or neither: if the log cannot be written the generated file is put back as it was (or removed if the run made it). A failure there is exit 2 with the registry lines kept.
+
+### Not covered
+
+- The loop does not run it yet, and the forward simulation does not score `generated.yaml` (chunk 19.3). Regime-tag signals are chunk 19.2; the archive is written by chunk 19.4.
+
+### Tests (`tests/test_generator.py`, `tests/test_loop_generate.py`)
+
+Made-up bars only. Neighbours of each strategy type inside the allowed values; dedupe whatever the spelling; the cap and a same-day re-run; ranking; a scored rule is a registry line, a re-score not counted twice; the files written, appended, both or neither; every bad input exit 2 with nothing written; A3: a holdout bar raises (in the engine and through the script with a loader that forgot to clamp), and the window and returns end on or before 2024-12-02; no git or network import.
