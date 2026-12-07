@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "date": "2026-12-07",
+ "forward_days": 3,
+ "rule": {
+  "symbol": "QQQ",
+  "strategy": "buyhold",
+  "vol_target": 0.15
+ },
+ "label": "QQQ hold + vol target 15%",
+ "benchmark": "SPY",
+ "regime_rule": "trend: close against the mean of the last 20 closes; volatility: annualised spread of the last 20 daily returns, volatile from 20%; from the benchmark's prices only",
+ "regimes": [
+  [
+   "2026-12-03",
+   "unknown"
+  ],
+  [
+   "2026-12-04",
+   "unknown"
+  ],
+  [
+   "2026-12-07",
+   "unknown"
+  ]
+ ],
+ "worst_days": [
+  {
+   "date": "2026-12-07",
+   "return": -0.003869,
+   "benchmark_return": -0.009595,
+   "regime": "unknown"
+  },
+  {
+   "date": "2026-12-04",
+   "return": -0.002325,
+   "benchmark_return": -0.008295,
+   "regime": "unknown"
+  }
+ ],
+ "episodes": [],
+ "since_last": {
+  "previous_date": null,
+  "new_worst_days": [
+   "2026-12-07",
+   "2026-12-04"
+  ],
+  "new_episodes": 0,
+  "deepest_now": 0.0,
+  "deepest_before": null,
+  "deeper": null
+ },
+ "note": "Information only: it changes no rule and no cost. Under 20 forward days the tags read unknown and a few days of losses are mostly noise."
+}
