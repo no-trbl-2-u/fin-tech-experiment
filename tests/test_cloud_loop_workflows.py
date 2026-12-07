@@ -39,10 +39,11 @@ ACTIONS = ROOT / ".github" / "actions"
 # The five workflows that existed before the loop, and their git blob ids at 2906c96 (the commit
 # chunk 09.1 was cut from): `git ls-tree 2906c96 .github/workflows/`.
 # daily-sim.yml is the one exception: on 2026-12-05 the owner allowed one pull request that edits it
-# (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Its id is
-# that edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
+# 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
+# edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "2fc4812a615fc678406128d893d9d4676cef8b42",
+    "daily-sim.yml": "fd8befba57403988d0c0bc1d9a33c8f82fc468c4",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
     "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
@@ -186,8 +187,41 @@ def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
     run = daily_sim_step("scripts/forward_sim.py")["run"]
     command = " ".join(run[run.index("python scripts/forward_sim.py"):].replace("\\\n", " ").split())
     assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
-                       '--out "results/forward/$(date -u +%F).json"')
+                       '--generated config/generated.yaml --out "results/forward/$(date -u +%F).json"')
     assert run.count("python scripts/forward_sim.py") == 1
+
+
+def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing():
+    """Plan/19, chunk 19.3: generated.yaml from paper-config, read only, beside the candidates. No branch: no
+    file, and forward_sim.py reads a missing --generated file as an empty list. No file on the branch: git
+    prints nothing, the redirect leaves an empty file, `|| true` keeps the step green (tests/test_forward_generated.py)."""
+    lines = code_lines(daily_sim_step("origin/paper-config:paper_rules.yaml")["run"])
+    copy = "git show origin/paper-config:generated.yaml > config/generated.yaml || true"
+    assert copy in lines
+    assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy) < lines.index("fi")
+
+
+def test_daily_sim_fetches_the_generated_rules_symbols(tmp_path):
+    """The SYMS line reads the generated file when it is there, and works when it is missing or empty."""
+    import sys
+    run = daily_sim_step("scripts/forward_sim.py")["run"]
+    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python -c "))
+    code = line[len('SYMS=$(python -c "'):-len('")')]
+    assert "config/generated.yaml" in code
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "candidates.yaml").write_text("- {symbol: QQQ, strategy: buyhold}\n")
+    (tmp_path / "config" / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: buyhold\n")
+
+    def syms():
+        return subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
+                              check=True).stdout.split()
+
+    assert syms() == ["QQQ", "SPY"]                                       # no generated file
+    (tmp_path / "config" / "generated.yaml").write_text("")
+    assert syms() == ["QQQ", "SPY"]                                       # an empty one (git show found none)
+    (tmp_path / "config" / "generated.yaml").write_text(
+        "# made up\n- {symbol: IWM, strategy: regime, regimes: [up-calm]}\n")
+    assert syms() == ["IWM", "QQQ", "SPY"]
 
 
 def test_daily_sim_stays_green_with_no_ai_trader_folder_on_the_branch():
