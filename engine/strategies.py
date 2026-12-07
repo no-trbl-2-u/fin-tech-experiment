@@ -30,6 +30,11 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   visible close is strictly above the simple average of the last `days` daily closes (that one
   included), else cash. Every bar of the symbol counts, so for crypto weekends count. With fewer
   than `days` closes the answer is cash. It reads no month-end or week-end flag.
+- RegimeFilter(symbol, regimes): holds the symbol only while its price-only regime tag
+  (engine/regime.py: trend over TREND_DAYS closes, volatility over VOL_DAYS returns) is one of
+  `regimes` (plan/19, chunk 19.2). The tag is that of the latest visible close, so the weight
+  decided at the close of day t-1 (and held through day t) comes from closes up to t-1 only.
+  "unknown" (fewer than TREND_DAYS closes or VOL_DAYS returns) is cash. Uses no calendar flag.
 - DualMomentum(risky, out, months=12): Antonacci's dual momentum (plan 15, a fixed baseline;
   sources and departures in docs/specs/strategies.md). At each completed month-end, rank the
   `risky` symbols by return over the last `months` calendar months (month-end close over the
@@ -54,6 +59,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from engine import regime
 from engine.broker import Order
 
 log = logging.getLogger(__name__)
@@ -148,6 +154,35 @@ class TrendSMADaily:
             return {self.symbol: 0.0}
         window = closes[-self.days:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.days else 0.0}
+
+
+class RegimeFilter:
+    """Hold `symbol` only while the regime tag of its own closes is in `regimes` (plan/19, 19.2)."""
+    NEED = max(regime.TREND_DAYS, regime.VOL_DAYS + 1)      # closes behind one tag
+
+    def __init__(self, symbol, regimes):
+        ok = (isinstance(regimes, (list, tuple, set, frozenset)) and regimes
+              and all(isinstance(t, str) and t in regime.REGIMES for t in regimes))
+        if not ok:
+            raise ValueError(f"regimes must be a non-empty set drawn from {list(regime.REGIMES)}")
+        self.symbol, self.regimes = symbol, tuple(sorted(set(regimes)))
+
+    def tag(self, bars):
+        """The regime tag of the latest visible close of the symbol: engine.regime.tags on the last NEED
+        closes, which is the full series' last tag (both windows lie inside them)."""
+        tail = []
+        for b in reversed(bars):
+            if b.symbol == self.symbol:
+                tail.append(b)
+                if len(tail) == self.NEED:
+                    break
+        if len(tail) < self.NEED:
+            return regime.UNKNOWN
+        tail.reverse()
+        return regime.tags([[b.date, b.close] for b in tail])[-1][1]
+
+    def target_weights(self, bars, ctx):
+        return {self.symbol: 1.0 if self.tag(bars) in self.regimes else 0.0}
 
 
 class TSMOM(TrendSMA):

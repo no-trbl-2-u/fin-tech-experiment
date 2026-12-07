@@ -63,7 +63,7 @@ What a later reader of the candidates file does with the words is outside this m
 `check(idea)` returns the idea or raises `IdeaError`. The message starts with the name of the field at fault, and the error's `field` attribute holds it. Fields are checked in the order of the table; the first fault is the one reported.
 
 1. **Malformed.** Not a JSON object; a field missing (`<field>: missing`); a field that is not one of the nine (`unknown fields: [...]`); a field of the wrong type, form or length, as in the table and under "Text".
-2. **A type that already exists.** A `strategy_name` in `engine.paper_rules.STRATEGIES` (today `buyhold`, `trend`, `trend_weekly`, `tsmom`). What the allowed rules can already express is a rule change for the loop to make, not an idea. The set is read when `check` runs, so a type added later is refused from then on.
+2. **A type that already exists.** A `strategy_name` in `engine.paper_rules.STRATEGIES` (today `buyhold`, `trend`, `trend_weekly`, `tsmom`, `regime`). What the allowed rules can already express is a rule change for the loop to make, not an idea. The set is read when `check` runs, so a type added later is refused from then on.
 3. **A test that reaches the holdout.** A `test_window_end` after 2024-12-02. Tests run on the tuning window only; the holdout (2024-12-03 to 2026-12-02) stays sealed.
 4. **A blocked symbol.** A symbol in `engine.governor.ALWAYS_BLOCKED` (today `ANT`: `CHARTER.md` s2, ADR-0003).
 5. **A symbol of the wrong shape.** Each symbol is put through `engine.paper_rules.check`, the check the paper bot uses: one US equity ticker, capitals only, 5 letters at most. The shape is not copied into this module.

@@ -17,6 +17,7 @@ VOLATILE = 0.20              # annualised: SPY's long-run daily spread is about 
 WORST_N = 5
 MIN_EPISODE = 0.01           # a drawdown under 1% is not an episode
 UNKNOWN = "unknown"
+REGIMES = ("up-calm", "up-volatile", "down-calm", "down-volatile")   # every tag but UNKNOWN
 
 
 def tags(curve):

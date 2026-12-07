@@ -114,11 +114,21 @@ Read 2026-12-04.
 - Through the backtest as crypto, the buy at the bar after the signal: `test_daily_trend_through_the_backtest_buys_at_the_next_bar_after_the_signal`.
 - `test_daily_trend_is_not_a_rule_the_daily_loop_can_select`.
 
+## Regime filter (`RegimeFilter`, paper type `regime`)
+
+Plan 19, chunk 19.2. `RegimeFilter(symbol, regimes)` holds the symbol (weight 1.0) only while the price-only regime tag of the symbol's own closes is one of `regimes`, else cash. The tag is `engine.regime`'s, unchanged: trend `up` when the close is at or above the mean of the last 20 closes, else `down`; `volatile` when the annualised spread of the last 20 daily returns is at least 0.20, else `calm`. Here the benchmark the tag reads is the traded symbol itself, not SPY.
+
+- `regimes` is a non-empty list of distinct tags from `up-calm`, `up-volatile`, `down-calm`, `down-volatile`, in any order (the label and `rule_key` sort it). It has no default: a `regime` rule without it is a `RulesError`.
+- No look-ahead: the tag is that of the latest visible close, so the weight decided at the close of day t-1, and held through day t (the trade is at day t's open), comes from closes up to t-1 only. A price on day t cannot change the position held on day t.
+- `unknown` (fewer than 21 closes, the warm-up) is cash. It reads no month-end or week-end flag, so the signal can change on any session.
+- It reads only the last 21 closes of the symbol, which give the same tag as `engine.regime.tags` on the whole series (tested equal).
+- Tests (`tests/test_regime_filter.py`, made-up bars): the tag equals `engine.regime.tags` at every day; warm-up is cash; holds only in the set; reads only its own symbol; a crash at day t's close leaves the fills and shares through day t unchanged and moves the position from day t+1; `check`, `build`, `label` and the key, whatever the order of `regimes`.
+
 ## How a type is added
 
 The paper rules (`engine/paper_rules.py`) name a strategy type by a word in `strategy:`. Every type is one entry in one table there, `TABLE`: the name, a builder (rules to a strategy object), a label (the words after the symbol, for example `trend 10m`) and the keys of its own that it reads (`months`, `weeks`). `STRATEGIES`, `check`, `build` and `label` all read that table, so a type cannot be allowed in one place and missing in another. A name that is not in the table is a `RulesError` in `check`, `build` and `label`; it never trades as some other type.
 
-The four entries today: `buyhold` (`BuyAndHold`, label `hold`, no keys), `trend` (`TrendSMA`, `months`, default 10), `tsmom` (`TSMOM`, `months`, default 12), `trend_weekly` (`TrendSMAWeekly`, `weeks`, default 40). `vol_target` is not a type: it wraps any of them (`VolTarget`).
+The five entries today: `buyhold` (`BuyAndHold`, label `hold`, no keys), `trend` (`TrendSMA`, `months`, default 10), `tsmom` (`TSMOM`, `months`, default 12), `trend_weekly` (`TrendSMAWeekly`, `weeks`, default 40), `regime` (`RegimeFilter`, `regimes`, required, label `regime ` and the tags sorted and joined by `+`, for example `regime up-calm+up-volatile`; plan 19, chunk 19.2). `vol_target` is not a type: it wraps any of them (`VolTarget`).
 
 A new type arrives as a promoted idea with its own spec (`plan/`), never straight from the daily loop. Its build chunk does four things:
 
