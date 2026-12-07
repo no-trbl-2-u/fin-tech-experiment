@@ -1,4 +1,5 @@
-"""Rule generator (plan/19, chunk 19.1): parameter neighbours of the rule in force, scored on the tuning window.
+"""Rule generator (plan/19, chunks 19.1 and 19.2): parameter neighbours of the rule in force and regime-tag
+signals, scored on the tuning window.
 
 Pure: no file, no git, no network. `scripts/loop_generate.py` reads and writes the files.
 Spec: docs/specs/loop-log.md, "Generated rules".
@@ -8,8 +9,15 @@ Spec: docs/specs/loop-log.md, "Generated rules".
     * `months` (trend, tsmom) by MONTH_STEPS, within 1-24 (a missing `months` steps from the default);
     * `weeks` (trend_weekly) by WEEK_STEPS, within 1-104;
     * `vol_target`: off when on; on at VOL_ON when off; when on, VOL_STEP up and down (kept > 0, <= 2);
-    * `symbol`: the other of SPY and QQQ (SYMBOL_SWAP); any other symbol has no swap.
+    * `symbol`: the other of SPY and QQQ (SYMBOL_SWAP); any other symbol has no swap;
+    * `regimes` (a regime leader): each tag of engine.regime.REGIMES added or taken away, never leaving
+      none or all four (all four is buy-and-hold after the warm-up).
   The strategy type is never changed. The leader itself and repeats are left out.
+- `regime_signals(rule)` (19.2): regime rules (`strategy: regime`, engine/paper_rules.py) on the
+  leader's symbol, one for each set of REGIME_SETS, without a vol target. The tag is the symbol's
+  own price-only regime (engine/regime.py); the symbol is the benchmark it reads.
+- `proposals(rule)`: the neighbours, then the regime signals, without the leader or a repeat: one
+  pool, scored and ranked together, so the day's cap counts both kinds.
 - `fresh(rules, *known)`: the rules whose key (`engine.trials.distinct_key`, so key order, defaults
   and number spellings do not matter) is in none of the `known` lists (the candidates, generated
   and archive files).
@@ -35,6 +43,7 @@ from engine import holdout, paper_rules, trials
 from engine.backtest import run
 from engine.broker import SimBroker
 from engine.metrics import compute
+from engine.regime import REGIMES
 
 DAILY_CAP = 3                       # owner, 2026-12-07 (plan/19 A4)
 SYMBOL_SWAP = {"SPY": "QQQ", "QQQ": "SPY"}
@@ -42,6 +51,8 @@ MONTH_STEPS = (-3, -1, 1, 3)
 WEEK_STEPS = (-13, -4, 4, 13)
 VOL_ON = 0.15                       # the vol target the candidates use
 VOL_STEP = 0.05
+REGIME_SETS = (("up-calm",), ("up-calm", "up-volatile"), ("down-calm", "up-calm"),
+               ("down-calm", "up-calm", "up-volatile"))   # 19.2: calm up; up; calm; all but down-volatile
 DEFAULTS = {"trend": ("months", 10), "tsmom": ("months", 12), "trend_weekly": ("weeks", 40)}
 RANGES = {"months": (1, 24), "weeks": (1, 104)}
 CAPITAL = 2000.0                    # ADR-0024, as the grid and the forward simulation
@@ -56,9 +67,11 @@ class GeneratorError(ValueError):
 
 
 def trading(rule):
-    """The rule's trading keys only, in the order symbol, strategy, months, weeks, vol_target."""
-    order = ("symbol", "strategy", "months", "weeks", "vol_target")
+    """The rule's trading keys only, in the order symbol, strategy, months, weeks, regimes, vol_target."""
+    order = ("symbol", "strategy", "months", "weeks", "regimes", "vol_target")
     out = {k: rule[k] for k in order if k in rule}
+    if isinstance(out.get("regimes"), (list, tuple)) and all(isinstance(t, str) for t in out["regimes"]):
+        out["regimes"] = sorted(out["regimes"])          # one spelling: a sorted list
     out.update({k: v for k, v in rule.items() if k not in out and k not in _META})
     return out
 
@@ -100,8 +113,30 @@ def neighbours(rule):
         out.append({**base, "vol_target": VOL_ON})
     if base["symbol"] in SYMBOL_SWAP:
         out.append({**base, "symbol": SYMBOL_SWAP[base["symbol"]]})
+    if base["strategy"] == "regime":
+        have = set(base["regimes"])
+        for t in REGIMES:
+            nxt = have ^ {t}
+            if 0 < len(nxt) < len(REGIMES):
+                out.append({**base, "regimes": sorted(nxt)})
+    return _unique(base, out)
+
+
+def regime_signals(rule):
+    """Regime rules on `rule`'s symbol, one per set of REGIME_SETS, checked, without `rule` itself."""
+    base = checked(rule)
+    return _unique(base, [{"symbol": base["symbol"], "strategy": "regime", "regimes": list(s)} for s in REGIME_SETS])
+
+
+def proposals(rule):
+    """The neighbours of `rule`, then its regime signals: one pool, without `rule` or a repeat."""
+    base = checked(rule)
+    return _unique(base, neighbours(base) + regime_signals(base))
+
+
+def _unique(base, rules):
     seen, res = {key(base)}, []
-    for r in out:
+    for r in rules:
         r = checked(r)
         k = key(r)
         if k not in seen:

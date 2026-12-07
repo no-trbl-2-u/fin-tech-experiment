@@ -84,7 +84,10 @@ def test_proposes_neighbours_not_in_the_candidates_file(box, capsys):
     before = (box / "candidates.yaml").read_bytes()
     assert lg.main(args(box)) == 0
     got = generated(box)
-    assert sorted(map(gen.key, got)) == ["QQQ hold + vol target 0.1", "QQQ hold + vol target 0.2"]
+    pool = gen.fresh(gen.proposals(yaml.safe_load(LEADER)), yaml.safe_load(CANDIDATES))
+    assert len(got) == 3 and {gen.key(r) for r in got} <= {gen.key(r) for r in pool}
+    assert {gen.key(r) for r in pool} >= {"QQQ hold + vol target 0.1", "QQQ hold + vol target 0.2",
+                                          "QQQ regime up-calm", "QQQ regime up-calm+up-volatile"}
     cand_keys = {gen.key(c) for c in yaml.safe_load(CANDIDATES)}
     assert not any(gen.key(r) in cand_keys for r in got)
     assert (box / "candidates.yaml").read_bytes() == before            # the owner file is untouched
@@ -92,13 +95,14 @@ def test_proposes_neighbours_not_in_the_candidates_file(box, capsys):
     lines = log(box)
     assert [d["key"] for d in lines] == [gen.key(r) for r in got]
     assert all(d["date"] == DAY and d["leader"] == "QQQ hold + vol target 0.15" for d in lines)
-    assert "proposed QQQ hold + vol target" in capsys.readouterr().out
+    assert "proposed QQQ " in capsys.readouterr().out
 
 
 def test_generated_entries_have_the_candidates_shape(box):
     assert lg.main(args(box)) == 0
     for r in generated(box):
-        assert set(r) <= {"symbol", "strategy", "months", "weeks", "vol_target"}
+        assert set(r) <= {"symbol", "strategy", "months", "weeks", "regimes", "vol_target"}
+        assert gen.checked(r) == r
 
 
 # ---- A2 (partial): every rule scored is a registry line ------------------------------------------------
@@ -107,7 +111,7 @@ def test_every_scored_rule_is_a_trial_line_kept_or_not(box):
     (box / "rules.yaml").write_text(WEEKLY, encoding="utf-8")
     assert lg.main(args(box)) == 0
     reg = trials.read(box / "log" / "trials.jsonl")
-    scored = gen.fresh(gen.neighbours(yaml.safe_load(WEEKLY)), yaml.safe_load(CANDIDATES))
+    scored = gen.fresh(gen.proposals(yaml.safe_load(WEEKLY)), yaml.safe_load(CANDIDATES))
     assert len(scored) > 3
     assert sorted(d["key"] for d in reg) == sorted(gen.key(r) for r in scored)
     assert all(d["source"] == "loop" and d["run"] == gen.RUN and d["recorded"] == DAY for d in reg)
@@ -151,20 +155,56 @@ def test_kept_rules_are_the_best_ranked(box):
     (box / "rules.yaml").write_text(WEEKLY, encoding="utf-8")
     assert lg.main(args(box)) == 0
     reg = trials.read(box / "log" / "trials.jsonl")
-    best = sorted(reg, key=lambda d: -d["gate"]["sharpe"])[:3]
+    best = sorted(reg, key=lambda d: (-d["gate"]["sharpe"], -d["gate"]["total_return"], d["key"]))[:3]
     assert {d["key"] for d in best} == {d["key"] for d in log(box)}
 
 
 # ---- dedupe -------------------------------------------------------------------------------------
 
 def test_drops_rules_in_the_generated_and_archive_files(box):
-    (box / "generated.yaml").write_text("- {symbol: QQQ, strategy: buyhold, vol_target: 0.10}\n", encoding="utf-8")
+    (box / "generated.yaml").write_text(
+        "- {symbol: QQQ, strategy: buyhold, vol_target: 0.10}\n- {symbol: QQQ, strategy: regime, regimes: [up-calm]}\n"
+        "- {symbol: QQQ, strategy: regime, regimes: [up-volatile, up-calm]}\n"               # any order
+        "- {strategy: regime, symbol: QQQ, regimes: [up-calm, down-calm]}\n", encoding="utf-8")
     (box / "generated-archive.yaml").write_text(
-        "- {rule: {symbol: QQQ, strategy: buyhold, vol_target: 0.2}, archived_on: 2026-12-06, reason: trails}\n",
+        "- {rule: {symbol: QQQ, strategy: buyhold, vol_target: 0.2}, archived_on: 2026-12-06, reason: trails}\n"
+        "- {symbol: QQQ, strategy: regime, regimes: [up-volatile, down-calm, up-calm], reason: trails}\n",
         encoding="utf-8")
     before = snapshot(box)
-    assert lg.main(args(box)) == lg.NOTHING                          # every neighbour is known
+    assert lg.main(args(box)) == lg.NOTHING                          # every proposal is known
     assert snapshot(box) == before
+
+
+# ---- 19.2: regime-tag signals, beside the neighbours, under the same cap ------------------------------------
+
+def test_a1_regime_signals_are_proposed_written_and_counted_under_the_same_cap(box):
+    (box / "generated.yaml").write_text("- {symbol: QQQ, strategy: buyhold, vol_target: 0.1}\n"
+                                        "- {symbol: QQQ, strategy: buyhold, vol_target: 0.2}\n", encoding="utf-8")
+    assert lg.main(args(box)) == 0                                   # only regime signals are left to propose
+    new = generated(box)[2:]
+    assert len(new) == 3 and all(r["strategy"] == "regime" and r["symbol"] == "QQQ" for r in new)
+    assert all(r["regimes"] == sorted(r["regimes"]) and gen.checked(r) == r for r in new)
+    cand_keys = {gen.key(c) for c in yaml.safe_load(CANDIDATES)}
+    assert not any(gen.key(r) in cand_keys for r in new)              # A1: rules not in the candidates file
+    reg = trials.read(box / "log" / "trials.jsonl")
+    assert sorted(d["key"] for d in reg) == sorted(gen.key(r) for r in gen.regime_signals(yaml.safe_load(LEADER)))
+    assert [d["key"] for d in log(box)] == [gen.key(r) for r in new]
+    text = (box / "generated.yaml").read_text(encoding="utf-8")
+    assert "regimes: [up-calm]" in text or "regimes: [up-calm, up-volatile]" in text
+    assert lg.main(args(box)) == lg.NOTHING                          # the cap counts regime signals too
+
+
+def test_neighbours_and_regime_signals_share_one_ranked_pool_and_the_cap(box):
+    seed = {"date": DAY, "rule": {"symbol": "SPY", "strategy": "buyhold"}, "key": "SPY hold", "leader": "x",
+            "window": {"start": "2023-06-01", "end": "2024-12-02"}, "sharpe": 1.0, "total_return": 0.1,
+            "max_drawdown": 0.1}
+    (box / "log" / "generated.jsonl").write_text((json.dumps(seed) + "\n") * 2, encoding="utf-8")
+    assert lg.main(args(box)) == 0
+    reg = trials.read(box / "log" / "trials.jsonl")
+    kinds = {d["rule"]["strategy"] for d in reg}
+    assert kinds == {"buyhold", "regime"}                             # both kinds scored together
+    best = sorted(reg, key=lambda d: (-d["gate"]["sharpe"], -d["gate"]["total_return"], d["key"]))[0]
+    assert len(generated(box)) == 1 and gen.key(generated(box)[0]) == best["key"] and len(log(box)) == 3
 
 
 def test_appends_never_rewrites_the_generated_file(box):
@@ -172,7 +212,7 @@ def test_appends_never_rewrites_the_generated_file(box):
     (box / "generated.yaml").write_text(old, encoding="utf-8")
     assert lg.main(args(box)) == 0
     text = (box / "generated.yaml").read_text(encoding="utf-8")
-    assert text.startswith(old + "\n") and len(generated(box)) == 3
+    assert text.startswith(old + "\n") and len(generated(box)) == 4      # the old entry and 3 new
 
 
 # ---- exit 2 and write-both-or-neither -----------------------------------------------------------------

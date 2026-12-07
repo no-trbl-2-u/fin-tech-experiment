@@ -1271,7 +1271,7 @@ python3 scripts/loop_generate.py --rules <pc>/paper_rules.yaml --candidates conf
     --trials <pc>/log/trials.jsonl --date 2026-12-07
 ```
 
-The generator proposes parameter neighbours of the rule in force (the leader, `--rules`). It never writes `config/` and never edits the candidates file or the rules file; its files live on `paper-config` beside the loop's other files.
+The generator proposes parameter neighbours of the rule in force (the leader, `--rules`) and, since chunk 19.2, regime-tag signals on its symbol. It never writes `config/` and never edits the candidates file or the rules file; its files live on `paper-config` beside the loop's other files.
 
 ### Neighbours
 
@@ -1283,12 +1283,17 @@ One dial of the leader is stepped; the strategy type never changes. Every neighb
 | `weeks` (trend_weekly) | -13, -4, +4, +13, within 1-104; default 40 |
 | `vol_target` | on: off, and 0.05 down and up (kept above 0, at most 2); off: on at 0.15 |
 | `symbol` | the other of SPY and QQQ; any other symbol has no swap |
+| `regimes` (regime) | each of the four tags added or taken away, never leaving none or all four |
 
-A neighbour whose key (`engine.trials.distinct_key`: key order, defaults and number spellings make no difference) is the leader's or is in the candidates file, the generated file or the archive file is dropped. A missing generated or archive file is empty. An archive entry is either `{rule: {...}, ...}` or a rule with other fields beside it (date, reason, numbers; chunk 19.4 sets the shape): its trading keys are read.
+### Regime-tag signals (19.2)
+
+Beside the neighbours, the generator proposes rules of the `regime` type (`docs/specs/strategies.md`, "Regime filter") on the leader's symbol, without a vol target, one for each set of `engine.generator.REGIME_SETS`: `{up-calm}`, `{up-calm, up-volatile}` (trend up), `{up-calm, down-calm}` (calm) and `{up-calm, up-volatile, down-calm}` (all but down-volatile). The tag is the symbol's own price-only regime (`engine/regime.py`), a day's position from closes up to the day before. Neighbours and regime signals are one pool (`engine.generator.proposals`): deduped, scored and ranked together, so the cap of 3 a day counts both kinds together.
+
+A proposal whose key (`engine.trials.distinct_key`: key order, defaults and number spellings make no difference) is the leader's or is in the candidates file, the generated file or the archive file is dropped. A missing generated or archive file is empty. An archive entry is either `{rule: {...}, ...}` or a rule with other fields beside it (date, reason, numbers; chunk 19.4 sets the shape): its trading keys are read.
 
 ### Scoring and ranking
 
-Each remaining neighbour is run through `engine.backtest.run` and `engine.broker.SimBroker` with `config/limits.yaml` and `config/costs.yaml` (the repo's cost model), $2,000 at the start, cash earning the T-bill rate of `--cash-rate` (default `data/long/rf_daily.csv`). Bars: `--csv SYMBOL=PATH`, defaults SPY = `data/long/sp500_price_daily.csv` and QQQ = `data/long/nasdaq100_daily.csv` (price only), read through `engine.data.load_tuning_bars`. The window runs from `--start` (default 1990-01-02, four years after the first bar, so a 24-month signal is warm) to the last bar on or before 2024-12-02.
+Each remaining proposal is run through `engine.backtest.run` and `engine.broker.SimBroker` with `config/limits.yaml` and `config/costs.yaml` (the repo's cost model), $2,000 at the start, cash earning the T-bill rate of `--cash-rate` (default `data/long/rf_daily.csv`). Bars: `--csv SYMBOL=PATH`, defaults SPY = `data/long/sp500_price_daily.csv` and QQQ = `data/long/nasdaq100_daily.csv` (price only), read through `engine.data.load_tuning_bars`. The window runs from `--start` (default 1990-01-02, four years after the first bar, so a 24-month signal is warm) to the last bar on or before 2024-12-02.
 
 The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
 
@@ -1302,7 +1307,7 @@ At most 3 rules a calendar day (`engine.generator.DAILY_CAP`, the owner's, 2026-
 
 ### `generated.yaml`
 
-A YAML list in the shape of `config/candidates.yaml`: one flow mapping a line, trading keys only (`symbol`, `strategy`, `months`, `weeks`, `vol_target`). The script appends; an existing entry is never rewritten. A new file starts with a two-line comment.
+A YAML list in the shape of `config/candidates.yaml`: one flow mapping a line, trading keys only (`symbol`, `strategy`, `months`, `weeks`, `regimes`, `vol_target`; `regimes` as a sorted flow list, for example `regimes: [up-calm, up-volatile]`). The script appends; an existing entry is never rewritten. A new file starts with a three-line comment.
 
 ### `log/generated.jsonl`
 
@@ -1320,15 +1325,15 @@ One JSON line per kept rule, oldest first, dates in order:
 ### Exit codes and writing
 
 - **0**: at least one rule kept: an entry in `generated.yaml` and a line in the log for each, one stdout line each.
-- **10**: nothing kept and nothing written: the cap is reached, or every neighbour is already known.
+- **10**: nothing kept and nothing written: the cap is reached, or every proposal is already known.
 - **2**: bad input (a bad date, an output path under `config/`, two outputs the same file, a corrupt log, registry, rules, candidates, generated or archive file, a symbol with no bars, a bar after 2024-12-02) or a failed run; a message on stderr, nothing written.
 
 The registry is written first (`engine.trials.append`, the only writer): every rule scored is an evaluation, kept or not. Then `generated.yaml` and the log, both or neither: if the log cannot be written the generated file is put back as it was (or removed if the run made it). A failure there is exit 2 with the registry lines kept.
 
 ### Not covered
 
-- The loop does not run it yet, and the forward simulation does not score `generated.yaml` (chunk 19.3). Regime-tag signals are chunk 19.2; the archive is written by chunk 19.4.
+- The loop does not run it yet, and the forward simulation does not score `generated.yaml` (chunk 19.3). The archive is written by chunk 19.4.
 
 ### Tests (`tests/test_generator.py`, `tests/test_loop_generate.py`)
 
-Made-up bars only. Neighbours of each strategy type inside the allowed values; dedupe whatever the spelling; the cap and a same-day re-run; ranking; a scored rule is a registry line, a re-score not counted twice; the files written, appended, both or neither; every bad input exit 2 with nothing written; A3: a holdout bar raises (in the engine and through the script with a loader that forgot to clamp), and the window and returns end on or before 2024-12-02; no git or network import.
+Made-up bars only. Neighbours of each strategy type inside the allowed values; regime signals on the leader's symbol beside them, keyed whatever the order of `regimes`, in one pool under the shared cap (a regime signal is kept when it ranks first, and the day still adds at most 3); dedupe whatever the spelling; the cap and a same-day re-run; ranking; a scored rule is a registry line, a re-score not counted twice; the files written, appended, both or neither; every bad input exit 2 with nothing written; A3: a holdout bar raises (in the engine and through the script with a loader that forgot to clamp), and the window and returns end on or before 2024-12-02; no git or network import.

@@ -1,17 +1,18 @@
-"""Propose parameter neighbours of the rule in force as new paper rules (plan/19, chunk 19.1).
+"""Propose parameter neighbours of the rule in force and regime-tag signals as new paper rules (plan/19, 19.1-19.2).
 
   python3 scripts/loop_generate.py --rules paper_rules.yaml --candidates config/candidates.yaml \
       --generated generated.yaml --archive generated-archive.yaml --log log/generated.jsonl \
       --trials log/trials.jsonl --date 2026-12-07
 
-The leader is the rule in force (`--rules`). Its neighbours (engine/generator.py: one dial stepped)
-that are in none of the candidates, generated and archive files are scored on the tuning window,
-ranked by Sharpe (net of the repo's cost model) and the top ones under the day's cap are kept.
+The leader is the rule in force (`--rules`). Its neighbours (engine/generator.py: one dial stepped) and
+the regime-tag signals on its symbol (`strategy: regime`, 19.2) that are in none of the candidates,
+generated and archive files are scored on the tuning window as one pool, ranked by Sharpe (net of the
+repo's cost model) and the top ones under the day's cap are kept: the cap counts both kinds together.
 
 Exit 0: at least one rule kept: one entry appended to the generated file and one line to the log
         for each; one line on stdout for each.
 Exit 10: nothing kept and nothing written: the day's cap is reached (DAILY_CAP lines of the log
-        carry `--date`), or every neighbour is already in one of the three files.
+        carry `--date`), or every proposal is already in one of the three files.
 Exit 2: bad input or a failed run, nothing written; a message on stderr naming the flag or file.
 
 Writing order: the trial registry first (`--trials`, `engine.trials.append`, the only writer): one
@@ -53,7 +54,8 @@ NOTHING = 10
 LOG_FIELDS = ("date", "rule", "key", "leader", "window", "sharpe", "total_return", "max_drawdown")
 DEFAULT_CSV = {"SPY": "data/long/sp500_price_daily.csv", "QQQ": "data/long/nasdaq100_daily.csv"}
 DEFAULT_START = "1990-01-02"
-HEADER = ("# Paper rules proposed by scripts/loop_generate.py (plan/19): parameter neighbours of the rule in force.\n"
+HEADER = ("# Paper rules proposed by scripts/loop_generate.py (plan/19): parameter neighbours of the rule in force\n"
+          "# and regime-tag signals on its symbol.\n"
           "# Same keys as config/candidates.yaml. Appended, never rewritten; an entry leaves only for the archive.\n")
 
 
@@ -144,7 +146,10 @@ def entry(rule):
     """One line of the generated file: a flow mapping in the candidates file's style."""
     parts = []
     for k, v in gen.trading(rule).items():
-        parts.append(f"{k}: {v!r}" if isinstance(v, float) else f"{k}: {v}")
+        if isinstance(v, (list, tuple)):
+            parts.append(f"{k}: [{', '.join(map(str, v))}]")
+        else:
+            parts.append(f"{k}: {v!r}" if isinstance(v, float) else f"{k}: {v}")
     text = "- {" + ", ".join(parts) + "}\n"
     if yaml.safe_load(text) != [gen.trading(rule)]:          # never write a line that reads back differently
         raise GenError(f"generated: {rule} cannot be written as one line")
@@ -253,9 +258,9 @@ def main(argv=None):
         print(f"loop_generate: nothing generated: the cap is reached ({gen.DAILY_CAP} rules on {a.date}); "
               "nothing written")
         return NOTHING
-    todo = gen.fresh(gen.neighbours(leader), [leader], cands, generated, archived)
+    todo = gen.fresh(gen.proposals(leader), [leader], cands, generated, archived)
     if not todo:
-        print(f"loop_generate: nothing generated: every neighbour of {gen.key(leader)} is already a candidate, "
+        print(f"loop_generate: nothing generated: every proposal from {gen.key(leader)} is already a candidate, "
               "generated or archived; nothing written")
         return NOTHING
 

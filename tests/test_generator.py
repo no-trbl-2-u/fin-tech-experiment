@@ -131,3 +131,65 @@ def test_a3_the_scoring_window_ends_on_or_before_the_tuning_end():
     assert s["window"]["end"] == holdout.TUNING_END.isoformat() or \
         date.fromisoformat(s["window"]["end"]) + timedelta(days=4) > holdout.TUNING_END
     assert all(date.fromisoformat(d) <= holdout.TUNING_END for d, _ in s["returns"])
+
+
+# ---- 19.2: regime-tag signals ---------------------------------------------------------------------
+
+def test_regime_signals_on_the_leaders_symbol_checked_and_keyed():
+    got = g.regime_signals(LEADER)
+    assert [g.key(r) for r in got] == ["QQQ regime up-calm", "QQQ regime up-calm+up-volatile",
+                                       "QQQ regime down-calm+up-calm", "QQQ regime down-calm+up-calm+up-volatile"]
+    for r in got:
+        assert r["symbol"] == "QQQ" and r["strategy"] == "regime" and "vol_target" not in r
+        assert r["regimes"] == sorted(r["regimes"]) and g.checked(r) == r
+    assert {r["symbol"] for r in g.regime_signals({"symbol": "IWM", "strategy": "trend", "months": 6})} == {"IWM"}
+
+
+def test_proposals_are_one_pool_of_neighbours_then_regime_signals_without_the_leader():
+    assert g.proposals(LEADER) == g.neighbours(LEADER) + g.regime_signals(LEADER)
+    lead = {"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm"]}
+    keys = [g.key(r) for r in g.proposals(lead)]
+    assert g.key(lead) not in keys and len(keys) == len(set(keys))
+
+
+def test_neighbours_of_a_regime_leader_add_or_take_one_tag():
+    lead = {"symbol": "SPY", "strategy": "regime", "regimes": ["up-volatile", "up-calm"]}
+    sets = [tuple(r["regimes"]) for r in g.neighbours(lead) if r.get("vol_target") is None and r["symbol"] == "SPY"]
+    assert sets == [("up-volatile",), ("up-calm",), ("down-calm", "up-calm", "up-volatile"),
+                    ("down-volatile", "up-calm", "up-volatile")]
+    one = g.neighbours({"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm"]})
+    assert all(r["regimes"] and len(r["regimes"]) < 4 for r in one)          # never none, never all four
+    assert {"symbol": "QQQ", "strategy": "regime", "regimes": ["up-calm"]} in one
+
+
+def test_fresh_drops_a_known_regime_rule_whatever_the_order_of_its_tags():
+    known = [{"strategy": "regime", "regimes": ["up-volatile", "up-calm"], "symbol": "QQQ"}]
+    got = g.fresh(g.regime_signals(LEADER), known)
+    assert "QQQ regime up-calm+up-volatile" not in [g.key(r) for r in got] and len(got) == 3
+
+
+def test_a_regime_signal_scores_on_the_tuning_window_and_is_a_registry_line():
+    r = g.regime_signals(LEADER)[1]
+    s = g.score(r, bars(), relaxed_limits(), costs(), start=date(2023, 3, 1))
+    assert s["key"] == "QQQ regime up-calm+up-volatile" and s["metrics"]["fills"] > 0
+    line = g.trial_line(s, "2026-12-07", costs=costs())
+    assert trials.check(line) is line and line["rule"] == r
+
+
+def test_a3_a_regime_signal_refuses_a_holdout_bar_and_ends_by_the_tuning_end():
+    r = g.regime_signals(LEADER)[0]
+    with pytest.raises(holdout.HoldoutError):
+        g.score(r, bars(start=date(2024, 6, 3), n=200), relaxed_limits(), costs(), start=date(2024, 6, 10))
+    s = g.score(r, holdout.clamp(bars(start=date(2024, 3, 1), n=300)), relaxed_limits(), costs(),
+                start=date(2024, 4, 1))
+    assert date.fromisoformat(s["window"]["end"]) <= holdout.TUNING_END
+    assert all(date.fromisoformat(d) <= holdout.TUNING_END for d, _ in s["returns"])
+
+
+def test_the_cap_counts_neighbours_and_regime_signals_together():
+    def sc(k, sh):
+        return {"key": k, "metrics": {"sharpe": sh, "total_return": 0.1}}
+    pool = [sc("QQQ hold", 1.0), sc("QQQ regime up-calm", 3.0), sc("QQQ hold + vol target 0.2", 2.0),
+            sc("QQQ regime down-calm+up-calm", 0.5)]
+    room = g.remaining([{"date": "2026-12-07"}], "2026-12-07")
+    assert room == 2 and [s["key"] for s in g.pick(pool, room)] == ["QQQ regime up-calm", "QQQ hold + vol target 0.2"]
