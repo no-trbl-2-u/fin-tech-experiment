@@ -107,3 +107,7 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-06 · 06.2 · SPY buy-and-hold port ready for the owner to paste · 08a540d2..08a540d2
 - 2026-12-06 · 18.11 · 0015 and 0016 re-run on one basis, cash at T-bills · c02ed679..49fe26f5
 - 2026-12-06 · 05.5 · Option model checked against Alpaca's free 2024 option bars · 2ee9a69f..2ee9a69f
+- 2026-12-07 · 05.6 · Option volatility fitted; call miss accepted by owner · 9b2998a..1405e46
+- 2026-12-07 · 05 · spec complete: A simple options fill model · absorbed into bearings · deleted in (this commit)
+- 2026-12-07 · 06.3 · QuantConnect re-run recorded: PASS, gaps 0.13 and 0.04 · (this commit)
+- 2026-12-07 · 06 · spec complete: QuantConnect re-run for a finalist · absorbed into bearings · deleted in (this commit)

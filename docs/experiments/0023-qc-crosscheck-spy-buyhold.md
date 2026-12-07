@@ -35,9 +35,19 @@ From ADR-0041 (owner, accepted 2026-12-06), `config/crosscheck.yaml`: pass if th
 - Numbers: yearly return (CAGR) 14.87%, largest drop 33.74%; total return 243.59%; one buy (582.89 shares at the 2016-01-05 open), no refusals. Frictionless SPY on the same closes: 14.92%, 33.79%.
 - These are the two numbers QuantConnect's are compared with: 14.87 and 33.74 (`scripts/crosscheck_gap.py --ours results/0023-qc-spy-buyhold.json`).
 
-### QuantConnect (chunk 06.3, waiting on the owner's run)
+### QuantConnect (chunk 06.3)
 
-- Date run:
-- Numbers:
-- Gaps and verdict (`scripts/crosscheck_gap.py`):
+- Date run: 2026-12-07, by the owner on QuantConnect's free cloud (project "Hipster Violet Lemur"), `quantconnect/spy_buyhold.py` pasted unchanged.
+- Numbers (Overview panel, as shown): Compounding Annual Return 15.004%, Drawdown 33.700%; start equity 100,000, end equity 347,546.93 (net profit 247.547%); total orders 1; fees $0.00.
+- Gaps and verdict: `uv run --no-project --with-requirements requirements.txt python scripts/crosscheck_gap.py --ours results/0023-qc-spy-buyhold.json --qc-return 15.004 --qc-drawdown 33.700`
+
+  |  | ours | QuantConnect | gap (pts) | limit |
+  |---|---|---|---|---|
+  | yearly return | 14.87% | 15.00% | 0.13 | 1 |
+  | largest drop | 33.74% | 33.70% | 0.04 | 3 |
+
+  PASS: both gaps within the limits (exit 0).
 - Notes:
+  - This is the normal gap ADR-0041 asked the first port to show: about a tenth of the return limit and about a seventieth of the drop limit, so the limits are not retuned and no `[needs-user-call]` row is filed.
+  - QuantConnect ends about $3,955 higher (247.5% against our 243.6%). Not diagnosed; likely its own adjusted SPY series and open prices differ slightly from Alpaca's. Our frictionless SPY on the same closes is 14.92%, between the two.
+  - The owner's screenshots were read in chat; the statistics JSON was not kept in the repo.
