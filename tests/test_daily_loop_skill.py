@@ -713,3 +713,76 @@ def test_a7_the_spec_describes_the_paper_mode_line():
     sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]
     for words in ("dry run: no paper orders are being sent", "payload.dry_run", "payload.rules", "PAPER_RUN_ACTIVE"):
         assert words in sec, words
+
+
+# ---- 19.3: the loop generates rules before deciding, and they are counted (plan/19, A1 and A2) ------
+
+def generate_point():
+    return point(5, "Generated rules")
+
+
+def test_19_3_the_generator_runs_last_in_step_5_before_deciding():
+    text = generate_point()
+    assert FLAT.index("scripts/loop_postmortem.py") < FLAT.index("scripts/loop_generate.py") < FLAT.index("6. **Decide.**")
+    assert "last before step 6" in text
+
+
+def test_19_3_the_generator_command_passes_every_required_flag_on_paper_config_files():
+    import loop_generate
+    cmd = re.search(r"`PY scripts/loop_generate\.py([^`]*)`", SKILL).group(1)
+    assert " ".join(cmd.split()) == (
+        "--rules <pc>/paper_rules.yaml --candidates <pc>/candidates.yaml --generated <pc>/generated.yaml "
+        "--archive <pc>/generated-archive.yaml --log <pc>/log/generated.jsonl --trials <pc>/log/trials.jsonl "
+        "--date YYYY-MM-DD")
+    flags = set(re.findall(r"--[a-z-]+", cmd))
+    required = {a.option_strings[0] for a in loop_generate.parser()._actions if a.required}
+    have = {s for a in loop_generate.parser()._actions for s in a.option_strings}
+    assert required <= flags <= have
+    assert "config/" not in cmd                                   # never an owner file's path
+
+
+def test_19_3_the_generator_step_names_the_three_exit_codes_and_never_hand_edits():
+    text = generate_point()
+    assert "Exit 0" in text and "Exit 10" in text and "that is normal" in text
+    assert re.search(r"Exit 2: nothing was written[^.]*; write \"no rules generated today\"[^.]*carry on", text)
+    assert "Never write or edit `generated.yaml`, `generated-archive.yaml` or `log/generated.jsonl` by hand" in text
+    assert "never move a generated entry into `candidates.yaml`" in text
+    assert "It never edits `candidates.yaml` or `paper_rules.yaml`" in text
+    assert "at most 3 a day" in text and "tuning window only (to 2024-12-02)" in text
+
+
+def test_19_3_generated_files_are_committed_in_step_7():
+    assert "Commit `generated.yaml` and `log/generated.jsonl` in step 7" in generate_point()
+    text = step("log")[1]
+    assert "`log/generated.jsonl`" in text and "`generated.yaml` (when step 5 made it)" in text
+    commit = re.search(r"Then commit `log/`.*?push `paper-config`", text).group(0)
+    assert "`log/generated.jsonl`" in commit and "`generated.yaml`" in commit
+
+
+def test_19_3_a_generated_rule_is_a_challenger_only_through_the_evidence_bar():
+    text = step("Decide")[1]
+    assert re.search(r"A generated rule[^.]*may be the challenger like any candidate, and only through the same bar",
+                     text)
+    assert "only when `scripts/loop_decision.py` passes it as `--after`" in text
+    assert "forward_sim.candidates('<pc>/candidates.yaml', '<pc>/paper_rules.yaml', '<pc>/generated.yaml')" in text
+    assert "--owner-override" not in re.search(r"A generated rule[^\n]*", SKILL).group(0)
+
+
+def test_19_3_generated_rules_are_not_added_to_k_by_hand_the_registry_counts_them():
+    text = step("log")[1]
+    assert re.search(r"`scripts/loop_generate\.py` scored \(step 5\) are not added to K by hand: the registry "
+                     r"already counts them[^.]*with `--trials` K is not read", text)
+    assert "--trials <pc>/log/trials.jsonl" in re.search(r"`PY scripts/loop_decision\.py[^`]*`", SKILL).group(0)
+
+
+def test_19_3_the_skills_check_command_runs_on_a_paper_config_with_generated_rules(tmp_path):
+    import forward_sim
+    (tmp_path / "candidates.yaml").write_text("- {symbol: SPY, strategy: buyhold}\n", encoding="utf-8")
+    (tmp_path / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n",
+                                               encoding="utf-8")
+    args = [str(tmp_path / n) for n in ("candidates.yaml", "paper_rules.yaml", "generated.yaml")]
+    assert len(forward_sim.candidates(*args)) == 2                # no generated file yet
+    (tmp_path / "generated.yaml").write_text("- {symbol: QQQ, strategy: regime, regimes: [up-calm]}\n",
+                                             encoding="utf-8")
+    assert forward_sim.candidates(*args)[-1] == ({"symbol": "QQQ", "strategy": "regime", "regimes": ["up-calm"]},
+                                                 False, True)
