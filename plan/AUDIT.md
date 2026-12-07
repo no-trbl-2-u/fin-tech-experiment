@@ -276,10 +276,11 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `plan/13-safety-rails.md`, Open questions (ADR-0038).
 - default taken: you delete the latch record's file on the PC, the same way `config/STOP` is cleared. The loop never runs this.
 
-### [ ] [needs-user-call] Paper orders are still off: switch them on from your PC
+### [x] [needs-user-call] Paper orders are still off: switch them on from your PC
 - category: tooling
 - context: on 2026-12-06 you chose to switch paper orders on so fills start to build up (ADR-0037 needs at least 30). This cloud container's GitHub proxy refused the Actions-variables call (HTTP 403).
 - default taken: nothing changed. On your PC, run `gh variable set PAPER_RUN_ACTIVE --body true` in the repo. Alpaca paper only; no real money.
+- owner: done; `PAPER_RUN_ACTIVE` is `true` since 2026-12-06 (seen by oversight 2026-12-07).
 
 ### [ ] [needs-user-call] Drawdown limits: values live in code until you add the keys, and what clearing a halt does
 - category: engineering
@@ -334,7 +335,7 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: `docs/experiments/0024-option-model-check-2024.md`, `results/option-model-check-2024.json`, ADR-0040 "What would change this".
 - default taken: the model missed Alpaca's free option bars by more than the half spread (median +12.5%, calls +18.2%, 21% of days inside 6.3%), which ADR-0040 names as the trigger to change the model or its volatility input. A follow-up chunk raises the volatility input (a premium over realised volatility, fitted on the 2024 days and re-checked) rather than changing the pricing formula; option backtests are not evidence until the re-check passes.
 
-### [ ] [needs-user-call] The option model prices at 60 days plus 1.425 volatility points; A6 parked (05.6)
+### [x] [needs-user-call] The option model prices at 60 days plus 1.425 volatility points; A6 parked (05.6)
 - category: engineering
 - context: `docs/experiments/0025-option-vol-premium-2024.md`, `results/option-vol-premium-fit-2024.json`, `results/option-model-check-2024-volprem.json`, `config/options.yaml`, `engine/options.py` (`OPTION_MODEL` 2), ADR-0040 "What would change this".
 - default taken:
@@ -342,3 +343,4 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
   - the fitted setting stays the default because it cuts the out-of-sample worst median from 35.5% (20 days, no premium) and 14.1% (60 days, no premium) to 6.65%, and its miss makes simulated call buys dearer than the market, not cheaper;
   - `--compare` now uses the T-bill rate by default: 0024 ran at rate 0, which is where its "calls +18%" came from;
   - which model change ADR-0040 calls for next (dividend, skew, another volatility source, or accepting the call miss) is the owner's call.
+- owner: accepted the call miss on 2026-12-07 (`/oversight`); A6 counts as met, spec 05 complete; ADR-0042 proposed.

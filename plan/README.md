@@ -28,11 +28,11 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 
 | # | Initiative | Spec | Status | Progress |
 |---|---|---|---|---|
-| 5 | A simple options fill model | [05-options-fill-model.md](05-options-fill-model.md) | planned | 1 left |
 | 6 | QuantConnect re-run for a finalist | [06-quantconnect-crosscheck.md](06-quantconnect-crosscheck.md) | planned | 1 left |
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
 | 18 | The loop proves an edge before it changes a rule | [18-audit-fixes.md](18-audit-fixes.md) | planned · priority 1 | 1 left |
+| 19 | The paper loop generates new candidate rules, and every try is counted | [19-rule-generator.md](19-rule-generator.md) | planned | not chunked |
 
 > What was built before adoption is in
 > [`CURRENT-STATE.md`](CURRENT-STATE.md) (the old `PLAN.md`).

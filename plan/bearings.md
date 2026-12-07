@@ -233,6 +233,15 @@ The kit's defaults for a new adoption. Skills read them through
   within 10%. `engine.stop.is_stopped` never raises. A change to
   a rail updates `docs/specs/governor.md` or `stop-flag.md` in
   the same pull request (spec 13, complete 2026-12-06).
+- **Options are priced by one fitted model** (`engine/options.py`,
+  `OPTION_MODEL` 2, `config/options.yaml`): Black-Scholes on
+  60-day realised volatility plus 1.425 points, the T-bill
+  rate, far-side fills at a 6.3% half spread, cash settlement
+  at expiry. Out of sample in 2024 it prices calls about 6.65%
+  above the market in the median; the owner accepted that miss
+  (ADR-0042, proposed). Options on ANT stay refused. A change
+  to the model updates `docs/specs/options-fill.md` and bumps
+  `OPTION_MODEL` (spec 05, complete 2026-12-07).
 - **Build chunks never edit the owner's files**: the five older
   workflows, `.claude/settings.json`, `config/limits.yaml`,
   `config/paper_rules.yaml`, `config/candidates.yaml`. A chunk

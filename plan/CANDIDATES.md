@@ -21,16 +21,6 @@
 - kind: product
 - conflicts: ADR-0020 (no unattended AI with an API key): it must run on the owner's subscription, by hand; whether SkillOpt's `claude_code_exec` backend does that is not checked. The score must not be forward return alone while forward days are few, and no run may read the sealed holdout (2024-12-03 to 2026-12-02). An edit to a skill's hard limits is never kept. Adopting it is a new rule for how the agent is tuned, so it needs the owner's ADR before any chunk is built.
 
-### [ ] [score 7.0] The paper loop generates new candidate rules, and every try is counted
-- proposed: 2026-12-06, filed from the skeptic audit (not an expand pass)
-- source signals:
-  - Audit design stream: the loop chooses among 8 hand-written entries in `candidates.yaml` (buy-and-hold, weekly trend, TSMOM, with or without a 15% vol target). Nothing proposes new rules. Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
-  - The owner's goal: a loop that finds patterns and improves itself.
-- rationale: spec 18 counts and gates changes, but the pool it picks from stays fixed. A generator (parameter neighbours of the leader, new signals from the regime tags of 18.12) gives the loop something to learn, and every generated rule enters the 18.1 trial registry.
-- proposed scope: N-chunk spec
-- estimated chunks: 3
-- kind: product
-- conflicts: each generated rule raises N and so lowers DSR (ADR-0036). Generation must stay inside the tuning window and must never read the holdout (ADR-0039). Needs 18.1, 18.2 and 18.7 first.
 
 ### [ ] [score 6.5] Main-window grids credit cash at the risk-free rate and start invested like the benchmark
 - proposed: 2026-12-06, filed from the skeptic audit
@@ -80,8 +70,17 @@
 
 ## Promoted
 
-(empty — populated as `/oversight` promotes candidates to the
-build plan)
+### [x] [score 7.0] The paper loop generates new candidate rules, and every try is counted
+- proposed: 2026-12-06, filed from the skeptic audit (not an expand pass)
+- source signals:
+  - Audit design stream: the loop chooses among 8 hand-written entries in `candidates.yaml` (buy-and-hold, weekly trend, TSMOM, with or without a 15% vol target). Nothing proposes new rules. Source: `docs/experiments/analysis-audit-2026-12-05.md`; raw findings in `results/analysis-audit-2026-12-05/workflow-result.json`.
+  - The owner's goal: a loop that finds patterns and improves itself.
+- rationale: spec 18 counts and gates changes, but the pool it picks from stays fixed. A generator (parameter neighbours of the leader, new signals from the regime tags of 18.12) gives the loop something to learn, and every generated rule enters the 18.1 trial registry.
+- proposed scope: N-chunk spec
+- estimated chunks: 3
+- kind: product
+- conflicts: each generated rule raises N and so lowers DSR (ADR-0036). Generation must stay inside the tuning window and must never read the holdout (ADR-0039). Needs 18.1, 18.2 and 18.7 first.
+- promoted: 2026-12-07 via oversight, as spec 19 (`plan/19-rule-generator.md`)
 
 ## Rejected
 
