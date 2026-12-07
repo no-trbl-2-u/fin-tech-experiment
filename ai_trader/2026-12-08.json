@@ -1,0 +1,8 @@
+{
+  "session": "2026-12-08",
+  "written_at": "2026-12-07T22:54:43Z",
+  "targets": {
+    "QQQ": 0.25
+  },
+  "reason": "Nothing separates the choices: over 3 forward dates (2 days of returns) QQQ hold + vol target 15% is -0.62%, SPY hold + vol target 15% -0.45%, SPY hold -1.78%, QQQ hold -2.47%, all mostly noise; no paper fills; scorecard says too early to tell; so the rule in use's holding (QQQ 25%)."
+}
