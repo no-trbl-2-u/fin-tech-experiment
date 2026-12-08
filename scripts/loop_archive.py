@@ -29,8 +29,7 @@ or "no archived rules yet": never a zero.
 Both files or neither: the archive is appended first, then the generated file is replaced; if that fails, the
 archive is put back as it was.
 
-MIN_SESSIONS (engine/archive.py) = 40 is a builder default, the owner's to change: logged [needs-user-call] in
-plan/AUDIT.md. This script reads no git and no network, writes only the two files it is given (never one under
+MIN_SESSIONS (engine/archive.py) = 40, confirmed by the owner on 2026-12-07 (plan/19 A5). This script reads no git and no network, writes only the two files it is given (never one under
 `config/`), and never edits the rules file, the decisions log or the registry. Spec: docs/specs/loop-log.md,
 "Archived generated rules".
 """
@@ -50,7 +49,7 @@ from engine import archive as arc  # noqa: E402
 from engine import loop_log, paper_rules  # noqa: E402
 
 NOTHING = 10
-MIN_SESSIONS = arc.MIN_SESSIONS     # builder default (40), the owner's to change: [needs-user-call]
+MIN_SESSIONS = arc.MIN_SESSIONS     # 40, the owner's (2026-12-07)
 HEADER = ("# Generated rules moved out of generated.yaml by scripts/loop_archive.py (plan/19, A5): each trailed the\n"
           "# rule in force over at least the minimum forward sessions. Appended, never rewritten or deleted.\n"
           "# The best `return` here is the floor shown on the dashboard.\n")

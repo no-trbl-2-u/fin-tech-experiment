@@ -335,11 +335,11 @@ def test_nothing_to_archive_still_prints_the_floor_and_why_each_stays(box, capsy
     assert "10 forward sessions, under 40" in out and "loop_archive: no archived rules yet" in out
 
 
-def test_the_needs_user_call_default_is_written_where_a_reviewer_sees_it():
-    assert "[needs-user-call]" in arc.__doc__ and "[needs-user-call]" in la.__doc__
+def test_the_owners_40_is_written_where_a_reviewer_sees_it():
+    assert arc.MIN_SESSIONS == 40 and "owner" in arc.__doc__ and "owner" in la.__doc__
     spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
     sec = spec[spec.index("## Archived generated rules"):]
-    assert "[needs-user-call]" in sec and "40" in sec
+    assert "owner confirmed 40" in sec
 
 
 # ---- the daily-loop skill ------------------------------------------------------------------------

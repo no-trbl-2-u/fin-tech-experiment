@@ -13,15 +13,13 @@ Spec: docs/specs/loop-log.md, "Archived generated rules".
   Level or ahead keeps it too; only strictly behind archives it.
 - `floor(entries)`: the archive's best `return`, with its rule and label; None when the archive has none.
 
-MIN_SESSIONS = 40 is a builder default (19.4), not the owner's number: logged `[needs-user-call]` in
-plan/AUDIT.md for the owner to confirm or change. 40 forward sessions is about two months of trading days.
+MIN_SESSIONS = 40 is the owner's number (confirmed at the 2026-12-07 gate, plan/19 A5). 40 forward sessions is about two months of trading days.
 """
 import math
 
 from engine import loop_log, paper_rules
 
-# Builder default, owner's to change: a generated rule is judged only after this many forward sessions
-# (logged [needs-user-call], plan/19 A5: "long enough" is a builder default).
+# The owner's number (2026-12-07, plan/19 A5): a generated rule is judged only after this many forward sessions.
 MIN_SESSIONS = 40
 RULE_KEYS = ("symbol", "strategy", "months", "weeks", "regimes", "vol_target")
 FIELDS = ("archived_on", "reason", "sessions", "return", "rule_in_force_return")

@@ -1359,7 +1359,7 @@ python3 scripts/loop_archive.py --archive <pc>/generated-archive.yaml --floor-on
 
 A generated entry is archived when its result in the forward file (found by `engine.loop_log.rule_key`) has at least `--min-sessions` forward sessions (the dates of its curve), its curve is on the same dates as the rule in force's, and its `total_return` is strictly below the rule in force's. Kept, and never archived: fewer sessions; no result; other dates; a null or non-number return on either side (not known is not underperforming); level or ahead; the rule in force (`--rules`); the old or new rule of any `changed` line of `--decisions` (a missing file has none).
 
-`engine.archive.MIN_SESSIONS` = 40 forward sessions (about two months of trading days). **[needs-user-call]**: "long enough" is a builder default, not the owner's number (plan/19 A5); the owner may confirm or change it. The flag `--min-sessions` overrides it for one run; the daily loop never passes it.
+`engine.archive.MIN_SESSIONS` = 40 forward sessions (about two months of trading days). The owner confirmed 40 on 2026-12-07 (plan/19 A5: "long enough"). The flag `--min-sessions` overrides it for one run; the daily loop never passes it.
 
 ### Move, never delete
 
