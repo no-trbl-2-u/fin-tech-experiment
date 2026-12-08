@@ -49,3 +49,13 @@ Plain meanings, added the first time a term comes up.
 | In the money | An option worth exercising at expiry: for a call, the share is above the strike. |
 | LEAN | QuantConnect's open-source backtesting engine. |
 | Cross-check gap | How far QuantConnect's result for a rule is from ours (ADR-0041). |
+| Rule in force | The rule the paper account trades today. Also called the incumbent. |
+| Challenger | A rule being tested to replace the rule in force. |
+| Evidence bar | The test of ADR-0036 a challenger must pass before it replaces the rule in force. |
+| Paired test | Judging a challenger by its daily return minus the rule in force's on the same days, not each alone. |
+| No-edge data | Made-up prices with no real pattern. A good test almost never passes a rule on them. |
+| Vol target | Holding less when the market swings more, to aim at a set yearly swing (15% today). |
+| T-bill fund | A fund of short US government bills, such as BIL. It behaves like cash that pays interest. |
+| Idle cash | The part of the sleeve a rule is not holding in anything. |
+| Turnover | How often a rule trades. More trades mean more costs and, in a taxable account, more tax. |
+| Sleeve | The virtual $2,000 the engine trades inside the $100,000 paper account (ADR-0024). |
