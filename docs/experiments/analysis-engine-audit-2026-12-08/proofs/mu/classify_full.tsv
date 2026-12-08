@@ -1,0 +1,503 @@
+module	index	line	kind	class	sev	note
+engine/grid.py	101	75	return	b	1	Feb-29 window end: the fallback returns None, so min(None, TUNING_END) raises TypeError (loud, but the leap-day path has no test)
+engine/grid.py	231	75	arith	b	3	Feb-29 window end: cutoff becomes end plus holdout years instead of minus, so the tuning window can reach into holdout years (only TUNING_END caps it)
+engine/grid.py	25	79	guard	a	0	a date object falls through to date.fromisoformat(str(x)), which gives the same date
+engine/grid.py	26	88	guard	a	0	an empty or non-list dial then yields zero combinations or a TypeError later; only the message changes
+engine/grid.py	145	91	cmp	b	1	a dial value of exactly 0 (for example a 0 stop) is refused; no test passes 0
+engine/grid.py	194	91	const	b	2	any dial below 1 (0.5, 0.25 percent values) is refused as a bad value, so valid fractional grids fail to load; no test uses a sub-1 dial
+engine/grid.py	55	91	guard	b	3	negative, NaN, bool or string dial values are accepted and flow into the limits file and the combos
+engine/grid.py	106	92	raise	b	3	same: a bad dial value (negative, NaN, bool) no longer raises
+engine/grid.py	27	93	guard	b	3	duplicate dial values are accepted, so duplicate combos inflate attempt_count (ADR-0011)
+engine/grid.py	57	94	raise	b	3	same: duplicate dial values no longer raise and are counted as separate attempts
+engine/grid.py	147	107	raise	a	0	raw is then unbound and a NameError follows; the load still fails, only the message changes
+engine/grid.py	29	108	guard	a	0	a non-mapping spec still fails on the next line (set(raw) or raw.get); only the message changes
+engine/grid.py	59	109	raise	a	0	same as the guard above
+engine/grid.py	61	112	raise	b	3	unknown or misspelled top-level spec keys (holdout_year, limit) are silently ignored and the default applies
+engine/grid.py	62	114	boolop	a	0	an empty or non-list symbols value still fails downstream (zero combos or csv check); only the message changes
+engine/grid.py	31	114	guard	a	0	same: bad symbols fail later in the csv check or the empty-grid max()
+engine/grid.py	63	115	raise	a	0	same: the symbols error message is lost, the load still fails later
+engine/grid.py	111	119	raise	a	0	csv left as a string then fails the next isinstance(dict) check; message only
+engine/grid.py	65	121	boolop	a	0	a symbol missing from csv then gives a KeyError at load time of the bars; still fails
+engine/grid.py	32	121	guard	a	0	same: missing csv entries fail later with a KeyError
+engine/grid.py	68	124	boolop	a	0	a benchmark with no csv or symbol still fails when its file is loaded (KeyError or DataError)
+engine/grid.py	33	124	guard	a	0	same: the benchmark csv error is only deferred
+engine/grid.py	69	125	raise	a	0	same: message only
+engine/grid.py	70	127	boolop	a	0	a window without start or end raises KeyError at win['start']; message only
+engine/grid.py	119	135	boolop	b	3	an unknown strategy name (typo like tsmon) is accepted and then built as TrendSMA in play(), a wrong rule in the research numbers
+engine/grid.py	233	140	cmp	b	1	vol_target 0 is accepted instead of refused; no test passes 0
+engine/grid.py	234	140	cmp	b	1	vol_target of exactly 2 is refused; boundary untested
+engine/grid.py	256	140	const	b	2	vol_target up to 3 (3x leverage) is accepted; the upper bound of the leverage guard is not pinned
+engine/grid.py	270	157	boolop	b	2	months or weeks of 0, negative or True are accepted (SMA of zero months)
+engine/grid.py	200	157	boolop	b	2	same: bad months lists (empty, negative, bool, non-list) no longer raise
+engine/grid.py	282	157	cmp	b	1	months of exactly 1 is refused; boundary untested
+engine/grid.py	201	158	raise	b	2	same: a bad months or weeks list is accepted
+engine/grid.py	78	164	raise	a	0	an empty strategy list gives zero combos and max() of an empty list raises later; message only
+engine/grid.py	259	174	cmp	b	1	montecarlo values of 0 (including the seed) are refused; loud, untested
+engine/grid.py	271	174	const	b	1	same: any montecarlo value below 1 is refused including seed 0
+engine/grid.py	207	176	const	b	2	montecarlo default seed becomes 1 when seed is omitted; view-only research number changes
+engine/grid.py	206	176	const	b	2	montecarlo default block becomes 22 when omitted; view-only research number changes
+engine/grid.py	205	176	const	b	2	montecarlo default n becomes 1001 when omitted; view-only research number changes
+engine/grid.py	272	179	const	b	1	loss_bootstrap seed 0 (and any value below 1) is refused; loud, untested
+engine/grid.py	242	179	boolop	b	1	negative, bool or non-int loss_bootstrap values are accepted
+engine/grid.py	209	180	const	b	1	loss_bootstrap without n is refused instead of defaulting, though the spec says all keys are optional
+engine/grid.py	243	180	const	b	1	loss_bootstrap without block is refused instead of defaulting
+engine/grid.py	130	187	const	b	3	calendar defaults to False when omitted, so Saturday or holiday bars are no longer rejected for ordinary specs
+engine/grid.py	41	188	guard	b	1	a non-bool calendar value ("no", 0) is accepted and read as truthy or falsy
+engine/grid.py	89	189	raise	b	1	same: the non-bool calendar error is lost
+engine/grid.py	213	193	const	b	3	default capital becomes 2001.0 when omitted, so every money figure and return of the grid shifts
+engine/grid.py	172	202	cmp	b	1	a bar on exactly window.start is not counted toward the 30 sessions; boundary untested
+engine/grid.py	131	203	const	b	1	minimum tuning sessions becomes 31; boundary untested
+engine/grid.py	90	203	cmp	b	1	exactly 30 sessions is refused; boundary untested
+engine/grid.py	43	203	guard	b	2	a tuning window with under 30 sessions (even 0 or 1) is accepted, so metrics on a tiny window are reported
+engine/grid.py	91	204	raise	b	2	same: the too-short tuning window no longer raises
+engine/grid.py	92	214	guard	b	2	rotating a symbol into itself is no longer skipped, so self-rotation combos are run and counted as attempts
+engine/grid.py	178	278	arith	b	2	drill-down curve: a buy subtracts and a sell adds, so the held label shows cash while holding; dashboard only
+engine/grid.py	245	278	const	b	2	drill-down curve: positions start at 1.0 share, so a sold symbol still shows as held; dashboard only
+engine/grid.py	215	279	cmp	a	0	only differs when q is exactly 1e-9, which never occurs
+engine/grid.py	247	279	const	b	1	drill-down curve: a position of one share or less is shown as cash; dashboard label only
+engine/grid.py	216	279	const	b	2	drill-down curve: a closed position is stored as 1 not 0, so it shows as held forever
+engine/grid.py	273	280	cmp	b	2	drill-down curve: a closed position (q 0) counts as held in the label
+engine/grid.py	283	280	const	b	1	drill-down curve: positions of one share or less read as cash
+engine/grid.py	1	283	index	b	1	drill-down week key includes the weekday, so every day is emitted instead of one point per week
+engine/grid.py	3	284	index	b	1	same: next-row key includes the weekday, every day is emitted
+engine/grid.py	284	284	arith	b	2	drill-down compares with the previous row, so it emits the first day of each week instead of the last
+engine/grid.py	264	286	const	a	0	equity shown to 3 decimals instead of 2 on the dashboard drill-down; cosmetic
+engine/grid.py	218	299	const	a	0	spec always carries calendar from load_spec, so the .get default is never used
+engine/grid.py	249	299	const	a	0	calendar:false then uses the calendar; a test exists (calendar_false_loads_saturday_bars) but was deselected in the mutation run, not a real gap
+engine/grid.py	98	299	return	a	0	same as above: calendar:false ignored; covered by the deselected calendar_false test
+engine/grid.py	181	310	raise	b	3	an unreadable cash_rate file is swallowed and the grid runs with no cash interest while the spec asked for it
+engine/grid.py	99	313	guard	b	2	rotate-out symbols are given tuning windows too, which can move hold_from and bench_cut and so the meta holdout date and benchmark range
+engine/grid.py	184	322	const	a	0	load_spec always supplies loss_bootstrap, so this default is unreachable
+engine/grid.py	183	322	const	a	0	same: unreachable default
+engine/grid.py	182	322	const	a	0	same: unreachable default
+engine/grid.py	225	369	guard	a	0	a BrokerError with no cash rate is wrapped as GridError instead of re-raised; error type only
+engine/grid.py	252	370	raise	b	2	a BrokerError with no cash rate is swallowed, so on later combos curve and broker keep the previous combo's values
+engine/grid.py	227	377	raise	b	3	a benchmark that does not cover the dates is swallowed and the previous combo's benchmark curve is reused for later combos
+engine/grid.py	267	386	arith	b	3	return_diff is reported as strategy plus benchmark return
+engine/grid.py	276	387	arith	b	3	shortfall is reported as benchmark plus strategy return
+engine/grid.py	275	387	const	b	3	shortfall is floored at 1 instead of 0, so a beating rule shows a shortfall of 1
+engine/grid.py	20	394	index	b	2	reported end date of a combo is one session early
+engine/grid.py	4	401	index	a	0	only the cache key for the benchmark intervals changes; same range gives same key
+engine/grid.py	253	426	arith	a	0	progress callback shows the wrong count; display only
+engine/grid.py	229	428	const	a	0	cleanup of the temp folder would raise on failure; only matters on errors
+engine/grid.py	190	449	const	b	1	tax dial min shown as 1 instead of 0 on the dashboard
+engine/grid.py	192	449	const	b	1	tax dial step shown as 1.01 on the dashboard
+engine/grid.py	191	449	const	b	1	tax dial max shown as 1.5 on the dashboard
+scripts/forward_sim.py	43	64	const	a	0	sys.path insert position; the repo root is still found
+scripts/forward_sim.py	24	81	const	b	4	GATE_DD 0.75 becomes 1.75, so drawdown_ok in the daily forward file passes rules with far deeper drawdowns than the bar; no test pins the value
+scripts/forward_sim.py	21	101	index	b	3	candidates() de-duplicates against the current flag instead of the rule, so a candidate equal to the rule in force is scored twice
+scripts/forward_sim.py	104	160	boolop	b	1	an empty or non-string feed is reported instead of 'unknown' in the series meta
+scripts/forward_sim.py	88	208	guard	a	0	later symbols can only keep the gap already set; the reason may differ but the baseline is still 'no bars'
+scripts/forward_sim.py	120	243	arith	b	4	drawdown_ok compares with 0.75 divided by the benchmark drawdown: nonsense pass or fail of the drawdown bar in the daily file
+scripts/forward_sim.py	106	243	cmp	b	1	drawdown exactly at 0.75 of the benchmark flips; boundary untested
+scripts/forward_sim.py	10	257	index	a	0	only the wording of the note naming the first forward day; AI replay tests skip without exchange_calendars
+scripts/forward_sim.py	90	260	cmp	a	0	only the wording of the 'why' in a note; same skipped AI tests
+scripts/forward_sim.py	108	262	boolop	a	0	only the wording of the note
+scripts/forward_sim.py	121	262	cmp	a	0	only the wording of the note (session equal to last)
+scripts/forward_sim.py	136	264	cmp	a	0	only the wording of the note
+scripts/forward_sim.py	135	264	cmp	a	0	only the wording of the note
+scripts/forward_sim.py	122	264	boolop	a	0	only the wording of the note
+scripts/forward_sim.py	34	268	return	a	0	the note becomes 0.0 (a string concat then fails only on the not-replayed path); covered by test_forward_ai_trader, which skips without exchange_calendars
+scripts/forward_sim.py	59	285	guard	a	0	an empty folder then reports 'no decision file can be replayed yet' instead; a test exists (test_an_empty_folder_gives_no_entry_and_a_note) but skips without exchange_calendars
+scripts/forward_sim.py	91	285	not	a	0	AI replay never scored when decisions exist; covered by test_forward_ai_trader, skipped here (exchange_calendars missing)
+scripts/forward_sim.py	92	286	return	a	0	caller unpack would crash on an empty folder; covered by the skipped empty-folder test
+scripts/forward_sim.py	93	287	not	a	0	AI replay always reports 'no forward days'; covered by skipped AI tests
+scripts/forward_sim.py	60	287	guard	a	0	no forward days is no longer caught early; covered by the skipped forward_days=0 test
+scripts/forward_sim.py	94	288	return	a	0	crash on no forward days; covered by the skipped test
+scripts/forward_sim.py	95	291	return	a	0	a refused decision log would crash the forward run instead of giving a note; covered by skipped AI tests
+scripts/forward_sim.py	61	292	not	a	0	AI replay mis-scored when nothing used; covered by skipped AI tests
+scripts/forward_sim.py	35	292	guard	a	0	an unreplayable log is run as a flat trader; covered by skipped AI tests
+scripts/forward_sim.py	62	293	return	a	0	caller unpack crash; covered by skipped AI tests
+scripts/forward_sim.py	109	296	arith	a	0	set plus set raises TypeError on every scored AI replay; covered by skipped AI tests
+scripts/forward_sim.py	110	300	return	a	0	caller unpack crash on an unreadable symbol; covered by skipped AI tests
+scripts/forward_sim.py	96	301	cmp	a	0	valid feeds refused and invalid accepted in AI replay; covered by skipped AI tests
+scripts/forward_sim.py	137	301	cmp	a	0	forward-date check on AI replay feeds shifts by one day; covered by skipped AI tests
+scripts/forward_sim.py	65	304	guard	a	0	AI replay would accept bars with a different adjustment than the benchmark; covered by skipped AI tests (a real gap if CI also lacks exchange_calendars)
+scripts/forward_sim.py	98	304	cmp	a	0	same: adjustment check inverted; covered by skipped AI tests
+scripts/forward_sim.py	3	364	index	a	0	[4] on a 4-tuple raises IndexError on the no-forward-days AI note path; covered by skipped test
+scripts/forward_sim.py	125	370	const	a	0	benchmark_curve equity rounded to 3 decimals; display only
+scripts/forward_sim.py	19	387	index	a	0	AI run ends a day early and compare raises; covered by skipped AI tests
+scripts/forward_sim.py	143	387	const	a	0	pnl dropped so the unpack fails; covered by skipped AI tests
+scripts/forward_sim.py	20	388	index	a	0	doubled-cost AI run ends a day early and compare raises; covered by skipped AI tests
+scripts/forward_sim.py	114	392	arith	a	0	set plus set raises TypeError when the AI replay fails; covered by skipped AI tests
+scripts/forward_sim.py	144	397	const	a	0	AI entry would be marked as the current rule; covered by skipped AI tests (loop_scorecard also ignores AI entries by kind)
+scripts/forward_sim.py	115	427	const	a	0	--out in a new folder would fail loudly (parents=False); loud, not silent
+scripts/forward_sim.py	128	443	cmp	a	0	only the printed 'scored / not scored' line
+engine/alpaca_adapter.py	103	147	cmp	a	0	only differs when a symbol equals its quote currency exactly, which is not a position name
+engine/alpaca_adapter.py	47	172	boolop	b	1	only one of key or secret missing is accepted at construction; the client call fails later
+engine/alpaca_adapter.py	130	204	boolop	b	4	orders_today counts any broker record (fills, notes, earlier days), so the max_orders_per_day cap fires early and stays on
+engine/alpaca_adapter.py	79	210	const	b	2	cumulative_loss_usd has a floor of 1 USD even in profit, which feeds the loss limits
+engine/alpaca_adapter.py	111	238	cmp	b	1	whole-share orders under 1 USD are refused by this check; fractional ones are still caught by the notional check below
+engine/alpaca_adapter.py	56	238	guard	a	0	the notional check on the next lines refuses the same fractional orders
+engine/alpaca_adapter.py	112	239	cmp	a	0	exactly 1.00 USD boundary; the notional check below decides it
+engine/alpaca_adapter.py	116	245	cmp	a	0	a sell equal to the held qty is never above held plus epsilon either way
+engine/alpaca_adapter.py	117	262	const	b	1	a response with no filled_qty is read as filled 1 when it has an average price; unusual response
+engine/alpaca_adapter.py	92	263	cmp	b	1	a zero-quantity response with a price would be logged as a fill of 0
+engine/alpaca_adapter.py	119	268	const	b	2	the Fill returned to the caller carries a fee of 1.0 instead of 0.0
+engine/alpaca_adapter.py	120	269	const	b	2	the Fill returned to the caller carries a slippage of 1.0 instead of 0.0
+engine/alpaca_adapter.py	63	281	guard	b	3	ledger records from other brokers or without a client id get tracked, so follow-up and cancel_stale try to look up or cancel orders that are not Alpaca's
+engine/alpaca_adapter.py	151	294	boolop	a	0	order_id stays None; cancel_stale looks it up by client id instead
+engine/alpaca_adapter.py	154	296	const	b	2	filled orders are not marked final, so refresh re-logs them and cancel_stale tries to cancel an old filled order
+engine/alpaca_adapter.py	155	298	boolop	a	0	order_id stays None; looked up by client id when needed
+engine/alpaca_adapter.py	95	305	const	b	1	age in minutes is computed with 61 instead of 60, so ages read 1.6 percent short and stale orders are cut slightly late
+engine/alpaca_adapter.py	64	305	arith	b	4	age is seconds times 60 not divided, so any open order older than one second counts as stale and cancel_stale cancels it
+engine/alpaca_adapter.py	124	315	const	b	2	an order response with no filled_qty is read as 1 filled, so a phantom fill of 1 is logged when an average price exists
+engine/alpaca_adapter.py	100	325	const	b	1	refresh_pending lists every open order as updated even when nothing was written
+engine/alpaca_adapter.py	102	357	cmp	a	0	age exactly equal to the max is a measure-zero boundary
+engine/paper_rules.py	57	35	const	b	3	a trend rule with no months builds TrendSMA(11) while its label says 10m; the default is untested
+engine/paper_rules.py	12	58	raise	a	0	a missing regimes value still raises RulesError at the next isinstance check
+engine/paper_rules.py	45	75	const	b	1	a 6-letter symbol is accepted
+engine/paper_rules.py	46	78	const	b	2	months of 0 are accepted for a rule
+engine/paper_rules.py	49	78	const	b	1	weeks of 105 are accepted for a rule
+engine/ledger.py	4	28	const	a	0	head size bound 1025 instead of 1024; a real head is under 100 bytes
+engine/ledger.py	71	85	arith	b	1	reads one byte fewer, so an oversize head can never be detected by length; only a padded valid head would be accepted
+engine/ledger.py	80	85	const	b	1	same: reads exactly the limit so the length check never fires
+engine/ledger.py	16	86	guard	b	2	an oversize head record is parsed instead of refused (fail-closed guard lost for a padded but valid head)
+engine/metrics.py	140	51	const	a	0	returns shifted by a constant; sample variance is shift-invariant and the mean is used only inside the variance, so volatility is unchanged
+engine/metrics.py	62	52	arith	b	3	compute(): mean of returns becomes sum*n; test curve 100,110,99 has mean 0 so volatility is wrong on any curve with a drift and no test sees it
+engine/metrics.py	101	53	arith	b	3	compute(): variance multiplied by (n-1) instead of divided; the 3-point test has n-1=1 so the number is unchanged there but wrong for longer curves
+engine/metrics.py	21	54	index	b	2	compute(): reported 'start' date becomes the second point; no test asserts start; it feeds the dates recorded in results and the trial registry
+engine/metrics.py	22	54	index	b	2	compute(): reported 'end' date becomes the second-to-last point; no test asserts end
+engine/metrics.py	143	57	cmp	a	0	days is at least 1 because _pairs demands strictly ascending dates, so days>=0 never differs
+engine/metrics.py	179	57	const	b	1	cagr is None for a curve whose first and last dates are one day apart (days>1 instead of >0); two-point curves only
+engine/metrics.py	40	88	guard	b	2	after_tax_return: start_equity <= 0 is no longer refused (negative gives a number, zero divides by zero); no test passes a bad start_equity
+engine/metrics.py	68	88	cmp	a	0	start_equity of exactly 0 gives ZeroDivisionError instead of MetricsError; both stop the run and nothing catches MetricsError
+engine/metrics.py	107	88	const	b	1	after_tax_return refuses a start_equity of 1 or less (<=1); only a tiny account is affected
+engine/metrics.py	69	89	raise	b	2	same as the guard: the raise is gone, so a negative start_equity is accepted; no test for it
+engine/metrics.py	43	104	const	b	2	SPIKE_WINDOW 22 instead of 21: the reported 21-session CVaR, worst window and bootstrap block change; tests only use curves that are far longer or shorter
+engine/metrics.py	74	106	const	b	3	LOWER_IS_BETTER: worst_21d direction flipped, so the mean rank in basket_ranks prefers the larger fall; the rank test has a clear majority of other figures
+engine/metrics.py	72	106	const	b	3	LOWER_IS_BETTER: one loss figure's direction flipped (higher is better), so basket_ranks mis-ranks rules on it; the rank test is too coarse
+engine/metrics.py	213	124	arith	b	3	window_returns uses values[i-n]: the test curve is 4 long with n=2 so the negative index wraps to the same numbers; real 21-day CVaR and worst window are garbage
+engine/metrics.py	115	136	const	a	0	initial run=1 is reset to 0 at the first value (values[0] >= peak) before it is used
+engine/metrics.py	119	147	cmp	a	0	len==21 gives an empty window list either way, which _basket turns into None
+engine/metrics.py	159	162	const	b	1	loss_basket: calmar is None for a one-day span (days>1); two-point curves only
+engine/metrics.py	82	166	const	b	1	basket_intervals default seed 1 instead of 0; run_backtest calls basket_report with the default, so its stored intervals differ and no test pins a default result
+engine/metrics.py	81	166	const	b	1	basket_intervals default n 201 instead of 200; reported intervals shift slightly; no test pins the default
+engine/metrics.py	162	176	const	b	2	n=0 is accepted by basket_intervals and returns all-None intervals instead of refusing
+engine/metrics.py	124	176	cmp	b	1	n=1 is refused wrongly by basket_intervals (n<=1); a one-draw bootstrap is useless anyway
+engine/metrics.py	161	176	const	b	2	block=0 is accepted and the draw loop never grows (empty slices): the run hangs instead of refusing
+engine/metrics.py	52	176	guard	b	2	bad n or block is no longer refused up front (n=0 gives None intervals, block=0 hangs); no test passes a bad n or block
+engine/metrics.py	126	176	cmp	b	1	block=1 is refused wrongly (block<=1)
+engine/metrics.py	85	177	raise	b	2	same as the guard: the refusal of bad n or block is gone; no test for it
+engine/metrics.py	194	184	arith	b	3	randrange(0, L-b-1): block starts never reach the last positions and a block as long as the curve crashes with ValueError; tests do not check start coverage
+engine/metrics.py	216	184	arith	b	3	randrange(0, L+b+1): block starts run past the end, giving short or empty blocks and a biased bootstrap; tests only check lo<=hi
+engine/metrics.py	193	184	const	b	2	block starts never at index 0, so the first return is never drawn first; intervals shift a little
+engine/metrics.py	236	185	arith	b	3	rets[i:i-b] instead of rets[i:i+b]: blocks are mostly empty or wrong slices; intervals are nonsense but tests check only reproducibility and lo<=hi
+engine/metrics.py	12	186	index	a	0	bootstrap curve is rebuilt from returns and every figure (CVaR, ulcer, drawdown, calmar) is scale-free, so the starting value does not matter
+engine/metrics.py	218	188	arith	b	3	bootstrap curve uses 1-r so gains and losses are swapped; the intervals mirror the true losses and no test compares them with the point value
+engine/metrics.py	195	188	arith	b	3	bootstrap curve divides by (1+r) instead of multiplying; intervals are wrong
+engine/metrics.py	196	190	cmp	a	0	years is L/periods_per_year with L at least 1, so years>=0 never differs from years>0
+engine/metrics.py	221	190	arith	b	3	bootstrap calmar uses v[-1]*v[0] instead of the ratio; calmar interval wrong
+engine/metrics.py	198	190	const	b	3	bootstrap calmar exponent/offset altered (1->0): calmar interval wrong
+engine/metrics.py	30	190	index	b	3	bootstrap calmar uses v[1] as the base: calmar interval wrong
+engine/metrics.py	26	190	index	b	3	bootstrap calmar uses the second-to-last value: calmar interval wrong
+engine/metrics.py	219	190	const	b	3	bootstrap years>1 test: any curve with 252 returns or fewer loses its calmar interval; the test curve is 400 long
+engine/metrics.py	163	190	boolop	a	0	v[-1] is always positive (returns are above -1), so 'and' and 'or' agree whenever years>0, and years>0 always holds
+engine/metrics.py	164	190	arith	b	3	bootstrap calmar is (ratio)**(1/years)+1: calmar interval wrong
+engine/metrics.py	222	190	arith	b	3	bootstrap calmar uses 1*years as the exponent: calmar interval wrong
+engine/metrics.py	130	194	arith	b	3	upper quantile point becomes 1+(1-level)/2 (above 1): the upper bound is always the maximum draw; the test only checks lo<=hi
+engine/metrics.py	200	194	arith	b	3	quantile points computed with 1+level: lower and upper bounds swap or collapse; test checks only lo<=hi
+engine/metrics.py	129	194	arith	b	3	lower quantile point (1-level)*2 gives the 20th percentile instead of the 5th; interval too narrow
+engine/metrics.py	168	194	arith	b	3	upper quantile point uses (1-level)*2, so the 80th percentile replaces the 95th; interval too narrow
+engine/metrics.py	224	197	const	a	0	min(len(s)-0, ...) never binds: the inner index is already at most len(s)-1
+engine/metrics.py	225	197	const	b	1	quantile index floored at 1 instead of 0: only differs when n is 20 draws or fewer
+engine/metrics.py	243	197	arith	b	3	quantile index uses p/len(s): both bounds collapse to the smallest draw; test checks lo<=hi only
+engine/metrics.py	239	197	const	b	2	quantile index off by one (ceil(p*n) instead of ceil(p*n)-1): every interval bound moves one draw up
+engine/metrics.py	88	201	const	b	1	basket_report default seed 1 instead of 0: reported intervals differ from the stored default; no test pins it
+engine/metrics.py	170	210	arith	b	2	ratio_to_benchmark multiplies instead of dividing; reported only (gate uses cvar95 in grid.verdict) and the test only checks the ratio is not 1
+engine/metrics.py	173	224	const	b	1	basket_ranks totals start at 1.0, so every reported mean rank is one higher; order unchanged and tests compare only the order
+engine/strategies.py	137	97	cmp	b	1	TrendSMA(months=1) is refused wrongly (months<=1); no test builds months=1
+engine/strategies.py	140	122	cmp	b	1	TrendSMAWeekly(weeks=1) is refused wrongly; no test builds weeks=1
+engine/strategies.py	3	134	index	b	4	TrendSMAWeekly drops two running weeks instead of one on non-week-end days, so the signal differs from the week-end one and the held weight flips day to day; the test's data gives cash both ways (a paper-rule type run daily)
+engine/strategies.py	147	177	guard	a	0	without the early break the tail holds every bar, but tags() on the longer tail gives the same last tag (both windows lie inside the last NEED closes)
+engine/strategies.py	39	179	guard	b	1	with no bars of the symbol visible tags([]) raises IndexError instead of returning unknown (cash); with 1..20 bars tags() gives unknown anyway
+engine/strategies.py	293	193	const	b	4	TSMOM compares with closes[-months] (one month-end too recent) instead of months month-ends back; the test's three data sets give the same answer; TSMOM is a paper-rule type
+engine/strategies.py	263	230	cmp	a	0	a close of exactly 0 gives ZeroDivisionError instead of None; bar validation refuses zero closes
+engine/strategies.py	110	246	const	b	3	VolTarget default lookback 22 instead of 21; paper_rules builds VolTarget without lookback so the daily rule's window changes and no test uses the default's numbers
+engine/strategies.py	109	246	const	b	1	VolTarget default target 1.15; every caller in the repo passes target, so only a new caller is hit
+engine/strategies.py	227	247	cmp	b	1	VolTarget target of exactly 2 is refused wrongly
+engine/strategies.py	161	249	cmp	b	1	VolTarget lookback of exactly 5 is refused wrongly
+engine/strategies.py	228	249	const	b	1	VolTarget lookback 5 refused (limit moved to 6)
+engine/strategies.py	163	251	cmp	b	1	VolTarget step of exactly 1 is refused wrongly
+engine/strategies.py	55	258	guard	b	1	with no bars of the symbol and a non-week-end day mine[-1] raises IndexError instead of returning weight 0
+engine/strategies.py	119	261	not	b	4	VolTarget uses the running week instead of the last completed one (and the reverse on week-ends); the test uses a near-zero-volatility series where both give weight 1; VolTarget is a paper rule used daily
+engine/strategies.py	233	263	cmp	b	4	the loop that trims the running week never trims: volatility includes a partial week; same test hole (zero-volatility data)
+engine/strategies.py	232	263	cmp	b	1	the trim loop can run past the first bar and raise IndexError when all history is inside one week
+engine/strategies.py	288	265	const	b	1	close slice starts at index 1 when history is exactly lookback+1 bars, giving weight 0 on that one day
+engine/strategies.py	235	266	const	b	1	history check lookback+0: weight is computed on lookback-1 returns when exactly lookback closes exist; one day only
+engine/strategies.py	167	266	arith	b	2	history check lookback-1: weight computed from too few closes during warm-up instead of 0; no test sits in that window
+engine/strategies.py	268	268	const	b	4	returns list starts at i=0 so the first return is closes[0]/closes[-1]-1, a spurious multi-day move; volatility and the weight step are inflated; the tests only bound the weight loosely
+engine/strategies.py	237	268	const	a	0	a constant shift of every return; the sample standard deviation is shift-invariant
+engine/strategies.py	169	268	arith	a	0	returns shifted by a constant (+1 instead of -1); sample standard deviation is unchanged
+engine/strategies.py	239	270	const	b	4	annualisation 365 instead of 252 inflates volatility by 20%, lowering the vol-target weight a step; the tests check only that the weight is in (0, 0.25)
+engine/strategies.py	269	270	arith	b	3	variance denominator n+1 instead of n-1: volatility about 10% low and the weight can step up; no exact volatility test
+engine/strategies.py	296	270	arith	b	3	deviation uses r+mean instead of r-mean: volatility wrong whenever the mean return is not zero
+engine/strategies.py	281	270	const	b	3	variance divides by n instead of n-1: volatility a few percent low; no exact volatility test
+engine/strategies.py	171	271	cmp	b	1	a perfectly flat price series gives vol 0 and a division by zero crash instead of weight 1
+engine/strategies.py	172	271	const	b	2	a perfectly flat series gives raw weight 2.0, which weights_to_orders then refuses (weight above 1); the tests' calm series has float noise so it never hits exactly 0
+engine/strategies.py	174	287	const	a	0	the default for .get is never used because the inner rule always returns its own symbol
+engine/strategies.py	65	302	cmp	a	0	a weight sum of exactly 1+1e-9 is not reachable by real weights
+engine/strategies.py	274	308	const	b	2	weights_to_orders refuses any price of 1 or less (px>1 needed): a sub-dollar crypto pair or penny stock could not be traded; tests use prices of 50 or more
+engine/strategies.py	128	308	boolop	a	0	a missing or zero price crashes either way (TypeError or ZeroDivisionError instead of ValueError); nothing catches ValueError
+engine/strategies.py	68	308	guard	a	0	no-price guard gone: None or 0 still crashes a line later; only the message and exception type change
+engine/strategies.py	129	309	raise	a	0	same as above: the raise is replaced by a crash in the next line
+engine/strategies.py	249	313	const	b	1	liquidating a holding of 1 share or less goes through the rounded path, leaving up to 1e-6 share of dust
+engine/strategies.py	251	321	arith	a	0	dividing by 1 or -1 gives the same value as multiplying
+engine/strategies.py	292	321	const	b	5	-1 becomes -0 so every partial sell (diff<0, weight not 0) has delta 0 and is skipped: positions are never trimmed when a weight drops (e.g. VolTarget scaling down); tests cover only buys and full liquidation
+engine/strategies.py	276	326	cmp	a	0	delta is never 0 at that point, so >0 and >=0 agree
+engine/strategies.py	253	327	arith	a	0	notional only fills the skip report and log line; the skip decision uses qty*px elsewhere
+engine/strategies.py	277	332	cmp	a	0	delta is never 0 at that point, so >0 and >=0 agree
+scripts/loop_decision.py	20	76	guard	a	0	a rules file that is not a mapping still fails in loop_log.rule_key and is reported under the same flag; only the message changes
+scripts/loop_decision.py	36	77	raise	a	0	same as above: message only
+scripts/loop_decision.py	37	90	guard	a	0	a non-object forward file then fails in forward_days (TypeError caught) and is refused with exit 2; message only
+scripts/loop_decision.py	54	91	raise	a	0	same as above: message only
+scripts/loop_decision.py	56	102	raise	a	0	a forward file without days returns None and _count then refuses it; message only
+scripts/loop_decision.py	91	115	const	b	1	with a registry count and no earlier line the attempt count is floored at 1 instead of 0; only an empty registry
+scripts/loop_decision.py	40	117	guard	a	0	a missing --new-rules-tried is then refused by _count(None) with a different message
+scripts/loop_decision.py	26	142	guard	b	1	a forward curve whose points are not [date, equity] pairs is no longer refused cleanly: wrong-length points are accepted or crash with IndexError/TypeError
+scripts/loop_decision.py	92	142	boolop	b	1	a forward curve point of the wrong length (not 2) is accepted instead of refused
+scripts/loop_decision.py	44	142	boolop	a	0	a non-list curve crashes instead of being refused with exit 2; either way no line is written
+scripts/loop_decision.py	45	143	raise	b	1	malformed forward curve points are no longer refused; they flow on and crash or are silently cut to two items
+scripts/loop_decision.py	94	170	boolop	b	4	ai_trader results are no longer left out: their curves enter the Deflated-Sharpe peer set and can be matched as the challenger, changing the evidence-bar DSR; test forward files have no ai_trader entry
+scripts/loop_decision.py	78	176	const	a	0	the limb is not ok either way (0 or 1 against 60); only the reported value changes
+scripts/loop_decision.py	79	189	cmp	a	0	with exactly 20 days days[0] and days[-20] are the same date
+scripts/loop_decision.py	4	189	index	a	0	only a forward file shorter than 20 days is affected, and the challenger_sessions limb then fails anyway (60 needed)
+scripts/loop_decision.py	118	201	const	a	0	rounding of the reported Deflated Sharpe value only; the pass test uses the unrounded value
+scripts/loop_decision.py	125	203	cmp	a	0	only the note's effective-N figure (line builds the veff text) changes; the pass decision comes from line 200
+scripts/loop_decision.py	129	203	arith	a	0	same: note text only
+scripts/loop_decision.py	131	203	const	a	0	same: note text only
+scripts/loop_decision.py	98	217	cmp	b	1	the shadow limb says 'not enough shared sessions' at exactly 2 shared sessions; real forward files have 60+
+scripts/loop_decision.py	110	217	const	b	1	same as above with the limit at 3
+scripts/loop_decision.py	111	220	arith	b	5	challenger return computed as ratio+1 against the shadow's ratio-1: the challenger wins unless it trails by over 200 points, so the beats-the-shadow limb of the evidence bar passes almost always; the test's gap is too small to flip it
+scripts/loop_decision.py	15	221	index	b	4	shadow return is read at the second-to-last shared date instead of the last, so the comparison is one session out of step; no test with a margin of one day
+scripts/loop_decision.py	126	222	const	a	0	rounding of the reported challenger/shadow return only (round 7 digits instead of 6); the pass test uses unrounded values
+scripts/loop_decision.py	113	223	cmp	b	2	a challenger with exactly the same return as the shadow now passes the beats-shadow limb; only an exact tie (e.g. both flat) is affected
+scripts/loop_decision.py	100	281	raise	b	3	an unreadable or corrupt trial registry no longer stops the run: the attempt count falls back to --new-rules-tried and the Deflated Sharpe N is lost; no test with a bad registry
+scripts/loop_decision.py	90	311	boolop	a	0	only the note that --first-count was ignored is printed in a different case
+scripts/loop_fence.py	10	119	guard	a	0	an empty or non-string path still fails (names no file, or AttributeError caught as 'cannot tell, so refused')
+scripts/loop_fence.py	33	120	raise	a	0	same: the refusal comes from the next check
+scripts/loop_fence.py	44	168	boolop	a	0	a bad row type still fails: a non-string status raises TypeError that main turns into exit 2; a list of paths works the same as a tuple
+scripts/loop_fence.py	45	169	raise	a	0	same as above: the row still fails at the regex match or the length check
+scripts/loop_fence.py	143	197	const	a	0	only swaps the words of the rename description (to/from); the refusal itself is the same
+scripts/loop_fence.py	51	230	boolop	b	3	parse_z drops the last token even when the output has no trailing NUL, so the last changed path of a truncated git output is never checked; tests always end with a NUL
+scripts/loop_fence.py	129	252	const	a	0	git timeout 301 seconds instead of 300
+scripts/loop_fence.py	98	254	raise	a	0	git failing to start leaves r unset and raises UnboundLocalError, which main turns into exit 2 (refused)
+scripts/loop_fence.py	57	257	raise	b	4	a non-zero exit from git diff is ignored and its empty output is read as 'no changes': the fence would pass (exit 0) when git fails; rev-parse and merge-base failures are still caught by the merge-base check; no test fakes a failing git diff
+scripts/loop_fence.py	100	261	raise	a	0	a non-UTF-8 git output makes _git return None and the caller fails with AttributeError, turned into exit 2 by main
+scripts/loop_fence.py	59	268	guard	a	0	main checks the same thing first (line 312) and git is called with --end-of-options
+scripts/loop_fence.py	101	268	boolop	a	0	same: covered by main's check and --end-of-options
+scripts/loop_fence.py	23	272	guard	a	0	a bad merge-base value is passed to git diff, which fails and is refused (exit 2)
+scripts/loop_fence.py	61	273	raise	a	0	same: git diff then fails on the empty or odd base
+scripts/loop_fence.py	140	281	const	a	0	maxsplit 0 means no limit, and [0] is the same first piece either way
+scripts/loop_fence.py	141	305	raise	a	0	undecoded bytes reach parse_lines and fail with TypeError, turned into exit 2 by main
+scripts/loop_fence.py	104	308	guard	a	0	the wrong count of revisions fails at the tuple unpack and is turned into exit 2 by main
+scripts/loop_fence.py	122	309	raise	a	0	same as above
+scripts/loop_fence.py	123	312	guard	a	0	branch_changes repeats the check, and a dash-led name is refused by git
+scripts/loop_fence.py	134	313	raise	a	0	same: branch_changes repeats the check
+scripts/loop_fence.py	125	326	const	a	0	exit code 3 instead of 2 for an unforeseen error; the workflows fail on any non-zero exit
+engine/holdout.py	50	48	const	a	0	the second test (folder name data/sealed or data/forward) catches every real path; only the folder itself would differ
+engine/holdout.py	72	56	boolop	b	2	is_sealed_path uses 'or': any file under data/<anything> counts as sealed, so loaders would refuse every real price file (fails closed and loudly); no test loads a path of the form .../data/verified/x.csv
+engine/holdout.py	73	61	boolop	b	2	is_forward_path uses 'or': load_tuning_bars refuses every file under data/<anything> as forward data; same missing test (a normal data/verified path)
+engine/holdout.py	15	77	guard	a	0	a header that is not 'date,' is still refused because the first data row then fails the ISO date check
+engine/holdout.py	43	81	guard	b	1	a blank line in a bar CSV is refused as 'not an ISO date' instead of skipped; no test has a blank line
+engine/holdout.py	17	99	guard	b	1	seal_file with nothing to move still rewrites the tuning CSV and creates a header-only sealed file; the second-run test checks only the sealed rows
+engine/holdout.py	54	100	const	b	2	seal_file returns 1 when nothing moved, so seal_holdout rewrites the meta file's rows_sealed to 1 on a re-run; the test reads the meta only after the first run
+engine/holdout.py	64	102	const	a	0	mkdir(parents=False) fails only if data/ is missing; the real folder always has it
+engine/holdout.py	66	103	const	b	1	an existing empty sealed file gets rows without the header line (size==1 test); no test with an empty existing file
+engine/holdout.py	48	123	boolop	b	2	_iso: a non-string end/start value (null or a number) raises TypeError instead of being skipped, so the check on result files crashes; no test with such a value
+engine/holdout.py	76	158	cmp	a	0	if max(ends) equals HOLDOUT_END the 'ends' hit is already reported, so the result is non-empty either way
+engine/broker.py	13	94	const	a	0	Fill.realised_pnl default; the only other constructor (alpaca_adapter) passes 0.0 explicitly, SimBroker always passes pnl
+engine/broker.py	55	104	const	a	0	frozen flag on Pending; immutability only
+engine/broker.py	5	137	guard	a	0	non-mapping costs still fail later (TypeError or missing key); only the exception type or message changes
+engine/broker.py	19	138	raise	a	0	same as above
+engine/broker.py	23	147	guard	a	0	non-mapping crypto section still fails at the key lookup; only the exception type or message changes
+engine/broker.py	62	148	raise	a	0	same as above
+engine/broker.py	182	153	const	b	1	a crypto fee of 10001 bps (over 100%) is accepted
+engine/broker.py	122	153	cmp	b	1	a maker fee of exactly 10000 bps is rejected instead of allowed; boundary of a config check
+engine/broker.py	183	153	const	b	1	a crypto fee of 10001 bps (over 100%) is accepted
+engine/broker.py	121	153	cmp	b	1	a taker fee of exactly 10000 bps is rejected instead of allowed; boundary of a config check
+engine/broker.py	69	212	cmp	b	3	starting_cash of 0 is accepted; every ratio on it (drawdown, tax, returns) then divides by zero later
+engine/broker.py	71	222	const	a	0	orders_today starts at 1 only before the first session, and begin_session resets it to 0; no order can fill before that
+engine/broker.py	28	239	guard	b	2	option with no underlying mark: model_price gets None and raises TypeError (crash) instead of the clean BrokerError refusal
+engine/broker.py	76	240	raise	b	2	same as above
+engine/broker.py	127	241	const	a	0	20-day default window used only when no options config exists, and then options orders are refused anyway
+engine/broker.py	230	245	cmp	b	2	option model uses the previous known cash rate instead of the same-day rate; option prices shift slightly (research path)
+engine/broker.py	260	258	const	a	0	a held option always has a position entry, so the default is never used
+engine/broker.py	80	263	guard	a	0	max() of an empty dict raises ValueError right after; only the message changes
+engine/broker.py	131	264	raise	a	0	same as above
+engine/broker.py	190	290	cmp	b	2	equity() prices zero-quantity options through the model; a closed or settled option with no usable model price can crash equity()
+engine/broker.py	239	294	raise	a	0	a held symbol with no mark still fails with KeyError on the next line; only the message changes
+engine/broker.py	195	303	const	b	1	today_loss_usd floors at 1 USD instead of 0 when equity is up; matters only if the daily stop is under 1 USD
+engine/broker.py	198	337	const	b	1	estimated tax floors at rate x 1 USD on a net loss (cash-rate runs only); reported number only
+engine/broker.py	199	337	arith	b	3	tax with a cash rate is charged on realised minus interest; the reported after-tax figure is wrong whenever interest is nonzero
+engine/broker.py	140	339	arith	b	3	after-tax realised P&L adds the tax instead of subtracting it; the reported figure (also read by grid.py) is wrong on cash-rate runs
+engine/broker.py	39	346	guard	b	2	sizing_buffer for crypto without a crypto cost section crashes with TypeError instead of returning 0
+engine/broker.py	142	347	const	a	0	buffer of 1 only when no crypto costs exist; such orders are refused by submit anyway
+engine/broker.py	144	348	const	b	2	equity all-in buys are sized with an extra 1 bp buffer (one bp fewer shares); no test pins sizing_buffer for equity
+engine/broker.py	146	349	const	a	0	buffer changes by 0.01% of itself; the clipped-buy path covers any shortfall
+engine/broker.py	41	354	guard	b	3	an out-of-order bar is accepted: day-start equity, orders_today and interest credit are reset or repeated on a backward date
+engine/broker.py	87	355	raise	b	3	same as above
+engine/broker.py	154	394	cmp	a	0	qty of zero is refused by the notional check or the governor (qty must be positive) anyway
+engine/broker.py	208	396	cmp	b	1	a fractional order of exactly 1.00 USD is refused instead of accepted; boundary only
+engine/broker.py	160	410	boolop	b	2	an option order that already has est_price gets it overwritten by the model price before the governor check (options path)
+engine/broker.py	48	434	guard	b	2	submit for a symbol with no bar in progress hits bar.date on None and crashes instead of logging a refusal
+engine/broker.py	105	435	return	b	3	no-session refusal returns None: no refusal is logged or counted, and the order was already logged as accepted
+engine/broker.py	167	442	return	b	2	an expired option order returns None: no refusal is logged or counted (options path)
+engine/broker.py	210	446	return	b	2	an option with no model price returns None: no refusal is logged or counted (options path)
+engine/broker.py	111	457	const	b	2	every buy fill's Fill.realised_pnl and ledger payload record 1.0 instead of 0.0; the broker's own total is unaffected and no reader of the ledger field was found
+engine/broker.py	215	460	cmp	a	0	cost equal to cash enters the clip branch, which fills the same qty to 6 decimals
+engine/broker.py	218	460	cmp	a	0	cash equal to fee gives afford 0, then the plain insufficient-cash refusal follows
+engine/broker.py	220	465	cmp	b	1	afford of 0 (cash below one millionth of a share over the fee) would book a zero-qty buy and may divide by zero on a new symbol
+engine/broker.py	253	465	const	b	3	a clipped buy is only made when it still buys over one whole share; with a small cash balance or dear price the buy is refused instead of filled
+engine/broker.py	254	469	arith	b	3	after a clip, cost is qty x price minus fee, so cash is debited too little and cost basis is wrong when commission is above 0
+engine/broker.py	272	473	const	a	0	default average cost is multiplied by held, which is 0 for a new position; the default is never used otherwise
+engine/broker.py	256	476	const	b	1	a sell of up to one share more than held passes the broker's own no-short check (governor still checks it)
+engine/broker.py	177	476	cmp	a	0	a 1e-9 difference in a float comparison; no real order lands there
+engine/broker.py	115	476	guard	b	2	the broker's second no-short check is lost: with allow_short true an oversell reaches the avg lookup and fails or floors the position at 0
+engine/broker.py	181	482	cmp	b	4	after a partial sell the average cost is deleted: the next sell crashes with KeyError and a later buy loses the old cost basis, so realised P&L is wrong
+engine/broker.py	229	482	const	b	2	average cost is dropped when exactly 1 share remains and kept when the position is closed (same defect as the cmp mutant on a narrower input)
+engine/trials.py	18	34	const	b	2	two return series with exactly 20 common dates are read as unrelated; effective trial count is off at that boundary
+engine/trials.py	19	35	const	a	0	returns rounded to 11 places instead of 10; hash is taken of what is stored, so lines stay consistent
+engine/trials.py	127	52	const	b	3	canonical JSON stops sorting keys, so the identity of the same evaluation depends on dict order and can be counted twice
+engine/trials.py	128	52	const	a	0	ensure_ascii only changes how non-ASCII text is escaped; it is parsed back the same
+engine/trials.py	22	64	guard	b	1	a non-object rule raises AttributeError instead of TrialsError, so a bad line is not reported with its number
+engine/trials.py	57	65	raise	b	1	same as above
+engine/trials.py	0	86	index	b	3	returns_from_curve pairs each point with the one two ahead: returns span two days and one is lost; the returns feed the correlation and DSR counts
+engine/trials.py	182	87	const	b	4	returns_from_curve gives the equity ratio (about 1.0x) instead of the return; the series stored in the registry is wrong and DSR on it would be nonsense
+engine/trials.py	28	103	guard	b	1	a registry line that is not an object gives TypeError instead of TrialsError
+engine/trials.py	32	115	guard	b	1	a run of 5 or an empty string is accepted in a registry line
+engine/trials.py	67	116	raise	b	1	same as above
+engine/trials.py	72	125	guard	b	1	a non-list returns value is not refused by name; an int gives TypeError, an empty object passes
+engine/trials.py	104	126	raise	b	1	same as above
+engine/trials.py	132	129	boolop	b	2	a malformed return pair is refused only if every test fails at once; booleans and bad dates enter the registry or crash with IndexError
+engine/trials.py	105	129	guard	b	2	malformed return pairs (bool, NaN, bad date, wrong length) are accepted into the registry
+engine/trials.py	133	131	raise	b	2	same as above
+engine/trials.py	155	132	cmp	b	2	a repeated date in a returns series is accepted; correlation then keeps one value per date silently
+engine/trials.py	106	132	guard	b	2	returns dates may go backward or repeat; the series is accepted
+engine/trials.py	135	133	raise	b	2	same as above
+engine/trials.py	75	138	guard	b	1	costs or gate that is not an object is accepted into the registry
+engine/trials.py	108	139	raise	b	1	same as above
+engine/trials.py	77	151	return	a	0	mutation replaces [] with []; identical code
+engine/trials.py	109	157	cmp	b	3	a registry file whose last line lacks a newline is read as fine, and the next append glues a new line onto it and corrupts the registry
+engine/trials.py	79	157	guard	b	3	same as above
+engine/trials.py	110	158	raise	b	3	same as above
+engine/trials.py	81	186	return	a	0	mutation replaces [] with []; identical code
+engine/trials.py	183	187	const	a	0	ensure_ascii True only escapes non-ASCII; lines read back the same
+engine/trials.py	184	187	const	b	1	NaN or infinity in a gate or costs dict is written as invalid JSON instead of failing before the write
+engine/trials.py	5	203	index	b	4	xs and ys become the same series, so every pair with 20 or more common dates has correlation 1 and clusters together; effective N collapses to 1
+engine/trials.py	83	207	boolop	b	3	one flat series (never traded) against a varying one is not caught and the correlation divides by zero
+engine/trials.py	115	207	cmp	b	3	a flat second series (zero variance) is not caught; sqrt(0) division crashes counts()
+engine/trials.py	44	207	guard	b	3	zero-variance series are not caught; a flat return series (a rule that never trades) crashes counts()
+engine/trials.py	114	207	cmp	b	3	a flat first series (zero variance) is not caught; division by zero crashes counts()
+engine/trials.py	174	209	arith	a	0	the sum of (x+mx)(y-my) equals the sum of (x-mx)(y-my) because sum(y-my) is zero; same number
+engine/trials.py	161	217	const	a	0	only the diagonal of the matrix is touched and it is never read
+engine/trials.py	142	219	arith	a	0	the loop also recomputes pairs already filled or the unused diagonal; same matrix
+engine/trials.py	165	226	arith	b	3	the group loop also pairs a group with itself (diagonal zeros lower its average, but a large tight cluster can still win and be deleted), so the cluster count can drop by one
+engine/trials.py	176	226	const	b	3	same self-pairing defect as above
+engine/trials.py	177	227	arith	b	3	average linkage divides by the ratio of group sizes instead of their product, so unequal groups merge or not at the wrong correlation
+engine/trials.py	178	228	cmp	a	0	only breaks exact ties between equal averages; the partition is the same
+engine/trials.py	118	230	cmp	b	1	two clusters whose average correlation is exactly the cut are no longer merged; exact-equality boundary
+engine/trials.py	179	244	cmp	b	1	on two lines of the same rule with equal series length the later series is kept instead of the first
+engine/trials.py	87	282	boolop	b	2	backtest metrics are replaced by an empty dict, so the gate of every backtest registry line is lost
+engine/trials.py	169	285	boolop	b	2	gate is always None for backtest registry lines
+engine/trials.py	89	301	guard	b	2	a forward result with no curve crashes the registry feed with IndexError instead of being skipped
+engine/trials.py	180	305	boolop	b	3	every forward registry line is stored with no return series, so no correlation clustering is possible and effective N is inflated
+engine/overfit.py	85	64	const	b	2	dsr_of returns None for a series of exactly 3 returns (should compute); boundary
+engine/overfit.py	86	64	const	b	2	dsr_of returns None when there are exactly 2 trials (should compute); boundary
+engine/overfit.py	109	68	const	b	2	a trial series of exactly 2 returns is left out of the Sharpe variance
+engine/overfit.py	31	69	cmp	b	2	dsr_of returns None when exactly 2 trials have Sharpes (should compute)
+engine/overfit.py	55	73	arith	b	2	the denominator term for the PSR has the wrong skew sign, so None-or-number is decided wrongly for extreme skew and Sharpe
+engine/overfit.py	137	73	const	b	2	the denominator term drops its leading 1; same wrong None-or-crash decision
+engine/overfit.py	112	73	const	b	2	Sharpe is cubed instead of squared in the denominator check; same wrong decision
+engine/overfit.py	17	74	guard	b	2	a non-positive PSR denominator is no longer caught, so dsr takes a square root of a negative and crashes
+engine/overfit.py	33	74	cmp	b	1	a denominator of exactly 0 divides by zero instead of returning None
+engine/overfit.py	92	95	arith	a	0	m is the same for every trial in a call, so variance scales by one constant and the ranking is unchanged
+engine/overfit.py	91	95	arith	a	0	Sharpe becomes mean over sqrt(sum of squares plus m x mean squared), a monotone function of the true Sharpe, so the ranking is unchanged
+engine/overfit.py	95	96	const	b	3	a block with zero variance (a rule that never trades) gets Sharpe 1.0 instead of 0, so it can rank as best in sample and skew PBO
+engine/overfit.py	116	96	arith	a	0	mean is multiplied by m squared for every trial alike; the ranking is unchanged
+engine/overfit.py	63	110	cmp	a	0	the combination counts are always even, so the middle logits come from a level plateau and both medians agree in practice
+engine/overfit.py	122	110	const	b	2	median_logit index arithmetic shifted (one of the 2 to 3 changes on this line is the unreachable odd branch); the pinned test sits on one wide plateau
+engine/overfit.py	154	110	const	b	2	same as above
+engine/overfit.py	161	110	const	b	2	same as above
+engine/overfit.py	153	110	const	a	0	picks the same middle logit twice; equal to the average when both sit on one plateau
+engine/overfit.py	99	110	const	a	0	same as the cmp mutant: uses the single middle logit, equal in practice
+engine/overfit.py	123	110	const	b	2	same as the other 2 to 3 changes on this line: the median can come from the wrong quantile
+engine/overfit.py	156	112	cmp	b	1	pbo_le_median counts logits below 0 instead of at most 0; the pinned test has no logit exactly 0 and nothing reads the field
+engine/overfit.py	2	122	index	a	0	all rows are required to have the same length, so checking row 1 instead of row 0 gives the same answer
+engine/overfit.py	5	122	index	a	0	same as above
+engine/overfit.py	0	124	index	a	0	all rows have the same length, so T is the same
+engine/governor.py	93	68	const	b	1	drawdown below peak reads 1% instead of 0 when the peak is unusable; matters only if a drawdown limit is 1% or less
+engine/governor.py	94	69	const	b	1	drawdown floors at 1% instead of 0 when equity is at or above the peak; matters only if a limit is 1% or less
+engine/governor.py	37	94	const	a	0	_num treats a negative or fractional-under-one value as bad only where it cannot occur; fails closed on equity under 1 USD
+engine/governor.py	188	97	const	a	0	equity under 1 USD is read as malformed and refused, which fails closed
+engine/governor.py	40	102	raise	a	0	a non-mapping limits file still fails on the next lines; only the message changes
+engine/governor.py	224	126	const	b	1	zero or negative drawdown limits pass the positive-number check (the ordering check still applies)
+engine/governor.py	52	127	raise	b	1	same as above
+engine/governor.py	110	128	cmp	b	1	a halt drawdown of exactly 100 is rejected as a config; fails closed
+engine/governor.py	109	128	cmp	b	2	derisk and halt drawdown limits may be equal, so de-risking and halt trip together
+engine/governor.py	55	130	cmp	b	1	a derisk exposure factor of exactly 1 is rejected as a config; fails closed
+engine/governor.py	167	138	const	b	1	max_orders_per_day of 0 is rejected as a config; fails closed
+engine/governor.py	114	138	cmp	b	1	max_orders_per_day of 0 is rejected as a config; fails closed
+engine/governor.py	20	164	guard	a	0	a non-dict input still ends in a refusal through the governor error path; only the message changes
+engine/governor.py	60	164	boolop	a	0	a half-bad input fails on .get and is refused through the governor error path
+engine/governor.py	23	173	guard	a	0	an empty or non-string asset class is refused next by the allowed-classes check (or crashes into the error path)
+engine/governor.py	65	173	boolop	a	0	same as above
+engine/governor.py	211	183	const	b	1	a negative equity in the account state is accepted as well-formed instead of refused as malformed
+engine/governor.py	213	209	const	b	2	option contracts are no longer blocked by their parsed underlying (group 0 is the whole key); only roots like BRK.B that the plain-ticker pattern cannot read are exposed
+engine/governor.py	178	231	arith	b	5	max_order_pct cap is equity x pct x 100 instead of / 100, so the per-order limit never fires; tests only use max_order_usd
+engine/governor.py	199	242	const	a	0	buys with equity under 1 USD refuse either way
+engine/governor.py	182	242	cmp	a	0	equity of 0 refuses through the position check anyway
+engine/governor.py	218	245	const	a	0	buys with equity under 1 USD refuse either way
+scripts/daily_paper_run.py	21	27	const	a	0	scripts dir goes second on sys.path instead of first; no name clash
+scripts/daily_paper_run.py	5	54	index	a	0	calendar window ends one bar earlier but is padded by 7 days
+scripts/daily_paper_run.py	50	89	raise	b	4	an unreadable or invalid rules file no longer refuses; the run falls back to the default buy-and-hold on SPY and trades it
+scripts/daily_paper_run.py	26	93	raise	b	4	the paper-only check on limits mode is lost; a live-mode limits file is accepted by the daily paper script (broker is still the paper one)
+scripts/daily_paper_run.py	15	98	guard	a	0	empty visible list then hits visible[-1] IndexError; only the message changes
+scripts/daily_paper_run.py	28	99	raise	a	0	same as above
+scripts/daily_paper_run.py	53	116	const	b	1	if parents=True flipped, a ledger folder whose parent is missing fails with an error on a fresh checkout; tests make the parent first
+scripts/daily_paper_run.py	58	165	const	a	0	only the count in the summary line printed after submission
+engine/backtest.py	62	116	const	b	3	run_multi cash-cut after a sell sizes buys with a 100.5% buffer, so the buy is cut to about half of what cash allows
+engine/alpaca_adapter.py	106	188	const	b	1	Only when the order builder cannot be inspected; a one-argument builder would then be called with two and every order refused.
+engine/alpaca_adapter.py	109	213	arith	b	4	Today's loss becomes last_equity plus equity, so the daily loss stop fires on every opening order; tests use limits where this never matters and never check today_loss_usd.
+engine/alpaca_adapter.py	61	263	boolop	b	2	A zero-qty reply with a price would book a zero fill, and a fill with no price would crash on float(None); tests only use the zero-with-no-price case.
+engine/backtest.py	3	97	index	b	2	run_multi next-session map drops the penultimate date, so the month and week end flags are wrong on the second-to-last session (same as run line 52).
+engine/broker.py	53	86	const	a	0	Frozen flag on the Fill dataclass; only immutability changes.
+engine/broker.py	27	212	guard	b	3	starting_cash of 0 is accepted and every ratio on it divides by zero later; no test builds a broker with zero cash.
+engine/broker.py	193	293	guard	b	1	A held symbol with no mark raises KeyError instead of BrokerError, so callers that catch BrokerError (grid, sim_gap) would crash; hard to reach.
+engine/broker.py	94	394	guard	a	0	A zero qty is then refused by the notional check or by the governor (qty must be positive); only the message changes.
+engine/broker.py	209	432	return	b	2	A bad option symbol with a given est_price returns None instead of a Rejection after the order is already counted; the governor does not catch every bad symbol.
+engine/broker.py	104	434	boolop	b	3	An order for a symbol with no bar in progress hits bar.date on None and crashes instead of being refused; no test submits before begin_session.
+engine/governor.py	14	126	guard	b	3	Zero or negative drawdown limits (resume pct, exposure factor) load without error; test_safety only tries values the later chain checks catch.
+engine/governor.py	225	142	boolop	b	2	A blocked_symbols or allowed_asset_classes list with an empty string or a non-string loads; a non-string then crashes every check (fails closed); no test for it.
+engine/governor.py	200	242	arith	b	4	Position cap for options divides by the 100 multiplier instead of multiplying, so an option position can be 10000 times over max_position_pct; option tests only cover the order cap.
+engine/governor.py	205	253	arith	b	3	Planned-loss check for an option with a stop_price is 10000 times too small so risk_per_trade_pct does not fire; rare path.
+engine/grid.py	102	84	raise	a	0	A bad window date gives None and the run fails later in tuning_end_for with a TypeError; only the message and place change.
+engine/grid.py	105	91	boolop	b	3	Dial values that are bool, text, negative or NaN pass validation (and becomes or); no test sends a bad dial value.
+engine/grid.py	120	136	raise	b	3	An unknown strategy name (a typo) is accepted and falls through to TrendSMA in play(), so a mislabelled rule runs; a non-dict entry crashes later.
+engine/grid.py	36	163	guard	a	0	An empty strategies list gives no combos and the run fails at max() on empty results; only the message changes.
+engine/grid.py	261	179	cmp	b	1	loss_bootstrap seed of 0 is refused (v <= 0), a valid spec rejected; harmless but not pinned.
+engine/grid.py	5	401	index	a	0	Cache key (first date, penultimate date, count) is equal to the real key whenever first date and count match on the same benchmark data.
+engine/grid.py	268	426	const	a	0	Progress callback gets one less; display only.
+engine/holdout.py	42	78	raise	b	2	A CSV with no date header passes; its first line is kept in the tuning file even if dated after the cut, so one holdout row could stay unsealed.
+engine/holdout.py	56	103	cmp	b	3	Sealing into an existing non-empty sealed file writes a second header line and into an empty one writes no header; no test seals twice.
+engine/metrics.py	137	33	cmp	b	3	Two curve points on the same date are accepted (>= became >), so a duplicated day passes into the gate numbers.
+engine/metrics.py	182	79	boolop	a	0	Strategy and benchmark share dates so a None cagr is on both or neither; the or and the and give the same result.
+engine/metrics.py	220	190	const	b	2	Bootstrap cagr is None for windows under one year (years > 1), so calmar intervals vanish on short curves; grids use long windows.
+engine/metrics.py	201	194	const	b	3	Bootstrap interval ends use (1-level)/3 instead of /2, so reported intervals are too narrow; no test pins an interval value.
+engine/metrics.py	202	197	arith	a	0	The min() bound len+1 never binds because the other term is at most len-1; same result.
+engine/overfit.py	114	95	const	a	0	Population instead of sample variance scales every trial's Sharpe by the same factor in a block set, so ranks and PBO are unchanged.
+engine/strategies.py	164	259	const	a	0	With no bars for the symbol the inner rule has no bars either, so weights are zero or the price lookup fails anyway.
+engine/strategies.py	6	262	index	b	4	The week key becomes (year, week, weekday) and never matches the 2-part key, so the last-completed-week rule is lost and vol targeting sizes from a partial week.
+engine/strategies.py	284	321	cmp	a	0	When diff is 0 the delta is 0 either way.
+engine/strategies.py	69	322	guard	b	2	Unchanged positions give qty 0: fractional mode logs a skip note per symbol per decision, whole-share mode sends zero-qty orders that the broker refuses and counts.
+engine/trials.py	24	78	guard	b	3	A line with no returns gets the hash of the text null instead of None, which no longer matches the stored registry lines; no test writes a line without returns.
+engine/trials.py	181	87	arith	b	4	returns_from_curve multiplies instead of dividing, so stored return series are wrong and feed the correlation clusters and effective trial count; the function has no test.
+engine/trials.py	175	209	arith	a	0	The sum of (x - mx) is zero, so adding my to y leaves the covariance unchanged except for rounding.
+engine/trials.py	166	227	arith	b	4	Average linkage multiplies by cluster size product instead of dividing, so clusters over-merge after the first merge and effective trial count falls (less DSR deflation); no test has three or more merging series.
+scripts/forward_sim.py	63	296	arith	b	3	List minus list raises TypeError whenever an AI decision log can be replayed, breaking the daily forward sim; the AI replay tests are skipped in this run and ai_replay is not called by any test.
+scripts/forward_sim.py	64	301	guard	a	0	A symbol with missing forward days still fails in run_multi (DataError, caught and noted); extra days are ignored; only the note changes.
+scripts/loop_decision.py	57	118	raise	a	0	None then fails _count with a DecisionError; only the message changes.
+scripts/loop_fence.py	32	119	boolop	b	2	An empty path string is no longer a BadInput and slips through as no hit; a non-string path gives AttributeError instead of BadInput.
+scripts/loop_fence.py	137	197	cmp	a	0	Swaps the wording renamed to / renamed from in the refusal text only.
+scripts/loop_fence.py	62	281	boolop	b	4	_rev_name returns the whole rev, so main~1 or origin/main^{commit} is no longer seen as the protected branch; no test uses a suffixed rev.
+scripts/loop_fence.py	131	291	const	b	2	Either -h exits 0 without any check or flag abbreviations are accepted; the parser flags are not pinned by a test.
