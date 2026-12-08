@@ -278,18 +278,53 @@ merges it.
 - `paper-run.yml:120-122`: the `persist-ledger` job runs when
   `run` sent orders and then failed (chunk 24.10). Its sha1 pin
   in `tests/test_cloud_loop_workflows.py:48` changes with it.
-  Chunks 20.2 and 20.4 edit other lines of the same file; each
-  recomputes the pin.
+  Chunk 20.4 edits another line of the same file (the cron) and
+  recomputes the pin; spec 25's 25.20 edits it after 24.10.
+
+### Order against specs 20, 22, 25 and 26
+
+Specs 25 and 26 are a separate plot (`plot/scripts-audit-fixes`)
+and edit some of the same functions. Spec 24's chunks land first
+unless a line below says otherwise; the later chunk rebases.
+
+- `scripts/daily_paper_run.py`, the run function: 24.1, 24.2 and
+  24.9 first, then spec 25's 25.17, 25.24 and 25.11 (held), in
+  that order.
+- `engine/safety.py`: 24.7 first, then 25.24 and 25.26; 24.8
+  (held) rebases on what has landed.
+- `engine/overfit.py`, `scripts/loop_decision.py`,
+  `scripts/loop_scorecard.py`: 24.29 first, then 25.10 and 25.15;
+  24.5 (held) lands after 25.15 and, if the owner agrees, after
+  25.5.
+- `engine/trials.py`: 24.22 to 24.24, then 25.6; 24.23, then
+  26.9.
+- `scripts/loop_postmortem.py`: 24.14, then 25.13.
+- `.github/workflows/paper-run.yml`: 24.10, then 25.20.
+- `load_rule` and the rules readers: 24.3 and 24.4 against 25.1
+  and 25.2 have no logical order; the second rebases. 26.4 and
+  26.15 come after 24.4.
+- `engine/broker.py`: 24.18, 24.19, then 24.26, then 26.11.
+- `engine/grid.py`, the spec load: 24.13, then 26.23.
+- Bars and meta: 24.11, 24.12 and 24.27, then 26.19.
+- `engine/strategies.py`: 24.15 first, then 26.25 (its A58 fails
+  until 24.15). 24.15 and spec 22's 22.1 both change `VolTarget`:
+  24.15 lands first.
+- Within this spec: 24.9 lands before the held 24.8 (both edit
+  `engine/alpaca_adapter.py`); 24.19 before 24.26 (nearby lines
+  of `engine/broker.py`).
+- The pending file anchors on spec 20's row, so
+  `plot-crypto-forward-sim.md` settles first; settle takes
+  pending files by date, then name, which already does that.
 
 ### Owner steps (not chunks)
 
-- Read ADR-0046 and set it Accepted (or say what to change).
-  Then delete 24.8's Held line, and, if you want it first,
+- Read ADR-0046 and set it Accepted (or say what to change),
+  and answer question 6. Then delete 24.8's Held line, and, if you want it first,
   add it to the Asap lane.
 - Answer the S3-A question below (options a to d). Then
   delete 24.5's Held line, or delete 24.5 under option (d).
-- Answer the order-sizing question below before 24.8 lands, or
-  accept its default.
+- Answer the order-sizing question (spec 25's question 6)
+  before 24.8 lands. It has no default.
 - Merge chunk 24.10's workflow edit.
 - After 24.7, the way you clear a latched halt or permanent
   stop on the paper run changes (D?latch-in-ledger).
@@ -354,7 +389,8 @@ Each item names the audit rows it closes.
 - **A9** A rules, candidates or generated file that repeats a
   key at one level, or writes a number with a leading zero
   (`months: 010`), is refused with a message naming the key.
-  (S4-A)
+  The `010` check reads the raw text: the YAML parser has
+  already turned it into a number. (S4-A)
 - **A10** Every reader of a rules file goes through the one
   strict reader: `paper_rules.load`, `forward_sim` candidates
   and generated rules, `loop_decision`, `ai_decision`,
@@ -366,22 +402,29 @@ Each item names the audit rows it closes.
   their note how the spread was set, and
   `docs/specs/loop-log.md` says so. `overfit.dsr`'s check-in 2
   tests pass unchanged. (S3-A)
-- **A13** Each paper run writes one `slice_state` ledger note:
-  the slice's cash, positions, equity and total loss, beside
-  the account's. On an empty ledger the slice equity is $2,000
-  whatever the account holds; after a $1,000 slice loss it is
-  $1,000. What is traded and what is refused do not change.
-  (S5-A, measurement)
+- **A13** Each paper run writes one `slice_state` ledger note
+  (the slice's cash, positions, equity and total loss, beside
+  the account's); on an empty ledger its slice equity is $2,000
+  whatever the account holds. (S5-A, measurement)
+- **A57** After a $1,000 slice loss the note's slice equity is
+  $1,000, and the run sends and refuses the same orders as
+  before 24.6. (S5-A, measurement)
 - **A14** A halt or permanent stop set in one run is still set
   in the next run on a fresh runner that has only the pushed
   ledger; it lifts only after the owner's clear note.
   (dependency of S5-A, scripts audit 2026-12-08)
 - **A15** In paper, with the account at $100,000 and the slice
-  down $1,000 in a day, a buy is refused by the 3% daily stop; a
-  slice total loss of $2,000 latches the permanent stop; 15%
-  below the slice's peak de-risks and 22% halts; a non-index
-  buy over 25% of slice equity is refused. The simulator's
-  numbers do not change. (S5-A)
+  down $1,000 in a day, a buy is refused by the 3% daily stop.
+  (S5-A)
+- **A58** In paper, a slice total loss of $2,000 latches the
+  permanent stop. (S5-A)
+- **A59** In paper, slice equity 15% below the slice's peak
+  de-risks. (S5-A)
+- **A60** In paper, slice equity 22% below the slice's peak
+  halts. (S5-A)
+- **A61** In paper, a non-index buy over 25% of slice equity is
+  refused; a backtest of the same rule gives the same numbers as
+  before 24.8. (S5-A)
 - **A16** A ledger that holds account-scale `safety_peak` notes
   does not de-risk or halt the first run on the slice basis.
   (S5-A)
@@ -409,7 +452,7 @@ Each item names the audit rows it closes.
   carries the data file's sha256. (S6-M)
 - **A25** In the Monte Carlo replay a +20% day at the first
   return and the same day in the middle give beat rates within
-  0.05 (0.06 against 0.68 today); a seeded run repeats. (S3-B)
+  0.05; a seeded run repeats. (S3-B)
 - **A26** In the loss-basket intervals a crash day in the first
   or last 20 returns falls inside the drawn intervals as often,
   within 0.05, as the same day in the middle. (S3-B)
@@ -445,9 +488,11 @@ Each item names the audit rows it closes.
   price, a buy cut to the cash at hand included. (S2-D, S2-E)
 - **A38** An order the simulated broker itself refuses leaves a
   `refusal` row and no `order` row. (S2-A)
-- **A39** A STOP flag that is a broken symlink, a symlink loop or
-  a symlink to a folder reads as stopped; an absent flag in a
-  real folder still reads as not stopped. (S2-C)
+- **A39** A STOP flag that is a broken symlink reads as stopped.
+  (S2-C)
+- **A62** A STOP flag that is a symlink loop or a symlink to a
+  folder reads as stopped, and an absent flag in a real folder
+  reads as not stopped (pins: true today). (S2-C)
 - **A40** `reconcile` of a clean slice ledger against a $100,000
   account holding the same positions reports ok, and real drift
   is still reported. (S5-E)
@@ -462,8 +507,10 @@ Each item names the audit rows it closes.
 - **A45** Appending a `grid`, `backtest` or `loop` line whose
   window ends after 2024-12-02 is refused; a `forward` line is
   not; reading a stored file never applies the check. (S4-J)
-- **A46** Two appends to one registry at the same moment write
-  each line once. (S4-I, registry half)
+- **A46** While the registry's lock file exists, an append
+  refuses and names the lock; after it is released, appending
+  the same lines twice leaves each once. A stale lock is
+  reported, never removed. (S4-I, registry half)
 - **A47** Sealing a made-up file twice, or after a failure
   between its two writes, leaves each sealed row once. (S4-K)
 - **A48** The simulated broker refuses an option buy on or after
@@ -488,6 +535,11 @@ Each item names the audit rows it closes.
   (about 0.79, proof `s3-opus/dsr_var0.py`), and a lone strong
   challenger among like rules gets a lower Deflated Sharpe than
   the same challenger judged against those rules alone. (S3-A)
+- **A56** On a fake clock: a run at 00:05 UTC on D+1 for signal
+  bar D sends its orders; the 23:43 UTC run on D+1 for signal
+  bar D+1 then sends its own and is not refused as "orders were
+  already logged today". A second run for bar D+1 still sends
+  nothing. (S5-C; P4-G of the scripts audit, the late-run half)
 
 ## Open questions
 
@@ -496,17 +548,24 @@ given where work could go on without the answer.
 
 **Raised by this spec**
 
-- **Order sizing on the slice** (S5-A, money; touches ADR-0024
-  "caps buying power"). Today the run sizes on
-  `min(broker.equity(), 2000)` (`scripts/daily_paper_run.py:142`),
-  which is always $2,000 on a $100,000 account, so the slice's
-  own gains and losses never change its size. Should sizing
-  follow the slice's equity? Not decided here; 24.6 and 24.8 do
-  not touch line 142. Note: after 24.8, if the slice has lost
-  money and sizing stays at $2,000, a full buy exceeds 100% of
-  slice equity and the governor refuses it.
-- **ADR-0046**: set it Accepted, or say what to change. Until
-  then 24.8 is held.
+- **Order sizing on the slice** (S5-A, money). This is the
+  audit's question 6, printed once with its options in spec 25
+  (pull request of `plot/scripts-audit-fixes`). No favourite: it
+  is about your own money (interview rules, rule 12). Today the
+  run sizes on `min(broker.equity(), 2000)`
+  (`scripts/daily_paper_run.py:142`), always $2,000 on a
+  $100,000 account; 24.6 and 24.8 do not touch that line. After
+  24.8, a slice that has lost money and still sizes at $2,000
+  has full buys refused: the position cap exempt from the 25%
+  rule is 100% of equity, and $1,990 is over the slice's
+  equity. 24.8 is held on this answer and on ADR-0046.
+- **ADR-0046** (in paper, the limits measure the $2,000 slice).
+  - (a) Accept it as written.
+  - (b) Accept it with a different peak or tolerance.
+  - (c) Reject it: the limits keep measuring the whole account.
+  - No favourite: it sets what a limit measures (interview
+    rules, rule 12). The audit's S5-A row shows no paper stop
+    can fire today. Until you answer, 24.8 is held.
 - **S3-A: how should the luck limb's spread of Sharpes be set?**
   (changes how hard ADR-0036 limb 4 is). In every option below
   the 0.95 bar and N are unchanged.
@@ -553,9 +612,48 @@ given where work could go on without the answer.
 - **S4-I, decision-log half**: should `loop_log.append` take the
   registry's lock (24.24) too? Written down:
   `docs/specs/loop-log.md:140`.
-- **S4-C**: the audit's question 4. Default: the guard is built
-  (24.17) but nothing calls it; arming a holdout reader stays
-  yours.
+- **Question 2 (S2-F, a limit).** Is the 3% daily loss stop a
+  share of the day's starting equity or of current equity?
+  - (a) The day's starting equity.
+  - (b) Current equity, as today (`docs/specs/governor.md:174`).
+  - No favourite: it sets what a limit measures (interview
+    rules, rule 12). After a loss, (b) stops a little later than
+    (a). Default taken: none; no chunk.
+- **Question 3 (S2-H, a limit).** Should the risk-per-trade limit
+  apply in simulation, where orders carry no stop price?
+  - (a) Yes: simulated orders get a stop price, and the limit is
+    checked.
+  - (b) No, as today (`docs/specs/governor.md:57`).
+  - No favourite: it sets what a limit measures (interview
+    rules, rule 12). Today the limit never binds in a backtest.
+    Default taken: none; no chunk.
+- **Question 4 (S4-C).** Should the "holdout used once" rule be
+  enforced in code before the holdout is opened?
+  - (a) Yes: the reader, when it is built, must call 24.17's
+    guard.
+  - (b) No: the rule stays written down only.
+  - No favourite: the holdout is yours to open (CLAUDE.md).
+    Default taken: 24.17 builds the guard and nothing calls it
+    (D?holdout-guards carries that part); arming a reader stays
+    yours.
+- **Question 5 (S6-A, tier 1).** Should `--now` be removed from
+  `scripts/ai_decision.py`, or is there a use for it?
+  - (a) Remove it.
+  - (b) Keep it, for a use you name.
+  - Recommendation: (a), unless you have a use: with `--now` a
+    writer can date a decision at any time, so the replay can
+    score a decision made after the fact. This is an engineering
+    question about the evidence, not a limit. Default taken:
+    none; no chunk. Spec 26's 26.15 adds a "first session after
+    now" check, which `--now` still gets round.
+
+**Tier 1 rows whose fix waits on you**
+
+| Row | What the chunks do now | Question that unblocks the fix |
+|---|---|---|
+| S3-A | 24.29 pins today's two cases | the S3-A question (24.5) |
+| S5-A | 24.6 measures and notes the slice; 24.7 keeps a latch | ADR-0046 and question 6 (24.8) |
+| S6-A | no chunk | question 5 |
 
 **The 25 rows tagged `known` (no chunk)**
 
@@ -595,8 +693,7 @@ Registry, holdout, data, options and the AI trader:
   `docs/specs/idea-record.md:92`.
 - S4-N: the "engine changed" mark leaves out `config/`.
   `plan/notes.md` 18.9.
-- S6-A (tier 1): should `--now` be removed from
-  `scripts/ai_decision.py` (audit question 5)?
+- S6-A (tier 1): question 5 above.
   `docs/specs/ai-trader.md:51`; `plan/AUDIT.md` row 12.1.
 - S6-B: the replay does not check a decision's symbols.
   `plan/AUDIT.md` row 12.3.
@@ -664,7 +761,7 @@ S3-A, whose parts are split across two chunks as noted.
 found by the scripts audit (D?latch-in-ledger).
 
 ## Chunks
-Measure: 55 open · 0 closed · next A56
+Measure: 62 open · 0 closed · next A63
 
 - [ ] **24.1** The paper run reads a week-end or month-end on the same session as the simulator · S · closes A1, A2 · needs —
   - Finding S1-H. Asap.
@@ -673,10 +770,14 @@ Measure: 55 open · 0 closed · next A56
     next-session lookup on `SessionClock` in `engine/data.py`,
     `tests/test_daily_paper_run.py`, `docs/specs/daily-run.md`.
   - Fails first: proof `h_paper_flag_lag.py` as a test.
+  - Replaces `test_month_end_flag_uses_run_time_not_wall_clock`
+    and `test_week_end_flag_uses_run_time` in
+    `tests/test_daily_paper_run.py`: they assert the lagging
+    answer.
   - Logs the change in `docs/experiments/` (the paper account
     acts on a rescale one session earlier; the rule is not
     changed).
-- [ ] **24.2** A second paper run for the same signal bar sends nothing, after midnight UTC or a holiday · M · closes A3, A4, A5 · needs 24.1
+- [ ] **24.2** A second paper run for the same signal bar sends nothing, after midnight UTC or a holiday · M · closes A3, A4, A5, A56 · needs 24.1
   - Finding S5-C. Asap.
   - `scripts/daily_paper_run.py:72-74`, `:158-160` (guard keyed
     on the signal bar), `engine/alpaca_adapter.py:193-194`
@@ -684,7 +785,8 @@ Measure: 55 open · 0 closed · next A56
     `tests/test_alpaca_adapter.py`, `docs/specs/daily-run.md`,
     `docs/specs/alpaca-adapter.md`.
   - Fails first: proofs `s5-opus/s3_double_order.py` and
-    `s5-sonnet/t5_dup.py`; a holiday case on a fake clock.
+    `s5-sonnet/t5_dup.py`; a holiday case on a fake clock; A56's
+    23:43 run is refused today.
 - [ ] **24.3** A rules file with a key its strategy does not read is refused, and stored history still reads · M · closes A6, A7, A8 · needs —
   - Finding S4-A (unread key). Asap.
   - `engine/paper_rules.py:46-47`, `:65-90` (per-type keys),
@@ -703,12 +805,14 @@ Measure: 55 open · 0 closed · next A56
 - [ ] **24.5** The luck test cannot fall back to an undeflated Sharpe when the compared rules move together · M · closes A11, A12 · needs 24.29
   - Finding S3-A. Held until the owner answers the S3-A
     question; built to the option chosen. Under option (d) the
-    chunk is deleted and 24.29's tests stay.
+    chunk is deleted and 24.29's tests stay. 24.29 was numbered
+    later; ids are not reused.
+  - Lands after spec 25's 25.15 and, if the owner agrees, 25.5.
   - `engine/overfit.py:60-76`, `scripts/loop_decision.py:197-206`,
     `scripts/loop_scorecard.py:784-807`, `tests/test_overfit.py`
     (24.29's pins flip), `tests/test_evidence_bar.py`,
     `tests/test_loop_scorecard.py`, `docs/specs/loop-log.md`.
-- [ ] **24.6** The paper run measures the $2,000 slice and notes it, with no change to what is traded · M · closes A13 · needs 24.2
+- [ ] **24.6** The paper run measures the $2,000 slice and notes it, with no change to what is traded · M · closes A13, A57 · needs 24.2
   - Finding S5-A (measurement only). Asap. D?slice-basis.
   - A new pure `engine/slice.py`, a note from
     `scripts/daily_paper_run.py`, `tests/test_slice.py`,
@@ -724,8 +828,9 @@ Measure: 55 open · 0 closed · next A56
     `tests/test_halt_drill.py`, `docs/specs/governor.md`.
   - Fails first: a halt latched, the latch file removed (a fresh
     runner), the next buy is sent.
-- [ ] **24.8** In paper, the governor and the safety layer read the slice, so the stops and caps can fire · M · closes A15, A16 · needs 24.6, 24.7
-  - Finding S5-A. Held until the owner sets ADR-0046 Accepted.
+- [ ] **24.8** In paper, the governor and the safety layer read the slice, so the stops and caps can fire · M · closes A15, A16, A58, A59, A60, A61 · needs 24.6, 24.7
+  - Finding S5-A. Held until the owner sets ADR-0046 Accepted and
+    answers question 6 (spec 25). After 24.9.
     D?slice-peak.
   - `engine/alpaca_adapter.py:207-217` (`_gov_state` hands in
     the slice), `engine/safety.py` (the slice peak note),
@@ -782,6 +887,7 @@ Measure: 55 open · 0 closed · next A56
     `tests/test_strategies.py`, `docs/specs/strategies.md`.
   - Fails first: proofs `pilot-opus/f5_tsmom_gap.py`,
     `pilot-opus/f1_voltarget_crypto.py`, `pilot-haiku/edges.py`.
+  - Lands before spec 22's 22.1 (both change `VolTarget`).
 - [ ] **24.16** The results guard catches every span that touches the holdout · S · closes A32 · needs —
   - Finding S4-B. D?holdout-guards.
   - `engine/holdout.py:137-167`, `tests/test_results_holdout.py`.
@@ -803,15 +909,16 @@ Measure: 55 open · 0 closed · next A56
   - Findings S2-A, S2-B, S2-D, S2-E. D?sim-broker-checks.
   - `engine/broker.py:391-398`, `:422-423`, `:454-469`,
     `tests/test_broker.py`, `docs/specs/sim-broker.md`,
-    `docs/specs/governor.md`.
+    `docs/specs/governor.md`. Before 24.26.
   - Fails first: proofs `s2-sonnet/t1.py`, `s2-sonnet/t2.py`,
     `s2-opus/t1_broker.py`, `s2-opus/t2.py`, `s2-sonnet/t3.py`.
-- [ ] **24.20** A broken symlink at the STOP path stops the run · S · closes A39 · needs —
+- [ ] **24.20** A broken symlink at the STOP path stops the run · S · closes A39, A62 · needs —
   - Finding S2-C. Restores the bearings rule "the stop flag fails
     closed on every OS".
   - `engine/stop.py:25-37`, a stop flag test,
     `docs/specs/stop-flag.md`.
-  - Fails first: proofs `s2-opus/t3.py`, `s2-sonnet/t5.py`.
+  - Fails first: proofs `s2-opus/t3.py`, `s2-sonnet/t5.py` (the
+    broken symlink, A39). A62's cases pass today and are pins.
 - [ ] **24.21** `reconcile` compares the slice ledger with the broker with no false $98,000 gap · S · closes A40 · needs 24.6
   - Finding S5-E.
   - `engine/reconcile.py:32-69`, `tests/test_reconcile.py`,

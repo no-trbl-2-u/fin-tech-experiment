@@ -35,7 +35,7 @@ needs are done):
 ~~~ new
 - **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
 - **24.5** · engine audit S3-A fix: changes how hard ADR-0036 limb 4 is · since: 2026-12-08 · until: the owner answers the S3-A question · max_age: 14d
-- **24.8** · changes what the paper governor measures: needs ADR-0046 Accepted by the owner · since: 2026-12-08 · until: ADR-0046 is Accepted · max_age: 14d
+- **24.8** · changes what the paper governor measures: needs ADR-0046 Accepted and the owner's answer to the order-sizing question (spec 25 question 6) · since: 2026-12-08 · until: ADR-0046 is Accepted and question 6 is answered · max_age: 14d
 ~~~
 
 ## Edit plan/AUDIT.md
@@ -48,17 +48,42 @@ needs are done):
 ### [ ] [needs-user-call] ADR-0046 (in paper, the limits measure the $2,000 slice) is Proposed (24)
 - category: product
 - context: your answer in the question dialog of 2026-12-08 to the engine audit's S5-A; `docs/adr/0046-paper-limits-measure-the-slice.md`; plan spec 24.
-- default taken: chunk 24.8, which changes what the paper governor measures, is in the Held lane until you set ADR-0046 Accepted. Chunk 24.6 only measures and notes the slice and is built before.
+- options: (a) accept it as written; (b) accept it with a different peak or tolerance; (c) reject it: the limits keep measuring the whole account.
+- default taken: none. No favourite: it sets what a limit measures (interview rules, rule 12). Chunk 24.8 is in the Held lane until you set ADR-0046 Accepted and answer question 6 (spec 25). Chunk 24.6 only measures and notes the slice and is built before.
 
 ### [ ] [needs-user-call] Spec 24 covers the 42 audit rows tagged new or known in part; the 25 known rows are questions (24)
 - category: product
 - context: your answer of 2026-12-08; plan spec 24, "Finding to chunk" and "Open questions".
-- default taken: 28 chunks; S4-A and S5-A are each split across two chunks by their parts; every chunk proves its row with a failing test first.
+- default taken: 29 chunks (28 close audit rows; 24.7 is the latch dependency of S5-A); S4-A and S5-A are each split across two chunks by their parts; every chunk proves its row with a failing test first.
 
-### [ ] [needs-user-call] Order sizing on the slice: should it follow the slice's own gains and losses? (24)
+### [ ] [needs-user-call] Order sizing on the slice is the audit's question 6: see that row (spec 25) (24)
 - category: money
-- context: `scripts/daily_paper_run.py:142` sizes on `min(account equity, 2000)`, always $2,000 on a $100,000 account; ADR-0024 "caps buying power"; plan spec 24, Open questions.
-- default taken: nothing decided; no chunk of spec 24 touches the sizing line. After 24.8, a slice that has lost money and still sizes at $2,000 will see full buys refused (over 100% of slice equity).
+- context: `scripts/daily_paper_run.py:142` sizes on `min(account equity, 2000)`, always $2,000 on a $100,000 account; plan spec 24, Open questions. The options are in the row "Question 6" from spec 25's pending file, printed once there.
+- default taken: none. No favourite: it is about your own money (interview rules, rule 12). No chunk of spec 24 touches the sizing line; 24.8 is held on it.
+
+### [ ] [needs-user-call] Question 2: is the 3% daily loss stop a share of the day's starting equity or of current equity? (24)
+- category: money
+- context: audit row S2-F (known); `docs/specs/governor.md:174`; plan spec 24, Open questions.
+- options: (a) the day's starting equity; (b) current equity, as today.
+- default taken: none; no chunk. No favourite: it sets what a limit measures (interview rules, rule 12).
+
+### [ ] [needs-user-call] Question 3: should the risk-per-trade limit apply in simulation, where orders carry no stop price? (24)
+- category: money
+- context: audit row S2-H (known); `docs/specs/governor.md:57`, `:143`; plan spec 24, Open questions. Today the limit never binds in a backtest.
+- options: (a) yes: simulated orders get a stop price and the limit is checked; (b) no, as today.
+- default taken: none; no chunk. No favourite: it sets what a limit measures (interview rules, rule 12).
+
+### [ ] [needs-user-call] Question 4: should the "holdout used once" rule be enforced in code before the holdout is opened? (24)
+- category: product
+- context: audit row S4-C; plan spec 24, Open questions and chunk 24.17. The row D?holdout-guards carries the engineering half (the guard is built, nothing calls it).
+- options: (a) yes: the reader, when it is built, must call 24.17's guard; (b) no: the rule stays written down only.
+- default taken: 24.17 builds the guard; arming a reader stays yours. No favourite: the holdout is yours to open.
+
+### [ ] [needs-user-call] Question 5: should `--now` be removed from `scripts/ai_decision.py`? (24)
+- category: engineering
+- context: audit row S6-A (tier 1, known); `docs/specs/ai-trader.md:51`; `plan/AUDIT.md` row 12.1; plan spec 24, Open questions. Spec 26's 26.15 adds a "first session after now" check, which `--now` still gets round.
+- options: (a) remove it; (b) keep it, for a use you name.
+- default taken: none; no chunk. Recommendation (a), unless you have a use: with `--now` a decision can be dated after the fact and still be scored.
 
 ### [ ] [needs-user-call] D?paper-run-order: spec 24's flag and repeat-guard chunks land before chunk 20.4 (24)
 - category: engineering
