@@ -52,10 +52,20 @@ Those of 0022 apply unchanged:
 
 ## Result
 
-Filled in after the run. Leave empty before.
+- Date run: 2026-12-08
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-08b-grid.yaml --experiment 0027 --out results/grid-0027.json`
+- Window: 1987-01-02 to 2015-12-31 (result file ends 2015-12-31; holdout untouched). Run from commit `667f882`, `engine_dirty` false. Benchmark: S&P 500 price index, return 729.35%, CAGR 7.57%, max drawdown 56.78%. Cash at the T-bill rate; both legs price only (the window 1 run used cash at zero, so the two windows are not on the same cash basis).
+- Numbers (cost multiplier 1):
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
-- Notes:
+| Setting | Total return | CAGR | Max drawdown | DD ratio | CVaR95 ratio | After tax (24%) | Fills | Return limb | Drop limb | CVaR limb | Gate | MC gate pass | Fragile at 2x costs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| QQQ hold +vt18 | 2,881% | 12.42% | 36.84% | 0.649 | 0.778 | 2,237% | 277 | pass | pass | fail | **fail (CVaR)** | 57.5% | no |
+| QQQ hold +vt20 | 3,996% | 13.66% | 44.01% | 0.775 | 0.837 | 3,186% | 243 | pass | fail | fail | **fail (drawdown, CVaR)** | 41.5% | no |
+| QQQ hold +vt22 | 3,699% | 13.37% | 47.36% | 0.834 | 0.901 | 3,073% | 216 | pass | fail | fail | **fail (drawdown, CVaR)** | 25.5% | no |
+| QQQ hold +vt15 (stored, not re-run, `grid-0022.json`) | 2,427% | 11.78% | 25.49% | 0.449 | 0.672 | 1,852% | 339 | pass | pass | pass | pass | 75.5% | no |
+| QQQ hold (stored, not re-run, `grid-0022.json`) | 3,100% | 12.70% | 82.87% | 1.460 | 1.467 | 3,100% | 1 | pass | fail | fail | fail (drawdown, CVaR) | 0.1% | no |
+
+- Pass or fail, hypothesis as worded (return limb and drop limb on both windows): **vt18 passes both limbs on both windows** (0026: drop ratio 0.688; here 0.649); vt20 and vt22 fail the drop limb here. By the pass line written above for this entry (all three limbs, CVaR gated as in 0022): **fail**, no value passes the CVaR limb on either window.
+- Kill line (pair 0026 and 0027): "no value passes both windows" is **hit** if "passes" means the gate as the engine computes it (no value has gate pass on either window); it is **not hit** if "passes" means the return and drop limbs only (vt18 passes both on both windows, not fragile at doubled costs). The stated hypothesis names only those two limbs; the charter gate (ADR-0035) has the third.
+- Notes: doubled costs: no value is fragile on either window. Mixed-basis caution: the long window pays T-bill interest on idle cash and uses a price-only benchmark, window 1 does not. Numbers only; no recommendation and no paper-rule change here.
+- Attempt count now 165 (check-in 3 count not assigned here; see the PR).

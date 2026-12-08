@@ -47,10 +47,18 @@ Kill line (for the pair 0026 and 0027): no value passes both windows, or every v
 
 ## Result
 
-Filled in after the run. Leave empty before.
+- Date run: 2026-12-08
+- Command: `python3 scripts/run_grid.py --spec docs/checkins/2026-12-08a-grid.yaml --experiment 0026 --out results/grid-0026.json`
+- Window: 2016-01-04 to 2024-12-02 (result files end 2024-12-02; holdout untouched). Run from commit `667f882`, `engine_dirty` false (pinned in the file). Benchmark SPY buy and hold: return 245.67%, CAGR 14.93%, max drawdown 33.79%, CVaR95 2.73% a day. Cash at zero.
+- Numbers (cost multiplier 1; the grid did report the CVaR95 limb, so the gate below has all three limbs):
 
-- Date run:
-- Command:
-- Numbers:
-- Pass or fail:
-- Notes:
+| Setting | Total return | CAGR | Max drawdown | DD ratio | CVaR95 ratio | After tax (24%) | Fills | Return limb | Drop limb | CVaR limb | Gate | MC gate pass | Fragile at 2x costs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| QQQ hold +vt18 | 251.96% | 15.17% | 23.24% | 0.688 | 0.821 | 201.02% | 82 | pass | pass | fail | **fail (CVaR)** | 32.5% | no (250.8%) |
+| QQQ hold +vt20 | 290.23% | 16.51% | 23.25% | 0.688 | 0.865 | 239.80% | 70 | pass | pass | fail | **fail (CVaR)** | 31.9% | no (289.2%) |
+| QQQ hold +vt22 | 334.37% | 17.92% | 26.52% | 0.785 | 0.932 | 280.61% | 69 | pass | fail | fail | **fail (drawdown, CVaR)** | 27.4% | no (333.2%) |
+| QQQ hold +vt15 (stored, not re-run, `grid-0014.json`) | 221.21% | 13.99% | 17.89% | 0.529 | not in that file | 173.18% | 116 | fail | pass | n/a | fail (return; two-limb gate of that date) | 32.0% | not in that file |
+
+- Pass or fail: hypothesis as worded (return limb and drop limb): **holds for vt18 and vt20** on this window; vt22 fails the drop limb (0.785 against 0.75). The full gate as the engine now computes it (ADR-0035) fails all three on the CVaR limb (ratios 0.82, 0.87, 0.93 against 0.75). The pass line written above was the two limbs. The kill line is judged on the pair with 0027.
+- Notes: refusals (position cap) 1, 3 and 2 for vt18, vt20, vt22. Doubled costs change total return by about one point; no value is fragile. Numbers only here; no change to the paper rule is proposed by this entry.
+- Attempt count now 162 (165 after 0027).
