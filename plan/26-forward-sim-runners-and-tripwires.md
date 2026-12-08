@@ -15,9 +15,10 @@ sections P3 (the forward simulation, `sim_gap`, `export_curves`,
 `ai_decision`, `daily-sim.yml`) and P5 (the research runners,
 fetch, cross-check, dashboard, `verify-data.yml`): 21 rows. A
 follow-up commit adds to the same findings file the sections X
-(extra findings), PL (lines no test pins, found by planting
-one-line defects that the suite let through), CR (clean-room
-readings: where a blind rebuild had to read the code to match),
+(extra findings), PL (three lines no test pins, found by
+planting one-line defects: the suite caught 13 of 16 plants),
+CR (six clean-room readings: where a blind rebuild had to read
+the code, because the spec says otherwise or says nothing),
 MU (surviving mutants: 43 of 149 so far; the final count comes
 with that commit) and TW (tripwires from the loop pre-mortem).
 Rows with ids SIM-, CR-, PL-, X-, MU- and TW- are in that file
@@ -54,7 +55,7 @@ no limit value, no paper rule and no threshold of the bar.
 2. **Tripwires report, they never act.** 26.12, 26.13 and 26.26
    write a log line or a page line. None changes a rule, a
    limit or the bar.
-3. **Spec text follows the code** for CR-A to CR-E
+3. **Spec text follows the code** for CR-A to CR-F
    (D?readings-follow-code): no stored number moves. If a
    reading would move one, the owner decides.
 4. **TW-4 (no caller for `engine/reconcile.py`) is not a
@@ -141,7 +142,7 @@ pending file, and queued as a `[needs-user-call]` row in
   cash at the open is clipped to the cash, fee included, as an
   equity buy is. The builder reruns grid 0012 and logs it; if
   its gate verdict flips, the chunk stops and asks the owner.
-- **D?readings-follow-code** · CR-A to CR-E. The spec text
+- **D?readings-follow-code** · CR-A to CR-F. The spec text
   follows the code; no code changes.
 - **D?pin-bite** · PL, MU. A pin is proved by applying its
   one-line variant by hand and showing the red run in the pull
@@ -393,22 +394,16 @@ Each item names the rows it closes.
   returns of the same shape give 0.07; exactly 20 returns
   `[-0.10] + [0.01]*19` give 0.10; one return gives its own
   loss. (PL-A)
-- **A46** `tests/test_grid.py` pins `tuning_end_for` at its
-  edges: the cutoff from `window.end` less the holdout years, a
-  bar dated exactly on the cutoff kept, a bar dated exactly on
-  `window.start` counted (30 sessions pass, 29 raise
-  `GridError`). The builder first reproduces which planted
-  variant survived the suite and names it. (PL-B)
 - **A47** `tests/test_strategies.py` pins how `VolTarget.scale`
   rounds: with target 0.7 times the volatility and step 0.25 the
   weight is 0.5; 0.99 times gives 0.75; exactly 0.75 times gives
   0.75; 1.5 times gives 1.0. The flat-series case is not pinned
-  (24.15 changes it). (PL-C)
+  (24.15 changes it). (PL-B)
 - **A48** A test pins the periods a year `scripts/run_backtest.py`
   hands to `compare` and `basket_report`: 252 for `us_equity`,
   365 for `crypto`; the result file's `volatility` equals the
   sample sd of daily returns times the matching square root. A
-  swap of the two fails. (PL-D)
+  swap of the two fails. (PL-C)
 - **A49** The daily-loop skill's first step fetches
   `origin/main` and runs every `PY scripts/...` line from a
   worktree of it, removed at the end; when the fetch fails it
@@ -456,6 +451,13 @@ Each item names the rows it closes.
 - **A59** `tests/test_spec_readings.py` holds the four pins of
   A55 to A58, and each asserts its spec file holds the anchor
   sentence. (CR-B, CR-C, CR-D, CR-E)
+- **A46** `docs/specs/backtest-metrics.md` defines the Sharpe
+  ratio as the code computes it (daily returns, the square root
+  of the periods a year, no risk-free rate taken off), and
+  `docs/specs/loop-log.md`'s ranking metric points to it; a test
+  shows `engine/metrics.py` and `engine/generator.py` give that
+  number on made-up returns and that the spec holds the anchor
+  sentence. (CR-F)
 - **A60** `scripts/loop_readback.py` reads the decision log, the
   registry, the post-mortem and `bar-watch.jsonl` and writes
   `<tmp>/readback.json`: kept and changed days, how often each
@@ -546,6 +548,7 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | P5-C | 2 | known in part | 26.9 (`--trials` on `run_backtest.py`), 26.10 (the skill line; held, Q-count) |
 | P5-D | 2 | new | 26.8 |
 | X-A | 2 | known in part | 26.11 |
+| CR-A | 2 | known in part | 26.11 |
 | TW-1 | 2 | new | 26.12 |
 | TW-2 | 2 | new | 26.13 |
 | TW-3 | 2 | new | 26.2 |
@@ -562,8 +565,6 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | PL-A | 3 | new | 26.20 |
 | PL-B | 3 | new | 26.20 |
 | PL-C | 3 | new | 26.20 |
-| PL-D | 3 | new | 26.20 |
-| CR-A | 3 | new | 26.11 |
 | TW-4 | 3 | known in part | known: spec 24 "Later" (a caller for `engine/reconcile.py`, S5-D, pull request 110) |
 | TW-5 | 3 | new | 26.21 |
 | MU | 3 | new | 26.22 |
@@ -575,6 +576,7 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | CR-C | 4 | new | 26.25 |
 | CR-D | 4 | new | 26.25 |
 | CR-E | 4 | new | 26.25 |
+| CR-F | 4 | new | 26.25 |
 | TW-6 | 4 | new | 26.26 |
 
 26.5 also closes the `daily-sim.yml` half of P4-E, a row of spec
@@ -735,18 +737,17 @@ Measure: 61 open · 0 closed · next A62
     `tests/test_grid.py`, `docs/specs/data-clock-gate.md`,
     `docs/specs/fetch.md`.
   - Fails first: p5-opus `t5_fetch.py` (5).
-- [ ] **26.20** Four lines no test pinned are pinned: the CVaR tail size, the tuning cutoff, the vol-target rounding and the periods a year · M · closes A45, A46, A47, A48 · needs —
-  - Findings PL-A to PL-D. D?pin-bite. Tests only. Recommended
+- [ ] **26.20** Three lines no test pinned are pinned: the CVaR tail size, the vol-target rounding and the periods a year · M · closes A45, A47, A48 · needs —
+  - Findings PL-A, PL-B, PL-C. D?pin-bite. Tests only. Recommended
     before spec 24's 24.13, 24.15, 24.27 and spec 22's 22.1.
-  - `tests/test_loss_basket.py`, `tests/test_grid.py`,
-    `tests/test_strategies.py`, `tests/test_run_backtest.py` (or
-    `tests/test_fractional_crypto.py`).
-  - Fails first: each pin is red on its one-line variant (floor
-    for ceil in the CVaR tail, `<` for `<=` in `tuning_end_for`,
-    round to nearest in `VolTarget.scale`, 252 and 365 swapped in
-    `run_backtest.py`); the pull request shows each red run. For
-    PL-B the builder first finds which variant survived and names
-    it.
+  - `tests/test_loss_basket.py`, `tests/test_strategies.py`,
+    `tests/test_run_backtest.py` (or `tests/test_fractional_crypto.py`).
+  - Fails first: each pin is red on its one-line variant (plant 4,
+    `int` for `ceil` in the CVaR tail; plant 8, round to nearest in
+    `VolTarget.scale`; plant 13, 252 and 365 swapped in
+    `run_backtest.py`); the pull request shows each red run. The
+    grid cutoff plant is not a finding: `tests/test_holdout.py`
+    already catches it.
 - [ ] **26.21** The daily loop runs its scripts from a fresh `origin/main` and says which commit · S · closes A49, A50 · needs —
   - Finding TW-5. D?loop-from-main.
   - Edits `.claude/skills/daily-loop/SKILL.md` (step 1 and the
@@ -773,11 +774,12 @@ Measure: 61 open · 0 closed · next A62
     `docs/specs/governor.md`.
   - Fails first: proof `c09_governor.py`: peak 1003.5, equity
     782.73 is allowed today.
-- [ ] **26.25** The specs say what the code does for the open mark, the two roundings, the governor's price and TSMOM · M · closes A55, A56, A57, A58, A59 · needs 26.11
-  - Findings CR-B to CR-E. D?readings-follow-code. After spec 24's
+- [ ] **26.25** The specs say what the code does for the open mark, the two roundings, the governor's price, TSMOM and the Sharpe ratio · M · closes A46, A55, A56, A57, A58, A59 · needs 26.11
+  - Findings CR-B to CR-F. D?readings-follow-code. After spec 24's
     24.15 and 24.19. No number changes.
   - New `tests/test_spec_readings.py`, `docs/specs/sim-broker.md`,
-    `docs/specs/governor.md`, `docs/specs/strategies.md`.
+    `docs/specs/governor.md`, `docs/specs/strategies.md`,
+    `docs/specs/backtest-metrics.md`, `docs/specs/loop-log.md`.
   - Fails first: the anchor-phrase asserts (no spec holds them);
     the pins port `s1_open_mark.py`, `s2_qty_rounding.py`,
     `s3_est_price.py`, `s4_tsmom.py`.

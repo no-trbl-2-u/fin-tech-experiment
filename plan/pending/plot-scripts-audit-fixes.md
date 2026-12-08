@@ -80,7 +80,7 @@ date: 2026-12-08
 
 ### [ ] [needs-user-call] Q-bar: should ADR-0036's evidence bar change in any way? (25)
 - category: product
-- context: audit rows SIM-A to SIM-E (findings file, follow-up commit): with no true edge the bar as coded lets a change through in 20 to 52% of paths within 500 sessions, adopts a worse rule about as often as a clone, and re-runs a 0.95 test every day; plan spec 25, Open questions; spec 21 (paired test, open plot).
+- context: audit rows SIM-A to SIM-E (findings file, follow-up commit): with no true edge the bar as coded logs a change in up to a quarter (rules at Sharpe 0) or a half (rules at Sharpe 0.7) of paths within 500 sessions, passes a worse rule about as often as a clone, and re-runs a 0.95 test every session; plan spec 25, Open questions; spec 21 (paired test, open plot).
 - options: (a) not yet: build the harness (25.4, 25.5), wait for spec 21's paired-test numbers, then decide by a new ADR; (b) add a correction for daily looks now; (c) replace limb 4 with a comparative test now; (d) keep the bar and record the measured rates as known limits.
 - default taken: (a)'s first half only: 25.4 and 25.5 are built and nothing about the bar changes. Recommendation (a). Also recommended: spec 24's 24.5 lands after 25.5, so the S3-A fix shows its effect on luck and power first.
 
@@ -92,7 +92,7 @@ date: 2026-12-08
 
 ### [ ] [needs-user-call] Specs 25 and 26 cover the scripts side of the 2026-12-08 audit; known rows are questions (25, 26)
 - category: product
-- context: plan specs 25 and 26, "Finding to chunk"; the same scope rule as spec 24 (`new` and `known in part` are chunks). Rows SIM-, X-, PL-, CR-, MU-, TW- are in the findings file from its follow-up commit; their tiers are proposed (SIM-A to SIM-D tier 1, SIM-E tier 2, SIM-F tier 4; MU taken as tier 3).
+- context: plan specs 25 and 26, "Finding to chunk"; the same scope rule as spec 24 (`new` and `known in part` are chunks). Rows SIM-, X-, PL-, CR-, MU-, TW- are in the findings file from its follow-up commit; their tiers are the file's (SIM-A to SIM-D tier 1, SIM-E tier 2, SIM-F tier 4; CR-A tier 2, CR-B to CR-F tier 4; PL-A to PL-C tier 3); MU is taken as tier 3. The grid cutoff plant is not a finding (an existing test catches it).
 - default taken: 28 chunks in spec 25 and 26 in spec 26, every one S or M, each proving its row with a failing test first. Dropped: the P4-G retry (D?p4g-no-retry), the "a refusal counts as a run" half of P4-I (not a defect), and a reconcile caller for TW-4 (spec 24 "Later"). Merged: the `daily-sim.yml` `ls-remote` fix into 26.5; the P4-A sizing case into 25.3, reused by 26.13.
 
 ### [ ] [needs-user-call] D?spec25-lanes and D?spec26-lanes: Asap only for P1-A, P1-C and the P4-A pins (25, 26)
@@ -177,7 +177,7 @@ date: 2026-12-08
 
 ### [ ] [needs-user-call] D?readings-follow-code, D?pin-bite, D?replay-rows: tests and spec text, no number moves (26)
 - category: engineering
-- context: audit rows CR-A to CR-E, PL-A to PL-D, MU, TW-3; plan spec 26 chunks 26.2, 26.20, 26.22, 26.25.
+- context: audit rows CR-A to CR-F, PL-A to PL-C, MU, TW-3; plan spec 26 chunks 26.2, 26.20, 26.22, 26.25.
 - default taken: the specs follow the code where a clean-room build had to read it; each pin is shown red on its planted line in the pull request; three stored rows are replayed in CI.
 
 ### [ ] [needs-user-call] D?watch-thresholds, D?watch-weights, D?loop-from-main, D?readback-form: the loop's tripwires (26)
@@ -235,7 +235,7 @@ date: 2026-12-08
 - **D?cross-window** · 2026-12-08 · (proposed) An optional QuantConnect window and capital are compared and block on a difference. *Why:* the same window is assumed, never checked (P5-G).
 - **D?adj-known-only** · 2026-12-08 · (proposed) Loaders refuse only two known, different adjustments; a file with no meta loads. *Why:* history stays readable (P5-I).
 - **D?crypto-clip** · 2026-12-08 · (proposed) A crypto buy short of cash at the open is clipped to the cash like an equity buy. *Why:* a refused buy leaves a trend rule in cash for a month (X-A).
-- **D?readings-follow-code** · 2026-12-08 · (proposed) For CR-A to CR-E the spec text follows the code. *Why:* no number moves; the clean-room build matched only on the code's reading.
+- **D?readings-follow-code** · 2026-12-08 · (proposed) For CR-A to CR-F the spec text follows the code. *Why:* no number moves; the clean-room build matched only on the code's reading.
 - **D?pin-bite** · 2026-12-08 · (proposed) A pin is proved red on its planted line in the pull request; no mutation harness in the suite. *Why:* the suite stays fast (PL, MU).
 - **D?grid-repeat** · 2026-12-08 · (proposed) A repeated grid entry or dial value is refused at load. *Why:* each combination is one attempt (X-C).
 - **D?governor-cent** · 2026-12-08 · (proposed) `drawdown_pct` is compared at 9 decimals; no limit or threshold changes. *Why:* an exact fall to the cent must read as exact (X-D).

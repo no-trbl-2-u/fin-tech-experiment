@@ -37,10 +37,14 @@ No open chunk removes any of these rows. Three of them are tier
   sold, losses topped up), which is not the strategy the
   simulator scores.
 
-The SIM rows say the bar as coded lets a change through with
-no true edge in 20 to 52% of paths within 500 sessions, adopts
-a worse rule about as often as a clone, and re-runs a 0.95 test
-every day. Whether the bar changes is the owner's (ADR-0036).
+The SIM rows say that with no true edge in any rule the bar as
+coded logs a change in up to a quarter (rules at Sharpe 0) or a
+half (rules at Sharpe 0.7) of simulated paths within 500
+sessions (SIM-A), passes a real edge rarely and late and a
+worse rule about as often as a clone (SIM-B), tests the
+challenger's own Sharpe and not its lead (SIM-C), and re-runs a
+0.95 test every session with no allowance for the looks
+(SIM-D). Whether the bar changes is the owner's (ADR-0036).
 This spec only builds the instrument that measures it and pins
 the numbers.
 
@@ -603,12 +607,14 @@ wording.
   - Default taken: none. 25.7 pins; 25.8 and spec 26's 26.10
     are held.
 - **Q-bar (SIM-A to SIM-E).** The two overnight simulations say
-  the bar as coded lets a change through with no true edge in 20
-  to 52% of paths within 500 sessions (rules at yearly Sharpe
-  0.7), adopts a worse rule about as often as a clone, needs a
-  yearly Sharpe lead of about 2 to 3.5 to be seen within a year
-  at N=K+1 and none at N=168, and tests the challenger's own
-  Sharpe (not its lead) with a 0.95 test re-run every day.
+  that with no true edge the bar as coded logs a change in up to
+  a quarter (rules at Sharpe 0) or a half (rules at Sharpe 0.7)
+  of paths within 500 sessions; that a worse rule passes about
+  as often as a clone; that seeing an edge within a year at 80%
+  power takes a Sharpe advantage of about 2.1 over a rule at 0.7
+  (K=1, N as coded) and that at N=168 no advantage up to 5 does;
+  and that the challenger's own Sharpe, not its lead, is tested
+  with a 0.95 test re-run every session.
   Should ADR-0036's bar change in any way?
   - (a) Not yet: build 25.4 and 25.5, wait for spec 21's
     paired-test numbers, then decide by a new ADR with both in
@@ -708,10 +714,10 @@ Every P1, P2, P4 and SIM row, and the X rows this spec takes.
 | P1-C | 1 | known in part | 25.2 (refused change cannot be pushed), 25.9 (chain break; held, question 9) |
 | P2-A | 1 | known in part | 25.10 (pins at the bar and scorecard); the fix is spec 24's 24.5 (held on S3-A) |
 | P4-A | 1 | new | 25.3 (pins and measurement), 25.11 (sizing; held, question 6) |
-| SIM-A | 1 | known in part | 25.4, 25.5; any change to the bar: question Q-bar |
+| SIM-A | 1 | new | 25.4, 25.5; any change to the bar: question Q-bar |
 | SIM-B | 1 | known in part | 25.4, 25.5; question Q-bar |
 | SIM-C | 1 | known in part | 25.5 (pin); question Q-bar |
-| SIM-D | 1 | known in part | 25.5 (pin); question Q-bar |
+| SIM-D | 1 | new | 25.5 (pin); question Q-bar |
 | P1-D | 2 | known in part | 25.12 |
 | P1-E | 2 | known in part | 25.13 |
 | P1-F | 2 | known in part | 25.7 (pin), 25.14 (held, question 8) |
