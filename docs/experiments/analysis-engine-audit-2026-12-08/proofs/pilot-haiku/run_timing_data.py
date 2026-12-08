@@ -60,7 +60,7 @@ check("visible one microsecond before excludes it", 0, len(g.visible(bars[0].kno
 
 # --- CSV loader: NaN, duplicate, unsorted, uppercase header -------------------------------
 def csv_case(text, name):
-    d = tempfile.mkdtemp(dir="/tmp/claude-0/s/565818455028/scratchpad/pilot-haiku")
+    d = tempfile.mkdtemp()
     p = os.path.join(d, "x.csv")
     open(p, "w").write(text)
     try:

@@ -1,5 +1,5 @@
 import sys; sys.path[:0]=['tests','.']
-exec(open('/tmp/claude-0/s/565818455028/scratchpad/pilot-sonnet/t1.py').read().split('# A:')[0])
+exec(open('docs/experiments/analysis-engine-audit-2026-12-08/proofs/pilot-sonnet/t1.py').read().split('# A:')[0])
 # spy strategy: record flags & visible last date
 class Spy:
     def __init__(s): s.log=[]
