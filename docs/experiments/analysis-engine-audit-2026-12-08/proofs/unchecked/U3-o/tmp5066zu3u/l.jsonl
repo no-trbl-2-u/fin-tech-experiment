@@ -1,0 +1,2 @@
+{"hash":"2c3a92224db7501359ad96664fe23e9700bdb5eeb1d932158a7a12a2c0bdd6f8","kind":"note","payload":{"msg":"starting_cash","usd":2000.0},"prev_hash":"0000000000000000000000000000000000000000000000000000000000000000","seq":1,"ts_utc":"2026-12-08T13:56:05.354749+00:00"}
+{"hash":"c5d90722024e8cdf8791c8a07dfc8599b7446ef4c8cb49f2cd1dadd47c0be644","kind":"fill","payload":{"fee":0.0,"price":500.0,"qty":1.0,"side":"buy","symbol":"SPY"},"prev_hash":"2c3a92224db7501359ad96664fe23e9700bdb5eeb1d932158a7a12a2c0bdd6f8","seq":2,"ts_utc":"2026-12-08T13:56:05.359687+00:00"}
