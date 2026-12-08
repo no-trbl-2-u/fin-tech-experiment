@@ -2,8 +2,9 @@
 
 What this is: the scripts of the reviewers who each tried to prove one tier 1 row of
 `../../../analysis-engine-audit-2026-12-08.md` wrong (section "RF"). One folder per row.
-The reviewers did not see the other proofs. The SIM rows' re-test had not finished and
-is not here.
+The reviewers did not see the other proofs. `SIM/` holds the one re-test of the four
+SIM rows: `sim3.py <cell> <paths> <look step> <seed>` (minutes per cell; its results are
+in `SIM/results.jsonl`) and `simc.py` (seconds).
 
 All data is hand-made inside the scripts (synthetic bars, fake clients, temporary
 folders). No real bar, no network and no broker call is used. Nothing here is in
