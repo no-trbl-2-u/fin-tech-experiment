@@ -1,0 +1,21 @@
+# Experiment 0027 grid: QQQ hold with a vol target of 18%, 20%, 22% on the Nasdaq-100 long history. Mirrors the
+# experiment 0022 spec (2026-12-06b-grid.yaml) except for the strategies list. Price-only benchmark (S&P 500
+# price index) and cash at the T-bill rate, as 0022 ran. Owner approval: round 6, 2026-12-08.
+# "QQQ" labels data/long/nasdaq100_daily.csv (FRED, price only); "SPY" labels data/long/sp500_price_daily.csv.
+calendar: false
+symbols: [QQQ]
+csv: {QQQ: data/long/nasdaq100_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/sp500_price_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 1987-01-02, end: 2017-12-31}     # tuning end 2015-12-31
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.18}
+  - {name: buyhold, vol_target: 0.20}
+  - {name: buyhold, vol_target: 0.22}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}

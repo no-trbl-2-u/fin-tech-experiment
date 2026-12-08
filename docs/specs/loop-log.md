@@ -1164,7 +1164,7 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 
 ### Tests (`tests/test_trials.py`)
 
-Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 38 distinct rules; `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
 
 ## Overfitting in the scorecard
 
