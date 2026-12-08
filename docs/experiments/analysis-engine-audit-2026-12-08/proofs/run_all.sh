@@ -8,6 +8,7 @@ work="/tmp/engine-audit-proofs"
 mkdir -p "$work/logs"
 for d in "$here"/*/; do mkdir -p "$work/$(basename "$d")"/{out,work,s1,tmp}; done
 export PYTHONPATH="$PWD"
+export PYTHONDONTWRITEBYTECODE=1   # no __pycache__ folders left in the checkout
 fail=0
 for f in "$here"/*.py "$here"/*/*.py "$here"/*/*.sh "$here"/*/*.js; do
   [ -e "$f" ] || continue
@@ -15,7 +16,7 @@ for f in "$here"/*.py "$here"/*/*.py "$here"/*/*.sh "$here"/*/*.js; do
   base="$(basename "$f")"
   name="$folder-${base%.*}"
   # helper modules imported by the proofs, not proofs themselves
-  case "$base" in common.py|h.py|mk.py|harness.py|sim_core.py|_common.py) continue;; esac
+  case "$base" in common.py|h.py|dailyh.py|mk.py|harness.py|sim_core.py|_common.py) continue;; esac
   # long simulations and multi-step runs (sections SIM and CR): their commands are in the findings file
   case "$folder/$base" in
     sim-opus/sim.py|sim-opus/robust.py|sim-opus/edge_inputs.py|sim-opus/summarize.py|sim-sonnet/run_table*.py|\
