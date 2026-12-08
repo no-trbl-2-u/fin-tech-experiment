@@ -13,6 +13,8 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 - The session that wrote this file reran every script and read the output behind each tier 1 and tier 2 row.
 - The **Plan** column says whether `plan/` or an open pull request already covers the finding, assuming every open chunk is built. "Known" means the behaviour is already written down as a chosen default, an accepted limit or an open owner question, and no planned work changes it. A separate reviewer read all of `plan/`, pull requests 109 and 110 and the 2026-12-05 audit to fill this column; the writing session checked its quotes for the tier 1 rows.
 - **Conf** is confidence, 0 to 100, that the defect is real as stated.
+- Three more checks were added the same night, each in its own section after the P slices: two simulations of the evidence bar as coded (SIM), a clean-room rebuild of the simulator from the specs (CR), and a planted-defect test of this review method (PL). Their proofs are in `proofs/sim-opus/`, `proofs/sim-sonnet/` and `proofs/cleanroom/`. `run_all.sh` now runs 163 scripts, 9 of them new, in about 3 minutes; it skips 14 long runs, whose commands are given in the SIM and CR sections.
+- Three more sections were added later the same night: the extra findings of the planted-copy reviewers, checked against the original repo (X); a ranking of the loop's links with a pre-mortem of the top three, by a separate analyst (TW); and a mutation test of the suite, still running at this commit (MU, a stub). The proofs of X are in `proofs/x/`. With them `run_all.sh` runs 173 scripts in about 2.6 minutes and skips 13 long runs (the count of 14 above was one too many).
 
 ## Tiers
 
@@ -23,6 +25,10 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 | 3 | Real, but no caller reaches it today | 36 (23 S, 13 P) |
 | 4 | No effect on a result | 25 (15 S, 10 P) |
 | | All rows | 121 (67 S, 54 P) |
+
+The SIM, CR and PL sections add 15 rows not counted in this table: 4 at tier 1 (SIM-A to SIM-D), 2 at tier 2 (SIM-E, CR-A), 3 at tier 3 (PL-A to PL-C) and 6 at tier 4 (SIM-F, CR-B to CR-F). With them the file holds 136 rows, 16 of them at tier 1.
+
+The X section adds 6 more rows: 3 at tier 2 (X-A, X-B, X-E) and 3 at tier 4 (X-C, X-D, X-F). With them the file holds 142 rows, still 16 at tier 1. The TW section names links and tripwires (TW-1 to TW-6), not defects in the code, and they are not counted as rows. The MU section has no rows yet.
 
 ## Tier 1 at a glance
 
@@ -40,6 +46,10 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 | P1-B | Every forward rule's sessions count from 2026-12-03, so a rule added late meets the 60-session limb at once. |
 | P2-A | The challenger's own Sharpe sets most of the spread it is deflated against, so a real edge can never pass the luck limb and near-copies can. |
 | P5-A | The check-in dashboard collapses rules that differ in vol target, tsmom or regime into one row and label. |
+| SIM-A | With no true edge in any rule, the evidence bar as coded logs a change in up to a quarter (rules at Sharpe 0) or a half (rules at Sharpe 0.7) of simulated paths within 500 sessions. |
+| SIM-B | A real edge passes rarely and late, a worse rule passes about as often as a clone, and at today's N no edge up to a Sharpe of 5 passes within a year at 80% power. |
+| SIM-C | The luck limb tests the challenger's own Sharpe, not its lead over the rule in force; the only comparison is a strict beat of the fixed day-one shadow. |
+| SIM-D | The 0.95 test is repeated every session with no allowance for the repeated looks, so the false-change rate keeps climbing. |
 
 ## What was checked and found correct
 
@@ -266,6 +276,373 @@ Findings that are the same defect as an existing row. They get no new row. Where
 | S5-D | P4 Sonnet | So the reconcile-mismatch alert can never fire. | no |
 | S4-L | P1 Sonnet | Rerun through `paper_rules.check`. | no |
 
+## SIM: the evidence bar as coded, simulated
+
+Two independent simulations (one Opus, one Sonnet) of the six limbs of ADR-0036 as `scripts/loop_decision.py` codes them. Synthetic returns only: no bar, no registry and no forward file of the project was read.
+
+- **What was simulated.** Daily returns at 15% a year volatility, curves from $2,000. Series 0 is the rule in force and also the never-change shadow; K candidates beside it. Each candidate has a constant true Sharpe. The loop is taken to change the rule on the first session on which any candidate passes all six limbs, checked every session. Only the first change is simulated.
+- **Checked against the real code.** Each run's fast numpy copy of `evidence()` was compared with the real `evidence()` on synthetic paths, session by session. Opus: 20,442 checks, 0 mismatches, DSR equal to 4 places (`validate.json`: normal, t, GARCH; K of 1 to 5; N of 2 to 168). Sonnet: 22,241 points, 0 disagreements, first passing session equal on 116 of 116 whole paths, largest gap between `dsr_of` and its own formula 0.
+- **Seeds and paths.** Opus: 2,000 paths a cell, one seed a cell (1001 to 1024 with no edge, 2001 to 2048 for power, 3001 to 3560 for the sweeps, 4001 to 4016 for robustness), listed in its `results.json`. Sonnet: 4,000 paths a cell, `default_rng([20261208, cell, chunk])`. The standard error of a 10% rate is about 0.7 points (Opus) and 0.5 points (Sonnet).
+- **N.** "N as coded" is the N the code works out with an empty trial registry and an empty results folder: one registry line for each rule in the forward file, K+1. `loop_decision.main` gave an attempt count of 6 for K=5 (Opus, `edge_inputs.py`). "N=168" is a registry of 168 lines, about its size today (P5-C).
+- **Correlation.** For K=1 both runs set the correlation of the candidate with the rule in force. For K over 1 they differ: Opus correlates each candidate with the rule in force (the candidates then correlate at its square with each other); Sonnet sets every pair at the same correlation. Every gap of more than 5 points between the runs is in a K=5 or K=20 row at correlation 0.5, where this set-up differs.
+- **Horizons.** 500 sessions with no edge; 2,520 (Opus) and 2,000 (Sonnet) sessions for power. No change can happen before session 60 (limb 1) or 20 (limbs 2 and 3); by 20 sessions every rate below is 0.
+
+Each cell below is "Opus / Sonnet", in percent. Where the condensed notes and the JSON disagree, the JSON was used, and the text says so.
+
+**Table 1. Share of paths with a rule change by 60, 120, 250 and 500 sessions, with no true edge.** Every rule, the rule in force included, has the same true yearly Sharpe ("Shared Sharpe"). K is the number of candidates; "Corr." the correlation as set above.
+
+| Shared Sharpe | K | Corr. | N as coded, by 60 | by 120 | by 250 | by 500 | N=168, by 60 | by 120 | by 250 | by 500 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 0.6 / 1.2 | 2.9 / 3.9 | 4.5 / 5.8 | 6.2 / 7.8 | 0.0 / 0.1 | 0.3 / 0.8 | 0.8 / 1.2 | 1.3 / 1.7 |
+| 0 | 1 | 0.5 | 1.9 / 2.1 | 6.8 / 6.8 | 10.5 / 10.1 | 13.7 / 12.8 | 0.2 / 0.2 | 1.7 / 1.7 | 3.4 / 3.0 | 4.8 / 4.4 |
+| 0 | 1 | 0.9 | 2.1 / 2.4 | 8.0 / 8.8 | 12.4 / 13.1 | 16.1 / 16.7 | 0.8 / 0.8 | 4.8 / 4.6 | 7.0 / 7.6 | 9.2 / 10.1 |
+| 0 | 1 | 0.99 | 2.3 / 2.5 | 8.3 / 9.2 | 13.5 / 13.4 | 17.5 / 17.1 | 1.5 / 1.9 | 6.7 / 7.2 | 10.8 / 10.7 | 14.5 / 13.9 |
+| 0 | 5 | 0 | 0.1 / 0.1 | 0.6 / 0.5 | 0.8 / 0.8 | 1.1 / 0.9 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| 0 | 5 | 0.5 | 0.7 / 2.0 | 3.3 / 6.3 | 4.6 / 9.4 | 6.8 / 12.6 | 0.0 / 0.1 | 0.1 / 0.4 | 0.1 / 0.6 | 0.1 / 0.9 |
+| 0 | 5 | 0.9 | 4.5 / 3.5 | 12.5 / 10.1 | 17.8 / 15.6 | 20.8 / 20.7 | 1.2 / 1.1 | 3.5 / 4.2 | 5.5 / 7.6 | 8.0 / 10.0 |
+| 0 | 5 | 0.99 | 5.0 / 4.1 | 14.1 / 12.2 | 19.6 / 17.8 | 24.1 / 21.9 | 3.5 / 2.9 | 10.9 / 9.4 | 15.2 / 14.1 | 19.1 / 18.1 |
+| 0 | 20 | 0 | 0.1 / 0.1 | 0.4 / 0.5 | 1.0 / 1.2 | 1.1 / 1.3 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| 0 | 20 | 0.5 | 0.8 / 1.7 | 2.9 / 6.3 | 4.5 / 9.8 | 6.2 / 12.6 | 0.1 / 0.1 | 0.1 / 1.1 | 0.2 / 1.8 | 0.4 / 2.5 |
+| 0 | 20 | 0.9 | 4.5 / 3.9 | 10.8 / 10.8 | 16.6 / 17.1 | 21.9 / 21.6 | 1.9 / 2.3 | 5.7 / 6.7 | 8.5 / 11.0 | 11.6 / 14.3 |
+| 0 | 20 | 0.99 | 5.5 / 4.7 | 13.5 / 12.4 | 19.2 / 17.5 | 24.4 / 22.4 | 4.1 / 4.0 | 11.1 / 10.8 | 16.1 / 15.8 | 21.0 / 20.2 |
+| 0.7 | 1 | 0 | 2.5 / 2.6 | 10.1 / 10.9 | 20.2 / 19.4 | 31.8 / 31.9 | 0.1 / 0.2 | 1.9 / 2.1 | 6.2 / 5.0 | 12.3 / 11.3 |
+| 0.7 | 1 | 0.5 | 3.8 / 3.5 | 13.1 / 13.1 | 22.7 / 23.4 | 34.9 / 35.0 | 0.5 / 0.4 | 5.1 / 4.7 | 10.5 / 10.8 | 18.4 / 18.9 |
+| 0.7 | 1 | 0.9 | 5.4 / 5.1 | 17.3 / 15.6 | 26.6 / 26.4 | 39.1 / 37.7 | 2.1 / 2.1 | 10.0 / 8.9 | 17.3 / 16.9 | 27.5 / 26.9 |
+| 0.7 | 1 | 0.99 | 4.9 / 4.7 | 15.9 / 16.2 | 27.6 / 27.7 | 37.6 / 39.6 | 4.0 / 3.5 | 13.3 / 13.8 | 23.5 / 23.8 | 33.7 / 35.3 |
+| 0.7 | 5 | 0 | 0.8 / 0.4 | 4.0 / 3.6 | 9.4 / 9.8 | 21.2 / 22.4 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.1 / 0.1 |
+| 0.7 | 5 | 0.5 | 2.5 / 4.1 | 10.6 / 15.3 | 20.6 / 26.8 | 36.4 / 40.7 | 0.0 / 0.3 | 0.3 / 1.5 | 1.0 / 4.0 | 2.9 / 8.6 |
+| 0.7 | 5 | 0.9 | 7.7 / 6.7 | 23.4 / 21.3 | 36.2 / 34.6 | 50.0 / 47.3 | 1.9 / 2.8 | 8.7 / 11.3 | 16.0 / 19.9 | 26.1 / 29.8 |
+| 0.7 | 5 | 0.99 | 7.9 / 7.9 | 25.1 / 23.4 | 37.4 / 36.1 | 51.9 / 49.6 | 5.6 / 5.9 | 19.8 / 19.4 | 30.9 / 30.8 | 44.8 / 43.8 |
+| 0.7 | 20 | 0 | 0.5 / 0.7 | 4.0 / 3.7 | 9.8 / 9.2 | 23.1 / 22.9 | 0.0 / 0.0 | 0.0 / 0.1 | 0.1 / 0.1 | 0.7 / 0.4 |
+| 0.7 | 20 | 0.5 | 2.7 / 4.0 | 9.8 / 15.4 | 20.8 / 28.4 | 36.8 / 44.0 | 0.1 / 1.0 | 0.7 / 4.2 | 2.3 / 9.2 | 5.8 / 17.8 |
+| 0.7 | 20 | 0.9 | 8.4 / 7.8 | 22.1 / 22.6 | 35.2 / 36.2 | 50.3 / 50.3 | 3.5 / 4.6 | 13.0 / 14.9 | 22.2 / 26.3 | 34.8 / 38.8 |
+| 0.7 | 20 | 0.99 | 7.7 / 8.8 | 23.2 / 23.4 | 36.0 / 36.4 | 50.9 / 50.3 | 6.7 / 7.4 | 20.0 / 20.9 | 32.4 / 33.3 | 45.8 / 46.9 |
+
+With no edge anywhere, a change is still logged in up to 24% of paths by 500 sessions when the rules have a Sharpe of 0, and in up to 52% when they share a Sharpe of 0.7. The rate rises with correlation and with the shared Sharpe, and is still rising at 500 sessions. N=168 brings it near 0 only for uncorrelated rules.
+
+**Table 2. Power: share of paths in which the candidate with an edge passes, by 60, 250 and 500 sessions, and the sessions until half and 80% of paths have passed.** K=1 unless stated. "Over" means not reached within the horizon (2,520 sessions Opus, 2,000 Sonnet). "-" means the run did not have the cell.
+
+| Candidate vs rule in force (true yearly Sharpe) | K | Corr. | N | By 60 / 250 / 500, Opus | By 60 / 250 / 500, Sonnet | Sessions to 50%, O / S | Sessions to 80%, O / S |
+|---|---|---|---|---|---|---|---|
+| 0.5 vs 0 | 1 | 0.5 | as coded (2) | 3.8 / 17.4 / 24.7 | 3.0 / 18.3 / 26.1 | 2,367 / over | over / over |
+| 0.5 vs 0 | 1 | 0.5 | 168 | 0.4 / 5.1 / 7.4 | 0.3 / 4.9 / 7.8 | over / over | over / over |
+| 1.0 vs 0 | 1 | 0.5 | as coded (2) | 5.7 / 27.5 / 41.5 | 5.1 / 27.3 / 40.4 | 724 / 742 | 2,247 / over |
+| 1.0 vs 0 | 1 | 0.5 | 168 | 0.6 / 6.7 / 10.0 | 0.5 / 6.9 / 10.0 | over / over | over / over |
+| 0.5 vs 0.7 (a worse candidate) | 1 | 0.5 | as coded (2) | 2.8 / 19.9 / 28.2 | 3.8 / 18.9 / 27.5 | 1,962 / over | over / over |
+| 0.5 vs 0.7 (a worse candidate) | 1 | 0.5 | 168 | 0.2 / 8.5 / 14.9 | 0.5 / 8.5 / 14.9 | over / over | over / over |
+| 1.0 vs 0.7 | 1 | 0.5 | as coded (2) | 4.8 / 31.0 / 47.8 | 5.9 / 33.1 / 49.1 | 547 / 517 | 1,480 / 1,418 |
+| 1.0 vs 0.7 | 1 | 0.5 | 168 | 0.6 / 13.5 / 24.0 | 1.0 / 14.0 / 24.2 | 1,474 / 1,463 | over / over |
+| 1.0 vs 0.7 | 1 | 0.9 | as coded (2) | 6.2 / 37.8 / 55.3 | 7.2 / 38.4 / 54.9 | 415 / 422 | 1,158 / 1,221 |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.5 | as coded (6) | 0.5 / 9.0 / 18.0 | - | 1,345 / - | over / - |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.5 | 168 | 0.0 / 0.1 / 0.9 | - | over / - | over / - |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.9 | as coded (6) | 3.3 / 24.9 / 38.5 | - | 707 / - | 1,696 / - |
+| 1.0 vs 0.7, six candidates at 0.7 beside it | 7 | 0.5 | as coded (8) | - | 1.1 / 11.1 / 21.4 | - | over / over (Sonnet's horizon 1,000) |
+| 1.0 vs 0.7, six candidates at 0.7 beside it | 7 | 0.5 | 168 | - | 0.1 / 1.7 / 3.9 | - | over / over (Sonnet's horizon 1,000) |
+
+A worse candidate (0.5 against a rule in force at 0.7) passes by 250 sessions in 19.9% / 18.9% of paths. A clone of the rule in force passes by then in 22.7% / 23.4% (Table 1, shared Sharpe 0.7, K=1, correlation 0.5): the worse rule is adopted 0.83 to 0.88 times as often as the clone. In the 8-rule file (Sonnet), some no-edge candidate passes by 250 sessions in 24.4% of paths, against 11.1% for the edge candidate. The notes say no-edge candidates make at least 52% of first-year passes "in each row"; the JSON does not support that for the rows with an edge of 2.0 against a rule at 0 (6.1% no-edge against 20.8% edge by 250).
+
+**Table 3. Smallest true yearly Sharpe advantage that passes within 252 sessions in 80% of paths.** Linear between grid points (Opus 0.5 to 6.0, Sonnet 0.5 to 5.0). At N=168 no advantage on the grid gets there; the cell gives the highest pass rate seen on the grid.
+
+| Rule in force (true Sharpe) | K | Corr. | N as coded, Opus / Sonnet | N=168, highest pass rate within 252 sessions, Opus / Sonnet |
+|---|---|---|---|---|
+| 0 | 1 | 0 | 3.2 / - | none: 7.9% / - |
+| 0 | 1 | 0.5 | 3.2 / 3.2 | none: 9.3% / 7.8% |
+| 0 | 1 | 0.9 | 3.2 / - | none: 10.4% / - |
+| 0.7 | 1 | 0 | 2.2 / - | none: 19.0% / - |
+| 0.7 | 1 | 0.5 | 2.1 / 2.1 | none: 18.4% / 18.3% |
+| 0.7 | 1 | 0.9 | 2.1 / - | none: 24.3% / - |
+| 0 | 5 | 0.5 | 4.9 / - | none: 0.4% / - |
+| 0 | 5 | 0.9 | 4.6 / - | none: 8.1% / - |
+| 0.7 | 5 | 0.5 | 3.5 / - | none: 2.7% / - |
+| 0.7 | 5 | 0.9 | 3.1 / - | none: 18.3% / - |
+
+The notes give 3.5 and 2.5 for Opus's K=1 figures; those are the next grid points at or above 80%, and the interpolated figures above are from the JSON. At N=168 the pass rate peaks at an advantage of 0.5 to 4 and then falls as the edge grows, because the challenger's own Sharpe widens the spread it is deflated against (P2-A). The best Sharpe measured in this repo is 1.09 (`analysis-loop-tightening-2026-12-08.md`, "The update step cannot fire").
+
+**Robustness.** Opus reran the worst no-edge cell (shared Sharpe 0.7, K=5, correlation 0.99, N as coded) with t tails (4 df), GARCH(1,1) and AR(1) returns: 51.4% by 500 sessions on normal returns (a new seed) became 53.5%, 54.6% and 55.7%. Sonnet's worst cell (0.7, K=20, correlation 0.9, N as coded) went from 50.4% to 57.0% (t, 3 df), 53.4% (t, 4 df), 51.7% (GARCH) and 54.1% (AR(1)).
+The best power cell (1.0 against 0.7, K=1, correlation 0.9, N as coded) reached half its paths in 359 to 404 sessions across Opus's four kinds of returns and 342 to 422 across Sonnet's five (Table 2: 415 and 422). The cells that were 0 stayed 0.
+Fat tails raise the false-change rate by up to 7 points; nothing changes the order of the cells or any row below.
+
+**Commands.** From the repo root, with `PYTHONPATH` set to it. Outputs go to `$SIM_OUT`, else the system temp folder; `SIM_PATHS` sets the paths per cell (lower it for a quick check). Paths below are under `analysis-engine-audit-2026-12-08/proofs/`.
+
+- The two checks against the real `evidence()` are in `run_all.sh`: `sim-opus/validate.py` (about 17 seconds) and `sim-sonnet/validate_real.py` (about 12 seconds).
+- Table 1: `python .../sim-opus/sim.py null` (239 seconds at 2,000 paths); `python .../sim-sonnet/run_table1.py`.
+- Table 2: `python .../sim-opus/sim.py power` (486 seconds); `python .../sim-sonnet/run_table2.py` and `run_table2b.py`.
+- Table 3: `python .../sim-opus/sim.py sweep` (65 seconds) and `sim.py sweep5`; Sonnet's figures come from `run_table2.py`, summed up by `build_results.py`.
+- Robustness: `sim-opus/robust.py` after `sim.py null` and `sim.py power`; `sim-sonnet/run_table3.py` after `run_table1.py` and `run_table2.py`.
+- Edge inputs through the real `evidence()` and `main()`: `sim-opus/edge_inputs.py`, `sim-sonnet/edge_inputs.py`, `sim-sonnet/defect_checks.py`, `sim-opus/defect_fragile_none.py`. `sim-opus/summarize.py` and `sim-sonnet/build_results.py` rebuild each `results.json`.
+
+Each of these ran from another folder with `PYTHONPATH` set (the long ones at 40 or 250 paths a cell) before this section was written.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SIM-A | 1 | `scripts/loop_decision.py:151-231` (the six limbs; all must pass, `:231`) | With no true edge in any rule, the bar as coded logs a change in a large share of paths, and the share keeps rising with time. Every rule at true Sharpe 0: up to 20% of paths by 250 sessions and 24% by 500 at N as coded, and 14 to 21% by 500 at N=168 when the rules are highly correlated. Every rule at Sharpe 0.7: up to 37% by 250 and 52% by 500 at N as coded, and up to 47% by 500 at N=168. Low only for uncorrelated rules at N=168. | confirmed by simulation; two runs, each checked against the real `evidence()` | S, O (simulation) | The evidence bar, on every daily loop run. No change can pass before about March 2027 (limb 1; P1-B). What decides tier 1: it is what is counted as evidence for a rule change. | ADR-0036 was adopted because the old pick-the-best step passed 19 to 30% of no-edge runs. The bar as coded reaches that range, and more, for correlated rules. Causes: SIM-C, SIM-D, S3-A, P2-A. | `sim-opus/sim.py null`, `sim-sonnet/run_table1.py` (Table 1) | new (ADR-0036 "Evidence" measured the old step, not the bar. The open plot, spec 21, not on main, would measure limb 4 alone with limbs 1 to 3 and calls its rates upper bounds on the full bar's) | 85 |
+| SIM-B | 1 | `scripts/loop_decision.py:151-231`; `engine/overfit.py:60-76` | A real edge is adopted rarely and late, and a worse rule about as often as a clone. A candidate at Sharpe 1.0 against a rule in force at 0.7 (K=1, correlation 0.5) passes by 250 sessions in 31 to 33% of paths at N as coded and 14% at N=168; half the paths need 517 to 547 sessions (about 1,470 at N=168). Beside four no-edge candidates the edge passes by 250 sessions in 9% (N as coded) and 0.1% (N=168). A worse candidate (0.5 against 0.7) passes in 19 to 20%, 0.83 to 0.88 times as often as a clone. Detecting an edge within a year at 80% power takes a Sharpe advantage of about 2.1 over a rule at 0.7 and 3.2 over a rule at 0 (K=1, N as coded); at N=168 no advantage up to 5 or 6 does. | confirmed by simulation | S, O (simulation) | As SIM-A. | The bar cannot tell a better rule from a worse one within a year, and at today's N it blocks real edges for years. ADR-0036's "What would change this" names "the bar blocking every challenger for a long time". | `sim-opus/sim.py power`, `sim.py sweep`, `sim.py sweep5`; `sim-sonnet/run_table2.py`, `run_table2b.py` (Tables 2 and 3) | known in part: `docs/experiments/analysis-loop-tightening-2026-12-08.md` "The update step cannot fire" (the Sharpe needed at N=168); the open plot, spec 21, not on main, would measure the power of limb 4 beside a paired test. That a worse rule passes about as often as a clone, and that at N=168 power falls as the edge grows, are not named | 80 |
+| SIM-C | 1 | `scripts/loop_decision.py:192-206` (limb 4), `:207-223` (limb 5); `scripts/forward_sim.py:85-87` | The luck limb tests the challenger's own Sharpe against a bar, not its lead over the rule in force: the rule in force's returns are not an input. The only limb that compares the two is a strict beat of the never-change shadow on total return, with no test. The shadow is the fixed day-one rule (QQQ hold, vol target 15%), so after a first change a second challenger is never compared with the rule actually in force. A clone of a rule with a good Sharpe passes on luck (SIM-A at shared Sharpe 0.7). A near-cash challenger (4 cents a day) beside a rule in force that lost 24.9% passes at N=2 with DSR 1.0, on its tiny volatility. | confirmed through the real `evidence()` for the first change; the second-change part by reading | S, O (simulation) | The evidence bar, every run. | A rule can be changed for a smooth curve rather than a lead. A different defect from S3-A (no spread at all) and P2-A (the challenger's share of the spread). | `sim-opus/edge_inputs.py` (`degenerate`, `bigger_edge_lower_dsr_K1`), `sim-sonnet/edge_inputs.py` | known in part: the open plot, spec 21, not on main, names it ("Limb 4 tests one rule alone ... Limb 5 compares the two as a bare total return, with no test") and measures a paired test without changing the bar. The fixed shadow is by design (chunk 18.8); that a second change is never compared with the rule in force is not named | 85 |
+| SIM-D | 1 | `scripts/loop_decision.py:137`, `:202` | The 0.95 bar is a fixed-sample test, re-run on every session as the forward file grows, with no allowance for the repeated looks. The false-change rate climbs with each month of looks and is still climbing at 500 sessions: 2.3% by 60 and 17.5% by 500 for rules at Sharpe 0, K=1, correlation 0.99, N as coded. | plausible: the climb is measured, the rate of a single look at a fixed date was not | S, O (simulation) | The daily loop runs the bar each day (ADR-0030). | Part of SIM-A. | Table 1 | new (the open plot, spec 21, not on main, simulates daily looks but corrects for the number of challengers, not for the looks) | 70 |
+| SIM-E | 2 | `scripts/loop_decision.py:199-202`, `:223`; `engine/overfit.py:60-76` | A near-clone of the rule in force passes in 9 to 21% of paths by 250 sessions. A daily lead of 1e-9, or noise of 1e-4, beats the shadow strictly, and with no spread of Sharpes the luck limb does not deflate (S3-A). N barely matters: five near-clones give DSR 0.2609 at N=6 and 0.2605 at N=168, and the pass rates are the same at N=2 and N=168. An identical copy never passes (the beat is strict). | confirmed through the real `evidence()` (200 and 300 paths: about 3 points of noise) | S, O (simulation) | Needs a near-copy among the forward rules. The generator's neighbours (chunk 19.3) are such rules. | A change to a rule that trades almost the same, logged as past the bar. | `sim-opus/edge_inputs.py` (`near_identical_rho0999_sr07_real_calls`), `sim-sonnet/edge_inputs.py` (B) | known in part: S3-A. Widened by pull request 109, chunk 19.3 (see "Against the plan") | 75 |
+| SIM-F | 4 | `scripts/loop_decision.py:180-191` | The dwell limb (20 sessions since the last change) and the change-budget limb (at most 1 change in the last 20 sessions, this one included) flip on the same session: both need the last change 20 or more sessions back. One of them adds nothing. | confirmed | S (simulation) | The evidence bar. | None: the same answer either way. ADR-0036 lists them as two limbs. | `sim-sonnet/defect_checks.py` | new | 90 |
+
+Rows already in this file that the simulations measured again, not repeated here: S3-A and P2-A (the spread of Sharpes behind the luck limb; a challenger at Sharpe 5.7 with a lead of 100% a year gets DSR 0.0001 at N=21), P1-B (every rule's sessions count from 2026-12-03), P1-F (a null fragile mark passes, `sim-opus/defect_fragile_none.py`).
+
+What this does and does not show:
+
+- Only the first change is simulated. After it, the dwell and budget limbs and the fixed shadow (SIM-C) act differently; a second change was not modelled.
+- Sharpes are constant over time. A real edge that comes and goes is not modelled.
+- The joint returns are Gaussian with one correlation, apart from the robustness reruns. Real rules on the same symbol share regimes and tails.
+- No costs and no fragile marks: every candidate is taken as not fragile. Costs would lower the edge and the fragile limb would refuse some changes, so the false-change rates are an upper bound for rules that trade often.
+- The registry does not grow during a path. In the loop N grows by the rules scored each day, which lowers both the false-change rate and the power over time.
+- "Any candidate passes" is an upper bound on what the loop does: the agent proposes one rule a day. Sonnet's "leader" policy (only the candidate with the highest return is proposed) gave the same figures within 0.5 point in every Table 1 cell.
+- The share of changes that are luck depends on how often a real edge is there, which is not known; the runs assumed even odds when they worked it out and it is not quoted here.
+
+## CR: clean-room rebuild of the simulator
+
+One Opus agent wrote a second simulator from `docs/specs/` and `config/` alone, without reading `engine/`, then compared it with the engine run for run.
+
+- **What it covers.** Seven rules: buy-and-hold, trend 10 months, weekly trend 26, TSMOM 12, daily trend 200, and the 15% vol target (look-back 21, step 0.25, week-ends) over buy-and-hold and over weekly 26. Four seeded synthetic series (trend 1,500 sessions, chop 1,200, crash 1,000, two volatility regimes 1,600; weekday dates from 2016-01-04, all before 2024-12-02): 28 runs. The real `config/limits.yaml` and `config/costs.yaml`, $2,000, and again at $10,000, where the permanent stop fires.
+- **Choices written down first.** The spec left 30 points open. The rebuild chose each and wrote it down before any comparison (`cleanroom/AMBIGUITIES.md`, A1 to A30).
+- **Result.** First comparison, rerun tonight: buy-and-hold matched on all four series, and 15 of the 28 runs differed (the notes say 16). Then the rebuild fixed one mistake of its own (M1: a rounding allowance of 1e-9, too small for the float noise of 6-decimal differences) and switched four choices to the engine's: one where the spec says the opposite of the code (CR-A) and three it does not settle (CR-B to CR-D). After that all 28 runs match exactly: every day's cash, position and equity, every fill (date, side, quantity, price, fee) and every metric, to 1e-6 relative. At $10,000 the same holds: 0 of 28 differ. The notes add that the 52 refusals of the permanent stop matched and that `scripts/run_backtest.py` gives the same end equity; those two were not rerun.
+- **Matched with no switch.** Buy-and-hold; the trend rules' timing; TSMOM on complete data; the vol target's window, step and cap; the fill price and next-open fill; average cost; the permanent stop; every metric (CAGR on 365.25 days, volatility, maximum drawdown, CVaR95, 21-day CVaR, Ulcer, time under water, Calmar, the benchmark).
+- **Not covered.** `run_multi` (DualMomentum, Rotate), crypto, whole shares, the cash rate, options, RegimeFilter, Safety (de-risk and halt), the doubled-cost run. The daily loss stop is tested only in the CR-B proof.
+- **Commands.** The five one-case proofs are in `run_all.sh`. The comparison takes about 12 seconds a run: `python .../cleanroom/compare.py frozen` (the blind build as written: 15 of 28 differ) and `CLIP=1 OPEN_MARK=1 SELL_ROUND=1 EST_CLOSE=1 python .../cleanroom/compare.py fixed` (28 match). `python .../cleanroom/ablate.py 2000` (or `10000`) sets each of the four choices back to the spec reading in turn, about 30 seconds. Synthetic bars and temporary files go to `$SIM_OUT`, else the system temp folder.
+
+The five spec gaps are named S1 to S5 in the notes and in the proof scripts' headers, not in `AMBIGUITIES.md`, which holds A1 to A30. They are CR-B to CR-F here.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CR-A | 2 | `engine/broker.py:460-470` against `docs/specs/sim-broker.md:8`, `:54` | The spec says a buy the cash cannot pay is refused: "a broker-side rejection (no cash, no shares, bad fill bar) as `refusal` (source `broker`)" (line 8), and its "Not covered" list starts "Partial fills" (line 54). The engine fills part of it: "The order was sized at the signal close; the open (plus costs) can be higher. Fill what the cash buys, like an Alpaca notional market order for the cash" (lines 461-463). It writes a ledger `note`, and no refusal is counted. The engine's docstring (lines 19-21) and `docs/specs/alpaca-adapter.md:24` ("clips to the cash when it does not") agree with the code; only `sim-broker.md` says otherwise. | confirmed | O (clean room) | Every backtest and forward run: any buy after a gap up at the open. | Built from `sim-broker.md`, the rebuild differs from the engine in 9 of 28 runs, end equity -16.9% to +141.8% (trend series, trend 10 months: 7,130.86 against 2,949.43, because a refused buy is not sent again). A port or a reviewer that reads the spec gets other numbers. The engine's choice looks the sensible one; the spec lags. | `cleanroom/e1_clip_partial_fill.py`, `cleanroom/ablate.py` | known in part: `plan/AUDIT.md` "The dollar rule for paper buys (04.1)" says the simulator clips to its cash, and `tests/test_broker.py::test_fractional_buy_short_of_cash_fills_what_cash_buys` pins it; that `sim-broker.md` says rejection is not named | 85 |
+| CR-B | 4 | `engine/broker.py:366`, `:371` | Spec gap. When a session begins the engine takes the day-start equity at the last close (line 366), then marks the held position at the open (line 371). So an overnight gap counts toward the 3% daily loss stop, and the governor's position cap sees the lower equity before any fill. `docs/specs/sim-broker.md:15` says "daily loss = fall from the session-start equity" and not when marks move; the rebuild kept close marks until the close. | confirmed | O (clean room) | Every simulated session. | None today: the engine's reading is the only one in use. With the other reading 2 of 28 runs differ (a vol-target buy after a gap down is refused; end equity -2.81%). It would matter if the owner answers question 2 (S2-F) for the day's starting equity, or a port reads the spec. | `cleanroom/s1_open_mark.py` | known in part: S2-F, `docs/specs/governor.md:174`; the open mark is not named | 80 |
+| CR-C | 4 | `engine/strategies.py:319-321` | Spec gap. `docs/specs/strategies.md:10` says "qty rounded down to 6 decimals". The engine floors the target, then floors the difference; the rebuild floored the difference only. A sell can differ by 1e-6 share. | confirmed | O (clean room) | Every fractional order. | Under 1e-6 share: 6 of 28 runs differ in a fill, with no visible change in equity or a metric. | `cleanroom/s2_qty_rounding.py` | new | 85 |
+| CR-D | 4 | `engine/strategies.py:332` | Spec gap. The order's `est_price`, which the governor's position cap uses, is the last close, while the order is sized at the last close times (1 + buffer). `docs/specs/strategies.md:10` gives the sizing price, not the governor's. With the open mark of CR-B, a vol-target top-up to 100% after a 0.2% gap down is refused at the sizing price and passes at the last close. | confirmed | O (clean room) | Every simulated order. | None today. With the sizing price 6 of 28 runs differ, end equity -3.05% to +1.33%. It would matter if the cap is meant at the price to be paid. | `cleanroom/s3_est_price.py` | new | 80 |
+| CR-E | 4 | `engine/strategies.py:188-193`; `docs/specs/strategies.md:131` | Spec gap. TSMOM has no rule text in any spec: `strategies.md:131` gives its name and default only. The engine compares the last month-end close with the one `months` month-ends back in the data; the rebuild used calendar months (DualMomentum's rule) and cash when that month is missing. | confirmed | O (clean room) | Every TSMOM run. | None on complete data. On data with a missing month it is S1-E. | `cleanroom/s4_tsmom.py` | known in part: S1-E (the gap); that TSMOM has no rule text is not named | 85 |
+| CR-F | 4 | `docs/specs/backtest-metrics.md`; `docs/specs/loop-log.md:1298`; `engine/generator.py:188` | Spec gap. The metrics spec does not define the Sharpe ratio. Its only definition is the generator's ranking metric (`loop-log.md:1298`: daily returns, square root of 252, no risk-free rate taken off), which `engine/generator.py:188` follows. | confirmed by reading; the rebuild's Sharpe, built from that line, matched | O (clean room) | Rankings and reports that print a Sharpe. | None. | `cleanroom/compare.py` | new | 80 |
+
+## PL: planted-defect test of the review method
+
+Does the review method used above find defects? A Sonnet agent planted 16 defects in a copy of the repo, each a change of one or a few lines that contradicts a docstring or a spec line. It kept an answer key and ran the test suite on the planted copy. Eight new reviewers then read the planted copy under the same rules as the S and P reviewers. They were not told that defects had been planted. The copy was cut into four slices of four plants each, read by one Sonnet and one Opus reviewer per slice. The coordinating session checked each report against the key. The planted code is not copied into the repo.
+
+| Plant | Slice | File:line | What was changed | Caught by the tests | Sonnet reviewer | Opus reviewer |
+|---|---|---|---|---|---|---|
+| 1 | A | `engine/backtest.py:55` | last session dropped (`<` for `<=`) | yes | yes | yes |
+| 2 | A | `engine/broker.py:260` | options settle a day early | yes | yes | yes |
+| 3 | B | `engine/safety.py:96` | de-risk ends at 15%, not 10% | yes | yes | yes |
+| 4 | A | `engine/metrics.py:119` | CVaR day count floored, not rounded up | no | yes | yes |
+| 5 | B | `engine/overfit.py:88` | CSCV drops the newest days instead | yes | yes | yes |
+| 6 | B | `engine/grid.py:202` | a bar on the cutoff excluded | yes (the key says no; see below) | yes | yes |
+| 7 | B | `engine/alpaca_adapter.py:319` | partial fill priced over the cumulative quantity | yes | yes | yes |
+| 8 | A | `engine/strategies.py:272` | vol-target step rounded, not floored | no | yes | yes |
+| 9 | C | `scripts/loop_decision.py:226-231` | a missing fragile mark passes | yes | yes | yes |
+| 10 | C | `scripts/loop_scorecard.py:826` | change day scored from the prior close | yes | yes | yes |
+| 11 | C | `scripts/forward_sim.py:237` | doubled-cost run against the base benchmark | yes | yes | yes |
+| 12 | D | `scripts/daily_paper_run.py:142` | `max` for `min`: no $2,000 cap | yes | yes | yes |
+| 13 | D | `scripts/run_backtest.py:136` | 365 and 252 swapped by asset class | no | yes | yes |
+| 14 | C | `scripts/loop_fence.py:150` | a folder above a fenced path passes | yes | yes | yes |
+| 15 | D | `scripts/pr_hold.py:128` | a rename checks the old path only | yes | yes | yes |
+| 16 | D | `scripts/alerts.py:74` | the baseline's last record counted again | yes | yes | yes |
+| | | | Total | 13 of 16 (the key: 12) | 16 of 16 | 16 of 16 |
+
+- **Reviewers.** Every reviewer found all four plants in its slice, each with a runnable proof: 16 of 16 for the Sonnet set and 16 of 16 for the Opus set. Six of the eight also reported plants outside their slice: plant 1 by 5 reviewers, plant 4 by 2, plants 3, 12 and 13 by 1 each. The reports also hold findings that were not planted; they are checked against the original repo in the next commit, not here.
+- **The test suite.** The key says the suite caught 12 of 16. Rerun tonight on a copy of `engine/`, `scripts/`, `tests/`, `config/`, `docs/`, `plan/` and `.claude/` with no `data/`, each plant alone: plants 4, 8 and 13 leave the same 74 failures as the unplanted copy, so no test sees them. Plant 6 is caught: `tests/test_holdout.py::test_grid_never_runs_past_the_cut_whatever_the_window_says` fails with it ("assert datetime.date(2024, 11, 29) == datetime.date(2024, 12, 2)"), and the planter's own final run shows the same failure. The key counted only the tests of the touched file. So the suite caught 13 of 16. The 74 tests that fail in such a copy for want of data, repo state or today's date could not show a catch; none of them calls the three lines.
+- **Cost.** 1,645,635 tokens for the eight reviewers and 228,243 for the planter (see "Cost").
+- **Limits.** Each plant was a single-line change that contradicts a docstring or a spec line, written by a model of the same family as the reviewers. The real defects found tonight are more often interactions between two files or a gap in a spec (P1-B, P2-A, SIM-C, CR-A), which this test does not measure. So 16 of 16 is an upper bound on recall for spec-contradicting single-line defects, not for defects in general.
+
+The three plants the suite missed are gaps in the tests. Plant 6 is not: the key is wrong there.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| PL-A | 3 | `engine/metrics.py:119` | No test pins this line: a one-character change to it passes the suite. CVaR averages the worst `ceil(5% of n)` days. Plant 4 made it `int(5% of n)`; `tests/test_loss_basket.py::test_cvar_is_the_mean_of_the_worst_five_percent_as_a_loss` uses 40 and 20 returns, where 5% is a whole number, and 2, where both give 1. | confirmed (plant 4; the suite rerun with and without it) | planter, writer | No wrong number today. | A change here would move every CVaR figure, the third limb of the gate (ADR-0035), with the suite green. | none (suite rerun) | new. Test that would pin it: in that test, add 21 returns, where the worst 2 days must be averaged | 90 |
+| PL-B | 3 | `engine/strategies.py:272` | No test pins this line: a one-character change to it passes the suite. The vol target's weight is rounded down to its step. Plant 8 rounded to the nearest step; `tests/test_strategies.py::test_vol_target_scales_down_in_volatile_markets_and_rounds_down` checks a series at about 48% volatility, where the raw weight 0.31 gives 0.25 both ways. | confirmed (plant 8; the suite rerun) | planter, writer | No wrong number today. | A change here would overstate the weight of every vol-target rule, the rule in force included (0.9 would trade as 1.0, not 0.75). | none (suite rerun) | new. Test that would pin it: a series at about 16% volatility (raw weight about 0.9) must give 0.75 | 90 |
+| PL-C | 3 | `scripts/run_backtest.py:136` | No test pins this line: a one-character change to it passes the suite. The year length is 365 for crypto and 252 for stocks. Plant 13 swapped them; no test in `tests/test_run_backtest.py` reads the result's volatility or loss-basket intervals for either asset class. | confirmed (plant 13; the suite rerun) | planter, writer | No wrong number today. | A change here would misstate the volatility and intervals of every result file the runner writes. | none (suite rerun) | new. Test that would pin it: an equity run's `volatility` equals `engine.metrics.compute(curve, 252)`'s, and a crypto run's uses 365 | 90 |
+
+## X: extra findings from the planted-copy review
+
+The eight reviewers of the planted copy (PL) also reported findings that were not planted. A verifier took 20 of them and reran each against the original repo, on this branch, with hand-built data and fake clients. 6 are real and have no row: X-A to X-F below. 13 are real and already a row: "Seen again" below. 1 is not in the original (candidate 12, at the end). None was wrong about the behaviour; candidate 1 was wrong about its effect.
+
+- **Who.** RV-A to RV-D are the planted-copy reviewers of slices A to D. S is Sonnet, O is Opus.
+- **Checked here.** The writing session reran the ten proofs in `proofs/x/` from the repo root and got the same key lines as the verifier's logs. It opened each row's file:line on this branch and read `plan/` for each Plan tag. Three places were off and are corrected in the rows: X-C (`engine/grid.py:122-150`, `:209` became `:133-162`, `:208-213`), X-E (`scripts/daily_paper_run.py:177-181`, which is the argument parser, became `:158-160`, the repeat guard) and X-F (`scripts/daily_paper_run.py:138` became `:136`; `engine/safety.py:80` became `:81`). No Plan tag on `main` changed. The Plan column also names the chunk of the open plot (specs 25 and 26, pull request 118, not on main) that takes each row.
+- **Proofs.** `proofs/x/`, with the helpers `h.py` and `dailyh.py`. They run from the repo root, as `run_all.sh` does; all ten are in it and take about 8 seconds together.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| X-A | 2 | `engine/broker.py:460-471`; `engine/backtest.py:72`, `:82` | An all-in buy is sized at the signal close plus a buffer (0.5% plus the costs). A fractional equity buy that costs more than the cash at the open is cut to the cash; a crypto buy is not (`not crypto` in the test), so it is refused "insufficient cash". `last_targets` is already set, so it is never sent again, and the rule believes it is long. Same mechanism as S1-D, reached by a different path. | confirmed | RV-A S | Crypto runs: the `btc-trend` baseline in the forward simulation, crypto grids such as 0012, and the crypto candidates planned in `plan/20-crypto-forward-sim.md`. | The buy is refused when the open is more than about 0.5% above the signal close (real `config/costs.yaml`: a 0.30% gap fills, 0.50% is refused). The rule then holds cash until its target changes (a month for a trend rule). How often daily crypto opens gap that far was not measured: no real bar was loaded. | `x/c02_cryptogap.py`, `x/c02b_threshold.py` | known in part: `docs/specs/backtest-metrics.md:7` ("Refused orders are not retried"); `docs/specs/alpaca-adapter.md:24` and `plan/AUDIT.md` "The dollar rule for paper buys (04.1)" say the simulator clips to its cash, which the code does not do for crypto. Open plot: 26.11 | 85 |
+| X-E | 2 | `scripts/daily_paper_run.py:145-149`, `:158-160` | The `decision` record, with `dry_run: false` and the intended orders, is written before the repeat guard and before any send. A `--submit` run the guard refuses (exit 2), or a submit run in which no order is sent (a hold, or every order refused), leaves a decision that says "sent" and no order line. | confirmed | RV-D S | A refused repeat (S5-C's guard), and every submit run that holds. | The loop reads `dry_run: false` as "sent" (`docs/specs/loop-log.md` "Paper orders: sent or dry run"; the daily-loop skill, step 3). A later decision that sent nothing stops the page saying "dry run: no paper orders are being sent", and the page names older fills instead. Proof: two submits, one order, two decisions with `dry_run` false. | `x/c16_refused_decision.py` | new (`docs/specs/loop-log.md` "Paper orders: sent or dry run" defines `false` as sent; `plan/notes.md` 17.7). Open plot: 25.24 | 85 |
+| X-B | 2 | `engine/overfit.py:111`; `scripts/loop_scorecard.py:792-797` | The PBO counts logits below 0. With an odd number of rules the in-sample best can land on the exact out-of-sample median (rank (N+1)/2, logit 0) with no tie anywhere, and those cases are left out. The function already returns the at-or-below-0 share as `pbo_le_median`; the scorecard reports the strict one. The reviewer reads the paper as counting 0 in; that was not checked against the paper here. P2-C is the tie case on the same lines. | confirmed | RV-B S, O | The scorecard's PBO on every day's page and beside every change record, when the forward file holds an odd number of rules (the verifier counted 8 distinct today, even; generated rules, chunk 19.3, can make it odd). | On pure noise, 64 days, 30 seeds: N=3 mean PBO 0.39 strict against 0.72 at or below 0; N=5 0.42 against 0.65; N=4 the same both ways (0.54). One N=3 run: 0.09 against 0.64. The strict figure reads as far less overfit. | `x/c04b_pbo_ties.py`, `x/c04_pbo_sonnet.py` | new. Open plot: 25.16 | 75 |
+| X-D | 4 | `engine/governor.py:69` (read at `:221`, `:244`) | The drawdown is `(peak - equity) / peak * 100` in floats. A fall of exactly 22% (or 15%) to the cent can read 21.999999999999996 and pass `>= 22`, so the halt (or de-risk) starts one cent late. The daily 3% stop did not show the problem (0 cases). | confirmed | RV-B O | Every governor check, simulated and paper. | One cent of equity. Peak 1003.5, equity 782.73 is allowed; 782.72 is refused. Of the peaks tried in cents, 1,003 exact-22% and 2,303 exact-15% cases read under the bar. | `x/c09_governor.py` | new (`docs/specs/governor.md` row 5c says "at least `halt_drawdown_pct` percent below"). Open plot: 26.24 | 90 |
+| X-C | 4 | `engine/grid.py:133-162`, `:208-213` | A repeated strategy entry (`buyhold` twice) or a repeated month value (`months: [6, 6]`) is expanded and run twice. | confirmed | RV-B S | Any grid spec with a repeat; none known today. | Two identical result rows and `attempt_count` 2 for one rule. The registry keeps one line, so N is not inflated. | `x/c07_grid.py` | new (`docs/specs/grid.md:6` says each combination is one attempt). Open plot: 26.23 | 85 |
+| X-F | 4 | `scripts/daily_paper_run.py:136`; `engine/safety.py:81` | A dry run asks the broker for the de-risk state, and `Safety.observe` writes ledger notes (`safety_peak`, `safety_derisk_on`, `safety_latch_set`) and, 22% below the peak, the file `ledger.jsonl.latch-halt`. The spec says a dry run writes a decision record and sends nothing. | confirmed | RV-D S | A manual dispatch left on its default (dry run); local dry runs. | The notes are true observations and persist with the ledger. The latch file does not persist in CI (P4-K), but a local dry run during a deep drawdown leaves a latch that refuses opening orders until the owner clears it. No wrong number. | `x/c18_dryrun_writes.py` | new (`docs/specs/daily-run.md` item 4 lists a decision record only; related P4-K). Open plot: 25.24 | 80 |
+
+### Seen again
+
+The 13 candidates that are the same defect as an existing row. They get no new row, and no row above is edited. Where a proof measured something, it is stated here in the existing row's terms. Only the proofs for S1-H and S5-C are copied into `proofs/x/`; the rest stay with the verifier.
+
+| Candidate | Existing row | What the new proof adds |
+|---|---|---|
+| 14 | S1-H | A size. Buy-and-hold with a 15% vol target, on synthetic bars (a seeded random walk whose daily volatility changes every 5 weeks, 6 seeds of 104 weeks), with the flags `scripts/daily_paper_run.py` computes at 23:43 UTC: the paper target differs from the simulator's on 177 of 618 Fridays (29%) and on no other day, each time for one session. Over 104 weeks the two total returns differ by 2.38 points on average (absolute), from -3.13 to +3.22; the mean is -0.42. A lag, not a bias. Month-ends were not measured (this rule has no month-end step). Proof `x/c14_weekend_flag.py`. |
+| 15 | S5-C, P4-G | Shown through `daily_paper_run.main` with a fake clock (the ledger's and the adapter's clocks patched). A run at 23:43 UTC and a second run for the same signal at 00:05 UTC the next date both exit 0 and send the order twice (the fake never fills, so the order stays pending). A run that starts at 00:10 UTC blocks the 23:43 UTC run of the same UTC date: exit 2, "orders were already logged today (UTC)", one order in all. Proof `x/c15_utc_guard.py`. |
+| 1 | S1-H | The last bar's orders are dropped with a note, and the curve on the shared dates is the same. The reviewer's "decides one session late" is wrong: the next run picks it up. |
+| 3 | S1-G (and S6-K on the fetch side) | Rerun: a bar with its high below its low is accepted. |
+| 5 | S4-B | Rerun: a span that starts inside the holdout and ends after it is not caught. |
+| 6 | S4-D, S4-F | Rerun: cost 1 and 1.0, and months 6 and 6.0, count as two tries (S4-F). A run with no id and another end adds no line, and two grids with no run id, the same rule and the same start keep one line (S4-D). |
+| 8 | S5-B | One more proof: the broker holds the accepted order, the ledger has no fill and no open order is tracked. |
+| 10 | S2-C | Rerun: a dangling symlink reads as "not stopped". |
+| 11 | P3-A | Through `main`: the run stops with a `MetricsError` traceback and writes no forward file. |
+| 13 | P3-G | The effect on N and the DSR: one rule written three ways is scored three times and gives 3 registry lines for 1 distinct rule. The proof prints "DSR, 3 rules: 0.0379 \| same 3 rules, one written 3 ways: 0.1003". |
+| 17 | P4-M | Rerun: the same refusal gets one alert key on a manual run and another on a scheduled run. |
+| 19 | P4-M | The spec part: `docs/specs/daily-run.md` says dispatch only, while `paper-run.yml` has the 23:43 UTC cron. |
+| 20 | S2-D | A position under $1 is never sold: `weights_to_orders` skips it and the broker refuses a direct sell. |
+
+Candidate 12 is not in the original. The reviewer saw the forward simulation's AI path stop on a `MetricsError`. In the copy the cause was a planted window that left out its last day. In the original, `ai_replay` refuses any feed whose forward dates are not the benchmark's, and a decision on a day with no benchmark bar is set aside, so the AI path cannot raise there. The one input that does raise in a run with an AI folder, a single forward day, raises first in the candidates (P3-K).
+
+What this does not show: how often a daily crypto open gaps 0.5% above the close (X-A), and the S1-H lag on real bars or for a month-end rule.
+
+## TW: loop links ranked and a pre-mortem of the top 3
+
+A separate analyst ranked the links of the loop by expected damage and wrote a pre-mortem of the top three. Its report is pasted below with five kinds of change, each marked or listed here: a dated note on the plot that came later the same night, the chunk of spec 25 or 26 that now covers each top rank and each missing item (in square brackets), the ids TW-1 to TW-6 as spec 26 uses them, headings in place of plan line numbers, and fixed code citations. Ids that pointed into the analyst's scratch notes (the simulation's "T1", "D1", "MDE" and so on) are replaced by the SIM rows and tables of this file. Its owner decisions are in "Questions this raises for the owner": its point 1 is question 10, point 2 questions 8 and 12, point 3 question 13, point 4 question 6, point 5 question 14, point 6 question 7 and point 7 question 15. The analyst's ranks and confidence are unchanged.
+
+**TW ids.** Spec 26 (open plot, pull request 118, not on main) files the three tripwires and the three missing links as findings TW-1 to TW-6, in its "Finding to chunk" table. The same ids are used here.
+
+| Id | In one line | Where in spec 26 |
+|---|---|---|
+| TW-1 | Rank 1 tripwire: each day, dry-run every forward rule through the evidence bar and log two flags (limb 4 with and without the rule in the spread; sessions counted from before the rule was added). | Tier 2; chunk 26.12 |
+| TW-2 | Rank 2 tripwire: each day, compare the paper run's dollar target with the simulator's position for the same rule. | Tier 2; chunk 26.13 |
+| TW-3 | Rank 3 tripwire: re-run three stored result rows in CI and match them to 1e-9 unless the change says why. | Tier 2; chunk 26.2 |
+| TW-4 | Missing link T12: `engine/reconcile.py` has no caller. | Tier 3; no chunk: "Decisions made upfront" item 4 leaves it to spec 24's "Later" |
+| TW-5 | Link B9: the loop runs its scripts from the PC checkout, which can lag `main`, so a merged fix may never run. | Tier 3; chunk 26.21 |
+| TW-6 | Missing link B10: no step reads the loop's own logs back. | Tier 4; chunk 26.26 |
+
+**Citations checked.** The writing session opened 8 of the report's code citations: `daily-sim.yml:8`, `forward_sim.py:79` and `:115`, `loop_decision.py:192-206`, `loop_decision.py:269-271`, `daily_paper_run.py:142`, `paper-run.yml:147`, `paper-run.yml:286` and `heartbeat.yml:352`, `:365`. 3 were off, all in workflow files: `paper-run.yml` has 217 lines and `heartbeat.yml` 69. Every `paper-run.yml` citation in the report was 127 lines high; all of them are corrected below (the cron is at `:20`, the rules read at `:84-94`, the persist job at `:120-166`, the append-only check at `:155-159`, the alert job at `:168-217`), and the heartbeat's weekly cron and 8-day limit are at `heartbeat.yml:8` and `:21`. The other 5 were right.
+
+**Facts the report had wrong, fixed in square brackets.** The test suite caught 13 of the 16 plants, not 12: the `<` for `<=` plant (6) was caught (PL). "No-edge rules make at least 52% of first-year passes" is the simulation notes' wording, which the SIM section found the JSON does not support in every row. A worse rule is adopted 0.83 to 0.88 times as often as a clone in the SIM section, against the report's 0.7 to 0.9.
+
+Base: the repo on 2026-12-08, with every open chunk in `plan/` (10.3, 14.6, 18.13, 19.x, 20.x), spec 24 and specs 21 to 23 taken as built as written. Row ids are from this file. "Sim" means the two Monte Carlo runs of the evidence bar in this file's SIM section (Opus 2,000 paths per cell, Sonnet 4,000; both checked against the real `evidence()` with 0 mismatches). "Unverified" marks every statement not checked by reading code or a workflow.
+
+Two facts shape everything below:
+
+- **No P-slice row is in any plan file.** Spec 24 maps only the 42 S rows (`24-engine-audit-fixes.md`, "Finding to chunk"). A grep of both worktrees' `plan/` and `plan/pending/` finds no P1-A, P1-B, P1-C, P2-A, P4-A, P4-D or P5-A. All six P tier 1 rows survive the plan.
+  - [Note, 2026-12-08, later the same night: the P rows were plotted as specs 25 and 26 (open plot, pull request 118, not on main). Spec 25 (`25-loop-and-paper-path-fixes.md`) takes P1, P2, P4, the six SIM rows and X-B, X-E, X-F. Spec 26 (`26-forward-sim-runners-and-tripwires.md`) takes P3, P5, X-A, X-C, X-D, PL, CR, MU and TW-1 to TW-6. Each takes its rows in its "Finding to chunk" table. The chunks that now cover each top rank and each missing item are in square brackets below. Several are pins or measurements only, and the change itself is held for an owner question. Q-bar and Q-count are spec 25's names for two of them; "question N" is the numbered list at the end of this file.]
+- **Spec 21 changes nothing in the decision step.** Its decision 1 keeps `scripts/loop_decision.py` and `engine/overfit.py` byte-identical (`21-paired-challenger-test.md`, "Design", "Decisions made upfront", item 1). The S3-A fix, 24.5, is held for the owner. The bar after the plan is the bar today.
+
+### 1. The links
+
+Mode: A automatic, H by hand (a person or a Claude session someone starts), M missing.
+
+| # | Link | Carried by | Mode | What checks the hand-off | Silent failure: who notices, when |
+|---|---|---|---|---|---|
+| T1 | Close to bars | `daily-sim.yml:8` cron 21:23 UTC; fetch `:62-85` | A | Secrets present, else green with a NOTICE (`:28-39`). No check of SPY's last date (P3-E). Bars not validated (S6-K; 24.11 adds warnings only) | The loop's step 2 compares `last_date` (`daily-loop/SKILL.md:25`), the same evening, if the loop runs. No alarm |
+| T2 | Bars to forward file | `scripts/forward_sim.py`; `daily-sim.yml:86-87` | A | Curves must cover the same dates, else no file (P3-A). A missing `candidates.yaml` empties the list and the run stays green (P3-C, `daily-sim.yml:51-54`). An `ls-remote` error scores `main`'s rules (P4-E). Every rule starts on 2026-12-03 (`forward_sim.py:79`, `:115`; P1-B) | Loop step 2, if the loop runs. A rule added late looks 60 sessions old: no one ever notices |
+| T3 | Forward file to branch | `daily-sim.yml:95-127` persist job | A | `git diff --cached --quiet` only (`:125`). A same-day rerun overwrites the file a decision used (P3-D) | No one |
+| T4 | Branch to the loop | PC scheduled task runs the `daily-loop` skill (unverified: not in repo) | H/A | Step 2 dispatches `daily-sim` if the file is stale, then "carries on with what exists" (`SKILL.md:25`) | A missed day raises no alarm. The loop ran on 2 of 3 days so far (tightening, "Repeat") |
+| T5 | Forward to scorecard | `scripts/loop_scorecard.py`, step 5 (`SKILL.md:31`) | H | Exit code only. A stale file is accepted (P2-E). A missing `--trials` gives N = today's rules, exit 0 (P2-D) | The day's page shows old numbers as today's. No one notices |
+| T6 | Scorecard to decision | Claude picks a challenger; the bar at `loop_decision.py:134-230` | H + script | Six limbs. Limb 4 is the challenger's own DSR, with no incumbent input (`:192-206`). The spread includes the challenger (P2-A, S3-A). A null `fragile` passes (`:224-230`, P1-F). Sessions count from 2026-12-03 (`:174-177`, P1-B) | No one. A `kept` line stores no limb values |
+| T7 | Decision to log | `loop_decision.py:269-292` | script | "Already logged today" returns before the bar (`:269-271`, P1-A). `--before` is not tied to the last `rule_after` (P1-C). `--date` is unchecked (P1-D) | No one: the log says "kept" |
+| T8 | Log to pushed rule | Claude runs git, step 7 (`SKILL.md:55`) | H | Nothing compares the pushed `paper_rules.yaml` with the last decision line | No one. The audit's own suggested check ("What would show this is right", P1-A and P1-C) is not built |
+| T9 | Rule to paper run | `paper-run.yml:20` cron 23:43, gated by `PAPER_RUN_ACTIVE`; rules read at `:84-94` | A | `paper_rules.check` (S4-A, fixed by 24.3 and 24.4). An `ls-remote` error trades `main`'s rule (P4-E) | No one |
+| T10 | Run to orders | `daily_paper_run.py:142` sizes on `min(equity, 2000)`; the governor gets the $100,000 account (`alpaca_adapter.py:207-217`) | A | Governor and safety, on the wrong base (S5-A; 24.8 held for ADR-0046). Fixed $2,000 rebalance (P4-A, not plotted). Flag lag (S1-H, 24.1). Repeat order (S5-C, 24.2) | The gap report, once fills exist (`SKILL.md:34`), if someone reads it |
+| T11 | Orders to ledger | `paper-run.yml:120-166`, append-only check `engine.ledger_branch` | A | Refuses a non-append (`:155-159`). Skipped when `run` fails (S5-F, 24.10). A lost send is never looked up (S5-B, 24.9) | The heartbeat, after 9 to 14 days with nothing written (P4-I) |
+| T12 (TW-4) | Ledger to reconcile | `engine/reconcile.py` | M | No caller (grep of `scripts/*.py` and workflows found none; S5-D). 24.21 fixes the math; spec 24 puts the caller under "Later" | Stage 4, when a broker statement is first compared |
+| T13 | Ledger to alerts | `paper-run.yml:168-217`, `scripts/alerts.py`; `heartbeat.yml:8`, `:21` | A | One issue per key. Misses `order_final` rejects (P4-C), a failed persist or cancelled run (P4-F), a missing artifact (P4-H). The heartbeat is weekly with an 8-day limit | The owner, on a GitHub issue. 0 issues have ever been opened |
+| T14 | All to dashboards | Daily page: `SKILL.md:66` step 9. Check-in page: `scripts/build_dashboard.py` | H | Daily: skill wording only. Check-in: rows keyed without `vol_target`, `tsmom` or `regime` (P5-A); the gate worked on rounded figures (P5-B). Neither is plotted | The owner, only by comparing the page with the JSON |
+| T15 | Dashboard to next day | The owner reads; the PC task fires again (unverified) | H | None | No one |
+| B1 | Finding to plot | `/plot`, `plan/pending/`, `plot` label | H | `plan-check.mjs` checks shape, not coverage | Shown tonight: 54 P rows found, none plotted |
+| B2 | Plot to claim | `scripts/claims.mjs`; `march.yml:38-39` cron commented out | H | Claims branch; `pr-flow.yml:58` prunes | An idle queue raises no alarm |
+| B3 | Claim to build | `/next`, builder subagent | H | Spec acceptance; spec 24's "fails first" test | The gate |
+| B4 | Build to gate | `pnpm verify` = plan-check, workflow-lint, pytest (`package.json:10`); CI `tests.yml:21` runs pytest only | A | Tests caught 12 of 16 planted defects [13 of 16: plant 6 was caught; PL]. Missed: P04 CVaR floor/ceil, P06 `<` vs `<=` [caught], P08 round, P13 365/252 | The next hand audit; it has run once |
+| B5 | Gate to PR | Branch `next/<id>` (`agents.md:32-40`) | H | Pre-push hook (`agents.md:43-45`) | n/a |
+| B6 | PR to review | `pr-review` skill on the PC (ADR-0033); 10.3 makes it a required check | H/A | The same model writes and reviews. The status is on 2 of 108 PRs. Routine per-PR recall is not measured | No one |
+| B7 | Review to merge | Auto-merge; hold rule in `pr_hold.py` | A | Holds `plot` only. Answers `auto` for `CHARTER.md`, `config/limits.yaml`, ADRs, workflows, `engine/governor.py` and deleting `config/STOP` (P4-D, not plotted) | No one |
+| B8 | Merge to settled plan | The owner runs `settle.mjs` (`agents.md:30-31`) | H | Pending files wait: 19.1 to 19.4 sit in `plan/pending/` | The next session that reads a stale plan |
+| B9 (TW-5) | Merge to Loop 1 | Workflows check out `main` (A). The loop runs `PY scripts/...` from the PC checkout (`SKILL.md:31`, `:46`), which "can lag `origin/main`" (`SKILL.md:30`); no step pulls | A / M | None. Whether the PC task pulls first is unverified | No one: a merged fix to the bar may never run |
+| B10 (TW-6) | Loop 1 logs to findings | No skill reads `decisions.jsonl`, `trials.jsonl` or `postmortem.json` | M | None (tightening, Loop 2 "Gaps") | Only a hand audit |
+
+### 2. Ranked by expected damage
+
+Damage = chance of failing by June 2027 x time to notice x how wrong the conclusion would be. "Run" means a simulation or a proof script produced the number. "Judgment" means no run did.
+
+| Rank | Link | Chance by Jun 2027 | Notice | How wrong | Evidence | Basis | Conf |
+|---|---|---|---|---|---|---|---|
+| 1 | T6 scorecard to decision (the bar) [25.4 and 25.5 measure the bar and pin SIM-A to SIM-F; 25.7 and 25.10 pin P1-B, P1-F and P2-A; 25.8 and 25.14 held on Q-count and question 8; tripwire TW-1 is 26.12. A change to the bar is not plotted: Q-bar] | Certain: it is the design | Never: the bar reports itself as working | High: "no rule beat the incumbent", or a luck pass read as proof | SIM Tables 1 to 3; P2-A, S3-A, P1-B, P1-F | Run (sims, proofs); damage is judgment | 80 |
+| 2 | T10 run to orders [25.3 pins and measures P4-A; 25.11 held on question 6; tripwire TW-2 is 26.13] | Certain: running since 2026-12-06 | Weeks, and only if fills and the gap report are read | High for stage 3: paper trades a fixed-dollar rebalance, not the scored rule; no stop can fire | P4-A (conf 75), S5-A (conf 95) | Proofs run; story is judgment | 65 |
+| 3 | B6-B7 review to merge (with B4) [25.21 pins P4-D, 25.22 held on question 7; 26.20 and 26.22 pin lines no test pinned; tripwire TW-3 is 26.2] | High, about 50%: 29 spec-24 chunks rewrite numeric code | Months: only a hand audit finds these | Medium to high: a metric shifts quietly | 12 of 16 planted caught by tests [13 of 16]; review on 2 of 108; P4-D | Part run (planted recall), part judgment | 55 |
+| 4 | T7-T8 decision to log to push [25.1 (P1-A), 25.2 (no rules file pushed that differs from the last logged rule), 25.12 (P1-D); 25.9 held on question 9] | 20 to 35%: needs a rerun, or one refused change not restored, after March 2027 | Never | High: an unvetted rule trades, logged "kept" | P1-A, P1-C (proofs) | Proofs run; chance is judgment | 60 |
+| 5 | B9 merge to Loop 1 on the PC [TW-5: 26.21 runs the scripts from a fresh `origin/main`; 25.2 counts result files from `main`] | 40%: any fix to a loop script | Never | Medium: a fixed bar keeps running unfixed | `SKILL.md:30` | Judgment; unverified on the PC | 45 |
+| 6 | T4, T15 loop not run | 90%: already 1 of 3 days missed | Days to never | Low to medium: AI trader days lost; stale scorecards | Tightening "Repeat" | Judgment | 55 |
+| 7 | T14 check-in dashboard | 50%: the next check-in has vol-target rows | Never | Very high if it picks the finalist: the holdout is used once | P5-A, P5-B | Proofs run; chance is judgment | 50 |
+| 8 | T2 bars to forward file | 60%: one bad bar stops the file | The same evening, if the loop runs | Medium | P3-A, P3-C, P4-E | Proofs run | 50 |
+| 9 | T12 reconcile missing (TW-4) | Certain | Not until stage 4 | Medium: ledger and broker drift apart unseen | S5-D, S5-B | Grep | 60 |
+| 10 | T13 alerts | 40% | 9 to 14 days | Low to medium | P4-C, P4-F, P4-H, P4-I | Reading | 50 |
+| 11 | B1 finding to plot | Already happened | Tonight | It is why ranks 1, 2, 4 and 7 survive the plan | Grep of `plan/` | Grep | 85 |
+
+### 3. Pre-mortem of the top 3
+
+**Rank 1: the decision step (T6).**
+
+The story. It is June 2027, about 125 forward sessions in. The generator (19.3) has added up to 3 near-copies of the rule in force each day, so the forward file is full of alike rules. A genuinely better rule never clears limb 4, because the challenger's own Sharpe sets the spread it is deflated against (P2-A). At N=168 no edge up to Sharpe 5.0 reaches 80% power within 252 sessions (SIM-B, Table 3). The loop logs "kept" every day, with confidence 3. The charter's review date, 3 months after signing (about March 2027; the signing date is unverified), arrives with no pass. The owner reads the record as "the loop searched and found nothing better" and re-scopes. The less likely version: a near-clone passes on luck (9 to 16% of paths by 60 to 252 sessions, SIM-E [the SIM-E row: 9 to 21% by 250 sessions]), and "passed the evidence bar" is shown on the dashboard as 4 out of 5.
+
+Earliest sign. It is already visible: the power table in `docs/experiments/analysis-loop-tightening-2026-12-08.md` ("The update step cannot fire") and tonight's simulations. Inside the loop, the sign is the scorecard's `overfit` section on each day's page (`SKILL.md:31`). `kept` lines carry no limb values, so the distance from the bar is never tracked.
+
+What the plan already does. 21.1 to 21.4 measure a paired test against today's bar. 24.29 pins the S3-A cases in tests, and 24.5 fixes them once the owner picks an option. 24.3 and 24.4 make a rule read as written.
+
+Still missing after the plan:
+- Limb 4 still ignores the incumbent (SIM-C). [25.4 shows it through the real `evidence()` and 25.5 pins it; the change is not plotted: Q-bar]
+- Sessions still count from 2026-12-03 (P1-B). [25.7 pins it and shows the first-scored date on limb 1; 25.8 changes the count, held on Q-count]
+- A null `fragile` still passes (P1-F). [25.7 pins it; 25.14 held on question 8]
+- The 0.95 test is re-run every session with no correction for repeated looks (SIM-D). [25.5 pins it; the change is not plotted: Q-bar]
+- The shadow is the day-one rule, not the rule in force (SIM-C). [25.5 pins SIM-C; the change is still not plotted: Q-bar and question 11]
+- Dwell and change budget flip at the same session (SIM-F). [25.5: a pin and a spec line, no code change]
+- No ADR replaces limb 4; spec 21 only measures. [still not plotted: the owner's, Q-bar and question 10]
+- 19.3 widens P2-A. [25.10 pins P2-A at the bar and the scorecard; the fix is still spec 24's 24.5, held on S3-A]
+
+Tripwire TW-1 (size M) [26.12]. Each day, dry-run `evidence()` for every forward rule as if it were the challenger, and write the results to `log/bar-watch.jsonl`. It reads the forward file and the trial registry. It compares (a) each rule's limb 4 with and without that rule in the spread, and (b) each rule's first-scored date (from `log/generated.jsonl` or its first registry line) with the 60-session limb. It flags any rule that passes limb 1 on sessions from before it was added, and any rule whose DSR moves by more than 0.2 when it leaves the spread.
+
+**Rank 2: the paper run's orders (T10).**
+
+The story. Orders have been on since 2026-12-06. Each run sizes on `min(equity, 2000)` (`daily_paper_run.py:142`), so gains are sold back down to $2,000 and losses are topped up from the $100,000 (P4-A). The governor sees $100,000, so the 3% stop, the de-risk and the halt cannot fire (S5-A). The churn fills stage 3's quota of 30 fills within weeks, with trades the simulator never made. By February 2027 the gap report and the paper curve trail the forward simulation, and ADR-0030's "what would change this" reads that gap as overfitting. Or stage 3 (ADR-0037) passes its drawdown limb on a slice that is refilled after every loss. Either way the stage 3 verdict judges a strategy the simulator never scored, and the $500 stake is armed on it.
+
+Earliest sign. In `paper-ledger:ledger.jsonl`: an `order` on most days, a sell after each up day and a buy after each down day (this file's "What would show this is right", the P4-A line). Then the gap report's rows on the day's page (`SKILL.md:34`).
+
+What the plan already does. 24.6 measures and notes the slice. 24.7 keeps a latch on a fresh runner. 24.8 makes the stops read the slice (held for ADR-0046). 24.1, 24.2, 24.9, 24.10 and 24.21 fix the flag lag, the repeat order, the lost send, the lost ledger and the reconcile math.
+
+Still missing after the plan:
+- Line 142 is untouched. Spec 24 says "24.6 and 24.8 do not touch line 142", and warns that after 24.8 a full buy after a loss exceeds 100% of slice equity and is refused ("Open questions"). [25.3 pins the sizing and measures its drift; 25.11 changes it, held on question 6]
+- Reconcile still has no caller. [TW-4: still not plotted; spec 24 "Later", and spec 26 "Decisions made upfront" item 4]
+- Nothing checks that paper's exposure equals the simulator's. [TW-2: 26.13]
+
+Tripwire TW-2 (size S) [26.13]. In `scripts/sim_gap.py`, for each signal date, compare the paper `decision` line's dollar target with the forward file's position for the rule in use on the same date. Flag a dollar gap over 2%, and any paper order on a date the simulator made no trade.
+
+**Rank 3: review to merge (B6-B7, with the gate B4).**
+
+The story. Pull requests merge in a median of 2 minutes; 108 landed in 6 days. Spec 24 alone sends 29 chunks through `overfit.py`, `montecarlo.py`, `metrics.py`, `strategies.py` and `fetch.py`. One of them carries a boundary slip of the kind tonight's planted run showed the tests miss (4 of 16: a floor for a ceiling, `<` for `<=`, a rounding, 365 for 252) [3 of 16: the `<` for `<=` plant was caught; PL]. Its new "fails first" test passes, because it tests the row it fixes, not the neighbour it broke. The reviewer is the same model as the builder, reads the diff against the spec, and passes it. Nothing re-runs a stored result to see that a number moved. The scorecard and the next check-in rest on the shifted figure until the next hand audit, which has run once so far.
+
+Earliest sign. A merged pull request with no `claude-review` status (2 of 108 today). A stored grid row that no longer reproduces; no check runs this.
+
+What the plan already does. 10.3 makes `claude-review` a required check and schedules it. Spec 24 requires a failing test before each fix. Tonight's evidence that the core is sound: the clean-room rebuild matched all 28 runs to the cent once 4 spec ambiguities took the engine's reading (CR-A to CR-D). Reviewers given a slice found every planted defect in it.
+
+Still missing after the plan:
+- P4-D: the hold rule still lets the charter, limits, ADRs, workflows, the governor and a deleted STOP flag merge on green. [25.21 pins today's answers; 25.22 held on question 7]
+- P1-H: the fence lets a pull request change the bar's numbers. [25.25 closes the odd spellings and the empty list; the fenced file list stays as it is: still not plotted]
+- There is no independent reviewer and no recurring audit. [still not plotted: question 15]
+- Routine per-PR review recall is not measured. [still not plotted; 26.20 and 26.22 add tests for lines no test pins, which is not the same thing]
+
+Tripwire TW-3 (size M) [26.2]. A CI test that re-runs 3 stored rows (for example `results/grid-0014.json` results[3]) and the check-in 2 DSR pins on tuning data, and compares every metric with the stored figure to 1e-9. A change fails CI unless the same pull request adds a `docs/experiments/` entry naming the figures that moved. Unverified: how much the existing tests already pin.
+
+### 4. Direct answers
+
+(a) **Where the plotted path most likely goes wrong.** It fixes the engine (the S rows) and leaves the loop's own decision path as it is. After every chunk, the bar has the same low power and can still be passed by near-copies. Paper still trades a fixed $2,000. P1-A and P1-C still let a rule change slip past the log. Meanwhile about 40 chunks of numeric change go through a review whose recall is not measured. Confidence 70.
+
+(b) **Is it too early to tell?** Not for the bar: the simulations settle its power now, with no forward data. Once built, 21.4 would add the paired test's numbers within days. For paper against the simulator, about 20 sessions with fills (early January 2027) settles P4-A from the order list. For an edge in forward data, 60 sessions (early March 2027) is the first day any change can pass. Even 250 sessions (about December 2027) gives only 14% power at N=168 for a Sharpe 1.0 rule over a 0.7 incumbent. Confidence 75.
+
+(c) **Can the bar, as coded and after spec 21, let the loop learn within a year?** No. Spec 21 changes nothing in the decision step. At N=168, a Sharpe 1.0 challenger over a 0.7 incumbent is adopted by 250 sessions in 13.5% (Opus) to 14% (Sonnet) of paths, and by 500 sessions in 24%. No edge up to Sharpe 5.0 reaches 80% power within 252 sessions, and power falls as the edge grows. A no-edge rule is adopted by 250 sessions in 0.8% to 31% of paths, depending on correlation and shared Sharpe. In an 8-rule forward file, no-edge rules make at least 52% of first-year passes [the SIM section: the JSON does not support "at least 52%" in every row]. A worse rule (0.5 against 0.7) is adopted 0.7 to 0.9 times as often as a clone [0.83 to 0.88 in the SIM section]. If a change does come, it says almost nothing about edge. Confidence 80.
+
+### 5. Owner decisions that block the top 3
+
+Moved to "Questions this raises for the owner" (questions 6, 7, 8, 10 and 12 to 15).
+
+## MU: mutation test of the test suite
+
+The mutation run was still going when this commit was made. Its report is not in yet, and no row is filed from it here.
+Interim count, read at 06:33 UTC: `results.json` holds 725 mutants; the run logs end 536 lines in `killed` and 189 in `survived` (26%).
+Spec 26's chunk 26.22 (open plot, pull request 118) quotes an earlier count, 43 survivors of 149.
+The method, the counts by module, the survivors as rows MU-A on, and the mutator and its results come in a later commit; the Cost line says pending.
+
 ## Against the plan
 
 Assuming every open chunk is built as written:
@@ -275,6 +652,9 @@ Assuming every open chunk is built as written:
 - **No open chunk removes any of the 54 P findings either.** 30 are new, 2 known, 21 known in part, and 1 is covered by planned work (P4-J, by chunk 10.3). 1 is widened by planned work (P2-A, by 19.3).
 - Of the six P tier 1 rows, three are new (P1-A, P4-A, P5-A) and three are known in part (P1-B, P1-C, P2-A). In each known-in-part case the plan writes down the behaviour but not the effect on the bar.
 - Chunk 20.4 (the paper run moves to 01:15 UTC and counts orders by the ET date) ends the after-midnight path of S5-C and of P4-G. It leaves the holiday path of S5-C and the lag of S1-H as they are.
+- **No open chunk on main removes any of the 6 X rows.** 5 are new (X-B to X-F) and 1 is known in part (X-A: the specs say the simulator clips a buy to its cash, which it does not do for crypto). None is tier 1.
+
+Open plots (not on main, so not counted above). Since this list was written, the rows have been plotted in three open pull requests. Pull request 116 holds spec 24, which takes the S rows: 42 of the 67 have a chunk. Pull request 118 holds specs 25 and 26, which take every P, SIM, X, PL, CR and TW row and the MU section in their "Finding to chunk" tables. Spec 25 has P1, P2, P4, SIM-A to SIM-F, X-B, X-E and X-F; spec 26 has P3, P5, X-A, X-C, X-D, PL-A to PL-C, CR-A to CR-F, TW-1 to TW-6 and MU. Not every row gets a fix there: P2-D and P4-O stay known with no chunk, P4-J stays with chunk 10.3, TW-4 is left to spec 24's "Later", several rows get only a pin or a measurement, and the change waits on an owner question (P1-B, P1-C, P1-F, P4-A, P4-D, SIM-A to SIM-D). Pull request 114 holds specs 21 to 23 (the paired challenger test, a turnover dial, idle cash in a T-bill fund). They name no row of this file; spec 21 measures a paired test beside the bar, which bears on SIM-B and SIM-C, and changes no line of the decision step.
 
 Planned work that would widen a finding:
 
@@ -320,6 +700,10 @@ For the P slices "found" includes findings that repeat an S row, so the distinct
 
 Confidence 35. The method assumes the reviewers miss things independently. They were given the same list of things to look for, so they share blind spots, and the true number left is likely higher than the table says.
 
+The planted-defect test (PL) bears on this table only in part. Both model families found 16 of 16 single-line defects that contradict a docstring or a spec line, so the estimates above are not low because simple contradictions are missed. It says nothing about defects that sit between two files or in a gap in a spec, where most of the night's real findings are (P1-B, P2-A, SIM-C). There the shared blind spots stand: the clean room (CR) found one contradiction between code and spec (CR-A) and five spec gaps that no S or P row names (S2-E, S2-F and S1-E touch the same lines for other reasons), and the simulations measured the bar's error rates, which no reviewer did.
+
+The X rows point the same way: reviewers of a planted copy, reading for other things, found 6 more real defects that the 22 earlier reviewers had missed, so the estimates above of what is left were not too high.
+
 ## Not checked
 
 - In `scripts/`: `loop_generate.py`, `loop_archive.py` and the `engine/generator.py` they use; the `.mjs` scripts, `scripts/pr/resolve.mjs` included, were read but not run.
@@ -332,7 +716,10 @@ Confidence 35. The method assumes the reviewers miss things independently. They 
 - Whether the real data files have a missing month (S1-E).
 - What the AI trader is shown when it decides, and where its free-text reason is displayed or fed to a model.
 - The size of S1-F, S1-H, S3-A and S3-B on real runs. Each needs a rerun, or paper fills.
-- A clean-room rebuild of one backtest, and planted-defect recall.
+- A clean-room rebuild of one backtest, and planted-defect recall. Both are now done in part (CR, PL). Still not checked: the parts of the simulator the clean room did not cover (`run_multi`, crypto, whole shares, the cash rate, options, RegimeFilter, Safety, the doubled-cost run), and recall for defects that span two files or sit in a spec gap.
+- The evidence bar after a first change, with costs and fragile marks, with a registry that grows during the run, and with Sharpes that change over time (SIM, "What this does and does not show").
+- The mutation test of the suite: still running at this commit (MU). The planted-copy reviewers' extra findings are now checked (X), apart from how often a daily crypto open gaps 0.5% (X-A) and the S1-H lag on real bars or a month-end rule.
+- In the TW section: what the analyst marked "unverified" (the PC scheduled task, whether it pulls `main` first, the charter's signing date), its chances and damage ranks, which are judgment, and 8 of its code citations only (3 were off and are fixed). The chunk numbers of specs 25 and 26 were read in the open plot's worktree, not on main, and may move before it lands.
 
 ## Cost
 
@@ -362,9 +749,37 @@ Confidence 35. The method assumes the reviewers miss things independently. They 
 | P4 | Opus | 209,802 | not logged | not logged |
 | P5 | Sonnet | 233,348 | not logged | not logged |
 | P5 | Opus | 237,933 | not logged | not logged |
-| Total | 24 agents | 4,091,331 | 299 (S slices and plan check only) | |
+| Scripts findings merge | merge agent | 138,669 | not logged | not logged |
+| CR clean room | Opus | 223,281 | not logged | not logged |
+| SIM simulation | Opus | 219,021 | not logged | not logged |
+| SIM simulation | Sonnet | 187,352 | not logged | not logged |
+| PL planter | Sonnet | 228,243 | not logged | not logged |
+| PL slice A | Sonnet | 178,106 | not logged | not logged |
+| PL slice A | Opus | 178,495 | not logged | not logged |
+| PL slice B | Sonnet | 206,087 | not logged | not logged |
+| PL slice B | Opus | 221,646 | not logged | not logged |
+| PL slice C | Sonnet | 209,597 | not logged | not logged |
+| PL slice C | Opus | 248,125 | not logged | not logged |
+| PL slice D | Sonnet | 215,683 | not logged | not logged |
+| PL slice D | Opus | 187,896 | not logged | not logged |
+| X extra-finding check | verifier | 235,700 | not logged | not logged |
+| TW loop ranking and pre-mortem | analyst | 239,797 | not logged | not logged |
+| SIM, CR and PL section writer | writer | 81,493 | not logged | not logged |
+| X, TW and MU section writer (this commit) | writer | see commit message | not logged | not logged |
+| Mutation test | | pending: the run was still going at this commit | | |
+| Total | 40 agents | 7,290,522 | 299 (S slices and plan check only) | |
 
-The P slices cost 2,108,164 tokens. The sessions that ran the agents and wrote this file are not in the total.
+The P slices cost 2,108,164 tokens. The SIM, CR and PL work and the scripts merge cost 2,642,201, of which 1,645,635 for the eight planted-copy reviewers. The X check, the TW ranking and the SIM, CR and PL section writer cost 556,990 more. The total leaves out the writer of this commit (see the commit message), the mutation test (pending) and the sessions that ran the agents and wrote this file.
+
+Plotting (not audit). The specs that plot these rows (24, then 25 and 26) were drafted by agents of their own. They are not part of the audit and not in the total above.
+
+| Plot | Agent | Tokens |
+|---|---|---|
+| First plot (spec 24) | drafts | 511,502 |
+| First plot (spec 24) | assembler | 284,734 |
+| Second plot (specs 25 and 26) | drafts | 205,348 + 218,231 + 166,070 + 210,120 = 799,769 |
+| Second plot (specs 25 and 26) | assembler | 317,925 |
+| Total | | 1,913,930 (first plot 796,236; second 1,117,694) |
 
 ## What would show this is right
 
@@ -375,6 +790,10 @@ The P slices cost 2,108,164 tokens. The sessions that ran the agents and wrote t
 - P4-A can be checked on the paper account's order list: small orders on most days, a sell after each up day and a buy after each down day.
 - P1-A and P1-C can be checked on the `paper-config` branch: every commit that changes `paper_rules.yaml` should have a decision line with `changed` the same day.
 - P2-A can be checked by rerunning the day's DSR with the challenger left out of the spread.
+- SIM-A to SIM-F: the two checks of the fast copies against the real `evidence()` run in `run_all.sh`; the tables rerun with the commands in the SIM section. A third, independent simulation of the same code should land within a few points of both runs; here they agree within 5 points except where their correlation set-ups differ. On the loop's own files, from about March 2027: how often a change passes, and against what lead over the rule in force.
+- CR: `cleanroom/compare.py fixed` with the four switches should print 28 matches, and `compare.py frozen` 15 differences. Once `docs/specs/sim-broker.md` says what the engine does, the CR-A spec reading and the engine should agree.
+- PL-A to PL-C: each proposed test should fail with the planted line and pass on `main`.
+- X-A to X-F and the two new measurements of S1-H and S5-C: the proofs in `proofs/x/` run in `run_all.sh`. S1-H's 29% of Fridays can be checked on the paper account once fills exist: its rescale dates against the forward simulation's.
 
 ## Questions this raises for the owner
 
@@ -385,7 +804,13 @@ Not decided here. Limits and anything in `CHARTER.md` s9 are the owner's.
 3. S2-H: should the risk-per-trade limit apply in simulation, where orders carry no stop price?
 4. S4-C: should the "holdout used once" rule be enforced in code before the holdout is opened?
 5. S6-A: should the `--now` flag be removed from the AI decision script, or is there a use for it?
-6. P4-A: is ADR-0024's $2,000 a fixed size traded every day (gains taken out, losses topped up from the account), or a starting stake that grows and shrinks with the strategy, as the simulator assumes?
-7. P4-D: should a pull request that changes `CHARTER.md`, `config/limits.yaml`, an ADR, a workflow, or deletes `config/STOP` be held for you, as ADR-0033 chose for plot files only?
-8. P1-F: should a rule whose fragile mark is not known (null) pass the "not fragile" limb of ADR-0036's evidence bar?
+6. P4-A: is ADR-0024's $2,000 a fixed size traded every day (gains taken out, losses topped up from the account), or a starting stake that grows and shrinks with the strategy, as the simulator assumes? The pre-mortem (TW, rank 2) adds a third option: reset or close out the paper account so it holds only $2,000. It is decided with question 14 so that spec 24's 24.8 does not refuse buys after a loss. Spec 25's 25.11 waits on this answer. No favourite here: it is about the owner's money (interview rules, rule 12).
+7. P4-D: should a pull request that changes `CHARTER.md`, `config/limits.yaml`, an ADR, a workflow, or deletes `config/STOP` be held for you, as ADR-0033 chose for plot files only? The pre-mortem (TW, rank 3) gives three options: `plot` only, as today; also `CHARTER.md`, `config/limits.yaml`, ADRs, workflows and `config/STOP`; or those plus `engine/governor.py`, `engine/overfit.py` and `scripts/loop_decision.py`. Its favourite is the third, because those files set what counts as evidence. Spec 25's 25.22 waits on this answer.
+8. P1-F: should a rule whose fragile mark is not known (null) pass the "not fragile" limb of ADR-0036's evidence bar? The pre-mortem's favourite (TW, rank 1) is no: a null fails. Spec 25's 25.14 waits on this answer.
 9. P1-C: may a decision whose rule before does not match the last decision's rule after (a break in the chain) be logged without the bar?
+10. SIM-A to SIM-D: ADR-0036's "What would change this" names "the bar blocking every challenger for a long time" and "a cheaper test with the same false-pass rate". The simulations show the bar as coded passing no-edge changes in up to about half of the paths within 500 sessions, and at today's N passing no real edge within a year. Do you want ADR-0036 looked at again now, or after the paired-test numbers of spec 21 (open plot, not on main)? The pre-mortem (TW, rank 1) lists four options: keep ADR-0036 and accept that the rule will not change within a year; answer S3-A with option (a) or (b), an even harder bar; answer S3-A with option (c), where the challenger is left out of the spread and the limb fails closed on alike rules; or replace limb 4, by a new ADR, with a paired test once spec 21's 21.4 reports. Its favourite is (c) now, so near-copies cannot pass, and the paired test once 21.4 reports. Spec 25 calls this question Q-bar.
+11. SIM-C: once a first change has been made, should a challenger be compared with the rule it would replace rather than with the day-one shadow?
+12. P1-B: should a rule's forward sessions count from the first daily simulation that scored it, rather than from 2026-12-03 for every rule? Today a rule added late meets the 60-session limb at once. The pre-mortem's favourite (TW, rank 1) is yes. Spec 25 calls this question Q-count; its 25.8 waits on the answer.
+13. Charter s6: what does the review about three months after signing (about March 2027) judge? Options from the pre-mortem (TW, rank 1): as written, where "nothing passed" leads to a re-scope; the bar's power and the plumbing, not a forward pass; or a later date. Its favourite is the second, since by design no rule can pass the bar before about March 2027.
+14. ADR-0046 (paper limits measure the $2,000 slice; open plot, pull request 116): accept as written, accept with a different peak or tolerance, or reject? Spec 24's 24.8 waits on it, and it goes with question 6. No favourite here: it sets a limit (interview rules, rule 12).
+15. How much of the AI allowance (charter s3, ADR-0009) goes to independent checks of the code? Options from the pre-mortem (TW, rank 3): nothing beyond `pr-review`; a monthly sliced audit with planted defects (this night's audit used about 5.4 million subagent tokens by the analyst's count, 7.3 million by the Cost section's); or a second reviewer model on every pull request that touches `engine/` or `scripts/loop_*`. No favourite here: it spends the owner's money (interview rules, rule 12).
