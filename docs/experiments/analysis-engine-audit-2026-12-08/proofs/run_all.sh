@@ -15,7 +15,13 @@ for f in "$here"/*.py "$here"/*/*.py "$here"/*/*.sh "$here"/*/*.js; do
   base="$(basename "$f")"
   name="$folder-${base%.*}"
   # helper modules imported by the proofs, not proofs themselves
-  case "$base" in common.py|h.py|mk.py|harness.py) continue;; esac
+  case "$base" in common.py|h.py|mk.py|harness.py|sim_core.py|_common.py) continue;; esac
+  # long simulations and multi-step runs (sections SIM and CR): their commands are in the findings file
+  case "$folder/$base" in
+    sim-opus/sim.py|sim-opus/robust.py|sim-opus/edge_inputs.py|sim-opus/summarize.py|sim-sonnet/run_table*.py|\
+    sim-sonnet/edge_inputs.py|sim-sonnet/build_results.py|cleanroom/compare.py|cleanroom/ablate.py|cleanroom/gen.py)
+      echo "skip  $name (long run: see the findings file)"; continue;;
+  esac
   case "$f" in
     *.py) cmd=(python "$f");;
     *.sh) cmd=(bash "$f");;

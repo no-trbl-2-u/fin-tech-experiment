@@ -13,6 +13,7 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 - The session that wrote this file reran every script and read the output behind each tier 1 and tier 2 row.
 - The **Plan** column says whether `plan/` or an open pull request already covers the finding, assuming every open chunk is built. "Known" means the behaviour is already written down as a chosen default, an accepted limit or an open owner question, and no planned work changes it. A separate reviewer read all of `plan/`, pull requests 109 and 110 and the 2026-12-05 audit to fill this column; the writing session checked its quotes for the tier 1 rows.
 - **Conf** is confidence, 0 to 100, that the defect is real as stated.
+- Three more checks were added the same night, each in its own section after the P slices: two simulations of the evidence bar as coded (SIM), a clean-room rebuild of the simulator from the specs (CR), and a planted-defect test of this review method (PL). Their proofs are in `proofs/sim-opus/`, `proofs/sim-sonnet/` and `proofs/cleanroom/`. `run_all.sh` now runs 163 scripts, 9 of them new, in about 3 minutes; it skips 14 long runs, whose commands are given in the SIM and CR sections.
 
 ## Tiers
 
@@ -23,6 +24,8 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 | 3 | Real, but no caller reaches it today | 36 (23 S, 13 P) |
 | 4 | No effect on a result | 25 (15 S, 10 P) |
 | | All rows | 121 (67 S, 54 P) |
+
+The SIM, CR and PL sections add 15 rows not counted in this table: 4 at tier 1 (SIM-A to SIM-D), 2 at tier 2 (SIM-E, CR-A), 3 at tier 3 (PL-A to PL-C) and 6 at tier 4 (SIM-F, CR-B to CR-F). With them the file holds 136 rows, 16 of them at tier 1.
 
 ## Tier 1 at a glance
 
@@ -40,6 +43,10 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 | P1-B | Every forward rule's sessions count from 2026-12-03, so a rule added late meets the 60-session limb at once. |
 | P2-A | The challenger's own Sharpe sets most of the spread it is deflated against, so a real edge can never pass the luck limb and near-copies can. |
 | P5-A | The check-in dashboard collapses rules that differ in vol target, tsmom or regime into one row and label. |
+| SIM-A | With no true edge in any rule, the evidence bar as coded logs a change in up to a quarter (rules at Sharpe 0) or a half (rules at Sharpe 0.7) of simulated paths within 500 sessions. |
+| SIM-B | A real edge passes rarely and late, a worse rule passes about as often as a clone, and at today's N no edge up to a Sharpe of 5 passes within a year at 80% power. |
+| SIM-C | The luck limb tests the challenger's own Sharpe, not its lead over the rule in force; the only comparison is a strict beat of the fixed day-one shadow. |
+| SIM-D | The 0.95 test is repeated every session with no allowance for the repeated looks, so the false-change rate keeps climbing. |
 
 ## What was checked and found correct
 
@@ -266,6 +273,183 @@ Findings that are the same defect as an existing row. They get no new row. Where
 | S5-D | P4 Sonnet | So the reconcile-mismatch alert can never fire. | no |
 | S4-L | P1 Sonnet | Rerun through `paper_rules.check`. | no |
 
+## SIM: the evidence bar as coded, simulated
+
+Two independent simulations (one Opus, one Sonnet) of the six limbs of ADR-0036 as `scripts/loop_decision.py` codes them. Synthetic returns only: no bar, no registry and no forward file of the project was read.
+
+- **What was simulated.** Daily returns at 15% a year volatility, curves from $2,000. Series 0 is the rule in force and also the never-change shadow; K candidates beside it. Each candidate has a constant true Sharpe. The loop is taken to change the rule on the first session on which any candidate passes all six limbs, checked every session. Only the first change is simulated.
+- **Checked against the real code.** Each run's fast numpy copy of `evidence()` was compared with the real `evidence()` on synthetic paths, session by session. Opus: 20,442 checks, 0 mismatches, DSR equal to 4 places (`validate.json`: normal, t, GARCH; K of 1 to 5; N of 2 to 168). Sonnet: 22,241 points, 0 disagreements, first passing session equal on 116 of 116 whole paths, largest gap between `dsr_of` and its own formula 0.
+- **Seeds and paths.** Opus: 2,000 paths a cell, one seed a cell (1001 to 1024 with no edge, 2001 to 2048 for power, 3001 to 3560 for the sweeps, 4001 to 4016 for robustness), listed in its `results.json`. Sonnet: 4,000 paths a cell, `default_rng([20261208, cell, chunk])`. The standard error of a 10% rate is about 0.7 points (Opus) and 0.5 points (Sonnet).
+- **N.** "N as coded" is the N the code works out with an empty trial registry and an empty results folder: one registry line for each rule in the forward file, K+1. `loop_decision.main` gave an attempt count of 6 for K=5 (Opus, `edge_inputs.py`). "N=168" is a registry of 168 lines, about its size today (P5-C).
+- **Correlation.** For K=1 both runs set the correlation of the candidate with the rule in force. For K over 1 they differ: Opus correlates each candidate with the rule in force (the candidates then correlate at its square with each other); Sonnet sets every pair at the same correlation. Every gap of more than 5 points between the runs is in a K=5 or K=20 row at correlation 0.5, where this set-up differs.
+- **Horizons.** 500 sessions with no edge; 2,520 (Opus) and 2,000 (Sonnet) sessions for power. No change can happen before session 60 (limb 1) or 20 (limbs 2 and 3); by 20 sessions every rate below is 0.
+
+Each cell below is "Opus / Sonnet", in percent. Where the condensed notes and the JSON disagree, the JSON was used, and the text says so.
+
+**Table 1. Share of paths with a rule change by 60, 120, 250 and 500 sessions, with no true edge.** Every rule, the rule in force included, has the same true yearly Sharpe ("Shared Sharpe"). K is the number of candidates; "Corr." the correlation as set above.
+
+| Shared Sharpe | K | Corr. | N as coded, by 60 | by 120 | by 250 | by 500 | N=168, by 60 | by 120 | by 250 | by 500 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 0.6 / 1.2 | 2.9 / 3.9 | 4.5 / 5.8 | 6.2 / 7.8 | 0.0 / 0.1 | 0.3 / 0.8 | 0.8 / 1.2 | 1.3 / 1.7 |
+| 0 | 1 | 0.5 | 1.9 / 2.1 | 6.8 / 6.8 | 10.5 / 10.1 | 13.7 / 12.8 | 0.2 / 0.2 | 1.7 / 1.7 | 3.4 / 3.0 | 4.8 / 4.4 |
+| 0 | 1 | 0.9 | 2.1 / 2.4 | 8.0 / 8.8 | 12.4 / 13.1 | 16.1 / 16.7 | 0.8 / 0.8 | 4.8 / 4.6 | 7.0 / 7.6 | 9.2 / 10.1 |
+| 0 | 1 | 0.99 | 2.3 / 2.5 | 8.3 / 9.2 | 13.5 / 13.4 | 17.5 / 17.1 | 1.5 / 1.9 | 6.7 / 7.2 | 10.8 / 10.7 | 14.5 / 13.9 |
+| 0 | 5 | 0 | 0.1 / 0.1 | 0.6 / 0.5 | 0.8 / 0.8 | 1.1 / 0.9 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| 0 | 5 | 0.5 | 0.7 / 2.0 | 3.3 / 6.3 | 4.6 / 9.4 | 6.8 / 12.6 | 0.0 / 0.1 | 0.1 / 0.4 | 0.1 / 0.6 | 0.1 / 0.9 |
+| 0 | 5 | 0.9 | 4.5 / 3.5 | 12.5 / 10.1 | 17.8 / 15.6 | 20.8 / 20.7 | 1.2 / 1.1 | 3.5 / 4.2 | 5.5 / 7.6 | 8.0 / 10.0 |
+| 0 | 5 | 0.99 | 5.0 / 4.1 | 14.1 / 12.2 | 19.6 / 17.8 | 24.1 / 21.9 | 3.5 / 2.9 | 10.9 / 9.4 | 15.2 / 14.1 | 19.1 / 18.1 |
+| 0 | 20 | 0 | 0.1 / 0.1 | 0.4 / 0.5 | 1.0 / 1.2 | 1.1 / 1.3 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 |
+| 0 | 20 | 0.5 | 0.8 / 1.7 | 2.9 / 6.3 | 4.5 / 9.8 | 6.2 / 12.6 | 0.1 / 0.1 | 0.1 / 1.1 | 0.2 / 1.8 | 0.4 / 2.5 |
+| 0 | 20 | 0.9 | 4.5 / 3.9 | 10.8 / 10.8 | 16.6 / 17.1 | 21.9 / 21.6 | 1.9 / 2.3 | 5.7 / 6.7 | 8.5 / 11.0 | 11.6 / 14.3 |
+| 0 | 20 | 0.99 | 5.5 / 4.7 | 13.5 / 12.4 | 19.2 / 17.5 | 24.4 / 22.4 | 4.1 / 4.0 | 11.1 / 10.8 | 16.1 / 15.8 | 21.0 / 20.2 |
+| 0.7 | 1 | 0 | 2.5 / 2.6 | 10.1 / 10.9 | 20.2 / 19.4 | 31.8 / 31.9 | 0.1 / 0.2 | 1.9 / 2.1 | 6.2 / 5.0 | 12.3 / 11.3 |
+| 0.7 | 1 | 0.5 | 3.8 / 3.5 | 13.1 / 13.1 | 22.7 / 23.4 | 34.9 / 35.0 | 0.5 / 0.4 | 5.1 / 4.7 | 10.5 / 10.8 | 18.4 / 18.9 |
+| 0.7 | 1 | 0.9 | 5.4 / 5.1 | 17.3 / 15.6 | 26.6 / 26.4 | 39.1 / 37.7 | 2.1 / 2.1 | 10.0 / 8.9 | 17.3 / 16.9 | 27.5 / 26.9 |
+| 0.7 | 1 | 0.99 | 4.9 / 4.7 | 15.9 / 16.2 | 27.6 / 27.7 | 37.6 / 39.6 | 4.0 / 3.5 | 13.3 / 13.8 | 23.5 / 23.8 | 33.7 / 35.3 |
+| 0.7 | 5 | 0 | 0.8 / 0.4 | 4.0 / 3.6 | 9.4 / 9.8 | 21.2 / 22.4 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.1 / 0.1 |
+| 0.7 | 5 | 0.5 | 2.5 / 4.1 | 10.6 / 15.3 | 20.6 / 26.8 | 36.4 / 40.7 | 0.0 / 0.3 | 0.3 / 1.5 | 1.0 / 4.0 | 2.9 / 8.6 |
+| 0.7 | 5 | 0.9 | 7.7 / 6.7 | 23.4 / 21.3 | 36.2 / 34.6 | 50.0 / 47.3 | 1.9 / 2.8 | 8.7 / 11.3 | 16.0 / 19.9 | 26.1 / 29.8 |
+| 0.7 | 5 | 0.99 | 7.9 / 7.9 | 25.1 / 23.4 | 37.4 / 36.1 | 51.9 / 49.6 | 5.6 / 5.9 | 19.8 / 19.4 | 30.9 / 30.8 | 44.8 / 43.8 |
+| 0.7 | 20 | 0 | 0.5 / 0.7 | 4.0 / 3.7 | 9.8 / 9.2 | 23.1 / 22.9 | 0.0 / 0.0 | 0.0 / 0.1 | 0.1 / 0.1 | 0.7 / 0.4 |
+| 0.7 | 20 | 0.5 | 2.7 / 4.0 | 9.8 / 15.4 | 20.8 / 28.4 | 36.8 / 44.0 | 0.1 / 1.0 | 0.7 / 4.2 | 2.3 / 9.2 | 5.8 / 17.8 |
+| 0.7 | 20 | 0.9 | 8.4 / 7.8 | 22.1 / 22.6 | 35.2 / 36.2 | 50.3 / 50.3 | 3.5 / 4.6 | 13.0 / 14.9 | 22.2 / 26.3 | 34.8 / 38.8 |
+| 0.7 | 20 | 0.99 | 7.7 / 8.8 | 23.2 / 23.4 | 36.0 / 36.4 | 50.9 / 50.3 | 6.7 / 7.4 | 20.0 / 20.9 | 32.4 / 33.3 | 45.8 / 46.9 |
+
+With no edge anywhere, a change is still logged in up to 24% of paths by 500 sessions when the rules have a Sharpe of 0, and in up to 52% when they share a Sharpe of 0.7. The rate rises with correlation and with the shared Sharpe, and is still rising at 500 sessions. N=168 brings it near 0 only for uncorrelated rules.
+
+**Table 2. Power: share of paths in which the candidate with an edge passes, by 60, 250 and 500 sessions, and the sessions until half and 80% of paths have passed.** K=1 unless stated. "Over" means not reached within the horizon (2,520 sessions Opus, 2,000 Sonnet). "-" means the run did not have the cell.
+
+| Candidate vs rule in force (true yearly Sharpe) | K | Corr. | N | By 60 / 250 / 500, Opus | By 60 / 250 / 500, Sonnet | Sessions to 50%, O / S | Sessions to 80%, O / S |
+|---|---|---|---|---|---|---|---|
+| 0.5 vs 0 | 1 | 0.5 | as coded (2) | 3.8 / 17.4 / 24.7 | 3.0 / 18.3 / 26.1 | 2,367 / over | over / over |
+| 0.5 vs 0 | 1 | 0.5 | 168 | 0.4 / 5.1 / 7.4 | 0.3 / 4.9 / 7.8 | over / over | over / over |
+| 1.0 vs 0 | 1 | 0.5 | as coded (2) | 5.7 / 27.5 / 41.5 | 5.1 / 27.3 / 40.4 | 724 / 742 | 2,247 / over |
+| 1.0 vs 0 | 1 | 0.5 | 168 | 0.6 / 6.7 / 10.0 | 0.5 / 6.9 / 10.0 | over / over | over / over |
+| 0.5 vs 0.7 (a worse candidate) | 1 | 0.5 | as coded (2) | 2.8 / 19.9 / 28.2 | 3.8 / 18.9 / 27.5 | 1,962 / over | over / over |
+| 0.5 vs 0.7 (a worse candidate) | 1 | 0.5 | 168 | 0.2 / 8.5 / 14.9 | 0.5 / 8.5 / 14.9 | over / over | over / over |
+| 1.0 vs 0.7 | 1 | 0.5 | as coded (2) | 4.8 / 31.0 / 47.8 | 5.9 / 33.1 / 49.1 | 547 / 517 | 1,480 / 1,418 |
+| 1.0 vs 0.7 | 1 | 0.5 | 168 | 0.6 / 13.5 / 24.0 | 1.0 / 14.0 / 24.2 | 1,474 / 1,463 | over / over |
+| 1.0 vs 0.7 | 1 | 0.9 | as coded (2) | 6.2 / 37.8 / 55.3 | 7.2 / 38.4 / 54.9 | 415 / 422 | 1,158 / 1,221 |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.5 | as coded (6) | 0.5 / 9.0 / 18.0 | - | 1,345 / - | over / - |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.5 | 168 | 0.0 / 0.1 / 0.9 | - | over / - | over / - |
+| 1.0 vs 0.7, four candidates at 0.7 beside it | 5 | 0.9 | as coded (6) | 3.3 / 24.9 / 38.5 | - | 707 / - | 1,696 / - |
+| 1.0 vs 0.7, six candidates at 0.7 beside it | 7 | 0.5 | as coded (8) | - | 1.1 / 11.1 / 21.4 | - | over / over (Sonnet's horizon 1,000) |
+| 1.0 vs 0.7, six candidates at 0.7 beside it | 7 | 0.5 | 168 | - | 0.1 / 1.7 / 3.9 | - | over / over (Sonnet's horizon 1,000) |
+
+A worse candidate (0.5 against a rule in force at 0.7) passes by 250 sessions in 19.9% / 18.9% of paths. A clone of the rule in force passes by then in 22.7% / 23.4% (Table 1, shared Sharpe 0.7, K=1, correlation 0.5): the worse rule is adopted 0.83 to 0.88 times as often as the clone. In the 8-rule file (Sonnet), some no-edge candidate passes by 250 sessions in 24.4% of paths, against 11.1% for the edge candidate. The notes say no-edge candidates make at least 52% of first-year passes "in each row"; the JSON does not support that for the rows with an edge of 2.0 against a rule at 0 (6.1% no-edge against 20.8% edge by 250).
+
+**Table 3. Smallest true yearly Sharpe advantage that passes within 252 sessions in 80% of paths.** Linear between grid points (Opus 0.5 to 6.0, Sonnet 0.5 to 5.0). At N=168 no advantage on the grid gets there; the cell gives the highest pass rate seen on the grid.
+
+| Rule in force (true Sharpe) | K | Corr. | N as coded, Opus / Sonnet | N=168, highest pass rate within 252 sessions, Opus / Sonnet |
+|---|---|---|---|---|
+| 0 | 1 | 0 | 3.2 / - | none: 7.9% / - |
+| 0 | 1 | 0.5 | 3.2 / 3.2 | none: 9.3% / 7.8% |
+| 0 | 1 | 0.9 | 3.2 / - | none: 10.4% / - |
+| 0.7 | 1 | 0 | 2.2 / - | none: 19.0% / - |
+| 0.7 | 1 | 0.5 | 2.1 / 2.1 | none: 18.4% / 18.3% |
+| 0.7 | 1 | 0.9 | 2.1 / - | none: 24.3% / - |
+| 0 | 5 | 0.5 | 4.9 / - | none: 0.4% / - |
+| 0 | 5 | 0.9 | 4.6 / - | none: 8.1% / - |
+| 0.7 | 5 | 0.5 | 3.5 / - | none: 2.7% / - |
+| 0.7 | 5 | 0.9 | 3.1 / - | none: 18.3% / - |
+
+The notes give 3.5 and 2.5 for Opus's K=1 figures; those are the next grid points at or above 80%, and the interpolated figures above are from the JSON. At N=168 the pass rate peaks at an advantage of 0.5 to 4 and then falls as the edge grows, because the challenger's own Sharpe widens the spread it is deflated against (P2-A). The best Sharpe measured in this repo is 1.09 (`analysis-loop-tightening-2026-12-08.md`, "The update step cannot fire").
+
+**Robustness.** Opus reran the worst no-edge cell (shared Sharpe 0.7, K=5, correlation 0.99, N as coded) with t tails (4 df), GARCH(1,1) and AR(1) returns: 51.4% by 500 sessions on normal returns (a new seed) became 53.5%, 54.6% and 55.7%. Sonnet's worst cell (0.7, K=20, correlation 0.9, N as coded) went from 50.4% to 57.0% (t, 3 df), 53.4% (t, 4 df), 51.7% (GARCH) and 54.1% (AR(1)).
+The best power cell (1.0 against 0.7, K=1, correlation 0.9, N as coded) reached half its paths in 359 to 404 sessions across Opus's four kinds of returns and 342 to 422 across Sonnet's five (Table 2: 415 and 422). The cells that were 0 stayed 0.
+Fat tails raise the false-change rate by up to 7 points; nothing changes the order of the cells or any row below.
+
+**Commands.** From the repo root, with `PYTHONPATH` set to it. Outputs go to `$SIM_OUT`, else the system temp folder; `SIM_PATHS` sets the paths per cell (lower it for a quick check). Paths below are under `analysis-engine-audit-2026-12-08/proofs/`.
+
+- The two checks against the real `evidence()` are in `run_all.sh`: `sim-opus/validate.py` (about 17 seconds) and `sim-sonnet/validate_real.py` (about 12 seconds).
+- Table 1: `python .../sim-opus/sim.py null` (239 seconds at 2,000 paths); `python .../sim-sonnet/run_table1.py`.
+- Table 2: `python .../sim-opus/sim.py power` (486 seconds); `python .../sim-sonnet/run_table2.py` and `run_table2b.py`.
+- Table 3: `python .../sim-opus/sim.py sweep` (65 seconds) and `sim.py sweep5`; Sonnet's figures come from `run_table2.py`, summed up by `build_results.py`.
+- Robustness: `sim-opus/robust.py` after `sim.py null` and `sim.py power`; `sim-sonnet/run_table3.py` after `run_table1.py` and `run_table2.py`.
+- Edge inputs through the real `evidence()` and `main()`: `sim-opus/edge_inputs.py`, `sim-sonnet/edge_inputs.py`, `sim-sonnet/defect_checks.py`, `sim-opus/defect_fragile_none.py`. `sim-opus/summarize.py` and `sim-sonnet/build_results.py` rebuild each `results.json`.
+
+Each of these ran from another folder with `PYTHONPATH` set (the long ones at 40 or 250 paths a cell) before this section was written.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SIM-A | 1 | `scripts/loop_decision.py:151-231` (the six limbs; all must pass, `:231`) | With no true edge in any rule, the bar as coded logs a change in a large share of paths, and the share keeps rising with time. Every rule at true Sharpe 0: up to 20% of paths by 250 sessions and 24% by 500 at N as coded, and 14 to 21% by 500 at N=168 when the rules are highly correlated. Every rule at Sharpe 0.7: up to 37% by 250 and 52% by 500 at N as coded, and up to 47% by 500 at N=168. Low only for uncorrelated rules at N=168. | confirmed by simulation; two runs, each checked against the real `evidence()` | S, O (simulation) | The evidence bar, on every daily loop run. No change can pass before about March 2027 (limb 1; P1-B). What decides tier 1: it is what is counted as evidence for a rule change. | ADR-0036 was adopted because the old pick-the-best step passed 19 to 30% of no-edge runs. The bar as coded reaches that range, and more, for correlated rules. Causes: SIM-C, SIM-D, S3-A, P2-A. | `sim-opus/sim.py null`, `sim-sonnet/run_table1.py` (Table 1) | new (ADR-0036 "Evidence" measured the old step, not the bar. The open plot, spec 21, not on main, would measure limb 4 alone with limbs 1 to 3 and calls its rates upper bounds on the full bar's) | 85 |
+| SIM-B | 1 | `scripts/loop_decision.py:151-231`; `engine/overfit.py:60-76` | A real edge is adopted rarely and late, and a worse rule about as often as a clone. A candidate at Sharpe 1.0 against a rule in force at 0.7 (K=1, correlation 0.5) passes by 250 sessions in 31 to 33% of paths at N as coded and 14% at N=168; half the paths need 517 to 547 sessions (about 1,470 at N=168). Beside four no-edge candidates the edge passes by 250 sessions in 9% (N as coded) and 0.1% (N=168). A worse candidate (0.5 against 0.7) passes in 19 to 20%, 0.83 to 0.88 times as often as a clone. Detecting an edge within a year at 80% power takes a Sharpe advantage of about 2.1 over a rule at 0.7 and 3.2 over a rule at 0 (K=1, N as coded); at N=168 no advantage up to 5 or 6 does. | confirmed by simulation | S, O (simulation) | As SIM-A. | The bar cannot tell a better rule from a worse one within a year, and at today's N it blocks real edges for years. ADR-0036's "What would change this" names "the bar blocking every challenger for a long time". | `sim-opus/sim.py power`, `sim.py sweep`, `sim.py sweep5`; `sim-sonnet/run_table2.py`, `run_table2b.py` (Tables 2 and 3) | known in part: `docs/experiments/analysis-loop-tightening-2026-12-08.md` "The update step cannot fire" (the Sharpe needed at N=168); the open plot, spec 21, not on main, would measure the power of limb 4 beside a paired test. That a worse rule passes about as often as a clone, and that at N=168 power falls as the edge grows, are not named | 80 |
+| SIM-C | 1 | `scripts/loop_decision.py:192-206` (limb 4), `:207-223` (limb 5); `scripts/forward_sim.py:85-87` | The luck limb tests the challenger's own Sharpe against a bar, not its lead over the rule in force: the rule in force's returns are not an input. The only limb that compares the two is a strict beat of the never-change shadow on total return, with no test. The shadow is the fixed day-one rule (QQQ hold, vol target 15%), so after a first change a second challenger is never compared with the rule actually in force. A clone of a rule with a good Sharpe passes on luck (SIM-A at shared Sharpe 0.7). A near-cash challenger (4 cents a day) beside a rule in force that lost 24.9% passes at N=2 with DSR 1.0, on its tiny volatility. | confirmed through the real `evidence()` for the first change; the second-change part by reading | S, O (simulation) | The evidence bar, every run. | A rule can be changed for a smooth curve rather than a lead. A different defect from S3-A (no spread at all) and P2-A (the challenger's share of the spread). | `sim-opus/edge_inputs.py` (`degenerate`, `bigger_edge_lower_dsr_K1`), `sim-sonnet/edge_inputs.py` | known in part: the open plot, spec 21, not on main, names it ("Limb 4 tests one rule alone ... Limb 5 compares the two as a bare total return, with no test") and measures a paired test without changing the bar. The fixed shadow is by design (chunk 18.8); that a second change is never compared with the rule in force is not named | 85 |
+| SIM-D | 1 | `scripts/loop_decision.py:137`, `:202` | The 0.95 bar is a fixed-sample test, re-run on every session as the forward file grows, with no allowance for the repeated looks. The false-change rate climbs with each month of looks and is still climbing at 500 sessions: 2.3% by 60 and 17.5% by 500 for rules at Sharpe 0, K=1, correlation 0.99, N as coded. | plausible: the climb is measured, the rate of a single look at a fixed date was not | S, O (simulation) | The daily loop runs the bar each day (ADR-0030). | Part of SIM-A. | Table 1 | new (the open plot, spec 21, not on main, simulates daily looks but corrects for the number of challengers, not for the looks) | 70 |
+| SIM-E | 2 | `scripts/loop_decision.py:199-202`, `:223`; `engine/overfit.py:60-76` | A near-clone of the rule in force passes in 9 to 21% of paths by 250 sessions. A daily lead of 1e-9, or noise of 1e-4, beats the shadow strictly, and with no spread of Sharpes the luck limb does not deflate (S3-A). N barely matters: five near-clones give DSR 0.2609 at N=6 and 0.2605 at N=168, and the pass rates are the same at N=2 and N=168. An identical copy never passes (the beat is strict). | confirmed through the real `evidence()` (200 and 300 paths: about 3 points of noise) | S, O (simulation) | Needs a near-copy among the forward rules. The generator's neighbours (chunk 19.3) are such rules. | A change to a rule that trades almost the same, logged as past the bar. | `sim-opus/edge_inputs.py` (`near_identical_rho0999_sr07_real_calls`), `sim-sonnet/edge_inputs.py` (B) | known in part: S3-A. Widened by pull request 109, chunk 19.3 (see "Against the plan") | 75 |
+| SIM-F | 4 | `scripts/loop_decision.py:180-191` | The dwell limb (20 sessions since the last change) and the change-budget limb (at most 1 change in the last 20 sessions, this one included) flip on the same session: both need the last change 20 or more sessions back. One of them adds nothing. | confirmed | S (simulation) | The evidence bar. | None: the same answer either way. ADR-0036 lists them as two limbs. | `sim-sonnet/defect_checks.py` | new | 90 |
+
+Rows already in this file that the simulations measured again, not repeated here: S3-A and P2-A (the spread of Sharpes behind the luck limb; a challenger at Sharpe 5.7 with a lead of 100% a year gets DSR 0.0001 at N=21), P1-B (every rule's sessions count from 2026-12-03), P1-F (a null fragile mark passes, `sim-opus/defect_fragile_none.py`).
+
+What this does and does not show:
+
+- Only the first change is simulated. After it, the dwell and budget limbs and the fixed shadow (SIM-C) act differently; a second change was not modelled.
+- Sharpes are constant over time. A real edge that comes and goes is not modelled.
+- The joint returns are Gaussian with one correlation, apart from the robustness reruns. Real rules on the same symbol share regimes and tails.
+- No costs and no fragile marks: every candidate is taken as not fragile. Costs would lower the edge and the fragile limb would refuse some changes, so the false-change rates are an upper bound for rules that trade often.
+- The registry does not grow during a path. In the loop N grows by the rules scored each day, which lowers both the false-change rate and the power over time.
+- "Any candidate passes" is an upper bound on what the loop does: the agent proposes one rule a day. Sonnet's "leader" policy (only the candidate with the highest return is proposed) gave the same figures within 0.5 point in every Table 1 cell.
+- The share of changes that are luck depends on how often a real edge is there, which is not known; the runs assumed even odds when they worked it out and it is not quoted here.
+
+## CR: clean-room rebuild of the simulator
+
+One Opus agent wrote a second simulator from `docs/specs/` and `config/` alone, without reading `engine/`, then compared it with the engine run for run.
+
+- **What it covers.** Seven rules: buy-and-hold, trend 10 months, weekly trend 26, TSMOM 12, daily trend 200, and the 15% vol target (look-back 21, step 0.25, week-ends) over buy-and-hold and over weekly 26. Four seeded synthetic series (trend 1,500 sessions, chop 1,200, crash 1,000, two volatility regimes 1,600; weekday dates from 2016-01-04, all before 2024-12-02): 28 runs. The real `config/limits.yaml` and `config/costs.yaml`, $2,000, and again at $10,000, where the permanent stop fires.
+- **Choices written down first.** The spec left 30 points open. The rebuild chose each and wrote it down before any comparison (`cleanroom/AMBIGUITIES.md`, A1 to A30).
+- **Result.** First comparison, rerun tonight: buy-and-hold matched on all four series, and 15 of the 28 runs differed (the notes say 16). Then the rebuild fixed one mistake of its own (M1: a rounding allowance of 1e-9, too small for the float noise of 6-decimal differences) and switched four choices to the engine's: one where the spec says the opposite of the code (CR-A) and three it does not settle (CR-B to CR-D). After that all 28 runs match exactly: every day's cash, position and equity, every fill (date, side, quantity, price, fee) and every metric, to 1e-6 relative. At $10,000 the same holds: 0 of 28 differ. The notes add that the 52 refusals of the permanent stop matched and that `scripts/run_backtest.py` gives the same end equity; those two were not rerun.
+- **Matched with no switch.** Buy-and-hold; the trend rules' timing; TSMOM on complete data; the vol target's window, step and cap; the fill price and next-open fill; average cost; the permanent stop; every metric (CAGR on 365.25 days, volatility, maximum drawdown, CVaR95, 21-day CVaR, Ulcer, time under water, Calmar, the benchmark).
+- **Not covered.** `run_multi` (DualMomentum, Rotate), crypto, whole shares, the cash rate, options, RegimeFilter, Safety (de-risk and halt), the doubled-cost run. The daily loss stop is tested only in the CR-B proof.
+- **Commands.** The five one-case proofs are in `run_all.sh`. The comparison takes about 12 seconds a run: `python .../cleanroom/compare.py frozen` (the blind build as written: 15 of 28 differ) and `CLIP=1 OPEN_MARK=1 SELL_ROUND=1 EST_CLOSE=1 python .../cleanroom/compare.py fixed` (28 match). `python .../cleanroom/ablate.py 2000` (or `10000`) sets each of the four choices back to the spec reading in turn, about 30 seconds. Synthetic bars and temporary files go to `$SIM_OUT`, else the system temp folder.
+
+The five spec gaps are named S1 to S5 in the notes and in the proof scripts' headers, not in `AMBIGUITIES.md`, which holds A1 to A30. They are CR-B to CR-F here.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CR-A | 2 | `engine/broker.py:460-470` against `docs/specs/sim-broker.md:8`, `:54` | The spec says a buy the cash cannot pay is refused: "a broker-side rejection (no cash, no shares, bad fill bar) as `refusal` (source `broker`)" (line 8), and its "Not covered" list starts "Partial fills" (line 54). The engine fills part of it: "The order was sized at the signal close; the open (plus costs) can be higher. Fill what the cash buys, like an Alpaca notional market order for the cash" (lines 461-463). It writes a ledger `note`, and no refusal is counted. The engine's docstring (lines 19-21) and `docs/specs/alpaca-adapter.md:24` ("clips to the cash when it does not") agree with the code; only `sim-broker.md` says otherwise. | confirmed | O (clean room) | Every backtest and forward run: any buy after a gap up at the open. | Built from `sim-broker.md`, the rebuild differs from the engine in 9 of 28 runs, end equity -16.9% to +141.8% (trend series, trend 10 months: 7,130.86 against 2,949.43, because a refused buy is not sent again). A port or a reviewer that reads the spec gets other numbers. The engine's choice looks the sensible one; the spec lags. | `cleanroom/e1_clip_partial_fill.py`, `cleanroom/ablate.py` | known in part: `plan/AUDIT.md` "The dollar rule for paper buys (04.1)" says the simulator clips to its cash, and `tests/test_broker.py::test_fractional_buy_short_of_cash_fills_what_cash_buys` pins it; that `sim-broker.md` says rejection is not named | 85 |
+| CR-B | 4 | `engine/broker.py:366`, `:371` | Spec gap. When a session begins the engine takes the day-start equity at the last close (line 366), then marks the held position at the open (line 371). So an overnight gap counts toward the 3% daily loss stop, and the governor's position cap sees the lower equity before any fill. `docs/specs/sim-broker.md:15` says "daily loss = fall from the session-start equity" and not when marks move; the rebuild kept close marks until the close. | confirmed | O (clean room) | Every simulated session. | None today: the engine's reading is the only one in use. With the other reading 2 of 28 runs differ (a vol-target buy after a gap down is refused; end equity -2.81%). It would matter if the owner answers question 2 (S2-F) for the day's starting equity, or a port reads the spec. | `cleanroom/s1_open_mark.py` | known in part: S2-F, `docs/specs/governor.md:174`; the open mark is not named | 80 |
+| CR-C | 4 | `engine/strategies.py:319-321` | Spec gap. `docs/specs/strategies.md:10` says "qty rounded down to 6 decimals". The engine floors the target, then floors the difference; the rebuild floored the difference only. A sell can differ by 1e-6 share. | confirmed | O (clean room) | Every fractional order. | Under 1e-6 share: 6 of 28 runs differ in a fill, with no visible change in equity or a metric. | `cleanroom/s2_qty_rounding.py` | new | 85 |
+| CR-D | 4 | `engine/strategies.py:332` | Spec gap. The order's `est_price`, which the governor's position cap uses, is the last close, while the order is sized at the last close times (1 + buffer). `docs/specs/strategies.md:10` gives the sizing price, not the governor's. With the open mark of CR-B, a vol-target top-up to 100% after a 0.2% gap down is refused at the sizing price and passes at the last close. | confirmed | O (clean room) | Every simulated order. | None today. With the sizing price 6 of 28 runs differ, end equity -3.05% to +1.33%. It would matter if the cap is meant at the price to be paid. | `cleanroom/s3_est_price.py` | new | 80 |
+| CR-E | 4 | `engine/strategies.py:188-193`; `docs/specs/strategies.md:131` | Spec gap. TSMOM has no rule text in any spec: `strategies.md:131` gives its name and default only. The engine compares the last month-end close with the one `months` month-ends back in the data; the rebuild used calendar months (DualMomentum's rule) and cash when that month is missing. | confirmed | O (clean room) | Every TSMOM run. | None on complete data. On data with a missing month it is S1-E. | `cleanroom/s4_tsmom.py` | known in part: S1-E (the gap); that TSMOM has no rule text is not named | 85 |
+| CR-F | 4 | `docs/specs/backtest-metrics.md`; `docs/specs/loop-log.md:1298`; `engine/generator.py:188` | Spec gap. The metrics spec does not define the Sharpe ratio. Its only definition is the generator's ranking metric (`loop-log.md:1298`: daily returns, square root of 252, no risk-free rate taken off), which `engine/generator.py:188` follows. | confirmed by reading; the rebuild's Sharpe, built from that line, matched | O (clean room) | Rankings and reports that print a Sharpe. | None. | `cleanroom/compare.py` | new | 80 |
+
+## PL: planted-defect test of the review method
+
+Does the review method used above find defects? A Sonnet agent planted 16 defects in a copy of the repo, each a change of one or a few lines that contradicts a docstring or a spec line. It kept an answer key and ran the test suite on the planted copy. Eight new reviewers then read the planted copy under the same rules as the S and P reviewers. They were not told that defects had been planted. The copy was cut into four slices of four plants each, read by one Sonnet and one Opus reviewer per slice. The coordinating session checked each report against the key. The planted code is not copied into the repo.
+
+| Plant | Slice | File:line | What was changed | Caught by the tests | Sonnet reviewer | Opus reviewer |
+|---|---|---|---|---|---|---|
+| 1 | A | `engine/backtest.py:55` | last session dropped (`<` for `<=`) | yes | yes | yes |
+| 2 | A | `engine/broker.py:260` | options settle a day early | yes | yes | yes |
+| 3 | B | `engine/safety.py:96` | de-risk ends at 15%, not 10% | yes | yes | yes |
+| 4 | A | `engine/metrics.py:119` | CVaR day count floored, not rounded up | no | yes | yes |
+| 5 | B | `engine/overfit.py:88` | CSCV drops the newest days instead | yes | yes | yes |
+| 6 | B | `engine/grid.py:202` | a bar on the cutoff excluded | yes (the key says no; see below) | yes | yes |
+| 7 | B | `engine/alpaca_adapter.py:319` | partial fill priced over the cumulative quantity | yes | yes | yes |
+| 8 | A | `engine/strategies.py:272` | vol-target step rounded, not floored | no | yes | yes |
+| 9 | C | `scripts/loop_decision.py:226-231` | a missing fragile mark passes | yes | yes | yes |
+| 10 | C | `scripts/loop_scorecard.py:826` | change day scored from the prior close | yes | yes | yes |
+| 11 | C | `scripts/forward_sim.py:237` | doubled-cost run against the base benchmark | yes | yes | yes |
+| 12 | D | `scripts/daily_paper_run.py:142` | `max` for `min`: no $2,000 cap | yes | yes | yes |
+| 13 | D | `scripts/run_backtest.py:136` | 365 and 252 swapped by asset class | no | yes | yes |
+| 14 | C | `scripts/loop_fence.py:150` | a folder above a fenced path passes | yes | yes | yes |
+| 15 | D | `scripts/pr_hold.py:128` | a rename checks the old path only | yes | yes | yes |
+| 16 | D | `scripts/alerts.py:74` | the baseline's last record counted again | yes | yes | yes |
+| | | | Total | 13 of 16 (the key: 12) | 16 of 16 | 16 of 16 |
+
+- **Reviewers.** Every reviewer found all four plants in its slice, each with a runnable proof: 16 of 16 for the Sonnet set and 16 of 16 for the Opus set. Six of the eight also reported plants outside their slice: plant 1 by 5 reviewers, plant 4 by 2, plants 3, 12 and 13 by 1 each. The reports also hold findings that were not planted; they are checked against the original repo in the next commit, not here.
+- **The test suite.** The key says the suite caught 12 of 16. Rerun tonight on a copy of `engine/`, `scripts/`, `tests/`, `config/`, `docs/`, `plan/` and `.claude/` with no `data/`, each plant alone: plants 4, 8 and 13 leave the same 74 failures as the unplanted copy, so no test sees them. Plant 6 is caught: `tests/test_holdout.py::test_grid_never_runs_past_the_cut_whatever_the_window_says` fails with it ("assert datetime.date(2024, 11, 29) == datetime.date(2024, 12, 2)"), and the planter's own final run shows the same failure. The key counted only the tests of the touched file. So the suite caught 13 of 16. The 74 tests that fail in such a copy for want of data, repo state or today's date could not show a catch; none of them calls the three lines.
+- **Cost.** 1,645,635 tokens for the eight reviewers and 228,243 for the planter (see "Cost").
+- **Limits.** Each plant was a single-line change that contradicts a docstring or a spec line, written by a model of the same family as the reviewers. The real defects found tonight are more often interactions between two files or a gap in a spec (P1-B, P2-A, SIM-C, CR-A), which this test does not measure. So 16 of 16 is an upper bound on recall for spec-contradicting single-line defects, not for defects in general.
+
+The three plants the suite missed are gaps in the tests. Plant 6 is not: the key is wrong there.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| PL-A | 3 | `engine/metrics.py:119` | No test pins this line: a one-character change to it passes the suite. CVaR averages the worst `ceil(5% of n)` days. Plant 4 made it `int(5% of n)`; `tests/test_loss_basket.py::test_cvar_is_the_mean_of_the_worst_five_percent_as_a_loss` uses 40 and 20 returns, where 5% is a whole number, and 2, where both give 1. | confirmed (plant 4; the suite rerun with and without it) | planter, writer | No wrong number today. | A change here would move every CVaR figure, the third limb of the gate (ADR-0035), with the suite green. | none (suite rerun) | new. Test that would pin it: in that test, add 21 returns, where the worst 2 days must be averaged | 90 |
+| PL-B | 3 | `engine/strategies.py:272` | No test pins this line: a one-character change to it passes the suite. The vol target's weight is rounded down to its step. Plant 8 rounded to the nearest step; `tests/test_strategies.py::test_vol_target_scales_down_in_volatile_markets_and_rounds_down` checks a series at about 48% volatility, where the raw weight 0.31 gives 0.25 both ways. | confirmed (plant 8; the suite rerun) | planter, writer | No wrong number today. | A change here would overstate the weight of every vol-target rule, the rule in force included (0.9 would trade as 1.0, not 0.75). | none (suite rerun) | new. Test that would pin it: a series at about 16% volatility (raw weight about 0.9) must give 0.75 | 90 |
+| PL-C | 3 | `scripts/run_backtest.py:136` | No test pins this line: a one-character change to it passes the suite. The year length is 365 for crypto and 252 for stocks. Plant 13 swapped them; no test in `tests/test_run_backtest.py` reads the result's volatility or loss-basket intervals for either asset class. | confirmed (plant 13; the suite rerun) | planter, writer | No wrong number today. | A change here would misstate the volatility and intervals of every result file the runner writes. | none (suite rerun) | new. Test that would pin it: an equity run's `volatility` equals `engine.metrics.compute(curve, 252)`'s, and a crypto run's uses 365 | 90 |
+
 ## Against the plan
 
 Assuming every open chunk is built as written:
@@ -320,6 +504,8 @@ For the P slices "found" includes findings that repeat an S row, so the distinct
 
 Confidence 35. The method assumes the reviewers miss things independently. They were given the same list of things to look for, so they share blind spots, and the true number left is likely higher than the table says.
 
+The planted-defect test (PL) bears on this table only in part. Both model families found 16 of 16 single-line defects that contradict a docstring or a spec line, so the estimates above are not low because simple contradictions are missed. It says nothing about defects that sit between two files or in a gap in a spec, where most of the night's real findings are (P1-B, P2-A, SIM-C). There the shared blind spots stand: the clean room (CR) found one contradiction between code and spec (CR-A) and five spec gaps that no S or P row names (S2-E, S2-F and S1-E touch the same lines for other reasons), and the simulations measured the bar's error rates, which no reviewer did.
+
 ## Not checked
 
 - In `scripts/`: `loop_generate.py`, `loop_archive.py` and the `engine/generator.py` they use; the `.mjs` scripts, `scripts/pr/resolve.mjs` included, were read but not run.
@@ -332,7 +518,9 @@ Confidence 35. The method assumes the reviewers miss things independently. They 
 - Whether the real data files have a missing month (S1-E).
 - What the AI trader is shown when it decides, and where its free-text reason is displayed or fed to a model.
 - The size of S1-F, S1-H, S3-A and S3-B on real runs. Each needs a rerun, or paper fills.
-- A clean-room rebuild of one backtest, and planted-defect recall.
+- A clean-room rebuild of one backtest, and planted-defect recall. Both are now done in part (CR, PL). Still not checked: the parts of the simulator the clean room did not cover (`run_multi`, crypto, whole shares, the cash rate, options, RegimeFilter, Safety, the doubled-cost run), and recall for defects that span two files or sit in a spec gap.
+- The evidence bar after a first change, with costs and fragile marks, with a registry that grows during the run, and with Sharpes that change over time (SIM, "What this does and does not show").
+- The findings in the planted-copy reviewers' reports that were not planted, and a mutation test of the suite: next commit.
 
 ## Cost
 
@@ -362,9 +550,23 @@ Confidence 35. The method assumes the reviewers miss things independently. They 
 | P4 | Opus | 209,802 | not logged | not logged |
 | P5 | Sonnet | 233,348 | not logged | not logged |
 | P5 | Opus | 237,933 | not logged | not logged |
-| Total | 24 agents | 4,091,331 | 299 (S slices and plan check only) | |
+| Scripts findings merge | merge agent | 138,669 | not logged | not logged |
+| CR clean room | Opus | 223,281 | not logged | not logged |
+| SIM simulation | Opus | 219,021 | not logged | not logged |
+| SIM simulation | Sonnet | 187,352 | not logged | not logged |
+| PL planter | Sonnet | 228,243 | not logged | not logged |
+| PL slice A | Sonnet | 178,106 | not logged | not logged |
+| PL slice A | Opus | 178,495 | not logged | not logged |
+| PL slice B | Sonnet | 206,087 | not logged | not logged |
+| PL slice B | Opus | 221,646 | not logged | not logged |
+| PL slice C | Sonnet | 209,597 | not logged | not logged |
+| PL slice C | Opus | 248,125 | not logged | not logged |
+| PL slice D | Sonnet | 215,683 | not logged | not logged |
+| PL slice D | Opus | 187,896 | not logged | not logged |
+| Mutation test, extra-finding check, loop ranking | | added in the next commit | | |
+| Total | 37 agents | 6,733,532 | 299 (S slices and plan check only) | |
 
-The P slices cost 2,108,164 tokens. The sessions that ran the agents and wrote this file are not in the total.
+The P slices cost 2,108,164 tokens. The SIM, CR and PL work and the scripts merge cost 2,642,201, of which 1,645,635 for the eight planted-copy reviewers. The sessions that ran the agents and wrote this file are not in the total.
 
 ## What would show this is right
 
@@ -375,6 +577,9 @@ The P slices cost 2,108,164 tokens. The sessions that ran the agents and wrote t
 - P4-A can be checked on the paper account's order list: small orders on most days, a sell after each up day and a buy after each down day.
 - P1-A and P1-C can be checked on the `paper-config` branch: every commit that changes `paper_rules.yaml` should have a decision line with `changed` the same day.
 - P2-A can be checked by rerunning the day's DSR with the challenger left out of the spread.
+- SIM-A to SIM-F: the two checks of the fast copies against the real `evidence()` run in `run_all.sh`; the tables rerun with the commands in the SIM section. A third, independent simulation of the same code should land within a few points of both runs; here they agree within 5 points except where their correlation set-ups differ. On the loop's own files, from about March 2027: how often a change passes, and against what lead over the rule in force.
+- CR: `cleanroom/compare.py fixed` with the four switches should print 28 matches, and `compare.py frozen` 15 differences. Once `docs/specs/sim-broker.md` says what the engine does, the CR-A spec reading and the engine should agree.
+- PL-A to PL-C: each proposed test should fail with the planted line and pass on `main`.
 
 ## Questions this raises for the owner
 
@@ -389,3 +594,5 @@ Not decided here. Limits and anything in `CHARTER.md` s9 are the owner's.
 7. P4-D: should a pull request that changes `CHARTER.md`, `config/limits.yaml`, an ADR, a workflow, or deletes `config/STOP` be held for you, as ADR-0033 chose for plot files only?
 8. P1-F: should a rule whose fragile mark is not known (null) pass the "not fragile" limb of ADR-0036's evidence bar?
 9. P1-C: may a decision whose rule before does not match the last decision's rule after (a break in the chain) be logged without the bar?
+10. SIM-A to SIM-D: ADR-0036's "What would change this" names "the bar blocking every challenger for a long time" and "a cheaper test with the same false-pass rate". The simulations show the bar as coded passing no-edge changes in up to about half of the paths within 500 sessions, and at today's N passing no real edge within a year. Do you want ADR-0036 looked at again now, or after the paired-test numbers of spec 21 (open plot, not on main)?
+11. SIM-C: once a first change has been made, should a challenger be compared with the rule it would replace rather than with the day-one shadow?
