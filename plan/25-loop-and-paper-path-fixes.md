@@ -328,8 +328,12 @@ Each item names the rows it closes.
   rule in force (+1e-9 a day) passes within a stated bound
   (SIM-E); a worse challenger (yearly Sharpe 0.5 against 0.7)
   is adopted within a stated bound of a clone's rate (SIM-B);
-  limb 4's value does not change when the incumbent's returns
-  are replaced by any other series (SIM-C); limbs 2 and 3 flip
+  the incumbent's returns reach limb 4 only as one Sharpe in the
+  spread: two incumbent curves with the same per-session Sharpe
+  (one a scaled copy of the other's returns) give the same limb 4
+  value, a curve with another Sharpe moves it, and no term
+  compares the challenger's return with the incumbent's (SIM-C);
+  limbs 2 and 3 flip
   on the same session in every case (SIM-F). (SIM-B, SIM-C,
   SIM-E, SIM-F, pinned)
 - **A11** `docs/experiments/analysis-bar-sim-<date>.md` reports
@@ -873,8 +877,9 @@ Measure: 48 open · 0 closed · next A49
   - New `scripts/bar_sim.py` and `tests/test_bar_sim.py`,
     `docs/specs/loop-log.md` (one section).
   - Fails first: through the real `evidence()`, limb 4's value is
-    unchanged when the incumbent's curve is swapped (SIM-C), and a
-    near-clone passes on a seeded path (SIM-E).
+    unchanged when the incumbent's returns are scaled (same Sharpe)
+    and moves when its Sharpe changes (SIM-C), and a near-clone
+    passes on a seeded path (SIM-E).
   - Recommended before 21.3 (spec 21) and before 24.5.
 - [ ] **25.5** The bar's false-change rate and power are measured, recorded and held inside stated bounds by a test · M · closes A9, A10, A11 · needs 25.4
   - Findings SIM-A to SIM-F. D?bar-sim-cells, D?bar-sim-bounds,
