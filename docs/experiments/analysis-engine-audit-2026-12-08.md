@@ -18,6 +18,7 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 - Last, a simulation of the paired test that an open plot proposes in place of the luck limb (SIM2), on the SIM section's harness. Its scripts are in `proofs/sim-paired/`. Its two quick checks run in `run_all.sh`, which now runs 175 scripts in about 2.7 minutes and skips 17 long runs (the mutation test aside); its simulations (about 8 minutes) do not.
 - A third pass followed the same day. Each of the 12 tier 1 rows outside the SIM section was given to a reviewer of its own who tried to prove it wrong, blind to the proofs, and one more reviewer took the four SIM rows together (RF). Five pieces of code that no pass had read were each read by two more reviewers, one Sonnet and one Opus (U). Their scripts are in `proofs/refute/` and `proofs/unchecked/`; they run one at a time and are not in `run_all.sh`. `proofs/count_rows.py` counts this file's rows by tier from the tables.
 - A design search (BD) closed the day. Two implementers each built designs for limb 4 on the SIM harness, blind to each other; a third agent reconciled their figures pair by pair; a fourth ran a second round on the whole change process. Synthetic returns only; the bar is unchanged.
+- The mutation test's full run finished after that, and its survivors were read (MU, full run): four readers, one list each, then a second reader who tried to prove the 27 highest ratings wrong by running each change against the whole suite in a scratch copy. Its files are in `proofs/mu/`.
 
 ## Tiers
 
@@ -33,7 +34,7 @@ The SIM, CR and PL sections add 15 rows not counted in this table: 4 at tier 1 (
 
 The X section adds 6 more rows: 3 at tier 2 (X-A, X-B, X-E) and 3 at tier 4 (X-C, X-D, X-F). With them the file holds 142 rows, still 16 at tier 1. The TW section names links and tripwires (TW-1 to TW-6), not defects in the code, and they are not counted as rows. The MU section adds 15 rows: 8 at tier 2 (MU-A to MU-H) and 7 at tier 3 (MU-I to MU-O). Each is a line no test pins, not a wrong number in the code. With them the file holds 157 rows, still 16 at tier 1. The SIM2 section adds 7 rows: 6 at tier 3 (SIM2-A to SIM2-F) and 1 at tier 4 (SIM2-G). They are about a plan that is not on main, so nothing reaches them today. With them the file holds 164 rows, still 16 at tier 1.
 
-The U section adds 17 rows: 5 at tier 2 (U2-B, U3-A, U4-A, U5-D, U5-F), 8 at tier 3 and 4 at tier 4. With them the file held 181 rows. The RF section re-tests rows and adds none. The BD section adds 12 rows about what limb 4 could become: 1 at tier 2 (BD-J, on today's bar past the first change) and 11 at tier 3 (designs that are not built). With them the file holds 193 rows: 16 at tier 1, 67 at tier 2, 71 at tier 3 and 39 at tier 4 (counted by `proofs/count_rows.py`).
+The U section adds 17 rows: 5 at tier 2 (U2-B, U3-A, U4-A, U5-D, U5-F), 8 at tier 3 and 4 at tier 4. With them the file held 181 rows. The RF section re-tests rows and adds none. The BD section adds 12 rows about what limb 4 could become: 1 at tier 2 (BD-J, on today's bar past the first change) and 11 at tier 3 (designs that are not built). With them the file held 193 rows. The full mutation run adds 11 rows (MU-P to MU-Z): 6 at tier 2 and 5 at tier 3. With them the file holds 204 rows: 16 at tier 1, 73 at tier 2, 76 at tier 3 and 39 at tier 4 (counted by `proofs/count_rows.py`).
 
 ## Tier 1 at a glance
 
@@ -724,7 +725,81 @@ Two survivors the runner flags as possibly more than a test gap were read agains
 - Some kills are crashes (a TypeError or a division by zero) rather than a failed assertion. A crash counts as a kill but shows only that the code runs, not that the number is checked, so the 74% kill rate overstates how much the tests pin.
 - Mutants of one line at a time do not test interactions between files, where most of the night's real defects are.
 
-A full mutation run of all 3,203 points was still going when this was written (1,051 of about 3,203 done); no figure above is from it. Rerun: `proofs/mu/README.md` (about an hour on three workers; not in `run_all.sh`). `proofs/mu/survivors.json` holds the 202 survivors; the full `results.json` (775 KB) is not copied.
+A full mutation run of all 3,203 points was still going when the text above was written; no figure above is from it. It has since finished: see "MU, full run" below. Rerun: `proofs/mu/README.md` (about an hour on three workers for the sample; not in `run_all.sh`). `proofs/mu/survivors.json` holds the sample's 202 survivors.
+
+### MU, full run (added 2026-12-08, after the third pass)
+
+The full run finished. It uses the same script, seed and deselected tests as the sample above, on all 3,203 points. Nothing in the repo was changed by it. A survivor is still a gap in the tests, not a defect in the code.
+
+| | Sample (above) | Full run |
+|---|---|---|
+| Points run | 791 | 3,203 |
+| Killed | 589 (74%) | 2,499 (78%) |
+| Survived | 202 (26%) | 704 (22%) |
+| Read as harmless | 46 | 246 |
+| Read as real gaps | 156 (20% of points) | 458 (14% of points) |
+
+So the suite would miss about one wrong one-line change in seven, not one in five. The sample overstated the gap because it ran at most 60 points a module: `scripts/loop_scorecard.py` has 471 points, every one killed, and counted for 30. Without that module the full run's kill rate is 74%, the sample's figure.
+
+**How the 502 new survivors were read.** The 202 survivors of the sample keep their class. The other 502 were split by module into four lists, and one Sonnet agent read each list against the same rubric (`proofs/mu/classify.py`): the whole function, its callers and the tests for it. They ran no mutant. The classes are a reading and can be wrong both ways. One reader per list; no second blind reader, except for the lines in the next table.
+
+Real gaps by severity (5 is highest): 9 at severity 5, 39 at 4, 135 at 3, 154 at 2, 121 at 1.
+
+**Per module, full run.**
+
+| Module | Points | Killed | Survived | Kill % | Harmless | Real gaps |
+|---|---|---|---|---|---|---|
+| `engine/backtest.py` | 63 | 37 | 26 | 59 | 8 | 18 |
+| `engine/broker.py` | 274 | 198 | 76 | 72 | 29 | 47 |
+| `engine/metrics.py` | 245 | 166 | 79 | 68 | 15 | 64 |
+| `engine/overfit.py` | 172 | 129 | 43 | 75 | 17 | 26 |
+| `engine/governor.py` | 236 | 203 | 33 | 86 | 11 | 22 |
+| `engine/safety.py` | 42 | 32 | 10 | 76 | 2 | 8 |
+| `engine/strategies.py` | 300 | 242 | 58 | 81 | 18 | 40 |
+| `engine/grid.py` | 294 | 179 | 115 | 61 | 35 | 80 |
+| `engine/trials.py` | 185 | 124 | 61 | 67 | 12 | 49 |
+| `engine/holdout.py` | 83 | 64 | 19 | 77 | 4 | 15 |
+| `engine/paper_rules.py` | 65 | 54 | 11 | 83 | 1 | 10 |
+| `engine/alpaca_adapter.py` | 158 | 123 | 35 | 78 | 7 | 28 |
+| `engine/ledger.py` | 93 | 88 | 5 | 95 | 2 | 3 |
+| `engine/tax.py` | 21 | 21 | 0 | 100 | 0 | 0 |
+| `engine/stop.py` | 8 | 8 | 0 | 100 | 0 | 0 |
+| `scripts/loop_decision.py` | 132 | 95 | 37 | 72 | 20 | 17 |
+| `scripts/loop_scorecard.py` | 471 | 471 | 0 | 100 | 0 | 0 |
+| `scripts/forward_sim.py` | 147 | 98 | 49 | 67 | 38 | 11 |
+| `scripts/daily_paper_run.py` | 67 | 50 | 17 | 75 | 6 | 11 |
+| `scripts/loop_fence.py` | 147 | 117 | 30 | 80 | 21 | 9 |
+| Total | 3,203 | 2,499 | 704 | 78 | 246 | 458 |
+
+`scripts/loop_scorecard.py` and the two smallest modules have no survivor. The weakest by kill rate are `engine/backtest.py` (59%), `engine/grid.py` (61%), `engine/trials.py` (67%), `scripts/forward_sim.py` (67%) and `engine/metrics.py` (68%). Of the 49 survivors in `scripts/forward_sim.py`, 38 are read as harmless; about 28 of those sit in the AI replay, whose tests skip in this container (`exchange_calendars` is missing) and run in CI.
+
+**The severity 4 and 5 lines among the new survivors, attacked again.** A second Sonnet agent was given the 27 lines and told to prove each rating wrong: read the function, apply the change in a scratch copy and run that module's test files with nothing deselected, and check the row against MU-A to MU-O. Its table is `proofs/mu/verify_high.tsv`.
+
+Of the 27: 12 stand as described, 9 are real but narrower, 5 are the same line and idea as a row above (MU-B twice, MU-D, MU-I, MU-J), and 1 is wrong: removing the refusal at `scripts/daily_paper_run.py:89` is caught by `tests/test_paper_rules.py::test_paper_run_uses_rules_file` when nothing is deselected. Only that one was caught by a test. The 21 that are new make the 11 rows below, grouped by function. None found a wrong number in the code as it stands.
+
+Where a row is tier 2 the line sizes or refuses an order, or feeds a figure the bar or a limit reads, on a path that runs today. The rest are tier 3.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MU-P | 2 | `engine/strategies.py:261-270` (`VolTarget.scale`) | No test pins the vol target's arithmetic: 16 one-line changes on these lines pass, 13 of them read as real gaps. Among them: the week-end test inverted (`:261`), the running week never trimmed (`:262-263`), the returns started one bar early (`:268`), 252 changed to 365 and `n - 1` to `n + 1` (`:270`). The tests use prices with no volatility, where every version gives the same scale. A test should work out the scale by hand on prices that move (alternating +1% and -1%), on a week-end and mid-week, near a step edge. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Every paper run, forward simulation and shadow: the rule in force is QQQ with a 15% vol target. | None today: the code is right. A wrong change here would resize the paper position and every vol-target curve the bar reads, and CI would stay green. 365 for 252 raises the volatility by 20%, which can drop the weight a whole step. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 85 |
+| MU-Q | 2 | `engine/strategies.py:321` (`weights_to_orders`, fractional branch) | No test pins the sign of a partial sell: `-1` changed to `-0` passes, and the sell is then skipped because its size is 0. The tests cover buys and full liquidation only. A test should hold 9 shares against a target near 5 and assert one sell of 4. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Every paper run and simulation of a rule that trims a holding; the vol target does when volatility rises. | None today. With the change a position would never be trimmed: the vol target could raise exposure and not lower it. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 90 |
+| MU-R | 2 | `engine/broker.py:482` (`SimBroker`, sell) | No test pins when the average cost is dropped: dropping it while shares remain (`== 0` to `!= 0`) passes. A second sell then raises `KeyError`, and a later buy loses the cost basis. No test sells one holding in two parts. A test should buy 10, sell 4, sell 6 and check realised profit against a hand sum. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Every simulation of a rule that sells part of a holding. | None today. A crash, or wrong realised profit and tax, in any vol-target result. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 85 |
+| MU-S | 2 | `engine/alpaca_adapter.py:213` (`state`) | No test pins today's loss: `last_equity - equity` changed to `last_equity + equity` passes, and so does a floor of 1 for 0. The first makes the daily loss stop fire on every opening order. No test gives the fake account a `last_equity` that differs from its equity. A test should refuse a buy at a 6% fall with a 5% stop and allow one with no fall. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Every paper run: the figure feeds the governor's daily loss stop (ADR-0038). | None today. The broken version fails loudly (every buy refused). A version that understates the loss would be silent: the stop would not fire. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 90 |
+| MU-T | 2 | `engine/strategies.py:134` (`TrendSMAWeekly`) | No test pins how many weeks are dropped mid-week: `ends[:-1]` changed to `ends[:-2]` passes, so the signal would use a week older than it should. A test should use four week-ends with a running last week and assert the weight. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Weekly trend rules in the forward simulation's candidates. | None today. The signal would differ only near a crossing. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 70 |
+| MU-U | 3 | `engine/trials.py:87` (`returns_from_curve`), `:203` (`correlation`), `:227` (`clusters`) | No test pins the registry's return series or its clustering: six changes pass. `b / a - 1` to `b / a + 1` or `b * a - 1` stores a wrong series for good; `p[0]` to `p[1]` compares a series with itself, so every pair correlates at 1; the cluster average multiplied instead of divided over-merges. No test calls `returns_from_curve` or `correlation` on hand figures. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | The daily registry count. Effective N feeds a note and the scorecard; limb 4 uses N, not effective N. | None today, and none on the bar. The append-only registry would keep a wrong series. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 72 |
+| MU-V | 2 | `engine/governor.py:231` (order cap as a share of equity) | No test pins the cap when it is set as `max_order_pct`: `/ 100` changed to `* 100` passes, and the cap then never fires. Every test that refuses an order on size uses `max_order_usd`. A test should set 5% of 10,000 and refuse 600 while allowing 500. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | Every order. At today's dial of 100% (ADR-0027) the position cap is as strict or stricter, so nothing changes. | None today. It would matter the day the owner lowers the dial. The second reader rated it narrower for that reason. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 75 |
+| MU-W | 3 | `scripts/forward_sim.py:81` (`GATE_DD`), `:243` (`drawdown_ok`) | No test pins the drawdown mark of a forward entry: changing the 0.75 ratio, or dividing where the code multiplies, passes. The tests check that the field exists. | confirmed (as MU-P); the second reader ran the seven forward-simulation tests that fail in this container by giving the copy a holiday list | mutation run, reader, second reader | Every daily forward file and the registry's `gate` summary. | None on a decision: the mark is reported and stored, and no limb of the bar reads it. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 75 |
+| MU-X | 3 | `scripts/loop_decision.py:170` (the peer set of limb 4) | No test pins which forward results count as peers: with `and` changed to `or`, a result of kind `ai_trader` would join the Deflated Sharpe peer set. The first reader also said it could be matched as the challenger; the second reader showed it cannot (its rule is null, so `LoopLogError`). | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | The daily decision, only when the forward file carries an `ai_trader` entry. Whether today's does was not read. | None today. A wider peer set changes the spread limb 4 deflates against. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 65 |
+| MU-Y | 3 | `scripts/loop_fence.py:257` (a failed `git diff`), `:281` (protected names with a suffix) | No test pins two refusals of the fence: a `git diff` that fails read as no changes, and `main~1` or `origin/main^{commit}` not refused as a protected name. A failed `rev-parse` or `merge-base` is still caught at the 40-hex check. | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | The pull-request fence in the march and resolve workflows, not the daily path. Both workflows pass plain names. | None today. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 75 |
+| MU-Z | 3 | `engine/alpaca_adapter.py:305` (age of a waiting order); `engine/governor.py:242` (position cap for options) | No test pins two lines no run reaches: minutes worked out as seconds times 60, so any order over a second old counts as stale and `cancel_stale` cancels it; and the option multiplier divided where it should multiply in the position cap. The second is beside MU-F (`:245`, the de-risk cap). | confirmed (mutant survived the whole suite in a scratch copy, nothing deselected; tests read) | mutation run, reader, second reader | None: `--cancel-stale` is off in the paper workflow, and no option is traded. | None today. | `mu/full_run.tsv`, `mu/verify_high.tsv` | new. Spec 26's 26.22 covers the highest-ranked survivors, at most 20 | 80 |
+
+MU-P is the widest: the vol target that sizes the paper position has no test on prices that move. The second reader's notes that narrow a claim are in its table; two worth knowing are that `alpaca_adapter.py:305` needs a flag the workflow does not pass, and that the order cap of MU-V is redundant at today's dial.
+
+**What this means for the plan.** Spec 26's chunk 26.22 gives the highest-ranked survivors a test each, "at most 20", a cap set from the sample. With MU-A to MU-O there are now 26 rows, and 48 survivors were read at severity 4 or 5 (the second reader narrowed 9 of the last 27), so the cap no longer covers the top of the list. Whether to raise the cap or add a chunk is an engineering choice for a later plot; nothing in `plan/` is changed here.
+
+**Limits.** The limits listed above for the sample apply. Also: the kill rate counts crashes as kills; the readers judged by reading and ran nothing; and the deselected tests (82, plus five files) cannot kill anything in a copy, so survivors in code only they reach are over-counted. The refutation pass ran those tests for its 27 lines only.
+
+Rerun the tally from the repo root: `python3 docs/experiments/analysis-engine-audit-2026-12-08/proofs/mu/tally_full.py`. `proofs/mu/full_run.tsv` holds every point and its result, and `proofs/mu/classify_full.tsv` the reading of the 502 new survivors. The four readers' proposed tests are in `proofs/mu/top_gaps_full.md`.
 
 ## SIM2: the proposed paired test and the S3-A options, simulated
 
@@ -1688,6 +1763,17 @@ Third pass (2026-12-08, after the first three). Subagent tokens, as reported to 
 
 Not counted: the session that ran the agents, staged the proofs and spliced the sections.
 
+Fourth pass (2026-12-08, after the third). The mutation run itself used processor time only.
+
+| Work | Agents | Tokens |
+|---|---|---|
+| Readers of the 502 new survivors (Sonnet, one list each) | 4 | 626,839 (140,656; 187,627; 154,974; 143,582) |
+| Second reader of the 27 highest ratings (Sonnet) | 1 | 174,358 |
+| Plot of the third pass's rows, spec 27 (Opus; pull request 122) | 1 | 257,346 |
+| Total | 6 | 1,058,543 |
+
+Not counted: the session that ran the agents and wrote the section. The comparison with an outside skill pack the same day (693,206 tokens) is costed in its own file.
+
 ## What would show this is right
 
 - Each confirmed row names a script anyone can rerun with `run_all.sh`.
@@ -1700,7 +1786,7 @@ Not counted: the session that ran the agents, staged the proofs and spliced the 
 - SIM-A to SIM-F: the two checks of the fast copies against the real `evidence()` run in `run_all.sh`; the tables rerun with the commands in the SIM section. A third, independent simulation of the same code should land within a few points of both runs; here they agree within 5 points except where their correlation set-ups differ. On the loop's own files, from about March 2027: how often a change passes, and against what lead over the rule in force.
 - CR: `cleanroom/compare.py fixed` with the four switches should print 28 matches, and `compare.py frozen` 15 differences. Once `docs/specs/sim-broker.md` says what the engine does, the CR-A spec reading and the engine should agree.
 - PL-A to PL-C: each proposed test should fail with the planted line and pass on `main`.
-- MU-A to MU-O: each test named in a row's Defect column should fail under its mutant and pass on `main`. Rerunning the mutation test after spec 26's 26.22 (or `--only` the modules touched) should kill those mutants and raise the kill rate of their modules.
+- MU-A to MU-Z: each test named in a row's Defect column should fail under its mutant and pass on `main`. Rerunning the mutation test after spec 26's 26.22 (or `--only` the modules touched) should kill those mutants and raise the kill rate of their modules.
 - SIM2-A to SIM2-G: `sim-paired/check.py` and `degenerate.py` run in `run_all.sh`; the tables rerun with `proofs/sim-paired/README.md`, and V0 should again equal the SIM tables exactly. Once spec 21 is built, its own measurement should show the same climb with repeated looks (SIM2-A) and the same dependence on `m` (SIM2-B).
 - X-A to X-F and the two new measurements of S1-H and S5-C: the proofs in `proofs/x/` run in `run_all.sh`. S1-H's 29% of Fridays can be checked on the paper account once fills exist: its rescale dates against the forward simulation's.
 - RF and U: each script in `proofs/refute/` and `proofs/unchecked/` reruns from the repo root and prints the figure quoted in its row. `refute/SIM/sim3.py` takes a cell name, a path count, a look step and a seed.
