@@ -1,6 +1,6 @@
 from common import *
 from engine.safety import Safety
-p=tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(__file__)))
+p=tempfile.mkdtemp()
 led=Ledger(os.path.join(p,"l.jsonl")); lim=dict(LIM); lim["max_position_pct"]=100
 s=Safety(led,lim); b=SimBroker(1000.0,lim,COST,led,safety=s)
 b.begin_session(bar("AAA", D1, 10.0)); b.mark_close(bar("AAA", D1, 10.0))
