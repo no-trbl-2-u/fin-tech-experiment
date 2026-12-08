@@ -45,4 +45,7 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0039](0039-sealed-holdout-file.md) | Holdout bars move to a sealed file; 0001 and 0002 exposed the holdout for SPY hold and trend | Accepted (owner, 2026-12-06) |
 | [0040](0040-options-fill-model.md) | Option prices from a model checked on Alpaca's free quotes; fills at the far side (knob); expiry settles at the difference | Accepted (owner, 2026-12-06) |
 | [0041](0041-quantconnect-crosscheck-method.md) | QuantConnect re-runs by hand on the free cloud; a gap over 1 pt/yr return or 3 pt drop blocks (knobs) | Accepted (owner, 2026-12-06) |
-| [0043](0046-paper-limits-measure-the-slice.md) | In paper, the governor and the safety layer measure the virtual $2,000 slice, not the $100,000 account; limit values unchanged | Proposed (owner's answer, 2026-12-08) |
+| [0043](0043-idle-cash-in-a-t-bill-fund.md) | Idle cash sits in a T-bill fund (BIL) in paper and earns the T-bill rate in the simulation | Proposed |
+| [0044](0044-crypto-simulated-first-then-same-sleeve.md) | Crypto is simulated first, then traded inside the same $2,000 sleeve as the other trades | Proposed |
+| [0045](0045-one-daily-simulation-after-midnight-utc.md) | One daily simulation, run after 00:00 UTC; the loop and the paper order run follow it | Proposed |
+| [0046](0046-paper-limits-measure-the-slice.md) | In paper, the governor and the safety layer measure the virtual $2,000 slice, not the $100,000 account; limit values unchanged | Proposed (owner's answer, 2026-12-08) |

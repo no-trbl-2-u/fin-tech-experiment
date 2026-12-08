@@ -61,7 +61,7 @@ Ranked by gain times odds over cost. Each is a test to register, not a change to
 - **Prediction.** A monthly rebalance or a wider step cuts trades by half or more and lifts after-tax return, with before-tax return and the drop inside the gate. Confidence 50.
 - **Test that can fail.** One registered experiment, the variants stated before the run, reporting trades, before-tax and after-tax return and the drop.
 - **Kill.** Before-tax return falls, or the drop limb fails.
-- **Owner decision.** Yes, two. ADR-0025 says tax never affects trades, so acting on this needs a new ADR. And it only matters if the real account is taxable, which nothing in the repo records.
+- **Owner decision.** Yes, two. ADR-0025 says tax never affects trades, so acting on this needs a new ADR. And it only matters if the real account is taxable. Corrected 2026-12-08: `docs/ACCOUNT-FACTS.md` records that Alpaca individual live accounts are taxable only (confidence 75); the live venue is not decided (ADR-0004).
 
 ## Loop 1: trade, learn, update rules
 
@@ -150,11 +150,11 @@ Confidence 65: the spread of Sharpes across trials (2.134e-4 daily) comes from t
 - A clean split of the gap to SPY that does not depend on the order of the steps.
 - How long defects sat before they were found: the early history is squashed.
 - Agent spend: it is not recorded.
-- Whether the real account will be taxable.
+- Where real money will be held. Corrected 2026-12-08: if it is an Alpaca individual account it is taxable (`docs/ACCOUNT-FACTS.md`).
 
 ## Questions this raises for the owner
 
-Not decided here. For `/oversight`.
+Not decided here. Asked in round 6 on 2026-12-08: the answers are in `docs/interview/round-6.md`. Question 4 was not asked, because experiment 0021 already calls such side readings "Views (not attempts)".
 
 1. Should the evidence bar also test a challenger against the incumbent on the same days, and count backtest history, so that a rule change is possible inside a year? (ADR-0036)
 2. May a T-bill fund hold the idle cash in paper? (ADR-0029 list)
