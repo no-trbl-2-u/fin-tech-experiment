@@ -2,8 +2,9 @@
 
 > A costed replay of an opening-range breakout rule, on the top 3
 > stocks of a morning scan by gap and volume, in six versions, on
-> free IEX 5-minute bars dated on or before 2024-12-02, scored
-> against SPY on the charter gate. Its attempts, data, results and
+> free full-market (SIP) 5-minute bars dated on or before
+> 2024-12-02, on a virtual $2,000, scored against SPY on the
+> charter gate read at 0.5% risk. Its attempts, data, results and
 > code live apart; nothing in the daily path reads them. Every
 > chunk waits for ADR-0047 to be Accepted by the owner.
 
@@ -14,8 +15,12 @@ The owner asked on 2026-12-08 whether day trading is worth it,
 trades", and chose six terms in a question dialog: a coded test on
 past data, the charter gate as the pass mark, a separate attempt
 list, a morning scan like the pack's, a grid of up to 6 versions,
-and nothing decided after a pass. They are written as ADR-0047
-(`docs/adr/0047-intraday-orb-test-on-past-data.md`, Proposed).
+and nothing decided after a pass. Two more dialogs the same day
+added five: a virtual $2,000, a risk dial of 0.25% and 0.5% read
+at 0.5%, no cap on day trades, free full-market (SIP) prices and
+the count correction as part of the pass mark. They are written as
+ADR-0047 (`docs/adr/0047-intraday-orb-test-on-past-data.md`,
+Proposed).
 
 The comparison that led here is
 `docs/experiments/analysis-day-trader-skill-2026-12-08.md`: the
@@ -57,15 +62,29 @@ and no threshold of the evidence bar.
 
 ### Decisions made upfront (do not ask)
 
-1. **ADR-0047's six terms** (owner, question dialog, 2026-12-08):
-   a coded test on past data; the charter gate (`CHARTER.md` s1,
-   three limbs) after costs; a separate attempt list; a morning
-   scan ranked by gap and volume, top few; at most 6 versions; no
-   step after a pass is decided.
+1. **ADR-0047's eleven terms** (owner, question dialogs,
+   2026-12-08): a coded test on past data; the charter gate
+   (`CHARTER.md` s1, three limbs) after costs; a separate attempt
+   list; a morning scan ranked by gap and volume, top few; at most
+   6 versions; no step after a pass is decided; a virtual account
+   of $2,000; risk per trade as a dial of 0.25% and 0.5%, the pass
+   mark read at 0.5% and the 0.25% run reported beside it (not an
+   attempt); no cap on day trades; Alpaca's free full-market (SIP)
+   history for this test only; a Deflated Sharpe of at least 0.95
+   as part of the pass mark (`engine.overfit.dsr_of`, daily returns
+   at 1x and 0.5% risk, N = the lines on the intraday list when
+   read, 6 for the first run). The runs are 6 versions x 2 cost
+   levels x 2 risk settings, plus comparison runs at the plain
+   costs; the attempt count stays 6. The count correction is the
+   owner's answer, so it is not a queued engineering decision.
 2. **All build chunks wait for ADR-0047 to be Accepted.** The whole
    spec is on the Held lane in `plan/README.md` until then (as spec
-   23 waits for ADR-0043). Chunk 29.10, the run, is also held on
-   questions 1, 2, 3 and 5.
+   23 waits for ADR-0043). Nothing else holds a chunk: the owner's
+   answers to questions 1, 2, 3 and 5 are in. One thing can stop
+   the run itself: the probe of 29.1. If a free account is refused
+   SIP bars, 29.1 stops, nothing is fetched on IEX by itself, and
+   the run waits for the owner (the session then writes a
+   `[needs-user-call]` row; no fallback is assumed).
 3. **Past data only.** No bar dated after 2024-12-02 is requested,
    stored or loaded (ADR-0039). Nothing here reads
    `data/sealed/` or `data/forward/`.
@@ -74,8 +93,11 @@ and no threshold of the evidence bar.
    or calls an order method. The only account call is reading the
    asset list (29.3), read-only.
 5. **Prices and volume only** (ADR-0012). **Long only** (`CHARTER.md`
-   s2). **Free data only** (`CHARTER.md` s3): IEX, `feed=iex` given
-   explicitly.
+   s2). **Free data only** (`CHARTER.md` s3): Alpaca's free SIP
+   history older than 15 minutes, `feed=sip` given explicitly, for
+   this test only (ADR-0047 term 10; the daily work stays on IEX).
+   The feed is free; `CHARTER.md` s3 names IEX, and ADR-0047
+   records the owner's choice. Paid data stays out.
 6. **Nothing of the outside pack is run, installed, imported or
    copied.** Code is written from the plain-words rule in the
    experiment entry.
@@ -101,8 +123,9 @@ Each says its confidence (0 to 100).
   written defaults (15 minutes, 2R; 1R in its printed example),
   and the owner was shown 3 x 2 as the example. Confidence 60.
 - **D?orb-scan** · Stage 1 before the open on daily bars: prior
-  close at least $5, 20-session median IEX dollar volume at least
-  $1,000,000, gap above 0, the 20 largest gaps. Stage 2 at 09:35 on
+  close at least $5, 20-session median dollar volume (SIP) at
+  least $1,000,000 (a light floor on SIP, kept as written),
+  gap above 0, the 20 largest gaps. Stage 2 at 09:35 on
   the 09:30 bar: rank by gap and by relative volume (the bar's
   volume over an average 5-minute bar of the last 20 sessions), sum
   the ranks, take 3; ties by gap, then A to Z. One scan for all six
@@ -111,8 +134,9 @@ Each says its confidence (0 to 100).
 - **D?orb-tradable** · A version trades a scanned stock only if its
   own range bars are all present; the slot is not refilled. A
   missing bar after entry fills nothing; the next bar is checked
-  with the gap rules. No filter uses end-of-day facts. Confidence
-  50.
+  with the gap rules. No filter uses end-of-day facts. These rules
+  matter less on SIP, where fewer bars are missing, and they
+  stay. Confidence 50.
 - **D?orb-universe** · Alpaca's asset list, active and inactive,
   `us_equity`, NYSE, NASDAQ or AMEX, plain tickers, drawn once and
   frozen with date and hash. It is the least biased list buildable
@@ -123,7 +147,7 @@ Each says its confidence (0 to 100).
   only; the SPY benchmark is `data/verified/spy_daily.csv` as in
   the daily grids. Confidence 70.
 - **D?orb-costs** · `config/costs.yaml` was measured on SPY and is
-  not fit for a gapping stock in its first hour on IEX bars. Each
+  not fit for a gapping stock in its first hour. Each
   fill pays the larger of the `costs.yaml` equity costs and a
   stated assumption of 10 bps half spread plus 5 bps slippage, in a
   new file `config/intraday_costs.yaml` marked ASSUMPTION. The gate
@@ -136,17 +160,31 @@ Each says its confidence (0 to 100).
 - **D?orb-sizing** · Whole shares from the stop distance, cut to the
   position cap and cash; each order carries its stop and passes
   `engine/governor.py` with `config/limits.yaml` unchanged; a
-  refusal is counted, never retried. Account size and risk per
-  trade are parameters with no default (questions 1 and 2).
-  Confidence 60.
+  refusal is counted, never retried. The account is $2,000 and the
+  risk per trade is a dial with two settings, 0.25% and 0.5% of
+  equity (the owner's answers); the pass mark is read at 0.5%, and
+  the 0.25% run is reported beside it and is not an attempt. On
+  $2,000 the 25% position cap is $500 a stock, so for a stop nearer
+  than 2% of the price (at 0.5%) or 1% (at 0.25%) the cap, not the
+  risk setting, sets the size, and the two runs may trade the same
+  sizes on most days (confidence 70). Account size and risk have no
+  default in code: the run is given them. Confidence 60.
 - **D?orb-cash-zero** · Cash earns nothing in the gated run, as in
   the 2016-2024 daily grids; a cash-at-T-bill variant is reported
   beside. Confidence 60.
-- **D?orb-dsr-bar** · A version passes only if it also has a
-  Deflated Sharpe of at least 0.95 (`engine.overfit.dsr_of`, daily
-  returns at 1x, N = the lines on the intraday list when read, 6
-  here). It is the repo's own count correction and the value
-  ADR-0036 uses. Confidence 55.
+- **D?orb-sip-probe** · The intake asks for `feed=sip`, and its
+  first step is one small request, dated before 2024-12-03, that
+  tests whether a free account is served SIP bars. Alpaca's own
+  pages disagree (read 2026-12-08): the market-data overview lists
+  for the free Basic plan "Historical data limitation: latest 15
+  minutes" and says free plans are "real time IEX or 15 mins
+  delayed SIP"; the historical stock data page says of IEX "This is
+  the only feed that can be used without a subscription".
+  Confidence 70 that a free account is served SIP bars older than
+  15 minutes. If the probe is refused, the intake stops with a
+  clear message, fetches nothing on IEX by itself, and the run
+  waits for the owner. No fallback is assumed, because the owner's
+  answer was conditional on entitlement. Confidence 70.
 - **D?orb-attempt-list** · The list is
   `results/intraday/attempts.jsonl`, one line per version per run,
   with the fields of a registry line plus `source: "intraday"`,
@@ -182,10 +220,12 @@ as an artifact) is a new owner-merged file and a change to 29.10.
 
 - Accept ADR-0047 (everything waits for this). Then delete the
   Held line for spec 29.
-- Answer questions 1, 2, 3 and 5. Then delete the Held line for
-  29.10. Question 4 can wait for the result.
+- Question 4 can wait for the result (it holds nothing). Questions
+  1, 2, 3 and 5 are answered (see "Open questions").
 - Run 29.10's command on your machine, once, or let a session on
-  your machine run it with your go-ahead.
+  your machine run it with your go-ahead. If its first step (the
+  SIP probe) is refused, the run stops and waits for your word on
+  what to use instead.
 - Read the result once. A pass is not a real-money pass (ADR-0047);
   what follows is a new decision (ADR-0047 term 6).
 
@@ -195,7 +235,8 @@ as an artifact) is a new owner-merged file and a change to 29.10.
   account plumbing (ADR-0047: decided after the result).
 - Any real money; a live day-trade counter (the pack's `check.py`,
   analysis row U5).
-- Shorting, news, paid or SIP data (each needs a new ADR).
+- Shorting, news, paid data (each needs a new ADR); IEX bars as a
+  fallback if the probe is refused (the owner decides).
 - More versions, other stop rules, a volume confirmation dial:
   each a new dated entry with new attempt lines.
 - An out-of-sample check on the sealed 2024-12-03 to 2026-12-02
@@ -232,7 +273,20 @@ acceptance id.
 with `datetime` in New York time on the 5-minute grid, regular
 hours only, plus a meta file (symbol, feed, adjustment, timeframe,
 first and last bar, rows, sha256, fetch date). Daily files keep the
-format of `engine/fetch.py`.
+format of `engine/fetch.py`. The manifest also holds the probe's
+date, request and answer.
+
+**Probe.** The intake's first call is one small request for SPY
+5-minute bars of one session dated before 2024-12-03, `feed=sip`.
+Bars back: the intake goes on. Refused or empty: it stops with a
+clear message, writes the answer to the manifest, fetches nothing
+on any other feed and exits non-zero.
+
+**Risk dial.** The run takes a risk setting, 0.5% or 0.25% of
+equity, and an account size; neither has a default in code. Only
+the 0.5% runs at 1x and 2x costs are gated and write attempt
+lines. A 0.25% run is reported beside, never gated, and its result
+is marked not an attempt.
 
 **Attempt line.** The fields of `engine/trials.py` `FIELDS`, with
 `source: "intraday"`, `run: "I-0001"`, `rule` holding the version's
@@ -243,14 +297,18 @@ Append-only; a line is never edited or removed.
 
 - **A1** The intake refuses, before any client call, a request
   whose end is after 2024-12-02, a timeframe other than 5 minutes
-  or 1 day, a feed other than `iex` unless a flag the owner sets
+  or 1 day, a feed other than `sip` unless a flag the owner sets
   names another, and an output path outside `data/intraday/`. Tests
   use a fake client that fails if called.
 - **A2** Each stored file has its meta, the folder has a manifest
   with hashes, and validation (ascending, positive prices, on the
   5-minute grid, 09:30 to 16:00 only, no bar after 2024-12-02)
-  fails closed on load. The intake records the first date that
-  returns 5-minute bars for SPY.
+  fails closed on load. The first call is the probe: a fake client
+  that refuses `feed=sip` makes the intake stop with a clear
+  message after that one call and fetch nothing else, on no feed;
+  a fake client that serves it lets the intake go on. The intake
+  records the probe and the first date that returns 5-minute bars
+  for SPY.
 - **A3** The intraday clock gives the session's 5-minute slots, the
   1:00 pm closes, the entry window (09:45 to 15:30, moved earlier on
   a 1:00 pm close) and the flat time (15:55 or 12:55); slot tests
@@ -285,12 +343,17 @@ Append-only; a line is never edited or removed.
   the stop distance, cut to the position cap and cash; each order
   carries its stop and passes `engine/governor.py` with
   `config/limits.yaml` (read-only); a refusal is counted, not
-  retried. Account size and risk have no default: the run refuses
-  to start without them.
+  retried. Account size and risk have no default in code: the run
+  refuses to start without them. The risk dial takes 0.5% and
+  0.25%; on a $2,000 account with an entry of $20.00, a stop of
+  $19.80 gives 25 shares at both settings (the $500 cap), and a
+  stop of $19.50 gives 20 shares at 0.5% and 10 at 0.25%. A price
+  above $500 buys 0 shares and is counted.
 - **A11** The attempt list's writer appends one line per version
   per run to `results/intraday/attempts.jsonl`, refuses to rewrite
   or remove a line, and `engine.trials.check` refuses a line with
-  `source: "intraday"`.
+  `source: "intraday"`. A 0.25% run, which is marked not an
+  attempt, writes no line.
 - **A12** A test that appends a made-up run's six attempt lines and
   writes its result files under `results/intraday/` shows the daily
   registry file unchanged byte for byte, the same `trials.counts`,
@@ -300,8 +363,9 @@ Append-only; a line is never edited or removed.
   SPY's on identical dates with the same starting money, reads the
   gate with `engine.grid.verdict` at 1x and 2x, computes the
   Deflated Sharpe with N from the intraday list, and reads pass or
-  fail exactly as the entry fixes it; a value that cannot be
-  computed is a fail.
+  fail exactly as the entry fixes it, at 0.5% risk only; a value
+  that cannot be computed is a fail. The 0.25% runs are scored and
+  reported beside the gate and never gate.
 - **A14** The report holds every figure the entry lists beside the
   gate (trades by outcome, win rate, average R with a 90% interval,
   exposure, turnover, cost share, the year table, intraday
@@ -311,10 +375,13 @@ Append-only; a line is never edited or removed.
   `engine/intraday/`; `engine/intraday/` imports no order path and
   writes only its two folders.
 - **A16** The run: one command on the owner's machine, after
-  ADR-0047 is Accepted and questions 1, 2, 3 and 5 are answered;
-  bars fetched, the six versions run at 1x and 2x, six attempt
-  lines appended, results and manifest under `results/intraday/`;
-  `tests/test_results_holdout.py` passes over them.
+  ADR-0047 is Accepted and the SIP probe has passed; bars fetched,
+  the six versions run at 1x and 2x at 0.5% risk and at 0.25%
+  risk, six attempt lines appended (none for the 0.25% runs),
+  results and manifest under `results/intraday/`;
+  `tests/test_results_holdout.py` passes over them. If the probe is
+  refused, the command stops and the session writes a
+  `[needs-user-call]` row in `plan/AUDIT.md`.
 - **A17** The entry's "Result" is filled in once, from the result
   files; `docs/experiments/README.md` names the entry and the
   intraday attempt count beside the daily one; no paper rule,
@@ -322,61 +389,55 @@ Append-only; a line is never edited or removed.
 
 ## Open questions
 
-Each is the owner's. No favourite on any of them: each is about
-the owner's own money, risk, scope or charter (interview rules,
-rule 12). The rows in `plan/AUDIT.md` carry the same wording.
+Each is the owner's. Where the question was about the owner's own
+money, risk, scope or charter, no favourite was given (interview
+rules, rule 12). The rows in `plan/AUDIT.md` carry the same
+wording.
 
-1. **Question 1 (money): the virtual account size for the replay.**
-   ADR-0024's $2,000 is the daily paper slice; it does not bind a
-   separate past-data test by itself. With whole shares and the 25%
-   position cap, a smaller account buys fewer shares and rounds more.
-   - (a) $2,000 (the paper slice's figure): at most $500 a position.
-   - (b) $25,000: at most $6,250 a position.
-   - (c) $100,000 (the paper account's balance): at most $25,000 a
-     position.
-   - Not sure yet.
-   - Holds 29.10.
-2. **Question 2 (risk): the risk per trade, at or under the charter's
-   0.5% of equity** (`CHARTER.md` s4, ADR-0017).
-   - (a) 0.25% of equity: $5 a trade on $2,000.
-   - (b) 0.5% of equity, the ceiling: $10 a trade on $2,000.
-   - Not sure yet.
-   - Holds 29.10.
-3. **Question 3 (scope): should the replay obey a cap of 3 day trades
-   in 5 business days?** A real margin account under $25,000 was
-   limited this way (FINRA Rule 4210). A web check on 2026-12-08
-   found the cap replaced by an intraday margin rule from
-   2026-06-04 (FINRA Regulatory Notice 26-10; confidence 92; the
-   experiment entry has the sources). It is checked again before
-   any real-money reading (the first live stake is $500, ADR-0006).
-   - (a) No cap: the replay trades every scanned signal.
-   - (b) The cap: at most 3 entries in any 5 business days.
-   - Not sure yet.
-   - Holds 29.10 (under (b), 29.6 adds the cap as a flag first).
+**Answered by the owner on 2026-12-08** (two more question
+dialogs; the answers are the owner's own choices, quoted):
+
+1. **Question 1 (money): the virtual account size.** Offered:
+   $2,000; $25,000; $100,000; not sure yet. Answer: "$2,000".
+2. **Question 2 (risk): the risk per trade.** Offered: 0.25%;
+   0.5%; not sure yet. Answer, typed: "Do both in sim and add a
+   knob". Follow-up, which setting the pass mark is read at
+   (offered: read at 0.5% with 0.25% shown beside, still 6
+   attempts; read at 0.25%; must pass at both; either counts, 12
+   attempts; the owner was told that on $2,000 one stock is capped
+   at $500, so both settings will often give the same trades).
+   Answer: "Read at 0.5%".
+3. **Question 3 (scope): the old cap of 3 day trades in 5
+   business days.** Offered: no cap; the old cap; not sure yet. The
+   first answer: "Can you elaborate on this? For now, no cap but
+   I'm not sure what I'm agreeing to". After an explanation,
+   offered: keep no cap; use the old cap; no cap with the cap shown
+   beside. Answer: "Keep no cap".
+5. **Question 5 (charter, data): the price feed.** Offered: IEX
+   only; free full-market history ("Alpaca's free bars older than
+   15 minutes, if your account is entitled to them (confidence 60
+   that it is). Needs a new ADR."); not sure yet. Answer: "Free
+   full-market history". The probe of 29.1 tests the entitlement.
+6. **The count correction.** Offered: part of the pass mark (the
+   favourite offered, confidence 65); shown beside it. Answer:
+   "Part of the pass mark".
+
+**Still open**
+
 4. **Question 4 (charter): can a pass here count as charter stage 1
    for a later real-money choice?** `CHARTER.md` s5 stage 1 does not
-   say whether a day-trading replay on IEX bars is that stage. The
-   default reading until answered: no, a later ADR must say so.
+   say whether a day-trading replay is that stage. The default
+   reading until answered: no, a later ADR must say so. No
+   favourite: it is the owner's charter (rule 12).
    - (a) No: a later ADR decides what a pass is worth.
    - (b) Yes: a pass is stage 1, like a daily rule's backtest.
    - Not sure yet.
    - Holds nothing in the build.
-5. **Question 5 (charter, data): IEX only, or Alpaca's free
-   historical SIP bars?** `CHARTER.md` s3 reads "Free only (IEX
-   data, GitHub Actions)". Alpaca's Basic plan lists SIP history
-   older than 15 minutes at no fee, while a paper-only account is
-   entitled to IEX data only (`docs/experiments/analysis-day-trader-skill-2026-12-08/sources.md`
-   item 4). SIP holds all trades; IEX about 2.5%.
-   - (a) IEX only, as the charter names it.
-   - (b) Free historical SIP bars, if the account is entitled to
-     them; a new ADR records it.
-   - Not sure yet.
-   - Holds 29.10. 29.1 is built for IEX with the feed as a flag.
 
 Engineering, for review (no answer needed to build): every
 `D?orb-*` decision above, in particular the universe rule and its
 bias (D?orb-universe), the cost assumption (D?orb-costs) and the
-Deflated Sharpe bar (D?orb-dsr-bar).
+SIP probe (D?orb-sip-probe).
 
 ## Conflicts and ordering
 
@@ -409,11 +470,11 @@ Deflated Sharpe bar (D?orb-dsr-bar).
 Measure: 17 open · 0 closed · next A18
 
 Every chunk waits for ADR-0047 to be Accepted by the owner. The
-whole spec is on the Held lane in `plan/README.md`; chunk 29.10 is
-also held there on questions 1, 2, 3 and 5. The `needs` fields name
-chunks only.
+whole spec is on the Held lane in `plan/README.md`. The owner's
+answers to questions 1, 2, 3 and 5 are in, so no chunk is held on
+them. The `needs` fields name chunks only.
 
-- [ ] **29.1** 5-minute and daily IEX bars are fetched into their own folder, and a request past 2024-12-02 is refused · M · closes A1, A2 · needs —
+- [ ] **29.1** 5-minute and daily SIP bars are fetched into their own folder after a probe, and a request past 2024-12-02 is refused · M · closes A1, A2 · needs —
   - New `engine/intraday/__init__.py`, `engine/intraday/intake.py`,
     `scripts/intraday_fetch.py`, `tests/test_intraday_intake.py`;
     `.gitignore` (`data/intraday/`) and its check in
@@ -423,8 +484,14 @@ chunks only.
     must raise before the client is touched (the module does not
     exist).
   - alpaca-py imported lazily, as `engine/fetch.py` does; keys only
-    through `engine/envkeys.py`. `feed=iex` explicit; other feeds
-    behind a flag that question 5 sets.
+    through `engine/envkeys.py`. `feed=sip` explicit. The first
+    step is the probe: one small request dated before 2024-12-03;
+    if it is refused the intake stops with a clear message, fetches
+    nothing on IEX by itself and writes the answer to the manifest
+    (D?orb-sip-probe). Another feed only behind a flag the owner
+    sets.
+  - Fails first, also: a fake client that refuses `feed=sip` must
+    stop the intake after the one probe call.
 - [ ] **29.2** An intraday clock knows the 5-minute slots, the 1:00 pm closes, the entry window and the flat time · S · closes A3 · needs —
   - New `engine/intraday/clock.py`, `tests/test_intraday_clock.py`;
     `docs/specs/intraday-orb.md` (clock section).
@@ -455,19 +522,28 @@ chunks only.
     writes it. Account size and risk are required arguments.
   - Fails first: a fill at 2x pays twice the spread; an order whose
     risk is over the limit is refused and counted.
-  - Under question 3 (b) only: a cap of 3 entries in 5 business
-    days, as a flag.
+  - The risk dial: 0.5% and 0.25% of equity, on an account of
+    $2,000 given by the run (no default in code). Tests: a $20.00
+    entry with a $19.80 stop gives 25 shares at both settings (the
+    $500 cap); a $19.50 stop gives 20 at 0.5% and 10 at 0.25%; a
+    $600 price gives 0. A 0.25% result is marked not an attempt (a
+    test that its result carries no attempt-line fields).
+  - No day-trade cap is built (the owner chose no cap).
 - [ ] **29.7** Intraday attempts go to their own append-only list, which the daily registry refuses · S · closes A11, A12 · needs —
   - New `engine/intraday/attempts.py`, `tests/test_intraday_attempts.py`;
     D?orb-attempt-list. Does not edit `engine/trials.py`.
   - Fails first: `trials.check` on an intraday line must raise (it
     does today; the pin keeps it), and a run on made-up data must
     leave a copy of a daily registry byte for byte unchanged.
+  - A made-up result marked not an attempt (the 0.25% risk run)
+    writes no line to the list.
 - [ ] **29.8** The scorer reads the charter gate against SPY at 1x and 2x, corrects for the attempt count and writes the report · M · closes A13, A14 · needs 29.6, 29.7
   - New `engine/intraday/score.py`, `tests/test_intraday_score.py`;
-    D?orb-dsr-bar, D?orb-cash-zero.
+    D?orb-cash-zero; the Deflated Sharpe bar is the owner's
+    (ADR-0047 term 11).
   - Calls `engine.grid.verdict`, `engine.metrics`, `engine.overfit.dsr_of`
-    unchanged.
+    unchanged. The pass is read at 0.5% risk; the 0.25% runs are
+    reported beside and never gate.
   - Fails first: a made-up version that passes three limbs but has a
     Deflated Sharpe under 0.95 reads fail; a version with no trades
     reads fail.
@@ -478,9 +554,13 @@ chunks only.
   - Fails first: a planted mention of `results/intraday` in a copy of
     a daily-path file is caught.
 - [ ] **29.10** The six versions are run once on the owner's machine and the result is written into the entry · M · closes A16, A17 · needs 29.4, 29.9
-  - Held also on questions 1, 2, 3 and 5.
-  - New `scripts/intraday_run.py` (fetch, universe, scan, six
-    versions at 1x and 2x, the attempt lines, the report, one
+  - Held on ADR-0047 only (with the whole spec). Questions 1, 2, 3
+    and 5 are answered. The first step is the SIP probe of 29.1; if
+    it is refused, stop, write a `[needs-user-call]` row in
+    `plan/AUDIT.md` and do not fetch on IEX.
+  - New `scripts/intraday_run.py` (probe, fetch, universe, scan, six
+    versions at 1x and 2x at 0.5% and 0.25% risk on $2,000, the
+    attempt lines for the 0.5% runs only, the report, one
     command); `results/intraday/`; the entry's "Result"; one line in
     `docs/experiments/README.md`.
   - Run by the owner, or by a session on the owner's machine with
