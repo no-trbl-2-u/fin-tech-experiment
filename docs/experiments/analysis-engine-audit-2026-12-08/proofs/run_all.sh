@@ -16,11 +16,14 @@ for f in "$here"/*.py "$here"/*/*.py "$here"/*/*.sh "$here"/*/*.js; do
   base="$(basename "$f")"
   name="$folder-${base%.*}"
   # helper modules imported by the proofs, not proofs themselves
-  case "$base" in common.py|h.py|dailyh.py|mk.py|harness.py|sim_core.py|_common.py) continue;; esac
+  case "$base" in common.py|h.py|dailyh.py|mk.py|harness.py|sim_core.py|_common.py|variants.py) continue;; esac
+  # the mutation test (section MU) takes about an hour on a copy of the repo: see mu/README.md
+  [ "$folder" = mu ] && { echo "skip  $name (mutation test: see mu/README.md)"; continue; }
   # long simulations and multi-step runs (sections SIM and CR): their commands are in the findings file
   case "$folder/$base" in
     sim-opus/sim.py|sim-opus/robust.py|sim-opus/edge_inputs.py|sim-opus/summarize.py|sim-sonnet/run_table*.py|\
-    sim-sonnet/edge_inputs.py|sim-sonnet/build_results.py|cleanroom/compare.py|cleanroom/ablate.py|cleanroom/gen.py)
+    sim-sonnet/edge_inputs.py|sim-sonnet/build_results.py|cleanroom/compare.py|cleanroom/ablate.py|cleanroom/gen.py|\
+    sim-paired/sim2.py|sim-paired/robust2.py|sim-paired/summarize.py|sim-paired/report_tables.py)
       echo "skip  $name (long run: see the findings file)"; continue;;
   esac
   case "$f" in
