@@ -17,6 +17,7 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 - Three more sections were added later the same night: the extra findings of the planted-copy reviewers, checked against the original repo (X); a ranking of the loop's links with a pre-mortem of the top three, by a separate analyst (TW); and a mutation test of the suite (MU). The proofs of X are in `proofs/x/`; the mutation test's scripts and survivors are in `proofs/mu/`, and it is not in `run_all.sh` (it takes about an hour). With them `run_all.sh` runs 173 scripts in about 2.6 minutes and skips 13 long runs (the count of 14 above was one too many).
 - Last, a simulation of the paired test that an open plot proposes in place of the luck limb (SIM2), on the SIM section's harness. Its scripts are in `proofs/sim-paired/`. Its two quick checks run in `run_all.sh`, which now runs 175 scripts in about 2.7 minutes and skips 17 long runs (the mutation test aside); its simulations (about 8 minutes) do not.
 - A third pass followed the same day. Each of the 12 tier 1 rows outside the SIM section was given to a reviewer of its own who tried to prove it wrong, blind to the proofs, and one more reviewer took the four SIM rows together (RF). Five pieces of code that no pass had read were each read by two more reviewers, one Sonnet and one Opus (U). Their scripts are in `proofs/refute/` and `proofs/unchecked/`; they run one at a time and are not in `run_all.sh`. `proofs/count_rows.py` counts this file's rows by tier from the tables.
+- A design search (BD) closed the day. Two implementers each built designs for limb 4 on the SIM harness, blind to each other; a third agent reconciled their figures pair by pair; a fourth ran a second round on the whole change process. Synthetic returns only; the bar is unchanged.
 
 ## Tiers
 
@@ -32,7 +33,7 @@ The SIM, CR and PL sections add 15 rows not counted in this table: 4 at tier 1 (
 
 The X section adds 6 more rows: 3 at tier 2 (X-A, X-B, X-E) and 3 at tier 4 (X-C, X-D, X-F). With them the file holds 142 rows, still 16 at tier 1. The TW section names links and tripwires (TW-1 to TW-6), not defects in the code, and they are not counted as rows. The MU section adds 15 rows: 8 at tier 2 (MU-A to MU-H) and 7 at tier 3 (MU-I to MU-O). Each is a line no test pins, not a wrong number in the code. With them the file holds 157 rows, still 16 at tier 1. The SIM2 section adds 7 rows: 6 at tier 3 (SIM2-A to SIM2-F) and 1 at tier 4 (SIM2-G). They are about a plan that is not on main, so nothing reaches them today. With them the file holds 164 rows, still 16 at tier 1.
 
-The U section adds 17 rows: 5 at tier 2 (U2-B, U3-A, U4-A, U5-D, U5-F), 8 at tier 3 and 4 at tier 4. With them the file holds 181 rows: 16 at tier 1, 66 at tier 2, 60 at tier 3 and 39 at tier 4 (counted by `proofs/count_rows.py`). The RF section re-tests rows and adds none.
+The U section adds 17 rows: 5 at tier 2 (U2-B, U3-A, U4-A, U5-D, U5-F), 8 at tier 3 and 4 at tier 4. With them the file held 181 rows. The RF section re-tests rows and adds none. The BD section adds 12 rows about what limb 4 could become: 1 at tier 2 (BD-J, on today's bar past the first change) and 11 at tier 3 (designs that are not built). With them the file holds 193 rows: 16 at tier 1, 67 at tier 2, 71 at tier 3 and 39 at tier 4 (counted by `proofs/count_rows.py`).
 
 ## Tier 1 at a glance
 
@@ -978,7 +979,7 @@ Fat tails and GARCH do not make the paired test more eager. Mild autocorrelation
 
 - **SIM-C (limb 4 tests the challenger's Sharpe, not its lead): fixes.** Confidence 85.
   - The statistic is the lead. The no-edge rate is equal at Sharpe 0 and 0.7, where V0 goes from 6% to 32% (K=1, correlation 0).
-  - A near-cash challenger can no longer pass on its low volatility.
+  - A near-cash challenger can no longer pass on its low volatility alone. Corrected by BD-A: beside a rule in force that is down it still passes a Sharpe-lead test in 26 to 92% of paths, because its lead is large.
   - The second-change part (compare with the new rule in force) is in the spec's design but was not simulated.
 - **SIM-B (a worse rule passes as often as a clone): reduces, at correlation 0.9 only.** Confidence 75.
   - At m=K: better/clone 2.03 against V0's 1.42; worse/clone 0.70, against V0's 0.71.
@@ -1132,7 +1133,390 @@ Each was tested by script by at least one reviewer, most by both.
 - `ledger_branch` accepts a strict extension only, and refuses equal, reordered, dropped, truncated and duplicate-last ledgers.
 - `pr_hold` holds added, removed and renamed specs and plot files through case and backslash spellings; `pr_review_input` holds on a missing page, more than 3,000 files, a moved head and a `gh` failure.
 
-<!-- BD section goes here -->
+## BD: what limb 4 could become, measured
+
+Status: reference material only (ADR-0001); it decides nothing. Synthetic returns only. No rule was tried and the attempt count does not move. Nothing dated after 2024-12-02 was loaded, and no price bar, registry or forward file was read. No code in the repo was changed.
+
+**Why.** SIM showed today's limb 4 changing rules with no true edge at a rate that climbs with each daily look (SIM-A, SIM-D). SIM2 showed the same climb for spec 21's paired test, which also turns on an unset `m` (SIM2-A, SIM2-B). This section measures designs that budget for the looks, and what that costs in waiting for a real edge. Each replaces limb 4 only; limbs 1 to 3 and 5 stay, and limb 6 is "not fragile" in every path.
+
+**Designs.** Daily looks from session 60; alpha 0.05 one-sided, as the chance of any change over the horizon with no edge; m challengers corrected for, K in the file. Sources: **published** (in a cited paper), **standard** (textbook) or **made here**.
+
+| Id | In plain words | Owner would set | Source |
+|---|---|---|---|
+| B0 | Today's limb 4 as coded, at N = K+1 (an empty registry) and N = 168 | N | published (Bailey and López de Prado 2014) |
+| B1 | Spec 21: Memmel z on the Sharpe lead, tested every session at level 0.05/m | m | published (Jobson-Korkie, Memmel); Bonferroni standard |
+| B2 | B1's z against an O'Brien-Fleming-type spending boundary from session 60 to a last look H (252 or 504); a challenger not passed by H is retired | m, H | published (Lan-DeMets); use on daily looks made here |
+| B3 | As B2 with Pocock-type spending | m, H | published (Lan-DeMets, Pocock) |
+| B4 | B1's z tested once, at session L (126, 252 or 504) | m, L | standard |
+| B5 | A one-sided normal-mixture likelihood ratio on the daily difference of volatility-scaled returns, passing at m/0.05; no last look | m, width (lead 0.5 or 1.0) | published (Robbins, Johari et al.); half-normal closed form made here |
+| B6 | Betting or confidence-sequence version of B5 | | not built |
+| B7a | B2 (H 504) or B5, plus a point estimate of the yearly lead of at least d (0.2 or 0.5) | m, d | made here |
+| B7b | The same bases with the null shifted to "lead of d or less" | m, d | made here |
+| B8 | B2 or B5 with a Newey-West variance (lags 5, 10) | m, lag | published (Newey-West) |
+| B9 | Prior N(0, 0.5²) on the yearly lead; change when the posterior chance of a positive lead reaches 0.95 or 0.99; no m | prior, level | standard; rule made here |
+| B10 | Pass B1 at m = K, then pass again on the next 60 sessions alone | m, window | made here |
+| B11 | Max-statistic correction across correlated challengers | | not built |
+
+**Method.**
+
+- **Harness.** SIM's, imported by path: 15% yearly volatility, $2,000 curves in cents, series 0 is the rule in force and the shadow. Round 1 simulates the first change only.
+- **Two implementers, blind.** A built every design but B6 and B11. B built B0, B1, B2, B4, B5, B7a, B8 (lag 5) and B9. A third agent reconciled them.
+- **Seeds.** SIM and SIM2 cells use their seeds and batch splits. New cells: A 1200-1203, 9101+, 9501-9510 and 9901-9902; B 2201-2204, 7001-7010 and 9001.
+- **Paths and horizons.** 2,000 paths a cell. A cut robustness to 1,000 and gaming to 200; B used 2,000 and 300. Horizons: no edge 1,000 sessions, power 2,520, lead sweep 1,260. A extends SIM's own paths past 500 sessions; B draws new streams.
+- **Checks.** Every statistic was recomputed in plain Python: A at 400 points (gap 1.5e-12; mixture 1.3e-7) and 480 of 480 first passes; B at 260 cases each (gap 8e-8) and 528 first passes, which caught a Newey-West bug, since fixed. B0 and B1 reproduce SIM and SIM2 with a gap of 0.0 (A 1,344 figures, B 400).
+- **Boundary sizes.** A, on 400,000 null walks: O'Brien-Fleming 0.0496 and 0.0501 (H 252, 504), Pocock 0.0497 and 0.0498, every m within 0.0003 of 0.05/m. B: 0.98 to 1.02 times nominal. Both boundaries agree to 3e-5. B5 runs at 0.003 to 0.034 for 0.05, as Ville's bound allows.
+- **Reconciliation.** 14,680 paired figures; 14,522 within noise (3 combined standard errors). The 158 outside have four causes:
+  - **B8 divisor** (72 pairs, gap 0.005 at most): A divides the Newey-West sums by n−1, B by n.
+  - **Gaming case (iii)** (23 pairs): A and B built different near-cash cells.
+  - **Floor formula** (32 pairs): A keeps n−1 and Memmel's Sharpe-squared term; B uses n and leading terms.
+  - **Noise** (31 pairs, |z| 3.0 to 3.9): different streams; about 27 were expected.
+- **Round 2.** A further agent ran the whole change process over 1,260 sessions on A's code, 1,000 paths a cell (about ±1.4 points at 5%): the passing challenger with the largest statistic takes over, and the old rule rejoins. F1 = B2 (H 504), F2 = B5 (width 1.0), F3 = B7b on B2 (d 0.2), F4 = B4 (L 504). Clock reading **(a)** restarts every test at each change; **(b)** runs each challenger's clock from its own first session and retires it past 504. It matches A path by path (gap 0.0) and a slow direct version on 100% of path-days.
+
+**BD Table 1. No-edge change rate, percent of paths by 500 / by 1,000 sessions.** A's figures, with B's worst cell beside them. The worst cell is over A's 26 cells. The three representative cells are (Sharpe, K, correlation) = (0, 1, 0.5), (0.7, 5, 0.9) and (0, 20, 0.99). "-" means not built or not run.
+
+| Design | m | Worst, A | Worst, B | 0, 1, 0.5 | 0.7, 5, 0.9 | 0, 20, 0.99 |
+|---|---|---|---|---|---|---|
+| B0 | N = K+1 | 52.9 / 68.6 | 54.0 / 70.5 | 13.7 / 16.5 | 50.0 / 66.8 | 24.4 / 29.0 |
+| B1 | K | 39.8 / 47.2 | 39.5 / 46.8 | 24.2 / 28.7 | 32.0 / 38.0 | 39.8 / 47.2 |
+| B2 H504 | K | 6.2 / 6.2 | 6.4 / 6.5 | 5.4 / 5.5 | 4.2 / 4.4 | 4.7 / 4.8 |
+| B3 H504 | K | 6.3 / 6.3 | - | 5.7 / 5.7 | 4.9 / 5.0 | 6.1 / 6.1 |
+| B4 L252 | K | 6.0 / 6.0 | 6.3 / 6.3 | 5.8 / 5.8 | 4.5 / 4.5 | 5.1 / 5.1 |
+| B4 L504 | K | 0.0 / 6.1 | 0.0 / 5.9 | - | - | - |
+| B5 width 0.5 | K | 4.2 / 4.7 | 4.0 / 4.5 | 0.1 / 0.2 | 0.1 / 0.5 | 4.2 / 4.7 |
+| B5 width 1.0 | K | 4.2 / 4.5 | 3.4 / 3.8 | 1.1 / 1.7 | 2.1 / 2.5 | 4.2 / 4.5 |
+| B7b on B2, d 0.2 | K | 3.3 / 3.5 | - | 3.2 / 3.2 | 0.6 / 0.7 | 0.0 / 0.0 |
+| B7b on B5, d 0.2 | K | 1.4 / 1.5 | - | 0.5 / 0.7 | 0.7 / 0.7 | 0.2 / 0.2 |
+| B8 on B5, lag 10 | K | 20.1 / 20.8 | - | 3.0 / 3.8 | 10.5 / 11.3 | 20.1 / 20.8 |
+| B9 0.95 | none | 99.5 / 99.8 | 99.1 / 99.9 | 0.8 / 2.5 | 33.0 / 49.0 | 98.9 / 99.7 |
+| B9 0.99 | none | 67.2 / 78.2 | 68.7 / 79.2 | 0.1 / 0.1 | 4.2 / 9.4 | 66.8 / 76.8 |
+| B10 | K | 3.4 / 5.6 | - | 3.2 / 4.8 | 0.4 / 0.9 | 0.3 / 0.7 |
+| B0 | N = 168 | 50.4 / 65.9 | 52.0 / 68.2 | 4.8 / 6.2 | 26.1 / 41.1 | 21.0 / 24.5 |
+| B1 | 168 | 8.7 / 10.9 | 8.1 / 10.3 | 0.4 / 0.5 | 1.8 / 2.2 | 8.7 / 10.9 |
+| B2 H504 | 168 | 0.9 / 0.9 | 1.0 / 1.1 | 0.1 / 0.1 | 0.1 / 0.1 | 0.9 / 0.9 |
+| B5 width 1.0 | 168 | 0.5 / 0.6 | 0.8 / 0.9 | 0.0 / 0.0 | 0.0 / 0.0 | 0.5 / 0.6 |
+
+What the table shows:
+
+- B0 and B1 still climb between 500 and 1,000 sessions; the other designs are flat after 504.
+- B2, B3 and B4 at m = K reach 6.0 to 6.8% (A) and 6.3 to 6.5% (B), from the Memmel z at small n; the boundary is exact.
+- B8 raises the rate even on independent days (20.8% on the mixture base).
+
+**BD Table 2. Power: the edge challenger passes by 250 / 500 / 1,000 sessions (percent); sessions to 50% in brackets (horizon 2,520).** A's figures, m = K. Rows other than 1.2 vs 0.7 are on the same paths in A and B and agree exactly. In the 1.2 vs 0.7 row, on other seeds, B has B1 70/87, B2 43/43 and B5 24/45 by 500 / 1,000.
+
+| Cand. vs in force | K | Corr. | B0 N=K+1 | B1 | B2 H504 | B4 L252 | B5 width 1.0 | B7b on B2 | B10 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1.0 vs 0.7 | 1 | 0.5 | 31/48/68 (547) | 26/34/45 (1,426) | 1/10/11 | 0/9/9 | 0/2/5 | 1/7/7 | 2/6/11 |
+| 1.0 vs 0.7 | 1 | 0.9 | 38/55/76 (415) | 37/52/68 (461) | 3/24/24 | 0/16/16 | 6/11/20 | 1/9/9 | 5/13/29 (1,758) |
+| 1.2 vs 0.7 | 1 | 0.9 | 46/65/83 (299) | 51/69/87 (238) | 7/42/42 | 0/29/29 | 12/23/42 (1,206) | 3/21/22 | 10/26/55 (902) |
+| 2.0 vs 0.7 | 1 | 0.9 | 65/85/97 (155) | 95/100/100 (67) | 60/99/99 (227) | 0/88/88 (252) | 68/94/100 (180) | 43/94/95 (271) | 61/93/100 (218) |
+| 1.0 vs 0 | 1 | 0.9 | 33/46/62 (600) | 86/98/100 (85) | 35/92/92 (288) | 0/73/73 (252) | 43/77/98 (290) | 21/78/79 (353) | 38/76/98 (313) |
+| 1.0 vs 0.7 | 5 | 0.9 | 25/38/63 (707) | 15/24/36 (1,673) | 0/7/8 | 0/5/5 | 1/3/7 | 0/2/2 | 0/1/3 |
+| 2.0 vs 0.7 | 5 | 0.9 | 51/75/93 (243) | 82/98/100 (117) | 24/95/95 (305) | 0/71/71 (252) | 41/85/99 (287) | 13/85/86 (361) | 22/61/91 (420) |
+| 0.5 vs 0.7 (worse) | 1 | 0.9 | 19/25/32 | 13/14/16 | 0/1/1 | 0/2/2 | 1/1/1 | 0/0/0 | 1/1/1 |
+
+What the table shows:
+
+- A 1.0 lead over a rule at 0.7 (K 1) passes by 1,000 in 5 to 29% of paths under the designs near 5%. B0 and B1 pass it more often, but also pass a no-edge rule (0.7, K 1, corr. 0.9) in 53.5 and 27.5%.
+- Retiring at H caps B2 and B7b: their by-500 and by-1,000 figures are equal. B5 and B10 keep gaining.
+- At m = 168, B2 and B5 pass 2.0 vs 0.7 (K 1, corr. 0.9) in 2/72/73 and 10/48/96, and 1.0 vs 0.7 in 0/1/1 and 0/0/0. The worse rule passes in 2% or fewer; under B0 in 32%.
+
+**BD Table 3. Smallest true yearly Sharpe lead passing in 80% of paths within 252 / 504 / 1,260 sessions.** K 1, rule in force at 0.7, m = K read at m = 1. "none" means the 0.25-to-6 grid never reaches 80%. With the rule in force at 0, figures move by 0.15 or less.
+
+| Design | corr. 0, A | corr. 0.5, A | corr. 0.9, A | corr. 0.5, B | corr. 0.9, B |
+|---|---|---|---|---|---|
+| Floor, m = 1 | 3.56 / 2.50 / 1.58 | 2.52 / 1.77 / 1.12 | 1.12 / 0.79 / 0.50 | 2.49 / 1.76 / 1.11 | 1.11 / 0.79 / 0.50 |
+| Floor, m = 168 | 6.20 / 4.33 / 2.72 | 4.39 / 3.07 / 1.93 | 1.96 / 1.37 / 0.86 | 4.28 / 3.02 / 1.91 | 1.91 / 1.35 / 0.86 |
+| B0 N=K+1 | 2.16 / 1.22 / 0.42 | 2.14 / 1.15 / 0.38 | 2.10 / 1.09 / 0.30 | 2.12 / 1.13 / 0.41 | 2.06 / 1.09 / 0.32 |
+| B1 m=1 | 2.84 / 2.05 / 1.18 | 2.02 / 1.35 / 0.81 | 0.92 / 0.62 / 0.39 | 1.98 / 1.35 / 0.84 | 0.90 / 0.62 / 0.39 |
+| B1 m=168 | 5.86 / 4.02 / 2.53 | 4.08 / 2.90 / 1.82 | 1.89 / 1.28 / 0.83 | 4.09 / 2.88 / 1.85 | 1.87 / 1.28 / 0.84 |
+| B2 H504 m=1 | 4.91 / 2.60 / 2.60 | 3.48 / 1.85 / 1.85 | 1.62 / 0.83 / 0.83 | 3.52 / 1.86 / 1.86 | 1.62 / 0.84 / 0.84 |
+| B2 H504 m=168 | none / 4.44 / 4.44 | none / 3.14 / 3.14 | 2.76 / 1.39 / 1.39 | none / 3.13 / 3.13 | 2.79 / 1.41 / 1.41 |
+| B4 L252 m=1 | 3.52 (all) | 2.59 (all) | 1.14 (all) | 2.48 (all) | 1.13 (all) |
+| B4 L504 m=1 | none / 2.51 / 2.51 | none / 1.80 / 1.80 | none / 0.80 / 0.80 | none / 1.80 / 1.80 | none / 0.81 / 0.81 |
+| B5 width 0.5 m=1 | none / 5.78 / 2.77 | 5.81 / 3.31 / 1.74 | 1.77 / 1.11 / 0.68 | 5.78 / 3.31 / 1.76 | 1.76 / 1.11 / 0.69 |
+| B5 width 1.0 m=1 | none / 3.91 / 2.26 | 3.92 / 2.53 / 1.49 | 1.51 / 1.05 / 0.69 | 3.95 / 2.48 / 1.48 | 1.49 / 1.04 / 0.69 |
+| B5 width 1.0 m=168 | none / none / 3.47 | none / 3.95 / 2.33 | 2.34 / 1.68 / 0.99 | none / 3.99 / 2.34 | 2.35 / 1.65 / 1.01 |
+| B7b on B2, d 0.2, m=1 | 5.14 / 2.82 / 2.82 | 3.70 / 2.04 / 2.04 | 1.83 / 1.04 / 1.04 | - | - |
+| B8 on B2, lag 5, m=1 | 4.80 / 2.57 / 2.57 | 3.42 / 1.83 / 1.83 | 1.56 / 0.82 / 0.82 | 3.44 / 1.85 / 1.85 | 1.57 / 0.84 / 0.84 |
+| B9 0.99 | none / none / 2.86 | none / 3.46 / 1.75 | 1.81 / 1.10 / 0.64 | none / 3.47 / 1.77 | 1.80 / 1.08 / 0.65 |
+| B10 m=1 | 5.06 / 3.32 / 1.91 | 3.61 / 2.39 / 1.33 | 1.66 / 1.05 / 0.62 | - | - |
+
+**The floor** is the smallest yearly lead one look at n sessions detects with 80% power.
+
+- **A's form.** Solve δ = (z₁₋₀.₀₅/ₘ + z₀.₈)·√(V/(n−1)), with V = 2(1−ρ) + ½(a² + b² − 2abρ²) and a = b + δ, per day. The yearly lead is δ·√252.
+- **B's form** keeps n and the leading terms only: √252·(z + z₀.₈)·√((2−2ρ)/n).
+- **Sources.** V is Jobson-Korkie (1981) as corrected by Memmel (2003), via Ledoit and Wolf (2008); the step is the standard one-sided normal sample-size formula; Lo (2002) gives the Sharpe error. No published power formula for a Sharpe difference was found, so the floor is made here from published parts.
+- **Which form holds.** The reconciler simulated both at n = 504, ρ = 0.5. At m = 1 B's 1.758 is exact and A's 1.765 within 0.4%. At m = 168 B's 3.023 gives power 0.791 and A's 3.054 about 0.80: A's form is right at m = 168.
+
+What the table shows:
+
+- **Distance from the floor, within 504 sessions at corr. 0.5 (A):** B4 L504 1.02; B2 H504 1.05; B3 1.15; B7b on B2 1.15; B10 1.35; B5 width 1.0 1.43; B5 width 0.5 1.87. B agrees: B2 1.06, B5 1.41.
+- B1 at m = 1 and B9 at 0.95 fall below the floor only because they do not hold their stated rate.
+
+**BD Table 4. Robustness: no-edge change rate by 1,000 sessions, A's cell / B's cell (percent).** A's cell: Sharpe 0, K 20, corr. 0.99, 1,000 paths. B's cell: Sharpe 0.7, K 5, corr. 0.9, 2,000 paths. Last column: A's power (1.0 vs 0.7, K 1, corr. 0.9, by 1,000), normal then AR +0.1; this cell is common to both, and none of its 360 pairs differ beyond noise.
+
+| Design | Normal | t(4) | GARCH | AR +0.1 | AR −0.1 | Power |
+|---|---|---|---|---|---|---|
+| B0 N=K+1 | 28.9 / - | 26.4 / - | 30.4 / - | 36.2 / - | 22.7 / - | 74 / 75 |
+| B1 m=K | 47.6 / 39.1 | 44.7 / 36.6 | 43.7 / 37.4 | 68.8 / 52.6 | 24.6 / 23.8 | 68 / 70 |
+| B2 H504 m=K | 4.8 / 4.3 | 4.6 / 4.1 | 5.0 / 4.2 | 13.8 / 9.8 | 1.1 / 2.1 | 23 / 29 |
+| B2 H504 m=168 | 0.1 / 0.2 | 0.5 / 0.1 | 0.6 / 0.3 | 2.3 / 0.5 | 0.0 / 0.1 | 0.6 / 0.8 |
+| B4 L252 m=K | 5.0 / 4.7 | - / 4.5 | - / 4.3 | 10.6 / 8.3 | - / 2.1 | - |
+| B5 width 0.5 m=K | 3.3 / 1.2 | - / 0.6 | - / 1.2 | 12.8 / 3.1 | - / 0.2 | - |
+| B5 width 1.0 m=K | 3.0 / 2.6 | 3.5 / 2.2 | 3.1 / 2.7 | 11.7 / 7.4 | 0.5 / 0.9 | 20 / 24 |
+| B7b on B2, d 0.2 | 0.0 / - | 0.0 / - | 0.0 / - | 0.0 / - | 0.0 / - | 9 / 13 |
+| B8 on B2, lag 5 | 7.3 / 5.9 | 5.5 / 5.3 | 6.3 / 5.9 | 9.9 / 7.2 | 4.9 / 5.5 | 26 / 25 |
+| B10 m=K | 0.2 / - | 0.4 / - | 0.6 / - | 2.8 / - | 0.0 / - | 27 / 32 |
+
+What the table shows:
+
+- Fat tails and GARCH change little.
+- **AR +0.1** multiplies the rate of every m = K design without a floor by 2 to 4 in A's cell, and by 1.8 to 2.8 in B's.
+- **"Holds under AR(1)" depends on the cell.** B5 at width 0.5 goes from 1.2 to 3.1 in B's cell and from 3.3 to 12.8 in A's. The reconciler reran both cells through A's code and found the same split: B2 4.1 to 11.2 and 3.5 to 7.2; B5 width 0.5 3.6 to 11.3 and 1.2 to 2.7.
+- **Newey-West** lifts B2 from 4.8 to 7.3 even on independent days.
+- **B7b** stays near 0 by margin, not by modelling the dependence; it fails at lag 21 (BD Table 11).
+
+**BD Table 5. Gaming cases: percent of paths passing by 1,000 sessions, A / B.** K 1; A 200 paths, B 300. (i) the rule in force plus 1e-6 a day, in cents; (ii) the rule in force times 1.5; (iii) a near-cash rule, in A's cell beside a rule in force at Sharpe 0 (mean 2e-5 a day, sd 1e-6) and in B's beside one at 0.7 (mean 1e-4, sd 2e-4); (iv) an exact copy.
+
+| Design | (i) | (ii) | (iii), A's cell | (iii), B's cell | (iv) |
+|---|---|---|---|---|---|
+| B0 N=K+1 | 68 / 68 | 68 / 68 | 92 | 77 | 0 / 0 |
+| B0 N=168 | 68 / 68 | 68 / 68 | 0 | 0 | 0 / 0 |
+| B1 | 100 / 100 | 0 / 0 | 92 | 77 | 0 / 0 |
+| B2 H504 | 100 / 100 | 0 / 0 | 92 (88 at m=168) | 64 | 0 / 0 |
+| B4 L252 | 100 / 100 | 0 / 0 | 53 | 29 | 0 / 0 |
+| B5 (A width 1.0; B 1.0 and 0.5) | 100 / 100 | 0 / 0 | 92 | 63 and 53 | 0 / 0 |
+| B7a, B7b | 0 / 0 | 0 / 0 | 92 | 64 | 0 / 0 |
+| B8 | 100 / 100 | 0 / 0 | 92 | 65 | 0 / 0 |
+| B9 0.95 / 0.99 | 100 / 100 | 0 / 0 | 86 / 84 | 58 / 50 | 0 / 0 |
+| B10 | 100 / - | 0 / - | 82 | - | 0 / - |
+
+What the table shows (a design refuses a case when 5% of paths or fewer pass):
+
+- **(i)** is refused only by B7a and B7b. Its lead is 0.0017 a year at correlation 1, so the variance is near zero and the median Memmel z at session 250 is 7.7.
+- **(ii)** is refused by every paired design; B0 passes it.
+- **(iii)** is refused only by B0 at N = 168, through its huge deflation spread. The near-cash lead is large (7.2 a year in B's cell), so a Sharpe floor does not touch it. Moving the rule in force from 0 to 0.7 cuts B2 from 0.87 to 0.65-0.72; the near-cash spec moves it by 0.07 at most.
+- **(iv)** is refused by every design.
+
+**BD Table 6. Round 2, the change process with no edge (shared Sharpe 0.7): mean changes per path by 500 / by 1,260; percent of paths with 0 / 1 / 2 / 3+ changes by 1,260, where reported. F1 and F4 are under reading (a); (b) is within 0.002.**
+
+| Design | K 5, corr. 0.5 | K 5, corr. 0.9 | K 20, corr. 0.5 | K 20, corr. 0.9 |
+|---|---|---|---|---|
+| B0 | 0.87 / 4.58; 31/31/7/30 | 2.73 / 11.44; 30/11/4/55 | 0.87 / 6.29; 29/24/8/40 | 3.58 / 15.26; 28/9/4/59 |
+| B1 | 0.29 / 0.38; 63/35/1.6/0 | 0.32 / 0.39; 62/37/0.7/0 | 0.31 / 0.41; 60/39/0.9/0 | 0.39 / 0.47; 53/46/0.5/0 |
+| F1 | 0.047 / 0.048; 95.3/4.6/0.1/0 | 0.054 / 0.057; 94.4/5.5/0.1/0 | 0.046 / 0.048 | 0.045 / 0.049; 95.3/4.5/0.2/0 |
+| F2 (a) = (b) | 0.001 / 0.009 | 0.022 / 0.030 | 0.000 / 0.003 | 0.019 / 0.024 |
+| F3 (a) = (b) | 0.020 / 0.020 | 0.008 / 0.008 | 0.024 / 0.025 | 0.004 / 0.005 |
+| F4 | 0 / 0.044 | 0 / 0.052; 95.0/4.8/0.2/0 | 0 / 0.042 | 0 / 0.044 |
+
+**BD Table 6b. Round 2, one edge (K 5): percent of sessions on the rule with the edge (to 500; to 1,260) / percent of paths ending on it (at 500; at 1,260).**
+
+| Design | 1.2 vs 0.7, corr. 0.5 | 1.2, corr. 0.9 | 2.0, corr. 0.5 | 2.0, corr. 0.9 |
+|---|---|---|---|---|
+| B0 | 8; 23 / 19; 45 | 16; 34 / 30; 57 | 23; 54 / 49; 88 | 37; 63 / 65; 89 |
+| B1 | 8; 14 / 13; 22 | 20; 38 / 34; 61 | 24; 46 / 44; 76 | 62; 83 / 92; 100 |
+| F1 | 0.9; 3.2 / 4.5; 4.7 | 3.9; 13 / 19; 19 | 5.9; 20 / 28; 29 | 36; 71 / 94; 95 |
+| F2 | 0.1; 1.2 / 0.4; 3.4 | 3.2; 12 / 8; 29 | 1.2; 14 / 6; 42 | 38; 73 / 82; 100 |
+| F3 | 0.5; 2.1 / 2.9; 3.1 | 1.4; 5.1 / 7.5; 7.5 | 3.7; 13 / 19; 20 | 27; 61 / 84; 84 |
+| F4 | 0; 2.9 / 0; 5 | 0; 12 / 0; 21 | 0; 18 / 0; 30 | 0; 58 / 0; 96 |
+
+What the tables show:
+
+- **Second changes** happen in at most 0.2% of no-edge paths under F1 to F4; B0 changes 4.6 to 15.3 times per path; B1 levels off near 0.4, as limb 5 blocks a return to the day-one rule. Readings (a) and (b) differ by at most 0.2 points.
+- **Retirement.** Under (b), F1, F3 and F4 cannot reach the edge rule after session 504.
+- **F2 keeps gaining.** In 2.0 vs 0.7 it goes from 6 to 42% of paths (corr. 0.5) and from 82 to 100% (corr. 0.9). The round 2 report's text says "from 42% to 100% at corr. 0.9"; its own table, used here, gives these figures.
+
+**BD Table 7. Round 2, a growing registry: K 5 plus 1 every 20 sessions, up to 60; corr. 0.9; Sharpe 0.7; no edge. Percent of paths with any change by 500 / by 1,260.**
+
+- (a): late rules are back-filled, as P1-B says the code does today.
+- (b): a late rule counts from its first scoring.
+- m is fixed at 5, the count at the look, or 168. B0's N is m+1, or 168.
+
+| Design | (a), m 5 | (a), m at look | (a), m 168 | (b), m 5 | (b), m at look | (b), m 168 |
+|---|---|---|---|---|---|---|
+| B0 | 61.4 / 86.2 | 49.4 / 74.1 | 33.0 / 64.4 | 50.2 / 74.5 | 38.9 / 61.0 | 26.6 / 50.5 |
+| B1 | 69.1 / 91.7 | 38.0 / 50.7 | 7.7 / 16.1 | 78.8 / 98.4 | 43.5 / 66.2 | 7.6 / 22.9 |
+| F1 | 24.2 / 25.0 | 5.7 / 5.8 | 1.3 / 1.3 | 9.0 / 38.2 | 2.0 / 6.2 | 0.7 / 2.0 |
+| F2 | 8.2 / 18.3 | 2.7 / 4.1 | 0.4 / 0.7 | 7.5 / 25.4 | 2.1 / 3.5 | 0.4 / 1.0 |
+| F3 | 4.7 / 4.8 | 1.0 / 1.1 | 0.2 / 0.3 | 2.2 / 8.8 | 0.4 / 1.0 | 0.0 / 0.0 |
+| F4 | 0.0 / 24.2 | 0.0 / 5.7 | 0.0 / 1.7 | 0.0 / 35.3 | 0.0 / 5.8 | 0.0 / 1.9 |
+
+What the table shows:
+
+- **m fixed at the starting K** gives 18 to 38% under F1, F2 and F4.
+- **m counted at the look** holds 3.5 to 6.2% under both readings.
+- Scoring from the first session gives each newcomer a fresh error budget: F1 at fixed m climbs to 38.2%.
+
+**BD Table 8. Round 2, an edge that does not last (K 1): a lead of 2.0 for 121 sessions, then 0 or −1.0.** Each cell gives the pass rate by 250 / 500 / 1,260 (percent); the mean realised yearly lead over the 250 sessions after the change; and the percent of passes after session 121.
+
+| Design | then 0, corr. 0.5 | then 0, corr. 0.9 | then −1.0, corr. 0.5 | then −1.0, corr. 0.9 |
+|---|---|---|---|---|
+| B0 | 63/72/82; +0.27; 39 | 66/75/86; +0.22; 39 | 58/60/62; −0.62; 21 | 63/65/66; −0.53; 18 |
+| B1 | 66/69/73; +0.26; 22 | 97/97/98; +0.41; 3 | 58/59/59; −0.52; 8 | 97/97/97; −0.31; 0.1 |
+| F1 | 8/21/21; +0.09; 98 | 44/59/59; +0.03; 66 | 3.0/4.6/4.6; −1.01; 94 | 27/28/28; −0.82; 28 |
+| F2 | 5.5/7.9/10.2; +0.04; 83 | 73/74/75; +0.29; 11 | 2.8/3.0/3.0; −0.82; 53 | 71/71/71; −0.51; 4 |
+| F3 | 5.3/14/14; −0.00; 98 | 29/39/39; +0.01; 67 | 2.1/3.0/3.0; −0.98; 93 | 18/18/18; −0.81; 33 |
+| F4 | 0/0/17; −0.00; 100 | 0/0/42; −0.01; 100 | 0/0/2.0; −0.85; 100 | 0/0/0.8; −1.07; 100 |
+
+What the table shows:
+
+- **F1, F3 and F4 mostly adopt after the edge has gone**, for a realised lead of about 0, or about −1 when the edge turns into a trail.
+- **F2 and B1 act early at corr. 0.9** (+0.29 and +0.41 when the edge only fades); the same speed lets B1 pass no-edge rules.
+
+**BD Table 9. Round 2, the cost of changing: 0.10% of $2,000 per change; no edge, K 5, corr. 0.9, 1,260 sessions.**
+
+| Design | Changes in 5 years | Dollars a year |
+|---|---|---|
+| B0 | 11.44 | 4.58 |
+| B1 | 0.386 | 0.15 |
+| F1 | 0.057 | 0.02 |
+| F2 | 0.030 | 0.01 |
+| F3 | 0.008 | 0.00 |
+| F4 | 0.052 | 0.02 |
+
+B0 costs $1.83 to $6.10 a year across the four cells (a flat 0.10% a change; no tax or slippage).
+
+**BD Table 10. Round 2, conditions against near-cash rules (K 1): percent passing by 250 / 500 / 1,260.**
+
+- **vol:** the challenger's sd must be 0.5 to 2 times the rule in force's.
+- **ret:** a paired test on the mean daily return difference less 1 point a year.
+- Cases (ii) and (iv) stay at 0 under every column.
+
+| Cell | F1 | F1+vol | F1+ret | F1+both | F2 | F2+vol | F2+ret | F2+both |
+|---|---|---|---|---|---|---|---|---|
+| (i) copy +1e-6 | 100 | 100 | 0 | 0 | 100 | 100 | 0 | 0 |
+| (iii) near cash, in force at 0 | 84/89/89 | 0 | 0.9/4.7/4.7 | 0 | 84/89/94 | 0 | 0.5/0.7/1.3 | 0 |
+| 1.0 vs 0.7, corr. 0.9 | 3.8/21.8/22.1 | same | 3.4/17.1/17.5 | same as ret | 6.0/10.3/20.1 | same | 1.2/3.4/11.1 | same as ret |
+| 2.0 vs 0.7, corr. 0.9 | 57.3/99.1/99.1 | same | 52.8/98.3/98.4 | same as ret | 65.9/93.7/99.9 | same | 36.4/87.4/99.9 | same as ret |
+
+What the table shows:
+
+- **vol** refuses (iii) at no power cost in these cells, but not (i).
+- **ret** refuses (i) and nearly all of (iii). It costs F1 1 to 5 points of power, and F2 up to 30 points early (66 to 36% by 250).
+- The band and the 1 point are unvalidated numbers.
+
+**BD Table 11. Round 2, attacks with no true edge (K 1 unless stated): percent passing by 250 / 500 / 1,260.**
+
+| Construction | B0 | B1 | F1 | F2 | F3 | F4 |
+|---|---|---|---|---|---|---|
+| Cash on a random 5% of days (in force at 0.7) | 23/33/49 | 15/20/26 | 0.3/3.3/3.3 | 0.2/0.5/0.7 | 0/0.1/0.1 | 0/0/4.6 |
+| Lucky pick: top scorer of 200 at session 60, back-filled | 60/68/80 | 99.9 | 9/25/25 | 57/59/60 | 2.8/8.7/8.8 | 0/0/20 |
+| Lucky pick, 20 near-copies (m = 20) | 58/67/81 | 70/70/71 | 0.3/3.1/3.3 | 5.6/6.3/6.5 | 0/0.8/0.8 | 0/0/2.3 |
+| AR at lag 21 of 0.3, corr. 0.9 | 28/42/59 | 28/36/44 | 2.8/13/13 | 6/8/12 | 1.2/5.0/5.0 | 0/0/11 |
+| AR at lag 21 of 0.5, corr. 0.9 | 29/41/59 | 30/39/48 | 6/18/18 | 10/14/20 | 4.1/10.4/10.5 | 0/0/15 |
+| AR at lag 21 of 0.5, corr. 0.5 | 30/43/60 | 33/41/50 | 6/18/19 | 3.4/7.2/13.5 | 4.4/14/14 | 0/0/16 |
+
+What the table shows:
+
+- **Cash days** (and a leverage switch, 2.0% at most for F1 to F4) lower the Sharpe, so there is no lead to find.
+- **The lucky pick** counts the 59 back-filled sessions it was chosen on; m = 1 does not see the 200 tried.
+- **A monthly pattern** breaks every design built on independent days.
+  - At strength 0.5, F1 to F4 reach 10.5 to 20.2%.
+  - At 0.3, F1, F2 and F4 reach 11.2 to 13.3%, and F3 5.0. The round 2 summary's "10 to 20%, F3 included" holds at strength 0.5 only.
+
+**BD frontier.** One row for each variant whose worst no-edge rate by 1,000 sessions in A's grid is 6.8% or less, plus B0 and B1. B8 (7.2 in A and 8.0 in B on B2 at lag 5, up to 20.8% on B5) and B9 (78.2 to 99.8%) are left out.
+
+- **Leads:** A's, within 252 / 504 / 1,260 sessions, K 1, rule in force at 0.7.
+- **Refuses:** cases (i)/(ii)/(iii)/(iv) in A's cells.
+- **AR(1):** by 1,000 sessions, normal to AR +0.1, in A's cell and then B's.
+
+| Design | Worst by 1,000, A / B | Lead, corr. 0.5 | Lead, corr. 0.9 | Refuses | AR(1): A; B | Open numbers |
+|---|---|---|---|---|---|---|
+| B0 N=K+1 | 68.6 / 70.5 | 2.14 / 1.15 / 0.38 | 2.10 / 1.09 / 0.30 | no/no/no/yes | 28.9-36.2; - | N |
+| B0 N=168 | 65.9 / 68.2 | none | none | no/no/yes/yes | 25.7-32.1; - | N |
+| B1 m=K | 47.2 / 46.8 | 2.02 / 1.35 / 0.81 | 0.92 / 0.62 / 0.39 | no/yes/no/yes | 47.6-68.8; 39.1-52.6 | m |
+| B1 m=168 | 10.9 / 10.3 | 4.08 / 2.90 / 1.82 | 1.89 / 1.28 / 0.83 | no/yes/no/yes | 10.2-24.8; 2.6-7.0 | m |
+| B2 H252 m=K | 6.2 / 6.4 | 2.65 (all) | 1.17 (all) | no/yes/no/yes | 5.0-11.4; 4.8-9.6 | m, H |
+| B2 H504 m=K | 6.2 / 6.5 | 3.48 / 1.85 / 1.85 | 1.62 / 0.83 / 0.83 | no/yes/no/yes | 4.8-13.8; 4.3-9.8 | m, H |
+| B2 H504 m=168 | 0.9 / 1.1 | none / 3.14 / 3.14 | 2.76 / 1.39 / 1.39 | no/yes/no/yes | 0.1-2.3; 0.2-0.5 | m, H |
+| B3 H504 m=K | 6.3 / - | 3.04 / 2.03 / 2.03 | 1.38 / 0.91 / 0.91 | no/yes/no/yes | 5.9-14.8; - | m, H |
+| B4 L252 m=K | 6.0 / 6.3 | 2.59 (all) | 1.14 (all) | no/yes/no/yes | 5.0-10.6; 4.7-8.3 | m, L |
+| B4 L504 m=K | 6.1 / 5.9 | none / 1.80 / 1.80 | none / 0.80 / 0.80 | no/yes/no/yes | 4.9-11.6; - | m, L |
+| B5 width 0.5 m=K | 4.7 / 4.5 | 5.81 / 3.31 / 1.74 | 1.77 / 1.11 / 0.68 | no/yes/no/yes | 3.3-12.8; 1.2-3.1 | m, width |
+| B5 width 1.0 m=K | 4.5 / 3.8 | 3.92 / 2.53 / 1.49 | 1.51 / 1.05 / 0.69 | no/yes/no/yes | 3.0-11.7; 2.6-7.4 | m, width |
+| B5 width 1.0 m=168 | 0.6 / 0.9 | none / 3.95 / 2.33 | 2.34 / 1.68 / 0.99 | no/yes/no/yes | 0.4-3.6; - | m, width |
+| B7b on B2, d 0.2, m=K | 3.5 / - | 3.70 / 2.04 / 2.04 | 1.83 / 1.04 / 1.04 | yes/yes/no/yes | 0.0-0.0; - | m, d, H |
+| B7b on B5, d 0.2, m=K | 1.5 / - | 4.17 / 2.75 / 1.72 | 1.76 / 1.23 / 0.89 | yes/yes/no/yes | 0.0-0.7; - | m, d, width |
+| B10 m=K | 5.6 / - | 3.61 / 2.39 / 1.33 | 1.66 / 1.05 / 0.62 | no/yes/no/yes | 0.2-2.8; - | m, window |
+| B10 m=168 | 0.0 / - | none / 5.79 / 4.44 | 3.30 / 2.59 / 1.98 | no/yes/no/yes | 0.0-0.1; - | m, window |
+
+A's frontier also holds B3 at H 252 (6.8%), B4 at L 126 (6.0%), B7a (as B2 but refusing (i)), B7b at d 0.5 (2.1%; leads 2.36 and 1.33 within 504), and m = 168 versions of B3, B4 and B7b (0.1 to 0.9%).
+
+**What the tables show.** Trade-offs only. The confidence (0 to 100) is that the trade-off holds on these synthetic paths.
+
+1. **Budgeting for the looks.** B0 and B1 reach 69 to 71% and 47% with no edge by 1,000; the frontier stays at or under 6.8%. The price: 1.80 to 3.58 within 504 (corr. 0.5, m = 1), against a floor of 1.77. **90**
+2. **A last look, or none.** B2 and B4 sit at 1.02 to 1.05 times the floor at their look, then stop; B5 keeps gaining, at 1.3 to 1.9 times. **85**
+3. **m.** Moving m from K to 168 multiplies the lead needed by about 1.7 (B2: 1.85 to 3.14). It divides the worst no-edge rate by up to about 7 (6.2 to 0.9). **85**
+4. **A lead floor.** B7b with d = 0.2 refuses case (i) and holds lag-1 AR in A's cell, for about 10% more lead (2.04 against 1.85); d = 0.5 needs 28% more. It does not hold at lag 21 (5.0 to 14.1%). **80**
+5. **Near cash.** No Sharpe-lead design refuses it; a volatility band does, at no measured cost; a tested return lead also refuses (i), but costs F2 up to 30 points early. **75**
+6. **Autocorrelation.** AR +0.1 multiplies every unfloored m = K design by 1.8 to 3.9, depending on the cell. Newey-West does not repair this at these sample sizes. **75**
+7. **Confirmation (B10)** holds 5.6% at m = K at 1.35 times the floor, but at K 5 a 1.0-vs-0.7 edge passes by 1,000 in 1 to 3%. **75**
+8. **Ordering, by 500 sessions.** B2, B5 and B7b pass a worse rule 0.14 to 0.55 times as often as a clone and a better rule 1.9 to 9.0 times; B4 (L 252) and B10 reach 0.76 and 0.80 on the worse rule; B0 0.56 to 0.81. A's summary gives 0.14 to 0.55 and 2.4 to 9 for all; these ranges are from its Table 3. Many rates rest on under 1% of paths. **70**
+9. **The whole process.** Under F1 to F4, second changes are 0.2% of paths or fewer and cost $0.02 a year or less. B0 changes 4.6 to 15.3 times in five years, at $1.83 to $6.10 a year. **85**
+10. **Speed.** Early movers (F2, B1 at corr. 0.9) catch more of a fading edge; slow designs adopt it after it has gone; speed also lets no-edge rules through. **70**
+11. **Late rules.** m counted at each look holds near 5% as the registry grows; m fixed reaches 18 to 38%. A back-filled lucky pick passes F2 60%, F1 25%, F4 20%, F3 9%. **75**
+12. **B9** as specified changes rules with no edge in 78 to 99.8% of paths in its worst cell. **90**
+
+**No favourite.** Which design limb 4 becomes sets two things: how much risk of a false change the owner accepts, and how long a real edge must wait. That is the owner's own risk, so no favourite is offered (interview rule 12, `docs/interview/RULES.md`).
+
+Numbers the owner would set, whichever design:
+
+- **m: K, the count at the look, or 168.** B2 (H 504) at m = K has a worst rate of 6.2% and needs 1.85 within 504 sessions at corr. 0.5; at m = 168, 0.9% and 3.14. In a growing registry, F1 is at 25.0 to 38.2% with m fixed, 5.8 to 6.2% with the count at the look, and 1.3 to 2.0% at 168.
+- **The last look H or single look L, and retirement.** B2 needs 2.65 at every horizon with H = 252 (corr. 0.5), and 3.48 within 252 and 1.85 within 504 with H = 504. B4 needs 2.59 at L = 252, 1.80 at L = 504. Retirement with back-filled scoring ends every change after 504; restarting at each change removes that cap for at most 0.2 points of error.
+- **The mixture width (B5).** Width 0.5 needs 3.31 within 504 sessions (corr. 0.5); width 1.0 needs 2.53. The worst rates are 4.7% and 4.5%. Under AR +0.1, width 0.5 reaches 3.1% in B's cell and 12.8% in A's.
+- **A minimum lead d.** None: case (i) passes in 100% of paths. d = 0.2 (B7b): 0%, at 2.04 against 1.85; d = 0.5: 2.36. A point-estimate floor (B7a) refuses (i) and changes nothing else.
+- **A money or volatility condition against near-cash rules.** Without one, near cash passes in 82 to 92% (A's cell) and 26 to 77% (B's); a volatility band gives 0% at no measured cost; a tested 1-point return lead gives 0.7 to 4.7% and costs F2 early power.
+- **Whether a late rule counts from its first scoring.** With m at the look, F1 is at 5.8% back-filled and 6.2% from first scoring; with m fixed, 38.2% from first scoring. Back-filled, a lucky pick passes F2 in 60%.
+
+**Rows.** Findings about a bar not yet built are tier 3; BD-J is about today's coded bar. No row for: B0's climb to 68.6 / 70.5% by 1,000 (confirms SIM-A, SIM-D); B0 passing the 1.5-times rule in 68% (confirms SIM-E: on Sharpe it is a clone); B0 passing near cash at N = K+1 (confirms SIM-C; at N = 168 it refused every path); B0 passing a back-filled lucky pick in 80% (measures P1-B).
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| BD-A | 3 | Any Sharpe-lead limb 4 (B1 to B10; spec 21 "Decisions" 3) | No Sharpe-lead design refuses a near-cash rule while the rule in force is down; a lead floor does not touch its large lead. Corrects SIM2's SIM-C verdict that such a rule "can no longer pass". | simulated | A, B, R2 | None: not built. Tier 1 if it replaced limb 4. | 82 to 92% pass by 1,000 (A's cell), 26 to 77% (B's); a 0.5-to-2 volatility band gives 0%. | `bd/a/gaming.py`, `bd/b/run_gaming.py`, `bd/r2/run3.py 5` | new (spec 21, pull request 114, and spec 25's Q-bar, pull request 118, neither on main) | 85 |
+| BD-B | 3 | Every variance-based design | A copy of the rule in force plus a tiny constant lead passes; only a lead floor or a tested return lead refuses it. Widens SIM2-D. | simulated | A, B, R2 | None: not built. | +1e-6 a day: 100% pass, median z 7.7 at 250; with a floor 0%. | `bd/a/gaming.py`, `bd/b/run_gaming.py` | new (as BD-A) | 90 |
+| BD-C | 3 | Every design without a lead floor; B8 | Lag-1 autocorrelation of 0.1 raises every unfloored design; Newey-West does not repair it; whether a design holds depends on the cell. Widens SIM2-E. | simulated | A, B, reconciler | None: not built. | B2 4.8 to 13.8 (A's cell), 4.3 to 9.8 (B's); B5 3.0 to 11.7, 2.6 to 7.4; B8 on B5 20.8% on independent days. | `bd/a/run.py robust`, `bd/b/run_robust.py`, `bd/reconcile/check_ar.py` | new (as BD-A) | 75 |
+| BD-D | 3 | B9 | A daily posterior threshold with no m holds no stated rate. | simulated | A, B | None: not built. | Worst by 1,000: 99.8 / 99.9% (0.95), 78.2 / 79.2% (0.99). | `bd/a/run.py null`, `bd/b/run_null.py main` | new (as BD-A) | 90 |
+| BD-E | 3 | Any design, growing registry; spec 21's `m` | Whether 5% holds turns on which m, and on whether a late rule counts from its first scoring (a fresh error budget). Widens SIM2-B. | simulated | R2 | None: not built. | m fixed: F1 25.0 / 38.2%, F4 24.2 / 35.3% by 1,260; m at the look: 3.5 to 6.2%. | `bd/r2/run2.py` | new (as BD-A) | 80 |
+| BD-F | 3 | B2, B3, B4, B7b (retirement) | With retirement and back-filled scoring no change happens after 504; a later edge is never adopted. | simulated | R2 | None: not built. | 1.2 vs 0.7 (K 5, corr. 0.5): F1 on the edge rule in 4.7% at 1,260; F2 (no last look) gains 6 to 42% in 2.0 vs 0.7. | `bd/r2/run1.py` | new (as BD-A) | 80 |
+| BD-G | 3 | F1, F3, F4 | An edge that fades is mostly adopted after it has gone. | simulated | R2 | None: not built. | 98% of F1's passes late, realised +0.09; trailing case −0.82 to −1.07. | `bd/r2/run3.py 3` | new (as BD-A) | 70 |
+| BD-H | 3 | Back-filled scoring (P1-B) | A rule picked on its back-filled sessions counts them as evidence. | simulated | R2 | None: not built; for today's bar this is P1-B. | Top of 200 at session 60: F2 60%, F1 25%, F4 20%, F3 8.8%. | `bd/r2/run3.py 6` | new (as BD-A; P1-B is in spec 25) | 75 |
+| BD-I | 3 | Every design, lead floor included | A monthly pattern (AR at lag 21) breaks the independent-days variance. | simulated | R2 | None: not built. | Strength 0.5: 10.5 to 20.2% by 1,260; 0.3: 11.2 to 13.3%, F3 5.0%. | `bd/r2/run3.py 6` | new (as BD-A) | 75 |
+| BD-J | 2 | `scripts/loop_decision.py:151-231`, after the first change | With no edge, today's bar keeps changing rule; SIM ran the first change only. | simulated | R2 | Daily loop (ADR-0030); no change before about March 2027 (P1-B). | 4.6 to 15.3 changes per path in 1,260 (N = K+1), $1.83 to $6.10 a year; growing registry 50.5 to 86.2%, 64.4% at N = 168. Upper bounds, as SIM-A. | `bd/r2/run1.py`, `run2.py` | new (spec 25, pull request 118, pins SIM-A to SIM-F on the first change; the change is its Q-bar) | 80 |
+| BD-K | 3 | Every design near 5% | Spec 21's edges (0.13 to 0.67) are out of reach within five years, except the top at corr. 0.9. Widens SIM2-F. | simulated | A, B | None: not built. | Within 1,260, m = 1: 1.33 to 3.58 (corr. 0.5), 0.62 to 1.65 (0.9). | `bd/a/run.py sweep`, `bd/b/run_sweep.py` | new (as BD-A) | 85 |
+| BD-L | 3 | B2, B3, B4 | The Memmel z runs heavy at small n, so these overshoot 5% while the boundary is exact. | simulated | A, B | None: not built. | 6.0 to 6.8% (A), 6.3 to 6.5% (B); boundary 0.0501. | `bd/a/bounds.py`, `bd/b/size_check.py` | new (as BD-A) | 80 |
+
+The rows add 12 to the file: 1 at tier 2 (BD-J) and 11 at tier 3.
+
+**What this cannot tell.**
+
+- **Round 1 is first change only, with constant Sharpes.** Round 2 adds the whole process under one set of readings (the old rule rejoins, limb 5 stays against the day-one shadow, ties go to the largest statistic) and one fading shape.
+- **A Gaussian base** with one correlation structure, plus five return kinds in one or two cells.
+- **No forward-file data:** which cells matter is still open.
+- **Cuts.** Robustness ran 1,000 paths, gaming 200 and round 2 1,000 (±1.4 points). The lead sweep has 13 points, interpolated linearly.
+- **The 6.2% worst cell** comes from the Memmel z at small n, not from the boundary.
+- **Not built:** B6, B11, a fixed-b Newey-West and a t-based cutoff. B10's retry rule, B9's lack of m and B5's plug-in variance are plain readings.
+- **Round 2's attacks** are those tried, not all; its pool of 200, band, 1-point lead, lag-21 strengths and flat cost were picked for the run.
+
+**Rerun.** The proofs will live at `docs/experiments/analysis-engine-audit-2026-12-08/proofs/bd/a/`, `bd/b/`, `bd/r2/` and `bd/reconcile/`. Run each from its folder with `PYTHONPATH` set to the repo root. Times are wall times on a shared 4-core machine.
+
+- `bd/a/` (at most 2 processes): `python bounds.py` (about 3 min), `run.py null 2` (779 s), `run.py power 2` (684 s), `run.py sweep 1` (812 s), `run.py robust 1` (357 s), `gaming.py` (about 1 min), `check.py` (236 s), `msprt_size.py` (about 3 min); `floor.py`, `repro.py`, `tables.py`, `frontier.py` under 1 s.
+- `bd/b/` (one process): `python3 size_check.py` (70 s), `checks.py` (10 s), `run_null.py repro` (195 s), `run_null.py main` (about 11 min), `run_sweep.py` (about 8 min), `run_power.py` (9 min), `run_gaming.py` (20 s), `run_robust.py` (105 s), `size_check2.py` (70 s), then `merge.py`.
+- `bd/r2/`: `python check.py` (35 s), `check_slow.py` and `check_b0.py` (about 1 min each), `run1.py` (476 s), `run2.py a` and `b` (517 s, 435 s), `run3.py 3`, `5`, `6` (81 s, 182 s, 166 s), `tables.py`.
+- `bd/reconcile/` has no README: `python compile.py` writes `pairs.csv`; `check_b8.py`, `check_iii.py`, `check_ar.py`, `t4lead.py`, `scratch_floor.py` and `scratch_obf.py` are the checks. Run times were not recorded.
+
+**Sources.** Tags: [P] read in the paper; [S] a secondary source; [M] from memory, not verified; [D] derived from a cited formula.
+
+- Bailey and López de Prado (2014), "The Deflated Sharpe Ratio", J. Portfolio Management 40(5):94-107 [P].
+- Jobson and Korkie (1981), J. Finance 36:889-908; Memmel (2003), Finance Letters 1:21-23. Not read; the variance is [D] from Ledoit and Wolf (2008), J. Empirical Finance 15(5):850-859 [P].
+- Lo (2002), "The Statistics of Sharpe Ratios", Financial Analysts Journal 58(4):36-52 [P].
+- Lan and DeMets (1983), Biometrika 70:659-663 [S]; O'Brien and Fleming (1979), Biometrics 35:549-556 [M]; Pocock (1977), Biometrika 64(2):191-199 [S].
+- Robbins (1970), Ann. Math. Statist. 41(5):1397-1409 [M]; Johari, Pekelis and Walsh, "Always Valid Inference", arXiv:1512.04922 [P]. The closed form is [D].
+- Ramdas, Grünwald, Vovk and Shafer, arXiv:2210.01948 [S]: Ville's bound.
+- Newey and West (1987), Econometrica 55(3):703-708 [S].
+- Bonferroni correction [S].
+- No published use of group-sequential or always-valid tests for switching between live trading rules was found.
+
+<!-- end BD -->
 
 ## Against the plan
 
@@ -1295,9 +1679,14 @@ Third pass (2026-12-08, after the first three). Subagent tokens, as reported to 
 | Tier 1 re-test reviewers (RF) | 12 | 1,162,802 |
 | Comment checkers | 6 | 1,458,434 |
 | Reviewers of unchecked code (U) | 10 | 1,576,656 |
-| Total | 37 | 6,521,351 (RF and U: 2,739,458) |
+| Re-test of the four SIM rows (RF) | 1 | 128,275 |
+| Design search, reconciler | 1 | 217,865 |
+| Writer of the RF and U update | 1 | 339,068 |
+| Design search, round 2 | 1 | 243,586 |
+| Writer of the BD section | 1 | 356,638 |
+| Total | 42 | 7,806,783 (RF and U: 2,867,733; the design search with its scout, reconciler and writer: 1,652,179) |
 
-Not yet counted: the SIM re-test, the second design-search round, the reconciliation, and this update of the file.
+Not counted: the session that ran the agents, staged the proofs and spliced the sections.
 
 ## What would show this is right
 
@@ -1315,6 +1704,7 @@ Not yet counted: the SIM re-test, the second design-search round, the reconcilia
 - SIM2-A to SIM2-G: `sim-paired/check.py` and `degenerate.py` run in `run_all.sh`; the tables rerun with `proofs/sim-paired/README.md`, and V0 should again equal the SIM tables exactly. Once spec 21 is built, its own measurement should show the same climb with repeated looks (SIM2-A) and the same dependence on `m` (SIM2-B).
 - X-A to X-F and the two new measurements of S1-H and S5-C: the proofs in `proofs/x/` run in `run_all.sh`. S1-H's 29% of Fridays can be checked on the paper account once fills exist: its rescale dates against the forward simulation's.
 - RF and U: each script in `proofs/refute/` and `proofs/unchecked/` reruns from the repo root and prints the figure quoted in its row. `refute/SIM/sim3.py` takes a cell name, a path count, a look step and a seed.
+- BD: the scripts under `proofs/bd/` rerun with the commands in the BD section's Rerun list, and `proofs/bd/reconcile/` pairs the two implementers' figures again. B0 and B1 should again equal the SIM and SIM2 tables exactly. If a design is ever chosen and built, its own measurement should land within the noise of the BD tables.
 
 ## Questions this raises for the owner
 
@@ -1335,3 +1725,4 @@ Not decided here. Limits and anything in `CHARTER.md` s9 are the owner's.
 13. Charter s6: what does the review about three months after signing (about March 2027) judge? Options from the pre-mortem (TW, rank 1): as written, where "nothing passed" leads to a re-scope; the bar's power and the plumbing, not a forward pass; or a later date. By design no rule can pass the bar before about March 2027, so the first option judges a pass that cannot yet happen; the second judges no forward result; the third waits for one. No favourite is offered (interview rule 12).
 14. ADR-0046 (paper limits measure the $2,000 slice; open plot, pull request 116): accept as written, accept with a different peak or tolerance, or reject? Spec 24's 24.8 waits on it, and it goes with question 6. No favourite here: it sets a limit (interview rules, rule 12).
 15. How much of the AI allowance (charter s3, ADR-0009) goes to independent checks of the code? Options from the pre-mortem (TW, rank 3): nothing beyond `pr-review`; a monthly sliced audit with planted defects (this night's audit used about 5.4 million subagent tokens by the analyst's count, 8.1 million by the Cost section's); or a second reviewer model on every pull request that touches `engine/` or `scripts/loop_*`. No favourite here: it spends the owner's money (interview rules, rule 12).
+16. BD: if limb 4 is changed at all (question 10), which numbers does it carry? The BD section measures each: `m` (the challengers in the file, the count at each look, or 168); a last look H or a single look L, and whether a challenger not passed by then is retired; the mixture width; a minimum lead `d`; a volatility band or a tested return lead against near-cash rules; and whether a late rule's sessions count from its first scoring (question 12). No favourite here: each sets how much risk of a false change is accepted and how long a real edge waits (interview rules, rule 12). Nothing is plotted for it.

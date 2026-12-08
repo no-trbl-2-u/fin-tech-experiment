@@ -1,0 +1,27 @@
+{
+ "statistics_vs_plain_python": {
+  "cases": 400,
+  "max_abs_gap": {
+   "zM": 2.993161274389422e-13,
+   "z5": 3.0464519795714295e-13,
+   "loglam_tau0.5": 1.341030524404374e-07,
+   "loglam_tau1.0": 1.338673707440563e-07,
+   "nw5": 1.3331593005737838e-13,
+   "nw10": 2.494303365569276e-13,
+   "zMd": 3.019806626980426e-13,
+   "z5d": 3.1086244689504383e-13,
+   "B9": 4.96269692007445e-14,
+   "zwin": 1.524558257415265e-12
+  },
+  "note": "nw gaps are relative; loglam is closed form vs numerical integration"
+ },
+ "first_session_vs_plain_python": {
+  "paths": 8,
+  "challengers": 1,
+  "sessions": 560,
+  "comparisons": 480,
+  "agree": 480,
+  "mismatches": [],
+  "passes_seen": 249
+ }
+}

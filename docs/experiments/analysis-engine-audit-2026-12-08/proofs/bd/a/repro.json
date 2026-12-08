@@ -1,0 +1,32 @@
+{
+ "B0_vs_SIM_table1": {
+  "compared": 192,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ },
+ "B1_vs_SIM2_table1b": {
+  "compared": 208,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ },
+ "B0_vs_SIM2_table2": {
+  "compared": 160,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ },
+ "B1_vs_SIM2_table2": {
+  "compared": 160,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ },
+ "B0_vs_SIM2_sweep": {
+  "compared": 312,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ },
+ "B1_vs_SIM2_sweep": {
+  "compared": 312,
+  "max_abs_gap": 0.0,
+  "none_mismatch": 0
+ }
+}

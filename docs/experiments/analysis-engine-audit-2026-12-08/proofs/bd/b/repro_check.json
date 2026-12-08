@@ -1,0 +1,11 @@
+{
+ "B0_vs_SIM": {
+  "compared": 192,
+  "max_abs_gap": 0
+ },
+ "B1_vs_SIM2_V1": {
+  "compared": 208,
+  "max_abs_gap": 0,
+  "worst": null
+ }
+}

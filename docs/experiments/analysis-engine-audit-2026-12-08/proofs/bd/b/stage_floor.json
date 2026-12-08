@@ -1,0 +1,194 @@
+[
+ {
+  "n": 252,
+  "rho": 0.0,
+  "m": 1,
+  "floor_lead_yearly": 3.5164
+ },
+ {
+  "n": 252,
+  "rho": 0.0,
+  "m": 168,
+  "floor_lead_yearly": 6.0463
+ },
+ {
+  "n": 252,
+  "rho": 0.5,
+  "m": 1,
+  "floor_lead_yearly": 2.4865
+ },
+ {
+  "n": 252,
+  "rho": 0.5,
+  "m": 168,
+  "floor_lead_yearly": 4.2754
+ },
+ {
+  "n": 252,
+  "rho": 0.9,
+  "m": 1,
+  "floor_lead_yearly": 1.112
+ },
+ {
+  "n": 252,
+  "rho": 0.9,
+  "m": 168,
+  "floor_lead_yearly": 1.912
+ },
+ {
+  "n": 252,
+  "rho": 0.99,
+  "m": 1,
+  "floor_lead_yearly": 0.3516
+ },
+ {
+  "n": 252,
+  "rho": 0.99,
+  "m": 168,
+  "floor_lead_yearly": 0.6046
+ },
+ {
+  "n": 504,
+  "rho": 0.0,
+  "m": 1,
+  "floor_lead_yearly": 2.4865
+ },
+ {
+  "n": 504,
+  "rho": 0.0,
+  "m": 168,
+  "floor_lead_yearly": 4.2754
+ },
+ {
+  "n": 504,
+  "rho": 0.5,
+  "m": 1,
+  "floor_lead_yearly": 1.7582
+ },
+ {
+  "n": 504,
+  "rho": 0.5,
+  "m": 168,
+  "floor_lead_yearly": 3.0232
+ },
+ {
+  "n": 504,
+  "rho": 0.9,
+  "m": 1,
+  "floor_lead_yearly": 0.7863
+ },
+ {
+  "n": 504,
+  "rho": 0.9,
+  "m": 168,
+  "floor_lead_yearly": 1.352
+ },
+ {
+  "n": 504,
+  "rho": 0.99,
+  "m": 1,
+  "floor_lead_yearly": 0.2486
+ },
+ {
+  "n": 504,
+  "rho": 0.99,
+  "m": 168,
+  "floor_lead_yearly": 0.4275
+ },
+ {
+  "n": 1260,
+  "rho": 0.0,
+  "m": 1,
+  "floor_lead_yearly": 1.5726
+ },
+ {
+  "n": 1260,
+  "rho": 0.0,
+  "m": 168,
+  "floor_lead_yearly": 2.704
+ },
+ {
+  "n": 1260,
+  "rho": 0.5,
+  "m": 1,
+  "floor_lead_yearly": 1.112
+ },
+ {
+  "n": 1260,
+  "rho": 0.5,
+  "m": 168,
+  "floor_lead_yearly": 1.912
+ },
+ {
+  "n": 1260,
+  "rho": 0.9,
+  "m": 1,
+  "floor_lead_yearly": 0.4973
+ },
+ {
+  "n": 1260,
+  "rho": 0.9,
+  "m": 168,
+  "floor_lead_yearly": 0.8551
+ },
+ {
+  "n": 1260,
+  "rho": 0.99,
+  "m": 1,
+  "floor_lead_yearly": 0.1573
+ },
+ {
+  "n": 1260,
+  "rho": 0.99,
+  "m": 168,
+  "floor_lead_yearly": 0.2704
+ },
+ {
+  "n": 2520,
+  "rho": 0.0,
+  "m": 1,
+  "floor_lead_yearly": 1.112
+ },
+ {
+  "n": 2520,
+  "rho": 0.0,
+  "m": 168,
+  "floor_lead_yearly": 1.912
+ },
+ {
+  "n": 2520,
+  "rho": 0.5,
+  "m": 1,
+  "floor_lead_yearly": 0.7863
+ },
+ {
+  "n": 2520,
+  "rho": 0.5,
+  "m": 168,
+  "floor_lead_yearly": 1.352
+ },
+ {
+  "n": 2520,
+  "rho": 0.9,
+  "m": 1,
+  "floor_lead_yearly": 0.3516
+ },
+ {
+  "n": 2520,
+  "rho": 0.9,
+  "m": 168,
+  "floor_lead_yearly": 0.6046
+ },
+ {
+  "n": 2520,
+  "rho": 0.99,
+  "m": 1,
+  "floor_lead_yearly": 0.1112
+ },
+ {
+  "n": 2520,
+  "rho": 0.99,
+  "m": 168,
+  "floor_lead_yearly": 0.1912
+ }
+]

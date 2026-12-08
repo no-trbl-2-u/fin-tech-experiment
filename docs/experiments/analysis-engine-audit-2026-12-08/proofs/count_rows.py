@@ -18,7 +18,7 @@ def group(rid):
         return "P"
     if re.fullmatch(r"U\d", head):
         return "U"
-    return head  # SIM, SIM2, CR, PL, X, MU
+    return head  # SIM, SIM2, CR, PL, X, MU, BD
 
 
 rows = []
@@ -44,6 +44,6 @@ for rid, t in rows:
 
 print("rows", len(rows), "duplicate ids", dupes)
 print("by tier", dict(sorted(by_tier.items())))
-for g in ("S", "P", "SIM", "CR", "PL", "X", "MU", "SIM2", "U"):
+for g in ("S", "P", "SIM", "CR", "PL", "X", "MU", "SIM2", "U", "BD"):
     c = by_group.get(g, collections.Counter())
     print(g, sum(c.values()), dict(sorted(c.items())))

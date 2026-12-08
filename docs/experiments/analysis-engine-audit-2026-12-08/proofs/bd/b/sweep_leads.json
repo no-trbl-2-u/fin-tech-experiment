@@ -1,0 +1,3458 @@
+[
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 3.2
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.25
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 2.84
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 1.93
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 1.18
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 3.62
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.62
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.62
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.88
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.88
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.88
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 3.51
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.51
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.51
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.5
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.5
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 5.73
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.79
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.94
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.23
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.8
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.55
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.55
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 5.81
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.07
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.54
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.42
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.42
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.64
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.46
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.39
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.39
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.55
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.14
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.87
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.22
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.2
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.38
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 1.98
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.45
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.45
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.45
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 2.5
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.5
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.5
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 5.83
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.29
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.74
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.96
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.55
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.47
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.39
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.83
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.83
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.11
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.88
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.84
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.5
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 4.5
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 4.5
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.11
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 4.45
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.06
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.06
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 5.5
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.77
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.99
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.35
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 5.9
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.06
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.06
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.67
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.56
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.24
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.44
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.75
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 3.23
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 2.2
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.32
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 0.9
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.63
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.39
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.15
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.15
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.15
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.12
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.12
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.12
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.79
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.79
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.77
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.1
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.69
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.52
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.02
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.69
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.56
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.82
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.87
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.29
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.83
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.76
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.76
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.76
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.38
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.38
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.78
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.01
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.34
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.65
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.99
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.65
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.38
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.38
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.25
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.78
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.46
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.07
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.0,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.65
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 2.15
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 1.19
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 0.44
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 2.92
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 1.91
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 1.14
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 3.66
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.66
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.66
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.97
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.97
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.97
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.57
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 3.56
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.56
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.56
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 5.75
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.78
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 3.93
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.23
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 4.86
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 2.54
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.54
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": 5.81
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.04
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.49
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.46
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.38
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.38
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.62
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 3.47
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.39
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 4.39
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": 4.57
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.15
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.0,
+"horizon": 1260,
+"smallest_lead_80pct": 2.89
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 2.12
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.13
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 0.41
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 1.98
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.35
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.59
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.52
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.52
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.52
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.86
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 5.78
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.31
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.76
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.95
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.48
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.48
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 3.44
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.09
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.88
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.85
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.49
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 4.49
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 4.49
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.13
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.44
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 4.44
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 4.44
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.08
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.08
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 5.48
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.76
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.99
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 2.34
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 5.87
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.08
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 3.08
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": 4.66
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 2.52
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.25
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 504,
+"smallest_lead_80pct": 3.47
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.5,
+"horizon": 1260,
+"smallest_lead_80pct": 1.77
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.06
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.09
+},
+{
+"design": "B0",
+"params": "N=2",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.32
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B0",
+"params": "N=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 0.9
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.62
+},
+{
+"design": "B1",
+"params": "m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.39
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.17
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.17
+},
+{
+"design": "B2",
+"params": "H=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.17
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B2",
+"params": "H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.62
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.13
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.13
+},
+{
+"design": "B4",
+"params": "L=252|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.13
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.81
+},
+{
+"design": "B4",
+"params": "L=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.81
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.76
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.11
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.69
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.49
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.04
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.69
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.57
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.87
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.28
+},
+{
+"design": "B1",
+"params": "m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.84
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.97
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.79
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B2",
+"params": "H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.79
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.79
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.41
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=252|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.95
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": ">6.0"
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B4",
+"params": "L=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.8
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.81
+},
+{
+"design": "B5",
+"params": "lead=0.5|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.04
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.35
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.65
+},
+{
+"design": "B5",
+"params": "lead=1.0|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.01
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 2.67
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 1.39
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.27
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 0.81
+},
+{
+"design": "B9",
+"params": "post>=0.95",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.46
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 252,
+"smallest_lead_80pct": 1.8
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 504,
+"smallest_lead_80pct": 1.08
+},
+{
+"design": "B9",
+"params": "post>=0.99",
+"inc_sharpe": 0.7,
+"rho": 0.9,
+"horizon": 1260,
+"smallest_lead_80pct": 0.65
+}
+]
