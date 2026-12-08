@@ -15,6 +15,7 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 ## Weekly signals and Monte Carlo view (ADR-0028)
 
 - `strategies` also takes `{name: trend_weekly, weeks: [..]}`: the trend rule on completed ISO-week closes. Dashboard label `trendw<N>`. The week-end flag is lookahead-free: in backtests it comes from the next bar's ISO week; in paper runs from the run time.
+- `strategies` also takes `{name: regime, regimes: [[tag, ..], ..]}` (plan/19, chunk 19.3): one combination per set of regime tags (`engine.regime.REGIMES`), the rule holding its symbol only while the tag of its own closes is in the set (`engine.strategies.RegimeFilter`, the `regime` type of `engine/paper_rules.py`). `vol_target` is taken; `out` is not. The combo's `regimes` is the sorted list. Dashboard label `regime<tag>+<tag>`. So the daily loop can backtest a generated regime rule that became the rule in use.
 - Optional top-level `montecarlo: {n, block, seed}` (defaults 1000, 21, 0) adds a `montecarlo` block to each result: a seeded, paired block-bootstrap of the tuning-window strategy and benchmark curves (`engine/montecarlo.py`). It reports how often the gate would still pass if the same daily returns came in another order. It is a dashboard view only, never a gate, and never sees the holdout.
 
 ## Bonds when out and crypto (ADR-0028)

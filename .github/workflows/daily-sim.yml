@@ -50,6 +50,8 @@ jobs:
             git fetch --no-tags origin paper-config
             git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml || true
             git show origin/paper-config:candidates.yaml > config/candidates.yaml || true
+            # The loop's generated rules (plan/19). No file on the branch: an empty file, no rule.
+            git show origin/paper-config:generated.yaml > config/generated.yaml || true
           fi
           # The AI trader's decision log (plan/12). No branch or no ai_trader/ on it: the folder
           # stays empty and forward_sim.py scores the rules alone and says why in ai_trader_note.
@@ -65,7 +67,7 @@ jobs:
         run: |
           set -e
           mkdir -p data/forward results/forward
-          SYMS=$(python -c "import yaml;s={'SPY'};s|={c['symbol'] for c in yaml.safe_load(open('config/candidates.yaml')) or []};s.add(yaml.safe_load(open('config/paper_rules.yaml'))['symbol']);print(' '.join(sorted(s)))")
+          SYMS=$(python -c "import os,yaml;s={'SPY'};s|={c['symbol'] for f in ('config/candidates.yaml','config/generated.yaml') if os.path.exists(f) for c in yaml.safe_load(open(f)) or []};s.add(yaml.safe_load(open('config/paper_rules.yaml'))['symbol']);print(' '.join(sorted(s)))")
           fetch() {    # symbol, asset class, file name without .csv
             python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
               --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
@@ -82,7 +84,7 @@ jobs:
           done
           fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
           python scripts/forward_sim.py --bars-dir data/forward --ai-decisions ai_trader \
-            --out "results/forward/$(date -u +%F).json"
+            --generated config/generated.yaml --out "results/forward/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4
         if: steps.keys.outputs.present == 'true'
         with:

@@ -47,7 +47,8 @@ from engine.ledger import Ledger
 from engine.metrics import (after_tax_return, basket_intervals, basket_ranks, basket_report, benchmark_curve,
                             compare, loss_basket)
 from engine.montecarlo import replay
-from engine.strategies import TSMOM, BuyAndHold, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
+from engine.regime import REGIMES
+from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
 
 DD_RATIO_MAX = 0.75
 CVAR_RATIO_MAX = 0.75       # ADR-0035: CVaR95 of daily returns at most 0.75 x the benchmark's, same dates
@@ -131,14 +132,25 @@ def load_spec(path_or_dict, root=None):
         raise GridError(f"holdout_years must be an integer >= {MIN_HOLDOUT_YEARS} (ADR-0019)")
     strategies = []
     for s in raw.get("strategies") or []:
-        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend", "trend_weekly", "tsmom"):
+        if not isinstance(s, dict) or s.get("name") not in ("buyhold", "trend", "trend_weekly", "tsmom", "regime"):
             raise GridError("strategies: entries are {name: buyhold}, {name: trend, months: [..]}, "
-                            "{name: trend_weekly, weeks: [..]} or {name: tsmom, months: [..]}")
+                            "{name: trend_weekly, weeks: [..]}, {name: tsmom, months: [..]} or "
+                            "{name: regime, regimes: [[tag, ..], ..]}")
         vt = s.get("vol_target")
         if vt is not None and (isinstance(vt, bool) or not isinstance(vt, (int, float)) or not 0 < vt <= 2):
             raise GridError(f"{s['name']}: vol_target must be a number in (0, 2] (annualised, e.g. 0.15)")
         if s["name"] == "buyhold":
             strategies.append(("buyhold", None, None, vt))
+        elif s["name"] == "regime":                   # plan/19, 19.3: each item one set of regime tags
+            sets = s.get("regimes")
+            if not isinstance(sets, list) or not sets or any(
+                    not isinstance(g, list) or not g or len(set(g)) != len(g)
+                    or any(not isinstance(x, str) or x not in REGIMES for x in g) for g in sets):
+                raise GridError(f"regime: regimes must be a non-empty list of non-empty lists of distinct tags "
+                                f"from {list(REGIMES)}")
+            if s.get("out") is not None:
+                raise GridError("regime: out is not taken")
+            strategies += [("regime", tuple(sorted(g)), None, vt) for g in sets]
         else:
             key = "weeks" if s["name"] == "trend_weekly" else "months"
             ms = s.get(key)
@@ -202,7 +214,9 @@ def expand(spec):
         if out == sym:
             continue                                  # rotating into itself is not a strategy
         c = {"symbol": sym, "strategy": strat}
-        if months is not None:
+        if strat == "regime":
+            c["regimes"] = list(months)
+        elif months is not None:
             c["weeks" if strat == "trend_weekly" else "months"] = months
         if out is not None:
             c["out"] = out
@@ -329,6 +343,7 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                 strat = (BuyAndHold(combo["symbol"]) if combo["strategy"] == "buyhold"
                          else TrendSMAWeekly(combo["symbol"], combo["weeks"]) if combo["strategy"] == "trend_weekly"
                          else TSMOM(combo["symbol"], combo["months"]) if combo["strategy"] == "tsmom"
+                         else RegimeFilter(combo["symbol"], combo["regimes"]) if combo["strategy"] == "regime"
                          else TrendSMA(combo["symbol"], combo["months"]))
                 if "vol_target" in combo:
                     strat = VolTarget(strat, combo["vol_target"])
@@ -425,7 +440,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                      "note": "Precomputed results for the check-in dashboard. Every combination is one "
                              "attempt (ADR-0011). Verdicts are tuning-window only and are not a pass."},
             "dials": {"symbol": spec["symbols"],
-                      "strategy": [("buyhold" if m is None else f"trendw{m}" if n == "trend_weekly"
+                      "strategy": [("buyhold" if m is None else "regime" + "+".join(m) if n == "regime"
+                                    else f"trendw{m}" if n == "trend_weekly"
                                     else f"tsmom{m}" if n == "tsmom" else f"trend{m}")
                                    + (f">{o}" if o else "") + (f"+vt{round(v * 100)}" if v else "")
                                    for n, m, o, v in spec["strategies"]],

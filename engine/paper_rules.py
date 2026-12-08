@@ -4,9 +4,10 @@ Claude may change this file freely, at least daily. The paper bot reads it at ea
 Live trading never reads it (owner arms live by ADR).
 
     symbol: QQQ                # one symbol, us_equity
-    strategy: buyhold          # buyhold | trend | trend_weekly | tsmom
+    strategy: buyhold          # buyhold | trend | trend_weekly | tsmom | regime
     months: 10                 # trend / tsmom only
     weeks: 26                  # trend_weekly only
+    regimes: [up-calm]         # regime only, required: hold while the symbol's own regime tag is one of these
     vol_target: 0.15           # optional, 0 < x <= 2 (VolTarget, Moreira & Muir 2017)
     set_on: 2026-12-04
     set_by: claude
@@ -17,7 +18,8 @@ from typing import Callable, NamedTuple
 
 import yaml
 
-from engine.strategies import TSMOM, BuyAndHold, TrendSMA, TrendSMAWeekly, VolTarget
+from engine.regime import REGIMES
+from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, TrendSMA, TrendSMAWeekly, VolTarget
 
 
 class StrategyType(NamedTuple):
@@ -36,6 +38,9 @@ TABLE = {
                                  lambda r: f"weekly {r.get('weeks', 40)}", ("weeks",)),
     "tsmom": StrategyType(lambda r: TSMOM(r["symbol"], r.get("months", 12)),
                           lambda r: f"momentum {r.get('months', 12)}m", ("months",)),
+    # plan/19, chunk 19.2: the regime tag (engine/regime.py) of the symbol's own closes; order of `regimes` is free
+    "regime": StrategyType(lambda r: RegimeFilter(r["symbol"], regimes(r)),
+                           lambda r: "regime " + "+".join(regimes(r)), ("regimes",)),
 }
 STRATEGIES = TABLE.keys()       # a live view of the table's names; use it as a set
 COMMON_KEYS = {"symbol", "strategy", "vol_target", "set_on", "set_by", "reason"}
@@ -44,6 +49,17 @@ KEYS = COMMON_KEYS | {k for t in TABLE.values() for k in t.keys}
 
 class RulesError(ValueError):
     pass
+
+
+def regimes(r):
+    """The rule's `regimes`, checked, as a sorted tuple: a non-empty list of distinct tags of REGIMES."""
+    v = r.get("regimes")
+    if v is None:
+        raise RulesError("regimes: missing; a regime rule names the tags it holds in")
+    if (not isinstance(v, (list, tuple)) or not v or not all(isinstance(t, str) and t in REGIMES for t in v)
+            or len(set(v)) != len(v)):
+        raise RulesError(f"regimes must be a non-empty list of distinct tags from {list(REGIMES)}")
+    return tuple(sorted(v))
 
 
 def check(r):
@@ -62,6 +78,8 @@ def check(r):
     for k, lo, hi in (("months", 1, 24), ("weeks", 1, 104)):
         if k in r and (isinstance(r[k], bool) or not isinstance(r[k], int) or not lo <= r[k] <= hi):
             raise RulesError(f"{k} must be an integer {lo}-{hi}")
+    if "regimes" in r or r["strategy"] == "regime":
+        regimes(r)
     if "vol_target" in r:
         v = r["vol_target"]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= 2:

@@ -25,6 +25,9 @@ MADE_UP = "made_up"
 META = {"set_on": dt.date(2026, 12, 4), "reason": "x"}
 NOW = dt.datetime(2027, 6, 1, tzinfo=dt.timezone.utc)
 FOUR = {"buyhold", "trend", "trend_weekly", "tsmom"}
+FIVE = FOUR | {"regime"}                                # plan/19, chunk 19.2
+# two valid values of each type key: a type's rule is built with the first, keying compares the two
+SAMPLE = {"months": (2, 5), "weeks": (2, 5), "regimes": (["up-calm"], ["down-calm", "up-volatile"])}
 
 
 class AlwaysIn:
@@ -45,7 +48,7 @@ def made_up_type(monkeypatch):
 
 
 def rule(name, **kw):
-    return {"symbol": "QQQ", "strategy": name, **{k: 2 for k in pr.TABLE[name].keys}, **kw}
+    return {"symbol": "QQQ", "strategy": name, **{k: SAMPLE[k][0] for k in pr.TABLE[name].keys}, **kw}
 
 
 def bars_dir(tmp_path):
@@ -56,10 +59,10 @@ def bars_dir(tmp_path):
 
 
 def test_the_four_types_keep_their_names_keys_and_labels():
-    assert pr.STRATEGIES == FOUR and FOUR <= set(pr.TABLE)
-    assert pr.KEYS == {"symbol", "strategy", "months", "weeks", "vol_target", "set_on", "set_by", "reason"}
-    assert {n: pr.TABLE[n].keys for n in FOUR} == {"buyhold": (), "trend": ("months",), "tsmom": ("months",),
-                                                   "trend_weekly": ("weeks",)}
+    assert pr.STRATEGIES == FIVE and FOUR <= set(pr.TABLE)
+    assert pr.KEYS == {"symbol", "strategy", "months", "weeks", "regimes", "vol_target", "set_on", "set_by", "reason"}
+    assert {n: pr.TABLE[n].keys for n in FIVE} == {"buyhold": (), "trend": ("months",), "tsmom": ("months",),
+                                                   "trend_weekly": ("weeks",), "regime": ("regimes",)}
     got = [ll.rule_key(r) for r in (
         {"symbol": "QQQ", "strategy": "buyhold"}, {"symbol": "QQQ", "strategy": "trend"},
         {"symbol": "QQQ", "strategy": "tsmom"}, {"symbol": "QQQ", "strategy": "trend_weekly"},
@@ -71,7 +74,7 @@ def test_the_four_types_keep_their_names_keys_and_labels():
 
 def test_a_registered_type_joins_strategies_without_another_edit(made_up_type):
     assert MADE_UP in pr.STRATEGIES and MADE_UP in pr.TABLE
-    assert pr.STRATEGIES == FOUR | {MADE_UP}
+    assert pr.STRATEGIES == FIVE | {MADE_UP}
 
 
 @pytest.mark.parametrize("bad", ["yolo", "", None, 3, ["trend"]])
@@ -108,9 +111,9 @@ def test_every_type_checks_builds_labels_keys_simulates_and_counts(name, tmp_pat
     key = ll.rule_key(r)
     assert isinstance(key, str) and key == ll.rule_key({**r, **META})
     for k in entry.keys:
-        assert ll.rule_key({**r, k: 5}) != ll.rule_key({**r, k: 7}), k
+        assert ll.rule_key({**r, k: SAMPLE[k][0]}) != ll.rule_key({**r, k: SAMPLE[k][1]}), k
     for k in set(ll.RULE_KEYS) - {"symbol", "strategy", "vol_target"} - set(entry.keys):
-        assert ll.rule_key({**r, k: 5}) == key and pr.label({**r, k: 5}) == text, k
+        assert ll.rule_key({**r, k: SAMPLE[k][1]}) == key and pr.label({**r, k: SAMPLE[k][1]}) == text, k
 
     # the forward simulation scores it through SimBroker and the governor
     ds = bars_dir(tmp_path)
