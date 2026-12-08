@@ -30,7 +30,7 @@ r0 = -0.0024 + 0.01 * rng.standard_normal(T)
 print("a near-cash", run(r0, r1), "rule in force total", round(float(np.prod(1 + r0) - 1), 3))
 # (c) same, fragile True vs None vs False
 print("c fragile True", run(r0, r1, frag=True)[0], "False", run(r0, r1, frag=False)[0])
-# (d) second change: shadow is fixed day one; rule in force (after a change) is not an input to limb 4/5
+# (d) second change: shadow is fixed day one; rule in force (after a change) enters limb 4 only as one Sharpe in the spread, and limb 5 not at all
 shadow = curve(-0.001 + 0.01 * rng.standard_normal(T))
 r0b = 0.003 + 0.01 * rng.standard_normal(T)   # strong rule in force
 r1b = 0.0005 + 0.002 * rng.standard_normal(T)  # weaker in return
