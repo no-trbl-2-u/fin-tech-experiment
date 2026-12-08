@@ -70,7 +70,7 @@ value and no paper rule.
    fake client, sees it fail on today's code, then fixes. No
    real price file, no holdout, no network, no broker call.
 4. **Not reproduced closes with no code.** S6-H (plausible, no
-   proof script) and S4-K (no proof script) stay in chunks. The
+   proof script) stays in a chunk. The
    chunk writes the failing test first. If the test cannot be
    made to fail, the chunk records the row as "not reproduced"
    in `docs/experiments/`, with the test it tried, and changes
@@ -849,7 +849,8 @@ Measure: 62 open · 0 closed · next A63
   - Fails first: proofs `s5-opus/s2_ambiguous_submit.py`,
     `s5-sonnet/t2_timeout.py`, `s5-sonnet/t9_rej.py`.
 - [ ] **24.10** A paper run that fails after sending still saves its ledger records · S · closes A19 · needs —
-  - Finding S5-F (plausible: the test is the proof).
+  - Finding S5-F (confirmed by reading in the scripts audit;
+    proofs `p4-sonnet/t9.py`, `p4-opus/t3_alerts.py`).
   - `.github/workflows/paper-run.yml:120-122` and the pin at
     `tests/test_cloud_loop_workflows.py:48`. The owner merges it.
 - [ ] **24.11** Fetched and loaded bars are checked for high below low, trimmed to the dates asked, and gaps are reported · M · closes A20, A21, A22 · needs —
@@ -939,10 +940,12 @@ Measure: 62 open · 0 closed · next A63
   - Finding S4-I (registry half).
   - `engine/trials.py:181-193`, `tests/test_trials.py`,
     `docs/specs/loop-log.md`.
-  - Fails first: proof `s4-opus/t5_looplog.py`.
+  - Fails first: a new test with two writers on the registry.
+    The audit's proof `s4-opus/t5_looplog.py` races the decision
+    log, not the registry; it shows the same append pattern only.
 - [ ] **24.25** Sealing twice, or after a failure, never duplicates sealed rows · S · closes A47 · needs 24.17
-  - Finding S4-K (no proof script: the test is the proof; not
-    reproduced closes with no code).
+  - Finding S4-K (confirmed in the scripts audit; proofs
+    `p4-opus/t5_seal.py`, `p4-sonnet/t6.py`).
   - `engine/holdout.py:90-111`, `scripts/seal_holdout.py:60-79`,
     `tests/test_holdout.py`, made-up files only.
 - [ ] **24.26** No option is bought for nothing on its expiry day, and option runs can refuse adjusted bars · S · closes A48, A49 · needs —
