@@ -1,10 +1,10 @@
-# 21 — The defects the 2026-12-08 engine audit found are fixed, each behind a test that failed first
+# 24 — The defects the 2026-12-08 engine audit found are fixed, each behind a test that failed first
 
 > Every defect the engine audit tagged `new` or `known in
 > part` is shown again by a test in `tests/` that fails on
 > today's code, then fixed. The tier 1 ones go first. The
 > paper loss stops and caps measure the $2,000 slice once the
-> owner accepts ADR-0043.
+> owner accepts ADR-0046.
 
 ## Why
 
@@ -27,7 +27,7 @@ The owner decided on 2026-12-08 (question dialog):
    questions with where each is already written down.
 2. S5-A: in paper, the governor and the safety layer measure
    the virtual $2,000 slice, not the $100,000 account. This is
-   ADR-0043, written as Proposed by this plot.
+   ADR-0046, written as Proposed by this plot.
 3. The findings are reference material (ADR-0001). A chunk
    proves its defect again with a failing test before it fixes
    it.
@@ -60,11 +60,11 @@ value and no paper rule.
    paper the governor and the safety layer measure the $2,000
    slice: equity, daily loss, total loss, drawdown and position
    caps. Limit values do not change. Written as
-   `docs/adr/0043-paper-limits-measure-the-slice.md`, Proposed.
+   `docs/adr/0046-paper-limits-measure-the-slice.md`, Proposed.
    Only the owner sets it Accepted. The chunk that changes what
-   the paper governor measures (21.8) waits for that, in the
+   the paper governor measures (24.8) waits for that, in the
    Held lane. The chunk that only measures and notes the slice
-   (21.6) changes no behaviour and is built before.
+   (24.6) changes no behaviour and is built before.
 3. **Prove first** (owner, 2026-12-08): each chunk ports its
    proof script to a test in `tests/` with made-up data and a
    fake client, sees it fail on today's code, then fixes. No
@@ -84,8 +84,8 @@ Each is a `(proposed)` decision, settled into
 `[needs-user-call]` row in `plan/AUDIT.md`.
 
 - **D?paper-run-order** · Order in `scripts/daily_paper_run.py`.
-  21.1 (the week-end and month-end flags, S1-H) lands first,
-  then 21.2 (the repeat-order guard, S5-C), both before chunk
+  24.1 (the week-end and month-end flags, S1-H) lands first,
+  then 24.2 (the repeat-order guard, S5-C), both before chunk
   20.4. They are in the Asap lane, so `/next` builds them before
   20.4 (which waits on 20.1 to 20.3). After them, the flags no
   longer read the clock and the guard is keyed on the signal
@@ -97,18 +97,18 @@ Each is a `(proposed)` decision, settled into
   overlap is named here for the owner, who may trim A6.
 - **S3-A is not decided here.** How the luck limb's spread of
   Sharpes is fixed changes how hard ADR-0036's bar is, which is
-  the owner's call. It is an open question (below). 21.29 pins
-  today's two failure cases in tests whatever the answer; 21.5,
+  the owner's call. It is an open question (below). 24.29 pins
+  today's two failure cases in tests whatever the answer; 24.5,
   the fix, is held until the owner answers.
 - **D?audit-known-split** · S4-D (tagged `known`) stays a
-  question, not a chunk, although it sits in the function 21.22
+  question, not a chunk, although it sits in the function 24.22
   changes (`engine/trials.py:143-145`, `identity`). S4-I is
-  chunked for the registry half (21.24); its decision-log half
+  chunked for the registry half (24.24); its decision-log half
   is a question.
 - **D?one-bar-check** · S6-K and S1-G are fixed by one "high
   below low" check, used by the fetch (`engine/fetch.py:100`,
   `validate_rows`) and the loader (`engine/data.py:109`,
-  `validate_bars`): one chunk, 21.11.
+  `validate_bars`): one chunk, 24.11.
 - **D?lenient-history** · A stricter check never makes stored
   history unreadable. Lines already on the `paper-config`
   branch (decision lines, forward-file rules, trial lines) and
@@ -119,11 +119,11 @@ Each is a `(proposed)` decision, settled into
   test. `engine/loop_log.py:77-78` documents that an unread key
   "makes no difference", and `tests/test_strategy_table.py:110`
   pins it for stored rules.
-- **D?spec21-lanes** · Asap only for chunks that close a tier 1
-  row and need no owner step: 21.1 (S1-H), 21.2 (S5-C), 21.3 and
-  21.4 (S4-A), 21.29 (S3-A, tests only), 21.6 (S5-A
-  measurement). The rest are `anytime`, in tier order. 21.8
-  (S5-A limits) is held for ADR-0043, and 21.5 (S3-A fix) for
+- **D?spec24-lanes** · Asap only for chunks that close a tier 1
+  row and need no owner step: 24.1 (S1-H), 24.2 (S5-C), 24.3 and
+  24.4 (S4-A), 24.29 (S3-A, tests only), 24.6 (S5-A
+  measurement). The rest are `anytime`, in tier order. 24.8
+  (S5-A limits) is held for ADR-0046, and 24.5 (S3-A fix) for
   the owner's S3-A answer; once answered, the owner may move
   either to the Asap lane. Every chunk is S or M; anything larger was
   split. S6-A, the sixth tier 1 row, is `known` and so a
@@ -166,8 +166,8 @@ Each is a `(proposed)` decision, settled into
   `Safety._scan` (`engine/safety.py:64-79`) does not read back
   its own `safety_latch_set` note. A fresh runner with the same
   ledger buys again after a halt. It cannot bite today, since
-  no halt can trip on $100,000 (S5-A); it bites as soon as 21.8
-  lands, so 21.8 needs 21.7. Fix: a latch is set when its file
+  no halt can trip on $100,000 (S5-A); it bites as soon as 24.8
+  lands, so 24.8 needs 24.7. Fix: a latch is set when its file
   is there **or** the ledger holds a `safety_latch_set` note for
   it with no later `safety_latch_cleared` note. The owner
   clears it by deleting the file on the PC (as today) and, for
@@ -221,7 +221,7 @@ Each is a `(proposed)` decision, settled into
   union `KEYS`, `:46-47`), a repeated key is refused, and a
   number with a leading zero is refused. Stored lines read
   leniently (D?lenient-history). The first daily simulation
-  after 21.3 is watched: a line on `paper-config` with an
+  after 24.3 is watched: a line on `paper-config` with an
   unread key would now stop `forward_sim.candidates`, and the
   message names the file and the line.
 - **D?trial-registry** · S4-F, S4-G, S4-E, S4-J, S4-I. A rule is
@@ -263,7 +263,7 @@ Each is a `(proposed)` decision, settled into
 
 - The pending format has an Asap lane entry (an `## Edit` of
   `plan/README.md`), so the six Asap chunks are queued there,
-  and 21.5 and 21.8 are put in the Held lane the same way.
+  and 24.5 and 24.8 are put in the Held lane the same way.
 - `[needs-user-call]` rows are added by an `## Edit` of
   `plan/AUDIT.md` in the pending file (`plan/` is editable by
   settle). They are also listed in the pull request
@@ -276,29 +276,29 @@ chunk here proposes an edit on its branch; the owner reads and
 merges it.
 
 - `paper-run.yml:120-122`: the `persist-ledger` job runs when
-  `run` sent orders and then failed (chunk 21.10). Its sha1 pin
+  `run` sent orders and then failed (chunk 24.10). Its sha1 pin
   in `tests/test_cloud_loop_workflows.py:48` changes with it.
   Chunks 20.2 and 20.4 edit other lines of the same file; each
   recomputes the pin.
 
 ### Owner steps (not chunks)
 
-- Read ADR-0043 and set it Accepted (or say what to change).
-  Then delete 21.8's Held line, and, if you want it first,
+- Read ADR-0046 and set it Accepted (or say what to change).
+  Then delete 24.8's Held line, and, if you want it first,
   add it to the Asap lane.
 - Answer the S3-A question below (options a to d). Then
-  delete 21.5's Held line, or delete 21.5 under option (d).
-- Answer the order-sizing question below before 21.8 lands, or
+  delete 24.5's Held line, or delete 24.5 under option (d).
+- Answer the order-sizing question below before 24.8 lands, or
   accept its default.
-- Merge chunk 21.10's workflow edit.
-- After 21.7, the way you clear a latched halt or permanent
+- Merge chunk 24.10's workflow edit.
+- After 24.7, the way you clear a latched halt or permanent
   stop on the paper run changes (D?latch-in-ledger).
 
 ### Later (not built by this spec)
 
 - Whatever the owner decides on the 25 `known` rows.
 - A caller for `engine/reconcile.py` (S5-D, pull request 110).
-  21.21 must land before, or with, any caller; otherwise the
+  24.21 must land before, or with, any caller; otherwise the
   check raises a false alarm of about $98,000 every run.
 - Wiring the "used once" guard to a holdout reader: the reader
   does not exist and is the owner's to arm.
@@ -455,7 +455,7 @@ Each item names the audit rows it closes.
   default spelled out, is one evaluation. (S4-F)
 - **A42** A crypto or rotate rule's distinct key does not change
   with a `reason` field, key order or number spelling. (S4-G)
-- **A43** A registry file written before 21.22 still reads, with
+- **A43** A registry file written before 24.22 still reads, with
   the same N, distinct N and effective N. (S4-F, S4-G)
 - **A44** A trend backtest records its look-back, so trend 6
   months and trend 10 months are two keys. (S4-E)
@@ -501,12 +501,12 @@ given where work could go on without the answer.
   `min(broker.equity(), 2000)` (`scripts/daily_paper_run.py:142`),
   which is always $2,000 on a $100,000 account, so the slice's
   own gains and losses never change its size. Should sizing
-  follow the slice's equity? Not decided here; 21.6 and 21.8 do
-  not touch line 142. Note: after 21.8, if the slice has lost
+  follow the slice's equity? Not decided here; 24.6 and 24.8 do
+  not touch line 142. Note: after 24.8, if the slice has lost
   money and sizing stays at $2,000, a full buy exceeds 100% of
   slice equity and the governor refuses it.
-- **ADR-0043**: set it Accepted, or say what to change. Until
-  then 21.8 is held.
+- **ADR-0046**: set it Accepted, or say what to change. Until
+  then 24.8 is held.
 - **S3-A: how should the luck limb's spread of Sharpes be set?**
   (changes how hard ADR-0036 limb 4 is). In every option below
   the 0.95 bar and N are unchanged.
@@ -541,20 +541,20 @@ given where work could go on without the answer.
     forward file; S3-F's understated spread remains.
   - (d) Leave the code and accept S3-A as a known limit.
     Neither case is fixed.
-  - Default taken: none. 21.5 is held and the code stays as it
-    is; 21.29 pins today's behaviour in tests.
+  - Default taken: none. 24.5 is held and the code stays as it
+    is; 24.29 pins today's behaviour in tests.
 - **S3-F**: should the spread also cover every rule in the
   registry? Options (a) and (b) above would answer it. Written down: `docs/specs/loop-log.md:1180`.
 - **S4-D**: should a rerun under the same id with a different
   end, capital or costs count as a new try? It sits in the
-  function 21.22 changes (`engine/trials.py:143-145`). Written
+  function 24.22 changes (`engine/trials.py:143-145`). Written
   down: `docs/specs/loop-log.md`, registry section; pull
   request 110.
 - **S4-I, decision-log half**: should `loop_log.append` take the
-  registry's lock (21.24) too? Written down:
+  registry's lock (24.24) too? Written down:
   `docs/specs/loop-log.md:140`.
 - **S4-C**: the audit's question 4. Default: the guard is built
-  (21.17) but nothing calls it; arming a holdout reader stays
+  (24.17) but nothing calls it; arming a holdout reader stays
   yours.
 
 **The 25 rows tagged `known` (no chunk)**
@@ -617,56 +617,56 @@ S3-A, whose parts are split across two chunks as noted.
 
 | Finding | Tier | Tag | Chunk |
 |---|---|---|---|
-| S1-H | 1 | new | 21.1 |
-| S5-C | 1 | new | 21.2 |
-| S4-A | 1 | known in part | 21.3 (unread key), 21.4 (repeated key, leading zero) |
-| S3-A | 1 | new | 21.29 (tests pin today's behaviour), 21.5 (fix, held) |
-| S5-A | 1 | known in part | 21.6 (measure, no behaviour change), 21.8 (limits) |
-| S5-B | 2 | new | 21.9 |
-| S5-F | 2 | new | 21.10 |
-| S6-K | 2 | new | 21.11 |
-| S6-L | 2 | new | 21.12 |
-| S3-B | 2 | new | 21.13 |
-| S3-E | 2 | new | 21.14 |
-| S1-E | 2 | new | 21.15 |
-| S4-B | 2 | new | 21.16 |
-| S4-C | 2 | known in part | 21.17 |
-| S1-G | 3 | new | 21.11 |
-| S6-I | 3 | new | 21.11 |
-| S6-M | 3 | new | 21.12 |
-| S1-A | 3 | new | 21.15 |
-| S1-I | 3 | new | 21.15 |
-| S1-B | 3 | new | 21.18 |
-| S1-D | 3 | new | 21.18 |
-| S2-A | 3 | new | 21.19 |
-| S2-B | 3 | new | 21.19 |
-| S2-C | 3 | new | 21.20 |
-| S5-E | 3 | new | 21.21 |
-| S4-F | 3 | new | 21.22 |
-| S4-G | 3 | new | 21.22 |
-| S4-E | 3 | new | 21.23 |
-| S4-J | 3 | new | 21.23 |
-| S4-I | 3 | known in part | 21.24 (registry half) |
-| S4-K | 3 | new | 21.25 |
-| S6-G | 3 | known in part | 21.26 |
-| S6-H | 3 | new | 21.26 |
-| S3-G | 4 | new | 21.13 |
-| S5-H | 4 | new | 21.9 |
-| S2-D | 4 | new | 21.19 |
-| S2-E | 4 | new | 21.19 |
-| S1-J | 4 | new | 21.27 |
-| S1-K | 4 | new | 21.27 |
-| S2-J | 4 | new | 21.28 |
-| S5-J | 4 | new | 21.28 |
-| S6-C | 4 | new | 21.28 |
+| S1-H | 1 | new | 24.1 |
+| S5-C | 1 | new | 24.2 |
+| S4-A | 1 | known in part | 24.3 (unread key), 24.4 (repeated key, leading zero) |
+| S3-A | 1 | new | 24.29 (tests pin today's behaviour), 24.5 (fix, held) |
+| S5-A | 1 | known in part | 24.6 (measure, no behaviour change), 24.8 (limits) |
+| S5-B | 2 | new | 24.9 |
+| S5-F | 2 | new | 24.10 |
+| S6-K | 2 | new | 24.11 |
+| S6-L | 2 | new | 24.12 |
+| S3-B | 2 | new | 24.13 |
+| S3-E | 2 | new | 24.14 |
+| S1-E | 2 | new | 24.15 |
+| S4-B | 2 | new | 24.16 |
+| S4-C | 2 | known in part | 24.17 |
+| S1-G | 3 | new | 24.11 |
+| S6-I | 3 | new | 24.11 |
+| S6-M | 3 | new | 24.12 |
+| S1-A | 3 | new | 24.15 |
+| S1-I | 3 | new | 24.15 |
+| S1-B | 3 | new | 24.18 |
+| S1-D | 3 | new | 24.18 |
+| S2-A | 3 | new | 24.19 |
+| S2-B | 3 | new | 24.19 |
+| S2-C | 3 | new | 24.20 |
+| S5-E | 3 | new | 24.21 |
+| S4-F | 3 | new | 24.22 |
+| S4-G | 3 | new | 24.22 |
+| S4-E | 3 | new | 24.23 |
+| S4-J | 3 | new | 24.23 |
+| S4-I | 3 | known in part | 24.24 (registry half) |
+| S4-K | 3 | new | 24.25 |
+| S6-G | 3 | known in part | 24.26 |
+| S6-H | 3 | new | 24.26 |
+| S3-G | 4 | new | 24.13 |
+| S5-H | 4 | new | 24.9 |
+| S2-D | 4 | new | 24.19 |
+| S2-E | 4 | new | 24.19 |
+| S1-J | 4 | new | 24.27 |
+| S1-K | 4 | new | 24.27 |
+| S2-J | 4 | new | 24.28 |
+| S5-J | 4 | new | 24.28 |
+| S6-C | 4 | new | 24.28 |
 
-21.7 closes no audit row: it is the latch dependency of S5-A
+24.7 closes no audit row: it is the latch dependency of S5-A
 found by the scripts audit (D?latch-in-ledger).
 
 ## Chunks
 Measure: 55 open · 0 closed · next A56
 
-- [ ] **21.1** The paper run reads a week-end or month-end on the same session as the simulator · S · closes A1, A2 · needs —
+- [ ] **24.1** The paper run reads a week-end or month-end on the same session as the simulator · S · closes A1, A2 · needs —
   - Finding S1-H. Asap.
   - `scripts/daily_paper_run.py` (`week_end_flag`,
     `month_end_flag`, `:59-69`, their call at `:112-113`), a
@@ -676,7 +676,7 @@ Measure: 55 open · 0 closed · next A56
   - Logs the change in `docs/experiments/` (the paper account
     acts on a rescale one session earlier; the rule is not
     changed).
-- [ ] **21.2** A second paper run for the same signal bar sends nothing, after midnight UTC or a holiday · M · closes A3, A4, A5 · needs 21.1
+- [ ] **24.2** A second paper run for the same signal bar sends nothing, after midnight UTC or a holiday · M · closes A3, A4, A5 · needs 24.1
   - Finding S5-C. Asap.
   - `scripts/daily_paper_run.py:72-74`, `:158-160` (guard keyed
     on the signal bar), `engine/alpaca_adapter.py:193-194`
@@ -685,7 +685,7 @@ Measure: 55 open · 0 closed · next A56
     `docs/specs/alpaca-adapter.md`.
   - Fails first: proofs `s5-opus/s3_double_order.py` and
     `s5-sonnet/t5_dup.py`; a holiday case on a fake clock.
-- [ ] **21.3** A rules file with a key its strategy does not read is refused, and stored history still reads · M · closes A6, A7, A8 · needs —
+- [ ] **24.3** A rules file with a key its strategy does not read is refused, and stored history still reads · M · closes A6, A7, A8 · needs —
   - Finding S4-A (unread key). Asap.
   - `engine/paper_rules.py:46-47`, `:65-90` (per-type keys),
     `engine/loop_log.py:59-68` (lenient on read),
@@ -693,22 +693,22 @@ Measure: 55 open · 0 closed · next A56
     `tests/test_generator.py`, `docs/specs/strategies.md`.
   - Fails first: proof `s4-opus/t4_rules.py`.
   - Lands before 20.5, which edits the same `check`.
-- [ ] **21.4** A repeated key or a leading-zero number in a rules file is refused, in every reader · M · closes A9, A10 · needs 21.3
+- [ ] **24.4** A repeated key or a leading-zero number in a rules file is refused, in every reader · M · closes A9, A10 · needs 24.3
   - Finding S4-A (repeated key, `010`). Asap.
   - One strict reader in `engine/paper_rules.py:92-94`, used by
     `scripts/forward_sim.py:96-109`, `scripts/loop_decision.py:73`,
     `scripts/ai_decision.py:44`, `scripts/loop_generate.py:120`,
     `scripts/loop_archive.py:87`, `:149`; their tests.
   - Fails first: proofs `s4-opus/t4_rules.py`, `s4-sonnet/t3.py`.
-- [ ] **21.5** The luck test cannot fall back to an undeflated Sharpe when the compared rules move together · M · closes A11, A12 · needs 21.29
+- [ ] **24.5** The luck test cannot fall back to an undeflated Sharpe when the compared rules move together · M · closes A11, A12 · needs 24.29
   - Finding S3-A. Held until the owner answers the S3-A
     question; built to the option chosen. Under option (d) the
-    chunk is deleted and 21.29's tests stay.
+    chunk is deleted and 24.29's tests stay.
   - `engine/overfit.py:60-76`, `scripts/loop_decision.py:197-206`,
     `scripts/loop_scorecard.py:784-807`, `tests/test_overfit.py`
-    (21.29's pins flip), `tests/test_evidence_bar.py`,
+    (24.29's pins flip), `tests/test_evidence_bar.py`,
     `tests/test_loop_scorecard.py`, `docs/specs/loop-log.md`.
-- [ ] **21.6** The paper run measures the $2,000 slice and notes it, with no change to what is traded · M · closes A13 · needs 21.2
+- [ ] **24.6** The paper run measures the $2,000 slice and notes it, with no change to what is traded · M · closes A13 · needs 24.2
   - Finding S5-A (measurement only). Asap. D?slice-basis.
   - A new pure `engine/slice.py`, a note from
     `scripts/daily_paper_run.py`, `tests/test_slice.py`,
@@ -716,16 +716,16 @@ Measure: 55 open · 0 closed · next A56
     `_gov_state`'s answer or line 142's sizing.
   - Fails first: proof `s5-sonnet/t1_scale.py` (slice loss reads
     0 today).
-- [ ] **21.7** A halt or permanent stop set in one paper run is still set on a fresh runner · S · closes A14 · needs —
+- [ ] **24.7** A halt or permanent stop set in one paper run is still set on a fresh runner · S · closes A14 · needs —
   - No audit row: the scripts-audit dependency of S5-A
-    (D?latch-in-ledger). Anytime, but before 21.8.
+    (D?latch-in-ledger). Anytime, but before 24.8.
   - `engine/safety.py:41-42`, `:64-79`, a new owner-only clear
     script in `scripts/`, `tests/test_safety.py`,
     `tests/test_halt_drill.py`, `docs/specs/governor.md`.
   - Fails first: a halt latched, the latch file removed (a fresh
     runner), the next buy is sent.
-- [ ] **21.8** In paper, the governor and the safety layer read the slice, so the stops and caps can fire · M · closes A15, A16 · needs 21.6, 21.7
-  - Finding S5-A. Held until the owner sets ADR-0043 Accepted.
+- [ ] **24.8** In paper, the governor and the safety layer read the slice, so the stops and caps can fire · M · closes A15, A16 · needs 24.6, 24.7
+  - Finding S5-A. Held until the owner sets ADR-0046 Accepted.
     D?slice-peak.
   - `engine/alpaca_adapter.py:207-217` (`_gov_state` hands in
     the slice), `engine/safety.py` (the slice peak note),
@@ -736,18 +736,18 @@ Measure: 55 open · 0 closed · next A56
     `scripts/daily_paper_run.py:142`.
   - Fails first: proofs `s5-opus/s1_scaling.py` and
     `s5-sonnet/t1_scale.py`.
-- [ ] **21.9** A send that failed is looked up again, and an order Alpaca rejects at once counts as rejected · M · closes A17, A18 · needs 21.2
+- [ ] **24.9** A send that failed is looked up again, and an order Alpaca rejects at once counts as rejected · M · closes A17, A18 · needs 24.2
   - Findings S5-B, S5-H. D?submit-unknown.
   - `engine/alpaca_adapter.py:256-272`, `:275-350`,
     `scripts/daily_paper_run.py` (summary line), their tests,
     `docs/specs/alpaca-adapter.md`.
   - Fails first: proofs `s5-opus/s2_ambiguous_submit.py`,
     `s5-sonnet/t2_timeout.py`, `s5-sonnet/t9_rej.py`.
-- [ ] **21.10** A paper run that fails after sending still saves its ledger records · S · closes A19 · needs —
+- [ ] **24.10** A paper run that fails after sending still saves its ledger records · S · closes A19 · needs —
   - Finding S5-F (plausible: the test is the proof).
   - `.github/workflows/paper-run.yml:120-122` and the pin at
     `tests/test_cloud_loop_workflows.py:48`. The owner merges it.
-- [ ] **21.11** Fetched and loaded bars are checked for high below low, trimmed to the dates asked, and gaps are reported · M · closes A20, A21, A22 · needs —
+- [ ] **24.11** Fetched and loaded bars are checked for high below low, trimmed to the dates asked, and gaps are reported · M · closes A20, A21, A22 · needs —
   - Findings S6-K, S1-G, S6-I. D?one-bar-check, D?fetch-checks.
   - `engine/fetch.py:100-145`, `engine/data.py:109-125`,
     `scripts/fetch_bars.py`, `tests/test_fetch.py`,
@@ -755,13 +755,13 @@ Measure: 55 open · 0 closed · next A56
     `docs/specs/data-clock-gate.md`.
   - Fails first: proofs `s6-sonnet/fetch_t.py`,
     `s6-opus/fetch_check.py`, `pilot-sonnet/t6.py`.
-- [ ] **21.12** A repeated date in a bars file is an error, and data and meta are written as a pair · S · closes A23, A24 · needs 21.11
+- [ ] **24.12** A repeated date in a bars file is an error, and data and meta are written as a pair · S · closes A23, A24 · needs 24.11
   - Findings S6-L, S6-M.
   - `engine/fetch.py:164-207`, `tests/test_fetch.py`,
     `docs/specs/fetch.md`.
   - Fails first: proofs `s6-opus/cmp_dup.py`,
     `s6-sonnet/fetch_t.py`.
-- [ ] **21.13** Block bootstraps draw every day equally often, and a bad Monte Carlo setting is refused at load · M · closes A25, A26, A27 · needs —
+- [ ] **24.13** Block bootstraps draw every day equally often, and a bad Monte Carlo setting is refused at load · M · closes A25, A26, A27 · needs —
   - Findings S3-B, S3-G. D?bootstrap-circular.
   - `engine/montecarlo.py:62-77`, `engine/metrics.py:166-190`,
     `engine/grid.py:171-175`, `tests/test_montecarlo.py`,
@@ -769,12 +769,12 @@ Measure: 55 open · 0 closed · next A56
     `docs/specs/grid.md`, `docs/specs/backtest-metrics.md`.
   - Fails first: proofs `s3-opus/mc2.py`, `s3-sonnet/a.py`,
     `s3-opus/misc.py`.
-- [ ] **21.14** The post-mortem labels a bad day with the regime it began in · S · closes A28 · needs —
+- [ ] **24.14** The post-mortem labels a bad day with the regime it began in · S · closes A28 · needs —
   - Finding S3-E. D?regime-prior-close.
   - `engine/regime.py:40-61`, `scripts/loop_postmortem.py`,
     `tests/test_postmortem.py`, `docs/specs/loop-log.md`.
   - Fails first: proof `s3-sonnet/b.py`.
-- [ ] **21.15** Trend, momentum and vol-target rules handle a missing month, a 365-day year and a flat series · M · closes A29, A30, A31 · needs —
+- [ ] **24.15** Trend, momentum and vol-target rules handle a missing month, a 365-day year and a flat series · M · closes A29, A30, A31 · needs —
   - Findings S1-E, S1-A, S1-I. D?strategy-inputs.
   - `engine/strategies.py:101-109`, `:188`, `:245-271`, where
     `VolTarget` is built (`engine/paper_rules.py`,
@@ -782,83 +782,83 @@ Measure: 55 open · 0 closed · next A56
     `tests/test_strategies.py`, `docs/specs/strategies.md`.
   - Fails first: proofs `pilot-opus/f5_tsmom_gap.py`,
     `pilot-opus/f1_voltarget_crypto.py`, `pilot-haiku/edges.py`.
-- [ ] **21.16** The results guard catches every span that touches the holdout · S · closes A32 · needs —
+- [ ] **24.16** The results guard catches every span that touches the holdout · S · closes A32 · needs —
   - Finding S4-B. D?holdout-guards.
   - `engine/holdout.py:137-167`, `tests/test_results_holdout.py`.
   - Fails first: proofs `s4-opus/t3_holdout.py`, `s4-sonnet/t2.py`.
-- [ ] **21.17** A "used once" guard keeps a record of the first use and refuses a second · S · closes A33 · needs 21.16
+- [ ] **24.17** A "used once" guard keeps a record of the first use and refuses a second · S · closes A33 · needs 24.16
   - Finding S4-C (the record and the refusal; the reader stays
     the owner's). D?holdout-guards.
   - `engine/holdout.py`, `tests/test_holdout.py`. No test opens
     the sealed file.
   - Fails first: the guard does not exist, so the test fails on
     import.
-- [ ] **21.18** Whole-share backtests buy after a gap up and after a switch · M · closes A34, A35 · needs —
+- [ ] **24.18** Whole-share backtests buy after a gap up and after a switch · M · closes A34, A35 · needs —
   - Findings S1-B, S1-D. D?whole-share-cut.
   - `engine/backtest.py` (`run`, `run_multi`, `:89-150`),
     `tests/test_backtest.py`, `docs/specs/sim-broker.md`.
   - Fails first: proofs `pilot-opus/f2_runmulti_wholeshare_cut.py`,
     `pilot-opus/f4_no_retry_gap.py`.
-- [ ] **21.19** The simulated broker checks the fill price and the $1 minimum at the fill, and logs an order row only for an order it tries · M · closes A36, A37, A38 · needs —
+- [ ] **24.19** The simulated broker checks the fill price and the $1 minimum at the fill, and logs an order row only for an order it tries · M · closes A36, A37, A38 · needs —
   - Findings S2-A, S2-B, S2-D, S2-E. D?sim-broker-checks.
   - `engine/broker.py:391-398`, `:422-423`, `:454-469`,
     `tests/test_broker.py`, `docs/specs/sim-broker.md`,
     `docs/specs/governor.md`.
   - Fails first: proofs `s2-sonnet/t1.py`, `s2-sonnet/t2.py`,
     `s2-opus/t1_broker.py`, `s2-opus/t2.py`, `s2-sonnet/t3.py`.
-- [ ] **21.20** A broken symlink at the STOP path stops the run · S · closes A39 · needs —
+- [ ] **24.20** A broken symlink at the STOP path stops the run · S · closes A39 · needs —
   - Finding S2-C. Restores the bearings rule "the stop flag fails
     closed on every OS".
   - `engine/stop.py:25-37`, a stop flag test,
     `docs/specs/stop-flag.md`.
   - Fails first: proofs `s2-opus/t3.py`, `s2-sonnet/t5.py`.
-- [ ] **21.21** `reconcile` compares the slice ledger with the broker with no false $98,000 gap · S · closes A40 · needs 21.6
+- [ ] **24.21** `reconcile` compares the slice ledger with the broker with no false $98,000 gap · S · closes A40 · needs 24.6
   - Finding S5-E.
   - `engine/reconcile.py:32-69`, `tests/test_reconcile.py`,
     `docs/specs/reconcile.md`.
   - Fails first: proof `s5-sonnet/t4_reconcile.py`.
-- [ ] **21.22** One rule written two ways is one try, and a crypto or rotate rule has one key · M · closes A41, A42, A43 · needs —
+- [ ] **24.22** One rule written two ways is one try, and a crypto or rotate rule has one key · M · closes A41, A42, A43 · needs —
   - Findings S4-F, S4-G. D?trial-registry. S4-D (a question)
     sits in the same `identity` function.
   - `engine/trials.py:55-73`, `:101-145`, `tests/test_trials.py`,
     `docs/specs/loop-log.md`.
   - Fails first: proofs `s4-opus/t1_trials.py`, `s4-opus/t8_key.py`.
-- [ ] **21.23** A trend backtest records its look-back, and a tuning line past 2024-12-02 is refused on append · S · closes A44, A45 · needs 21.22
+- [ ] **24.23** A trend backtest records its look-back, and a tuning line past 2024-12-02 is refused on append · S · closes A44, A45 · needs 24.22
   - Findings S4-E, S4-J.
   - `scripts/run_backtest.py:157-167`, `engine/trials.py`
     (`from_backtest`, `append`), their tests.
   - Fails first: proofs `s4-opus/t1_trials.py`, `s4-sonnet/t1.py`.
-- [ ] **21.24** Two writers at once never double a registry line · S · closes A46 · needs 21.23
+- [ ] **24.24** Two writers at once never double a registry line · S · closes A46 · needs 24.23
   - Finding S4-I (registry half).
   - `engine/trials.py:181-193`, `tests/test_trials.py`,
     `docs/specs/loop-log.md`.
   - Fails first: proof `s4-opus/t5_looplog.py`.
-- [ ] **21.25** Sealing twice, or after a failure, never duplicates sealed rows · S · closes A47 · needs 21.17
+- [ ] **24.25** Sealing twice, or after a failure, never duplicates sealed rows · S · closes A47 · needs 24.17
   - Finding S4-K (no proof script: the test is the proof; not
     reproduced closes with no code).
   - `engine/holdout.py:90-111`, `scripts/seal_holdout.py:60-79`,
     `tests/test_holdout.py`, made-up files only.
-- [ ] **21.26** No option is bought for nothing on its expiry day, and option runs can refuse adjusted bars · S · closes A48, A49 · needs —
+- [ ] **24.26** No option is bought for nothing on its expiry day, and option runs can refuse adjusted bars · S · closes A48, A49 · needs —
   - Findings S6-G, S6-H (plausible: not reproduced closes with
     no code). D?options-guards.
   - `engine/broker.py:440-442`, `engine/options.py`,
     `tests/test_options_expiry.py`, `docs/specs/options-fill.md`.
   - Fails first: proofs `s6-opus/opt_check.py`,
     `s6-sonnet/opt_t.py`.
-- [ ] **21.27** A wrong-case header and a bad start equity are refused with a clear message · S · closes A50, A51 · needs 21.11
+- [ ] **24.27** A wrong-case header and a bad start equity are refused with a clear message · S · closes A50, A51 · needs 24.11
   - Findings S1-J, S1-K.
   - `engine/data.py:138-146`, `engine/metrics.py:46-92`,
     `tests/test_data.py`, `tests/test_metrics.py`.
   - Fails first: proof `pilot-haiku/run_timing_data.py`; S1-K
     has no proof script (the test is the proof).
-- [ ] **21.28** A huge number in a tax or AI decision file and a quoted `.env` value are read as promised · S · closes A52, A53, A54 · needs —
+- [ ] **24.28** A huge number in a tax or AI decision file and a quoted `.env` value are read as promised · S · closes A52, A53, A54 · needs —
   - Findings S2-J, S5-J, S6-C.
   - `engine/tax.py:39`, `engine/envkeys.py:41-48`,
     `engine/ai_trader.py:133`, `tests/test_tax.py`,
     `tests/test_envkeys.py`, `tests/test_ai_trader.py`.
   - Fails first: proofs `s2-opus/t3.py`, `s5-opus/s4_checks.py`,
     `s6-sonnet/ai_t2.py`.
-- [ ] **21.29** Tests pin the two cases in which the luck test fails today · S · closes A55 · needs —
+- [ ] **24.29** Tests pin the two cases in which the luck test fails today · S · closes A55 · needs —
   - Finding S3-A (tests only, no code change). Asap.
   - `tests/test_overfit.py`: asserts today's answers, each with a
     comment naming S3-A and saying the owner's answer changes
