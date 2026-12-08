@@ -51,14 +51,14 @@ date: 2026-12-08
 ### [ ] [needs-user-call] Question 6: is the paper $2,000 a fixed size or a stake that compounds? Answer with ADR-0046, before 24.8 (25)
 - category: money
 - context: audit row P4-A; ADR-0024 ("caps buying power at $2,000"); ADR-0046 (Proposed, spec 24); spec 24's open question "Order sizing on the slice" is the same question, printed once in plan spec 25, Open questions. After 24.8 a slice that lost money and still sizes at $2,000 has full buys refused.
-- options: (a) fixed $2,000 each day, as today, and the simulator gets a fixed-dollar mode; (b) a starting stake: sizing follows the slice's equity; (c) capped: the lower of the slice's equity and $2,000.
-- default taken: none. Recommendation (b) if $2,000 was meant as the start, (c) if the cap is hard. Chunk 25.3 pins today's sizing and measures the drift; 25.11 is held.
+- options, from least to most money at work: (a) capped: the lower of the slice's equity and $2,000; (b) fixed $2,000 each day, as today, and the simulator gets a fixed-dollar mode; (c) a starting stake: sizing follows the slice's equity; (d) reset or close out the paper account so it holds only $2,000.
+- default taken: none. No favourite: this is about your own money (interview rules, rule 12). Chunk 25.3 pins today's sizing and measures the drift between (b) and (c); 25.11 and spec 24's 24.8 are held on it.
 
 ### [ ] [needs-user-call] Question 7: should a pull request that changes the charter, limits, an ADR, a workflow or the stop flag be held for you? (25)
 - category: product
 - context: audit row P4-D; ADR-0033 point 3 (hold is plot files only); plan spec 25, Open questions; chunk 10.3.
-- options: (a) leave as is; (b) `scripts/pr_hold.py` holds a fixed list of paths; (c) the review's automatic-fail list names them; (d) both (b) and (c).
-- default taken: none. Recommendation (d), by a new ADR you set Accepted. Chunk 25.21 pins today's answers; 25.22 is held.
+- options: (a) `plot` only, as today; (b) also `CHARTER.md`, `config/limits.yaml`, ADRs, workflows and the removal of `config/STOP`; (c) those, plus `engine/governor.py`, `engine/overfit.py` and `scripts/loop_decision.py`. For (b) and (c): a hold in `scripts/pr_hold.py`, an automatic fail in the review, or both.
+- default taken: none. Recommendation (c), as both a hold and a fail: those files set what counts as evidence and what a limit measures. A new ADR you set Accepted. Chunk 25.21 pins today's answers; 25.22 is held.
 
 ### [ ] [needs-user-call] Question 8: should a rule whose fragile mark is null pass ADR-0036's "not fragile" limb? (25)
 - category: product
@@ -78,11 +78,29 @@ date: 2026-12-08
 - options: (a) both: step-6 backtests pass `--trials`, and sessions count from first scoring, as returns; (b) count step-6 backtests only; (c) count sessions from first scoring only; (d) neither, both written down as known limits.
 - default taken: none. Recommendation (a): both are what the plan already claims. Chunk 25.7 pins today's count; 25.8 and 26.10 are held.
 
-### [ ] [needs-user-call] Q-bar: should ADR-0036's evidence bar change in any way? (25)
+### [ ] [needs-user-call] Q-bar (findings question 10): should ADR-0036's evidence bar change in any way? (25)
 - category: product
 - context: audit rows SIM-A to SIM-E (findings file, follow-up commit): with no true edge the bar as coded logs a change in up to a quarter (rules at Sharpe 0) or a half (rules at Sharpe 0.7) of paths within 500 sessions, passes a worse rule about as often as a clone, and re-runs a 0.95 test every session; plan spec 25, Open questions; spec 21 (paired test, open plot).
-- options: (a) not yet: build the harness (25.4, 25.5), wait for spec 21's paired-test numbers, then decide by a new ADR; (b) add a correction for daily looks now; (c) replace limb 4 with a comparative test now; (d) keep the bar and record the measured rates as known limits.
-- default taken: (a)'s first half only: 25.4 and 25.5 are built and nothing about the bar changes. Recommendation (a). Also recommended: spec 24's 24.5 lands after 25.5, so the S3-A fix shows its effect on luck and power first.
+- options: (a) keep ADR-0036 and accept that the rule will not change within a year; (b) answer spec 24's S3-A question with its option (a) or (b), an even harder bar; (c) answer S3-A with its option (c), so near-copies cannot pass; (d) replace limb 4, by a new ADR, with a paired test once spec 21's 21.4 reports.
+- default taken: 25.4 and 25.5 are built and nothing about the bar changes. No favourite among (a) to (d): they set how much risk of a false change you accept (interview rules, rule 12). On timing only, the recommendation is to decide once 25.5 and 21.4 have reported. Also recommended: spec 24's 24.5 lands after 25.5.
+
+### [ ] [needs-user-call] Question 11: after a first change, is a challenger compared with the rule in force? (25)
+- category: product
+- context: audit row SIM-C; chunk 18.8 (the day-one shadow, by design); plan spec 25, Open questions; part of Q-bar.
+- options: (a) the day-one shadow, as today; (b) the rule in force, the one the challenger would replace; (c) both must be beaten.
+- default taken: none; no chunk. No favourite: each sets how hard the bar is after a first change (interview rules, rule 12). Chunk 25.5 pins today's behaviour.
+
+### [ ] [needs-user-call] Question 13: what does the charter s6 review (about March 2027) judge? (25)
+- category: product
+- context: `CHARTER.md` s6; audit rows SIM-A, SIM-B; plan spec 25, Open questions. By design no rule can pass the bar before about March 2027 (60 forward sessions).
+- options: (a) as written: "nothing passed" leads to a re-scope; (b) the bar's power and the plumbing, not a forward pass; (c) a later date.
+- default taken: none; no chunk. No favourite: it is your goal and scope (interview rules, rule 12).
+
+### [ ] [needs-user-call] Question 15: how much of the AI allowance goes to independent checks of the code? (25)
+- category: money
+- context: `CHARTER.md` s3; ADR-0009; the suite let 3 of 16 planted defects through and 202 of 791 mutants survived; this audit used about 5.4 to 7.3 million subagent tokens; plan spec 25, Open questions.
+- options: (a) nothing beyond `pr-review`; (b) a monthly sliced audit with planted defects; (c) a second reviewer model on every pull request that touches `engine/` or `scripts/loop_*`.
+- default taken: none; no chunk. No favourite: it spends your money (interview rules, rule 12).
 
 ### [ ] [needs-user-call] Q-secrets: should a daily simulation with no Alpaca secrets end red? (26)
 - category: product
@@ -92,7 +110,7 @@ date: 2026-12-08
 
 ### [ ] [needs-user-call] Specs 25 and 26 cover the scripts side of the 2026-12-08 audit; known rows are questions (25, 26)
 - category: product
-- context: plan specs 25 and 26, "Finding to chunk"; the same scope rule as spec 24 (`new` and `known in part` are chunks). Rows SIM-, X-, PL-, CR-, MU-, TW- are in the findings file from its follow-up commit; their tiers are the file's (SIM-A to SIM-D tier 1, SIM-E tier 2, SIM-F tier 4; CR-A tier 2, CR-B to CR-F tier 4; PL-A to PL-C tier 3); MU is taken as tier 3. The grid cutoff plant is not a finding (an existing test catches it).
+- context: plan specs 25 and 26, "Finding to chunk"; the same scope rule as spec 24 (`new` and `known in part` are chunks). Rows SIM-, X-, PL-, CR-, MU-, TW- are in the findings file from its follow-up commit; their tiers are the file's (SIM-A to SIM-D tier 1, SIM-E tier 2, SIM-F tier 4; CR-A tier 2, CR-B to CR-F tier 4; PL-A to PL-C tier 3); MU-A onward (the 15 most serious of 202 survivors of 791 mutants) are taken as tier 3 until the file gives their tiers. The P4-G late-run path is spec 24's (24.2); 25.3's A6 is split into the sell, the buy and the sizing equity. The grid cutoff plant is not a finding (an existing test catches it).
 - default taken: 28 chunks in spec 25 and 26 in spec 26, every one S or M, each proving its row with a failing test first. Dropped: the P4-G retry (D?p4g-no-retry), the "a refusal counts as a run" half of P4-I (not a defect), and a reconcile caller for TW-4 (spec 24 "Later"). Merged: the `daily-sim.yml` `ls-remote` fix into 26.5; the P4-A sizing case into 25.3, reused by 26.13.
 
 ### [ ] [needs-user-call] D?spec25-lanes and D?spec26-lanes: Asap only for P1-A, P1-C and the P4-A pins (25, 26)
@@ -177,7 +195,7 @@ date: 2026-12-08
 
 ### [ ] [needs-user-call] D?readings-follow-code, D?pin-bite, D?replay-rows: tests and spec text, no number moves (26)
 - category: engineering
-- context: audit rows CR-A to CR-F, PL-A to PL-C, MU, TW-3; plan spec 26 chunks 26.2, 26.20, 26.22, 26.25.
+- context: audit rows CR-A to CR-F, PL-A to PL-C, MU-A onward, TW-3; plan spec 26 chunks 26.2, 26.20, 26.22, 26.25.
 - default taken: the specs follow the code where a clean-room build had to read it; each pin is shown red on its planted line in the pull request; three stored rows are replayed in CI.
 
 ### [ ] [needs-user-call] D?watch-thresholds, D?watch-weights, D?loop-from-main, D?readback-form: the loop's tripwires (26)

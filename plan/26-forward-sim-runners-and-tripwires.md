@@ -19,8 +19,9 @@ follow-up commit adds to the same findings file the sections X
 planting one-line defects: the suite caught 13 of 16 plants),
 CR (six clean-room readings: where a blind rebuild had to read
 the code, because the spec says otherwise or says nothing),
-MU (surviving mutants: 43 of 149 so far; the final count comes
-with that commit) and TW (tripwires from the loop pre-mortem).
+MU (the mutation test of the suite: 791 mutants, 589 killed,
+202 survived, 156 judged real gaps; the 15 most serious are filed
+as rows MU-A onward) and TW (tripwires from the loop pre-mortem).
 Rows with ids SIM-, CR-, PL-, X-, MU- and TW- are in that file
 from the follow-up commit. This spec takes P3, P5, X-A, X-C,
 X-D, PL, CR, MU and TW. Spec 25 takes P1, P2, P4, SIM and the
@@ -177,7 +178,7 @@ its file in `tests/test_cloud_loop_workflows.py`.
 - `daily-sim.yml`: the `paper-config` reads and the branch update
   (26.5: keep main's file, the two `ls-remote` checks, never
   overwrite a day's file); the fetch list (26.6). Chunks 19.3,
-  20.2, 20.8 and spec 23's 23.2 edit other lines; each
+  20.2, 20.8 and spec 23's 23.3 (the BIL fetch) edit other lines; each
   recomputes the pin.
 - `verify-data.yml`: the fetch's end date (26.17).
 
@@ -313,8 +314,8 @@ Each item names the rows it closes.
   what the cash buys, fee included, with the `clipped_buy` note
   an equity buy gets: with a gap of 0.30% and of 0.50% above the
   signal close, the rule is long afterwards in both. The cash
-  left is at least 0 and under one cent of one more 6-decimal
-  step. (X-A)
+  after the fill is not below 0 and is less than the price of one
+  more 6-decimal step of the asset. (X-A)
 - **A27** A buy is still refused when the cash after the fee
   buys nothing; whole-share and option buys are never clipped;
   an equity buy clips exactly as before. (X-A, CR-A)
@@ -377,8 +378,8 @@ Each item names the rows it closes.
 - **A40** The `verify-data` workflow never fetches a date after
   2024-12-02; with matching data its comparison exits 0. (P5-F)
 - **A41** A cross-check gap equal to the limit passes (1.0 and
-  3.0 as typed, and after float arithmetic); the 37 to 241 wrong
-  blocks of the proof are 0. (P5-G)
+  3.0 as typed, and after float arithmetic); no case in the
+  proof's list blocks. (P5-G)
 - **A42** Given the QuantConnect window and capital, a window or
   capital that differs from ours blocks and the verdict names
   the difference; not given, the verdict says "window not
@@ -411,13 +412,13 @@ Each item names the rows it closes.
   checkout, not main" on the day's page. (TW-5)
 - **A50** The day's page and the decision log line name the
   commit the scripts ran from. (TW-5)
-- **A51** Tests pin the highest-ranked surviving mutants of the
-  findings file's MU section, at most 20, each named after its
+- **A51** Tests pin the MU rows of the findings file (MU-A
+  onward), at most 20, each named after its
   mutant id, green on today's code and red under its mutant. A
   mutant in a line an open chunk rewrites, or already pinned by
   26.20, is skipped. (MU)
 - **A52** The harness re-run on the pinned mutants shows them
-  killed; the MU section's survivor count falls by the number
+  killed; the survivor count (202 of 791) falls by the number
   pinned, and each remaining survivor has a reason. (MU)
 - **A53** A grid spec that lists the same strategy entry twice,
   or the same dial value twice (`months: [6, 6]`), is refused at
@@ -520,17 +521,35 @@ chunks on `main` yet).
 - **Spec 23.** 23.2 (held) rewrites the forward runner: if it
   lands first, 26.4 and 26.13 must cover the BIL leg. 23.6 edits
   `tests/test_sim_gap.py`; 26.7 should land first or rebase.
-  23.2 and 23.3 edit `daily-sim.yml`: recompute the pin after
-  each.
+  23.3 edits `daily-sim.yml` (the BIL fetch); 26.6's
+  `--list-symbols` must include the cash symbol when 23.2 is on.
+  23.3 and 26.6 land in the order the owner merges them; the
+  second recomputes the pin.
 - **Spec 22** adds grid keys; 26.1 keys on the whole combination,
-  so they are in the row key with no change.
+  so they are in the row key with no change. 22.2 adds the two
+  keys where `engine/grid.py` builds a strategy item; 26.23 (spec
+  load) and 26.19 (the bar-file check) edit the same file. Spec
+  22's row sits above this one, so 22.2 lands first and 26.23 and
+  26.19 rebase on it.
 - **Chunk 19.3.** `scripts/forward_sim.py` already has
   `--generated`, and `candidates()` already matches generated
   entries with `rule_key`; the rule-in-force match still uses
   `==` (P3-G, 26.4).
-- **Question 7 (spec 25)** names `engine/governor.py`. 26.24 is
-  not held by today's rule (ADR-0033 holds plot files only); the
-  builder asks for the owner's look in the pull request.
+- **26.24 and `engine/governor.py`.** Question 7 (spec 25) asks
+  whether the governor file should be held for review; 26.24 is
+  not held by today's rule (ADR-0033 holds plot files only). It
+  changes no threshold (see the chunk).
+- **Within this spec.** 26.13 after 26.3 and 26.4 (the same entry
+  loop of `scripts/forward_sim.py`); 26.6 after 26.4 (the same
+  file). 26.11 after spec 24's 24.26 as well as 24.18 and 24.19
+  (nearby lines of `engine/broker.py`). 26.25 after spec 24's
+  24.15: A58 fails until then. Spec 24 orders 24.15 before spec
+  22's 22.1 (both change `VolTarget`).
+- **Specs 25 and 26 together.** 25.19 lands first and writes the
+  `ls-remote` wrapper; 26.5 reuses it (26.5 needs 25.19). 25.2
+  (asap) makes the worktree of `origin/main` for step 7; 26.21
+  reuses that worktree for every script, so there is one worktree
+  a run.
 
 ## Finding to chunk
 
@@ -549,9 +568,9 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | P5-D | 2 | new | 26.8 |
 | X-A | 2 | known in part | 26.11 |
 | CR-A | 2 | known in part | 26.11 |
-| TW-1 | 2 | new | 26.12 |
-| TW-2 | 2 | new | 26.13 |
-| TW-3 | 2 | new | 26.2 |
+| TW-1 | 2 | none in the findings file | 26.12 |
+| TW-2 | 2 | none in the findings file | 26.13 |
+| TW-3 | 2 | none in the findings file | 26.2 |
 | P3-F | 3 | known in part | 26.4 |
 | P3-G | 3 | new | 26.4 |
 | P3-H | 3 | known in part | 26.6 |
@@ -565,22 +584,27 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | PL-A | 3 | new | 26.20 |
 | PL-B | 3 | new | 26.20 |
 | PL-C | 3 | new | 26.20 |
-| TW-4 | 3 | known in part | known: spec 24 "Later" (a caller for `engine/reconcile.py`, S5-D, pull request 110) |
-| TW-5 | 3 | new | 26.21 |
-| MU | 3 | new | 26.22 |
+| TW-4 | 3 | none in the findings file | known: spec 24 "Later" (a caller for `engine/reconcile.py`, S5-D, pull request 110) |
+| TW-5 | 3 | none in the findings file | 26.21 |
+| MU-A onward | 3 | new | 26.22 |
 | P3-K | 4 | new | 26.4 |
 | P5-J | 4 | new | 26.8 |
 | X-C | 4 | new | 26.23 |
 | X-D | 4 | new | 26.24 |
-| CR-B | 4 | new | 26.25 |
+| CR-B | 4 | known in part | 26.25 |
 | CR-C | 4 | new | 26.25 |
 | CR-D | 4 | new | 26.25 |
-| CR-E | 4 | new | 26.25 |
+| CR-E | 4 | known in part | 26.25 |
 | CR-F | 4 | new | 26.25 |
-| TW-6 | 4 | new | 26.26 |
+| TW-6 | 4 | none in the findings file | 26.26 |
 
 26.5 also closes the `daily-sim.yml` half of P4-E, a row of spec
-25.
+25. The findings file gives the TW rows no Plan tag; TW-4's
+"known" is this spec's reading (spec 24 "Later").
+
+**Tier 1 rows whose fix waits on you**
+
+None. P5-A, the one tier 1 row here, is fixed by 26.1.
 
 ## Chunks
 Measure: 61 open · 0 closed · next A62
@@ -619,7 +643,7 @@ Measure: 61 open · 0 closed · next A62
     `tests/test_warmup.py`, `docs/specs/loop-log.md`.
   - Fails first: p3-opus `t3_gaps.py` (a, b), `t2_warmup.py`,
     p3-sonnet `t2.py`, `t7.py`, `t3.py`.
-- [ ] **26.5** The daily-sim workflow keeps main's config when the branch lacks a file, never overwrites a day's file, and stops on a failed `ls-remote` · M · closes A13, A14, A15 · needs 20.1, 20.8
+- [ ] **26.5** The daily-sim workflow keeps main's config when the branch lacks a file, never overwrites a day's file, and stops on a failed `ls-remote` · M · closes A13, A14, A15 · needs 20.1, 20.8, 25.19
   - Findings P3-C, P3-D, and P4-E's `daily-sim.yml` half (spec
     25's row). D?sim-keep-main-config, D?sim-keep-first,
     D?ls-remote-exit. The owner merges.
@@ -631,7 +655,7 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: p3-opus `t8_workflow_git.sh` (A) and p4-opus
     `t7_ls_remote.sh` as tests; a rerun-same-day test with a fake
     `daily-sim` worktree.
-- [ ] **26.6** The daily simulation fetches every symbol the AI replay needs, from one list · S · closes A16 · needs 26.5
+- [ ] **26.6** The daily simulation fetches every symbol the AI replay needs, from one list · S · closes A16 · needs 26.4, 26.5
   - Finding P3-H. D?sim-symbol-list. The owner merges.
   - `scripts/forward_sim.py` (`--list-symbols`), edits
     `.github/workflows/daily-sim.yml` (the fetch list); recomputes
@@ -667,8 +691,8 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: N after one step-6 backtest with `--trials` is
     not one higher today.
 - [ ] **26.11** A crypto buy short of cash at the open is filled for the cash, as an equity buy is, and the broker specs say so · M · closes A26, A27, A28 · needs —
-  - Findings X-A, CR-A. D?crypto-clip. After spec 24's 24.18 and
-    24.19.
+  - Findings X-A, CR-A. D?crypto-clip. After spec 24's 24.18,
+    24.19 and 24.26.
   - `engine/broker.py` (the crypto exclusion and a clip that
     solves for the proportional fee), `tests/test_broker.py`,
     `tests/test_fractional_crypto.py`, `docs/specs/sim-broker.md`,
@@ -684,7 +708,7 @@ Measure: 61 open · 0 closed · next A62
     `tests/test_daily_loop_skill.py`).
   - Fails first: the script does not exist (import fails); the
     flag cases are the seeded files of A30.
-- [ ] **26.13** Each day the paper run's dollar target is compared with the simulator's position for the same rule · M · closes A32, A33, A34 · needs 25.3, 26.7
+- [ ] **26.13** Each day the paper run's dollar target is compared with the simulator's position for the same rule · M · closes A32, A33, A34 · needs 25.3, 26.3, 26.4, 26.7
   - Finding TW-2. D?watch-weights, D?watch-thresholds. After spec
     24's 24.1. Reports only; its sizing case reuses 25.3's
     fixture instead of measuring the sizing again.
@@ -752,10 +776,18 @@ Measure: 61 open · 0 closed · next A62
   - Finding TW-5. D?loop-from-main.
   - Edits `.claude/skills/daily-loop/SKILL.md` (step 1 and the
     `PY` lines; pin test `tests/test_daily_loop_skill.py`).
-  - Fails first: the skill has no fetch or worktree words today.
+  - Reuses the worktree of `origin/main` that 25.2 makes for
+    step 7 (25.2 is asap). The scripts are run as
+    `cd <worktree> && python scripts/...`; `.claude/settings.json`
+    allows `python scripts/:*`, so if that form is refused the
+    chunk parks with the exact allow-list line for the owner, as
+    25.2 does.
+  - Fails first: step 4 has `git fetch origin main` but no
+    `git worktree` words; a test asserts the worktree, its use
+    for each `PY` line and its removal.
 - [ ] **26.22** The highest-ranked surviving mutants each get a test, at most 20 · M · closes A51, A52 · needs 26.20
-  - Finding MU (43 of 149 mutants survived so far; the final count
-    and ranking come with the findings follow-up). D?pin-bite.
+  - Findings MU-A onward (the 15 most serious of 202 survivors
+    of 791 mutants). D?pin-bite. Anytime.
   - The test files of the mutated modules, the findings file's MU
     section (survivors list updated).
   - Fails first: each test is red under its mutant; the pull
@@ -768,15 +800,18 @@ Measure: 61 open · 0 closed · next A62
     `attempt_count` 2 today.
 - [ ] **26.24** An exact 22% or 15% fall to the cent reads as exact in the governor · S · closes A54 · needs —
   - Finding X-D. D?governor-cent. Edits `engine/governor.py`
-    (`drawdown_pct` only): no limit value and no threshold
-    changes. The builder asks for the owner's look (question 7).
+    (`drawdown_pct` only).
+  - Changes no threshold: the 15% and 22% bars stay; an exact
+    fall that reads 21.999999999999996% today reads 22%, as the
+    limit says.
   - `engine/governor.py`, `tests/test_governor.py`,
     `docs/specs/governor.md`.
   - Fails first: proof `c09_governor.py`: peak 1003.5, equity
     782.73 is allowed today.
 - [ ] **26.25** The specs say what the code does for the open mark, the two roundings, the governor's price, TSMOM and the Sharpe ratio · M · closes A46, A55, A56, A57, A58, A59 · needs 26.11
-  - Findings CR-B to CR-F. D?readings-follow-code. After spec 24's
-    24.15 and 24.19. No number changes.
+  - Findings CR-B to CR-F. D?readings-follow-code. Builds after
+    spec 24's 24.15 (A58 fails until then) and 24.19. No number
+    changes.
   - New `tests/test_spec_readings.py`, `docs/specs/sim-broker.md`,
     `docs/specs/governor.md`, `docs/specs/strategies.md`,
     `docs/specs/backtest-metrics.md`, `docs/specs/loop-log.md`.

@@ -280,8 +280,9 @@ Each item names the rows it closes.
   equals the last line's `rule_after` and that line is dated D;
   otherwise exit 2 naming both rules. After the proof's
   sequence (the bar refuses a change, the rule is not put back)
-  and after a corrupt decisions file, the check exits 2. (P1-A,
-  P1-C)
+  and after a corrupt decisions file, the check exits 2. With
+  an empty decisions file it exits 2 naming "no logged day",
+  and the skill then pushes no rule change. (P1-A, P1-C)
 - **A4** The daily-loop skill runs the check of A3 before it
   commits `paper_rules.yaml`, and on exit 2 puts
   `<tmp>/before.yaml` back, pushes no rule change and reports;
@@ -291,13 +292,17 @@ Each item names the rows it closes.
 - **A5** The skill's step 7 passes `--results-dir` from a
   checkout of `origin/main` fetched in the same run; a skill
   test checks it. (P1-G)
-- **A6** Tests pin today's order sizing, passing on today's
-  code: a buy-and-hold holding worth $2,189 (19.9 shares, price
-  now $110) on a $100,000 account gets a sell of 1.81 shares; a
-  holding worth $1,194 (price fell to $60) gets a buy of about
-  $806 back to $2,000; with account equity at or above $2,000
-  the sizing equity is exactly $2,000, and below it the
-  account's equity. (P4-A)
+- **A6** A test pins today's sizing after a gain, passing on
+  today's code: a buy-and-hold holding worth $2,189 (19.9
+  shares, price now $110) on a $100,000 account gets a sell of
+  1.81 shares (1.808639). (P4-A)
+- **A41** A test pins today's sizing after a loss, passing on
+  today's code: a holding worth $1,194 (19.9 shares, price fell
+  to $60) gets a buy of 13.267495 shares, about $796, back to
+  $1,990 (the 0.5% sizing buffer). (P4-A)
+- **A48** A test pins today's sizing equity: with account equity
+  at or above $2,000 it is exactly $2,000, and below $2,000 it
+  is the account's equity. (P4-A)
 - **A7** A script on seeded synthetic bars only (no file under
   `data/`, nothing named holdout) prints, for fixed $2,000
   sizing and for the simulator's compounding slice, over the
@@ -336,8 +341,9 @@ Each item names the rows it closes.
   `docs/specs/loop-log.md` "Evidence bar" names the harness and
   the SIM-F redundancy. (SIM-A to SIM-F, record)
 - **A12** A registry line that `loop_decision.py` writes carries
-  `recorded` equal to `--date`, whatever the machine's date;
-  other callers pass their run's date. (P1-J)
+  `recorded` equal to `--date`, whatever the machine's date
+  (`registry_lines` does not pass it today; `engine/generator.py`
+  already passes its day). (P1-J)
 - **A13** `tests/test_evidence_bar.py` pins today's answers, each
   with a comment naming the row and the owner question that
   would flip it: a rule first scored on session 59 meets limb 1
@@ -479,12 +485,6 @@ Each item names the rows it closes.
   file, even 22% below the peak; the de-risk answer it prints is
   the one a submit run would get. A submit run still writes
   them. (X-F)
-- **A41** On a fake clock: a run at 00:05 UTC on D+1 for signal
-  bar D sends its orders; the 23:43 UTC run on D+1 for signal
-  bar D+1 then sends its own and is not refused as "orders were
-  already logged today". A second run for bar D+1 still sends
-  nothing. (P4-G, the new-bar half; extends spec 24's A3 and
-  A4)
 - **A42** `loop_fence.py` refuses a path or branch name holding a
   full-width slash, an NTFS stream name (`:` in a path part) or
   a zero-width or other invisible character, and empty
@@ -498,7 +498,8 @@ Each item names the rows it closes.
   close)
 - **A44** The alert text for a refusal that quotes `PA3ABCD12345`
   (letters and digits), a token ending in `==`, and an 8-digit
-  run shows none of the three. (P4-L)
+  run shows none of the three. The 8-digit run is scrubbed
+  today and is a pin; the other two fail first. (P4-L)
 - **A45** An error from `scripts/pr_review_input.py` that names a
   file holding a newline prints on one line, the name cut to a
   fixed length with no control characters; the answer stays
@@ -516,7 +517,11 @@ Each item names the rows it closes.
 - P4-G, the after-midnight path: 24.2's A3 (same signal bar,
   before or after 00:00 UTC). The lookup after a send that
   raised: 24.9's A17. The retry after "not received" is dropped
-  (D?p4g-no-retry). The late-run path is A41 here.
+  (D?p4g-no-retry). The late-run path (a 00:05 UTC run for bar
+  D does not block the 23:43 UTC run for bar D+1) passes once
+  24.2 keys the guard on the signal bar; it is proposed to spec
+  24 as an item of 24.2, not kept here, since it cannot fail
+  first after 24.2.
 - P4-K, the latch half: 24.7's A14.
 - S4-K sightings from the P4 side (a crash after the sealed
   append, `--rev` twice): 24.25's A47. Two more P4 sightings
@@ -536,33 +541,46 @@ wording.
   size traded every day (gains taken out, losses topped up from
   the account), or a starting stake that grows and shrinks with
   the strategy, as the simulator assumes? This is the same
-  question as spec 24's "Order sizing on the slice" (spec 24,
-  Open questions); it is printed once here. It must be answered
-  together with ADR-0046 (Proposed, spec 24), and before 24.8
-  lands: after 24.8, a slice that has lost money and still sizes
-  at $2,000 has full buys refused (over 100% of slice equity).
-  - (a) Fixed $2,000 each day, as today; the simulator and the
-    gap report get a fixed-dollar mode.
-  - (b) A starting stake: sizing follows the slice's equity, so
-    it can exceed $2,000 after gains.
-  - (c) Capped: sizing is the lower of the slice's equity and
-    $2,000; losses stay lost and gains above $2,000 are trimmed.
-  - Recommendation: (b) if "caps buying power at $2,000" was
-    meant as the start, since the simulator's scores are what
-    the loop acts on; (c) if the cap is meant to be hard.
-  - Default taken: none. 25.3 pins and measures; 25.11 is held.
+  question as spec 24's "Order sizing on the slice"; it is
+  printed once, here, and spec 24 points to it. It must be
+  answered together with ADR-0046 (Proposed, spec 24), and
+  before 24.8 lands: after 24.8, a slice that has lost money and
+  still sizes at $2,000 has full buys refused (the resulting
+  position is over 100% of slice equity).
+  - No favourite: this is about your own money (interview
+    rules, rule 12). The options run from least to most money
+    at work.
+  - (a) Capped: sizing is the lower of the slice's equity and
+    $2,000. Losses stay lost and gains above $2,000 are trimmed;
+    after a gain the paper run still trades a different strategy
+    from the simulated one.
+  - (b) Fixed $2,000 each day, as today: losses are topped up
+    from the account and gains taken out; the simulator and the
+    gap report get a fixed-dollar mode so the two match.
+  - (c) A starting stake: sizing follows the slice's equity, up
+    after gains and down after losses, as the simulator assumes.
+  - (d) Reset or close out the paper account so it holds only
+    $2,000 (the pre-mortem's third option): account and slice
+    are then one, which also settles much of ADR-0046.
+  - Default taken: none. 25.3 pins and measures (A7 gives the
+    drift between (b) and (c) on synthetic paths); 25.11 is
+    held.
 - **Question 7 (P4-D).** Should a pull request that changes
   `CHARTER.md`, `config/limits.yaml`, an ADR, a workflow, or
   deletes `config/STOP` be held for you, as ADR-0033 chose for
   plot files only?
-  - (a) Leave as is.
-  - (b) `scripts/pr_hold.py` holds on a fixed list of paths.
-  - (c) The review's automatic-fail list names the charter,
-    workflows and the stop flag (a fail, not a hold).
-  - (d) Both (b) and (c).
-  - Recommendation: (d). A change to ADR-0033 point 3 is a new
-    ADR, which only you set Accepted. Answer in the same sitting
-    as chunk 10.3.
+  - (a) `plot` only, as today.
+  - (b) Also `CHARTER.md`, `config/limits.yaml`, ADRs, workflows
+    and the removal of `config/STOP`.
+  - (c) Those, plus `engine/governor.py`, `engine/overfit.py` and
+    `scripts/loop_decision.py`.
+  - For (b) and (c): a hold in `scripts/pr_hold.py`, an
+    automatic fail in the review, or both.
+  - Recommendation: (c), as both a hold and a fail (the
+    pre-mortem's favourite too): those files set what counts as
+    evidence and what a limit measures. A change to ADR-0033
+    point 3 is a new ADR, which only you set Accepted. Answer in
+    the same sitting as chunk 10.3.
   - Default taken: none. 25.21 pins; 25.22 is held.
 - **Question 8 (P1-F).** Should a rule whose fragile mark is not
   known (null) pass the "not fragile" limb of ADR-0036's
@@ -583,6 +601,10 @@ wording.
   - Recommendation: (a): the log is the record of what was in
     force. 25.2 closes the "refused change trades" path whatever
     the answer.
+  - Until you answer: after 25.2, a rules file you edit by hand
+    on `paper-config` makes the check exit 2 each day, and the
+    loop pushes no rule change. You log your edit with
+    `--owner-override` (your flag; the loop never passes it).
   - Default taken: none. 25.9 is held.
 
 **Raised by this spec**
@@ -615,21 +637,70 @@ wording.
   (K=1, N as coded) and that at N=168 no advantage up to 5 does;
   and that the challenger's own Sharpe, not its lead, is tested
   with a 0.95 test re-run every session.
-  Should ADR-0036's bar change in any way?
-  - (a) Not yet: build 25.4 and 25.5, wait for spec 21's
-    paired-test numbers, then decide by a new ADR with both in
-    hand.
-  - (b) Add a correction for daily looks now, keeping the other
-    limbs.
-  - (c) Replace limb 4 with a comparative test of challenger
-    against the rule in force now, ahead of spec 21's numbers.
-  - (d) Keep the bar and record the measured rate and power as
-    known limits.
-  - Recommendation: (a). ADR-0036's own "what would change this"
-    asks for a test with the same false-pass rate, and the
-    harness is what shows that rate.
-  - Default taken: (a)'s first half only: 25.4 and 25.5 are
-    built; nothing about the bar changes.
+  Do you want ADR-0036 looked at again now, or after the
+  paired-test numbers of spec 21's 21.4? The findings file's
+  question 10 lists four options:
+  - (a) Keep ADR-0036 and accept that the rule will not change
+    within a year.
+  - (b) Answer spec 24's S3-A question with its option (a) or
+    (b): an even harder bar.
+  - (c) Answer S3-A with its option (c): the challenger is left
+    out of the spread and the limb fails closed on alike rules,
+    so near-copies cannot pass.
+  - (d) Replace limb 4, by a new ADR, with a paired test once
+    21.4 reports.
+  - No favourite among (a) to (d): they set how much risk of a
+    false change you accept (interview rules, rule 12). The
+    pre-mortem favours (c) now and (d) later. On timing, the
+    recommendation is to decide once 25.5 and 21.4 have
+    reported: ADR-0036's own "what would change this" asks for a
+    test with the same false-pass rate, and those are the
+    numbers that show it.
+  - Default taken: 25.4 and 25.5 are built; nothing about the
+    bar changes.
+- **Question 11 (SIM-C).** Once a first change has been made,
+  should a challenger be compared with the rule it would replace
+  rather than with the day-one shadow?
+  - (a) The day-one shadow, as today (by design, chunk 18.8).
+  - (b) The rule in force, the one the challenger would replace.
+  - (c) Both must be beaten.
+  - No favourite: each sets how hard the bar is after a first
+    change, which is part of Q-bar. Today a second change is
+    never compared with the rule in force (SIM-C).
+  - Default taken: none; no chunk. 25.5 pins today's behaviour.
+- **Question 13 (charter s6).** What does the review about three
+  months after signing (about March 2027) judge?
+  - (a) As written: "nothing passed" leads to a re-scope.
+  - (b) The bar's power and the plumbing, not a forward pass.
+  - (c) A later date.
+  - No favourite: it is your goal and scope (interview rules,
+    rule 12). What the evidence shows: by design no rule can
+    pass the bar before about March 2027 (60 forward sessions),
+    and SIM-B says an edge is rarely seen within a year; the
+    pre-mortem favours (b).
+  - Default taken: none; no chunk.
+- **Question 15 (charter s3, ADR-0009).** How much of the AI
+  allowance goes to independent checks of the code?
+  - (a) Nothing beyond `pr-review`.
+  - (b) A monthly sliced audit with planted defects (this
+    night's audit used about 5.4 to 7.3 million subagent
+    tokens).
+  - (c) A second reviewer model on every pull request that
+    touches `engine/` or `scripts/loop_*`.
+  - No favourite: it spends your money (interview rules, rule
+    12). What the evidence shows: the suite let 3 of 16 planted
+    defects through, and 202 of 791 mutants survived.
+  - Default taken: none; no chunk.
+
+**Tier 1 rows whose fix waits on you**
+
+| Row | What the chunk does now | Question that unblocks the fix |
+|---|---|---|
+| P1-B | 25.7 pins limb 1's count and shows the first scored date | Q-count (25.8) |
+| P1-C | 25.2 stops a refused change from trading; the chain break is still logged as today | question 9 (25.9) |
+| P2-A | 25.10 pins the cases at the bar and the scorecard | spec 24's S3-A question (24.5) |
+| P4-A | 25.3 pins today's sizing and measures the drift | question 6, with ADR-0046 (25.11) |
+| SIM-A to SIM-D | 25.4 and 25.5 measure the bar and pin the rates | Q-bar, and question 11 for SIM-C |
 - **Spec 24's S3-A question** covers P2-A's fix and is not asked
   again. For P2-A: its options (a), (b) and (c) end the lone
   challenger raising its own bar; (a) and (b) also end
@@ -664,8 +735,9 @@ yet, so `needs` lists only chunks the plan holds.
   the near-copy pin flips too.
 - **Spec 24, 24.29 and 24.5.** 25.10 and 25.15 come after 24.29
   (same test file, same pin pattern). 25.15 edits the overfit
-  section next to 24.5's lines and should land before 24.5,
-  which rebases.
+  section next to 24.5's lines and lands before 24.5, which
+  rebases; 25.16 follows 25.15. So 24.5 lands after 25.15 and,
+  if you agree, after 25.5.
 - **Spec 24, 24.3 and 24.4** change `load_rule` in
   `scripts/loop_decision.py` and every rules reader; 25.1 and
   25.2 change `main`. No logical order; the second rebases.
@@ -682,13 +754,28 @@ yet, so `needs` lists only chunks the plan holds.
 - **Spec 24, 24.25.** Recommend adding two facts to its A47: an
   empty folder is a non-zero exit, and a crash before the meta
   update leaves a rerun that records the split.
-- **Spec 21 (paired challenger test).** Its A5 wants
-  `scripts/loop_decision.py` and `engine/overfit.py`
-  byte-identical to `origin/main` at its close; chunks here
-  change both, none touches limb 4's value. 25.4 should land
+- **Spec 21 (paired challenger test).** Its A5 compares
+  `scripts/loop_decision.py` and `engine/overfit.py` with
+  `origin/main` at its close, so chunks here that land first do
+  not break it; none touches limb 4's value. 25.4 should land
   before 21.3 so 21.3 can reuse its equality fixture. Spec 21
   measures limb 4 against a paired test; 25.5 measures the whole
   bar as coded. They are not duplicates.
+- **`scripts/daily_paper_run.py`, one run function.** 24.9,
+  25.17, 25.24 and 25.11 all edit it, after 24.1 and 24.2. Order:
+  24.9, then 25.17, then 25.24, then 25.11 (held); each rebases
+  on the one before.
+- **`scripts/loop_decision.py`, `decide` and `main`.** 25.12 lands
+  before the held 25.8 and 25.9, which rebase on it; 25.9 also
+  follows 25.2.
+- **`scripts/loop_scorecard.py`.** 25.12 (`load_forward`, `main`)
+  lands before 25.28, which edits the same functions.
+- **The `ls-remote` wrapper.** 25.19 writes it; spec 26's 26.5
+  reuses it and needs 25.19.
+- **The daily-loop skill and `origin/main`.** 25.2 (asap) makes a
+  worktree of `origin/main` for `--results-dir`; spec 26's 26.21
+  reuses that one worktree for the loop's scripts instead of
+  making a second.
 - **Spec 23, 23.5** edits the same `weights_to_orders` call as
   25.17. Whichever lands second reads the other's per-symbol
   price loop.
@@ -731,7 +818,7 @@ Every P1, P2, P4 and SIM row, and the X rows this spec takes.
 | P4-D | 2 | known in part | 25.21 (pins), 25.22 (held, question 7) |
 | P4-E | 2 | new | 25.19 (`paper-run.yml`), 26.5 (`daily-sim.yml`) |
 | P4-F | 2 | known in part | 25.20 |
-| P4-G | 2 | new | covered by 24.2 and 24.9; the late-run path 25.24 (A41); the retry is dropped (D?p4g-no-retry) |
+| P4-G | 2 | new | covered by 24.2 (the after-midnight and late-run paths) and 24.9 (the lookup); the retry is dropped (D?p4g-no-retry) |
 | P4-H | 2 | new | 25.20 |
 | P4-I | 2 | known in part | 25.23 (lateness). The "a refusal counts as a run" half is not a defect: every record on the ledger branch is written by a run, and with 25.24 a refused run writes no decision, so reading only `decision` records would flag a live run |
 | P4-J | 2 | covered by 10.3 | covered by 10.3 |
@@ -753,7 +840,7 @@ Every P1, P2, P4 and SIM row, and the X rows this spec takes.
 | X-F | 4 | new | 25.24 |
 
 ## Chunks
-Measure: 47 open · 0 closed · next A48
+Measure: 48 open · 0 closed · next A49
 
 - [ ] **25.1** A second loop run on a logged day cannot slip a rule change through, and a log without a final newline writes nothing · S · closes A1, A2 · needs —
   - Findings P1-A, P1-I. Asap. D?same-day.
@@ -771,7 +858,7 @@ Measure: 47 open · 0 closed · next A48
     `t1_decision.py` T2 and p1-sonnet `t_decision2.py` case 5, and
     the corrupt log of p1-opus `t7_decision.py` T8, each ending in
     a check that must exit 2.
-- [ ] **25.3** The paper run's fixed $2,000 sizing is pinned by tests and its drift from the simulated rule is measured, with no change to what is traded · M · closes A6, A7 · needs —
+- [ ] **25.3** The paper run's fixed $2,000 sizing is pinned by tests and its drift from the simulated rule is measured, with no change to what is traded · M · closes A6, A7, A41, A48 · needs —
   - Finding P4-A (pins and measurement). Asap. D?pin-first,
     D?drift-measure. The numbers are for question 6.
   - `tests/test_daily_paper_run.py`, new `scripts/sizing_drift.py`
@@ -781,7 +868,7 @@ Measure: 47 open · 0 closed · next A48
   - Fails first: `tests/test_sizing_drift.py` (the script does not
     exist). The pins pass on today's code by design; their numbers
     come from p4-opus `t2_wrong_orders.py` (D) and `t6_daily_stop.py`.
-  - Spec 26's 26.13 reuses the A6 fixture for its sizing canary.
+  - Spec 26's 26.13 reuses the A41 fixture for its sizing canary.
 - [ ] **25.4** A seeded simulation of the evidence bar as coded is in the repo, and a test shows it agrees with the real bar point by point · M · closes A8 · needs —
   - Findings SIM-A, SIM-B (instrument). D?bar-sim-copy. Measures,
     changes nothing.
@@ -846,8 +933,10 @@ Measure: 47 open · 0 closed · next A48
     `docs/specs/alpaca-adapter.md`. Does not edit `config/limits.yaml`.
   - Fails first: 25.3's pins flip to the chosen answer.
 - [ ] **25.12** A future date or a stale forward file cannot wedge the logs or pass the bar, and the scorecard says when its forward file is old · M · closes A19, A20, A21 · needs 20.3, 25.1
-  - Findings P1-D, P2-E. D?fresh-forward, D?future-date. No
-    threshold changes: a stale file reads as "not known".
+  - Findings P1-D, P2-E. D?fresh-forward, D?future-date.
+    Changes no threshold: no limb's number moves; a forward file
+    older than the last session reads as "not known", which the
+    bar already fails.
   - `scripts/loop_decision.py`, `scripts/loop_idea.py`,
     `scripts/loop_scorecard.py` (`load_forward`, `main`), edits
     `.claude/skills/daily-loop/SKILL.md` step 5 (pass `--date`; pin
@@ -938,8 +1027,8 @@ Measure: 47 open · 0 closed · next A48
     `docs/specs/alerts.md` ("Heartbeat").
   - Fails first: a YAML test reading a weekly cron and an 8-day
     limit today.
-- [ ] **25.24** A refused paper run leaves no decision, a dry run writes no safety notes, and a late run does not block the evening run · M · closes A38, A39, A40, A41 · needs —
-  - Findings X-E, X-F, and the late-run path of P4-G.
+- [ ] **25.24** A refused paper run leaves no decision, and a dry run writes no safety notes · M · closes A38, A39, A40 · needs —
+  - Findings X-E, X-F.
     D?decision-after-guard, D?dry-readonly. After spec 24's 24.2
     and 24.7.
   - `scripts/daily_paper_run.py` (the decision written after the
@@ -949,7 +1038,7 @@ Measure: 47 open · 0 closed · next A48
     `.claude/skills/daily-loop/SKILL.md` step 3 words (pin test
     `tests/test_daily_loop_skill.py`).
   - Fails first: proofs `c16_refused_decision.py`,
-    `c18_dryrun_writes.py`, `c15_utc_guard.py` (case B).
+    `c18_dryrun_writes.py`.
 - [ ] **25.25** The fence refuses look-alike slashes, stream names, invisible characters and an empty list · S · closes A42 · needs —
   - Finding P1-H. D?fence-spellings.
   - `scripts/loop_fence.py` (`fold`, `protected_branch`, `main`),
