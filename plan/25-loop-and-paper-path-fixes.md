@@ -650,11 +650,10 @@ wording.
   - (d) Replace limb 4, by a new ADR, with a paired test once
     21.4 reports.
   - No favourite among (a) to (d): they set how much risk of a
-    false change you accept (interview rules, rule 12). The
-    pre-mortem favours (c) now and (d) later. On timing, the
-    recommendation is to decide once 25.5 and 21.4 have
-    reported: ADR-0036's own "what would change this" asks for a
-    test with the same false-pass rate, and those are the
+    false change you accept (interview rules, rule 12). On
+    timing, the recommendation is to decide once 25.5 and 21.4
+    have reported: ADR-0036's own "what would change this" asks
+    for a test with the same false-pass rate, and those are the
     numbers that show it.
   - Default taken: 25.4 and 25.5 are built; nothing about the
     bar changes.
@@ -676,8 +675,7 @@ wording.
   - No favourite: it is your goal and scope (interview rules,
     rule 12). What the evidence shows: by design no rule can
     pass the bar before about March 2027 (60 forward sessions),
-    and SIM-B says an edge is rarely seen within a year; the
-    pre-mortem favours (b).
+    and SIM-B says an edge is rarely seen within a year.
   - Default taken: none; no chunk.
 - **Question 15 (charter s3, ADR-0009).** How much of the AI
   allowance goes to independent checks of the code?
