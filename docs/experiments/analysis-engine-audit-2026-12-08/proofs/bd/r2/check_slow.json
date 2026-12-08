@@ -1,0 +1,49 @@
+{
+ "seed": 777,
+ "paths": 6,
+ "series": 6,
+ "sessions": 700,
+ "m": 1,
+ "rows": {
+  "B0": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 141
+  },
+  "B1": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 8
+  },
+  "F1a": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 7
+  },
+  "F1b": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 6
+  },
+  "F2a": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 8
+  },
+  "F2b": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 7
+  },
+  "F3a": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 6
+  },
+  "F3b": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 6
+  },
+  "F4a": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 6
+  },
+  "F4b": {
+   "agree_share_of_path_days": 1.0,
+   "changes_in_slow_version": 6
+  }
+ }
+}

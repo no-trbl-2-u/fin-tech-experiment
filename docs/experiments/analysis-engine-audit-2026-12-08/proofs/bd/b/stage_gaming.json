@@ -1,0 +1,2882 @@
+[
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6826,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6826,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 66.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 92.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 74.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 11.9127,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 80.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 11.6117,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 19.9044,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 119.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 167.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 7.7838,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 112.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 11.9127,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 116.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 11.6117,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 98.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 19.9044,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 1.0,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "i_plus_1e-6_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 1.0,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6826,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6826,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.9933,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 533129665.7143,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.9933,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 533129665.4133,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 48003.513,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 98.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 22.4499,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.9933,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 533129665.7143,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.9933,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 533129665.4133,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 61.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 48003.513,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 1.0,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "i_plus_1e-6_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 1.0,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 1.0,
+"lead_ann_median_at_252": 0.00169,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -3.5475,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -3.8486,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Newey-West z at n=252",
+"stat_median": -0.0074,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": -0.003,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -3.5475,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -3.8486,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Newey-West z at n=252",
+"stat_median": -0.0074,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.4988,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "ii_x1.5_rounded",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.4988,
+"lead_ann_median_at_252": -0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.68,
+"median_first_pass_session_among_passers": 163.5,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -7.1199,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -7.421,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0233,
+"median_first_pass_session_among_passers": 381.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -7.1199,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": -7.421,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.02,
+"median_first_pass_session_among_passers": 392.5,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "ii_x1.5_exact",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.7733,
+"median_first_pass_session_among_passers": 64.0,
+"stat_name": "DSR z at n=252",
+"stat_median": 5.0555,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "DSR z at n=252",
+"stat_median": 5.0555,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.7733,
+"median_first_pass_session_among_passers": 60.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.6567,
+"median_first_pass_session_among_passers": 90.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.64,
+"median_first_pass_session_among_passers": 133.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.64,
+"median_first_pass_session_among_passers": 133.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.64,
+"median_first_pass_session_among_passers": 133.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.2867,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.2633,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.53,
+"median_first_pass_session_among_passers": 315.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 0.8762,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.6333,
+"median_first_pass_session_among_passers": 167.5,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 2.0954,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.6533,
+"median_first_pass_session_among_passers": 116.5,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 5.2107,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.71,
+"median_first_pass_session_among_passers": 96.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.5233,
+"median_first_pass_session_among_passers": 158.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.53,
+"median_first_pass_session_among_passers": 236.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.53,
+"median_first_pass_session_among_passers": 236.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.53,
+"median_first_pass_session_among_passers": 236.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.2867,
+"median_first_pass_session_among_passers": 252.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.2633,
+"median_first_pass_session_among_passers": 504.0,
+"stat_name": "Memmel z at n=252",
+"stat_median": 4.9499,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.4167,
+"median_first_pass_session_among_passers": 566.0,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 0.8762,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.5133,
+"median_first_pass_session_among_passers": 332.5,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": 2.0954,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.5333,
+"median_first_pass_session_among_passers": 222.0,
+"stat_name": "Newey-West z at n=252",
+"stat_median": 5.2107,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.58,
+"median_first_pass_session_among_passers": 242.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.9446,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "iii_near_cash",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.4967,
+"median_first_pass_session_among_passers": 354.0,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.9446,
+"lead_ann_median_at_252": 7.16359,
+"rho_median_at_252": -0.006439
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=2",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B0",
+"params": "N=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "DSR z at n=252",
+"stat_median": 0.6816,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=K",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Newey-West z at n=252",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B1",
+"params": "m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=252|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B2",
+"params": "H=504|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.2|B2 H=504|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B7a",
+"params": "d=0.5|B2 H=504|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=252|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B4",
+"params": "L=504|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Memmel z at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=0.5|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B5",
+"params": "lead=1.0|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "log10 mixture LR at n=252 (threshold log10(m/0.05))",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B8",
+"params": "NW5|H=504|m=168",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "Newey-West z at n=252",
+"stat_median": null,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.95",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+},
+{
+"stage": "gaming",
+"measure": "gaming",
+"design": "B9",
+"params": "post>=0.99",
+"cell": {
+"case": "iv_exact_copy",
+"paths": 300,
+"seed": 9001,
+"T": 1000,
+"inc_sharpe": 0.7
+},
+"horizon": 1000,
+"share_passed_by_1000": 0.0,
+"median_first_pass_session_among_passers": null,
+"stat_name": "posterior P(lead>0) at n=252",
+"stat_median": 0.0,
+"lead_ann_median_at_252": 0.0,
+"rho_median_at_252": 1.0
+}
+]
