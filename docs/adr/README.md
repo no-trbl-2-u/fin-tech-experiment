@@ -45,3 +45,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0039](0039-sealed-holdout-file.md) | Holdout bars move to a sealed file; 0001 and 0002 exposed the holdout for SPY hold and trend | Accepted (owner, 2026-12-06) |
 | [0040](0040-options-fill-model.md) | Option prices from a model checked on Alpaca's free quotes; fills at the far side (knob); expiry settles at the difference | Accepted (owner, 2026-12-06) |
 | [0041](0041-quantconnect-crosscheck-method.md) | QuantConnect re-runs by hand on the free cloud; a gap over 1 pt/yr return or 3 pt drop blocks (knobs) | Accepted (owner, 2026-12-06) |
+| [0043](0043-paper-limits-measure-the-slice.md) | In paper, the governor and the safety layer measure the virtual $2,000 slice, not the $100,000 account; limit values unchanged | Proposed (owner's answer, 2026-12-08) |
