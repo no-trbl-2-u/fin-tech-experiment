@@ -8,6 +8,8 @@ A question stays here until an ADR or the charter settles it.
 | Q6 | Does Alpaca's customer agreement allow AI-driven trading on the owner's own account? Re-checked 2026-12-04: self-directed, API trading is a stated service, no ban found (confidence 80). Paper shorting documented. Still open: whether an AI-run program is a "third party" needing a POA. | ADR-0004 | Live adapter only (paper unaffected) | A written answer from Alpaca support, asked by the owner before any live stake. See `docs/ACCOUNT-FACTS.md`. |
 | Q7 | Monthly ceiling for data and hosting. | Round 1 | Paid data, rented server | The owner, "when we get there". |
 | Q11 | Tooling for live trading: where live keys live (T2), live runtime (T10), SMS alert service, stronger kill switch. T4, T6, T7, T11 settled for paper (ADR-0022). | Engine map | Live trading | Before the first real stake. |
+| Q-R6-1 | Does a paired test replace limb 4 of the ADR-0036 evidence bar? | Round 6 | Any rule change inside about three years | The paired test's false-pass rate and power on no-edge data, measured beside today's bar. Then a new ADR. |
+| Q-R6-2 | May a rule's turnover be tuned to cut tax? ADR-0025 says tax never affects trades. | Round 6 | Acting on the turnover test | The turnover test's numbers, the live venue (Alpaca individual accounts are taxable only), then a new ADR. |
 
 ## Closed
 

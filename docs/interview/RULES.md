@@ -65,3 +65,6 @@ These rules are general. Nothing here is about finance. The evidence behind each
 - 2026-12-02, round 1: the owner answered a cost question in Claude usage, not dollars. Offer usage as a unit when asking about AI costs.
 - 2026-12-04, round 4: the owner asked that every question say whether its value would make a good dashboard knob. Add "Knob? yes/no, why" to each question from now on.
 - 2026-12-06, round 5: the owner asked for a visual explainer of the questions (few words, one picture each) and then to go through them one at a time. Worth offering by default when a round has unfamiliar terms.
+- 2026-12-08, round 6: a dialog closed unanswered when the session restarted. No rule covers it. What worked: record nothing, say so, and ask the same bundle again unchanged.
+- 2026-12-08, round 6: two figures Claude gave before asking were wrong (3 attempts for 6; a loop time that holds only in winter). What worked: state the correction in chat and ask the affected question again in the play-back bundle before recording. Check each figure in an option against the repo before it is shown.
+- 2026-12-08, round 6: the round 4 knob line was left off every question. Keep a checklist of the Feedback rules and run it before each bundle.
