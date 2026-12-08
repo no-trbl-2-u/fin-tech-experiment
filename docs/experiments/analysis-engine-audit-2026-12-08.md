@@ -14,7 +14,8 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 - The **Plan** column says whether `plan/` or an open pull request already covers the finding, assuming every open chunk is built. "Known" means the behaviour is already written down as a chosen default, an accepted limit or an open owner question, and no planned work changes it. A separate reviewer read all of `plan/`, pull requests 109 and 110 and the 2026-12-05 audit to fill this column; the writing session checked its quotes for the tier 1 rows.
 - **Conf** is confidence, 0 to 100, that the defect is real as stated.
 - Three more checks were added the same night, each in its own section after the P slices: two simulations of the evidence bar as coded (SIM), a clean-room rebuild of the simulator from the specs (CR), and a planted-defect test of this review method (PL). Their proofs are in `proofs/sim-opus/`, `proofs/sim-sonnet/` and `proofs/cleanroom/`. `run_all.sh` now runs 163 scripts, 9 of them new, in about 3 minutes; it skips 14 long runs, whose commands are given in the SIM and CR sections.
-- Three more sections were added later the same night: the extra findings of the planted-copy reviewers, checked against the original repo (X); a ranking of the loop's links with a pre-mortem of the top three, by a separate analyst (TW); and a mutation test of the suite, still running at this commit (MU, a stub). The proofs of X are in `proofs/x/`. With them `run_all.sh` runs 173 scripts in about 2.6 minutes and skips 13 long runs (the count of 14 above was one too many).
+- Three more sections were added later the same night: the extra findings of the planted-copy reviewers, checked against the original repo (X); a ranking of the loop's links with a pre-mortem of the top three, by a separate analyst (TW); and a mutation test of the suite (MU). The proofs of X are in `proofs/x/`; the mutation test's scripts and survivors are in `proofs/mu/`, and it is not in `run_all.sh` (it takes about an hour). With them `run_all.sh` runs 173 scripts in about 2.6 minutes and skips 13 long runs (the count of 14 above was one too many).
+- Last, a simulation of the paired test that an open plot proposes in place of the luck limb (SIM2), on the SIM section's harness. Its scripts are in `proofs/sim-paired/`. Its two quick checks run in `run_all.sh`, which now runs 175 scripts in about 2.7 minutes and skips 17 long runs (the mutation test aside); its simulations (about 8 minutes) do not.
 
 ## Tiers
 
@@ -28,7 +29,7 @@ No rule was tried and the attempt count does not move. No real bar was loaded: e
 
 The SIM, CR and PL sections add 15 rows not counted in this table: 4 at tier 1 (SIM-A to SIM-D), 2 at tier 2 (SIM-E, CR-A), 3 at tier 3 (PL-A to PL-C) and 6 at tier 4 (SIM-F, CR-B to CR-F). With them the file holds 136 rows, 16 of them at tier 1.
 
-The X section adds 6 more rows: 3 at tier 2 (X-A, X-B, X-E) and 3 at tier 4 (X-C, X-D, X-F). With them the file holds 142 rows, still 16 at tier 1. The TW section names links and tripwires (TW-1 to TW-6), not defects in the code, and they are not counted as rows. The MU section has no rows yet.
+The X section adds 6 more rows: 3 at tier 2 (X-A, X-B, X-E) and 3 at tier 4 (X-C, X-D, X-F). With them the file holds 142 rows, still 16 at tier 1. The TW section names links and tripwires (TW-1 to TW-6), not defects in the code, and they are not counted as rows. The MU section adds 15 rows: 8 at tier 2 (MU-A to MU-H) and 7 at tier 3 (MU-I to MU-O). Each is a line no test pins, not a wrong number in the code. With them the file holds 157 rows, still 16 at tier 1. The SIM2 section adds 7 rows: 6 at tier 3 (SIM2-A to SIM2-F) and 1 at tier 4 (SIM2-G). They are about a plan that is not on main, so nothing reaches them today. With them the file holds 164 rows, still 16 at tier 1.
 
 ## Tier 1 at a glance
 
@@ -72,6 +73,11 @@ From the scripts side (P slices), each tested by both reviewers of the slice:
 - **The forward simulation** holds SPY to the cent of a hand figure, and the AI replay uses no bar after its decision.
 - **`pr_hold.py`** sees through renames, case and path spellings for the files it does list.
 - **The research runners' `--end` guards and the grid's holdout clamp** refuse or cut every date after 2024-12-02 tried. `fetch_option_bars.py`, the fetch's New York date, the gate's thresholds and the cross-check's units are right.
+
+From the paired-test simulation (SIM2), on synthetic returns:
+
+- **The SIM harness reproduces.** Rerun on the same seeds it gives the SIM tables exactly (largest gap 0.0 over 48 cells and 4 horizons), and its copy of `evidence()` again matched the real one on 20,442 checks.
+- **Spec 24's figures for option (a) are right.** The Sharpe a challenger would need reproduces as 9.29 / 4.39 / 3.09 at N=154 and 6.97 / 3.31 / 2.33 at N=11, against the spec's 9.2 / 4.4 / 3.1 and 6.9 / 3.3 / 2.3.
 
 ## Findings
 
@@ -638,10 +644,384 @@ Moved to "Questions this raises for the owner" (questions 6, 7, 8, 10 and 12 to 
 
 ## MU: mutation test of the test suite
 
-The mutation run was still going when this commit was made. Its report is not in yet, and no row is filed from it here.
-Interim count, read at 06:33 UTC: `results.json` holds 725 mutants; the run logs end 536 lines in `killed` and 189 in `survived` (26%).
-Spec 26's chunk 26.22 (open plot, pull request 118) quotes an earlier count, 43 survivors of 149.
-The method, the counts by module, the survivors as rows MU-A on, and the mutator and its results come in a later commit; the Cost line says pending.
+A mutation test asks whether the tests would notice a small wrong change to the code. An agent ran one on a copy of the repo after the review sections were written. The headline was checked against its `results.json`: 3,203 mutation points in 20 modules, 791 sampled and run, 589 killed (74%), 202 survived. The runner read every survivor by hand and classed 46 as harmless (the change makes no difference, or only to a message) and 156 as real gaps.
+
+A surviving mutant is a gap in the tests: the line is not pinned, so a wrong change to it would pass CI. It is not a defect in the code unless a row says so. None of the 15 rows below found a wrong number in the code as it stands.
+
+**Method.**
+
+- A mutant is one small change to one line, made on the syntax tree: a comparison flipped (`<` for `<=`, `==` for `!=`), an operator swapped (`+` for `-`, `*` for `/`), a constant moved (n+1, 0 for 1, 252 for 365, True for False), `and` for `or`, a `not` removed, a return replaced by its default, an index moved by one, a `raise` removed, or a guard's test forced false. Docstrings, messages, logging and argument parsing are skipped (`proofs/mu/mutator.py`).
+- Sampling: for each module a permutation seeded with 20261208, of which the first 60 points are run for the first eight engine modules (backtest, broker, metrics, overfit, governor, safety, strategies, grid) and the first 30 for the other twelve, or every point where there are fewer.
+- Each mutant ran on its own copy of `engine/`, `scripts/`, `tests/`, `config/` and the fixtures the tests read, never on the checkout, against every test file that imports the module directly or through the import graph, with `pytest -x`. Killed means any failure, error or timeout; no mutant timed out.
+- Baseline (`proofs/mu/baseline.json`): in such a copy 82 tests fail with no mutant, because they read CI and workflow files, the plan, the dashboard template or the QuantConnect port that the copy lacks, or assert a forward window counted from today's date. They are deselected by name, and five files are left out whole (`test_ai_trader.py` and `test_ai_replay.py`, which skip in a copy, `test_build_dashboard.py`, `test_cloud_loop_workflows.py`, `test_quantconnect_port.py`). Six slow tests in `tests/test_grid.py` (over 5 seconds each) were deselected for time only.
+- Classification into harmless and real gap, and a severity of 1 to 5, is the runner's reading of each survivor (`proofs/mu/classify.py`), not a proof.
+- Line numbers are those of the original files, not of the reformatted mutant.
+
+**Per module.**
+
+| Module | Points | Sampled | Killed | Survived | Kill % | Harmless | Real gaps |
+|---|---|---|---|---|---|---|---|
+| `engine/backtest.py` | 63 | 60 | 36 | 24 | 60 | 8 | 16 |
+| `engine/broker.py` | 274 | 60 | 40 | 20 | 67 | 8 | 12 |
+| `engine/metrics.py` | 245 | 60 | 39 | 21 | 65 | 4 | 17 |
+| `engine/overfit.py` | 172 | 60 | 42 | 18 | 70 | 7 | 11 |
+| `engine/governor.py` | 236 | 60 | 53 | 7 | 88 | 1 | 6 |
+| `engine/safety.py` | 42 | 42 | 32 | 10 | 76 | 2 | 8 |
+| `engine/strategies.py` | 300 | 60 | 47 | 13 | 78 | 3 | 10 |
+| `engine/grid.py` | 294 | 60 | 36 | 24 | 60 | 3 | 21 |
+| `engine/trials.py` | 185 | 30 | 19 | 11 | 63 | 2 | 9 |
+| `engine/holdout.py` | 83 | 30 | 24 | 6 | 80 | 0 | 6 |
+| `engine/paper_rules.py` | 65 | 30 | 24 | 6 | 80 | 0 | 6 |
+| `engine/alpaca_adapter.py` | 158 | 30 | 19 | 11 | 63 | 0 | 11 |
+| `engine/ledger.py` | 93 | 30 | 29 | 1 | 97 | 1 | 0 |
+| `engine/tax.py` | 21 | 21 | 21 | 0 | 100 | 0 | 0 |
+| `engine/stop.py` | 8 | 8 | 8 | 0 | 100 | 0 | 0 |
+| `scripts/loop_decision.py` | 132 | 30 | 21 | 9 | 70 | 3 | 6 |
+| `scripts/loop_scorecard.py` | 471 | 30 | 30 | 0 | 100 | 0 | 0 |
+| `scripts/forward_sim.py` | 147 | 30 | 23 | 7 | 77 | 2 | 5 |
+| `scripts/daily_paper_run.py` | 67 | 30 | 21 | 9 | 70 | 1 | 8 |
+| `scripts/loop_fence.py` | 147 | 30 | 25 | 5 | 83 | 1 | 4 |
+| Total | 3,203 | 791 | 589 | 202 | 74 | 46 | 156 |
+
+The counts by module were recounted from `results.json` and match the runner's report.
+
+**Checked here.** The rows below are 15 of the runner's real gaps: every line it rated severity 5 or 4 (14 lines), plus the fail-closed path of both brokers (severity 3, MU-H), which is a safety refusal. For each, the writing session read the code at the line and the tests in `tests/` for that function, and found no test that pins it. Because the run deselected six slow grid tests, every survivor in a module those tests reach was run again against those six tests on a clean copy: all 24 of those survivors still passed (6 of 6 tests, about 37 seconds each), so no row was dropped. The 82 tests that fail in a copy cannot kill a mutant there; none of them was found to read the lines below, apart from the seven date-bound forward-simulation tests, which run the forward simulation end to end and could reach MU-G; by the runner's reading they fail because they count forward days up to today, which would make them fail in any checkout; that was not checked here.
+
+Where a row is tier 2 the line is a safety refusal or a number the evidence bar or a limit uses. Everything else is tier 3: no test pins the line, and nothing is wrong with it today.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MU-A | 2 | `engine/overfit.py:71` (`dsr_of`) | No test pins this line: `sd(srs) ** 2` changed to `** 3` passes the suite. It is the variance of the trial Sharpes, which sets the expected best Sharpe the luck limb deflates against. `tests/test_overfit.py` pins `dsr()` on stored inputs and checks only that `dsr_of` falls as N grows; the scorecard test compares `dsr_of` with itself. A test should work out `dsr_of` by hand for a few fixed series (the variance of their Sharpes, then `dsr()`) and assert it to 1e-9. | confirmed (mutant survived; tests read) | mutation run, writer | The evidence bar's luck limb (`scripts/loop_decision.py:199-202`) and the scorecard, every day. | None today. A wrong change here would move the DSR the bar gates on with CI green. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-B | 2 | `scripts/loop_decision.py:220-221` (limb 5, beats the shadow) | No test pins these lines: four mutants survive (the challenger's `- 1` dropped, its first or last session moved by one, the shadow's first session moved by one). `tests/test_evidence_bar.py::test_it_must_beat_the_never_change_shadow` uses a shadow far ahead, so the limb still fails, and asserts only the session count. A test should assert `value["challenger"]` and `value["shadow"]` to a hand figure, and that a challenger one cent ahead of the shadow over the window passes and one cent behind fails. | confirmed (mutants survived; tests read) | mutation run, writer | The evidence bar, every day. | None today. With the `- 1` dropped every challenger beats the shadow, and CI stays green. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-C | 2 | `engine/safety.py:62` (`_trip`) | No test pins this line: removing the `raise` after a failed latch write passes the suite. The ledger then notes `safety_latch_set` while no latch file exists, and the run goes on: the stop fails open. No test makes the latch write fail. A test should make `os.replace` raise and assert that the trip raises, no latch note is written and no latch is reported. | confirmed (mutant survived; tests read) | mutation run, writer | Every permanent-stop or halt trip, simulated and paper. | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-D | 2 | `engine/alpaca_adapter.py:204` (`_orders_today`) | No test pins the kind filter: counting every row that is not an order passes the suite. `tests/test_alpaca_adapter.py::test_daily_order_count_comes_from_ledger` still passes because each pending submit also writes a note carrying the broker's mark (`:270-271`), so the count reaches the cap of 1 either way (rerun here on a copy). The count feeds the governor's daily order cap. A test should seed today's ledger with refusals and notes and no order and assert 0, and with two orders and nothing else assert 2. | confirmed (mutant survived and rerun; tests read) | mutation run, writer | Every paper submit (`max_orders_per_day`). | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-E | 2 | `engine/governor.py:253` | No test pins the risk formula: `qty * abs(px - sp)` changed to `qty / abs(px - sp)` passes. `tests/test_governor.py::test_risk_per_trade` does refuse an order one share over the cap, but with a stop exactly 1 below the price, where the two are equal. The code is right (see below). A test should use a stop 2 below the price and assert the cap at half the shares. | confirmed (mutant survived; tests read) | mutation run, writer | Only orders with a stop price; none carries one today (S2-H). | None today. | `mu/survivors.json` | new; the limit's reach is S2-H. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-F | 2 | `engine/governor.py:245` (de-risk cap) | No test pins the option multiplier in the de-risk cap: dividing by `mult` instead of multiplying passes. Every de-risk test uses a stock, where `mult` is 1. A test should refuse an option buy under de-risk whose value at 100 shares a contract is over half of what `max_position_pct` allows. | confirmed (mutant survived; tests read) | mutation run, writer | Options under de-risk; no option is traded today. | None today. Under the mutant an option could pass at up to 10,000 times the de-risk cap. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-G | 2 | `engine/backtest.py:70` (`run`), `:135` (`run_multi`) | No test pins the week-end flag inside the simulator: inverting it, or comparing the weekday as well (true every day), passes. `tests/test_strategies.py` checks the weekly rules with a hand-made context, not through `backtest.run`. A test should run the 15% vol target (or a weekly trend) through `backtest.run` on three weeks of bars and assert that its weight changes only on the last session of a week. | confirmed (mutants survived, also against the six slow grid tests; tests read) | mutation run, writer | The rule in force (QQQ hold, 15% vol target, weekly rescale) in the forward simulation every day, and every weekly backtest. What makes it tier 2: the forward curves the bar reads go through this line. | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-H | 2 | `engine/alpaca_adapter.py:249`; `engine/broker.py:419` | No test pins the fail-closed path: when the governor check raises, `submit` must log a refusal and return a `Rejection`. Returning `None` instead passes the suite in both brokers; no test makes the check raise. The order is still not sent, but nothing is logged or counted. A test should make `check` raise and assert a `Rejection` with "error before check" and one `refusal` row. | confirmed (mutants survived; tests read) | mutation run, writer | Every submit, paper and simulated, when the check raises (a malformed limit or account answer). | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 80 |
+| MU-I | 3 | `scripts/daily_paper_run.py:92` | No test pins this refusal: removing "limits mode is not 'paper'" passes, because the adapter refuses the same file when it is built (`engine/alpaca_adapter.py:176`) and `test_refuses_non_paper_limits` passes on that. One of two locks is unpinned. A test should assert the script's own message, or that the refusal comes before the adapter is built. | confirmed (mutant survived; tests read) | mutation run, writer | Every paper run. | None: the second lock holds. Why tier 3 and not 2: the refusal is pinned through the adapter. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 90 |
+| MU-J | 3 | `engine/strategies.py:193` (TSMOM) | No test pins how far back TSMOM looks: comparing with `closes[-1 + months]` instead of `closes[-1 - months]` passes. `tests/test_strategies.py::test_tsmom_compares_with_n_month_ends_ago` uses exactly `months + 1` closes, where both pick a close that gives the same answer. A test should use twice as many month-ends, with the close `months` back above the last and the later one below it. | confirmed (mutant survived; tests read) | mutation run, writer | Every TSMOM rule: grid rows and candidates. Not the rule in force. | None today. | `mu/survivors.json` | new; related CR-E (TSMOM has no rule text in the specs). Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-K | 3 | `engine/metrics.py:53` (`compute`) | No test pins the volatility formula: `(r - mean)` changed to `(r + mean)` passes. `tests/test_metrics.py` checks volatility on returns of +10% and -10%, whose mean is 0. A test should use returns with a mean that is not 0. | confirmed (mutant survived, also against the six slow grid tests; tests read) | mutation run, writer | The volatility figure of every result file. | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 85 |
+| MU-L | 3 | `engine/grid.py:380` | No test pins which CVaR goes into the gate: giving the strategy the benchmark's CVaR passes. `tests/test_grid.py` tests `verdict()` alone on hand figures; nothing checks that `run_grid` hands it the strategy's own loss basket. A test should run a small grid in which a rule beats the benchmark on return and drawdown but has a worse CVaR, and assert `gate_pass` false with `cvar_ok` false. | confirmed (mutant survived, also against the six slow grid tests; tests read) | mutation run, writer | Every grid result's gate (ADR-0035's third limb), which the check-in pages read. | None today. A wrong change would pass rules on the benchmark's tail. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 80 |
+| MU-M | 3 | `engine/holdout.py:125` (`_iso`) | No test pins the date cut: reading 11 characters instead of 10 passes. A date written as a full time stamp (`2024-12-03T00:00:00`) then reads as no date, so a results file that touches the holdout that way would pass the guard. No test puts a time stamp in a results file. A test should assert that a record ending `2024-12-03T00:00:00` is caught. | confirmed (mutant survived; tests read) | mutation run, writer | `tests/test_results_holdout.py` over every results file, and `scripts/crosscheck_gap.py`. No results file holds such a stamp today. | None today. | `mu/survivors.json` | new; related S4-B (other spans the guard misses). Open plot, spec 26, not on main: 26.22 | 80 |
+| MU-N | 3 | `engine/metrics.py:107` (`LOWER_IS_BETTER`) | No test pins the direction of Calmar in the loss-basket rank: marking it lower-is-better passes. The rank test compares a curve with no drawdown, whose Calmar is None. A test should rank two curves with drawdowns and different Calmars and assert the higher Calmar ranks better. | confirmed (mutant survived, also against the six slow grid tests; tests read) | mutation run, writer | The loss-basket rank in every grid result. | None today. | `mu/survivors.json` | new. Open plot, spec 26, not on main: 26.22 | 80 |
+| MU-O | 3 | `engine/metrics.py:194` (`basket_intervals`) | No test pins the interval quantiles: three mutants of `(1 - level) / 2` survive. `tests/test_loss_basket.py` checks only that the low end is below the high end and the point figure. A test should assert the bounds for a fixed seed against quantiles worked out from the same draws. | confirmed (mutant survived, also against the six slow grid tests; tests read) | mutation run, writer | The loss-basket intervals in every grid result. | None today. | `mu/survivors.json` | new; related S3-B (the bootstrap's edge days). Open plot, spec 26, not on main: 26.22 | 80 |
+
+Two survivors the runner flags as possibly more than a test gap were read against the code:
+
+- `engine/governor.py:253` (MU-E). The runner says the `risk_per_trade_pct` limit "is never enforced by any test". That is not so: `tests/test_governor.py::test_risk_per_trade` refuses an order one share over the cap. But it uses a stop exactly 1 below the price, where `qty * 1` and `qty / 1` are the same, so the formula itself is not pinned. The code is right. Whether the limit can fire at all is row S2-H: in the simulator no order carries a stop price, so the check never runs; MU-E adds nothing to that.
+- `scripts/daily_paper_run.py:92` (MU-I). Removing the paper-mode refusal survives because the adapter refuses the same limits file when it is built (`engine/alpaca_adapter.py:176`), and `test_refuses_non_paper_limits` passes on that second refusal. One of two locks is unpinned; the code is right.
+
+**Limits.**
+
+- Samples of 8 to 60 mutants a module: a kill rate carries about 10 points of noise either way, and a module with 6 to 12 survivors is a list of examples, not a census.
+- Equivalent mutants (a change that cannot alter any result) cannot be found automatically. The harmless class is a reading of each line and may be wrong both ways.
+- Deselected tests: the 82 tests that fail in a copy cannot kill anything there, so survivors in code only they reach are over-counted. The runner names `scripts/forward_sim.py:302`, `:305`, `:307` and `:325`, which only date-bound tests reach. Those tests also fail in a full checkout today.
+- Some kills are crashes (a TypeError or a division by zero) rather than a failed assertion. A crash counts as a kill but shows only that the code runs, not that the number is checked, so the 74% kill rate overstates how much the tests pin.
+- Mutants of one line at a time do not test interactions between files, where most of the night's real defects are.
+
+Rerun: `proofs/mu/README.md` (about an hour on three workers; not in `run_all.sh`). `proofs/mu/survivors.json` holds the 202 survivors; the full `results.json` (775 KB) is not copied.
+
+## SIM2: the proposed paired test and the S3-A options, simulated
+
+This section is reference material about plans that are not on main, not a decision (ADR-0001). It measures the open plot, spec 21 (`plan/21-paired-challenger-test.md`, pull request 114, not on main), and the S3-A options of the open plot, spec 24 (`plan/24-engine-audit-fixes.md`, "Open questions", pull request 116, not on main). An agent ran it after the SIM section, on the SIM section's harness. Synthetic returns only: no bar, no registry and no forward file of the project was read. No rule was tried and the attempt count does not move.
+
+**Method.**
+
+- **Harness.** Same harness as the SIM section, imported by path, not copied (`proofs/sim-opus/common.py`: `gen_equity`, `fast_pass`, `first_day`). Same process: 15% yearly vol, $2,000 curves rounded to cents, series 0 is the rule in force and the shadow, first change only, checked every session.
+- **Seeds.** Same cells, seeds and batch splits as the Opus run (null 1001-1024, power 2001-2024, sweep 3001-3060), 2,000 paths a cell. So V0 reproduces the SIM tables exactly; the largest gap over 48 cells × 4 horizons is 0.0. New cells use new seeds, listed in `results.json`.
+- **Validation.** `sim-opus/validate.py` was re-run first (`sim-paired/validate.json`): 20,442 checks against the real `evidence()`, 0 mismatches.
+- **What a variant changes.** Every variant is scored on the same paths and changes limb 4 only. Limbs 1, 2, 3 and 5 are kept. Limb 6 is "not fragile" in every path, as in the SIM section.
+- **Checks of the new code.** The paired test matches a plain-Python copy of spec 21's contract: largest gap in the statistic 4e-14, pass decision equal in 216 of 216 cases. The scaled-difference t matches to 1.5e-12. V0 rebuilt from the same moments equals `fast_pass` on every day.
+- **Option (a) reading.** It reproduces spec 24's own figures: 9.29 / 4.39 / 3.09 against 9.2 / 4.4 / 3.1 at N=154, and 6.97 / 3.31 / 2.33 against 6.9 / 3.3 / 2.3 at N=11.
+- **V4 boundaries.** O'Brien-Fleming-type spending, worked out by exact numerical integration. A 2-million-draw check gives a size of 0.0499 for 0.05.
+- **Compute.** About 8 minutes on 4 cores. K=20 kept for the no-edge table; power run at K=1 and K=5.
+
+**What spec 21 says (quoted).**
+
+- **Statistic:** "Default: the difference in Sharpe ratios of the two return series, with the paired standard error of Memmel (2003, a correction of Jobson and Korkie 1981), one-sided, using the observed correlation of the two series. Returns are per day, zero risk-free rate, as in `engine/overfit.py`."
+- **Correction:** "The correction for the number of challengers tried is Bonferroni: the one-sided level 0.05 is divided by `m`, the number of challengers tried, passed in by the caller. The measurement reports `m` = 1, 39 (the registry's distinct rules today) and 168 (its lines, the N the Deflated Sharpe bar uses today), so the owner sees both readings."
+- **Second candidate:** "Return difference scaled to equal volatility | Scale the challenger by sd(incumbent) / sd(challenger), then a paired t-test on the daily difference". And: "The measurement reports the default and the scaled-difference candidate side by side."
+- **Bootstrap:** "Circular block bootstrap of the paired series (Ledoit and Wolf 2008)", "run only on a small sample (200 paths per cell) as a check of the default's false-pass rate."
+- **Other limbs:** "Limbs 1 to 3 (60 sessions, 20 in place, one change per 20 sessions) are applied to both, as ADR-0036 states them. Limbs 5 and 6 are not simulated".
+- **Looks:** "Peeking: the test is evaluated on every session from the 60th to `H`, the way the loop runs daily. A path passes if it passes on any of them." With "`H` = 60, 126 and 252".
+- **Contract:** "It returns `None` when it cannot judge (series of different lengths, under 3 sessions, no spread in either series): a missing answer never passes".
+- **Switch rule:** "What would change the default: the default's false-pass rate on the block-shuffled data, at the same horizon, is above twice that of today's bar."
+- **Use:** out of scope is "Replacing or loosening limb 4, or any limb. Needs a new ADR." The last open question asks whether the owner wants "a new ADR to replace limb 4".
+
+**Open choices in spec 21, and the reading used.**
+
+1. **What `m` the loop would pass.** The spec says only "passed in by the caller". Most literal: the challengers in the forward file, m=K. Also run: m=39 and m=168, the spec's own readings. **This choice changes every answer.**
+2. **Replace limb 4, or add a seventh limb.** The spec names only replacing limb 4, by a new ADR. V2 (a seventh limb) is not a reading of the spec and was not run.
+3. **Limb 5 kept or dropped.** The spec's measurement drops it. No effect: the result is identical in every cell.
+4. **Memmel or scaled difference.** Both were run. They differ by at most 1.2 points in any cell, so only Memmel (V1) is shown.
+5. **Correction for repeated looks.** None in the spec. V4 is NOT IN ANY SPEC and is only an illustration.
+6. **Bootstrap block length.** Not stated. The bootstrap was not run.
+7. **Perfectly correlated series** (an exact copy, or the rule in force times 1.5). Not covered by the `None` cases; the closed form is 0/0. Treated here as "not passed".
+8. **Strict or non-strict p < 0.05/m.** No effect.
+
+S3-A options as coded (spec 24's words; the 0.95 bar unchanged):
+
+- **(a)** "Spread from the counted trials, with the 1/(T-1) floor": spread = max(spread of the forward file's Sharpes, 1/(T-1)), T the number of returns.
+- **(b)** "As (a), deflating for the effective number of independent trials". Effective N is taken two ways:
+  - the forward file's clusters at the registry cut of 0.7: K+1 clusters at correlation 0 or 0.5, and 1 cluster at 0.9 and up;
+  - the 2026-12-05 audit's 11.
+- **(c)** "Keep today's spread, leave the challenger out of it, and refuse to judge ... fewer than a stated number of unlike rules". The number is not stated; 3 was used, and 2 gives the same results in these cells. "Unlike" means a different cluster at the 0.7 cut.
+- **(d)** Identical to V0 by construction.
+
+**Table 1. Share of paths with a rule change, no true edge (percent).**
+
+**1a. V0 reproduces the SIM section exactly** (this run / SIM Opus, N as coded, same seeds):
+
+| Shared Sharpe | K | Corr. | by 60 | by 120 | by 250 | by 500 |
+|---|---|---|---|---|---|---|
+| 0 | 1 | 0.5 | 1.9 / 1.9 | 6.8 / 6.8 | 10.5 / 10.5 | 13.7 / 13.7 |
+| 0 | 5 | 0.99 | 5.0 / 5.0 | 14.1 / 14.1 | 19.6 / 19.6 | 24.1 / 24.1 |
+| 0 | 20 | 0.9 | 4.5 / 4.5 | 10.8 / 10.8 | 16.6 / 16.6 | 21.9 / 21.9 |
+| 0.7 | 1 | 0.9 | 5.4 / 5.4 | 17.3 / 17.3 | 26.6 / 26.6 | 39.1 / 39.1 |
+| 0.7 | 5 | 0.99 | 7.9 / 7.9 | 25.1 / 25.1 | 37.4 / 37.4 | 51.9 / 51.9 |
+| 0.7 | 20 | 0.5 | 2.7 / 2.7 | 9.8 / 9.8 | 20.8 / 20.8 | 36.8 / 36.8 |
+
+**1b. V1: limb 4 replaced by spec 21's paired test.** Rows at correlation 0.999 are new near-clone cells (seeds 8001, 8002).
+
+| Shared Sharpe | K | Corr. | m=K, by 60 | by 120 | by 250 | by 500 | m=168, by 60 | by 120 | by 250 | by 500 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 5.3 | 14.6 | 19.8 | 24.2 | 0.1 | 0.4 | 0.5 | 0.6 |
+| 0 | 1 | 0.5 | 5.1 | 13.9 | 20.2 | 24.2 | 0.1 | 0.2 | 0.4 | 0.4 |
+| 0 | 1 | 0.9 | 5.2 | 13.8 | 19.9 | 25.4 | 0.0 | 0.2 | 0.3 | 0.5 |
+| 0 | 1 | 0.99 | 7.2 | 15.4 | 22.1 | 26.5 | 0.1 | 0.3 | 0.3 | 0.4 |
+| 0 | 5 | 0 | 5.8 | 14.4 | 20.1 | 25.7 | 0.3 | 1.1 | 1.7 | 2.1 |
+| 0 | 5 | 0.5 | 5.8 | 17.8 | 24.9 | 31.1 | 0.1 | 1.0 | 1.6 | 2.1 |
+| 0 | 5 | 0.9 | 5.1 | 16.8 | 24.8 | 31.9 | 0.3 | 0.9 | 1.7 | 2.1 |
+| 0 | 5 | 0.99 | 4.7 | 16.3 | 24.3 | 31.6 | 0.1 | 0.8 | 1.3 | 1.9 |
+| 0 | 20 | 0 | 4.3 | 13.4 | 19.6 | 23.2 | 1.1 | 3.0 | 4.5 | 5.5 |
+| 0 | 20 | 0.5 | 5.8 | 17.6 | 25.7 | 31.8 | 1.2 | 4.2 | 6.2 | 7.8 |
+| 0 | 20 | 0.9 | 5.3 | 20.1 | 30.0 | 38.8 | 0.5 | 2.7 | 5.0 | 7.4 |
+| 0 | 20 | 0.99 | 6.1 | 21.4 | 32.0 | 39.8 | 0.8 | 4.5 | 6.3 | 8.7 |
+| 0.7 | 1 | 0 | 5.9 | 15.2 | 20.8 | 25.9 | 0.1 | 0.2 | 0.5 | 0.6 |
+| 0.7 | 1 | 0.5 | 5.1 | 13.0 | 18.4 | 23.4 | 0.0 | 0.1 | 0.3 | 0.4 |
+| 0.7 | 1 | 0.9 | 5.5 | 13.5 | 18.2 | 22.9 | 0.1 | 0.3 | 0.5 | 0.5 |
+| 0.7 | 1 | 0.99 | 4.5 | 12.5 | 18.8 | 24.4 | 0.0 | 0.1 | 0.1 | 0.2 |
+| 0.7 | 1 | 0.999 | 5.2 | 14.2 | 20.5 | 25.6 | 0.1 | 0.2 | 0.4 | 0.6 |
+| 0.7 | 5 | 0 | 4.6 | 14.1 | 19.9 | 23.9 | 0.2 | 1.2 | 1.7 | 2.5 |
+| 0.7 | 5 | 0.5 | 5.3 | 16.8 | 24.5 | 29.8 | 0.3 | 1.5 | 2.1 | 2.6 |
+| 0.7 | 5 | 0.9 | 5.5 | 17.5 | 25.7 | 32.0 | 0.2 | 1.3 | 1.6 | 1.8 |
+| 0.7 | 5 | 0.99 | 5.9 | 15.6 | 24.6 | 32.7 | 0.1 | 0.9 | 1.8 | 2.4 |
+| 0.7 | 5 | 0.999 | 5.7 | 17.5 | 25.9 | 32.6 | 0.1 | 0.8 | 1.4 | 1.7 |
+| 0.7 | 20 | 0 | 4.6 | 14.3 | 20.2 | 24.6 | 1.1 | 3.4 | 4.9 | 6.0 |
+| 0.7 | 20 | 0.5 | 5.7 | 19.0 | 26.5 | 33.7 | 0.8 | 3.5 | 5.9 | 7.3 |
+| 0.7 | 20 | 0.9 | 6.5 | 20.4 | 31.8 | 38.9 | 1.1 | 4.0 | 6.3 | 8.1 |
+| 0.7 | 20 | 0.99 | 5.2 | 21.4 | 31.9 | 39.5 | 0.4 | 2.9 | 5.1 | 7.0 |
+
+**1c. Every variant, by 500 sessions.** First figure: N as coded, or m=K, or the forward file's effective N. Second figure: N=168, or m=168, or effective N 11. Horizons 60 to 250 for every variant are in `results.json`.
+
+| Shared Sharpe | K | Corr. | V0 | V1 paired | V3a (a) | V3b (b) | V3c (c) | V4 OBF (illustration) |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 1 | 0 | 6.2 / 1.3 | 24.2 / 0.6 | 4.6 / 0.0 | 4.6 / 0.0 | 0.0 / 0.0 | 4.7 / 0.0 |
+| 0 | 1 | 0.5 | 13.7 / 4.8 | 24.2 / 0.4 | 9.0 / 0.0 | 9.0 / 0.4 | 0.0 / 0.0 | 5.2 / 0.1 |
+| 0 | 1 | 0.9 | 16.1 / 9.2 | 25.4 / 0.5 | 8.4 / 0.0 | 0.0 / 0.7 | 0.0 / 0.0 | 5.6 / 0.1 |
+| 0 | 1 | 0.99 | 17.5 / 14.5 | 26.5 / 0.4 | 8.6 / 0.0 | 0.0 / 0.4 | 0.0 / 0.0 | 5.1 / 0.0 |
+| 0 | 5 | 0 | 1.1 / 0.0 | 25.7 / 2.1 | 1.1 / 0.0 | 1.1 / 0.1 | 19.2 / 5.2 | 4.0 / 0.1 |
+| 0 | 5 | 0.5 | 6.8 / 0.1 | 31.1 / 2.1 | 4.6 / 0.0 | 4.6 / 1.3 | 23.0 / 6.5 | 5.4 / 0.4 |
+| 0 | 5 | 0.9 | 20.8 / 8.0 | 31.9 / 2.1 | 4.7 / 0.1 | 0.0 / 2.4 | 0.0 / 0.0 | 4.8 / 0.1 |
+| 0 | 5 | 0.99 | 24.1 / 19.1 | 31.6 / 1.9 | 2.9 / 0.1 | 0.0 / 1.2 | 0.0 / 0.0 | 4.7 / 0.0 |
+| 0 | 20 | 0 | 1.1 / 0.0 | 23.2 / 5.5 | 1.1 / 0.0 | 1.1 / 5.9 | 10.4 / 1.3 | 3.3 / 0.4 |
+| 0 | 20 | 0.5 | 6.2 / 0.4 | 31.8 / 7.8 | 3.7 / 0.2 | 3.7 / 9.8 | 16.9 / 3.5 | 4.3 / 0.9 |
+| 0 | 20 | 0.9 | 21.9 / 11.6 | 38.8 / 7.4 | 1.9 / 0.1 | 0.0 / 4.5 | 0.0 / 0.0 | 4.1 / 0.5 |
+| 0 | 20 | 0.99 | 24.4 / 21.0 | 39.8 / 8.7 | 0.5 / 0.0 | 0.0 / 1.2 | 0.0 / 0.0 | 5.2 / 0.8 |
+| 0.7 | 1 | 0 | 31.8 / 12.3 | 25.9 / 0.6 | 25.3 / 0.0 | 25.3 / 1.1 | 0.0 / 0.0 | 5.8 / 0.0 |
+| 0.7 | 1 | 0.5 | 34.9 / 18.4 | 23.4 / 0.4 | 24.3 / 0.1 | 24.3 / 2.8 | 0.0 / 0.0 | 5.1 / 0.1 |
+| 0.7 | 1 | 0.9 | 39.1 / 27.5 | 22.9 / 0.5 | 24.4 / 0.1 | 0.0 / 3.8 | 0.0 / 0.0 | 5.1 / 0.1 |
+| 0.7 | 1 | 0.99 | 37.6 / 33.7 | 24.4 / 0.2 | 22.3 / 0.2 | 0.0 / 3.5 | 0.0 / 0.0 | 5.9 / 0.1 |
+| 0.7 | 1 | 0.999 | 39.6 / 38.1 | 25.6 / 0.6 | 22.1 / 0.1 | 0.0 / 2.7 | 0.0 / 0.0 | 6.2 / 0.1 |
+| 0.7 | 5 | 0 | 21.2 / 0.1 | 23.9 / 2.5 | 17.3 / 0.0 | 17.3 / 3.8 | 58.1 / 20.3 | 4.8 / 0.2 |
+| 0.7 | 5 | 0.5 | 36.4 / 2.9 | 29.8 / 2.6 | 25.1 / 0.1 | 25.1 / 11.6 | 59.4 / 25.2 | 3.9 / 0.1 |
+| 0.7 | 5 | 0.9 | 50.0 / 26.1 | 32.0 / 1.8 | 19.0 / 0.4 | 0.0 / 9.9 | 0.0 / 0.0 | 4.2 / 0.1 |
+| 0.7 | 5 | 0.99 | 51.9 / 44.8 | 32.7 / 2.4 | 10.4 / 0.4 | 0.0 / 5.7 | 0.0 / 0.0 | 5.8 / 0.2 |
+| 0.7 | 5 | 0.999 | 52.9 / 50.4 | 32.6 / 1.7 | 10.5 / 0.2 | 0.0 / 6.1 | 0.0 / 0.0 | 5.1 / 0.1 |
+| 0.7 | 20 | 0 | 23.1 / 0.7 | 24.6 / 6.0 | 18.4 / 0.5 | 18.4 / 45.9 | 52.0 / 11.8 | 3.4 / 0.7 |
+| 0.7 | 20 | 0.5 | 36.8 / 5.8 | 33.7 / 7.3 | 24.9 / 2.7 | 24.9 / 41.8 | 54.1 / 21.2 | 5.3 / 0.7 |
+| 0.7 | 20 | 0.9 | 50.3 / 34.8 | 38.9 / 8.1 | 10.5 / 1.6 | 0.0 / 17.9 | 0.0 / 0.0 | 4.7 / 0.9 |
+| 0.7 | 20 | 0.99 | 50.9 / 45.8 | 39.5 / 7.0 | 2.9 / 0.6 | 0.0 / 6.2 | 0.0 / 0.0 | 4.8 / 0.6 |
+
+- The paired test's no-edge rate no longer depends on the shared Sharpe: 0 and 0.7 are within 3 points in every row.
+- It does depend on `m`. At m=K it is 5% at the first look and 23-40% by 500, still climbing. At m=168 it is 0.2-8.7%.
+- V3b's 45.9% (K=20, effective N 11) comes from fixing effective N at 11 while the file holds 21 rules. It is not a property of option (b).
+- The zeros for V3b and V3c at correlation 0.9 and up mean the limb never passes.
+
+**Table 2. Power: share of paths in which the edge candidate passes, by 60 / 250 / 500 sessions; sessions to 50% / 80% of paths.**
+
+Horizon 2,520 sessions; "over" means not reached. K=5 means four no-edge candidates at the rule in force's Sharpe beside the edge candidate. Cells with 2.0 vs 0.7 use new seeds 2101-2104; the rest use the SIM section's seeds, and V0 matches its Table 2.
+
+| Candidate vs rule in force | K | Corr. | V0 N as coded | 50/80% | V0 N=168 | 50/80% | V1 m=K | 50/80% | V1 m=168 | 50/80% |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.5 vs 0 | 1 | 0.5 | 3.8 / 17.4 / 24.7 | 2,367 / over | 0.4 / 5.1 / 7.3 | over / over | 9.4 / 33.4 / 43.8 | 696 / over | 0.1 / 1.4 / 2.5 | over / over |
+| 0.5 vs 0 | 1 | 0.9 | 4.2 / 23.8 / 31.8 | 1,672 / over | 0.9 / 11.0 / 13.5 | over / over | 14.6 / 52.8 / 71.0 | 222 / 734 | 0.1 / 3.7 / 8.3 | 1,957 / over |
+| 0.5 vs 0 | 5 | 0.5 | 0.1 / 2.9 / 4.6 | over / over | 0.0 / 0.1 / 0.1 | over / over | 1.8 / 11.7 / 17.7 | over / over | 0.1 / 0.9 / 1.8 | over / over |
+| 0.5 vs 0 | 5 | 0.9 | 1.8 / 13.2 / 19.6 | over / over | 0.3 / 4.1 / 6.2 | over / over | 3.7 / 24.9 / 42.2 | 653 / 1,439 | 0.1 / 3.1 / 7.8 | 1,928 / over |
+| 1.0 vs 0 | 1 | 0.5 | 5.7 / 27.5 / 41.5 | 724 / 2,247 | 0.5 / 6.7 / 10.0 | over / over | 11.9 / 46.7 / 63.7 | 288 / 857 | 0.2 / 2.4 / 6.2 | 2,401 / over |
+| 1.0 vs 0 | 1 | 0.9 | 7.0 / 33.1 / 45.9 | 600 / 2,067 | 1.4 / 8.1 / 9.3 | over / over | 29.0 / 85.8 / 98.0 | 85 / 202 | 0.9 / 19.4 / 51.5 | 489 / 805 |
+| 1.0 vs 0 | 5 | 0.5 | 0.4 / 5.0 / 10.4 | over / over | 0.0 / 0.0 / 0.1 | over / over | 2.8 / 21.2 / 35.6 | 804 / 1,888 | 0.1 / 2.2 / 5.6 | 2,425 / over |
+| 1.0 vs 0 | 5 | 0.9 | 3.9 / 20.8 / 30.4 | 1,318 / over | 0.7 / 6.3 / 8.9 | over / over | 11.1 / 62.7 / 87.8 | 182 / 393 | 1.3 / 20.6 / 51.6 | 482 / 805 |
+| 1.0 vs 0.7 | 1 | 0.5 | 4.8 / 31.0 / 47.8 | 547 / 1,480 | 0.5 / 13.5 / 23.9 | 1,474 / over | 7.0 / 26.5 / 34.4 | 1,426 / over | 0.0 / 0.6 / 1.2 | over / over |
+| 1.0 vs 0.7 | 1 | 0.9 | 6.2 / 37.8 / 55.3 | 415 / 1,158 | 2.7 / 22.2 / 33.4 | 1,054 / over | 10.0 / 37.1 / 51.6 | 461 / 1,714 | 0.1 / 1.2 / 2.8 | over / over |
+| 1.0 vs 0.7 | 5 | 0.5 | 0.5 / 8.9 / 17.9 | 1,345 / over | 0.0 / 0.1 / 0.9 | over / over | 1.7 / 9.8 / 13.8 | over / over | 0.1 / 0.7 / 0.8 | over / over |
+| 1.0 vs 0.7 | 5 | 0.9 | 3.3 / 24.9 / 38.5 | 707 / 1,696 | 0.8 / 10.5 / 19.6 | 1,515 / over | 2.6 / 15.1 / 23.5 | 1,673 / over | 0.1 / 1.2 / 2.6 | over / over |
+| 2.0 vs 0.7 | 1 | 0.5 | 11.1 / 59.2 / 83.8 | 193 / 453 | 0.9 / 17.4 / 25.9 | over / over | 16.6 / 59.2 / 78.7 | 184 / 526 | 0.4 / 4.7 / 12.2 | 1,423 / 2,404 |
+| 2.0 vs 0.7 | 1 | 0.9 | 16.2 / 64.6 / 84.6 | 155 / 425 | 3.0 / 16.0 / 18.4 | over / over | 39.2 / 94.6 / 99.9 | 67 / 136 | 1.8 / 39.1 / 82.0 | 300 / 485 |
+| 2.0 vs 0.7 | 5 | 0.5 | 1.8 / 25.3 / 56.9 | 430 / 818 | 0.1 / 1.1 / 3.9 | over / over | 4.9 / 30.0 / 50.0 | 502 / 1,128 | 0.1 / 4.2 / 12.2 | 1,436 / 2,400 |
+| 2.0 vs 0.7 | 5 | 0.9 | 9.2 / 51.1 / 74.7 | 243 / 597 | 2.2 / 17.6 / 29.5 | 1,195 / over | 18.2 / 82.1 / 98.0 | 117 / 238 | 1.8 / 38.6 / 81.8 | 304 / 484 |
+| 0.5 vs 0.7 (worse) | 1 | 0.5 | 2.8 / 19.9 / 28.2 | 1,962 / over | 0.2 / 8.5 / 14.9 | over / over | 4.2 / 16.1 / 18.9 | over / over | 0.0 / 0.1 / 0.2 | over / over |
+| 0.5 vs 0.7 (worse) | 1 | 0.9 | 3.1 / 18.8 / 25.1 | over / over | 1.2 / 12.8 / 19.2 | over / over | 3.8 / 12.8 / 14.4 | over / over | 0.1 / 0.1 / 0.2 | over / over |
+| 0.5 vs 0.7 (worse) | 5 | 0.5 | 0.2 / 4.5 / 7.8 | over / over | 0.0 / 0.1 / 0.4 | over / over | 0.9 / 4.2 / 5.1 | over / over | 0.0 / 0.4 / 0.4 | over / over |
+| 0.5 vs 0.7 (worse) | 5 | 0.9 | 1.6 / 10.7 / 15.6 | over / over | 0.5 / 4.5 / 6.9 | over / over | 0.8 / 2.9 / 3.4 | over / over | 0.0 / 0.2 / 0.2 | over / over |
+
+**2b. The other variants, by 250 sessions.** Each cell is first column / second column as in 1c, then sessions to 50% in the first column. V4 looks only at sessions 60, 120, 250 and 500.
+
+| Candidate vs rule in force | K | Corr. | V3a | V3b | V3c | V4 |
+|---|---|---|---|---|---|---|
+| 0.5 vs 0 | 1 | 0.5 | 13.5 / 0.0; over | 13.5 / 0.8; over | 0.0 / 0.0; over | 2.4 / 0.0; over |
+| 0.5 vs 0 | 1 | 0.9 | 15.7 / 0.0; 2,473 | 0.0 / 2.1; over | 0.0 / 0.0; over | 7.8 / 0.0; over |
+| 0.5 vs 0 | 5 | 0.5 | 1.6 / 0.0; over | 1.6 / 0.7; over | 8.5 / 2.1; over | 0.1 / 0.0; over |
+| 0.5 vs 0 | 5 | 0.9 | 2.9 / 0.0; over | 0.0 / 1.1; over | 0.0 / 0.0; over | 0.7 / 0.0; over |
+| 1.0 vs 0 | 1 | 0.5 | 22.4 / 0.1; 848 | 22.4 / 1.5; 848 | 0.0 / 0.0; over | 5.7 / 0.0; over |
+| 1.0 vs 0 | 1 | 0.9 | 25.4 / 0.2; 735 | 0.0 / 3.4; over | 0.0 / 0.0; over | 37.1 / 0.4; 500 |
+| 1.0 vs 0 | 5 | 0.5 | 3.5 / 0.0; over | 3.5 / 0.9; over | 16.4 / 4.8; 1,047 | 0.4 / 0.0; over |
+| 1.0 vs 0 | 5 | 0.9 | 6.9 / 0.1; 1,814 | 0.0 / 3.7; over | 0.0 / 0.0; over | 10.9 / 0.1; 500 |
+| 1.0 vs 0.7 | 1 | 0.5 | 23.3 / 0.1; 735 | 23.3 / 2.4; 735 | 0.0 / 0.0; over | 0.9 / 0.0; over |
+| 1.0 vs 0.7 | 1 | 0.9 | 24.7 / 0.2; 719 | 0.0 / 3.7; over | 0.0 / 0.0; over | 2.8 / 0.0; over |
+| 1.0 vs 0.7 | 5 | 0.5 | 5.2 / 0.0; 1,777 | 5.2 / 1.8; 1,777 | 16.7 / 5.2; 1,070 | 0.0 / 0.0; over |
+| 1.0 vs 0.7 | 5 | 0.9 | 5.9 / 0.1; 1,707 | 0.0 / 3.6; over | 0.0 / 0.0; over | 0.2 / 0.0; over |
+| 2.0 vs 0.7 | 1 | 0.5 | 53.8 / 0.2; 230 | 53.8 / 8.8; 230 | 0.0 / 0.0; over | 10.1 / 0.0; 500 |
+| 2.0 vs 0.7 | 1 | 0.9 | 58.6 / 1.2; 197 | 0.0 / 14.6; over | 0.0 / 0.0; over | 62.3 / 1.8; 250 |
+| 2.0 vs 0.7 | 5 | 0.5 | 20.3 / 0.2; 489 | 20.3 / 10.0; 489 | 44.6 / 18.9; 289 | 1.4 / 0.1; over |
+| 2.0 vs 0.7 | 5 | 0.9 | 27.2 / 2.2; 425 | 0.0 / 17.4; over | 0.0 / 0.0; over | 25.8 / 1.2; 500 |
+| 0.5 vs 0.7 (worse) | 1 | 0.5 | 13.7 / 0.1; over | 13.7 / 1.0; over | 0.0 / 0.0; over | 0.1 / 0.0; over |
+| 0.5 vs 0.7 (worse) | 1 | 0.9 | 9.8 / 0.0; over | 0.0 / 1.0; over | 0.0 / 0.0; over | 0.1 / 0.0; over |
+| 0.5 vs 0.7 (worse) | 5 | 0.5 | 2.5 / 0.0; over | 2.5 / 0.7; over | 8.0 / 2.4; over | 0.1 / 0.0; over |
+| 0.5 vs 0.7 (worse) | 5 | 0.9 | 2.2 / 0.1; over | 0.0 / 1.1; over | 0.0 / 0.0; over | 0.0 / 0.0; over |
+
+**Table 3. Ordering by 250 sessions (better = 1.0 vs 0.7; clone = 0.7 vs 0.7; worse = 0.5 vs 0.7).**
+
+For K=1 the clone rate is Table 1's cell. For K=5 the ratio is taken inside the power cell: the share of first changes that go to the edge candidate, divided by the share that go to one no-edge candidate (the no-edge share divided by 4). Brackets give the two rates in percent.
+
+| Variant | Column | K=1 c0.5 better/clone | worse/clone | K=1 c0.9 better/clone | worse/clone | K=5 c0.5 better/clone | worse/clone | K=5 c0.9 better/clone | worse/clone |
+|---|---|---|---|---|---|---|---|---|---|
+| V0 | as coded | 1.37 (31.0/22.7) | 0.88 (19.9/22.7) | 1.42 (37.8/26.6) | 0.71 (18.8/26.6) | 1.75 (6.7/3.8) | 0.78 (3.1/4.0) | 2.46 (14.2/5.8) | 0.63 (4.7/7.4) |
+| V0 | N=168 | 1.29 (13.5/10.5) | 0.81 (8.5/10.5) | 1.28 (22.2/17.3) | 0.73 (12.8/17.3) | 0.57 (0.1/0.2) | 0.62 (0.1/0.2) | 2.05 (5.8/2.8) | 0.61 (2.1/3.4) |
+| V1 | m=K | 1.44 (26.5/18.4) | 0.87 (16.1/18.4) | 2.03 (37.1/18.2) | 0.70 (12.8/18.2) | 1.87 (8.6/4.6) | 0.63 (3.3/5.2) | 2.56 (12.7/5.0) | 0.49 (2.5/5.0) |
+| V1 | m=168 | 2.0 (0.6/0.3) | 0.33 (0.1/0.3) | 2.4 (1.2/0.5) | 0.30 (0.1/0.5) | 1.24 (0.7/0.5) | 1.0 (0.4/0.4) | 4.76 (1.2/0.3) | 0.57 (0.2/0.4) |
+| V3a | as coded | 1.55 (23.3/15.0) | 0.91 (13.7/15.0) | 1.62 (24.7/15.2) | 0.64 (9.8/15.2) | 1.86 (4.5/2.5) | 0.82 (2.1/2.6) | 2.37 (4.3/1.8) | 0.56 (1.2/2.2) |
+| V3b | eff. N 11 | 2.14 (2.4/1.1) | 0.91 (1.0/1.1) | 1.95 (3.7/1.9) | 0.53 (1.0/1.9) | 1.9 (1.8/1.0) | 0.69 (0.7/1.0) | 2.86 (2.8/1.0) | 0.48 (0.6/1.2) |
+| V3c | as coded | never passes | - | never passes | - | 1.73 (13.5/7.8) | 0.71 (6.0/8.5) | never passes | - |
+| V4 | m=K | 1.38 (0.9/0.7) | 0.23 (0.1/0.7) | 3.67 (2.8/0.8) | 0.13 (0.1/0.8) | rates of 0.2 or less | - | - | - |
+
+- Rates below about 1% rest on 2 to 25 paths and are noise. V3a at N=168 has no usable reading.
+- At m=K, the paired test orders rules better than V0 only at correlation 0.9.
+
+**Table 4. Smallest true yearly Sharpe lead passing within 252 sessions in 80% of paths (K=1).**
+
+Grid 0.25 to 6.0; the points 0.25, 0.75 and 1.25 are new (seeds 6001-6018). "None: x%" gives the best pass rate on the grid.
+
+| Variant | Column | inc 0, c0 | inc 0, c0.5 | inc 0, c0.9 | inc 0.7, c0 | inc 0.7, c0.5 | inc 0.7, c0.9 |
+|---|---|---|---|---|---|---|---|
+| V0 | as coded | 3.21 | 3.21 | 3.17 | 2.16 | 2.14 | 2.10 |
+| V0 | N=168 | none: 7.9% | none: 9.3% | none: 11.2% | none: 18.9% | none: 18.4% | none: 24.2% |
+| V1 | m=1 | 2.81 | 1.99 | 0.92 | 2.84 | 2.02 | 0.92 |
+| V1 | m=39 | 5.15 | 3.66 | 1.64 | 5.13 | 3.60 | 1.69 |
+| V1 | m=168 | 5.79 | 4.09 | 1.85 | 5.86 | 4.08 | 1.89 |
+| V3a | as coded | 3.26 | 3.23 | 3.19 | 2.28 | 2.26 | 2.18 |
+| V3a | N=168 | none: 0.3% | none: 0.5% | none: 0.5% | none: 2.2% | none: 1.9% | none: 2.0% |
+| V3b | fwd eff. N | 3.26 | 3.23 | none: 0% | 2.28 | 2.26 | none: 0% |
+| V3b | eff. N 11 | none: 7.4% | none: 8.6% | none: 10.4% | none: 20.3% | none: 21.4% | none: 23.5% |
+| V3c | either | none: 0% | none: 0% | none: 0% | none: 0% | none: 0% | none: 0% |
+| V4 | m=K | 4.90 | 3.46 | 1.53 | 4.87 | 3.45 | 1.59 |
+| V4 | m=168 | none: 20.8% | none: 79.3% | 2.77 | none: 19.0% | none: 78.0% | 2.75 |
+
+Spec 21's own edges of 2%, 5% and 10% a year are Sharpe leads of 0.13, 0.33 and 0.67 at 15% vol. Within 252 sessions at correlation 0.9:
+
+- at m=1 they pass in about 27-65% of paths, of which about 20 points are luck (Table 1b, by 250);
+- at m=168 they pass in about 1-8%.
+
+**Table 5. Robustness of the paired test.**
+
+- **No-edge cell:** the paired test's worst SIM-grid cell (Sharpe 0, K=20, correlation 0.99).
+- **Power cell:** 1.0 vs 0.7, K=1, correlation 0.9.
+- **Return types:** t with 4 df, scaled to the same vol; GARCH(1,1) with 0.08 and 0.90, driven by the rule in force's shock; AR(1) with phi 0.1 on every series.
+- **Seeds:** 7001-7008.
+
+| Returns | Variant | No edge: by 60 / 120 / 250 / 500 | Power: by 250 | Sessions to 50% |
+|---|---|---|---|---|
+| normal | V1 m=K | 5.1 / 21.1 / 31.2 / 40.2 | 37.0 | 488 |
+| normal | V1 m=168 | 0.5 / 3.4 / 5.9 / 8.3 | 1.1 | over |
+| normal | V4 m=K | 0.0 / 0.0 / 0.1 / 5.7 | 2.4 | over |
+| normal | V0 as coded | 4.7 / 13.7 / 19.2 / 23.8 | 37.2 | 415 |
+| t(4) | V1 m=K | 5.1 / 16.9 / 27.1 / 36.7 | 39.2 | 431 |
+| t(4) | V1 m=168 | 0.7 / 2.6 / 4.3 / 6.4 | 1.1 | over |
+| t(4) | V4 m=K | 0.0 / 0.0 / 0.0 / 4.6 | 3.1 | over |
+| t(4) | V0 as coded | 5.8 / 15.5 / 21.5 / 25.6 | 39.6 | 392 |
+| GARCH | V1 m=K | 6.2 / 19.4 / 30.9 / 40.2 | 38.0 | 446 |
+| GARCH | V1 m=168 | 0.8 / 3.5 / 5.5 / 7.7 | 1.5 | over |
+| GARCH | V4 m=K | 0.0 / 0.0 / 0.1 / 5.8 | 3.2 | over |
+| GARCH | V0 as coded | 4.2 / 12.8 / 18.6 / 24.0 | 38.9 | 374 |
+| AR(1) 0.1 | V1 m=K | 11.7 / 35.9 / 51.2 / 62.5 | 42.0 | 392 |
+| AR(1) 0.1 | V1 m=168 | 2.1 / 9.5 / 14.6 / 19.9 | 2.5 | over |
+| AR(1) 0.1 | V4 m=K | 0.0 / 0.0 / 0.1 / 11.6 | 4.9 | over |
+| AR(1) 0.1 | V0 as coded | 7.2 / 17.9 / 24.6 / 29.9 | 42.2 | 357 |
+
+Fat tails and GARCH do not make the paired test more eager. Mild autocorrelation does: 40% becomes 62% at m=K, and 8% becomes 20% at m=168. The test's standard error assumes independent days.
+
+**Verdicts against the SIM rows.**
+
+- **SIM-C (limb 4 tests the challenger's Sharpe, not its lead): fixes.** Confidence 85.
+  - The statistic is the lead. The no-edge rate is equal at Sharpe 0 and 0.7, where V0 goes from 6% to 32% (K=1, correlation 0).
+  - A near-cash challenger can no longer pass on its low volatility.
+  - The second-change part (compare with the new rule in force) is in the spec's design but was not simulated.
+- **SIM-B (a worse rule passes as often as a clone): reduces, at correlation 0.9 only.** Confidence 75.
+  - At m=K: better/clone 2.03 against V0's 1.42; worse/clone 0.70, against V0's 0.71.
+  - At correlation 0.5: no change (1.44 and 0.87 against 1.37 and 0.88).
+  - At m=168 the ratios look good but rest on pass rates under 1.5%.
+- **SIM-A (false changes with no edge): depends on m.** Confidence 85.
+  - At m=K: 23-40% by 500 in every cell, against V0's 1-53%. It is worse where V0 was low (6.2% becomes 24.2%) and better where V0 was high (51.9% becomes 32.7%).
+  - At m=39 or 168 it drops sharply: 0.2-8.7% at m=168.
+- **SIM-D (repeated looks): does not fix.** Confidence 90.
+  - At m=1 the rate is 5% at session 60 and 24% by 500, still rising.
+  - The O'Brien-Fleming illustration (in no spec) holds it near 5%, at a smallest lead of 1.5 instead of 0.9.
+- **SIM-E (near-clones pass): reduces for noisy near-clones, makes worse for a steady tiny lead.** Confidence 75.
+  - At correlation 0.999 a clone passes by 250 sessions in 20.5% (m=K) and 0.4% (m=168), against 28% for V0.
+  - The rule in force plus 1e-6 a day passes at any m: z = sqrt(2n), which is 11.0 at 60 sessions and 22.4 at 250. It still passes through cent-rounded curves at 250 sessions.
+- **Smallest lead within one year (80% power).** Confidence 70; the forward file's real correlations were not read.
+  - m=1: 0.9 at correlation 0.9, 2.0 at 0.5, 2.8 at 0.
+  - m=39 or 168: 1.6-1.9, 3.6-4.1 and 5.1-5.9.
+  - V0: 2.1-3.2 as coded; none at N=168.
+  - A forward-file rule would need a Sharpe about 0.9 above the rule in force (QQQ hold, vol target 15%), a correlation with it of 0.9 or more, and m=1. At m=168 it would need about 1.9. The best Sharpe measured in the repo is 1.09, so none plausibly has that.
+- **S3-A options:**
+  - (a) At N=168 luck is cut to 0-2.7% and nothing passes within a year. At N as coded it is close to today, slightly lower on both luck and power.
+  - (b) At the forward-file effective N the limb never passes when the rules correlate at 0.9 or more. At effective N 11 luck is 0-12% (K up to 5) and no edge passes within a year.
+  - (c) Never passes with one challenger or a correlated file. With K of 5 or 20 at low correlation luck rises: 58% by 500 at Sharpe 0.7, against 21%.
+  - (d) Same as today.
+
+**What these numbers cannot tell.**
+
+- Only the first change is simulated. The spec's "next comparison uses the new incumbent" was not.
+- Returns are Gaussian with one correlation, plus four robustness reruns. The SIM correlation set-up (candidates correlate at rho squared with each other) drives the m=K rates for K of 5 and 20.
+- No costs, no fragile limb, constant Sharpes, and a registry that does not grow during a path. "Any candidate passes" is an upper bound on what the loop does.
+- Spec 21's own measurement was not reproduced: its 8 real candidates, the `grw` and block-shuffle data and H up to 252 need the tuning window. The bootstrap was not run.
+- Which m the loop would pass is unknown, and every answer above turns on it.
+
+| Id | Tier | Where | Defect | Verdict | By | Reach today | Effect | Proof | Plan | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SIM2-A | 3 | spec 21, "Peeking" and "Decisions" 4 | The paired test has no correction for repeated looks. It is a fixed-sample test run on every session from 60, and Bonferroni `m` corrects for challengers only. | confirmed by simulation | O (simulation) | None: not built. Tier 1 if it replaced limb 4. | At m=K the no-edge change rate is 5% at session 60 and 23-40% by 500, still rising. At m=168, 0.2-8.7%. | `sim-paired/sim2.py null` (Table 1b) | open plot, spec 21, not on main | 90 |
+| SIM2-B | 3 | spec 21, "Decisions" 4; contract `paired_test(..., m=1)` | `m` is "passed in by the caller". The spec reports 1, 39 and 168 and does not say which the loop uses. The choice moves the no-edge rate by up to 60 times and the smallest detectable lead by about 2 times. | confirmed by simulation | O (simulation) | None: not built. | K=1: 24% against 0.4% no-edge by 500. Smallest lead within a year: 0.9 against 1.9 (corr. 0.9), 2.0 against 4.1 (corr. 0.5). | Tables 1b, 4 | open plot, spec 21, not on main | 85 |
+| SIM2-C | 3 | spec 21, "What would change the default" | The test is kept unless its no-edge rate is "above twice that of today's bar". Today's limb 4 at N=168 passes 0-50% of no-edge paths by 500, so a test twice as loose still passes the check. The check needs an absolute bar. | plausible: by reading; the comparator's rates are measured | O (simulation) | None: not built. | A paired test at 20-40% no-edge (m=1) would be kept wherever limb 4 is at 10-50%. | Table 1c | open plot, spec 21, not on main | 70 |
+| SIM2-D | 3 | spec 21, "Decisions" 3 (Memmel SE) | A copy of the rule in force plus a small constant daily lead passes at any m. As the correlation goes to 1 the SE falls with the lead, so z = sqrt(2n). There is no minimum lead in money. | confirmed | O | None: not built. A lower-cost twin of the rule in force would be such a rule. | +1e-6 a day (0.025% a year): z 11.0 at 60 and 22.4 at 250 sessions, passes at m=168. Through cent-rounded curves z 6.6 at 250, passes. | `sim-paired/degenerate.py` | open plot, spec 21, not on main | 85 |
+| SIM2-E | 3 | spec 21, "Decisions" 3; "The caveat" table | The SE assumes independent days. Autocorrelation of 0.1 raises the no-edge rate from 40% to 62% (m=K) and from 8% to 20% (m=168). The spec's only check is a 200-path bootstrap. | confirmed by simulation | O (simulation) | None: not built. | False changes rise by half or more for mildly autocorrelated rules. | `sim-paired/robust2.py` (Table 5) | open plot, spec 21, not on main | 75 |
+| SIM2-F | 3 | spec 21, "Design" and "Open questions" | Within a year the test cannot reach the edges the spec measures (Sharpe leads of 0.13 to 0.67). 80% power within 252 sessions needs a lead of 0.9 (m=1, corr. 0.9) to 5.9 (m=168, corr. 0). A worse rule still passes 0.87 times as often as a clone at corr. 0.5, m=1. | confirmed by simulation | O (simulation) | None: not built. | The measurement may read "no power" for the edges it names, whatever the statistic. | Tables 2, 3, 4 | open plot, spec 21, not on main | 75 |
+| SIM2-G | 4 | spec 21, contract and A1 | For perfectly correlated series (an exact copy, or the rule in force times 1.5) Memmel's variance is 0 and the statistic is 0/0. A1 wants "a statistic of 0 and no pass", and the `None` cases do not cover this. Rounding can make the variance slightly negative. | confirmed | O | None: not built. | An undefined value or a crash in a unit test unless the builder adds a case. | `sim-paired/check.py` (`A1_identical`, `A1_times_1.5`) | open plot, spec 21, not on main | 85 |
+
+Rerun: `proofs/sim-paired/README.md`. `check.py` (about 7 s) and `degenerate.py` (under 1 s) are in `run_all.sh`; the simulations (about 8 minutes on 4 cores) are not. The runs' raw outputs (`sim2_*.json`) are not copied; `results.json` and `tables.txt` hold every figure above.
+
+Checked here: every cell of Tables 1a, 1b, 1c, 2, 2b, 3, 4 and 5 (1,628 figures) against `tables.txt`, the m=39 row of Table 4 against the sweep rows in `results.json`, and every verdict figure against the tables. Four small differences were fixed: the scaled-difference t matches to 1.5e-12, not 1e-12; V0's no-edge range by 500 is 1-53%, not 1-52% (the near-clone cells reach 52.9%); the smallest lead at m=168, correlation 0 is up to 5.9, not 5.8 (5.86); and V0's worse/clone ratio at correlation 0.9 is 0.71, not 0.70. `check.py` and `degenerate.py` were run again from `proofs/sim-paired/` and wrote the same files.
 
 ## Against the plan
 
@@ -654,7 +1034,7 @@ Assuming every open chunk is built as written:
 - Chunk 20.4 (the paper run moves to 01:15 UTC and counts orders by the ET date) ends the after-midnight path of S5-C and of P4-G. It leaves the holiday path of S5-C and the lag of S1-H as they are.
 - **No open chunk on main removes any of the 6 X rows.** 5 are new (X-B to X-F) and 1 is known in part (X-A: the specs say the simulator clips a buy to its cash, which it does not do for crypto). None is tier 1.
 
-Open plots (not on main, so not counted above). Since this list was written, the rows have been plotted in three open pull requests. Pull request 116 holds spec 24, which takes the S rows: 42 of the 67 have a chunk. Pull request 118 holds specs 25 and 26, which take every P, SIM, X, PL, CR and TW row and the MU section in their "Finding to chunk" tables. Spec 25 has P1, P2, P4, SIM-A to SIM-F, X-B, X-E and X-F; spec 26 has P3, P5, X-A, X-C, X-D, PL-A to PL-C, CR-A to CR-F, TW-1 to TW-6 and MU. Not every row gets a fix there: P2-D and P4-O stay known with no chunk, P4-J stays with chunk 10.3, TW-4 is left to spec 24's "Later", several rows get only a pin or a measurement, and the change waits on an owner question (P1-B, P1-C, P1-F, P4-A, P4-D, SIM-A to SIM-D). Pull request 114 holds specs 21 to 23 (the paired challenger test, a turnover dial, idle cash in a T-bill fund). They name no row of this file; spec 21 measures a paired test beside the bar, which bears on SIM-B and SIM-C, and changes no line of the decision step.
+Open plots (not on main, so not counted above). Since this list was written, the rows have been plotted in three open pull requests. Pull request 116 holds spec 24, which takes the S rows: 42 of the 67 have a chunk. Pull request 118 holds specs 25 and 26, which take every P, SIM, X, PL, CR and TW row and the MU section in their "Finding to chunk" tables. Spec 25 has P1, P2, P4, SIM-A to SIM-F, X-B, X-E and X-F; spec 26 has P3, P5, X-A, X-C, X-D, PL-A to PL-C, CR-A to CR-F, TW-1 to TW-6 and MU. Not every row gets a fix there: P2-D and P4-O stay known with no chunk, P4-J stays with chunk 10.3, TW-4 is left to spec 24's "Later", several rows get only a pin or a measurement, and the change waits on an owner question (P1-B, P1-C, P1-F, P4-A, P4-D, SIM-A to SIM-D). Pull request 114 holds specs 21 to 23 (the paired challenger test, a turnover dial, idle cash in a T-bill fund). They name no row of this file; spec 21 measures a paired test beside the bar, which bears on SIM-B and SIM-C, and changes no line of the decision step. The SIM2 rows are about spec 21 itself and spec 24's S3-A options; no spec has a chunk for them yet.
 
 Planned work that would widen a finding:
 
@@ -704,6 +1084,8 @@ The planted-defect test (PL) bears on this table only in part. Both model famili
 
 The X rows point the same way: reviewers of a planted copy, reading for other things, found 6 more real defects that the 22 earlier reviewers had missed, so the estimates above of what is left were not too high.
 
+The mutation test (MU) measures the other side, how much a wrong change would slip past the tests: 202 of 791 sampled one-line changes (26%) passed the suite, 156 of them real gaps by the runner's reading (20%). So the suite alone would miss about one wrong change in five, in the evidence bar, the stops and the simulator alike, and a fix that lands with only its own new test can move a number elsewhere unseen. The PL result (the suite caught 13 of 16 plants) was the kinder sample. A 74% kill rate says nothing about how many defects the code holds today; it says how many the tests would catch.
+
 ## Not checked
 
 - In `scripts/`: `loop_generate.py`, `loop_archive.py` and the `engine/generator.py` they use; the `.mjs` scripts, `scripts/pr/resolve.mjs` included, were read but not run.
@@ -718,7 +1100,8 @@ The X rows point the same way: reviewers of a planted copy, reading for other th
 - The size of S1-F, S1-H, S3-A and S3-B on real runs. Each needs a rerun, or paper fills.
 - A clean-room rebuild of one backtest, and planted-defect recall. Both are now done in part (CR, PL). Still not checked: the parts of the simulator the clean room did not cover (`run_multi`, crypto, whole shares, the cash rate, options, RegimeFilter, Safety, the doubled-cost run), and recall for defects that span two files or sit in a spec gap.
 - The evidence bar after a first change, with costs and fragile marks, with a registry that grows during the run, and with Sharpes that change over time (SIM, "What this does and does not show").
-- The mutation test of the suite: still running at this commit (MU). The planted-copy reviewers' extra findings are now checked (X), apart from how often a daily crypto open gaps 0.5% (X-A) and the S1-H lag on real bars or a month-end rule.
+- The mutation test sampled 791 of 3,203 points, so most lines were not mutated; `engine/ledger.py`, `engine/tax.py`, `engine/stop.py` and `scripts/loop_scorecard.py` killed every mutant tried, which is a sample, not a proof. The 82 tests that fail in a copy and six slow grid tests did not run against the mutants (MU, "Limits"); the six were rerun here for the survivors of the MU rows. Modules outside the 20 (for example `engine/fetch.py`, `engine/options.py`, `engine/generator.py`, the dashboard builder) were not mutated. The planted-copy reviewers' extra findings are now checked (X), apart from how often a daily crypto open gaps 0.5% (X-A) and the S1-H lag on real bars or a month-end rule.
+- In the SIM2 section: a second change (the spec's "next comparison uses the new incumbent"), costs, the fragile limb, Sharpes that change over time and a registry that grows; spec 21's own measurement on its 8 real candidates and block-shuffled data, which needs the tuning window; the bootstrap; and the forward file's real correlations, on which the smallest detectable lead depends. Which `m` the loop would pass is not known, and every SIM2 answer turns on it.
 - In the TW section: what the analyst marked "unverified" (the PC scheduled task, whether it pulls `main` first, the charter's signing date), its chances and damage ranks, which are judgment, and 8 of its code citations only (3 were off and are fixed). The chunk numbers of specs 25 and 26 were read in the open plot's worktree, not on main, and may move before it lands.
 
 ## Cost
@@ -765,11 +1148,13 @@ The X rows point the same way: reviewers of a planted copy, reading for other th
 | X extra-finding check | verifier | 235,700 | not logged | not logged |
 | TW loop ranking and pre-mortem | analyst | 239,797 | not logged | not logged |
 | SIM, CR and PL section writer | writer | 81,493 | not logged | not logged |
-| X, TW and MU section writer (this commit) | writer | see commit message | not logged | not logged |
-| Mutation test | | pending: the run was still going at this commit | | |
-| Total | 40 agents | 7,290,522 | 299 (S slices and plan check only) | |
+| X, TW and MU section writer | writer | 272,033 | not logged | not logged |
+| Mutation test | runner | 197,638 | not logged | about 110 minutes of agent time, 57 of them running mutants |
+| SIM2 paired-test simulation | runner | 295,471 | not logged | not logged |
+| MU and SIM2 section writer (this section's writer) | writer | see pull request body | not logged | not logged |
+| Total | 43 agents | 8,055,664 and the cell marked "see" | 299 (S slices and plan check only) | |
 
-The P slices cost 2,108,164 tokens. The SIM, CR and PL work and the scripts merge cost 2,642,201, of which 1,645,635 for the eight planted-copy reviewers. The X check, the TW ranking and the SIM, CR and PL section writer cost 556,990 more. The total leaves out the writer of this commit (see the commit message), the mutation test (pending) and the sessions that ran the agents and wrote this file.
+The P slices cost 2,108,164 tokens. The SIM, CR and PL work and the scripts merge cost 2,642,201, of which 1,645,635 for the eight planted-copy reviewers. The X check, the TW ranking and the SIM, CR and PL section writer cost 556,990 more, and the X, TW and MU section writer, the mutation test and the paired-test simulation 765,142 more. The total leaves out the writer of the MU and SIM2 sections (see the pull request body) and the sessions that ran the agents and wrote this file.
 
 Plotting (not audit). The specs that plot these rows (24, then 25 and 26) were drafted by agents of their own. They are not part of the audit and not in the total above.
 
@@ -779,7 +1164,9 @@ Plotting (not audit). The specs that plot these rows (24, then 25 and 26) were d
 | First plot (spec 24) | assembler | 284,734 |
 | Second plot (specs 25 and 26) | drafts | 205,348 + 218,231 + 166,070 + 210,120 = 799,769 |
 | Second plot (specs 25 and 26) | assembler | 317,925 |
-| Total | | 1,913,930 (first plot 796,236; second 1,117,694) |
+| Plot cross-check | checker | 332,033 |
+| Plot fix pass | fixer | 158,992 |
+| Total | | 2,404,955 (first plot 796,236; second 1,117,694; cross-check and fix pass 491,025) |
 
 ## What would show this is right
 
@@ -793,6 +1180,8 @@ Plotting (not audit). The specs that plot these rows (24, then 25 and 26) were d
 - SIM-A to SIM-F: the two checks of the fast copies against the real `evidence()` run in `run_all.sh`; the tables rerun with the commands in the SIM section. A third, independent simulation of the same code should land within a few points of both runs; here they agree within 5 points except where their correlation set-ups differ. On the loop's own files, from about March 2027: how often a change passes, and against what lead over the rule in force.
 - CR: `cleanroom/compare.py fixed` with the four switches should print 28 matches, and `compare.py frozen` 15 differences. Once `docs/specs/sim-broker.md` says what the engine does, the CR-A spec reading and the engine should agree.
 - PL-A to PL-C: each proposed test should fail with the planted line and pass on `main`.
+- MU-A to MU-O: each test named in a row's Defect column should fail under its mutant and pass on `main`. Rerunning the mutation test after spec 26's 26.22 (or `--only` the modules touched) should kill those mutants and raise the kill rate of their modules.
+- SIM2-A to SIM2-G: `sim-paired/check.py` and `degenerate.py` run in `run_all.sh`; the tables rerun with `proofs/sim-paired/README.md`, and V0 should again equal the SIM tables exactly. Once spec 21 is built, its own measurement should show the same climb with repeated looks (SIM2-A) and the same dependence on `m` (SIM2-B).
 - X-A to X-F and the two new measurements of S1-H and S5-C: the proofs in `proofs/x/` run in `run_all.sh`. S1-H's 29% of Fridays can be checked on the paper account once fills exist: its rescale dates against the forward simulation's.
 
 ## Questions this raises for the owner
@@ -808,9 +1197,9 @@ Not decided here. Limits and anything in `CHARTER.md` s9 are the owner's.
 7. P4-D: should a pull request that changes `CHARTER.md`, `config/limits.yaml`, an ADR, a workflow, or deletes `config/STOP` be held for you, as ADR-0033 chose for plot files only? The pre-mortem (TW, rank 3) gives three options: `plot` only, as today; also `CHARTER.md`, `config/limits.yaml`, ADRs, workflows and `config/STOP`; or those plus `engine/governor.py`, `engine/overfit.py` and `scripts/loop_decision.py`. Its favourite is the third, because those files set what counts as evidence. Spec 25's 25.22 waits on this answer.
 8. P1-F: should a rule whose fragile mark is not known (null) pass the "not fragile" limb of ADR-0036's evidence bar? The pre-mortem's favourite (TW, rank 1) is no: a null fails. Spec 25's 25.14 waits on this answer.
 9. P1-C: may a decision whose rule before does not match the last decision's rule after (a break in the chain) be logged without the bar?
-10. SIM-A to SIM-D: ADR-0036's "What would change this" names "the bar blocking every challenger for a long time" and "a cheaper test with the same false-pass rate". The simulations show the bar as coded passing no-edge changes in up to about half of the paths within 500 sessions, and at today's N passing no real edge within a year. Do you want ADR-0036 looked at again now, or after the paired-test numbers of spec 21 (open plot, not on main)? The pre-mortem (TW, rank 1) lists four options: keep ADR-0036 and accept that the rule will not change within a year; answer S3-A with option (a) or (b), an even harder bar; answer S3-A with option (c), where the challenger is left out of the spread and the limb fails closed on alike rules; or replace limb 4, by a new ADR, with a paired test once spec 21's 21.4 reports. Its favourite is (c) now, so near-copies cannot pass, and the paired test once 21.4 reports. Spec 25 calls this question Q-bar.
+10. SIM-A to SIM-D: ADR-0036's "What would change this" names "the bar blocking every challenger for a long time" and "a cheaper test with the same false-pass rate". The simulations show the bar as coded passing no-edge changes in up to about half of the paths within 500 sessions, and at today's N passing no real edge within a year. Do you want ADR-0036 looked at again now, or after the paired-test numbers of spec 21 (open plot, not on main)? The pre-mortem (TW, rank 1) lists four options: keep ADR-0036 and accept that the rule will not change within a year; answer S3-A with option (a) or (b), an even harder bar; answer S3-A with option (c), where the challenger is left out of the spread and the limb fails closed on alike rules; or replace limb 4, by a new ADR, with a paired test once spec 21's 21.4 reports. Its favourite is (c) now, so near-copies cannot pass, and the paired test once 21.4 reports. Spec 25 calls this question Q-bar. The paired-test simulation (SIM2) measured the last option: it fixes SIM-C (the test is on the lead) but not SIM-D (at m=1, 5% of no-edge paths pass by session 60 and 24% by 500, still rising), and SIM-A depends on which `m` the loop passes (23 to 40% by 500 at m=K, 0.2 to 8.7% at m=168; SIM2-B). It also measured option (c): it never passes with one challenger or highly correlated rules, but with 5 or 20 unlike challengers luck rises (58% of no-edge paths by 500 at Sharpe 0.7, against 21% today). That is a cost of the favourite the pre-mortem did not name.
 11. SIM-C: once a first change has been made, should a challenger be compared with the rule it would replace rather than with the day-one shadow?
 12. P1-B: should a rule's forward sessions count from the first daily simulation that scored it, rather than from 2026-12-03 for every rule? Today a rule added late meets the 60-session limb at once. The pre-mortem's favourite (TW, rank 1) is yes. Spec 25 calls this question Q-count; its 25.8 waits on the answer.
 13. Charter s6: what does the review about three months after signing (about March 2027) judge? Options from the pre-mortem (TW, rank 1): as written, where "nothing passed" leads to a re-scope; the bar's power and the plumbing, not a forward pass; or a later date. Its favourite is the second, since by design no rule can pass the bar before about March 2027.
 14. ADR-0046 (paper limits measure the $2,000 slice; open plot, pull request 116): accept as written, accept with a different peak or tolerance, or reject? Spec 24's 24.8 waits on it, and it goes with question 6. No favourite here: it sets a limit (interview rules, rule 12).
-15. How much of the AI allowance (charter s3, ADR-0009) goes to independent checks of the code? Options from the pre-mortem (TW, rank 3): nothing beyond `pr-review`; a monthly sliced audit with planted defects (this night's audit used about 5.4 million subagent tokens by the analyst's count, 7.3 million by the Cost section's); or a second reviewer model on every pull request that touches `engine/` or `scripts/loop_*`. No favourite here: it spends the owner's money (interview rules, rule 12).
+15. How much of the AI allowance (charter s3, ADR-0009) goes to independent checks of the code? Options from the pre-mortem (TW, rank 3): nothing beyond `pr-review`; a monthly sliced audit with planted defects (this night's audit used about 5.4 million subagent tokens by the analyst's count, 8.1 million by the Cost section's); or a second reviewer model on every pull request that touches `engine/` or `scripts/loop_*`. No favourite here: it spends the owner's money (interview rules, rule 12).

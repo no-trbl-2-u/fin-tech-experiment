@@ -1,0 +1,78 @@
+{
+ "seed": 20261208,
+ "configs": [
+  {
+   "M": 3,
+   "sr": [
+    0.7,
+    0.7,
+    3.0
+   ],
+   "rho": 0.9,
+   "dist": "normal",
+   "N": 3,
+   "T": 260,
+   "paths": 6,
+   "checks": 3108,
+   "real_passes": 629,
+   "mismatches": 0,
+   "max_abs_dsr_diff_4dp": 0.0
+  },
+  {
+   "M": 6,
+   "sr": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    2.5
+   ],
+   "rho": 0.5,
+   "dist": "t",
+   "N": 168,
+   "T": 260,
+   "paths": 6,
+   "checks": 7770,
+   "real_passes": 0,
+   "mismatches": 0,
+   "max_abs_dsr_diff_4dp": 0.0
+  },
+  {
+   "M": 2,
+   "sr": [
+    0.7,
+    0.7
+   ],
+   "rho": 0.99,
+   "dist": "garch",
+   "N": 2,
+   "T": 300,
+   "paths": 6,
+   "checks": 1794,
+   "real_passes": 103,
+   "mismatches": 0,
+   "max_abs_dsr_diff_4dp": 0.0
+  },
+  {
+   "M": 6,
+   "sr": [
+    0.7,
+    0.7,
+    0.7,
+    0.7,
+    0.7,
+    0.7
+   ],
+   "rho": 0.99,
+   "dist": "normal",
+   "N": 6,
+   "T": 260,
+   "paths": 6,
+   "checks": 7770,
+   "real_passes": 186,
+   "mismatches": 0,
+   "max_abs_dsr_diff_4dp": 0.0
+  }
+ ]
+}

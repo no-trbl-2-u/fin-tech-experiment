@@ -1,0 +1,74 @@
+{
+ "n=60|plus_1e-9_a_day|m=168": {
+  "undefined": "V = 6.77e-15: the paired SE is 0 (series perfectly correlated)",
+  "passed": false
+ },
+ "n=60|plus_1e-6_a_day|m=168": {
+  "statistic": 10.954451151356068,
+  "p_value": 0.0,
+  "n": 60,
+  "m": 168,
+  "passed": true
+ },
+ "n=60|minus_1e-6_a_day|m=168": {
+  "statistic": -10.954450725342236,
+  "p_value": 1.0,
+  "n": 60,
+  "m": 168,
+  "passed": false
+ },
+ "n=60|noise_1e-4|m=168": {
+  "statistic": 0.14126235790965508,
+  "p_value": 0.4438313427015238,
+  "n": 60,
+  "m": 168,
+  "passed": false
+ },
+ "n=60|1.5x|m=168": {
+  "undefined": "V = -5e-16: the paired SE is 0 (series perfectly correlated)",
+  "passed": false
+ },
+ "n=60|cent_rounded_curve_plus_1e-6|m=168": {
+  "statistic": 2.086806725068532,
+  "p_value": 0.018452804495705077,
+  "n": 60,
+  "m": 168,
+  "passed": false
+ },
+ "n=250|plus_1e-9_a_day|m=168": {
+  "undefined": "V = 6.06e-15: the paired SE is 0 (series perfectly correlated)",
+  "passed": false
+ },
+ "n=250|plus_1e-6_a_day|m=168": {
+  "statistic": 22.360679767013988,
+  "p_value": 0.0,
+  "n": 250,
+  "m": 168,
+  "passed": true
+ },
+ "n=250|minus_1e-6_a_day|m=168": {
+  "statistic": -22.360679314231007,
+  "p_value": 1.0,
+  "n": 250,
+  "m": 168,
+  "passed": false
+ },
+ "n=250|noise_1e-4|m=168": {
+  "statistic": 0.3137579802406576,
+  "p_value": 0.3768524303927636,
+  "n": 250,
+  "m": 168,
+  "passed": false
+ },
+ "n=250|1.5x|m=168": {
+  "undefined": "V = 2.58e-15: the paired SE is 0 (series perfectly correlated)",
+  "passed": false
+ },
+ "n=250|cent_rounded_curve_plus_1e-6|m=168": {
+  "statistic": 6.589497406421847,
+  "p_value": 2.206590465902991e-11,
+  "n": 250,
+  "m": 168,
+  "passed": true
+ }
+}
