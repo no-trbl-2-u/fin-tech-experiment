@@ -79,7 +79,7 @@ would change it.
   is tier 1, and no fix waits on a choice about money, limits,
   scope or the bar. The tier 2 chunks come first in table order
   (27.1 to 27.6), then tier 3, then tier 4. Every chunk is S or
-  M. Confidence 80; changes if the owner wants 27.4 (the hold)
+  M, but 27.1, which is L. Confidence 80; changes if the owner wants 27.4 (the hold)
   before the rest, in which case it moves to the Asap lane.
 - **D?bar-sim-process** · BD-J. 25.4's harness gets a process
   mode: each session every challenger is judged by the copy of
@@ -98,13 +98,23 @@ would change it.
   the latest first bar among their symbols, to the earliest last
   bar. The log line and the registry line carry it. N may grow
   (a rule scored before on another window is a new evaluation);
-  it never shrinks. Confidence 80; changes if the owner wants
-  each symbol scored on its own history and ranked separately.
+  it never shrinks. Every rule re-scored on the new window adds a
+  registry line, so N rises at the next look; no threshold of the
+  bar moves. With today's default files a run that holds both
+  symbols is scored on 1990-01-02 to 2015-12-31, so QQQ rules
+  lose 2016 to 2024; the log line says so. Confidence 60; changes
+  if the owner wants each symbol scored on its own history and
+  ranked separately, or the defaults pointed at
+  `data/verified/spy_daily.csv` and `qqq_daily.csv` (2016-01-04
+  to 2024-12-02, the window the gate uses).
 - **D?gen-min-window** · U4-C. The common window must hold at
-  least 252 sessions (one year); a shorter one is exit 2 with
-  nothing written and no registry line. A builder default: no
-  spec names a floor today. Confidence 65; changes if the owner
-  names another floor.
+  least 252 sessions (one year; the `PERIODS` constant of
+  `engine/generator.py`, not a second literal); a shorter one is
+  exit 2 with nothing written and no registry line. A builder
+  default: no spec names a floor today. Confidence 65; changes if
+  the owner names another floor. A rule with a long look-back sits
+  in cash at the start of a window that begins at the latest
+  first bar; the floor does not add that warm-up.
 - **D?gen-guards** · U4-B, U4-D. `--trials` is required, and
   `--generated`, `--log` and `--trials` must each be a file
   other than the rules, the candidates and the archive, compared
@@ -114,22 +124,29 @@ would change it.
   on purpose.
 - **D?hold-chunk-lines** · U5-D. The `## Chunks` section is the
   run of lines that are blank, the Measure line, a chunk line
-  (`- [ ] **`), or indented by at least two spaces and not a
+  (`- [ ] **` or `- [x] **`), or indented by at least two spaces and not a
   Markdown heading (`#` to `######` after up to three spaces) or
   an HTML heading. The first other line ends it, so text after
-  the chunks is outside and compared. This fails toward hold, as
+  the chunks is outside and compared. A non-heading, non-indented
+  line before the first chunk line is part of the section (a
+  preamble), as in specs 19 and 23. This fails toward hold, as
   ADR-0033 point 3 asks; `docs/specs/pr-hold.md` says it.
   Confidence 75; changes if a real chunk list holds a line this
   reads as outside (it then holds, never passes).
 - **D?review-merge-base** · U5-F. The old text of a spec is read
   at the merge base GitHub's compare call names
-  (`compare/<base>...<head>`, `merge_base_commit`), the commit
-  the file list is a diff from, not at `base.sha`. Confidence 70:
+  (`compare/<base.ref>...<head sha>`, `merge_base_commit`; the
+  branch name, URL-quoted, never `base.sha`, whose merge base with
+  the head is itself), the commit the file list is a diff from,
+  not at `base.sha`. Confidence 70:
   GitHub's `base.sha` behaviour could not be checked offline;
-  the merge base is right either way.
-- **D?review-one-head** · U5-E. The file list and both texts are
-  read at the head sha read first, and the pull request is read
-  again at the end; a head that moved is a hold with the reason.
+  the merge base is right either way. Changes if `base.sha` is
+  shown to be always the merge base (the compare call is then
+  redundant).
+- **D?review-one-head** · U5-E. The head sha is read first; the
+  file list and both texts are read after it, and the pull request
+  is read again at the end; a head that moved is a hold with the
+  reason (the file list cannot be pinned to a sha).
   Confidence 85; changes if GitHub's contents call can be pinned
   to the head in one request.
 - **D?opt-spy-start** · U2-B. `SPY_START` is worked out from the
@@ -184,7 +201,16 @@ would change it.
 
 ### Workflow and skill lines that change (owner merges)
 
-None. 27.3 makes `--trials` required; the daily-loop skill
+No workflow line and no `.claude/settings.json` line changes.
+One skill line does:
+
+- `.claude/skills/pr-review/SKILL.md` step 5 ("full text on the
+  base and head commits"): 27.5 words it as the merge base and
+  the head. The skill file is not fenced but is pinned by
+  `tests/test_pr_review_skill.py`, which 27.5 updates. Order on
+  this file: 25.22 (steps 4 and 5), then 27.5.
+
+27.3 makes `--trials` required; the daily-loop skill
 already passes it (step 5). 27.8 refuses through the persist
 step's existing exit 1 path in `paper-run.yml`.
 
@@ -192,6 +218,7 @@ step's existing exit 1 path in `paper-run.yml`.
 
 - Review the `[needs-user-call]` rows of this spec in
   `plan/AUDIT.md`.
+- Merge 27.5's edit of `.claude/skills/pr-review/SKILL.md` step 5.
 - When answering Q-bar (spec 25), read 27.1's figures beside
   25.5's: 25.5 measures the first change, 27.1 the changes after
   it.
@@ -238,9 +265,11 @@ Each item names the rows it closes.
   challengers. (BD-J)
 - **A2** At the CI seed, `tests/test_bar_sim.py` checks, cell by
   cell (no edge; K 5 at correlation 0.5 and 0.9; N of K+1 and
-  168; and a registry that grows by one rule every 20 sessions),
+  168; and, at 0.9, a registry that grows by one rule every 20
+  sessions up to 60, late rules back-filled as P1-B says today),
   that the mean changes per path and the share of paths with two
-  or more changes by 500 sessions are inside stated bounds; the
+  or more changes by 500 sessions (the share with any change, in
+  the growing cell) are inside stated bounds; the
   copy with the 0.95 bar at 0.90 lands outside them. The CI
   cells run in under 30 seconds. (BD-J, measured and pinned; the
   bar is unchanged)
@@ -248,8 +277,9 @@ Each item names the rows it closes.
   reports the full run to 1,260 sessions (seed, paths, cells,
   intervals; changes per path, share of paths with 0, 1, 2 and
   3 or more changes, and the cost a year at 0.10% of $2,000 a
-  change) beside the findings file's BD Tables 6 and 7 (4.6 to
-  15.3 changes per path; 50.5 to 86.2%, and 64.4% at N = 168),
+  change) beside the findings file's BD Tables 6 and 7 (Table 6: 4.58 to
+  15.26 changes per path by 1,260; Table 7: 50.5 to 86.2% of
+  paths with any change by 1,260, 64.4% at N = 168 back-filled),
   says the figures are upper bounds as SIM-A's are, that ADR-0036
   stands, that a change to the bar is the owner's (Q-bar), and
   that no rule was tried and the attempt count does not move.
@@ -259,7 +289,8 @@ Each item names the rows it closes.
 - **A4** Every proposal of one generator run is scored on one
   window, from the later of `--start` and the latest first bar
   of their symbols to the earliest last bar; with a QQQ file that
-  starts on 2024-09-02 and an SPY file from 2023-06-01, every
+  starts on 2023-09-01 and an SPY file from 2022-06-01 (both over
+  252 sessions long, so 27.3's floor does not refuse), every
   kept rule and every registry line shows the same window. (U4-A)
 - **A5** The generator prints the common window, and
   `docs/specs/loop-log.md` "Generated rules" says how it is
@@ -277,20 +308,25 @@ Each item names the rows it closes.
   starts with an indented heading (` ## X`), a setext heading, a
   bare `##` or `<h2>`, or any line that is not a chunk line, a
   sub-bullet, the Measure line or blank, gives `hold`. (U5-D)
-- **A10** An edit to chunk lines, their sub-bullets and the
-  Measure line still gives `auto`; every case in
-  `tests/test_pr_hold.py` passes unchanged, and any pin of 25.21
+- **A10** An edit to chunk lines (open or ticked), their
+  sub-bullets and the Measure line still gives `auto`; every case
+  in `tests/test_pr_hold.py` passes unchanged except
+  `test_a_subheading_stays_inside_the_chunks_section`, which is
+  changed to say a `###` line ends the section (a modified spec
+  that adds one after the chunks gives `hold`); any pin of 25.21
   that flips is named in the pull request; and
   `docs/specs/pr-hold.md` states the section's end as
-  D?hold-chunk-lines does. (U5-D)
+  D?hold-chunk-lines does, and drops "A `###` heading stays
+  inside it". (U5-D)
 - **A11** With a fake `gh` whose `base.sha` is older than the
   merge base, a pull request that reverts a design change made
   on `main` between the two gives `hold`; the old text is read
-  at the compare call's `merge_base_commit`. (U5-F)
+  at the `merge_base_commit` of `compare/<base.ref>...<head>`; the
+  compare is made only when a spec is modified. (U5-F)
 - **A12** With a fake `gh` whose head moves between the first
   read and the file list, the answer is `hold` with a reason that
-  names both heads; the file list and both texts are read at one
-  head sha. (U5-E)
+  names both heads; the pull request is read again after the file
+  list and the texts, and a head that moved is `hold`. (U5-E)
 - **A13** `SPY_START` leaves at least 61 XNYS closes before the
   first contract's first window day, shown by a test on the
   calendar; on a synthetic fetched set, `observations` with
@@ -318,8 +354,10 @@ Each item names the rows it closes.
   `max_drawdown` as before, shown by a test; `docs/specs/loop-log.md`
   describes the new field as reported only. (U3-B)
 - **A19** `reconcile` with a broker cash of NaN or infinity, or a
-  broker quantity of NaN, gives `ok=False` with a difference that
-  says "not a number"; a tolerance of NaN or below 0 raises
+  broker quantity of NaN, gives `ok=False` with a difference
+  whose `broker` and `diff` are null and whose `item` text says
+  "not a finite number", also with `record=True` (the default; the
+  ledger refuses NaN); a tolerance of NaN or below 0 raises
   `ValueError`; `docs/specs/reconcile.md` says so. (U3-C)
 - **A20** In `SimBroker`, a contract bought in the padded OCC
   form can be sold in the compact form, and three spellings of
@@ -334,8 +372,9 @@ Each item names the rows it closes.
   simulation's baselines give the same curves as before. (U1-A)
 - **A23** The `engine/regime.py` docstring says "unknown" until
   there are 21 closes (`VOL_DAYS` returns need `VOL_DAYS` + 1
-  closes), as the code and the spec say; a test pins that a 20-close curve tags its last day
-  unknown and a 21-close curve does not. (U3-D)
+  closes), as the code and the spec say; a test pins that a
+  20-close curve tags its last day unknown and a 21-close curve
+  does not. (U3-D)
 
 ## Open questions
 
@@ -375,8 +414,8 @@ chunk's `needs`.
   27.9 rebases.
 - **Spec 24.** 27.10 needs 24.21 (same function of
   `engine/reconcile.py`). 27.11 needs 24.26 (the option lines of
-  `engine/broker.py`) and lands after 24.18, 24.19 and 26.11
-  (nearby lines); 24.8 and 26.24 edit `engine/governor.py`
+  `engine/broker.py`), 24.19 and 26.11 (nearby lines), and lands
+  after 24.18; 24.8 and 26.24 edit `engine/governor.py`
   elsewhere. 27.13 needs 24.14 (`engine/regime.py`).
 - **Spec 23.** 23.2 and 23.5 run two symbols on one clock (SPY
   or the rule's symbol and BIL); A22 does not refuse them.
@@ -420,7 +459,7 @@ None. No row here is tier 1.
 ## Chunks
 Measure: 23 open · 0 closed · next A24
 
-- [ ] **27.1** The bar as coded is simulated past its first change, and its change rate is pinned · M · closes A1, A2, A3 · needs 25.5
+- [ ] **27.1** The bar as coded is simulated past its first change, and its change rate is pinned · L · closes A1, A2, A3 · needs 25.5
   - Finding BD-J. D?bar-sim-process, and spec 25's
     D?bar-sim-copy, D?bar-sim-bounds, D?bar-sim-output. Measures,
     changes nothing.
@@ -434,8 +473,10 @@ Measure: 23 open · 0 closed · next A24
     proof. Port the readings of `bd/r2/eng.py`, `run1.py` and
     `run2.py`, not their designs F1 to F4.
 - [ ] **27.2** The generator scores every proposal of a run on one window · M · closes A4, A5 · needs —
-  - Finding U4-A (reach not known: the real SPY and QQQ files
-    were not read). D?gen-one-window.
+  - Finding U4-A (reach known: the default SPY file ends 2015-12-31
+    and the QQQ file 2024-12-02, and the skill passes no `--csv`,
+    so SPY proposals are scored to 2015 and QQQ ones to 2024
+    today). D?gen-one-window.
   - `engine/generator.py` (`score`), `scripts/loop_generate.py`
     (`main`), `tests/test_generator.py`,
     `tests/test_loop_generate.py`, `docs/specs/loop-log.md`.
@@ -458,12 +499,24 @@ Measure: 23 open · 0 closed · next A24
   - Fails first: `unchecked/U5-o/s5_pr_hold.py` and
     `unchecked/U5-s/t_hold.py`: an indented heading, a setext
     heading and `<h2>` after the chunks give `auto` today.
+  - A new test reads every `plan/NN-*.md` and checks that deleting
+    or ticking each chunk line gives `auto`.
 - [ ] **27.5** The review reads a spec's old text at the merge base and every file at one head · S · closes A11, A12 · needs 25.27
   - Findings U5-F (plausible: proved on a fake `gh` first), U5-E.
     D?review-merge-base, D?review-one-head.
   - `scripts/pr_review_input.py` (`hold_input`),
-    `tests/test_pr_review_input.py`, `docs/specs/pr-review.md`.
-  - Fails first: `unchecked/U5-s/t_pri.py` (case D); a fake `gh`
+    `tests/test_pr_review_input.py`, `docs/specs/pr-review.md`,
+    `.claude/skills/pr-review/SKILL.md` step 5 and its pin test
+    `tests/test_pr_review_skill.py` (owner merges).
+  - The compare is made only when a spec is modified. `FakeGh` in
+    `tests/test_pr_review_input.py` gains a compare answer; the
+    test at `:166-169` that pins `ref=BASE` moves to the merge
+    base. Step 5 of the skill ("full text on the base and head
+    commits") is edited to say merge base, and is listed under
+    "Workflow and skill lines that change".
+  - Fails first: a fake `gh` whose second `pulls/<n>` read
+    returns another head (`t_pri.py` case D's fake returns one
+    head always, so it cannot fail first); a fake `gh`
     with `base.sha` older than the merge base (U5-F has no
     script; `unchecked/U5-o/s6_pr_review_input.py` shows the
     comparison is `base.sha` against the head).
@@ -505,11 +558,14 @@ Measure: 23 open · 0 closed · next A24
     `docs/specs/reconcile.md`.
   - Fails first: `unchecked/U3-o/t3_reconcile.py` and
     `unchecked/U3-s/t4_stop_recon.py`: "broker cash NaN:
-    Report(ok=True, differences=[] ...)".
-- [ ] **27.11** One option contract is one position, whatever its spelling · M · closes A20, A21 · needs 24.26
+    Report(ok=True, differences=[] ...)"; the test runs with
+    record=True and False.
+- [ ] **27.11** One option contract is one position, whatever its spelling · M · closes A20, A21 · needs 24.26, 24.19, 26.11
   - Finding U2-A. D?occ-one-key. No runner sends an option order
-    today. After 24.18, 24.19 and 26.11 (nearby lines of
-    `engine/broker.py`).
+    today. After 24.18 (nearby lines of `engine/broker.py`); 24.19
+    and 26.11 are in `needs`. The `_options` set, the expiry
+    settlement (`engine/broker.py:258-272`) and `_marks` use the
+    same key.
   - `engine/broker.py` (`submit`, the position keys),
     `engine/governor.py` (the held quantity, `:194`),
     `tests/test_options_fill.py`, `tests/test_governor.py`,
