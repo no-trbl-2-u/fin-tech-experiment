@@ -1,0 +1,18 @@
+# Experiment 0026 grid: QQQ hold with a vol target of 18%, 20%, 22% on the 2016-2024 ETF window. Mirrors the
+# experiment 0014 spec (2026-12-04k-grid.yaml) except for the symbols (QQQ only) and the strategies list.
+# Cash at zero, as 0014 ran. Owner approval: round 6, 2026-12-08.
+symbols: [QQQ]
+csv: {QQQ: data/verified/qqq_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.18}
+  - {name: buyhold, vol_target: 0.20}
+  - {name: buyhold, vol_target: 0.22}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}         # dashboard view only, not a gate (ADR-0028)

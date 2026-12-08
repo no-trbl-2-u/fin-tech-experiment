@@ -171,9 +171,10 @@ def test_from_results_dir_reads_grids_and_backtests(tmp_path):
 
 
 def test_the_repos_result_files_count_as_the_audit_did():
-    """The stored grids and backtests: 153 evaluations, 38 distinct rules (the audit's 38)."""
+    """The stored grids and backtests: the audit's 38 distinct rules over 153 evaluations, plus the
+    three volatility targets of experiments 0026 and 0027 (18%, 20%, 22%), which makes 41."""
     c = trials.counts(trials.from_results_dir(ROOT / "results"))
-    assert c["distinct"] == 38 and c["n"] >= 153
+    assert c["distinct"] == 41 and c["n"] >= 165
 
 
 def test_run_grid_adds_one_line_per_combination_with_a_series(env):    # noqa: F811
