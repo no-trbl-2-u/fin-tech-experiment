@@ -48,3 +48,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0043](0043-idle-cash-in-a-t-bill-fund.md) | Idle cash sits in a T-bill fund (BIL) in paper and earns the T-bill rate in the simulation | Proposed |
 | [0044](0044-crypto-simulated-first-then-same-sleeve.md) | Crypto is simulated first, then traded inside the same $2,000 sleeve as the other trades | Proposed |
 | [0045](0045-one-daily-simulation-after-midnight-utc.md) | One daily simulation, run after 00:00 UTC; the loop and the paper order run follow it | Proposed |
+| [0046](0046-paper-limits-measure-the-slice.md) | In paper, the governor and the safety layer measure the virtual $2,000 slice, not the $100,000 account; limit values unchanged | Proposed (owner's answer, 2026-12-08) |
