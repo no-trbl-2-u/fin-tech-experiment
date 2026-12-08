@@ -2,8 +2,8 @@
 
 - id: I-0001 (the first entry on the separate intraday list; it takes no number of the daily register)
 - date written: 2026-12-08, before any intraday data is fetched or seen
-- status: not run. Nothing is built yet: plan spec 29 builds it, held until ADR-0047 is Accepted.
-- law: ADR-0047 (Proposed, the owner's answers of 2026-12-08: terms 1 to 11)
+- status: not run. Nothing is built yet: plan spec 29 builds it (ADR-0047 was accepted on 2026-12-08).
+- law: ADR-0047 (Accepted by the owner on 2026-12-08: terms 1 to 11)
 - grid size: 6 versions, 6 attempts on the intraday list
 - runs in all: 6 versions x 2 cost levels (1x, 2x) x 2 risk settings (0.5%, 0.25%) = 24 runs, plus 12 comparison runs at the plain `config/costs.yaml` values (6 versions x 2 risk settings). Only the 0.5% runs at 1x and 2x are gated, and only the 6 versions are attempts. The attempt count stays 6: the cost runs, the risk runs and the comparison runs are not attempts.
 - attempt count so far: intraday list 0 before this run, 6 after it. The daily count (165, `docs/experiments/README.md`) does not move and is not summed with this one (ADR-0047 term 3).
