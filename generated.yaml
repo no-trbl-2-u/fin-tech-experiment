@@ -1,0 +1,6 @@
+# Paper rules proposed by scripts/loop_generate.py (plan/19): parameter neighbours of the rule in force
+# and regime-tag signals on its symbol.
+# Same keys as config/candidates.yaml. Appended, never rewritten; an entry leaves only for the archive.
+- {symbol: QQQ, strategy: buyhold, vol_target: 0.1}
+- {symbol: QQQ, strategy: buyhold, vol_target: 0.2}
+- {symbol: QQQ, strategy: regime, regimes: [down-calm, up-calm]}
