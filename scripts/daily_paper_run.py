@@ -87,6 +87,34 @@ def orders_logged_for_bar(ledger, signal_date):
                and (r["payload"].get("order") or {}).get("signal_date") == day)
 
 
+def bought_by_ledger(ledger, symbol, broker="alpaca_paper"):
+    """True when the ledger holds a buy fill of `symbol` from this broker (D56): the run bought it."""
+    return any(r["kind"] == "fill" and r["payload"].get("broker") == broker
+               and r["payload"].get("symbol") == symbol and r["payload"].get("side") == "buy" for r in ledger)
+
+
+def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out):
+    """P4-B, D56: a symbol the account holds that the rule does not name. One this ledger bought is priced
+    from its own last completed bar, so the rule's weight of 0 sells all of it. One it never bought is left
+    alone (dropped from the sizing view) and noted by name. A bought one with no price stops the run, naming it."""
+    for sym in sorted(set(positions) - {symbol}):
+        if abs(positions[sym]) <= 1e-9:
+            continue
+        if not bought_by_ledger(ledger, sym):
+            out(f"holding {sym} was not bought by this ledger: left alone, not ordered")
+            ledger.append("note", {"msg": "held_not_bought_by_ledger", "symbol": sym, "qty": positions[sym]})
+            del positions[sym]
+            continue
+        try:
+            vis = ClockGate(recent_bars(sym, now.date(), a.lookback_days, a.feed, data_client, request_builder,
+                                        env, now=now)).visible(now)
+        except (FetchError, DataError) as e:
+            raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
+        if not vis:
+            raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
+        prices[sym] = vis[-1].close
+
+
 def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
     """One `slice_state` note per run (S5-A, D24, 24.6): the virtual $2,000 slice rebuilt from the ledger's
     fills, beside the account's equity and cash. It is only written down. Nothing reads it yet: sizing,
@@ -181,7 +209,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             positions[sym] = held[sym]
         else:
             positions.pop(sym, None)
-    orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
+    price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out)
+    orders = weights_to_orders(targets, positions, equity, prices, last.date)
     submit = bool(a.submit)
     ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
                                "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,

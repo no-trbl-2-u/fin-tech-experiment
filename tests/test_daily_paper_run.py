@@ -689,3 +689,57 @@ def test_pin_sizing_equity_is_the_lower_of_account_and_two_thousand(env, capsys,
     assert len(orders) == 1 and orders[0]["side"] == "buy"
     want = int(sized / (100.0 * 1.005) * 1e6) / 1e6
     assert orders[0]["qty"] == pytest.approx(want, abs=1e-6)
+
+
+# --- 25.17 (P4-B, D56): a holding the rule no longer names ---
+
+class ManyData(FakeData):
+    """Made-up bars per symbol; a symbol not in `prices` returns no bars (a fetch error)."""
+    def __init__(self, prices, last=date(2026, 12, 2)):
+        self.by = {s: BarsTo(last, days=300) for s in prices}
+        for s, px in prices.items():
+            for b in self.by[s].bars:
+                b.close = px
+
+    def get_stock_bars(self, req):
+        return NS(data={req[0]: self.by[req[0]].bars} if req[0] in self.by else {})
+
+
+def _seed_fill(env, symbol, side="buy", qty=19.9):
+    (env / "p").mkdir(exist_ok=True)
+    Ledger(env / "p" / "ledger.jsonl").append("fill", {"broker": "alpaca_paper", "symbol": symbol, "side": side,
+                                                        "qty": qty, "price": 100.0})
+
+
+def test_a28_a_held_symbol_the_ledger_bought_is_priced_and_sold_in_full(env, capsys):
+    # Port of p4-opus t2_wrong_orders.py (C) and p4-sonnet t1.py: SPY held, the rule says QQQ.
+    _seed_fill(env, "SPY")
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0}))
+    assert rc == 0, capsys.readouterr().err
+    sent = {(s[1], s[2]): s[3] for s in t.submitted}
+    assert sent[("SPY", "sell")] == pytest.approx(19.9)
+    assert ("QQQ", "buy") in sent
+    decision = [r for r in records(env) if r["kind"] == "decision"][-1]["payload"]
+    sell = [o for o in decision["intended_orders"] if o["symbol"] == "SPY"][0]
+    assert sell["est_price"] == pytest.approx(110.0)
+
+
+def test_a29_a_held_symbol_the_ledger_never_bought_is_left_alone_and_noted(env, capsys):
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="3.5")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0}))
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
+    assert "SPY" in out.out
+    notes = [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl")
+             if r["kind"] == "note" and r["payload"].get("msg") == "held_not_bought_by_ledger"]
+    assert [n["symbol"] for n in notes] == ["SPY"]
+
+
+def test_a29_a_held_symbol_the_ledger_bought_with_no_price_stops_the_run_naming_it(env, capsys):
+    _seed_fill(env, "SPY")
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0}))
+    assert rc == 2 and t.submitted == []
+    assert "SPY" in capsys.readouterr().err
