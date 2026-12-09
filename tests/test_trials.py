@@ -270,3 +270,13 @@ def test_a7_a_stored_trial_line_with_an_unread_key_still_checks_and_keys_the_sam
     plain = {"symbol": "QQQ", "strategy": "trend"}
     d = trials.line("grid", {**plain, "weeks": 26}, ("2020-01-02", "2024-01-02"), run="x")
     assert trials.check(d) is d and d["key"] == trials.distinct_key(plain)
+
+
+def test_20_5_a_crypto_rule_is_a_trial_line_and_counts(tmp_path):
+    pair = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+    got = trials.from_forward(forward([QQQ_VT, pair]), recorded="2026-12-10")
+    assert len(got) == 2 and got[1]["rule"] == pair
+    assert got[1]["key"] == "BTC/USD weekly 26"
+    p = tmp_path / "trials.jsonl"
+    trials.append(p, got)
+    assert trials.counts(trials.read(p))["n"] == 2

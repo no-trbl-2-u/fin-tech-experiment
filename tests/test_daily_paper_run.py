@@ -526,3 +526,12 @@ def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, 
              positions=[NS(symbol="SPY", qty="10", current_price="500")])
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON))
     assert rc == 2 and t.submitted == []
+
+
+def test_20_5_a_crypto_symbol_is_refused_as_simulate_only(env, capsys):
+    rules = env / "rules.yaml"
+    rules.write_text("symbol: BTC/USD\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    assert go(env, "--rules", str(rules)) == 2
+    assert "crypto is simulate only" in capsys.readouterr().err
+    assert go(env, "--symbol", "BTC/USD", "--strategy", "buyhold") == 2
+    assert "crypto is simulate only" in capsys.readouterr().err

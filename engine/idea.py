@@ -123,6 +123,7 @@ def _check_symbols(d):
     for n, s in enumerate(syms, 1):
         try:
             paper_rules.check({**probe, "symbol": s})        # the shape the paper bot takes, not a copy of it
+            paper_rules.refuse_crypto(s)                     # an idea is for the paper bot: crypto is simulate only
         except paper_rules.RulesError:
             raise _bad("symbols", f"item {n} must be one US equity ticker, capitals only") from None
         if s in governor.ALWAYS_BLOCKED:

@@ -97,6 +97,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         except (OSError, paper_rules.RulesError) as e:
             raise Refused(f"rules file {a.rules}: {e}")
         a.symbol = rules["symbol"]
+    try:
+        paper_rules.refuse_crypto(a.symbol)     # crypto is simulate only (plan/20, A8)
+    except paper_rules.RulesError as e:
+        raise Refused(str(e))
     limits = load_limits(a.limits)
     if limits.get("mode") != "paper":
         raise Refused("limits mode is not 'paper'; this script is paper only")

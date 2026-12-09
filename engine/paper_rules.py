@@ -3,12 +3,12 @@
 Claude may change this file freely, at least daily. The paper bot reads it at each session.
 Live trading never reads it (owner arms live by ADR).
 
-    symbol: QQQ                # one symbol, us_equity
+    symbol: QQQ                # one symbol: a US equity ticker, or a pair such as BTC/USD (crypto; simulate only)
     strategy: buyhold          # buyhold | trend | trend_weekly | tsmom | regime
     months: 10                 # trend / tsmom only
     weeks: 26                  # trend_weekly only
     regimes: [up-calm]         # regime only, required: hold while the symbol's own regime tag is one of these
-    vol_target: 0.15           # optional, 0 < x <= 2 (VolTarget, Moreira & Muir 2017)
+    vol_target: 0.15           # optional, 0 < x <= 2 (VolTarget, Moreira & Muir 2017); not on a pair
     set_on: 2026-12-04
     set_by: claude
     reason: one line
@@ -52,6 +52,22 @@ class RulesError(ValueError):
     pass
 
 
+_PAIR = re.compile(r"[A-Z]{2,5}/USD")
+
+
+def is_crypto(symbol):
+    """True for a crypto pair `XXX/USD` (capitals), the symbol shape the data layer reads as crypto."""
+    return isinstance(symbol, str) and _PAIR.fullmatch(symbol) is not None
+
+
+def refuse_crypto(symbol):
+    """RulesError when `symbol` is a crypto pair: crypto is simulate only, so no paper rule or paper run takes it
+    (plan/20, A8). Candidates, the decision log, the trial registry and the scorecard do not call this."""
+    if is_crypto(symbol):
+        raise RulesError(f"symbol {symbol}: crypto is simulate only; the paper rules and the paper run take "
+                         "a US equity ticker")
+
+
 def regimes(r):
     """The rule's `regimes`, checked, as a sorted tuple: a non-empty list of distinct tags of REGIMES."""
     v = r.get("regimes")
@@ -76,8 +92,9 @@ def check(r, strict=True):
         if k not in r:
             raise RulesError(f"missing {k}")
     sym = r["symbol"]
-    if not isinstance(sym, str) or not sym.isalpha() or not sym.isupper() or len(sym) > 5:
-        raise RulesError("symbol: one US equity ticker, capitals only")
+    equity = isinstance(sym, str) and sym.isalpha() and sym.isupper() and len(sym) <= 5
+    if not equity and not is_crypto(sym):
+        raise RulesError("symbol: one US equity ticker, or a crypto pair such as BTC/USD, capitals only")
     unread = sorted(set(r) - COMMON_KEYS - set(_type(r).keys))
     if unread and strict:
         raise RulesError(f"{unread[0]}: strategy {r['strategy']} does not read it (it reads "
@@ -91,6 +108,8 @@ def check(r, strict=True):
         v = r["vol_target"]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= 2:
             raise RulesError("vol_target must be > 0 and <= 2")
+        if is_crypto(sym):          # VolTarget annualises with 252 and reads 21 calendar-day closes (plan/20)
+            raise RulesError("vol_target: not allowed on a crypto pair (its volatility is not scaled for 7-day bars)")
     if not isinstance(r["set_on"], date):
         raise RulesError("set_on must be a date")
     return r
@@ -158,7 +177,10 @@ def read(path):
 
 
 def load(path):
-    return check(read(path))
+    """The rules of the paper rules file at `path`, checked. A crypto pair is refused: crypto is simulate only."""
+    r = check(read(path))
+    refuse_crypto(r["symbol"])
+    return r
 
 
 def _type(r):

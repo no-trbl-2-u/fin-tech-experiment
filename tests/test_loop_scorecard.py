@@ -1071,3 +1071,12 @@ def test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice
     assert cli(dec, fwd, out) == 0 and out.read_bytes() == first
     card = json.loads(first)
     assert list(card)[-1] == "ai_trader" and card["ai_trader"] == ai([line("2026-12-03", QQQ, QQQ)], f)
+
+
+def test_20_5_the_scorecard_accepts_a_crypto_pair_as_a_rule():
+    pair = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+    f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310]), (pair, [2000, 2000, 2000, 2100, 2100])],
+                [2000, 4000, 4000, 4000, 4200])
+    out = sc.score([line("2026-12-04", QQQ, pair)], f)
+    (c,) = out["changes"]
+    assert c["new_rule"]["label"] == "BTC/USD weekly 26" and c["new_rule"]["status"] == "tracked"
