@@ -38,13 +38,15 @@ def tags(curve):
 
 
 def worst_days(curve, bench, regimes, n=WORST_N):
-    """The `n` days with the lowest return of `curve`, worst first: date, return, the benchmark's, regime."""
+    """The `n` days with the lowest return of `curve`, worst first: date, return, the benchmark's, regime.
+    The regime is the tag of the close before the day, the regime the day began in (a day's own fall can
+    change its own tag)."""
     tag = dict((d, t) for d, t in regimes)
     bmap = dict((d, v) for d, v in bench)
     days = []
     for (d0, a), (d, b) in zip(curve, curve[1:]):
         br = None if d0 not in bmap or d not in bmap else round(bmap[d] / bmap[d0] - 1, 6)
-        days.append({"date": d, "return": round(b / a - 1, 6), "benchmark_return": br, "regime": tag.get(d, UNKNOWN)})
+        days.append({"date": d, "return": round(b / a - 1, 6), "benchmark_return": br, "regime": tag.get(d0, UNKNOWN)})
     return sorted(days, key=lambda x: (x["return"], x["date"]))[:n]
 
 
@@ -58,7 +60,7 @@ def episodes(curve, regimes, minimum=MIN_EPISODE):
         if peak is not None and trough is not None and 1 - trough / peak >= minimum:
             ds = [d for d, _ in curve]
             out.append({"peak": pk_d, "trough": tr_d, "recovered": rec, "depth": round(1 - trough / peak, 6),
-                        "sessions_down": ds.index(tr_d) - ds.index(pk_d), "regime_at_trough": tag.get(tr_d, UNKNOWN)})
+                        "sessions_down": ds.index(tr_d) - ds.index(pk_d), "regime_at_trough": tag.get(ds[ds.index(tr_d) - 1], UNKNOWN)})
 
     for d, v in curve:
         if peak is None or v >= peak:
