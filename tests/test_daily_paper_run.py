@@ -242,7 +242,9 @@ def test_paper_flags_equal_the_simulators_over_a_made_up_year():
     from engine.broker import SimBroker
     from engine.ledger import Ledger
     ds = weekdays(date(2025, 1, 2), 260)
-    clock = SessionClock(ds[0], ds[-1], use_calendar=False)
+    # The clock must know the same sessions the bars do: `weekdays` skips XNYS holidays when
+    # exchange_calendars is installed, so the clock uses the calendar whenever it is there.
+    clock = SessionClock(ds[0], ds[-1])
     bars = [build_bar("SPY", d, 100, 101, 99, 100 + i * 0.01, 1000, clock) for i, d in enumerate(ds)]
     seen = {}
 
