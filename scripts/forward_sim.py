@@ -12,6 +12,8 @@ A symbol with `/` in it has `_` in its place in the file name: BTC/USD is <bars-
 The output names the price series of every symbol loaded (`series`, and `benchmark_series` for the
 benchmark): feed, adjustment and whether that adjustment counts dividends in, read from the
 <SYMBOL>.meta.json that fetch_bars.py writes beside each CSV. No readable meta: "unknown", never true.
+Each rule row ends with `weights` (26.13): the target weights after each forward session's decision, read from the
+run's own decision records.
 Baselines (plan/15): the fixed list in engine/baselines.py is scored with the same capital, limits and
 costs and written to a top-level `baselines` list, apart from `results`. It is the same whatever
 --candidates and --rules hold, and no flag changes it. Each entry has `status`: "ran", "no bars" (a

@@ -154,3 +154,33 @@ python scripts/sim_gap.py --ledger <file> --forward <file or folder> [<more> ...
 - The runner: `test_the_runner_writes_the_report_gap_gives`, `test_the_runner_reads_the_repos_costs_file`, `test_the_script_runs_as_a_command`, `test_the_runner_prices_fills_from_a_forward_file_forward_sim_wrote`.
 
 `tests/test_forward_sim.py` covers `opens` in the forward file (`docs/specs/loop-log.md`).
+
+## The paper watch
+
+Code: `engine/sim_gap.py` (`paper_watch`), `scripts/paper_watch.py` (the runner). Plan spec 26, chunk 26.13 (acceptance A32 to A34; finding TW-2; D90, D91). It reports only: it sends nothing, changes no rule, no limit and no threshold, imports no broker client, and writes only the file `--out` names (`<tmp>/watch.json` in the loop).
+
+### What it does
+
+The gap report above prices fills. The paper watch compares what the paper run aimed to hold with what the simulator held for the same rule. The forward file carries, on each rule row, `weights`: `[[date, {symbol: weight}], ...]`, the target weights after each forward session's decision, one entry for each date of the row's `curve`, read from the simulator's own `decision` records (a session without one keeps the targets before it; a session before any decision holds `{}`). The AI trader's row and the baselines have none. The key is the last of the row, so every other field is as it was. The paper watch does not recompute rules from bars.
+
+### `paper_watch(ledger_records, forward, slice_usd=2000.0, limit_usd=40.0)`
+
+- A paper decision is a `decision` record whose payload `source` is `daily_paper_run`. Others are ignored.
+- Its rule is the forward row whose `label` equals the decision's `rules` (the label `engine.paper_rules.label` gives both). The same signal date is the entry of `weights` dated the decision's `signal_date`.
+- `gap_usd` is the sum over symbols of |paper target - simulator weight| times `slice_usd` (the sizing equity of ADR-0024, $2,000), rounded to 6 decimals.
+- `ordered` is true when the decision is not a dry run and has `intended_orders`. `weights_changed` is true when the rule's weights on that date differ from the session before (the first forward session is compared with `{}`).
+- Flags: `gap_over_limit` when `gap_usd` is over `limit_usd` ($40, 2% of the slice; exactly $40 is not over); `ordered_without_change` when `ordered` and not `weights_changed`: paper traded on a date the rule did not move, which is what spec 25's fixed-$2,000 sizing does after a gain (`scripts/sizing_drift.py`). A flag is not evidence and stops nothing.
+- A decision that cannot be compared is in `left_out`, never counted as zero, with `reason`: `no rule` (no forward row has its label, or it names no rules), `no weights` (the row has none: a forward file from before `weights`), `no session` (no entry for its signal date).
+- The report: `schema`, `what`, `slice_usd`, `limit_usd`, `rows` (`seq`, `signal_date`, `rule`, `paper_targets`, `sim_weights`, `gap_usd`, `ordered`, `weights_changed`, `flags`), `left_out` (`seq`, `signal_date`, `rule`, `reason`), `flagged` (the count of rows with a flag).
+
+### The runner
+
+```
+python scripts/paper_watch.py --ledger <paper ledger> --forward <newest forward file> --out <tmp>/watch.json
+```
+
+Exit 0 with a report (no decision gives empty lists). Exit 2 on input it cannot read (a ledger that is not there or fails `Ledger.verify()`, a forward file that is not a JSON object), one line on stderr starting `paper_watch: bad input:`, nothing written. The file is written whole or not at all, as the gap report is. The daily-loop skill, step 5 ("Paper watch"), runs it after the bar watch and names each flag in the day's page as "not evidence"; the file is not committed.
+
+### Tests
+
+`tests/test_sim_gap.py`: A34 on made-up files (`test_a34_a_decision_with_the_old_flags_is_flagged_on_that_friday_only`, `test_a34_the_same_week_with_the_week_end_flag_is_clean`, `test_a34_a_fixed_2000_rebalance_after_a_gain_is_flagged_though_the_weights_did_not_change`, which takes 25.3's seeded bars and $2,000 slice from `scripts/sizing_drift.py` and does not measure the sizing again); A33 (`test_a33_*`: the $40 edge, a dry run, a symbol on one side, decisions left out, the runner writes `watch.json` only, exit 2, no broker client). `tests/test_forward_sim.py`: `test_a32_*`. `tests/test_daily_loop_skill.py`: `test_26_13_*`.

@@ -230,3 +230,59 @@ def _report(ledger_records, sources, costs):
     return {"schema": SCHEMA, "what": WHAT, "broker": PAPER_BROKER, "rows": rows, "left_out": left,
             "total_gap_usd": round(sum(x["gap_usd"] for x in rows), 6) if rows else None,
             "fills_compared": len(rows), "fills_left_out": len(left)}
+
+
+# ---- the paper watch (plan/26, chunk 26.13, finding TW-2, D90, D91) -------------------------------------------------
+
+SLICE_USD = 2000.0                       # the paper run's sizing equity (ADR-0024; daily_paper_run.VIRTUAL_EQUITY_USD)
+WATCH_LIMIT_USD = 40.0                   # D90: 2% of the slice
+WATCH_WHAT = ("This compares what the paper run aimed to hold with what the simulator held for the same rule on "
+              "the same signal date, in dollars of the $2,000 slice. A flag is not evidence and stops nothing.")
+
+
+def _weights(x):
+    return {k: float(v) for k, v in x.items()} if isinstance(x, dict) else None
+
+
+def paper_watch(ledger_records, forward, slice_usd=SLICE_USD, limit_usd=WATCH_LIMIT_USD):
+    """One row per paper `decision` of the ledger: its targets times the slice against the forward file's `weights`
+    of the same rule (matched by label) on the same signal date. Returns the report, a dict. Pure: reads no file.
+
+    A row is flagged `gap_over_limit` when the dollars between the two weight sets (the sum over symbols) exceed
+    `limit_usd`, and `ordered_without_change` when the decision sent orders (not a dry run, intended orders) on a
+    date the rule's weights did not change from the session before. A decision that cannot be compared is in
+    `left_out` with its reason (`no rule`, `no weights`, `no session`), never counted as zero."""
+    rules = {}
+    for r in (forward.get("results") if isinstance(forward, dict) else None) or []:
+        if isinstance(r, dict) and r.get("kind") != "ai_trader" and isinstance(r.get("label"), str):
+            rules.setdefault(r["label"], r)
+    rows, left = [], []
+    for rec in ledger_records:
+        p = rec.get("payload")
+        if rec.get("kind") != "decision" or not isinstance(p, dict) or p.get("source") != "daily_paper_run":
+            continue
+        day, label, targets = p.get("signal_date"), p.get("rules"), _weights(p.get("targets"))
+        base = {"seq": rec.get("seq"), "signal_date": day, "rule": label}
+        rule = rules.get(label) if isinstance(label, str) else None
+        if rule is None or targets is None:
+            left.append({**base, "reason": "no rule"})
+            continue
+        series = rule.get("weights")
+        if not isinstance(series, list):
+            left.append({**base, "reason": "no weights"})
+            continue
+        at = next((i for i, x in enumerate(series) if x[0] == day), None)
+        if at is None:
+            left.append({**base, "reason": "no session"})
+            continue
+        sim = _weights(series[at][1]) or {}
+        before = (_weights(series[at - 1][1]) or {}) if at else {}
+        gap = round(sum(abs(targets.get(k, 0.0) - sim.get(k, 0.0)) for k in set(targets) | set(sim)) * slice_usd, 6)
+        ordered = p.get("dry_run") is False and bool(p.get("intended_orders"))
+        changed = {k: v for k, v in sim.items() if v} != {k: v for k, v in before.items() if v}
+        flags = (["gap_over_limit"] if gap > limit_usd else []) + \
+                (["ordered_without_change"] if ordered and not changed else [])
+        rows.append({**base, "paper_targets": targets, "sim_weights": sim, "gap_usd": gap, "ordered": ordered,
+                     "weights_changed": changed, "flags": flags})
+    return {"schema": SCHEMA, "what": WATCH_WHAT, "slice_usd": slice_usd, "limit_usd": limit_usd, "rows": rows,
+            "left_out": left, "flagged": sum(1 for r in rows if r["flags"])}
