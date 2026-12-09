@@ -3,6 +3,7 @@
 Made-up bars only: no test reads the real holdout bars or the sealed file.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -199,10 +200,30 @@ def test_the_used_once_guard_fails_closed_on_an_unreadable_record(tmp_path):
 
 
 def test_the_used_once_guard_needs_who_and_when(tmp_path):
-    for by, when in [("", "2026-12-10"), ("owner", "")]:
+    for by, when in [("", "2026-12-10"), ("owner", ""), (None, "2026-12-10"), ("owner", None), ("  ", "x")]:
         with pytest.raises(holdout.HoldoutError):
             holdout.use_once(tmp_path / "u.json", by=by, when=when)
     assert not (tmp_path / "u.json").exists()
+
+
+def _bad_record(kind, tmp_path):
+    rec = tmp_path / "u.json"
+    if kind == "dangling":
+        os.symlink(tmp_path / "nowhere", rec)
+    elif kind == "dir":
+        rec.mkdir()
+    else:
+        rec.write_bytes(b"\xff\xfe\x00{")
+    return rec
+
+
+@pytest.mark.parametrize("kind", ["dangling", "dir", "bytes"])
+def test_the_used_once_guard_fails_closed_on_anything_unreadable_at_the_path(tmp_path, kind):
+    rec = _bad_record(kind, tmp_path)
+    with pytest.raises(holdout.HoldoutError):
+        holdout.first_use(rec)
+    with pytest.raises(holdout.HoldoutError):
+        holdout.use_once(rec, by="a", when="b")
 
 
 def test_the_used_once_guard_makes_its_folder_and_keeps_to_one_record(tmp_path):

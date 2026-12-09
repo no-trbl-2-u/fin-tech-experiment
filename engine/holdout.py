@@ -121,14 +121,13 @@ def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
 def first_use(record_path=USED_FILE):
     """The record of the first use as a dict, or None when the holdout has not been used.
 
-    A record that exists but cannot be read counts as a use that cannot be named: it raises, never None."""
-    try:
-        text = Path(record_path).read_text(encoding="utf-8")
-    except FileNotFoundError:
+    Anything at the path that cannot be read as a record (a dangling link, a directory, bytes that are not
+    UTF-8 JSON, an OS error) counts as a use that cannot be named: it raises, never None."""
+    if not os.path.lexists(record_path):
         return None
     try:
-        rec = json.loads(text)
-    except ValueError:
+        rec = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):                  # UnicodeDecodeError is a ValueError
         rec = None
     if not isinstance(rec, dict):
         raise HoldoutError(f"{record_path} exists but is not a readable record: the holdout counts as used")
@@ -139,16 +138,18 @@ def use_once(record_path=USED_FILE, *, by, when, note=""):
     """Write the record of the first use and return it; refuse a second use, naming the first.
 
     The record is created exclusively (`x`), so two callers cannot both win. `by` and `when` are required
-    text (who opened it, an ISO time the caller reads from its own clock)."""
-    if not str(by).strip() or not str(when).strip():
-        raise HoldoutError("a use of the holdout records who and when")
+    non-empty text (who opened it, an ISO time the caller reads from its own clock)."""
+    if not (isinstance(by, str) and by.strip() and isinstance(when, str) and when.strip()):
+        raise HoldoutError("a use of the holdout records who and when, as non-empty text")
     record_path = Path(record_path)
-    rec = {"by": str(by), "when": str(when), "note": str(note)}
+    rec = {"by": by, "when": when, "note": str(note)}
     record_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         fd = os.open(record_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
     except FileExistsError:
         first = first_use(record_path)
+        if first is None:
+            raise HoldoutError(f"{record_path} exists but is not a readable record: the holdout counts as used") from None
         raise HoldoutError(f"the holdout was already used once: by {first.get('by')} at {first.get('when')} "
                            f"({first.get('note') or 'no note'}); it is used once, never twice") from None
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
