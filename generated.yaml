@@ -4,3 +4,6 @@
 - {symbol: QQQ, strategy: buyhold, vol_target: 0.1}
 - {symbol: QQQ, strategy: buyhold, vol_target: 0.2}
 - {symbol: QQQ, strategy: regime, regimes: [down-calm, up-calm]}
+- {symbol: QQQ, strategy: regime, regimes: [up-calm]}
+- {symbol: QQQ, strategy: regime, regimes: [down-calm, up-calm, up-volatile]}
+- {symbol: QQQ, strategy: regime, regimes: [up-calm, up-volatile]}
