@@ -23,7 +23,7 @@ Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, pe
 | `time_under_water` | The longest run of points below the running peak, in sessions. |
 | `calmar` | CAGR (calendar days, as `compute`) over max drawdown; `null` with no drawdown. |
 
-- `basket_report(strategy, benchmark, n=200, block=21, seed=0)` gives both baskets over identical dates, `ratio_to_benchmark` (CVaR95, 21-day CVaR95, Ulcer), and `intervals`: a 90% block-bootstrap interval of each figure (blocks of 21 consecutive daily returns, start drawn by `random.Random(seed)`, rebuilt to the same length; Calmar in a redrawn curve uses days / 252, or 365 for crypto). `bootstrap` names n, block, seed and level.
+- `basket_report(strategy, benchmark, n=200, block=21, seed=0)` gives both baskets over identical dates, `ratio_to_benchmark` (CVaR95, 21-day CVaR95, Ulcer), and `intervals`: a 90% block-bootstrap interval of each figure (circular blocks of 21 consecutive daily returns: a start on any day, wrapping to the first, drawn by `random.Random(seed)`, so every day is drawn equally often; rebuilt to the same length; Calmar in a redrawn curve uses days / 252, or 365 for crypto). `bootstrap` names n, block, seed and level.
 - `basket_ranks(baskets)`: the mean rank of each basket over the six figures, 1 = best, ties share the lower rank, a `null` figure ranks last.
 - Reported only. The one gated figure is CVaR95, in the grid verdict (`docs/specs/grid.md`).
 - `scripts/run_backtest.py` adds `loss_basket` (the `basket_report` of the run against its benchmark) and prints one line, `loss spikes: CVaR95 ...`. A result file from before 18.3 has no `loss_basket`: read that as not known.

@@ -166,7 +166,7 @@ def loss_basket(curve):
 def basket_intervals(curve, n=200, block=SPIKE_WINDOW, seed=0, level=0.90, periods_per_year=TRADING_DAYS):
     """Block-bootstrap interval of each basket figure: {figure: [low, high]}, a `level` two-sided interval.
 
-    The curve's daily returns are redrawn in blocks of `block` consecutive days (start chosen at random,
+    The curve's daily returns are redrawn in circular blocks of `block` consecutive days (start any day, wrapping to the first day,
     random.Random(seed)), joined and cut to the original length, and a curve is rebuilt from them. Calmar in a
     redrawn curve uses years = days / periods_per_year. A figure that is None on a redrawn curve is left out;
     with no value left its interval is None. Same inputs and seed give the same answer."""
@@ -181,8 +181,8 @@ def basket_intervals(curve, n=200, block=SPIKE_WINDOW, seed=0, level=0.90, perio
     for _ in range(n):
         out = []
         while len(out) < L:
-            i = rng.randrange(0, L - b + 1)
-            out.extend(rets[i:i + b])
+            i = rng.randrange(L)                      # circular blocks: every day drawn equally often (D28)
+            out.extend(rets[(i + k) % L] for k in range(b))
         v = [vals[0]]
         for r in out[:L]:
             v.append(v[-1] * (1 + r))
