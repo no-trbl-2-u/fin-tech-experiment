@@ -193,6 +193,11 @@ RAN_KEYS = ["id", "label", "symbols", "parameters", "status", "total_return", "m
 IDLE_KEYS = ["id", "label", "symbols", "parameters", "status", "reason"]
 
 
+def keys(b):
+    """A baseline row's keys without 20.9's `costs_assumed`, which only the crypto baseline has, last."""
+    return [k for k in b if k != "costs_assumed"]
+
+
 def wavy(tmp_path, ds, syms=(("SPY", 1.0), ("QQQ", 1.5))):
     """Replace setup's straight lines with closes that rise and wobble, so rules trade and differ."""
     import math
@@ -213,12 +218,12 @@ def test_baselines_are_listed_apart_from_results_and_marked(tmp_path, capsys):
                                                                dict(entry.parameters))
         assert "current" not in b and "rule" not in b           # never the rule in use, never a paper rule
         if b["status"] == "ran":
-            assert list(b) == RAN_KEYS
+            assert keys(b) == RAN_KEYS
             assert [d for d, _ in b["curve"]] == dates          # on the benchmark curve's dates
             assert b["curve"][0][1] == 2000.0                   # the candidates' starting capital
             assert isinstance(b["fills"], int) and isinstance(b["refusals"], int)
         else:
-            assert list(b) == IDLE_KEYS and b["reason"]
+            assert keys(b) == IDLE_KEYS and b["reason"]
     assert len(r["results"]) == 3 and all("id" not in x for x in r["results"])
     text = capsys.readouterr().out
     for b in r["baselines"]:
@@ -327,7 +332,7 @@ def test_bars_too_short_for_a_baseline_read_no_bars_and_the_run_still_exits_0(tm
     assert run(tmp_path) == 0
     r = out(tmp_path)
     trend, vol = r["baselines"][:2]
-    assert trend["status"] == "no bars" and list(trend) == IDLE_KEYS and "SPY" in trend["reason"]
+    assert trend["status"] == "no bars" and keys(trend) == IDLE_KEYS and "SPY" in trend["reason"]
     assert vol["status"] == "ran"                               # 22 closes are enough for the volatility target
     assert len(r["results"]) == 3 and r["days"] == 10           # the candidates are still scored
     assert f"baseline {trend['label']}: no bars" in capsys.readouterr().out
@@ -340,7 +345,7 @@ def test_a_missing_bars_file_reads_no_bars_and_the_candidates_are_still_scored(t
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ",
                     now=datetime_utc(2027, 6, 1))
     assert [b["status"] for b in r["baselines"]] == ["no bars"] * 4
-    assert all("SPY" in b["reason"] and list(b) == IDLE_KEYS for b in r["baselines"][:3])     # dual momentum reads SPY first
+    assert all("SPY" in b["reason"] and keys(b) == IDLE_KEYS for b in r["baselines"][:3])     # dual momentum reads SPY first
     assert [b["reason"] for b in r["baselines"]] == ["SPY: no bars file"] * 3 + ["BTC/USD: no bars file"]
     assert len(r["results"]) == 1 and r["results"][0]["curve"][-1][0] == ds[-1].isoformat()
     assert "SPY" not in r["series"]
@@ -361,7 +366,7 @@ def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
     r = out(tmp_path)
     assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert [b["status"] for b in r["baselines"]] == ["no bars"] * 4
-    assert all(list(b) == IDLE_KEYS for b in r["baselines"])
+    assert all(keys(b) == IDLE_KEYS for b in r["baselines"])
     assert all(b["reason"] == "no forward days yet" for b in r["baselines"])
 
 
@@ -704,7 +709,7 @@ def test_all_four_baselines_run_on_made_up_bars(tmp_path, capsys):
     dates = [d for d, _ in r["benchmark_curve"]]
     assert dates == [d.isoformat() for d in fwd] and len(dates) == 30
     for b, entry in zip(r["baselines"], bl.BASELINES):
-        assert list(b) == RAN_KEYS
+        assert keys(b) == RAN_KEYS
         assert (b["label"], b["symbols"], b["parameters"]) == (entry.label, list(entry.symbols), dict(entry.parameters))
         assert [d for d, _ in b["curve"]] == dates              # on the benchmark curve's dates, BTC/USD too
         assert b["curve"][0][1] == 2000.0 and b["fills"] > 0 and b["refusals"] == 0
@@ -805,7 +810,7 @@ def others_ran(r, idle):
     assert [b["status"] for b in r["baselines"]] == ["no bars" if i == idle else "ran" for i in IDS]
     assert len(r["results"]) == 3 and r["days"] == 30
     row = by_id(r)[idle]
-    assert list(row) == IDLE_KEYS
+    assert keys(row) == IDLE_KEYS
     return row["reason"]
 
 
@@ -967,7 +972,7 @@ def test_an_entry_marked_not_built_still_reads_not_built(tmp_path, monkeypatch):
     assert run(tmp_path) == 0
     rows = out(tmp_path)["baselines"]
     assert [b["status"] for b in rows] == ["ran", "ran", "not built"]
-    assert list(rows[2]) == IDLE_KEYS and rows[2]["reason"] == "its strategy has not shipped yet"
+    assert keys(rows[2]) == IDLE_KEYS and rows[2]["reason"] == "its strategy has not shipped yet"
 
 
 def test_the_four_baselines_are_the_same_whatever_the_candidates_and_rules_files_hold(tmp_path):
@@ -996,7 +1001,7 @@ def test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_re
     with_bar = out(tmp_path)
     assert with_bar["last_date"] == last.isoformat() and with_bar["days"] == 30
     row = by_id(with_bar)["btc-trend"]
-    assert row["status"] == "no bars" and list(row) == IDLE_KEYS
+    assert row["status"] == "no bars" and keys(row) == IDLE_KEYS
     assert row["reason"] == f"BTC/USD: no completed bar on {last.isoformat()}, a forward day of the benchmark's"
     assert "curve" not in row and "total_return" not in row                  # no last point at all, not a stale one
     assert [b["status"] for b in with_bar["baselines"]] == ["ran", "ran", "ran", "no bars"]
@@ -1230,3 +1235,16 @@ def test_20_7_a11_a_forward_file_with_a_crypto_candidate_passes_the_scorecard(tm
     got = json.loads(card.read_text(encoding="utf-8"))
     assert got["changes"][0]["new_rule"]["status"] == "tracked"
     assert out(tmp_path)["series"]["BTC/USD"]["asset_class"] == "crypto"
+
+
+# ---- plan/20, chunk 20.9 (A14): a crypto entry of the forward file is marked costs assumed ----------------------
+
+def test_20_9_a14_a_crypto_entry_and_the_crypto_baseline_are_marked_and_a_stock_entry_is_not(tmp_path):
+    fwd, days = crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert entry(r, "BTC/USD weekly 4")["costs_assumed"] is True
+    assert "costs_assumed" not in entry(r, "SPY hold")
+    marks = {b["id"]: b.get("costs_assumed") for b in r["baselines"]}
+    assert marks["btc-trend"] is True
+    assert [i for i, v in marks.items() if v is not None] == ["btc-trend"]

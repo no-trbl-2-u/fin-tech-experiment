@@ -372,9 +372,10 @@ def test_from_results_dir_reads_grids_and_backtests(tmp_path):
 
 def test_the_repos_result_files_count_as_the_audit_did():
     """The stored grids and backtests: the audit's 38 distinct rules over 153 evaluations, plus the
-    three volatility targets of experiments 0026 and 0027 (18%, 20%, 22%), which makes 41."""
+    three volatility targets of experiments 0026 and 0027 (18%, 20%, 22%), which makes 41, plus experiment 0028's
+    three turnover variants (monthly, step 0.5, both; its reference rows repeat a rule already counted): 44."""
     c = trials.counts(trials.from_results_dir(ROOT / "results"))
-    assert c["distinct"] == 41 and c["n"] >= 165
+    assert c["distinct"] == 44 and c["n"] >= 165
 
 
 def test_run_grid_adds_one_line_per_combination_with_a_series(env):    # noqa: F811
@@ -535,3 +536,59 @@ def test_a_lock_taken_over_by_another_writer_is_left_alone(tmp_path, monkeypatch
     monkeypatch.setattr(trials, "new_lines", swap)
     assert trials.append(p, [d]) == [d]
     assert "token other" in lock.read_text()
+
+
+# ---- plan/20, chunk 20.9 (A13): a crypto rule is a trial ------------------------------------------
+
+BTC_WEEKLY = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+
+
+def test_20_9_a13_an_evaluated_crypto_rule_is_a_line_and_counts_in_n(tmp_path):
+    p = tmp_path / "log" / "trials.jsonl"
+    doc = forward([QQQ_VT, BTC_WEEKLY])
+    doc["results"][1]["costs_assumed"] = True                         # the mark of 20.9 does not change the line
+    lines = trials.from_forward(doc, recorded="2026-12-09")
+    assert [d["rule"] for d in lines] == [QQQ_VT, BTC_WEEKLY]
+    assert lines[1]["key"] == "BTC/USD weekly 26"
+    assert len(trials.append(p, lines)) == 2
+    assert trials.counts(trials.read(p))["n"] == 2
+    assert trials.counts(trials.read(p))["distinct"] == 2
+    assert trials.append(p, trials.from_forward(forward([QQQ_VT, BTC_WEEKLY], n=6), recorded="2026-12-10")) == []
+
+
+def test_20_9_a13_a_crypto_line_says_its_costs_are_assumed(tmp_path):
+    """A line for a crypto rule carries `costs_assumed` in its gate; a stock rule's line has no such key."""
+    doc = forward([QQQ_VT, BTC_WEEKLY])
+    for r in doc["results"]:
+        if r["rule"]["symbol"] == "BTC/USD":
+            r["costs_assumed"] = True
+    stock, crypto = trials.from_forward(doc, recorded="2026-12-09")
+    assert crypto["gate"]["costs_assumed"] is True
+    assert "costs_assumed" not in stock["gate"]
+
+
+# ---- plan/25, chunk 25.6 (A12, P1-J, D45): a line records the loop's date, not the machine's -------------------
+
+def _clock(monkeypatch, day):
+    """The machine's date, as `trials.line` reads it."""
+    real = trials.date
+
+    class Day(real):
+        @classmethod
+        def today(cls):
+            return real.fromisoformat(day)
+    monkeypatch.setattr(trials, "date", Day)
+
+
+def test_25_6_a12_loop_decision_writes_recorded_equal_to_its_date_on_another_days_clock(tmp_path, monkeypatch):
+    _clock(monkeypatch, "2026-12-08")                                 # the machine says the 8th
+    (tmp_path / "f.json").write_text(json.dumps(forward([QQQ_VT, SPY])))
+    assert decide(tmp_path, "2026-12-07") == 0                        # the loop is deciding the 7th
+    assert {d["recorded"] for d in trials.read(tmp_path / "trials.jsonl")} == {"2026-12-07"}
+
+
+def test_25_6_a12_registry_lines_pass_the_day_to_every_line_and_the_default_is_still_today(monkeypatch):
+    _clock(monkeypatch, "2026-12-08")
+    doc = forward([QQQ_VT, SPY])
+    assert {d["recorded"] for d in ld.registry_lines(doc, ROOT / "results", "2026-12-07")} == {"2026-12-07"}
+    assert {d["recorded"] for d in ld.registry_lines(doc, None)} == {"2026-12-08"}         # no day given: the clock

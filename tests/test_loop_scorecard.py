@@ -1135,3 +1135,24 @@ def test_20_7_the_crypto_mark_needs_a_pair_symbol():
     f["series"]["QQQ"] = {**series("QQQ", "raw"), "asset_class": "crypto"}
     with pytest.raises(sc.ScorecardError, match="asset_class"):
         sc.benchmark_series(f)
+
+
+# ---- plan/20, chunk 20.9 (A14): a crypto entry of the scorecard is marked costs assumed -------------------------
+
+def test_20_9_a14_every_crypto_entry_of_the_scorecard_is_marked_costs_assumed(tmp_path):
+    f = crypto_file()
+    dec, fwd, out = files(tmp_path, [line("2026-12-04", QQQ, BTC)], f)
+    assert cli(dec, fwd, out) == 0
+    got = json.loads(out.read_text(encoding="utf-8"))
+    assert got["changes"][0]["new_rule"]["costs_assumed"] is True
+    assert "costs_assumed" not in got["changes"][0]["old_rule"]            # a stock rule: no mark
+    assert got["costs_assumed_note"] == sc.COSTS_ASSUMED_NOTE
+    assert "costs_assumed_note" not in sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)   # no crypto, no note
+
+
+def test_20_9_a14_the_luck_panel_of_a_crypto_rule_is_marked():
+    f = with_crypto(forward([(BTC, [2000, 2000, 2000, 2100, 2100]), (QQQ, [2000, 2000, 2100, 2200, 2310])],
+                            [2000, 4000, 4000, 4000, 4200]))          # the first entry is the one marked in use
+    got = sc.score([], f)
+    assert got["luck"]["label"] == "BTC/USD weekly 26" and got["luck"]["costs_assumed"] is True
+    assert "costs_assumed" not in sc.score([], FIVE)["luck"]
