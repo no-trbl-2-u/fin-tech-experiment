@@ -39,11 +39,11 @@ MAX_TEXT = 200
 ENDED_BAD = ("rejected", "expired", "canceled", "cancelled")   # an order_final status that is an alert
 
 _SECRETS = [
-    re.compile(r"\b(?:PK|AK|CK)[A-Z0-9]{14,}\b"),                 # Alpaca key ids
+    re.compile(r"(?<![A-Za-z0-9])(?:PK|AK|CK)[A-Z0-9]{14,}(?![A-Za-z0-9])"),                 # Alpaca key ids
     re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}\b"),  # GitHub tokens
     re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-])"),  # long opaque tokens, a trailing == too
-    re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{8,}\b"),    # account numbers with letters
-    re.compile(r"\b\d{7,}\b"),                                    # account-number-like digit runs
+    re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{8,}(?![A-Za-z0-9])"),    # account numbers with letters
+    re.compile(r"(?<![A-Za-z0-9])\d{7,}(?![A-Za-z0-9])"),                                    # account-number-like digit runs
 ]
 
 
@@ -124,7 +124,7 @@ def alert_key(s):
     parts = list(alert_kinds(s))
     parts += sorted({"src:" + str(r.get("source")) for r in s.get("refusals") or []})
     parts += sorted({"item:" + str(d.get("item")) for d in s.get("reconcile") or []})
-    parts += sorted({"end:" + str(d.get("status")) for d in s.get("order_ended") or []})
+    parts += sorted({"end:" + str(d.get("status")).replace("cancelled", "canceled") for d in s.get("order_ended") or []})
     parts.append("exp:" + str(s.get("experiment")))
     return "ak-" + hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
 

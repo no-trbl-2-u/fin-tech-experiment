@@ -322,3 +322,15 @@ def test_all_three_secrets_in_one_refusal_show_none():
     body = _body_for("PA3ABCD12345 abcDEFghi-jkl_mnoPQRstuvWXYZ0123456789ab== 12345678")
     for bad in ("PA3ABCD12345", "WXYZ0123456789ab==", "12345678"):
         assert bad not in body
+
+
+@pytest.mark.parametrize("text", ["account acct_PA3ABCD12345 refused", "acct_12345678", "xéPA3ABCD12345"])
+def test_scrub_finds_ids_glued_to_underscores_or_non_ascii_letters(text):
+    out = alerts.scrub(text)
+    assert "PA3ABCD12345" not in out and "12345678" not in out
+
+
+def test_the_order_ended_key_is_one_for_both_cancel_spellings():
+    def s(status):
+        return {"order_ended": [{"client_order_id": "c1", "status": status, "symbol": "SPY"}]}
+    assert alerts.alert_key(s("cancelled")) == alerts.alert_key(s("canceled"))
