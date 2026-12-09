@@ -1233,6 +1233,14 @@ A `changed` line is written only past the bar. The script checks six limbs; the 
 
 A limb that cannot be judged fails: no forward file, no curve for the challenger, no `--trials`, no shadow, no `fragile` key. "Not known" is never a pass.
 
+Three answers are pinned as they are today (25.7, D54), each by a test that names the owner question that would flip it:
+
+- Limb 1 counts curve dates, not returns: 60 dates (59 returns) pass (P1-K; plan/25 Q-count).
+- A rule added to the candidates is scored from the file's `forward_start`, so one first scored today already holds all its sessions and meets limb 1 at once (P1-B; Q-count).
+- A `fragile` of null (key present, value null) passes limb 6; only a missing key fails (P1-F; plan/25 question 8). The line above is therefore not yet true of a null.
+
+Limb 1's note names the date the challenger was first scored (the earliest `recorded` of its `forward` lines in the registry, with today's lines counted as written; `first scored: not known` when it has none) and its count of forward returns, so each day's line shows the gap between the curve and the scoring.
+
 - A refused change is exit 2. stderr reads `loop_decision: evidence bar refused the change (ADR-0036); nothing written.` and names each failing limb with its value and bar. Neither the decision line nor the registry is written. The loop then restores the rule in use and logs a kept line.
 - `--owner-override` is the owner's flag; the daily-loop skill never passes it. With it a refused change is logged, and the line's `evidence.owner_override` is true.
 - Every `changed` line the script writes carries `evidence`: `passed`, `owner_override` and `limbs` (each `ok`, `value`, `bar`, `note`). `loop_log.check` refuses `evidence` on a `kept` line and a line whose bar failed without the override. Lines written before 18.7 have no `evidence` and stay valid.
@@ -1240,7 +1248,7 @@ A limb that cannot be judged fails: no forward file, no curve for the challenger
 
 ### Tests (`tests/test_evidence_bar.py`)
 
-Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.
+Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's. Pins of today's answers: a rule first scored on session 59 meets limb 1 at once, 60 curve dates meet it, a null `fragile` passes limb 6; limb 1's note names the first scored date and the returns.
 
 ## Never-change shadow
 

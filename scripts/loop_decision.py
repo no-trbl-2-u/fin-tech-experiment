@@ -171,11 +171,21 @@ def _rets(curve):
     return [b / a - 1 for (_, a), (_, b) in zip(curve, curve[1:])]
 
 
-def evidence(existing, before, after, fdoc, counted, override=False):
+def first_scored(lines, rule):
+    """The date `rule` was first scored: the earliest `recorded` of its forward lines in the registry `lines`,
+    or None when it has none. A rule added to the candidates is scored from the file's forward_start, so this
+    is later than its curve's first date (P1-B)."""
+    key = trials.distinct_key(rule)
+    days = [l["recorded"] for l in lines if l["source"] == "forward" and l["key"] == key]
+    return min(days) if days else None
+
+
+def evidence(existing, before, after, fdoc, counted, override=False, first_scored=None):
     """The evidence bar for a change from `before` to `after` (ADR-0036): {passed, owner_override, limbs}.
 
     Each limb is {ok, value, bar, note}. `fdoc` is the forward file read today (None: no forward file);
-    `counted` the registry's counts (None: no --trials). A limb that cannot be judged is not ok: a missing
+    `counted` the registry's counts (None: no --trials); `first_scored` the date the challenger's first forward
+    line was recorded (None: not in the registry), shown in limb 1's note. A limb that cannot be judged is not ok: a missing
     curve, shadow, fragile mark or trial count never passes. Pure; reads no file.
     """
     limbs = {k: {"ok": False, "value": None, "bar": None, "note": None} for k in LIMBS}
@@ -200,6 +210,9 @@ def evidence(existing, before, after, fdoc, counted, override=False):
         L["ok"] = L["value"] >= MIN_CHALLENGER_SESSIONS
         if ch is None:
             L["note"] = "the forward file has no curve for the challenger"
+        else:                                                    # P1-B: its curve starts at forward_start, not here
+            L["note"] = (f"first scored {first_scored}" if first_scored else "first scored: not known (not in the "
+                         "registry)") + f"; {max(len(ch) - 1, 0)} forward returns"
         # 2. sessions the rule in force has been in place: forward sessions after the last change's day
         changes = [d["date"] for d in existing if d["action"] == "changed"]
         L = limbs["dwell"]
@@ -337,17 +350,19 @@ def main(argv=None):
             return ALREADY_LOGGED
         fdoc = load_forward(a.forward) if a.forward else None
         days = forward_days(a.forward) if a.forward else a.forward_days
-        pending = []
+        pending, scored = [], None
         if a.trials:
             try:
                 pending = registry_lines(fdoc, a.results_dir)
                 counted = loop_log.trial_counts(a.trials, pending)
+                stored = trials.read(a.trials)
+                scored = first_scored(stored + trials.new_lines(stored, pending), after)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 raise DecisionError(f"trials: {e}") from None
         d = decide(existing, a.date, before, after, a.reason, days, a.new_rules_tried, a.first_count,
                    None if counted is None else counted["n"])
         if d["action"] == "changed":                                 # the evidence bar (ADR-0036, 18.7)
-            d["evidence"] = evidence(existing, before, after, fdoc, counted, a.owner_override)
+            d["evidence"] = evidence(existing, before, after, fdoc, counted, a.owner_override, scored)
             if not d["evidence"]["passed"] and not a.owner_override:
                 raise RefusedError("; ".join(
                     f"{k}: {v['value']!r} against {v['bar']!r}" + (f" ({v['note']})" if v["note"] else "")

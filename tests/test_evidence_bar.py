@@ -204,3 +204,75 @@ def test_the_log_refuses_a_refused_change_without_the_override():
 
 def test_the_thresholds_are_the_adrs():
     assert (ld.MIN_CHALLENGER_SESSIONS, ld.MIN_DWELL, ld.CHANGE_WINDOW, ld.MAX_CHANGES, ld.DSR_BAR) == (60, 20, 20, 1, 0.95)
+
+
+# ---- pins of today's answers (plan/25, chunk 25.7; D54) ----------------------------------------
+# Each pin asserts what the bar does today. It is not an endorsement: the comment names the audit row
+# and the owner question whose answer would flip it, so the later change is a deliberate one.
+
+def test_pin_p1b_a_rule_first_scored_on_session_59_meets_limb_1_at_once():
+    # P1-B. forward_sim scores a rule added to the candidates from the file's forward_start, so a rule first
+    # scored today already holds 80 sessions and meets limb 1 on the day it is first seen. Flips under
+    # plan/25 Q-count (a) or (c) (sessions count from first scoring); 25.8 changes this pin.
+    ev = ld.evidence([], HOLD, WEEKLY, forward(n=80), COUNTED, first_scored="2027-03-31")
+    L = ev["limbs"]["challenger_sessions"]
+    assert L["ok"] is True and L["value"] == 80
+    assert ev["passed"] is True
+
+
+def test_pin_p1k_60_curve_dates_are_59_returns_and_meet_limb_1():
+    # P1-K. Limb 1 counts curve dates, not returns: 60 dates are 59 returns and pass; 59 dates fail.
+    # Flips under plan/25 Q-count (a) or (c) if sessions are counted as returns; 25.8 changes this pin.
+    f = forward(n=60)
+    L = ld.evidence([], HOLD, WEEKLY, f, COUNTED)["limbs"]["challenger_sessions"]
+    assert L["ok"] is True and L["value"] == 60
+    assert len(f["results"][1]["curve"]) - 1 == 59
+    assert ld.evidence([], HOLD, WEEKLY, forward(n=59), COUNTED)["limbs"]["challenger_sessions"]["ok"] is False
+
+
+def test_pin_p1f_a_fragile_of_null_passes_limb_6():
+    # P1-F. A challenger whose fragile mark is null (not known) passes "not fragile", though
+    # docs/specs/loop-log.md says not known is never a pass. Flips under plan/25 question 8 (a): null
+    # fails the limb; 25.14 changes this pin.
+    ev = bar(fragile=None)
+    L = ev["limbs"]["not_fragile"]
+    assert L["ok"] is True and L["value"] is None
+    assert ev["passed"] is True
+
+
+def _yesterday(f, drop=1):
+    """The forward file as it stood `drop` sessions ago: the same rules, shorter curves."""
+    g = json.loads(json.dumps(f))
+    g["benchmark_curve"] = g["benchmark_curve"][:-drop]
+    for r in g["results"]:
+        r["curve"] = r["curve"][:-drop]
+    g["shadow"]["curve"] = g["shadow"]["curve"][:-drop]
+    g["last_date"], g["days"] = g["benchmark_curve"][-1][0], len(g["benchmark_curve"])
+    return g
+
+
+def test_limb_1_note_names_when_the_challenger_was_first_scored_and_its_returns(box):
+    # A14 (P1-B, part): the registry holds the challenger's first forward line from 2027-03-30, though its
+    # curve in today's file has 80 dates. The note shows the gap each day.
+    f = forward()
+    trials.append(str(box / "trials.jsonl"), trials.from_forward(_yesterday(f, 2), recorded="2027-03-30"))
+    assert run(box, f) == 0
+    (d,) = loop_log.read(box / "d.jsonl")
+    L = d["evidence"]["limbs"]["challenger_sessions"]
+    assert L["ok"] is True and L["value"] == 80
+    assert "first scored 2027-03-30" in L["note"] and "79 forward returns" in L["note"]
+
+
+def test_limb_1_note_is_there_when_the_challenger_is_not_in_the_registry_yet():
+    ev = ld.evidence([], HOLD, WEEKLY, forward(), COUNTED)
+    note = ev["limbs"]["challenger_sessions"]["note"]
+    assert "first scored: not known" in note and "79 forward returns" in note
+
+
+def test_the_first_scored_date_is_the_earliest_forward_line_of_the_challenger():
+    f = forward()
+    lines = (trials.from_forward(_yesterday(f, 2), recorded="2027-03-30")
+             + trials.from_forward(forward(n=60), recorded="2027-03-20"))
+    assert ld.first_scored(lines, WEEKLY) == "2027-03-20"
+    assert ld.first_scored(lines, {"symbol": "IWM", "strategy": "buyhold"}) is None
+    assert ld.first_scored([{**l, "source": "grid"} for l in lines], WEEKLY) is None
