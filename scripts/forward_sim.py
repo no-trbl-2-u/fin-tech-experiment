@@ -96,14 +96,14 @@ def candidates(path, rules_path, generated_path=None):
     cur = paper_rules.load(rules_path) if rules_path else None
     if cur:
         out.append(({k: v for k, v in cur.items() if k not in ("set_on", "set_by", "reason")}, True))
-    for c in yaml.safe_load(Path(path).read_text()) or []:
+    for c in paper_rules.read(path) or []:
         paper_rules.check({**c, "set_on": FORWARD_START, "reason": "candidate"})
         if not any(c == o[0] for o in out):
             out.append((c, False))
     if generated_path is not None and Path(generated_path).exists():
         seen = {loop_log.rule_key(o[0]) for o in out}
-        for c in yaml.safe_load(Path(generated_path).read_text(encoding="utf-8")) or []:
-            paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"})
+        for c in paper_rules.read(generated_path) or []:
+            paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"}, strict=False)  # stored history (D19)
             k = loop_log.rule_key(c)
             if k not in seen:
                 seen.add(k)
@@ -335,6 +335,14 @@ def forward_opens(load):
             for sym, bars in load.items()}
 
 
+def last_bars(bars):
+    """The benchmark's last two completed bars as [{date, close, volume}], oldest first (20.1).
+
+    Two runs on neighbouring days can be compared on the date they share (scripts/compare_forward_bars.py).
+    """
+    return [{"date": x.date.isoformat(), "close": float(x.close), "volume": float(x.volume)} for x in bars[-2:]]
+
+
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None):
     """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out."""
     now = now or datetime.now(timezone.utc)
@@ -364,6 +372,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
             res["ai_trader_note"] = ai_replay(ai_dir, bench, fwd, read, None)[3]
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
+        res["last_bars"] = last_bars(b)                   # 20.1: additive, before the shadow, which stays last
         res["shadow"] = score_shadow(read, None, limits, costs)
         return res
     bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
@@ -400,6 +409,7 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
+    res["last_bars"] = last_bars(b)                                    # 20.1: additive, before the shadow, which stays last
     res["shadow"] = score_shadow(read, bcurve, limits, costs)          # 18.8: last, after `opens`, which stays as it was
     return res
 

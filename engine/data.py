@@ -82,6 +82,17 @@ class SessionClock:
     def uses_calendar(self):
         return self._cal is not None
 
+    def sessions(self, first, last):
+        """Dates in [first, last] on which a daily bar is expected: every day for crypto, XNYS sessions
+        with the calendar, else every weekday (holidays then look missing; see uses_calendar)."""
+        if self.asset_class == "crypto":
+            return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+        if self._cal is not None:
+            idx = self._cal.sessions_in_range(self._pd.Timestamp(first), self._pd.Timestamp(last))
+            return [t.date() for t in idx]
+        return [first + timedelta(days=i) for i in range((last - first).days + 1)
+                if (first + timedelta(days=i)).weekday() < 5]
+
     def close(self, d):
         if self.asset_class == "crypto":
             return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)
@@ -129,6 +140,8 @@ def validate_bars(bars):
         for name in ("open", "high", "low", "close"):
             if not _pos(getattr(b, name)):
                 raise DataError(f"{b.date}: {name} must be a positive finite number")
+        if b.high < b.low:
+            raise DataError(f"{b.date}: high {b.high:g} is below low {b.low:g}")
         v = b.volume
         if not (isinstance(v, float) and math.isfinite(v) and v >= 0):
             raise DataError(f"{b.date}: volume must be a non-negative finite number")
@@ -162,6 +175,8 @@ def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):
                     nums = [float(r[k]) for k in COLUMNS[1:]]
                 except (ValueError, TypeError, AttributeError, KeyError) as e:
                     raise DataError(f"line {n}: unparseable row ({e})")
+                if nums[1] < nums[2]:          # columns: open, high, low, close, volume
+                    raise DataError(f"line {n}: {d}: high {nums[1]:g} is below low {nums[2]:g}")
                 rows.append((d, nums))
     except OSError as e:
         raise DataError(f"cannot read {path}: {e}")

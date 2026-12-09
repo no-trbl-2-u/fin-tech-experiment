@@ -72,7 +72,7 @@ def test_full_rules_file_is_stored_as_trading_keys_only(box):
 
 
 def test_same_rule_written_differently_is_kept(box):
-    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\nmonths: 10\n"
+    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\n"
                                       "set_on: 2026-12-07\nreason: \"same rule, new reason\"\n", encoding="utf-8")
     assert run(box, after="spelled.yaml") == 0
     assert lines(box)[0]["action"] == "kept"
@@ -120,9 +120,37 @@ def test_second_line_for_a_day_is_exit_10_and_writes_nothing(box, capsys):
     assert run(box) == 0
     raw = (box / "log" / "decisions.jsonl").read_bytes()
     capsys.readouterr()
-    assert run(box, after="weekly.yaml", tried="5", first=None) == ld.ALREADY_LOGGED == 10
+    assert run(box, tried="5", first=None) == ld.ALREADY_LOGGED == 10
     assert (box / "log" / "decisions.jsonl").read_bytes() == raw
     assert "already logged" in capsys.readouterr().out
+
+
+def test_second_run_on_a_logged_day_with_a_different_rule_is_exit_2(box, capsys):
+    """A1 (P1-A, D38): a rule change cannot slip through as 'already logged'."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    raw = p.read_bytes()
+    capsys.readouterr()
+    assert run(box, after="weekly.yaml", tried="5", first=None) == 2
+    cap = capsys.readouterr()
+    err = cap.err.strip()
+    assert err.startswith("loop_decision: already logged today") and len(err.splitlines()) == 1
+    assert "buyhold" in err and "trend_weekly" in err or ("hold" in err and "weekly" in err)
+    assert cap.out == "" and p.read_bytes() == raw
+
+
+def test_second_run_on_a_logged_day_with_the_same_rule_written_differently_is_exit_10(box):
+    assert run(box) == 0
+    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\nset_on: 2026-12-07\n"
+                                      "reason: \"new reason\"\n", encoding="utf-8")
+    assert run(box, after="spelled.yaml", first=None) == 10
+
+
+def test_second_run_compares_with_the_last_lines_rule_after_not_before(box, capsys):
+    assert run(box, after="weekly.yaml") == 0                        # logged: hold -> weekly
+    capsys.readouterr()
+    assert run(box, before="hold.yaml", after="weekly.yaml", first=None) == 10
+    assert run(box, before="weekly.yaml", after="hold.yaml", first=None) == 2
 
 
 # ---- exit 2: bad input, nothing written ---------------------------------------------------------
@@ -204,6 +232,28 @@ def test_log_without_a_final_newline_is_refused(box, capsys):
     bad(box, capsys, "newline", day="2026-12-08")
 
 
+def test_log_without_a_final_newline_writes_no_registry_line(box, capsys):
+    """A2 (P1-I): the registry is byte-identical after a refused run."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    p.write_bytes(p.read_bytes().rstrip(b"\n"))
+    reg = box / "log" / "trials.jsonl"
+    (box / "f.json").write_text(json.dumps({"days": 7, "forward_start": "2026-12-03", "results": [
+        {"rule": WEEKLY_RULE, "kind": "rule", "curve": [["2026-12-03", 100.0], ["2026-12-04", 101.0]]}]}),
+        encoding="utf-8")
+    capsys.readouterr()
+    for day in ("2026-12-08", "2026-12-07"):                          # a new day, and the logged day
+        assert run(box, day=day, days=None, first=None,
+                   extra=["--forward", str(box / "f.json"), "--trials", str(reg),
+                          "--results-dir", str(box / "none")]) == 2
+        err = capsys.readouterr().err
+        assert "newline" in err and not reg.exists()
+    reg.write_text("", encoding="utf-8")
+    assert run(box, day="2026-12-08", days=None, first=None,
+               extra=["--forward", str(box / "f.json"), "--trials", str(reg), "--results-dir", str(box / "none")]) == 2
+    assert reg.read_bytes() == b""
+
+
 def test_command_line(box):
     import subprocess
     argv = [sys.executable, str(ROOT / "scripts" / "loop_decision.py"), "--log", str(box / "d.jsonl"),
@@ -214,3 +264,119 @@ def test_command_line(box):
     assert r.returncode == 0 and r.stdout.startswith("loop_decision: logged")
     assert subprocess.run(argv, capture_output=True, text=True).returncode == 10
     assert len((box / "d.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+
+
+# ---- 24.4: --before and --after go through the strict reader (A10) ----------------------------------
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+@pytest.mark.parametrize("flag", ["before", "after"])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, capsys, flag, text, word):
+    (box / "bad.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                  encoding="utf-8")
+    bad(box, capsys, word, **{flag: "bad.yaml"})
+    assert lines(box) is None
+
+
+# ---- --check-rules (25.2, A3: P1-A, P1-C) ---------------------------------------------------------
+
+def check(box, capsys, rules="hold.yaml", day="2026-12-07"):
+    capsys.readouterr()
+    rc = ld.main(["--check-rules", str(box / rules), "--log", str(box / "log" / "decisions.jsonl"), "--date", day])
+    cap = capsys.readouterr()
+    return rc, cap.out, cap.err
+
+
+def test_check_rules_exit_0_when_the_file_is_the_logged_rule_of_that_day(box, capsys):
+    assert run(box) == 0
+    before = (box / "log" / "decisions.jsonl").read_bytes()
+    rc, out, err = check(box, capsys)
+    assert rc == 0 and "loop_decision" in out and err == ""
+    (box / "hold2.yaml").write_text(HOLD.replace("2026-12-04", "2026-12-09").replace('"start"', '"again"'), encoding="utf-8")
+    assert check(box, capsys, rules="hold2.yaml")[0] == 0              # same rule_key, other set_on and reason
+    assert (box / "log" / "decisions.jsonl").read_bytes() == before     # reads only
+
+
+def test_check_rules_refused_change_not_put_back_exits_2_naming_both_rules(box, capsys):
+    """The proof's sequence (p1-opus t1_decision T2, p1-sonnet t_decision2 case 5): the bar refuses a change,
+    the rules file is left changed, the check must exit 2."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    capsys.readouterr()
+    argv = ["--log", str(p), "--date", "2026-12-08", "--before", str(box / "hold.yaml"),
+            "--after", str(box / "weekly.yaml"), "--reason", "r", "--forward-days", "3", "--new-rules-tried", "0"]
+    assert ld.main(argv) == 2                                           # the bar refuses (no forward file)
+    assert "evidence bar refused" in capsys.readouterr().err
+    rc, out, err = check(box, capsys, rules="weekly.yaml", day="2026-12-08")
+    assert rc == 2 and "QQQ hold" in err and "QQQ weekly" in err and out == ""
+
+
+def test_check_rules_exit_2_when_the_last_line_is_another_day_even_with_the_same_rule(box, capsys):
+    assert run(box) == 0
+    rc, out, err = check(box, capsys, day="2026-12-08")
+    assert rc == 2 and "2026-12-07" in err and "2026-12-08" in err
+
+
+def test_check_rules_exit_2_naming_both_rules_when_the_file_differs_on_the_logged_day(box, capsys):
+    assert run(box) == 0
+    rc, out, err = check(box, capsys, rules="weekly.yaml")
+    assert rc == 2 and "QQQ hold" in err and "QQQ weekly" in err
+
+
+def test_check_rules_empty_or_missing_log_exits_2_no_logged_day(box, capsys):
+    rc, out, err = check(box, capsys)                                   # no file at all
+    assert rc == 2 and "no logged day" in err
+    (box / "log").mkdir()
+    (box / "log" / "decisions.jsonl").write_text("", encoding="utf-8")
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "no logged day" in err
+
+
+def test_check_rules_corrupt_log_exits_2(box, capsys):
+    """p1-opus t7_decision T8: a corrupt decisions file, then the check."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    with open(p, "ab") as f:
+        f.write(b"not json\n")
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "line 2" in err
+
+
+def test_check_rules_log_without_a_final_newline_exits_2(box, capsys):
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    p.write_bytes(p.read_bytes().rstrip(b"\n"))
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "newline" in err
+
+
+def test_check_rules_bad_rules_file_or_missing_flag_exits_2(box, capsys):
+    assert run(box) == 0
+    (box / "bad.yaml").write_text("symbol: QQQ\nstrategy: nope\n", encoding="utf-8")
+    rc, out, err = check(box, capsys, rules="bad.yaml")
+    assert rc == 2 and "check-rules" in err
+    assert check(box, capsys, rules="missing.yaml")[0] == 2
+    with pytest.raises(SystemExit) as e:                                # --log and --date are needed
+        ld.main(["--check-rules", str(box / "hold.yaml")])
+    assert e.value.code == 2
+
+
+# ---- 24.4 fix: the strict key check (A6, A10) holds for --before, --after and --check-rules ---------------
+UNREAD = "symbol: QQQ\nstrategy: buyhold\nmonths: 6\nset_on: 2026-12-04\nset_by: claude\nreason: x\n"
+
+
+@pytest.mark.parametrize("flag", ["before", "after"])
+def test_an_unread_key_in_before_or_after_is_refused_naming_key_and_strategy(box, capsys, flag):
+    (box / "unread.yaml").write_text(UNREAD, encoding="utf-8")
+    bad(box, capsys, "months: strategy buyhold does not read it", **{flag: "unread.yaml"})
+    assert lines(box) is None
+
+
+def test_an_unread_key_in_a_candidate_style_rule_without_set_on_is_refused(box, capsys):
+    (box / "unread.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nmonths: 6\n", encoding="utf-8")
+    bad(box, capsys, "months: strategy buyhold does not read it", after="unread.yaml")
+
+
+def test_check_rules_refuses_an_unread_key(box, capsys):
+    (box / "unread.yaml").write_text(UNREAD, encoding="utf-8")
+    assert run(box) == 0
+    rc, _, err = check(box, capsys, rules="unread.yaml")
+    assert rc == 2 and "months: strategy buyhold does not read it" in err

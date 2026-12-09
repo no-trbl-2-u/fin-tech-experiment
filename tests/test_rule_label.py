@@ -35,3 +35,9 @@ def test_the_fallback_rules_file_on_main_carries_the_label():
     rules = yaml.safe_load((ROOT / "config" / "paper_rules.yaml").read_text(encoding="utf-8"))
     assert rules["reason"] == LABEL
     assert (rules["symbol"], rules["strategy"], rules["vol_target"]) == ("QQQ", "buyhold", 0.15)
+
+
+def test_the_dashboard_step_puts_the_label_in_the_current_rule_sentence():
+    step9 = FLAT[FLAT.index("9. **Dashboard.**"):]
+    assert "current rule in a sentence (the sentence carries step 6's label" in step9
+    assert "risk-reduction rule, fails return limb" in step9

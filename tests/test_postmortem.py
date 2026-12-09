@@ -53,6 +53,25 @@ def test_worst_days_are_the_lowest_returns_with_the_benchmark_and_the_regime():
     assert w[0]["return"] == round(90 / 96 - 1, 6) and w[0]["benchmark_return"] == 0.0 and w[0]["regime"] == "unknown"
 
 
+def _crash_curve():
+    c, v = [], 100.0
+    for i in range(40):
+        v *= 1.0005
+        c.append(v)
+    c.append(v * 0.90)
+    return path(c)
+
+
+def test_a_crash_day_carries_the_tag_of_the_close_before_it():
+    c = _crash_curve()
+    t = regime.tags(c)
+    assert t[-1][1] == "down-volatile" and t[-2][1] == "up-calm"          # the fall itself flips the tag
+    w = regime.worst_days(c, c, t, 1)
+    assert w[0]["date"] == c[-1][0] and w[0]["regime"] == "up-calm"
+    e = regime.episodes(c, t)
+    assert e[0]["trough"] == c[-1][0] and e[0]["regime_at_trough"] == "up-calm"
+
+
 def test_episodes_from_peak_to_trough_to_recovery():
     v = [100, 110, 99, 105, 111, 111, 108.9, 109.5]
     eps = regime.episodes(path(v), [])

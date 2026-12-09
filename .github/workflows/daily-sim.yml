@@ -1,11 +1,11 @@
 name: daily-sim
 
-# ADR-0030: every weekday after the US close, fetch recent bars and score the candidate paper
+# ADR-0030: once per session after the US close and after 00:00 UTC (so the BTC/USD bar is complete), fetch recent bars and score the candidate paper
 # rules on days after the sealed holdout (scripts/forward_sim.py). Results go to the daily-sim
 # branch for the daily loop (.claude/skills/daily-loop). No orders; read-only market data.
 on:
   schedule:
-    - cron: "23 21 * * 1-5"    # 4:23 pm EST / 5:23 pm EDT, before the 5:40 pm ET loop
+    - cron: "10 0 * * 2-6"    # 00:10 UTC Tue-Sat runs the Mon-Fri session: 7:10 pm EST / 8:10 pm EDT, after the BTC/USD bar completes at 00:00 UTC, before the daily loop
   workflow_dispatch:
 
 concurrency:

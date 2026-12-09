@@ -13,6 +13,7 @@ Live trading never reads it (owner arms live by ADR).
     set_by: claude
     reason: one line
 """
+import re
 from datetime import date
 from typing import Callable, NamedTuple
 
@@ -62,7 +63,10 @@ def regimes(r):
     return tuple(sorted(v))
 
 
-def check(r):
+def check(r, strict=True):
+    """`r` if it is a valid rules object. `strict` refuses a key its strategy does not read (A6); stored history
+    (decision lines, forward files, trial lines) is read with `strict=False`: such a key is still range-checked
+    but allowed, and `label` ignores it, so the line keys as before."""
     if not isinstance(r, dict):
         raise RulesError("rules must be a mapping")
     extra = set(r) - KEYS
@@ -74,7 +78,10 @@ def check(r):
     sym = r["symbol"]
     if not isinstance(sym, str) or not sym.isalpha() or not sym.isupper() or len(sym) > 5:
         raise RulesError("symbol: one US equity ticker, capitals only")
-    _type(r)
+    unread = sorted(set(r) - COMMON_KEYS - set(_type(r).keys))
+    if unread and strict:
+        raise RulesError(f"{unread[0]}: strategy {r['strategy']} does not read it (it reads "
+                         f"{sorted(_type(r).keys) or 'no key of its own'}); drop it or change the strategy")
     for k, lo, hi in (("months", 1, 24), ("weeks", 1, 104)):
         if k in r and (isinstance(r[k], bool) or not isinstance(r[k], int) or not lo <= r[k] <= hi):
             raise RulesError(f"{k} must be an integer {lo}-{hi}")
@@ -89,9 +96,69 @@ def check(r):
     return r
 
 
+class _Strict(yaml.SafeLoader):
+    """SafeLoader that refuses a repeated key at one level and a number written with a leading zero (A9).
+    The leading zero is read off the raw scalar: by the time the parser has a number, `010` is the octal 8."""
+    source = "rules"
+
+    def _where(self, node):
+        return f"{self.source}:{node.start_mark.line + 1}"
+
+    def construct_mapping(self, node, deep=False):
+        if isinstance(node, yaml.MappingNode):
+            seen = set()
+            for knode, _ in node.value:
+                if knode.tag == "tag:yaml.org,2002:merge":      # `<<` merges; an override of a merged key is no repeat
+                    continue
+                try:
+                    k = self.construct_object(knode, deep=True)
+                    hash(k)
+                except (TypeError, yaml.YAMLError):
+                    continue
+                if k in seen:
+                    raise RulesError(f"{self._where(knode)}: {k}: key repeated at one level; keep one")
+                seen.add(k)
+            self.flatten_mapping(node)
+        return super().construct_mapping(node, deep=deep)
+
+    def _no_zero(self, node):
+        if re.match(r"[-+]?0_*\d", node.value):
+            raise RulesError(f"{self._where(node)}: {node.value}: a number with a leading zero is refused "
+                             f"(YAML reads 010 as octal 8); write it without the zero")
+
+
+def _int(self, node):
+    self._no_zero(node)
+    return yaml.SafeLoader.construct_yaml_int(self, node)
+
+
+def _float(self, node):
+    self._no_zero(node)
+    return yaml.SafeLoader.construct_yaml_float(self, node)
+
+
+_Strict.add_constructor("tag:yaml.org,2002:int", _int)
+_Strict.add_constructor("tag:yaml.org,2002:float", _float)
+
+
+def parse(text, source="rules"):
+    """The YAML document in `text`, read strictly: a repeated key or a leading-zero number is a RulesError naming
+    the key or number and `source:line`. The one reader every rules, candidates, generated and archive file
+    goes through (A9, A10). A YAML syntax error stays a yaml.YAMLError."""
+    class Loader(_Strict):
+        pass
+    Loader.source = str(source)
+    return yaml.load(text, Loader=Loader)
+
+
+def read(path):
+    """`parse` of the file at `path` (UTF-8), named by its path in an error."""
+    with open(path, encoding="utf-8") as f:
+        return parse(f.read(), path)
+
+
 def load(path):
-    with open(path) as f:
-        return check(yaml.safe_load(f))
+    return check(read(path))
 
 
 def _type(r):
