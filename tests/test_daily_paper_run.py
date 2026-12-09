@@ -743,3 +743,63 @@ def test_a29_a_held_symbol_the_ledger_bought_with_no_price_stops_the_run_naming_
     rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0}))
     assert rc == 2 and t.submitted == []
     assert "SPY" in capsys.readouterr().err
+
+
+# --- 25.24 (X-E, X-F, D61, D62): the decision comes after the guard; a dry run writes no safety notes ---
+
+def _decisions(env):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "decision"]
+
+
+def test_a38_a_submit_run_the_repeat_guard_refuses_writes_no_decision(env, monkeypatch, capsys):
+    # Port of x/c16_refused_decision.py. Run 1's DAY order stays open; run 2 sees the same bar.
+    t1, t2 = QueuedTrading(equity=100_000.0), QueuedTrading(equity=100_000.0)
+    when = datetime(2026, 12, 7, 23, 43, tzinfo=UTC)
+    assert run_at(env, monkeypatch, when, t1, BarsTo(MON)) == 0
+    t2.pos = t1.pos
+    t2.open = []                          # the broker no longer shows the order; the ledger guard must hold
+    assert run_at(env, monkeypatch, when, t2, BarsTo(MON)) == 2
+    assert "already logged" in capsys.readouterr().err and t2.submitted == []
+    assert len(_decisions(env)) == 1
+    recs = list(Ledger(env / "p" / "ledger.jsonl"))
+    assert sum(r["kind"] == "order" for r in recs) == len(t1.submitted) == 1
+
+
+def test_a39_a_submit_run_with_no_order_to_send_writes_dry_run_false_and_no_intended_orders(env):
+    t = FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(round(18.777597 * 0.2, 6)))])
+    assert go(env, "--submit", trading=t) == 0
+    d = _decisions(env)
+    assert len(d) == 1 and d[0]["dry_run"] is False and d[0]["intended_orders"] == []
+
+
+def _note_msgs(env):
+    return [r["payload"].get("msg") for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "note"]
+
+
+def test_a40_a_dry_run_writes_no_safety_notes_and_no_latch_file_even_22_percent_below_the_peak(env):
+    # Port of x/c18_dryrun_writes.py.
+    assert go(env, trading=FakeTrading(equity=100_000.0)) == 0
+    assert go(env, trading=FakeTrading(equity=70_000.0)) == 0
+    kinds = [(r["kind"], r["payload"].get("msg")) for r in Ledger(env / "p" / "ledger.jsonl")]
+    assert [k for k in kinds if k[0] != "decision"] == [("note", "slice_state")] * 2
+    assert not [p for p in os.listdir(env / "p") if "latch" in p]
+
+
+def test_a40_a_submit_run_still_writes_the_safety_notes(env):
+    assert go(env, "--submit", trading=FakeTrading(equity=100_000.0)) == 0
+    assert "safety_peak" in _note_msgs(env)
+
+
+def test_a40_the_dry_runs_derisk_answer_is_the_one_a_submit_run_gets(env, monkeypatch, capsys):
+    # A peak of 100,000 is on the ledger; 84,000 is 16% below it: de-risk is on for both modes.
+    assert go(env, "--submit", trading=FakeTrading(equity=100_000.0)) == 0
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    capsys.readouterr()
+    assert go(env, trading=FakeTrading(equity=84_000.0)) == 0
+    dry = capsys.readouterr().out
+    assert "de-risk (ADR-0038)" in dry
+    assert "safety_derisk_on" not in _note_msgs(env)
+    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before + 2         # a slice note and a decision
+    assert go(env, "--submit", trading=FakeTrading(equity=84_000.0), data=BarsTo(date(2026, 12, 3)),
+              now=datetime(2026, 12, 4, 23, 43, tzinfo=UTC)) == 0
+    assert "safety_derisk_on" in _note_msgs(env)

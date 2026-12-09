@@ -189,7 +189,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
         broker.cancel_stale(a.stale_minutes)
 
-    derisked = broker.derisk_active()         # ADR-0038: 15% below the peak, the targets are cut to 50%
+    derisked = broker.derisk_active(write=bool(a.submit))  # ADR-0038: 15% below the peak, the targets are cut to 50%
     if derisked:
         targets = safety.scale_targets(targets, True)
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
@@ -212,11 +212,6 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out)
     orders = weights_to_orders(targets, positions, equity, prices, last.date)
     submit = bool(a.submit)
-    ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
-                               "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
-                               "rules": paper_rules.label(rules) if rules else None,
-                               "signal_date": last.date.isoformat(), "dry_run": not submit,
-                               "intended_orders": [o.to_payload() for o in orders]})
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
     if any(abs(q) > 1e-9 for q in pending.values()):
@@ -224,13 +219,22 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
         out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
+    def write_decision():
+        # D61: written after the repeat guard, so a refused run leaves none. `dry_run: false` means the run
+        # was allowed to send; the orders it sent are the `order` records after it.
+        ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
+                                   "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
+                                   "rules": paper_rules.label(rules) if rules else None,
+                                   "signal_date": last.date.isoformat(), "dry_run": not submit,
+                                   "intended_orders": [o.to_payload() for o in orders]})
     if not submit:
+        write_decision()
         out("dry run: nothing sent")
         return 0
     if orders and orders_logged_for_bar(ledger, last.date) > 0:
-        # The decision record just written is not an order; an order for this bar means a repeat.
         raise Refused(f"orders for signal bar {last.date} were already logged; refusing to submit again "
                       "(a second run that sees the same last bar sends nothing)")
+    write_decision()
     n = {"fill": 0, "pending": 0, "rejected": 0, "unknown": 0}
     not_sent = 0
     for i, o in enumerate(orders):

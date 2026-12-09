@@ -708,6 +708,15 @@ def test_a7_the_skill_never_sets_the_variable_or_edits_the_workflow():
         assert "paper-run.yml" not in text or "never edits" in text
 
 
+def test_25_24_false_means_the_run_was_allowed_to_send_and_orders_are_the_order_records():
+    said = point(3, "Sent or dry run")
+    spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
+    sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]
+    for text in (said, sec):
+        assert "`false` means the run was allowed to send" in text
+        assert "orders sent are the `order` records after it" in text
+
+
 def test_a7_the_spec_describes_the_paper_mode_line():
     spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
     sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]

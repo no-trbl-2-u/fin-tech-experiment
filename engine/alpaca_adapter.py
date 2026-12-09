@@ -326,10 +326,16 @@ class AlpacaPaperBroker:
             st.update(self._safety.observe(eq, loss))
         return st
 
-    def derisk_active(self):
+    def derisk_active(self, write=True):
         """True while ADR-0038's de-risk is on (15% below the equity peak, until back within 10%). False when
-        this broker has no safety. Reads the account and may write ledger notes, like a submit does."""
-        return bool(self._account_state().get("derisk"))
+        this broker has no safety. With write=True (a submit run) it reads the account and may write ledger
+        notes and a latch, like a submit does. With write=False (a dry run, D62) it gives the same answer
+        and writes nothing."""
+        if write:
+            return bool(self._account_state().get("derisk"))
+        if self._safety is None:
+            return False
+        return bool(self._safety.peek_derisk(float(self._client.get_account().equity)))
 
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order, coid=None):
