@@ -372,8 +372,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
             res["ai_trader_note"] = ai_replay(ai_dir, bench, fwd, read, None)[3]
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
+        res["last_bars"] = last_bars(b)                   # 20.1: additive, before the shadow, which stays last
         res["shadow"] = score_shadow(read, None, limits, costs)
-        res["last_bars"] = last_bars(b)                   # 20.1: additive, last
         return res
     bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -409,8 +409,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
+    res["last_bars"] = last_bars(b)                                    # 20.1: additive, before the shadow, which stays last
     res["shadow"] = score_shadow(read, bcurve, limits, costs)          # 18.8: last, after `opens`, which stays as it was
-    res["last_bars"] = last_bars(b)                                    # 20.1: additive, last
     return res
 
 
