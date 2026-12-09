@@ -126,6 +126,23 @@ def test_flat_series_return_none():
     assert paired.paired_test(b, [0.0] * 250, m=1) is None
 
 
+def test_constant_not_exact_in_float_returns_none():
+    """The mean of a constant rounds by an ulp, so sd is ~1e-19 and the Sharpe ~1e17: not judged."""
+    b = _incumbent(60)
+    assert paired.paired_test([0.0006580723405456628] * 60, b, m=168) is None
+    assert paired.paired_test(b, [0.0006580723405456628] * 60, m=168) is None
+    c = _incumbent(504)
+    assert paired.paired_test(c, [0.0005187579749392317] * 504, m=1) is None
+    assert paired.paired_test([0.0005187579749392317] * 504, c, m=1) is None
+
+
+@pytest.mark.parametrize("alpha", [float("inf"), float("nan"), 5, 1, 0, -0.05, True, "0.05", None])
+def test_bad_alpha_is_refused(alpha):
+    b = _incumbent()
+    with pytest.raises((ValueError, TypeError)):
+        paired.paired_test([x + 0.002 for x in b], b, m=1, alpha=alpha)
+
+
 def test_non_finite_returns_none():
     b = _incumbent()
     a = [x + 0.002 for x in b]

@@ -17,6 +17,7 @@ from engine.overfit import mean, sd
 
 BASIS = "sharpe_difference_paired"
 MIN_SESSIONS = 3
+SD_REL_FLOOR = 1e-12   # sd at or below this times max(1, |mean|) is float noise on a constant series
 MIN_V = 1e-12          # at or below this, V is 0 up to rounding: a copy or a scaled copy of the incumbent
 TRADING_DAYS = 252
 
@@ -31,15 +32,19 @@ def paired_test(challenger, incumbent, *, m, alpha=0.05):
         raise TypeError(f"m must be an int (the number of challengers tried), got {m!r}")
     if m < 1:
         raise ValueError(f"m must be at least 1, got {m}")
+    if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not (0 < alpha < 1):
+        raise ValueError(f"alpha must be a real number with 0 < alpha < 1, got {alpha!r}")
     n = len(challenger)
     if n != len(incumbent) or n < MIN_SESSIONS:
         return None
     if not all(math.isfinite(x) for x in challenger) or not all(math.isfinite(x) for x in incumbent):
         return None
-    sa, sb = sd(challenger), sd(incumbent)
-    if not (sa > 0 and sb > 0):
+    if max(challenger) == min(challenger) or max(incumbent) == min(incumbent):
         return None
+    sa, sb = sd(challenger), sd(incumbent)
     ma, mb = mean(challenger), mean(incumbent)
+    if sa <= SD_REL_FLOOR * max(1.0, abs(ma)) or sb <= SD_REL_FLOOR * max(1.0, abs(mb)):
+        return None
     a, b = ma / sa, mb / sb
     cov = sum((x - ma) * (y - mb) for x, y in zip(challenger, incumbent)) / (n - 1)
     r = max(-1.0, min(1.0, cov / (sa * sb)))

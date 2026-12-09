@@ -135,6 +135,8 @@ def load_candidates(path=CANDIDATES):
     rules = paper_rules.read(path) or []
     for r in rules:
         paper_rules.check({**r, "set_on": SYNTH_SET_ON, "reason": "candidate"})
+        if r["symbol"] not in ("SPY", "QQQ"):
+            raise ValueError(f"candidate symbol {r['symbol']!r} is not SPY or QQQ; make_bars builds only those two")
     return rules
 
 

@@ -246,6 +246,13 @@ def test_load_candidates_reads_and_checks_the_file(tmp_path):
     assert len(real) >= 1 and all(r["symbol"] in ("SPY", "QQQ") for r in real)
 
 
+def test_load_candidates_refuses_a_symbol_make_bars_does_not_build(tmp_path):
+    f = tmp_path / "c.yaml"
+    f.write_text("- {symbol: SPY, strategy: buyhold}\n- {symbol: IWM, strategy: buyhold}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="IWM"):
+        pp.load_candidates(f)
+
+
 def test_real_tuning_files_load_through_the_clamped_loader():
     p = pp.tuning_params()
     assert max(p["dates"]) <= CUT and len(p["rs"]) > 2000 and len(p["rs"]) == len(p["rq"])
