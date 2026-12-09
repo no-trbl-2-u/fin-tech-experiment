@@ -14,8 +14,6 @@ date: 2026-12-08
 ## Edit plan/README.md
 ~~~ old
 needs are done):
-
-- (none yet)
 ~~~
 ~~~ new
 needs are done):
