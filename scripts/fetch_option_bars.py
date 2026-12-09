@@ -48,7 +48,6 @@ ROOT_SYMBOL = "SPY"
 EXPIRY_MONTHS = tuple((2024, m) for m in range(2, 12))     # February to November 2024
 PICK_DAYS = 45                    # the strike is set from SPY's close this many days before expiry
 WINDOW = (60, 30)                 # days before expiry: first and last day of each contract's window
-SPY_START = date(2023, 10, 2)     # 21+ sessions before the first window (2023-12-18): a 20-day volatility
 DEFAULT_OUT = ROOT / "data" / "options"
 DEFAULT_RATE = ROOT / "data" / "long" / "rf_daily.csv"   # the model's rate (plan 05); 05.5's check ran at rate 0
 
@@ -68,6 +67,28 @@ def expiries():
 
 def window(expiry):
     return expiry - timedelta(days=WINDOW[0]), min(expiry - timedelta(days=WINDOW[1]), TUNING_END)
+
+
+def history_start(first_day, closes):
+    """The latest date from which `closes` XNYS sessions fall before `first_day` (the session that many
+    sessions back). ValueError for fewer than one. Without exchange_calendars it counts weekdays and adds a
+    margin of six, enough for the holidays of a quarter, so the start is never too late."""
+    from engine.data import SessionClock
+    if closes < 1:
+        raise ValueError("closes must be at least 1")
+    lo = first_day - timedelta(days=2 * closes + 30)
+    clock = SessionClock(first=lo, last=first_day)
+    need = closes if clock.uses_calendar else closes + 6
+    days = [d for d in clock.sessions(lo, first_day - timedelta(days=1))]
+    return days[-need]
+
+
+# SPY's first day: worked out, not typed (plan 27.6, D102). The first contract's first window day needs a
+# volatility window of up to max(FIT_WINDOWS) returns, which is that many plus one closes before it: 61 XNYS
+# closes. A start typed as 2023-10-02 left 54, so the 60-day window priced 13 of the first contract's 20 days.
+# FIT_WINDOWS is defined further down and asserted equal to this longest window there.
+_LONGEST_FIT_WINDOW = 60
+SPY_START = history_start(window(expiries()[0])[0], _LONGEST_FIT_WINDOW + 1)
 
 
 def pick_contracts(spy_closes, exps=None):
@@ -176,7 +197,8 @@ def _quantile(xs, q):
 
 
 FIT_LAST_MONTH = 6                # plan 05.6: fit on February-June 2024 expiries, report on July-November
-FIT_WINDOWS = (10, 20, 30, 40, 60)                 # trailing windows tried (60 is the most the SPY history allows)
+FIT_WINDOWS = (10, 20, 30, 40, 60)                 # trailing windows tried; the longest needs 61 closes before a day
+assert max(FIT_WINDOWS) == _LONGEST_FIT_WINDOW     # SPY_START (above) is worked out from it
 FIT_RULE = ("per window and kind, the grid premium with the smallest fit-half worst median (max of |call median "
             "gap|, |put median gap|); across them, among those within the half spread on the fit half, the smallest "
             "fit-half median absolute gap, then the smaller worst median. The oos half never chooses.")

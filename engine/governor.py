@@ -196,6 +196,9 @@ def _check(order, state, limits, reasons):
 
     sym_u = sym.strip().upper()
     held = pos.get(sym, pos.get(sym_u, 0))
+    if ac == "us_option" and _OCC.match(_key(sym)):
+        # D108: one contract is one position, whatever its spelling (padded, compact, any case)
+        held = sum(v for k, v in pos.items() if isinstance(k, str) and _key(k) == _key(sym))
     mult = MULTIPLIER.get(ac, 1)
     notional = qty * px * mult
     reduces_only = side == "sell" and qty <= held   # only shrinks an existing long

@@ -106,6 +106,18 @@ def _legacy_key(rule):
     return base + "".join(f"; {k}={_canon(extra[k])}" for k in sorted(extra))
 
 
+def _key_2422(rule):
+    """`distinct_key` as chunk 24.22 wrote it for a crypto symbol: `loop_log.rule_key` refused the symbol then,
+    so the key was the canonical JSON of the paper keys (20.9 made `rule_key` take it). Lines stored in this
+    spelling stay in the append-only file; `check` accepts it and `counts` reads it as `distinct_key`."""
+    if not isinstance(rule, dict):
+        return None
+    rule = {k: v for k, v in canonical_rule(rule).items() if k not in DROP_FROM_KEY}
+    paper = {k: v for k, v in rule.items() if k in loop_log.RULE_KEYS}
+    extra = {k: v for k, v in rule.items() if k not in loop_log.RULE_KEYS}
+    return _canon(paper) + "".join(f"; {k}={_canon(extra[k])}" for k in sorted(extra))
+
+
 def distinct_key(rule):
     """One string per rule as it trades: symbol, strategy and parameters; the cost dial left out.
 
@@ -169,7 +181,7 @@ def check(d):
         raise TrialsError(f"source: must be one of {list(SOURCES)}")
     if d["run"] is not None and (not isinstance(d["run"], str) or not d["run"]):
         raise TrialsError("run: must be a word or null")
-    if d["key"] not in (distinct_key(d["rule"]), _legacy_key(d["rule"])):      # a line from before 24.22 keeps its key
+    if d["key"] not in (distinct_key(d["rule"]), _legacy_key(d["rule"]), _key_2422(d["rule"])):  # an older line keeps its key
         raise TrialsError("key: is not the rule's key")
     w = d["window"]
     if not isinstance(w, dict) or set(w) != {"start", "end"} or not _iso(w["start"]) or not _iso(w["end"]) \
@@ -357,6 +369,8 @@ def counts(lines, cut=EFFECTIVE_CUT):
     for d in lines:
         r = d["returns"]
         k = d["key"]
+        if k == _key_2422(d["rule"]):            # the 24.22 spelling of a crypto rule is today's key for it
+            k = distinct_key(d["rule"])
         if k not in rep or (r is not None and (rep[k] is None or len(r) > len(rep[k]))):
             rep[k] = r
     keys = sorted(rep)

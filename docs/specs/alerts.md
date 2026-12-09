@@ -4,7 +4,7 @@ Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.gi
 
 ## Alerts
 
-`alerts.py` builds an issue title and body from a run summary and writes them to files; the workflow posts them with `gh issue create` using `GITHUB_TOKEN`. Alert kinds: run failure, refusals (governor, adapter, stop), reconciliation mismatches (`reconcile` records with `ok: false`), an order that ends unfilled (`order-ended`), STOP flag file present.
+`alerts.py` builds an issue title and body from a run summary and writes them to files; the workflow posts them with `gh issue create` using `GITHUB_TOKEN`. Alert kinds: run failure, refusals (governor, adapter, stop), reconciliation mismatches (`reconcile` records with `ok: false`; written by `daily_paper_run.py` on every run once the ledger has a starting-cash note, chunk 31.2; a record with or without the `fills` field builds the same alert), an order that ends unfilled (`order-ended`), STOP flag file present.
 
 - STOP flag: `--stop-path FILE` is read through `engine.stop.is_stopped`, the same check the adapter and `daily_paper_run.py` use. It fails closed: a flag that cannot be checked (permission error, parent directory missing or not a directory, any other error) is reported as set, as the adapter treats it. An empty `--stop-path ""` cannot be checked either and is reported as set (since chunk 13.2; before, it was treated as if the option were left out). Without `--stop-path` the flag is not checked. In `--summary` mode the flag can only add `stop_flag`; a summary that already says `stop_flag: true` stays that way. The script puts the repo root on `sys.path` to import `engine`, so `python3 scripts/alerts.py` works from a bare checkout (`engine.stop` needs only the standard library).
 
