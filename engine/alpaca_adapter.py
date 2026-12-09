@@ -218,6 +218,10 @@ class AlpacaPaperBroker:
             out[sym] = out.get(sym, 0.0) - q
         return out
 
+    def open_sell_positions(self, prices=None, held=None):
+        """The rest of every sell order open at the broker, by symbol, as positive share counts."""
+        return self._open_order_sides(self._list_open_orders(), prices, held)[1]
+
     def _list_open_orders(self):
         try:
             orders = list(self._client.get_orders())      # alpaca-py: status defaults to open

@@ -804,7 +804,67 @@ def test_a29_a_crypto_pair_the_ledger_bought_is_left_alone_and_noted(env, capsys
     t = FakeTrading(equity=100_000.0, positions=[NS(symbol="BTCUSD", qty="0.5")])
     assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 0
     assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
-    assert [n["symbol"] for n in _held_notes(env, "held_crypto_left_alone")] == ["BTCUSD"]
+    assert [n["symbol"] for n in _held_notes(env, "held_not_ticker_left_alone")] == ["BTCUSD"]
+
+
+def test_a29_a_non_ticker_equity_is_not_called_a_crypto_pair(env, capsys):
+    _seed_fill(env, "BRK.B", "buy", 3.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="BRK.B", qty="3")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 0
+    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
+    assert [n["symbol"] for n in _held_notes(env, "held_not_ticker_left_alone")] == ["BRK.B"]
+    assert "crypto pair" not in capsys.readouterr().out
+
+
+class _OldSellOpen(Openable):
+    """An earlier bar's sell still open; its status lookup (by client order id) says so."""
+    def __init__(self, open_orders, status="new", filled="0", **kw):
+        super().__init__(open_orders, **kw)
+        self._st, self._filled = status, filled
+
+    def get_order_by_client_id(self, coid):
+        return NS(id="old-1", status=NS(value=self._st), filled_qty=self._filled, filled_avg_price="110")
+
+
+def _old_open_sell(env, qty=10.0):
+    Ledger(env / "p" / "ledger.jsonl").append("order", {
+        "broker": "alpaca_paper", "client_order_id": "c-old",
+        "order": {"symbol": "SPY", "side": "sell", "qty": qty, "est_price": 110.0, "signal_date": "2026-12-01"}})
+    o = _open("SPY", "sell", qty)
+    o.client_order_id = "c-old"
+    return o
+
+
+def test_a29_a_dropped_symbols_open_sell_of_its_own_means_the_outside_shares_are_not_sold(env):
+    # Ledger bought 10; its own sell of 10 is still open; 5 more came from outside (held 15).
+    _seed_fill(env, "SPY", "buy", 10.0)
+    o = _old_open_sell(env)
+    t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "sell") not in _sent(t)
+    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(15.0)]
+
+
+def test_a29_a_partly_filled_open_sell_of_its_own_leaves_nothing_of_the_ledgers_to_sell(env):
+    # Ledger bought 10, sold 4 (filled), 6 of the same sell still open (net 6); held 11.
+    _seed_fill(env, "SPY", "buy", 10.0)
+    _seed_fill(env, "SPY", "sell", 4.0)
+    o = _old_open_sell(env)
+    o.filled_qty = "4"
+    t = _OldSellOpen([o], status="partially_filled", filled="4", equity=100_000.0,
+                     positions=[NS(symbol="SPY", qty="11", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "sell") not in _sent(t)
+    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(11.0)]
+
+
+def test_a29_an_open_sell_smaller_than_the_net_leaves_the_rest_of_the_net_to_sell(env):
+    # Net 10, an open sell of 4, held 15: the run sells 6 (10 - 4), the send-time cap (11) is not reached.
+    _seed_fill(env, "SPY", "buy", 10.0)
+    o = _old_open_sell(env, 4.0)
+    t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert _sent(t)[("SPY", "sell")] == pytest.approx(6.0)
 
 
 # --- 25.24 (X-E, X-F, D61, D62): the decision comes after the guard; a dry run writes no safety notes ---
@@ -838,7 +898,7 @@ def _note_msgs(env):
     return [r["payload"].get("msg") for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "note"]
 
 
-def test_a40_a_dry_run_writes_no_safety_notes_and_no_latch_file_even_22_percent_below_the_peak(env):
+def test_a40_a_dry_run_writes_no_safety_notes_and_no_latch_file_even_30_percent_below_the_peak(env):
     # Port of x/c18_dryrun_writes.py.
     assert go(env, trading=FakeTrading(equity=100_000.0)) == 0
     assert go(env, trading=FakeTrading(equity=70_000.0)) == 0

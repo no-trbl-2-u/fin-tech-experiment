@@ -100,12 +100,16 @@ def ledger_net_qty(ledger, symbol, broker="alpaca_paper"):
     return net
 
 
-def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out):
+def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out,
+                         open_sells=None):
     """P4-B, D56: a symbol the account holds that the rule does not name. The run only ever sells the ledger's
     own net quantity (buy fills minus sell fills) of a long position, priced from its own last completed bar
     (stale beyond MAX_STALE_DAYS refuses), so the rule's weight of 0 sells that much. A symbol the ledger has no
     net quantity in, a short, a crypto pair, and any holding beyond the ledger's net are left alone and noted
-    by name. A sellable one with no price stops the run, naming it."""
+    by name. A sellable one with no price stops the run, naming it. `open_sells` is the rest of this account's
+    sell orders still open at the broker, by symbol: those shares are already spoken for, so the sell is sized to
+    min(held, max(0, net - open sell)) and the send-time cap (held minus open sells) can never exceed it."""
+    open_sells = open_sells or {}
     def leave(sym, msg, text, **extra):
         out(f"holding {sym} {text}")
         ledger.append("note", {"msg": msg, "symbol": sym, "qty": positions[sym], **extra})
@@ -113,7 +117,8 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
         if abs(positions[sym]) <= 1e-9:
             continue
         if not paper_rules.is_equity_ticker(sym):
-            leave(sym, "held_crypto_left_alone", "is a crypto pair: left alone, not priced or ordered here")
+            leave(sym, "held_not_ticker_left_alone",
+                  "is not a plain equity ticker: left alone, not priced or ordered here")
             del positions[sym]
             continue
         net = ledger_net_qty(ledger, sym)
@@ -137,11 +142,13 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
             raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
                           f"{MAX_STALE_DAYS} days")
         prices[sym] = vis[-1].close
-        if held > net + 1e-9:
-            rest = held - net
-            out(f"holding {sym}: {rest:.6f} beyond the ledger's {net:.6f} is left alone")
-            ledger.append("note", {"msg": "held_beyond_ledger", "symbol": sym, "qty": rest, "ledger_net": net})
-            positions[sym] = net
+        cap = min(held, max(0.0, net - open_sells.get(sym, 0.0)))
+        if held > cap + 1e-9:
+            rest = held - cap
+            out(f"holding {sym}: {rest:.6f} beyond the ledger's {net:.6f} (less open sells) is left alone")
+            ledger.append("note", {"msg": "held_beyond_ledger", "symbol": sym, "qty": rest, "ledger_net": net,
+                                   "open_sells": open_sells.get(sym, 0.0)})
+            positions[sym] = cap
 
 
 def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
@@ -238,7 +245,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             positions[sym] = held[sym]
         else:
             positions.pop(sym, None)
-    price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out)
+    price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out,
+                         open_sells=broker.open_sell_positions(prices))
     orders = weights_to_orders(targets, positions, equity, prices, last.date)
     submit = bool(a.submit)
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
