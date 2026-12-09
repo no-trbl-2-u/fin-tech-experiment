@@ -33,3 +33,9 @@ Code: `engine/intraday/intake.py`, command `scripts/intraday_fetch.py`. Tests: `
 - `manifest.json`: the probe (date, request, feed, answer, bars, time), `first_5min_date` per symbol, and per file its sha256, rows, first and last. `verify_folder` checks each listed file against it.
 - Validation, on write and on every load, fails closed: strictly ascending, finite positive prices, high not below low, volume not negative, on the 5-minute grid, 09:30 to 16:00 only, nothing dated after 2024-12-02, the meta file present, its sha256 and row count equal to the file's.
 - No order path is imported; the only calls are bar reads.
+
+## Universe (chunk 29.3, D117)
+
+- `engine/intraday/universe.py`, `scripts/intraday_universe.py`. One read-only call, `get_all_assets` (class `us_equity`, no status given, so active and inactive), through an injected client; no other client method is used. Filters in order, each asset counted once at the first that drops it: asset class, exchange (NYSE, NASDAQ, AMEX), plain ticker (1 to 5 capital letters), duplicate symbol.
+- `results/intraday/universe-<date>.json` holds the rule, the counts dropped by each filter, the date drawn, the sorted symbols, the bias statement (`BIAS_STATEMENT`, repeated word for word in the experiment entry; a test compares them), the delisted check and a sha256 over every other field. `verify_file` fails closed on a mismatch. A second universe file, of any date, is refused: the list is drawn once.
+- The delisted check (`--check-delisted`, run with the owner's keys in 29.10, not in CI) records for SHLD, JCP, TWTR, SIVB and BBBY whether Alpaca lists them (any class or exchange), and whether a daily and a 5-minute SIP bar are served in the year before the delisting year. Errors are recorded by type only.
