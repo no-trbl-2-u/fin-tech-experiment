@@ -24,6 +24,7 @@ import hashlib
 import json
 import math
 import os
+import secrets
 from datetime import date, datetime, timezone
 
 from engine import holdout, loop_log, paper_rules
@@ -81,6 +82,11 @@ def canonical_rule(rule):
         r = {k: v for k, v in r.items() if k not in unread}
         for k, v in DEFAULTS.get(strat, {}).items():
             r.setdefault(k, v)
+    if isinstance(r.get("regimes"), list):           # paper_rules treats the order of regimes as free
+        try:
+            r["regimes"] = sorted(r["regimes"])
+        except TypeError:
+            pass
     return r
 
 
@@ -255,9 +261,29 @@ def _take_lock(path):
             note = "unreadable"
         raise TrialsError(f"lock: {lock} exists ({note}); another writer is running, or the lock is stale. "
                           f"Nothing written. If no writer is running, delete the lock file yourself") from None
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(f"pid {os.getpid()} at {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n")
-    return lock
+    token = secrets.token_hex(8)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(f"pid {os.getpid()} at {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                    f"token {token}\n")
+    except BaseException:
+        try:
+            os.unlink(lock)                          # no empty lock left to refuse every later append
+        except FileNotFoundError:
+            pass
+        raise
+    return lock, token
+
+
+def _release_lock(lock, token):
+    """Remove the lock only if it still holds this writer's token; a lock already gone is not an error."""
+    try:
+        with open(lock, encoding="utf-8", errors="replace") as f:
+            mine = f.read().strip().endswith(f"token {token}")
+        if mine:
+            os.unlink(lock)
+    except FileNotFoundError:
+        pass
 
 
 def append(path, lines):
@@ -265,7 +291,7 @@ def append(path, lines):
 
     One writer at a time: the registry is read and appended while holding `<path>.lock` (24.24, D33)."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    lock = _take_lock(path)
+    lock, token = _take_lock(path)
     try:
         existing = read(path)
         fresh = new_lines(existing, lines)
@@ -280,7 +306,7 @@ def append(path, lines):
             os.fsync(f.fileno())
         return fresh
     finally:
-        os.unlink(lock)
+        _release_lock(lock, token)
 
 
 # ---------- counting ----------

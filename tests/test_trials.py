@@ -3,6 +3,7 @@
 Made-up series and made-up bars only: no network, no market data, nothing in the holdout.
 """
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -473,3 +474,54 @@ def test_a7_a_stored_trial_line_with_an_unread_key_still_checks_and_keys_the_sam
     plain = {"symbol": "QQQ", "strategy": "trend"}
     d = trials.line("grid", {**plain, "weeks": 26}, ("2020-01-02", "2024-01-02"), run="x")
     assert trials.check(d) is d and d["key"] == trials.distinct_key(plain)
+
+
+def test_regimes_order_is_one_identity_and_one_line(tmp_path):
+    a = _fw({"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm", "up-volatile"]})
+    b = _fw({"symbol": "SPY", "strategy": "regime", "regimes": ["up-volatile", "up-calm"]})
+    assert trials.identity(a) == trials.identity(b)
+    p = tmp_path / "log" / "trials.jsonl"
+    trials.append(p, [a, b])
+    assert len(trials.read(p)) == 1
+
+
+def test_a_failed_lock_note_leaves_no_lock(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+
+    def boom():
+        raise OSError("no pid")
+    monkeypatch.setattr(os, "getpid", boom)
+    with pytest.raises(OSError):
+        trials.append(p, [d])
+    assert not (tmp_path / "log" / "trials.jsonl.lock").exists()
+    monkeypatch.undo()
+    assert trials.append(p, [d]) == [d]
+
+
+def test_a_lock_removed_mid_append_is_not_an_error(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    real = trials.new_lines
+
+    def remove_then(existing, lines):
+        lock.unlink()
+        return real(existing, lines)
+    monkeypatch.setattr(trials, "new_lines", remove_then)
+    assert trials.append(p, [d]) == [d]
+    assert len(trials.read(p)) == 1
+
+
+def test_a_lock_taken_over_by_another_writer_is_left_alone(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    real = trials.new_lines
+
+    def swap(existing, lines):
+        lock.write_text("pid 2 at 2026-12-09T00:00:00Z token other\n")
+        return real(existing, lines)
+    monkeypatch.setattr(trials, "new_lines", swap)
+    assert trials.append(p, [d]) == [d]
+    assert "token other" in lock.read_text()
