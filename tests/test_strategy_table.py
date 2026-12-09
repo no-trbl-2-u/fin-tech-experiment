@@ -53,8 +53,9 @@ def rule(name, **kw):
 
 def bars_dir(tmp_path):
     ds = weekdays(fs.FORWARD_START, 80)                     # made-up bars, all after the holdout
+    pre = [d for d in weekdays(dt.date(2026, 1, 2), 250) if d < fs.FORWARD_START][-120:]    # warm-up (26.4): looked back on, never scored
     for sym, k in (("SPY", 1.0), ("QQQ", 1.5)):
-        write_csv(tmp_path / f"{sym}.csv", ds, [100 + k * i * 0.1 for i in range(len(ds))])
+        write_csv(tmp_path / f"{sym}.csv", pre + ds, [100 + k * i * 0.1 for i in range(len(pre + ds))])
     return ds
 
 
