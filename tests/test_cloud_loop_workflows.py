@@ -43,7 +43,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "fd8befba57403988d0c0bc1d9a33c8f82fc468c4",
+    "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
     "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
@@ -296,7 +296,7 @@ def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     assert wf["permissions"] == {"contents": "read"}
     assert set(wf["jobs"]) == {"sim", "persist"}
     assert "permissions" not in wf["jobs"]["sim"]
-    assert triggers(wf) == {"schedule": [{"cron": "23 21 * * 1-5"}], "workflow_dispatch": None}
+    assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
     assert hashlib.sha1(persist).hexdigest() == "8f595339cb8210f7ba4757fbf67812e935d3535c"

@@ -18,7 +18,7 @@ name there.
   have a signal on `start`, else one line saying what is missing.
 
 `dual-momentum` is run over its four symbols by engine.backtest.run_multi, SPY first. `btc-trend`
-is run as crypto, on every calendar day. The forward simulation does both.
+is run as crypto, on every calendar day. The forward simulation does both, at 00:10 UTC Tuesday to Saturday, after the day's BTC/USD bar is complete.
 
 Paper simulation only. No baseline sends an order to a broker.
 """

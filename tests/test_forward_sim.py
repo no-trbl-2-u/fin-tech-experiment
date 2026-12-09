@@ -1015,6 +1015,21 @@ def test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_re
     assert done["status"] == "ran" and done["curve"][-1][0] == last.isoformat()
 
 
+def test_at_0010_utc_the_day_after_the_session_the_btc_bar_is_complete_and_the_baseline_reads_a_number(tmp_path):
+    """daily-sim.yml runs at 00:10 UTC, Tuesday to Saturday (plan/20, chunk 20.2). The Monday-to-Friday session's
+    BTC/USD bar (dated the session) is complete at 00:00 UTC the next day, so the first forward file after the
+    move has a number for btc-trend. The 21:23 test above stays as the unit test of an early run."""
+    _, fwd, _ = four_setup(tmp_path, btc_after=0)
+    last = fwd[-1]
+    assert run(tmp_path, now=f"{(last + timedelta(days=1)).isoformat()}T00:10:00") == 0
+    r = out(tmp_path)
+    assert r["last_date"] == last.isoformat()
+    row = by_id(r)["btc-trend"]
+    assert row["status"] == "ran" and row["curve"][-1][0] == last.isoformat()
+    assert "reason" not in row
+    assert [b["status"] for b in r["baselines"]] == ["ran"] * 4
+
+
 def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
     """A trend rule trades only when the price crosses its line. 'ran' with few or no fills is the baseline holding
     (or sitting in cash), and says nothing about a missing bar. A run on the weekend after, with the bar complete,
