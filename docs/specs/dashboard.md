@@ -38,7 +38,7 @@ Stdout, exit 0:
     wrote <static page>          (not with --no-static)
     headline: <the headline used>
 
-Refusal: exit 1, one line starting `REFUSED:` on stderr, and no file is written. Causes: a re-run that differs from the stored result (`CurveMismatch`), a missing results file, a template without each slot exactly once, no rows, a run without a spec when `--curves-from` is not given, a curves file that is missing, is not JSON, is not a list of `{exp, combo, curve}`, or holds a curve of a run that was not named.
+Refusal: exit 1, one line starting `REFUSED:` on stderr, and no file is written. Causes: a row that ends after 2024-12-02 (`engine.holdout.TUNING_END`; the message names the experiment and the date), a re-run that differs from the stored result (`CurveMismatch`), a missing results file, a template without each slot exactly once, no rows, a run without a spec when `--curves-from` is not given, a curves file that is missing, is not JSON, is not a list of `{exp, combo, curve}`, or holds a curve of a run that was not named.
 
 ## Outputs
 
@@ -78,6 +78,9 @@ A row is one result: its whole setting and one cost multiplier. Its fields beyon
 
 - `k`: the key, the canonical text of the combination without `cost_multiplier` (keys sorted, no spaces, a whole-number float written as an integer). Two results that differ in `vol_target`, a `tsmom` or `regime` rule or a limit dial have two keys. The page finds a row's curve by the same key, computed from the curve's `combo`, the run (`exp`) and cost 1x. A curves file is not rewritten.
 - `s`: the rule code the knobs use. A plain rule keeps its old code (`bh`, `m6`, `w26`); `t12` is a tsmom rule, `r<tags>` a regime rule, and any other dial follows after `~` (`bh~vt0.15`). `sl` is its short button text, `ln` its leaf name in the leaderboard and `ll` its long text in a label.
+- `rp`: the profit that is taxed: the result's `realised_pnl` plus its `cash_interest` (none when the grid had no cash rate). The page's after-tax return, `(ee - tax * max(0, rp)) / se - 1`, and `build_dashboard.after_tax` (`engine.metrics.after_tax_return` on the same figures) equal the grid's own `after_tax_total_return` at the same rate (chunk 26.8, D77). Reported only (ADR-0025).
+- `ddr`: the drop ratio, or `null` when the grid had none (SPY never fell). The row is built and does not pass (`passes()` and the page's pass mark are false unless the stored `gate_pass` says otherwise, and the grid fails such a row); the page's "Worst drop" card says "no figure for the drop ratio" and the row's drop is left out of the "what mattered most" medians.
+- The status of a run is the word after `status:` in a `- status:` line of its experiment note, in any letter case and with `*` or `_` marks or backticks around the label or the word (`- **Status:** counts`); no such line reads `unknown`. The word is lower-cased.
 - `gp`: the result's stored `gate_pass`, or `null` when it has none. The page's pass mark and `passes()` are `gp` when it is not `null`; only a row without one is read under the formula. A ratio the page rounds cannot flip a pass mark.
 
 `label(row)` is `<symbol> with <ll>` and `, <out> when out` for a bond: a vol-target hold is not "buy and hold", a tsmom rule is not "the monthly N rule", a regime rule lists its tags, a dial is named with its value.
