@@ -170,3 +170,145 @@ def test_which_adjustments_count_dividends_in():
                                                                "dividend": True, "all": True}
     for other in ("unknown", "ALL", "", None, ["all"], True):
         assert includes_dividends(other) is None            # unknown is never true
+
+
+# --- 24.11: high below low, trim to the dates asked, forming bar, gaps (A20, A21, A22) ---
+
+def test_a20_fetch_refuses_high_below_low_and_names_the_date():
+    bad = bar(datetime(2024, 3, 8, 5, tzinfo=UTC), o=100.0, h=1.0, l=50.0, c=60.0)
+    with pytest.raises(FetchError) as ei:
+        fetch(FakeData([bad]))
+    assert "2024-03-08" in str(ei.value) and "high" in str(ei.value)
+    from engine.fetch import Row, validate_rows
+    with pytest.raises(FetchError):
+        validate_rows([Row(date(2024, 3, 8), 10.0, 9.0, 10.0, 10.0, 1.0)])
+    # equal high and low is a flat bar, not a refusal
+    assert validate_rows([Row(date(2024, 3, 8), 10.0, 10.0, 10.0, 10.0, 1.0)])
+
+
+def test_a21_rows_outside_the_dates_asked_are_trimmed_and_said():
+    from engine.fetch import fetch_daily_bars_report
+    c = FakeData([bar(datetime(2024, 11, 29, 5, tzinfo=UTC)), bar(datetime(2024, 12, 2, 5, tzinfo=UTC)),
+                  bar(datetime(2024, 12, 3, 5, tzinfo=UTC))])
+    res = fetch_daily_bars_report("SPY", date(2024, 12, 1), date(2024, 12, 2), client=c, request_builder=rb)
+    assert [r.date for r in res.rows] == [date(2024, 12, 2)]
+    assert any("2024-11-29" in n and "outside" in n for n in res.notes)
+    assert any("2024-12-03" in n for n in res.notes)
+    assert res.outside == (date(2024, 11, 29), date(2024, 12, 3))
+    rows = fetch_daily_bars("SPY", date(2024, 12, 1), date(2024, 12, 2), client=c, request_builder=rb)
+    assert [r.date for r in rows] == [date(2024, 12, 2)]
+
+
+def test_a21_a_bar_whose_session_has_not_ended_is_dropped_and_said():
+    from engine.fetch import fetch_daily_bars_report
+    c = FakeData([bar(datetime(2026, 12, 7, 5, tzinfo=UTC)), bar(datetime(2026, 12, 8, 5, tzinfo=UTC), c=100.1)])
+    kw = dict(client=c, request_builder=rb)
+    during = datetime(2026, 12, 8, 15, tzinfo=UTC)          # 10:00 New York, session open
+    res = fetch_daily_bars_report("SPY", date(2026, 12, 7), date(2026, 12, 8), now=during, **kw)
+    assert [r.date for r in res.rows] == [date(2026, 12, 7)]
+    assert any("2026-12-08" in n and "not ended" in n for n in res.notes)
+    after = datetime(2026, 12, 8, 22, tzinfo=UTC)           # 17:00 New York, closed
+    res = fetch_daily_bars_report("SPY", date(2026, 12, 7), date(2026, 12, 8), now=after, **kw)
+    assert [r.date for r in res.rows] == [date(2026, 12, 7), date(2026, 12, 8)]
+    assert not res.notes
+
+
+def test_a21_a_crypto_bar_for_today_is_dropped_until_the_utc_day_ends():
+    from engine.fetch import fetch_daily_bars_report
+    c = FakeData([bar(datetime(2026, 12, 7, 0, tzinfo=UTC)), bar(datetime(2026, 12, 8, 0, tzinfo=UTC))])
+    c.get_crypto_bars = lambda req: NS(data={"BTC/USD": c.bars})
+    res = fetch_daily_bars_report("BTC/USD", date(2026, 12, 7), date(2026, 12, 8), client=c, request_builder=rb,
+                                  asset_class="crypto", now=datetime(2026, 12, 8, 12, tzinfo=UTC))
+    assert [r.date for r in res.rows] == [date(2026, 12, 7)]
+
+
+def test_a22_gaps_and_a_late_first_bar_are_listed_not_refused(tmp_path):
+    from engine.fetch import fetch_daily_bars_report
+    # asked Mon 2024-03-04..Fri 2024-03-08; the feed holds Wed and Fri only
+    c = FakeData([bar(datetime(2024, 3, 6, 5, tzinfo=UTC)), bar(datetime(2024, 3, 8, 5, tzinfo=UTC))])
+    res = fetch_daily_bars_report("SPY", date(2024, 3, 4), date(2024, 3, 8), client=c, request_builder=rb,
+                                  now=datetime(2024, 3, 20, tzinfo=UTC))
+    assert [r.date for r in res.rows] == [date(2024, 3, 6), date(2024, 3, 8)]     # rows still returned
+    assert res.gaps == [date(2024, 3, 4), date(2024, 3, 5), date(2024, 3, 7)]
+    assert any("first bar 2024-03-06" in n and "2024-03-04" in n for n in res.notes)
+    p = tmp_path / "g.csv"
+    meta = write_bars(res.rows, p, "SPY", "iex", "all", report=res)
+    stored = json.loads((tmp_path / "g.meta.json").read_text())
+    assert stored["gaps"] == ["2024-03-04", "2024-03-05", "2024-03-07"] == meta["gaps"]
+    assert any("first bar" in n for n in stored["notes"])
+
+
+def test_a22_no_gap_key_noise_when_complete(tmp_path):
+    from engine.fetch import fetch_daily_bars_report
+    c = FakeData([bar(datetime(2024, 3, 4, 5, tzinfo=UTC)), bar(datetime(2024, 3, 5, 5, tzinfo=UTC))])
+    res = fetch_daily_bars_report("SPY", date(2024, 3, 4), date(2024, 3, 5), client=c, request_builder=rb,
+                                  now=datetime(2024, 3, 20, tzinfo=UTC))
+    assert res.gaps == [] and res.notes == []
+
+
+def test_a22_cli_prints_gaps_and_the_dropped_note_and_still_exits_zero(tmp_path, capsys):
+    out = tmp_path / "g.csv"
+    c = FakeData([bar(datetime(2024, 3, 6, 5, tzinfo=UTC)), bar(datetime(2024, 3, 8, 5, tzinfo=UTC)),
+                  bar(datetime(2024, 4, 2, 4, tzinfo=UTC))])
+    argv = ["--symbol", "SPY", "--start", "2024-03-04", "--end", "2024-03-08", "--out", str(out)]
+    assert cli.main(argv, client=c, request_builder=rb) == 0
+    text = capsys.readouterr().out
+    assert "wrote" in text and "WARNING" in text
+    assert "2024-03-04" in text and "2024-03-05" in text and "2024-03-07" in text
+    assert "2024-04-02" in text and "outside" in text
+    assert "gaps" in json.loads((tmp_path / "g.meta.json").read_text())
+
+
+def test_a20_cli_refuses_high_below_low(tmp_path, capsys):
+    out = tmp_path / "h.csv"
+    c = FakeData([bar(datetime(2024, 3, 8, 5, tzinfo=UTC), h=1.0, l=50.0)])
+    assert cli.main(["--symbol", "SPY", "--start", "2024-03-01", "--end", "2024-03-31", "--out", str(out)],
+                    client=c, request_builder=rb) == 2
+    assert "2024-03-08" in capsys.readouterr().err and not out.exists()
+
+
+def test_a23_a_repeated_date_in_a_stored_file_raises_naming_the_date_and_both_lines(tmp_path):
+    from engine.fetch import read_csv_rows
+    head = "date,open,high,low,close,volume\n"
+    x = tmp_path / "x.csv"
+    x.write_text(head + "2024-01-02,10,11,9,10.5,100\n2024-01-03,10.5,11,9,10,100\n")
+    y = tmp_path / "y.csv"
+    y.write_text(head + "2024-01-02,10,11,9,10.5,100\n2024-01-03,99,99,99,99,1\n2024-01-03,10.5,11,9,10,100\n")
+    with pytest.raises(FetchError) as e:
+        read_csv_rows(y)
+    msg = str(e.value)
+    assert "2024-01-03" in msg and "line 3" in msg and "line 4" in msg
+    with pytest.raises(FetchError):          # the comparison can no longer report a match
+        compare_csv(x, y)
+    with pytest.raises(FetchError):
+        compare_csv(y, x)
+
+
+def test_a24_meta_carries_the_sha256_of_the_data_file(tmp_path):
+    import hashlib
+    p = tmp_path / "x.csv"
+    meta = write_bars(fetch(FakeData(SAMPLE)), p, "SPY", "iex", "all")
+    assert meta["csv_sha256"] == hashlib.sha256(p.read_bytes()).hexdigest()
+    assert json.loads((tmp_path / "x.meta.json").read_text())["csv_sha256"] == meta["csv_sha256"]
+    assert sorted(os.listdir(tmp_path)) == ["x.csv", "x.meta.json"]      # no temporary file left
+
+
+def test_a24_a_meta_failure_leaves_neither_file(tmp_path):
+    rows = fetch(FakeData(SAMPLE))
+    p = tmp_path / "z.csv"
+    (tmp_path / "z.meta.json").mkdir()             # a directory where the meta file goes: the meta step fails
+    with pytest.raises(Exception):
+        write_bars(rows, p, "SPY", "iex", "all", overwrite=True)
+    assert not p.exists()
+    assert os.listdir(tmp_path) == ["z.meta.json"]   # only the pre-existing blocker, no temporary files
+
+
+def test_a24_a_failed_overwrite_keeps_the_old_pair(tmp_path):
+    rows = fetch(FakeData(SAMPLE))
+    p = tmp_path / "z.csv"
+    write_bars(rows, p, "SPY", "iex", "raw")
+    old_csv, old_meta = p.read_bytes(), (tmp_path / "z.meta.json").read_bytes()
+    bad = rows[:1] + [rows[0]]                       # not strictly ascending: refused before any write
+    with pytest.raises(FetchError):
+        write_bars(bad, p, "SPY", "iex", "all", overwrite=True)
+    assert (p.read_bytes(), (tmp_path / "z.meta.json").read_bytes()) == (old_csv, old_meta)

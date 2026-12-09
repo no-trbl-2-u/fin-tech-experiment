@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 from engine import envkeys  # noqa: E402
 from engine import options as opt  # noqa: E402
 from engine.data import COLUMNS, DataError, load_rate_csv  # noqa: E402
-from engine.fetch import FetchError, Row, _to_date, fetch_daily_bars, read_csv_rows, validate_rows, write_bars  # noqa: E402
+from engine.fetch import FetchError, Row, _to_date, fetch_daily_bars_report, read_csv_rows, validate_rows, write_bars  # noqa: E402
 from engine.holdout import TUNING_END  # noqa: E402
 
 ROOT_SYMBOL = "SPY"
@@ -141,8 +141,12 @@ def run_fetch(out, stock_client, option_client, stock_request=None, option_reque
     out = Path(out)
     if (out / "meta.json").exists():
         raise FetchError(f"{out / 'meta.json'} already exists; refusing to overwrite")
-    spy = refuse_after_cut(fetch_daily_bars(ROOT_SYMBOL, SPY_START, TUNING_END, client=stock_client, feed="iex",
-                                            adjustment="raw", request_builder=stock_request), ROOT_SYMBOL)
+    res = fetch_daily_bars_report(ROOT_SYMBOL, SPY_START, TUNING_END, client=stock_client, feed="iex",
+                                  adjustment="raw", request_builder=stock_request)
+    if any(d > TUNING_END for d in res.outside):      # the fetch trims them; this run refuses instead
+        raise FetchError(f"{ROOT_SYMBOL}: a bar dated {min(d for d in res.outside if d > TUNING_END)} is after "
+                         f"{TUNING_END} (the holdout); nothing written")
+    spy = refuse_after_cut(res.rows, ROOT_SYMBOL)
     contracts = pick_contracts({r.date: r.close for r in spy})
     got = {sym: fetch_option_rows(option_client, sym, s, e, option_request) for sym, _, s, e in contracts}
     out.mkdir(parents=True, exist_ok=True)       # write only after every fetch passed

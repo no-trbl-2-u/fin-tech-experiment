@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import envkeys  # noqa: E402
-from engine.fetch import (ADJUSTMENTS, FEEDS, FetchError, compare_csv,  # noqa: E402
-                          fetch_daily_bars, write_bars)
+from engine.fetch import (ADJUSTMENTS, FEEDS, FetchError, compare_csv, meta_path,  # noqa: E402
+                          fetch_daily_bars_report, write_bars)
 
 
 def report(res, a_name, b_name, limit=50):
@@ -63,12 +63,17 @@ def main(argv=None, client=None, request_builder=None, env_file=ROOT / ".env"):
             ap.error("--start, --end and --out are required unless --compare-only")
         # The file is read only when a real client is about to be built and the environment has no keys.
         env = envkeys.with_env_file(os.environ, env_file) if client is None else None
-        rows = fetch_daily_bars(a.symbol, a.start, a.end, client=client, feed=a.feed,
+        res = fetch_daily_bars_report(a.symbol, a.start, a.end, client=client, feed=a.feed,
                                 adjustment=a.adjustment, request_builder=request_builder,
                                 asset_class=a.asset_class, env=env)
-        meta = write_bars(rows, a.out, a.symbol, a.feed, a.adjustment, asset_class=a.asset_class)
+        meta = write_bars(res.rows, a.out, a.symbol, a.feed, a.adjustment, asset_class=a.asset_class,
+                          report=res)
         print(f"wrote {a.out}: {meta['row_count']} rows {meta['first_date']}..{meta['last_date']} "
               f"({a.feed}, {a.adjustment})")
+        for note in res.notes:
+            print(f"WARNING: {note}")
+        if res.gaps:
+            print(f"WARNING: gaps listed in {meta_path(a.out)}")
         if a.compare:
             res = compare_csv(a.out, a.compare, price_tol=a.price_tol, ignore_volume=a.ignore_volume)
             report(res, "fetched", a.compare)

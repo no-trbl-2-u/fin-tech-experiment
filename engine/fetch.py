@@ -11,8 +11,14 @@ Rules:
   ALPACA_API_SECRET; engine.envkeys) and are never stored or logged.
 - A bar's date is its timestamp converted to America/New_York (daily bars are stamped
   at the session's start, 04:00 or 05:00 UTC).
-- Output is validated (ascending, no duplicates, positive prices) and fails closed.
-- write_bars refuses to overwrite an existing file unless overwrite=True.
+- Output is validated (ascending, no duplicates, positive prices, high not below low) and fails closed.
+- Rows dated outside [start, end] are dropped, and so is a bar whose session has not ended yet; both
+  are said in FetchResult.notes. Sessions with no bar (and a first bar later than start) are listed in
+  FetchResult.gaps and in the meta file; they are warnings, never a refusal.
+- write_bars refuses to overwrite an existing file unless overwrite=True. The data and meta files are written
+  as a pair (temporary files, then renames; a failure leaves neither new file) and the meta file carries
+  csv_sha256, the sha256 of the data file's bytes.
+- read_csv_rows refuses a repeated date, naming the date and both line numbers.
 - Crypto (asset_class="crypto"): alpaca-py CryptoHistoricalDataClient.get_crypto_bars, symbol
   like BTC/USD, 1Day bars. A bar's date is its timestamp in UTC (24/7 market, daily bars
   are taken to cover a UTC day; see engine.data). feed and adjustment do not apply and are
@@ -23,15 +29,18 @@ Rules:
   will report volume mismatches by design; prices are within tolerance only roughly.
 """
 import csv
+import hashlib
+import io
 import json
 import math
 import os
+import shutil
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from engine import envkeys
-from engine.data import COLUMNS
+from engine.data import COLUMNS, DataError, SessionClock
 
 NY = ZoneInfo("America/New_York")
 FEEDS = ("iex", "sip", "otc")
@@ -43,6 +52,14 @@ DIVIDEND_ADJUSTMENTS = ("dividend", "all")
 
 class FetchError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    rows: list
+    notes: list      # what was dropped or late, one sentence each
+    gaps: list       # expected sessions with no bar (dates)
+    outside: tuple = ()   # dates the feed returned outside [start, end] (dropped)
 
 
 @dataclass(frozen=True)
@@ -104,6 +121,8 @@ def validate_rows(rows):
             v = getattr(r, name)
             if not (isinstance(v, float) and math.isfinite(v) and v > 0):
                 raise FetchError(f"{r.date}: {name} must be a positive finite number")
+        if r.high < r.low:
+            raise FetchError(f"{r.date}: high {r.high:g} is below low {r.low:g}")
         if not (isinstance(r.volume, float) and math.isfinite(r.volume) and r.volume >= 0):
             raise FetchError(f"{r.date}: volume must be a non-negative finite number")
         if prev is not None and r.date <= prev:
@@ -113,8 +132,25 @@ def validate_rows(rows):
 
 
 def fetch_daily_bars(symbol, start, end, client=None, feed="iex", adjustment="all",
-                     env=None, request_builder=None, asset_class="us_equity"):
-    """Return validated daily Rows for symbol in [start, end] (dates). Mechanical only."""
+                     env=None, request_builder=None, asset_class="us_equity", now=None):
+    """Return validated daily Rows for symbol in [start, end] (dates). Mechanical only.
+    Rows outside the dates and a bar whose session has not ended are dropped; use
+    fetch_daily_bars_report to also get what was dropped and the gaps."""
+    return fetch_daily_bars_report(symbol, start, end, client=client, feed=feed, adjustment=adjustment,
+                                   env=env, request_builder=request_builder, asset_class=asset_class,
+                                   now=now).rows
+
+
+def _session_end(clock, d):
+    try:
+        return clock.close(d)
+    except DataError:                     # not a calendar session: use the plain 16:00 New York close
+        return datetime.combine(d, time(16, 0), tzinfo=NY).astimezone(timezone.utc)
+
+
+def fetch_daily_bars_report(symbol, start, end, client=None, feed="iex", adjustment="all",
+                            env=None, request_builder=None, asset_class="us_equity", now=None):
+    """fetch_daily_bars with the report: a FetchResult(rows, notes, gaps)."""
     if asset_class not in ("us_equity", "crypto"):
         raise FetchError("asset_class must be us_equity or crypto")
     crypto = asset_class == "crypto"
@@ -142,7 +178,35 @@ def fetch_daily_bars(symbol, start, end, client=None, feed="iex", adjustment="al
     if not rows:
         raise FetchError(f"no bars returned for {symbol} {start}..{end}")
     rows.sort(key=lambda r: r.date)
-    return validate_rows(rows)
+    validate_rows(rows)
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    notes, outside = [], ()
+    inside = [r for r in rows if start <= r.date <= end]
+    if len(inside) != len(rows):
+        outside = tuple(r.date for r in rows if not start <= r.date <= end)
+        out = [d.isoformat() for d in outside]
+        notes.append(f"dropped {len(out)} row(s) dated outside {start}..{end}: {_short(out)}")
+    clock = SessionClock(start, end, asset_class=asset_class)
+    done = [r for r in inside if _session_end(clock, r.date) <= now]
+    if len(done) != len(inside):
+        forming = [r.date.isoformat() for r in inside if _session_end(clock, r.date) > now]
+        notes.append(f"dropped {len(forming)} bar(s) whose session has not ended: {_short(forming)}")
+    if not done:
+        raise FetchError(f"no finished bars for {symbol} {start}..{end}")
+    have = {r.date for r in done}
+    expected = [d for d in clock.sessions(start, end) if _session_end(clock, d) <= now]
+    gaps = [d for d in expected if d not in have]
+    if gaps and gaps[0] == expected[0]:
+        notes.append(f"first bar {done[0].date} is later than the first session {expected[0]} asked for")
+    if gaps:
+        notes.append(f"{len(gaps)} session(s) with no bar: {_short([d.isoformat() for d in gaps])}")
+        if asset_class != "crypto" and not clock.uses_calendar:
+            notes.append("exchange_calendars is not installed: holidays may be listed as gaps")
+    return FetchResult(done, notes, gaps, outside)
+
+
+def _short(items, n=10):
+    return ", ".join(items[:n]) + (f", ... ({len(items)} in all)" if len(items) > n else "")
 
 
 def includes_dividends(adjustment):
@@ -162,8 +226,9 @@ def meta_path(csv_path):
 
 
 def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=False,
-               asset_class="us_equity"):
-    """Write rows as CSV (same format as data/raw/spy_daily.csv) and a meta JSON."""
+               asset_class="us_equity", report=None):
+    """Write rows as CSV (same format as data/raw/spy_daily.csv) and a meta JSON. With a FetchResult
+    as `report`, the meta file also lists its gaps and notes."""
     validate_rows(rows)
     mp = meta_path(csv_path)
     if not overwrite:
@@ -173,12 +238,13 @@ def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=Fal
     d = os.path.dirname(str(csv_path))
     if d:
         os.makedirs(d, exist_ok=True)
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(COLUMNS)
-        for r in rows:
-            w.writerow([r.date.isoformat(), _num(r.open), _num(r.high), _num(r.low),
-                        _num(r.close), _num(r.volume)])
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(COLUMNS)
+    for r in rows:
+        w.writerow([r.date.isoformat(), _num(r.open), _num(r.high), _num(r.low),
+                    _num(r.close), _num(r.volume)])
+    data = buf.getvalue().encode("utf-8")
     now = now or datetime.now(timezone.utc)
     src = ("alpaca-py CryptoHistoricalDataClient.get_crypto_bars" if asset_class == "crypto"
            else "alpaca-py StockHistoricalDataClient.get_stock_bars")
@@ -187,23 +253,61 @@ def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=Fal
             "fetched_at_utc": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "first_date": rows[0].date.isoformat(), "last_date": rows[-1].date.isoformat(),
             "row_count": len(rows)}
-    with open(mp, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, sort_keys=True)
-        f.write("\n")
+    if report is not None:
+        meta["gaps"] = [d.isoformat() for d in report.gaps]
+        meta["notes"] = list(report.notes)
+    meta["csv_sha256"] = hashlib.sha256(data).hexdigest()
+    _write_pair(str(csv_path), data, mp,
+                (json.dumps(meta, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return meta
 
 
+def _write_pair(csv_path, data, mp, meta_bytes):
+    """Write both files through temporary files and renames; a failure leaves neither new file
+    (an overwritten pair is put back as it was)."""
+    tmps, backup, renamed = [], None, []
+    try:
+        for target, blob in ((csv_path, data), (mp, meta_bytes)):
+            tmp = f"{target}.tmp{os.getpid()}"
+            tmps.append(tmp)
+            with open(tmp, "wb") as f:
+                f.write(blob)
+        if os.path.exists(csv_path):
+            backup = f"{csv_path}.bak{os.getpid()}"
+            tmps.append(backup)
+            shutil.copy2(csv_path, backup)
+        os.replace(tmps[0], csv_path)
+        renamed.append(csv_path)
+        os.replace(tmps[1], mp)
+    except BaseException:
+        if csv_path in renamed:
+            if backup is not None:
+                os.replace(backup, csv_path)
+            else:
+                os.remove(csv_path)
+        raise
+    finally:
+        for t in tmps:
+            if os.path.exists(t):
+                os.remove(t)
+
+
 def read_csv_rows(path):
-    out = {}
+    out, seen = {}, {}
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS):
             raise FetchError(f"{path}: header must be exactly {','.join(COLUMNS)}")
         for n, r in enumerate(reader, start=2):
             try:
-                out[date.fromisoformat(r["date"].strip())] = tuple(float(r[k]) for k in COLUMNS[1:])
+                d = date.fromisoformat(r["date"].strip())
+                vals = tuple(float(r[k]) for k in COLUMNS[1:])
             except (ValueError, TypeError, KeyError) as e:
                 raise FetchError(f"{path} line {n}: unparseable row ({e})")
+            if d in seen:
+                raise FetchError(f"{path}: date {d} repeats on line {seen[d]} and line {n}")
+            seen[d] = n
+            out[d] = vals
     return out
 
 
