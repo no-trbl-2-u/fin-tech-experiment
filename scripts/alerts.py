@@ -12,7 +12,7 @@ daily_paper_run.py writes no summary JSON, so the summary is derived from the le
 records appended by this run are those after the last record of --baseline (the ledger as it
 was loaded from the paper-ledger branch). The workflow posts the files with `gh issue create`.
 
-Alerts: job failure, governor/adapter refusals, reconciliation mismatches, STOP flag present.
+Alerts: job failure, governor/adapter refusals, reconciliation mismatches, orders that end rejected, expired or cancelled, STOP flag present.
 The flag is read through engine.stop.is_stopped, as the adapter reads it: a --stop-path that
 cannot be checked (permission error, missing parent directory, an empty path "") is reported
 as set. Without --stop-path the flag is not checked.
@@ -36,6 +36,7 @@ NO_ALERT = 10
 TITLE_PREFIX = "paper-run alert"
 MAX_ITEMS = 10
 MAX_TEXT = 200
+ENDED_BAD = ("rejected", "expired", "canceled", "cancelled")   # an order_final status that is an alert
 
 _SECRETS = [
     re.compile(r"\b(?:PK|AK|CK)[A-Z0-9]{14,}\b"),                 # Alpaca key ids
@@ -72,7 +73,12 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
     """Summary dict from ledger records new since baseline_records (by seq)."""
     last = max((r.get("seq", 0) for r in baseline_records), default=0)
     new = [r for r in records if r.get("seq", 0) > last]
-    refusals, recs, unknown, notrec = [], [], [], []
+    refusals, recs, unknown, notrec, ended = [], [], [], [], []
+    symbols = {}
+    for r in records:
+        p = r.get("payload") or {}
+        if r.get("kind") == "order" and p.get("client_order_id"):
+            symbols[p["client_order_id"]] = (p.get("order") or {}).get("symbol")
     for r in new:
         p = r.get("payload") or {}
         if r.get("kind") == "refusal":
@@ -81,11 +87,14 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
             unknown.append({"client_order_id": p.get("client_order_id"), "error": p.get("error")})
         elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") == "not_received":
             notrec.append({"client_order_id": p.get("client_order_id")})
+        elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") in ENDED_BAD:
+            ended.append({"client_order_id": p.get("client_order_id"), "status": p.get("status"),
+                          "symbol": symbols.get(p.get("client_order_id")) or "unknown"})
         elif r.get("kind") == "reconcile" and p.get("ok") is False:
             recs.extend({k: d.get(k) for k in ("item", "ledger", "broker", "diff")}
                         for d in (p.get("differences") or []))
     return {"failed": bool(failed), "failures": [], "refusals": refusals, "reconcile": recs,
-            "unknown_sends": unknown, "not_received": notrec,
+            "unknown_sends": unknown, "not_received": notrec, "order_ended": ended,
             "stop_flag": bool(stop_flag), "experiment": experiment, "run_url": run_url,
             "new_records": len(new)}
 
@@ -102,6 +111,8 @@ def alert_kinds(s):
         kinds.append("outcome-unknown")
     if s.get("not_received"):
         kinds.append("not-received")
+    if s.get("order_ended"):
+        kinds.append("order-ended")
     if s.get("stop_flag"):
         kinds.append("stop-flag")
     return kinds
@@ -112,6 +123,7 @@ def alert_key(s):
     parts = list(alert_kinds(s))
     parts += sorted({"src:" + str(r.get("source")) for r in s.get("refusals") or []})
     parts += sorted({"item:" + str(d.get("item")) for d in s.get("reconcile") or []})
+    parts += sorted({"end:" + str(d.get("status")) for d in s.get("order_ended") or []})
     parts.append("exp:" + str(s.get("experiment")))
     return "ak-" + hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
 
@@ -163,6 +175,15 @@ def build(summary):
         lines.append(f"## Orders closed as not received ({len(items)})")
         for d in items[:MAX_ITEMS]:
             lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: Alpaca has no such order")
+        lines.append("")
+    if "order-ended" in kinds:
+        items = summary["order_ended"]
+        lines.append(f"## Orders that ended without filling ({len(items)})")
+        for d in items[:MAX_ITEMS]:
+            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: {scrub(d.get('status'), 20)}, "
+                         f"{scrub(d.get('symbol') or 'unknown', 20)}")
+        if len(items) > MAX_ITEMS:
+            lines.append(f"- ... and {len(items) - MAX_ITEMS} more")
         lines.append("")
     if "stop-flag" in kinds:
         lines.append("## STOP flag is present")
