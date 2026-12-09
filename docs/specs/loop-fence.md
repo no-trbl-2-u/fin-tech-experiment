@@ -30,7 +30,7 @@ python3 scripts/loop_fence.py --stdin [--branch <name>]...  < name-status.txt
 | 1 | refused | stdout: one `loop-fence: refused: ...` line for each path or branch, with its group and the ADR point, then the count line |
 | 2 | the fence cannot tell | stderr: `loop-fence: cannot tell, so refused: <reason>`. No count line. |
 
-A caller treats every exit code but 0 as refused. Exit 2 covers: bad arguments, a status it does not know, a row with the wrong number of paths, a path git quoted (`--stdin` only), a path or branch name with a character outside printable ASCII or a path part holding `:`, an empty `--stdin` list (no rows), input that is not UTF-8, an absolute path, a path that leaves the repository, an empty branch name, a commit git cannot find, two commits with no common history, git missing, any other git failure, and any error the script did not foresee.
+A caller treats every exit code but 0 as refused. Exit 2 covers: bad arguments, a status it does not know, a row with the wrong number of paths, a path git quoted (`--stdin` only), a path or branch name with a character outside printable ASCII or a path part holding `:`, a path part holding `~` and a digit (a Windows 8.3 short name such as `CHARTE~1.MD`; the fence cannot say what file that is), an empty `--stdin` list (no rows), input that is not UTF-8, an absolute path, a path that leaves the repository, an empty branch name, a commit git cannot find, two commits with no common history, git missing, any other git failure, and any error the script did not foresee.
 
 ## The fenced list
 
@@ -61,7 +61,7 @@ The path is then refused when it:
 
 A path that only contains a fenced name is not fenced: `docs/adr-notes.md`, `docs/adrs/x.md`, `config/limits.yaml.example`, `tests/config/limits.yaml`, `docs/CHARTER.md`.
 
-A branch name with a character outside printable ASCII is exit 2, as is an empty one. A branch name is refused when its last part, case folded, is one of the three: `paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`. `nexus/123` and `paper-ledger-notes` pass.
+A branch name with a character outside printable ASCII is exit 2, as is an empty one, and as is any spelling git forbids in a ref name: `~ ^ : ? * [ \`, a space inside the name, `@{`, `..`, `//`, a leading `+` or `-`, a trailing `.`, `/` or `.lock`. Without that, `paper-ledger~2` or `HEAD:paper-ledger` would pass as other branches. Outer spaces are still trimmed. A branch name is refused when its last part, case folded, is one of the three: `paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`. `nexus/123` and `paper-ledger-notes` pass.
 
 ## What is compared
 
@@ -89,7 +89,6 @@ The runner's own `python3` runs it. The script uses the standard library only.
 - What a file says. A new file elsewhere that code reads in place of a fenced one is the review's to catch.
 - The fence's own files: `scripts/loop_fence.py`, its tests and this spec are not in ADR-0032 point 4, so a loop pull request may change them. The `tests` check and the review see that change before it merges. `march.yml` and `pr-resolve.yml` are under the kit's fence.
 - Other workflow and action files: the kit's fence.
-- Windows short names (`CHARTE~1.MD`).
 - A push to a nexus/ branch by someone else after the land job ran. `pr-resolve.yml` checks the branch again; nothing else does.
 
 ## Tests

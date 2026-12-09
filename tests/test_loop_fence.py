@@ -737,3 +737,25 @@ def test_end_to_end_a_file_with_a_look_alike_slash_in_its_name_is_exit_2(repo):
     repo.commit("a look-alike")
     r = repo.fence("main", "nexus/150")
     assert r.returncode == 2 and r.stdout == b""
+
+
+# Chunk 25.25 (review round 2): ref spellings git forbids, and Windows 8.3 short names, are exit 2.
+@pytest.mark.parametrize("branch", [
+    "origin/paper-ledger~2", "paper-ledger~1", "paper-ledger^", "paper-ledger^{commit}", "paper-ledger@{u}",
+    "+paper-ledger", "-paper-ledger", "HEAD:paper-ledger", "paper-ledger.", "paper-ledger.lock",
+    "paper-ledger?", "paper-ledger*", "paper-ledger[0]", "paper-ledger\\x", "paper ledger", "a..b",
+    "paper-ledger\t", "paper-ledger\x7f"])
+def test_a_branch_spelling_git_forbids_is_bad_input(branch):
+    with pytest.raises(BadInput):
+        refused(branches=[branch])
+
+
+@pytest.mark.parametrize("branch", ["nexus/1", "main", "origin/x", "refs/heads/x"])
+def test_ordinary_branch_names_still_pass(branch):
+    assert refused(branches=[branch]) == []
+
+
+@pytest.mark.parametrize("path", ["CHARTE~1.MD", "config/LIMITS~1.YAM", "docs/ADR~1/x.md", "a~9"])
+def test_a_windows_short_name_is_bad_input(path):
+    with pytest.raises(BadInput):
+        refused(("M", path))

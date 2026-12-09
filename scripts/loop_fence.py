@@ -113,6 +113,10 @@ class Refusal(NamedTuple):
     what: str       # "deleted", "renamed to x", "branch", ...
 
 
+_SHORT_NAME = re.compile(r"~[0-9]")
+_BAD_REF = re.compile(r"[~^:?*\[\\\s]|@\{|\.\.|\.lock(/|$)|/\.|\.$|^[+-]")
+
+
 def _printable_ascii(text):
     return all(" " <= ch <= "~" for ch in text)
 
@@ -141,6 +145,8 @@ def fold(path):
             continue
         if ":" in raw:
             raise BadInput(f"{path!r} has a ':' in a part (a stream name or a drive)")
+        if _SHORT_NAME.search(raw):
+            raise BadInput(f"{path!r} has a part with ~ and a digit (a Windows 8.3 short name)")
         part = raw.rstrip(" .").casefold()
         if part in ("", ".", ".."):
             raise BadInput(f"{path!r} has a part with no name")
@@ -168,6 +174,9 @@ def protected_branch(name):
         raise BadInput("a branch name is empty")
     if not _printable_ascii(name):
         raise BadInput(f"branch name {name!r} has a character outside printable ASCII")
+    bare = name.strip()                    # the old reading: stray outer spaces still name the branch
+    if _BAD_REF.search(bare) or bare.endswith(".lock") or "//" in bare or bare.endswith("/"):
+        raise BadInput(f"branch name {name!r} is not a spelling git allows in a ref name")
     last = name.strip().replace("\\", "/").rstrip("/").split("/")[-1].casefold()
     for branch in PROTECTED_BRANCHES:
         if last == branch:
