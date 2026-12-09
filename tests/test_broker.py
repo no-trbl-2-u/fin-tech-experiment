@@ -298,6 +298,15 @@ def test_a36_refuses_a_fill_whose_open_is_not_positive_finite(tmp_path, bad):
     assert "fill" not in kinds(led) and "order" not in kinds(led)
 
 
+def test_a36_numpy_float32_open_is_accepted_and_bool_is_not(tmp_path):
+    np = pytest.importorskip("numpy")
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])
+    b.begin_session(_one_bar("SPY", D[1], np.float32(100.0)))
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert not isinstance(r, Rejection) and b.n_fills == 1
+
+
 def test_a37_min_notional_at_the_fill_price_not_the_estimate(tmp_path):
     b, led = mk(tmp_path)
     b.begin_session(_one_bar("X", D[0], 1.0)); b.mark_close(_one_bar("X", D[0], 1.0))

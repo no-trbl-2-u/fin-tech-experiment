@@ -51,6 +51,7 @@ SimBroker rules:
 """
 import copy
 import math
+import numbers
 from dataclasses import asdict, dataclass, replace
 from datetime import date
 from typing import Optional, Protocol, Union
@@ -348,6 +349,13 @@ class SimBroker:
         fee = c["fee_taker_bps"] if asset_class == "crypto" else 0.0
         return (c["half_spread_bps"] + c["slippage_bps"] + fee) / 10_000.0
 
+    def commission(self, asset_class="us_equity"):
+        """Flat commission in dollars charged per order (0 for crypto, which pays a percentage fee instead).
+        The runner subtracts it from the cash it sizes an all-in whole-share buy against."""
+        if asset_class == "crypto":
+            return 0.0
+        return float(self._costs.get("commission_usd", 0.0))
+
     # -- time ---------------------------------------------------------------
     def begin_session(self, bar):
         """The runner calls this at the open of `bar`. Orders submitted now fill at bar.open."""
@@ -446,7 +454,7 @@ class SimBroker:
             c = self._costs.get("crypto") if crypto else self._costs
             if c is None:
                 return self._refuse("broker", ["no crypto costs configured"], order)
-            if not (isinstance(bar.open, (int, float)) and math.isfinite(bar.open) and bar.open > 0):
+            if not (isinstance(bar.open, numbers.Real) and not isinstance(bar.open, bool) and math.isfinite(bar.open) and bar.open > 0):
                 return self._refuse("broker", [f"fill price is not a positive finite number (open {bar.open})"], order)
             adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
             price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)

@@ -322,3 +322,39 @@ def test_whole_share_switch_buy_cut_to_whole_shares_a34(tmp_path):
     assert b.positions() == {"B": 273}
     notes = [r["payload"] for r in led if r["kind"] == "note"]
     assert any(n.get("msg") == "whole-share buy cut to cash at the open" for n in notes)
+
+
+def test_whole_share_buy_subtracts_flat_commission_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 6)
+    closes = [100.0] * 6
+    opens = list(closes)
+    opens[1] = 101.00999897979901
+    bars = make_bars(ds, closes, opens=opens)
+    led = Ledger(tmp_path / "c.jsonl")
+    b = SimBroker(10_000, relaxed_limits(), costs(commission_usd=1.0), led, fractional=False)
+    run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1], fractional=False)
+    f = fills(led)
+    assert len(f) == 1 and f[0]["side"] == "buy" and f[0]["qty"] == 98
+    assert b.cash() >= 0
+    assert not [r for r in led if r["kind"] == "refusal"]
+
+
+def test_whole_share_buy_with_costs_and_gap_up_keeps_cash_non_negative_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 6)
+    closes = [100.0] * 6
+    opens = list(closes)
+    opens[1] = 103.0                                  # gap up past the allowance
+    bars = make_bars(ds, closes, opens=opens)
+    led = Ledger(tmp_path / "k.jsonl")
+    cost = costs(half_spread_bps=5.0, slippage_bps=5.0, commission_usd=2.0)
+    b = SimBroker(10_000, relaxed_limits(), cost, led, fractional=False)
+    run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1], fractional=False)
+    f = fills(led)
+    assert len(f) == 1 and f[0]["side"] == "buy" and f[0]["qty"] > 0
+    assert b.cash() >= 0
+    assert not [r for r in led if r["kind"] == "refusal"]
+
+
+def test_broker_commission_accessor():
+    b = SimBroker(1000, relaxed_limits(), costs(commission_usd=1.5), None)
+    assert b.commission() == 1.5 and b.commission("crypto") == 0.0

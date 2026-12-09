@@ -9,4 +9,4 @@ Why: findings S1-B, S1-D (acceptance A34, A35; D31).
 
 Result: tests `test_whole_share_buy_and_hold_buys_after_gap_up_a35`, `test_whole_share_switch_buy_cut_to_whole_shares_a34`
 fail on the base and pass. The fractional path is untouched (`test_fractional_backtest_unchanged_by_gap_a35`, and
-the existing fractional tests). Flat commission is not in the cut (the sizing buffer has spread and slippage only).
+the existing fractional tests). The cut subtracts the flat commission (via `SimBroker.commission()`) from cash before sizing; the sizing buffer covers spread and slippage.

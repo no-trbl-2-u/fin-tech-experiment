@@ -50,11 +50,12 @@ class EquityPoint:
     equity: float
 
 
-def _whole_buy_fit(order, broker, bar_open, extra_buffer, ledger, d):
+def _whole_buy_fit(order, broker, bar_open, extra_buffer, ledger, d, asset_class="us_equity"):
     """Whole-share mode (us_equity, fractional=False): cut a buy to the whole shares the cash at hand pays
     for at this session's open plus modelled costs, so a gap up or a short sell fill does not make the broker
     refuse the whole buy (D31). Returns the order to submit, or None when not even one share fits."""
-    room = math.floor(broker.cash() / (bar_open * (1 + extra_buffer)))
+    commission = getattr(broker, "commission", lambda ac: 0.0)(asset_class)
+    room = math.floor(max(0.0, broker.cash() - commission) / (bar_open * (1 + extra_buffer)))
     if order.qty <= room:
         return order
     ledger.append("note", {"msg": "whole-share buy cut to cash at the open", "sim_date": d.isoformat(),
