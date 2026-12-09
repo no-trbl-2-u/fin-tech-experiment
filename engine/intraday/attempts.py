@@ -131,6 +131,10 @@ def append_run(path, results, run=RUN, recorded=None):
     twice, is refused: a line is never rewritten. Returns the lines written (possibly none; then no file
     is made)."""
     _guard_path(path)
+    try:
+        results = list(results)                       # a generator is one-shot: read it once, then zip below
+    except TypeError:
+        raise AttemptsError("results: must be an iterable of results") from None
     fresh = [line(r, run=run, recorded=recorded) for r in results]
     fresh = [d for d, r in zip(fresh, results) if r["attempt"]]
     if not fresh:

@@ -57,6 +57,18 @@ def test_writer_appends_one_line_per_version_per_run(path):
     assert attempts.read(path.parent / "none.jsonl") == []
 
 
+def test_a_one_shot_generator_of_results_is_written_in_full(path):
+    written = attempts.append_run(path, (result(v) for v in VERSIONS[:2]), recorded="2026-12-09")
+    assert [d["key"] for d in written] == VERSIONS[:2]
+    assert [d["key"] for d in attempts.read(path)] == VERSIONS[:2]
+
+
+def test_a_non_iterable_results_input_is_refused(path):
+    with pytest.raises(AttemptsError):
+        attempts.append_run(path, None, recorded="2026-12-09")
+    assert not path.exists()
+
+
 def test_a_025_run_marked_not_an_attempt_writes_no_line(path):
     runs = run_results() + [result(v, attempt=False, risk=0.25) for v in VERSIONS]
     written = attempts.append_run(path, runs, recorded="2026-12-09")
