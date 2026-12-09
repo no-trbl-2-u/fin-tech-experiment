@@ -57,6 +57,9 @@ def build(forward, previous=None):
             previous = None
         elif str(previous["date"]) == str(last_date) and isinstance(previous.get("since_last"), dict):
             same_day = previous["since_last"]
+    elif isinstance(previous, dict) and previous.get("date"):
+        raise ValueError(f"forward: it has no last_date but the stored post-mortem is dated "
+                         f"{previous['date']}; the stored file is kept")
     elif isinstance(previous, dict):
         previous = None                    # no date to compare: not a post-mortem this run can read
     pm = regime.postmortem(curve, bench, previous)

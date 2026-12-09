@@ -160,3 +160,19 @@ def test_an_older_forward_file_is_exit_2_and_leaves_the_stored_file(tmp_path, ca
     assert _run(tmp_path, v[:20]) == 2
     assert (tmp_path / "pm.json").read_bytes() == stored
     assert "older" in capsys.readouterr().err
+
+
+def test_an_undated_forward_file_never_overwrites_a_dated_post_mortem(tmp_path, capsys):
+    v = [100 + (i % 7) for i in range(30)]
+    assert _run(tmp_path, v) == 0
+    stored = (tmp_path / "pm.json").read_bytes()
+    assert json.loads(stored)["date"]
+    f = forward([100.0], [100.0])                                        # forward_sim.py: 0 forward days
+    f.update(last_date=None, days=0, benchmark_curve=[])
+    for r in f["results"]:
+        r["curve"] = []
+    (tmp_path / "f.json").write_text(json.dumps(f))
+    capsys.readouterr()
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(tmp_path / "pm.json")]) == 2
+    assert (tmp_path / "pm.json").read_bytes() == stored
+    assert "last_date" in capsys.readouterr().err
