@@ -278,3 +278,80 @@ def test_stress_mark_counts_a_tie_as_a_beat_at_both_cost_levels():
     assert fragile is False and stressed["beats_return"] is True
     assert stress_mark(0.09, 0.09, 0.0899, 0.0, 0.09)[1] is True
     assert stress_mark(0.1, 0.09, 0.2, 0.1, 0.3, multiplier=7)[0]["cost_multiplier"] == 7
+
+
+# -- 24.19: fill price and the $1 minimum checked at the fill; an order row only for a tried order ----
+
+def _one_bar(sym, d, o, c=None):
+    c = o if c is None else c
+    return make_bars([d], [c], opens=[o], symbol=sym)[0]
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 0.0, -5.0])
+def test_a36_refuses_a_fill_whose_open_is_not_positive_finite(tmp_path, bad):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])
+    b.begin_session(_one_bar("SPY", D[1], bad, c=100.0))
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source in ("broker", "governor")
+    assert b.cash() == 10_000 and b.positions() == {} and b.n_fills == 0
+    assert "fill" not in kinds(led) and "order" not in kinds(led)
+
+
+def test_a37_min_notional_at_the_fill_price_not_the_estimate(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(_one_bar("X", D[0], 1.0)); b.mark_close(_one_bar("X", D[0], 1.0))
+    b.begin_session(_one_bar("X", D[1], 0.5))                 # estimate says $1, the fill is $0.50
+    r = b.submit(Order("X", "buy", 1.0, est_price=1.0, signal_date=D[0]))
+    assert isinstance(r, Rejection) and "fill price" in r.reasons[0]
+    assert b.cash() == 10_000 and "order" not in kinds(led) and "refusal" in kinds(led)
+
+
+def test_a37_clipped_buy_under_one_dollar_is_refused(tmp_path):
+    b, led = mk(tmp_path, cash=200.5)
+    for sym in ("X", "Y"):
+        b.begin_session(_one_bar(sym, D[0], 100.0)); b.mark_close(_one_bar(sym, D[0], 100.0))
+    for sym in ("X", "Y"):
+        b.begin_session(_one_bar(sym, D[1], 100.0))
+    assert isinstance(b.submit(Order("X", "buy", 2.0, est_price=100.0, signal_date=D[0])), Fill)   # cash left $0.50
+    n_before = len(list(led))
+    r = b.submit(Order("Y", "buy", 0.01, est_price=100.0, signal_date=D[0]))   # $1 at the estimate, cash $0.50
+    assert isinstance(r, Rejection) and r.source == "broker" and "fill price" in r.reasons[0]
+    assert b.cash() == pytest.approx(0.5) and b.positions() == {"X": 2.0}
+    assert [x["kind"] for x in list(led)[n_before:]] == ["refusal"]           # no order row, no clip note
+
+
+def test_a37_exit_under_one_dollar_is_still_refused(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(_one_bar("X", D[0], 10.0)); b.mark_close(_one_bar("X", D[0], 10.0))
+    b.begin_session(_one_bar("X", D[1], 10.0))
+    assert isinstance(b.submit(Order("X", "buy", 1.0, est_price=10.0, signal_date=D[0])), Fill)
+    b.mark_close(_one_bar("X", D[1], 0.5))
+    b.begin_session(_one_bar("X", D[2], 0.5))
+    r = b.submit(Order("X", "sell", 1.0, est_price=10.0, signal_date=D[1]))    # worth $0.50 at the fill
+    assert isinstance(r, Rejection) and b.positions() == {"X": 1.0}
+
+
+def test_a38_broker_refusal_leaves_a_refusal_row_and_no_order_row(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0])
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))     # fills on its own signal bar
+    assert isinstance(r, Rejection) and r.source == "broker"
+    assert kinds(led) == ["refusal"]
+
+
+def test_a38_insufficient_cash_leaves_no_order_row_and_uses_a_slot(tmp_path):
+    b, led = mk(tmp_path, cash=100, limits=relaxed_limits(max_orders_per_day=1))
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 0.5, est_price=110, signal_date=D[1]))   # same-bar signal: broker refusal
+    assert isinstance(r, Rejection) and r.source == "broker" and kinds(led) == ["refusal"]
+    r2 = b.submit(Order("SPY", "buy", 0.5, est_price=110, signal_date=D[0]))  # slot already used (D32)
+    assert isinstance(r2, Rejection) and r2.source == "governor"
+
+
+def test_a38_a_tried_order_still_logs_order_then_fill(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[0]); b.mark_close(BARS[0]); b.begin_session(BARS[1])
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0])), Fill)
+    assert kinds(led) == ["order", "fill"]

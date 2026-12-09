@@ -390,11 +390,8 @@ class SimBroker:
             return order, None
         if self._fractional or order.asset_class == "crypto":
             q = math.floor(order.qty * QTY_SCALE + 1e-6) / QTY_SCALE
-            px = order.est_price if order.est_price is not None else self._marks.get(order.symbol)
             if q <= 0:
                 return order, "qty rounds down to zero at 6 decimals"
-            if px is not None and q * px < MIN_NOTIONAL_USD:
-                return order, f"notional under ${MIN_NOTIONAL_USD:g} (fractional minimum)"
             return replace(order, qty=q), None
         if order.qty != int(order.qty):
             return order, "whole-shares mode: qty must be a whole number"
@@ -419,8 +416,7 @@ class SimBroker:
             return self._refuse("governor", [f"error before check: {type(e).__name__}: {e}"], order)
         if not decision.allowed:
             return self._refuse("governor", decision.reasons, order)
-        self._orders_today += 1
-        self._ledger.append("order", {"order": order.to_payload(), "sim_date": self._today.isoformat()})
+        self._orders_today += 1     # a refused order still uses a daily slot (conservative; D32)
 
         contract = None
         if option:
@@ -450,11 +446,17 @@ class SimBroker:
             c = self._costs.get("crypto") if crypto else self._costs
             if c is None:
                 return self._refuse("broker", ["no crypto costs configured"], order)
+            if not (isinstance(bar.open, (int, float)) and math.isfinite(bar.open) and bar.open > 0):
+                return self._refuse("broker", [f"fill price is not a positive finite number (open {bar.open})"], order)
             adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
             price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)
             fee = order.qty * price * c["fee_taker_bps"] / 10_000.0 if crypto else c["commission_usd"]
         held = self._pos.get(order.symbol, 0.0)
         pnl = 0.0
+        clip_note = None
+        # the $1 minimum is tested on the money moved at the fill price, a clipped buy and an exit included
+        min_check = not option and (self._fractional or crypto)
+        min_why = f"notional under ${MIN_NOTIONAL_USD:g} at the fill price (fractional minimum)"
         if order.side == "buy":
             cost = order.qty * mult * price + fee
             if cost > self._cash and self._fractional and not crypto and not option and self._cash > fee:
@@ -463,18 +465,26 @@ class SimBroker:
                 # (PLAN item G). Rounded down to 6 decimals; logged as a note.
                 afford = math.floor((self._cash - fee) / price * 1e6) / 1e6
                 if afford > 0:
-                    self._ledger.append("note", {"source": "broker", "clipped_buy": order.to_payload(),
-                                                 "filled_qty": afford, "reason": "cash short at the open"})
+                    clip_note = {"source": "broker", "clipped_buy": order.to_payload(),
+                                 "filled_qty": afford, "reason": "cash short at the open"}
                     order = replace(order, qty=afford)
                     cost = order.qty * price + fee
             if cost > self._cash:
                 return self._refuse("broker", ["insufficient cash"], order)
+            if min_check and order.qty * price < MIN_NOTIONAL_USD:
+                return self._refuse("broker", [min_why], order)
+            if clip_note:
+                self._ledger.append("note", clip_note)
+            self._ledger.append("order", {"order": order.to_payload(), "sim_date": self._today.isoformat()})
             self._cash -= cost
             self._avg[order.symbol] = (self._avg.get(order.symbol, 0.0) * held + cost) / (held + order.qty)
             self._pos[order.symbol] = round(held + order.qty, 9)
         else:
             if order.qty > held + 1e-9:
                 return self._refuse("broker", ["insufficient shares (no shorting)"], order)
+            if min_check and order.qty * price < MIN_NOTIONAL_USD:
+                return self._refuse("broker", [min_why], order)
+            self._ledger.append("order", {"order": order.to_payload(), "sim_date": self._today.isoformat()})
             proceeds = order.qty * mult * price - fee
             pnl = proceeds - self._avg[order.symbol] * order.qty
             self._cash += proceeds
