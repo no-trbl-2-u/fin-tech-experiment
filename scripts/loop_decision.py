@@ -287,11 +287,12 @@ def evidence(existing, before, after, fdoc, counted, override=False, first_score
     return {"passed": passed, "owner_override": bool(override), "limbs": limbs}
 
 
-def registry_lines(forward_doc, results_dir):
+def registry_lines(forward_doc, results_dir, recorded=None):
     """The registry lines the loop adds on a logged day (18.1): every rule of the forward file it read and
-    every stored result file on main. `engine.trials.append` skips those already counted."""
-    out = trials.from_forward(forward_doc) if forward_doc is not None else []
-    return out + (trials.from_results_dir(results_dir) if results_dir else [])
+    every stored result file on main. `engine.trials.append` skips those already counted.
+    `recorded` is the loop's date (`--date`), written on every line (25.6, D45); None reads the machine's clock."""
+    out = trials.from_forward(forward_doc, recorded=recorded) if forward_doc is not None else []
+    return out + (trials.from_results_dir(results_dir, recorded=recorded) if results_dir else [])
 
 
 def check_rules(rules_path, log, day):
@@ -382,7 +383,7 @@ def main(argv=None, now=None):
         pending, scored = [], None
         if a.trials:
             try:
-                pending = registry_lines(fdoc, a.results_dir)
+                pending = registry_lines(fdoc, a.results_dir, a.date)
                 counted = loop_log.trial_counts(a.trials, pending)
                 stored = trials.read(a.trials)
                 scored = first_scored(stored + trials.new_lines(stored, pending), after)

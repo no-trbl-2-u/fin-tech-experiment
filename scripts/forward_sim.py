@@ -256,6 +256,9 @@ def score_baselines(read, bcurve, limits, costs):
         m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
         row.update(status="ran", total_return=m["total_return"], max_drawdown=m["max_drawdown"], fills=fills,
                    refusals=refusals, curve=[[p.date.isoformat(), round(p.equity, 2)] for p in curve])
+    for row, b in zip(out, baselines.BASELINES):
+        if b.asset_class == "crypto":                     # 20.9: crypto costs are guesses; the key is last, any status
+            row["costs_assumed"] = True
     return out
 
 
@@ -425,6 +428,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep)
         curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
+        if paper_rules.is_crypto(c["symbol"]):            # 20.9: its costs are guesses (config/costs.yaml); no evidence
+            res["results"][-1]["costs_assumed"] = True
         if made and made[0]:
             res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing

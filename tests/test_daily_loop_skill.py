@@ -933,3 +933,8 @@ def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
     text = " ".join(step("log")[1].split())
     assert "after today's ET date is exit 2 with nothing written" in text
     assert "forward file is stale" in text and "names the stale date" in text
+
+
+def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
+    step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
+    assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6
