@@ -335,14 +335,6 @@ def forward_opens(load):
             for sym, bars in load.items()}
 
 
-def last_bars(bars):
-    """The benchmark's last two completed bars as [{date, close, volume}], oldest first (20.1).
-
-    Two runs on neighbouring days can be compared on the date they share (scripts/compare_forward_bars.py).
-    """
-    return [{"date": x.date.isoformat(), "close": float(x.close), "volume": float(x.volume)} for x in bars[-2:]]
-
-
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None):
     """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out."""
     now = now or datetime.now(timezone.utc)
@@ -373,7 +365,6 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
         res["shadow"] = score_shadow(read, None, limits, costs)
-        res["last_bars"] = last_bars(b)                   # 20.1: additive, last
         return res
     bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -410,7 +401,6 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
     res["shadow"] = score_shadow(read, bcurve, limits, costs)          # 18.8: last, after `opens`, which stays as it was
-    res["last_bars"] = last_bars(b)                                    # 20.1: additive, last
     return res
 
 

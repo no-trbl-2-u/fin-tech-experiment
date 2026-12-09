@@ -62,7 +62,10 @@ def regimes(r):
     return tuple(sorted(v))
 
 
-def check(r):
+def check(r, strict=True):
+    """`r` if it is a valid rules object. `strict` refuses a key its strategy does not read (A6); stored history
+    (decision lines, forward files, trial lines) is read with `strict=False`: such a key is still range-checked
+    but allowed, and `label` ignores it, so the line keys as before."""
     if not isinstance(r, dict):
         raise RulesError("rules must be a mapping")
     extra = set(r) - KEYS
@@ -74,7 +77,10 @@ def check(r):
     sym = r["symbol"]
     if not isinstance(sym, str) or not sym.isalpha() or not sym.isupper() or len(sym) > 5:
         raise RulesError("symbol: one US equity ticker, capitals only")
-    _type(r)
+    unread = sorted(set(r) - COMMON_KEYS - set(_type(r).keys))
+    if unread and strict:
+        raise RulesError(f"{unread[0]}: strategy {r['strategy']} does not read it (it reads "
+                         f"{sorted(_type(r).keys) or 'no key of its own'}); drop it or change the strategy")
     for k, lo, hi in (("months", 1, 24), ("weeks", 1, 104)):
         if k in r and (isinstance(r[k], bool) or not isinstance(r[k], int) or not lo <= r[k] <= hi):
             raise RulesError(f"{k} must be an integer {lo}-{hi}")
