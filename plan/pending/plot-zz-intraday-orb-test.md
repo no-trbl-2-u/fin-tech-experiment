@@ -13,15 +13,6 @@ date: 2026-12-08
 > What was built before adoption is in
 ~~~
 
-## Edit plan/README.md
-~~~ old
-- **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
-~~~
-~~~ new
-- **14.6** · needs the owner's tax rate in `config/tax.yaml` · since: 2026-12-04 · until: the file exists · max_age: 14d
-- **29** · waits for the owner to accept ADR-0047 (an intraday opening-range test on past data; PROPOSED on branch plot/intraday-orb-test) · since: 2026-12-08 · until: ADR-0047 is Accepted · max_age: 14d
-~~~
-
 ## Edit plan/AUDIT.md
 ~~~ old
 - owner: accepted the call miss on 2026-12-07 (`/oversight`); A6 counts as met, spec 05 complete; ADR-0042 proposed.
@@ -29,10 +20,11 @@ date: 2026-12-08
 ~~~ new
 - owner: accepted the call miss on 2026-12-07 (`/oversight`); A6 counts as met, spec 05 complete; ADR-0042 proposed.
 
-### [ ] [needs-user-call] ADR-0047 (Proposed): accept the intraday opening-range test on past data, on your eleven terms of 2026-12-08? (29)
+### [x] [needs-user-call] ADR-0047: accept the intraday opening-range test on past data, on your eleven terms of 2026-12-08? (29)
 - category: product
 - context: `docs/adr/0047-intraday-orb-test-on-past-data.md`; `docs/experiments/intraday-orb-test-2026-12-08.md` (fixed before any data is seen); plan spec 29; `docs/experiments/analysis-day-trader-skill-2026-12-08.md` section 4. ADR-0028 is not edited.
-- default taken: none. Every chunk of spec 29 is held until you set ADR-0047 to Accepted. Only you set Accepted. The ADR now holds your answers of 2026-12-08 as terms 7 to 11, and says that the SIP feed is not certain: the intake's first step is a probe, and if it is refused the run waits for you.
+- default taken: none. Every chunk of spec 29 was held until you accepted ADR-0047. The ADR holds your answers of 2026-12-08 as terms 7 to 11, and says that the SIP feed is not certain: the intake's first step is a probe, and if it is refused the run waits for you.
+- owner: accepted on 2026-12-08 ("I accept the ADR"). ADR-0047 is Accepted; no chunk of spec 29 is held.
 
 ### [x] [needs-user-call] Spec 29 questions 1, 2, 3 and 5 and the count correction: your answers of 2026-12-08, taken as written (29)
 - category: money

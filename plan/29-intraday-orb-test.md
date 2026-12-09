@@ -5,8 +5,8 @@
 > free full-market (SIP) 5-minute bars dated on or before
 > 2024-12-02, on a virtual $2,000, scored against SPY on the
 > charter gate read at 0.5% risk. Its attempts, data, results and
-> code live apart; nothing in the daily path reads them. Every
-> chunk waits for ADR-0047 to be Accepted by the owner.
+> code live apart; nothing in the daily path reads them. The
+> owner accepted ADR-0047 on 2026-12-08, so no chunk is held.
 
 ## Why
 
@@ -20,7 +20,7 @@ added five: a virtual $2,000, a risk dial of 0.25% and 0.5% read
 at 0.5%, no cap on day trades, free full-market (SIP) prices and
 the count correction as part of the pass mark. They are written as
 ADR-0047 (`docs/adr/0047-intraday-orb-test-on-past-data.md`,
-Proposed).
+Accepted by the owner on 2026-12-08).
 
 The comparison that led here is
 `docs/experiments/analysis-day-trader-skill-2026-12-08.md`: the
@@ -77,10 +77,10 @@ and no threshold of the evidence bar.
    levels x 2 risk settings, plus comparison runs at the plain
    costs; the attempt count stays 6. The count correction is the
    owner's answer, so it is not a queued engineering decision.
-2. **All build chunks wait for ADR-0047 to be Accepted.** The whole
-   spec is on the Held lane in `plan/README.md` until then (as spec
-   23 waits for ADR-0043). Nothing else holds a chunk: the owner's
-   answers to questions 1, 2, 3 and 5 are in. One thing can stop
+2. **No chunk is held.** The owner accepted ADR-0047 on 2026-12-08
+   (the spec was plotted on the Held lane until then, as spec 23
+   waits for ADR-0043). The owner's answers to questions 1, 2, 3
+   and 5 are in. One thing can stop
    the run itself: the probe of 29.1. If a free account is refused
    SIP bars, 29.1 stops, nothing is fetched on IEX by itself, and
    the run waits for the owner (the session then writes a
@@ -218,8 +218,7 @@ as an artifact) is a new owner-merged file and a change to 29.10.
 
 ### Owner steps (not chunks)
 
-- Accept ADR-0047 (everything waits for this). Then delete the
-  Held line for spec 29.
+- ADR-0047: accepted on 2026-12-08. Nothing more to do for it.
 - Question 4 can wait for the result (it holds nothing). Questions
   1, 2, 3 and 5 are answered (see "Open questions").
 - Run 29.10's command on your machine, once, or let a session on
@@ -375,7 +374,7 @@ Append-only; a line is never edited or removed.
   `engine/intraday/`; `engine/intraday/` imports no order path and
   writes only its two folders.
 - **A16** The run: one command on the owner's machine, after
-  ADR-0047 is Accepted and the SIP probe has passed; bars fetched,
+  the SIP probe has passed; bars fetched,
   the six versions run at 1x and 2x at 0.5% risk and at 0.25%
   risk, six attempt lines appended (none for the 0.25% runs),
   results and manifest under `results/intraday/`;
@@ -463,16 +462,16 @@ SIP probe (D?orb-sip-probe).
   plot does not edit the file other open branches edit.
 - `tests/test_results_holdout.py` already reads `results/**/*.json`,
   so `results/intraday/` is covered with no edit.
-- `needs` lists only chunks of this spec. ADR-0047 and the questions
-  are held on the Held lane, not in `needs`.
+- `needs` lists only chunks of this spec. ADR-0047 is accepted and
+  the questions that held the run are answered, so nothing of this
+  spec is on the Held lane.
 
 ## Chunks
 Measure: 17 open · 0 closed · next A18
 
-Every chunk waits for ADR-0047 to be Accepted by the owner. The
-whole spec is on the Held lane in `plan/README.md`. The owner's
-answers to questions 1, 2, 3 and 5 are in, so no chunk is held on
-them. The `needs` fields name chunks only.
+No chunk is held: the owner accepted ADR-0047 on 2026-12-08 and
+answered questions 1, 2, 3 and 5. The `needs` fields name chunks
+only.
 
 - [ ] **29.1** 5-minute and daily SIP bars are fetched into their own folder after a probe, and a request past 2024-12-02 is refused · M · closes A1, A2 · needs —
   - New `engine/intraday/__init__.py`, `engine/intraday/intake.py`,
@@ -554,8 +553,8 @@ them. The `needs` fields name chunks only.
   - Fails first: a planted mention of `results/intraday` in a copy of
     a daily-path file is caught.
 - [ ] **29.10** The six versions are run once on the owner's machine and the result is written into the entry · M · closes A16, A17 · needs 29.4, 29.9
-  - Held on ADR-0047 only (with the whole spec). Questions 1, 2, 3
-    and 5 are answered. The first step is the SIP probe of 29.1; if
+  - Not held: ADR-0047 is accepted and questions 1, 2, 3 and 5 are
+    answered. The first step is the SIP probe of 29.1; if
     it is refused, stop, write a `[needs-user-call]` row in
     `plan/AUDIT.md` and do not fetch on IEX.
   - New `scripts/intraday_run.py` (probe, fetch, universe, scan, six

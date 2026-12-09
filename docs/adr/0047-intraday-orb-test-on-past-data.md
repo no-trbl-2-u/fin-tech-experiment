@@ -1,10 +1,10 @@
 # ADR-0047: An opening-range day-trading rule is tested once on past data, as a side experiment kept apart from the daily work
 
-- Status: Proposed (owner's answers, 2026-12-08)
+- Status: Accepted (owner, 2026-12-08)
 - Date: 2026-12-08
 - Decided by: owner
 
-The owner chose the first six terms below in a question dialog on 2026-12-08, after reading `docs/experiments/analysis-day-trader-skill-2026-12-08.md`. The same day, two more question dialogs gave terms 7 to 11 (account size, risk per trade, the day-trade cap, the price feed and the count correction). It stays Proposed until the owner sets it to Accepted. Until then no chunk of plan spec 29 is built: the whole spec is on the Held lane of `plan/README.md`.
+The owner chose the first six terms below in a question dialog on 2026-12-08, after reading `docs/experiments/analysis-day-trader-skill-2026-12-08.md`. The same day, two more question dialogs gave terms 7 to 11 (account size, risk per trade, the day-trade cap, the price feed and the count correction). The owner accepted it on 2026-12-08 ("I accept the ADR"), after the pull request that added it was merged. Plan spec 29 is no longer held on it.
 
 ## Context
 
@@ -84,7 +84,7 @@ The owner chose among these in four question dialogs on 2026-12-08. The options 
 ## What would change this
 
 - The result, read once: a pass reopens term 6 (a forward run, a second account) by a new ADR; a fail closes the experiment as logged.
-- The probe of term 10 being refused: the owner then decides whether to use IEX bars (a new ADR, or an edit of this one while it is Proposed), to stop, or to do something else.
+- The probe of term 10 being refused: the owner then decides whether to use IEX bars (by a new ADR), to stop, or to do something else.
 - The intake showing free 5-minute bars too thin to fill a stop or target honestly (for example, most scan picks missing range bars).
 - The owner allowing paid data by a new ADR, or a dated list of listed stocks becoming available free.
 - The owner reading the 0.25% run as a real second attempt (a changed count of attempts).
