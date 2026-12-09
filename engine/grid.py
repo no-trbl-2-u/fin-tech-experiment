@@ -48,7 +48,7 @@ from engine.metrics import (after_tax_return, basket_intervals, basket_ranks, ba
                             compare, loss_basket)
 from engine.montecarlo import replay
 from engine.regime import REGIMES
-from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, Rotate, TrendSMA, TrendSMAWeekly, VolTarget
+from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, Rotate, TrendSMA, TrendSMAWeekly, VolTarget, periods_per_year
 
 DD_RATIO_MAX = 0.75
 CVAR_RATIO_MAX = 0.75       # ADR-0035: CVaR95 of daily returns at most 0.75 x the benchmark's, same dates
@@ -348,7 +348,7 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                          else RegimeFilter(combo["symbol"], combo["regimes"]) if combo["strategy"] == "regime"
                          else TrendSMA(combo["symbol"], combo["months"]))
                 if "vol_target" in combo:
-                    strat = VolTarget(strat, combo["vol_target"])
+                    strat = VolTarget(strat, combo["vol_target"], periods=periods_per_year(combo["symbol"]))
                 if "out" in combo:
                     strat = Rotate(strat, combo["out"])
                     out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped

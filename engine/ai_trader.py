@@ -130,7 +130,11 @@ def _check_targets(t, symbols):
             raise AITraderError("targets", f"{sym!r}: a symbol is one US equity ticker, capitals only, at most 5")
         if sym in ALWAYS_BLOCKED:
             raise AITraderError("targets", f"{sym}: always blocked (CHARTER.md s2, ADR-0003)")
-        if isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share):
+        try:
+            finite = not isinstance(share, (int, float)) or math.isfinite(share)
+        except OverflowError:                   # a whole number too big for a float
+            raise AITraderError("targets", f"{sym}: the share is too large to be a number of the account") from None
+        if isinstance(share, bool) or not isinstance(share, (int, float)) or not finite:
             raise AITraderError("targets", f"{sym}: the share must be a number, not {share!r}")
         if not 0 < share <= 1:
             raise AITraderError("targets", f"{sym}: the share must be above 0 and at most 1, not {share!r}")

@@ -124,6 +124,20 @@ def test_check_refuses_a_bad_share_by_symbol(share):
     refused("targets", good(targets={"QQQ": share}), says="QQQ")
 
 
+@pytest.mark.parametrize("share", [10 ** 400, -10 ** 400])
+def test_check_refuses_a_share_too_big_for_a_float_and_does_not_raise_anything_else(share):   # A54
+    refused("targets", good(targets={"QQQ": share}), says="QQQ")
+
+
+def test_replay_of_a_decision_file_with_a_huge_share_is_a_refusal_not_a_crash(monkeypatch):    # A54
+    monkeypatch.setattr(at, "session_open", lambda day: datetime(day.year, day.month, day.day, 14, 30, tzinfo=timezone.utc))
+    dec = at.loads('{"session": "2026-12-07", "written_at": "' + BEFORE + '", "targets": {"SPY": 1' + "0" * 400
+                   + '}, "reason": "x"}')
+    r = at.Replay([dec], [date(2026, 12, 4), date(2026, 12, 7)])
+    assert [s for s, _ in r.unused] == ["2026-12-07"]
+    assert list(r.used) == []
+
+
 def test_check_refuses_a_sum_above_one():
     refused("targets", good(targets={"QQQ": 0.6, "SPY": 0.5}), says="sum")
     refused("targets", good(targets={"QQQ": 1, "SPY": 0.001}), says="sum")

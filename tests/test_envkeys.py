@@ -79,6 +79,18 @@ def test_reader_parses_comments_blanks_quotes_and_export(tmp_path):
         "APCA_API_KEY_ID": "made-up-apca-id", "APCA_API_SECRET_KEY": "made=up=with=equals"}
 
 
+def test_a_quoted_value_followed_by_a_comment_comes_back_without_its_quotes(tmp_path):    # A53
+    p = write(tmp_path, "\n".join([
+        'ALPACA_API_KEY="made-up-id" # paper key',
+        "ALPACA_API_SECRET='made-up-secret'\t# note",
+        'APCA_API_KEY_ID="made # up" # note',
+        "APCA_API_SECRET_KEY='made-up-two'   # note",
+    ]) + "\n")
+    assert envkeys.read_env_file(p) == {
+        "ALPACA_API_KEY": "made-up-id", "ALPACA_API_SECRET": "made-up-secret",
+        "APCA_API_KEY_ID": "made # up", "APCA_API_SECRET_KEY": "made-up-two"}
+
+
 def test_reader_keeps_only_the_four_key_names(tmp_path):
     p = write(tmp_path, "\n".join([
         "GH_TOKEN=made-up-other-secret",
