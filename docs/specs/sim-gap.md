@@ -1,6 +1,6 @@
 # Spec: the gap report (paper against the simulator)
 
-Code: `engine/sim_gap.py` (`gap`), `scripts/sim_gap.py` (the runner), and the `opens` field `scripts/forward_sim.py` writes. Status: draft. Built by plan 14, chunk 14.1 (part of acceptance A1). The daily loop showing it is chunk 14.2.
+Code: `engine/sim_gap.py` (`gap`, `gap_forward`), `scripts/sim_gap.py` (the runner), and the `opens` field `scripts/forward_sim.py` writes. Status: draft. Built by plan 14, chunk 14.1 (part of acceptance A1). The daily loop showing it is chunk 14.2.
 
 ## What it does
 
@@ -23,6 +23,15 @@ Returns the report, a dict. The inputs are not changed.
 A paper fill is a `fill` record whose payload has `broker` equal to `PAPER_BROKER` (`"alpaca_paper"`, the value of `engine.alpaca_adapter.BROKER`; a test holds the two equal). Every other record is ignored: a simulated fill (SimBroker writes no `broker` field), a fill of another broker, and every `note`, `refusal`, `decision` and `reconcile`.
 
 A fill's order is the first `order` record with the same `client_order_id` and the same `broker`. Each fill record is one row, so an order filled in two steps gives two rows.
+
+### Which forward file (`gap_forward`)
+
+`gap_forward(ledger_records, forwards, costs)` takes `forwards`, a list of `(label, forward file as a dict)`. Bars are fetched with the adjustment `all`, so a dividend after a fill scales every earlier open in a later file down, and paper's price is not scaled. Each fill is therefore priced from the **earliest** forward file that holds its session, so the open is the raw open of the day the session first appeared (D71, A17).
+
+- Files are ordered by their `last_date` (the last date of their `opens` when it is missing), then by label. For a fill, the first file in that order whose `opens` for the symbol has the session (the first date after the signal, with a date on or before the signal listed) is the one used. A file that ends before the session is passed over.
+- The costs are that file's `costs_used` (A18). A file with none uses the `costs` argument (`config/costs.yaml`) and the row says so. A later edit of `config/costs.yaml` does not move a row whose file has `costs_used`. A `costs_used` that fails `validate_costs` is refused (`GapError`), naming the file.
+- A fill no file holds is `no open`. `no costs` is checked as before: from the chosen file's costs, or from the `costs` argument when no file holds the session.
+- `gap(ledger_records, opens, costs)` is the one-file form: it reads one `opens`, uses `costs`, and its rows have `forward_file` `null` and `costs_from` `costs file`.
 
 ### The simulated price
 
@@ -48,6 +57,8 @@ Fees and commission are not part of a price and are not compared.
 | `paper_price` | The fill record's `price`. |
 | `gap_bps` | The gap as basis points of `sim_price`, rounded to 4 decimals. Same sign as `gap_usd`. |
 | `gap_usd` | The gap in dollars, rounded to 6 decimals. |
+| `forward_file` | The label of the forward file the open (and the costs, when it has `costs_used`) came from; `null` for `gap()`. |
+| `costs_from` | `costs_used` (the forward file's own) or `costs file` (`config/costs.yaml`, for a file without `costs_used`). |
 
 ### The sign
 
@@ -102,18 +113,18 @@ An empty ledger gives empty `rows` and `left_out`, a `null` total and two zero c
 ## The runner
 
 ```
-python scripts/sim_gap.py --ledger <file> --forward <file> [--costs config/costs.yaml] --out <file>
+python scripts/sim_gap.py --ledger <file> --forward <file or folder> [<more> ...] [--costs config/costs.yaml] --out <file>
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--ledger` | The paper ledger, JSON lines. Required. |
-| `--forward` | A forward file from `scripts/forward_sim.py`; only its `opens` is read. Required. |
-| `--costs` | The simulator's costs file. Default: the repo's `config/costs.yaml`. |
+| `--forward` | One or more forward files from `scripts/forward_sim.py`, or folders of them; their `opens` and `costs_used` are read. Required. A folder gives its `*.json` files, without the `*.rerun-*.json` copies of a same-day rerun (D69); a file there with no `opens` (written before it was added) is skipped. A file named on its own with no `opens` is refused. |
+| `--costs` | The simulator's costs file, used for a forward file without `costs_used`. Default: the repo's `config/costs.yaml`. |
 | `--out` | Where the report is written, as JSON. Required. |
 
 - **Exit 0** with a report. An empty ledger file, or one with no paper fills, gives an empty report and exit 0. Fills left out do not change the exit code.
-- **Exit 2** on input it cannot read, with one line on stderr starting `sim_gap: bad input:`. That is: a ledger that is not there, is not JSON lines or fails `Ledger.verify()` (the hash chain, and the head record when one is beside it); a forward file that is not there, is not a JSON object, has no `opens` (a file written before this chunk) or has `opens` that `gap` refuses; a costs file that does not load. Nothing is written, and an older report at `--out` is left as it was. A reader treats exit 2 as "no gap report today", never as yesterday's report.
+- **Exit 2** on input it cannot read, with one line on stderr starting `sim_gap: bad input:`. That is: a ledger that is not there, is not JSON lines or fails `Ledger.verify()` (the hash chain, and the head record when one is beside it); a forward file that is not there, is not a JSON object, has no `opens` (a file named on its own, written before this chunk), has `opens` or `costs_used` that `gap_forward` refuses, a folder with no usable file, or two files with one name; a costs file that does not load. Nothing is written, and an older report at `--out` is left as it was. A reader treats exit 2 as "no gap report today", never as yesterday's report.
 - The report is written whole or not at all (a temporary file in the same folder, then a rename). The same inputs give the same bytes.
 - It prints the counts and the total, one line a row, one line a fill left out with its reason, and the `what` sentence.
 
@@ -124,7 +135,7 @@ python scripts/sim_gap.py --ledger <file> --forward <file> [--costs config/costs
 - Quantity. A dollar buy on paper is filled for another share count than the simulator would hold (`docs/specs/alpaca-adapter.md`, "Fills of a dollar buy"). The gap is priced on the filled quantity.
 - Whether paper filled in the session the simulator assumes. A paper order filled a day late, or a crypto order filled at another hour than the daily bar's open, is still priced against the first open after its signal.
 - A hole in `opens`. A missing day in the middle of a list is not seen; the next listed day is used.
-- The price series. `opens` holds the opens of the bars as fetched, adjusted the way `series` says in the forward file; a paper price is never adjusted. With no dividend or split between the fill and the fetch the two are the same.
+- The price series. `opens` holds the opens of the bars as fetched, adjusted the way `series` says in the forward file; a paper price is never adjusted. Taking the open from the earliest file that holds the session keeps a later dividend out of the gap; a dividend between the session and that file's own fetch (the day's file is fetched the evening after) is not removed.
 - Live costs. Nothing here measures them.
 
 ## Tests
@@ -132,6 +143,7 @@ python scripts/sim_gap.py --ledger <file> --forward <file> [--costs config/costs
 `tests/test_sim_gap.py`, on a made-up ledger and made-up opens; no network, no broker call, no date inside the holdout.
 
 - A buy and a sell with a hand-computed gap, and the total: `test_a_buy_and_a_sell_with_a_hand_computed_gap`, `test_a_positive_gap_means_paper_cost_more_than_the_simulator_assumed`, `test_the_simulated_price_is_the_one_simbroker_fills_at`, `test_each_partial_fill_of_one_order_is_its_own_row`.
+- The earliest file and its costs (26.7, A17 and A18): `test_a17_the_open_comes_from_the_earliest_file_that_holds_the_session_so_a_later_dividend_does_not_move_it`, `test_a17_a_file_that_ends_before_the_session_is_passed_over`, `test_a17_each_fill_takes_its_own_files_open`, `test_a17_a_fill_no_file_holds_is_left_out_as_no_open`, `test_a18_the_costs_come_from_costs_used_of_the_file_the_open_came_from`, `test_a18_a_crypto_fill_uses_the_crypto_costs_of_costs_used`, `test_a18_a_file_without_costs_used_falls_back_to_the_costs_file_and_says_so`, `test_a18_a_costs_used_that_fails_validation_is_refused_naming_the_file`, `test_the_one_file_form_reports_where_its_costs_came_from`; the runner: `test_the_runner_takes_a_folder_and_picks_the_earliest_file_holding_the_session`, `test_the_runner_takes_several_files`, `test_the_runner_skips_a_folder_file_written_before_opens_but_refuses_a_named_one`, `test_the_runner_refuses_an_empty_folder_or_one_with_no_usable_file`.
 - Crypto costs: `test_a_crypto_fill_uses_the_crypto_costs`, `test_a_crypto_fill_with_no_crypto_costs_is_left_out_like_the_simulator_refuses_it`.
 - Left out with the reason and out of the total: `test_a_fill_that_cannot_be_priced_is_listed_with_its_reason_and_left_out_of_the_total` (no order, no `signal_date`, no open), `test_a_signal_before_the_first_open_listed_is_not_guessed`, `test_only_left_out_fills_give_no_total_never_zero`, `test_a_malformed_paper_fill_is_left_out_not_guessed`, `test_a_fill_whose_side_or_symbol_is_not_its_orders_is_left_out`.
 - Simulated fills ignored: `test_simulated_fills_are_ignored`, `test_a_ledger_of_simulated_fills_only_gives_an_empty_report`.
