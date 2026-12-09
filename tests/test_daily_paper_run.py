@@ -43,6 +43,9 @@ class FakeTrading:
     def get_all_positions(self):
         return self.pos
 
+    def get_orders(self, filter=None):          # nothing open at the broker
+        return []
+
     def submit_order(self, order_data):
         self.submitted.append(order_data)
         return NS(id=f"id-{len(self.submitted)}", status=NS(value="accepted"), filled_qty="0",
@@ -110,7 +113,7 @@ def test_second_submit_same_day_refused(env, capsys, monkeypatch):
     assert go(env, "--submit") == 0
     t2 = FakeTrading()
     assert go(env, "--submit", trading=t2) == 2
-    assert "already logged today" in capsys.readouterr().err and t2.submitted == []
+    assert "already logged" in capsys.readouterr().err and t2.submitted == []
 
 
 def test_already_holding_means_no_orders(env, capsys):
@@ -304,3 +307,139 @@ def test_without_a_calendar_a_holiday_on_the_last_weekday_is_missed():
     from engine.data import SessionClock
     c = SessionClock(date(2026, 11, 25), date(2026, 11, 25), use_calendar=False)
     assert c.next_session(date(2026, 11, 25)) == date(2026, 11, 26)
+
+
+# --- 24.2 (S5-C): the repeat guard is keyed on the signal bar; open orders count in positions ---
+
+class BarsTo(FakeData):
+    """Weekday bars up to `last`, with no partial bar after it."""
+    def __init__(self, last, days=300):
+        ds = [d for d in weekdays(date(2025, 8, 1), 420) if d <= last][-days:]
+        self.bars = [NS(timestamp=datetime(d.year, d.month, d.day, 5, tzinfo=UTC), open=500.0, high=501.0,
+                        low=499.0, close=500.0 + i * 0.1, volume=1000) for i, d in enumerate(ds)]
+
+
+class QueuedTrading(FakeTrading):
+    """Every order is accepted and stays open at the broker (an after-hours DAY order); `get_orders`
+    reports it until `forget()` (the broker expired or cancelled it, say)."""
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.open = []
+
+    def submit_order(self, order_data):
+        res = super().submit_order(order_data)
+        _, sym, side, qty = order_data
+        self.open.append(NS(symbol=sym, side=NS(value=side), qty=str(qty), notional=None, filled_qty="0",
+                            filled_avg_price=None, status=NS(value="accepted"),
+                            asset_class=NS(value="us_equity"), client_order_id=None))
+        return res
+
+    def get_orders(self, filter=None):
+        return list(self.open)
+
+    def forget(self):
+        self.open = []
+
+
+def at(monkeypatch, when):
+    """Pin the ledger's wall clock to `when`, as the run's `now` is."""
+    import engine.ledger as ledger_mod
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return when
+    monkeypatch.setattr(ledger_mod, "datetime", Frozen)
+    return when
+
+
+def run_at(env, monkeypatch, when, trading, data, *extra):
+    return go(env, "--submit", *extra, trading=trading, data=data, now=at(monkeypatch, when))
+
+
+MON = date(2026, 12, 7)
+
+
+@pytest.mark.parametrize("second", [datetime(2026, 12, 7, 23, 55, tzinfo=UTC),     # before 00:00 UTC
+                                    datetime(2026, 12, 8, 0, 30, tzinfo=UTC)])     # after 00:00 UTC
+def test_a3_second_run_for_the_same_bar_sends_nothing_and_says_why(env, monkeypatch, capsys, second):
+    # Port of s5-opus/s3_double_order.py: run 1's DAY order is queued, not filled.
+    t = QueuedTrading(equity=100_000.0)
+    assert run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON)) == 0
+    assert len(t.submitted) == 1
+    capsys.readouterr()
+    assert run_at(env, monkeypatch, second, t, BarsTo(MON)) == 0
+    out = capsys.readouterr().out
+    assert len(t.submitted) == 1, "the same order was sent twice"
+    assert "open at the broker" in out and "0 intended" in out
+
+
+@pytest.mark.parametrize("second", [datetime(2026, 12, 7, 23, 55, tzinfo=UTC),
+                                    datetime(2026, 12, 8, 0, 30, tzinfo=UTC)])
+def test_a3_guard_keyed_on_the_bar_refuses_when_the_broker_no_longer_shows_the_order(env, monkeypatch,
+                                                                                    capsys, second):
+    # Second layer gone (the order expired at the broker): the ledger guard alone refuses, either
+    # side of midnight UTC, and names the bar.
+    t = QueuedTrading(equity=100_000.0)
+    assert run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON)) == 0
+    t.forget()
+    capsys.readouterr()
+    assert run_at(env, monkeypatch, second, t, BarsTo(MON)) == 2
+    err = capsys.readouterr().err
+    assert len(t.submitted) == 1
+    assert "signal bar 2026-12-07" in err
+
+
+@pytest.mark.parametrize("forget", [False, True])
+def test_a4_holiday_evening_after_an_order_the_evening_before_sends_nothing(env, monkeypatch, capsys, forget):
+    # 2026-12-25 is a Friday holiday: its evening run sees Thursday's bar again.
+    eve = date(2026, 12, 24)
+    t = QueuedTrading(equity=100_000.0)
+    assert run_at(env, monkeypatch, datetime(2026, 12, 24, 23, 43, tzinfo=UTC), t, BarsTo(eve)) == 0
+    assert len(t.submitted) == 1
+    if forget:
+        t.forget()
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 25, 23, 43, tzinfo=UTC), t, BarsTo(eve))
+    assert len(t.submitted) == 1
+    assert rc == (2 if forget else 0)
+
+
+def test_a5_an_open_order_the_ledger_never_saw_makes_the_next_order_zero(env, monkeypatch, capsys):
+    t = QueuedTrading(equity=100_000.0)
+    # The dollar order run 1 would send ($1,990.04 at the close 529.90), placed by hand: the ledger has none.
+    t.open = [NS(symbol="SPY", side=NS(value="buy"), qty=None, notional="1990.04", filled_qty="0",
+                 filled_avg_price=None, status=NS(value="new"), asset_class=NS(value="us_equity"),
+                 client_order_id="placed-by-hand")]
+    assert run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON)) == 0
+    assert t.submitted == [] and "0 intended" in capsys.readouterr().out
+
+
+def test_a56_late_run_for_the_next_bar_is_not_refused_and_a_repeat_still_is(env, monkeypatch, capsys):
+    tue = date(2026, 12, 8)
+    t = QueuedTrading(equity=100_000.0)
+    # 00:05 UTC on D+1, signal bar D (a late start of Monday's run)
+    assert run_at(env, monkeypatch, datetime(2026, 12, 8, 0, 5, tzinfo=UTC), t, BarsTo(MON)) == 0
+    assert len(t.submitted) == 1
+    t.forget()                                    # the DAY order expired unfilled: the next bar buys again
+    # 23:43 UTC on D+1, signal bar D+1: the same UTC date, but a new bar
+    assert run_at(env, monkeypatch, datetime(2026, 12, 8, 23, 43, tzinfo=UTC), t, BarsTo(tue)) == 0
+    assert len(t.submitted) == 2 and "already logged" not in capsys.readouterr().err
+    t.forget()
+    # a second run for bar D+1 still sends nothing
+    assert run_at(env, monkeypatch, datetime(2026, 12, 9, 0, 20, tzinfo=UTC), t, BarsTo(tue)) == 2
+    assert len(t.submitted) == 2 and "signal bar 2026-12-08" in capsys.readouterr().err
+
+
+def test_guard_counts_orders_by_signal_bar_not_by_utc_date(tmp_path, monkeypatch):
+    # Port of s5-sonnet/t5_dup.py: an order for bar D logged at 23:43 UTC is found by a run on the
+    # next UTC date for the same bar, and not by a run for bar D+1 on that date.
+    from engine.broker import Order
+    led = Ledger(tmp_path / "l.jsonl")
+    at(monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC))
+    led.append("order", {"order": Order("SPY", "buy", 1.5, 500.0, signal_date=MON).to_payload(),
+                         "broker": "alpaca_paper", "client_order_id": "c1"})
+    led.append("decision", {"signal_date": "2026-12-08"})            # a decision is not an order
+    assert cli.orders_logged_for_bar(led, MON) == 1
+    assert cli.orders_logged_for_bar(led, date(2026, 12, 8)) == 0
+    led.append("order", {"order": {"symbol": "SPY"}, "broker": "alpaca_paper"})   # an old record, no date
+    assert cli.orders_logged_for_bar(led, MON) == 1

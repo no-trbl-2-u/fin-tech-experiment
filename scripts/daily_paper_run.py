@@ -11,8 +11,9 @@ Alpaca PAPER endpoint (AlpacaPaperBroker refuses anything else), and only throug
 Refuses (exit 2) when: the experiment file is missing or its status is not shakedown/counts
 (pre-registration, same rule as run_backtest.py); limits mode is not 'paper'; keys are missing;
 the newest bar is stale; --submit while the STOP flag (--stop-path, default config/STOP) is set or
-cannot be checked, an empty --stop-path "" included (engine.stop; a dry run goes on); or --submit
-would repeat orders already logged today (UTC).
+cannot be checked, an empty --stop-path "" included (engine.stop; a dry run goes on); --submit
+would repeat orders already logged for the same signal bar (S5-C: keyed on the bar, not the UTC date);
+or the broker's open orders cannot be listed (they count in the position used for sizing).
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -70,9 +71,14 @@ def week_end_flag(visible, clock):
     return clock.next_session(last).isocalendar()[:2] != last.isocalendar()[:2]
 
 
-def orders_logged_today(ledger, now):
-    day = now.date().isoformat()
-    return sum(1 for r in ledger if r["kind"] == "order" and r["ts_utc"][:10] == day)
+def orders_logged_for_bar(ledger, signal_date):
+    """Order records whose signal came from the bar dated `signal_date` (S5-C, D23). Keyed on the
+    bar, not on the UTC date of the run: two runs that see the same last bar, either side of 00:00 UTC
+    or either side of a market holiday, find the first run's orders; a late run for the next bar
+    does not. An order whose send failed still counts (it may have reached the broker)."""
+    day = signal_date.isoformat()
+    return sum(1 for r in ledger if r["kind"] == "order"
+               and (r["payload"].get("order") or {}).get("signal_date") == day)
 
 
 def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
@@ -141,7 +147,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
 
     # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance.
-    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions()
+    # S5-C: orders still open at the broker count in the position, so a repeat run sizes to zero.
+    prices = {a.symbol: last.close}
+    pending = broker.open_order_positions(prices)
+    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions(prices)
     orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
     submit = bool(a.submit)
     ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
@@ -151,15 +160,18 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
                                "intended_orders": [o.to_payload() for o in orders]})
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
+    if any(abs(q) > 1e-9 for q in pending.values()):
+        out(f"orders still open at the broker, counted in positions: {pending}")
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
         out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
     if not submit:
         out("dry run: nothing sent")
         return 0
-    if orders and orders_logged_today(ledger, now) > 0:
-        # The decision record just written is not an order; any order record today means a repeat.
-        raise Refused("orders were already logged today (UTC); refusing to submit again")
+    if orders and orders_logged_for_bar(ledger, last.date) > 0:
+        # The decision record just written is not an order; an order for this bar means a repeat.
+        raise Refused(f"orders for signal bar {last.date} were already logged; refusing to submit again "
+                      "(a second run that sees the same last bar sends nothing)")
     n = {"fill": 0, "pending": 0, "rejected": 0}
     for o in orders:
         res = broker.submit(o)
@@ -200,7 +212,7 @@ def main(argv=None, **injected):
     a = ap.parse_args(argv)
     try:
         return run(a, **injected)
-    except (Refused, FetchError, DataError, ValueError) as e:
+    except (Refused, FetchError, DataError, ValueError, AdapterError) as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2
 

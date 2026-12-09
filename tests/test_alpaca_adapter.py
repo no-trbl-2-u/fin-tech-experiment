@@ -27,6 +27,8 @@ class FakeClient:
         self.orders = {}          # client_order_id -> order object the broker "reports"
         self.cancelled = []
         self.cancel_boom = None
+        self.open_orders = []     # what get_orders() reports as still open at the broker
+        self.orders_boom = None
         self.result = result or NS(id="abc-1", status=NS(value="accepted"), filled_qty="0",
                                    filled_avg_price=None)
 
@@ -44,6 +46,11 @@ class FakeClient:
 
     def get_order_by_client_id(self, coid):
         return self.orders[coid]
+
+    def get_orders(self, filter=None):
+        if self.orders_boom:
+            raise self.orders_boom
+        return list(self.open_orders)
 
     def cancel_order_by_id(self, oid):
         if self.cancel_boom:
@@ -330,3 +337,81 @@ def test_reconcile_match_and_mismatch_with_alpaca_fills(tmp_path):
     recs = [r for r in led if r["kind"] == "reconcile"]
     assert [r["payload"]["ok"] for r in recs] == [True, False, True]
     assert led.verify() == (True, None)
+
+
+# --- 24.2 (S5-C): an order still open at the broker counts in positions ---
+
+def open_order(symbol="SPY", side="buy", qty="3", notional=None, filled="0", avg=None, status="new",
+               coid="by-hand", asset_class="us_equity"):
+    return NS(symbol=symbol, side=NS(value=side), qty=qty, notional=notional, filled_qty=filled,
+              filled_avg_price=avg, status=NS(value=status), asset_class=NS(value=asset_class),
+              client_order_id=coid)
+
+
+def test_a5_open_order_unknown_to_the_ledger_counts_in_positions(tmp_path):
+    c = FakeClient(positions=[NS(symbol="SPY", qty="2")])
+    c.open_orders = [open_order(qty="3", filled="1")]           # 1 of 3 filled: already in the 2 held
+    br, led = build(tmp_path, client=c)
+    assert list(led) == []
+    assert br.positions() == {"SPY": 4.0}                       # 2 held + 2 still to fill
+    assert br.open_order_positions() == {"SPY": 2.0}
+
+
+def test_open_sell_and_crypto_symbol_and_final_status(tmp_path):
+    c = FakeClient(positions=[NS(symbol="BTCUSD", qty="0.5", asset_class=NS(value="crypto"))])
+    c.open_orders = [open_order(symbol="BTC/USD", side="sell", qty="0.2", asset_class="crypto"),
+                     open_order(symbol="QQQ", qty="5", status="filled")]      # a final status is not open
+    br, _ = build(tmp_path, client=c)
+    assert br.positions() == pytest.approx({"BTC/USD": 0.3})
+
+
+def test_open_dollar_order_is_sized_by_the_price_given_else_the_position_price(tmp_path):
+    from engine.alpaca_adapter import AdapterError
+    c = FakeClient()
+    c.open_orders = [open_order(qty=None, notional="1000", filled="1", avg="400")]
+    br, _ = build(tmp_path, client=c)
+    assert br.positions({"SPY": 500.0}) == pytest.approx({"SPY": 1.2})        # $600 left at $500
+    with pytest.raises(AdapterError):                                        # no price anywhere: fail closed
+        br.positions()
+    c.pos = [NS(symbol="SPY", qty="1", current_price="300")]
+    assert br.positions() == pytest.approx({"SPY": 3.0})
+
+
+def test_open_dollar_order_falls_back_to_the_ledger_est_price(tmp_path):
+    c = FakeClient()
+    br, led = build(tmp_path, client=c)
+    assert isinstance(br.submit(order(qty=2.5, est_price=400.0)), Pending)
+    coid = [r for r in led if r["kind"] == "order"][0]["payload"]["client_order_id"]
+    c.open_orders = [open_order(qty=None, notional="1000", coid=coid)]
+    assert br.positions() == pytest.approx({"SPY": 2.5})
+
+
+def test_listing_open_orders_fails_closed(tmp_path):
+    from engine.alpaca_adapter import AdapterError
+    c = FakeClient()
+    c.orders_boom = RuntimeError("secret detail")
+    br, led = build(tmp_path, client=c)
+    with pytest.raises(AdapterError) as e:
+        br.positions()
+    assert "secret" not in str(e.value) and "RuntimeError" in str(e.value)
+    r = br.submit(order())                                      # the governor never sees a short count
+    assert isinstance(r, Rejection) and c.submitted == []
+
+
+def test_a_full_page_of_open_orders_fails_closed(tmp_path):
+    from engine.alpaca_adapter import AdapterError, OPEN_ORDERS_PAGE
+    c = FakeClient()
+    c.open_orders = [open_order(coid=f"c{i}") for i in range(OPEN_ORDERS_PAGE)]
+    br, _ = build(tmp_path, client=c)
+    with pytest.raises(AdapterError):
+        br.positions()
+
+
+def test_governor_position_cap_sees_the_open_order(tmp_path):
+    c = FakeClient(equity=10_000.0)
+    c.open_orders = [open_order(symbol="XYZ", qty="40")]        # $4,000 at $100 already on its way
+    br, _ = build(tmp_path, client=c, limits=relaxed_limits(max_position_pct=50))
+    assert isinstance(br.submit(order(symbol="XYZ", qty=5, est_price=100.0)), Pending)      # 45%: allowed
+    c.submitted.clear()
+    r = br.submit(order(symbol="XYZ", qty=20, est_price=100.0))   # +$2,000 would make 60% (SPY is exempt)
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
