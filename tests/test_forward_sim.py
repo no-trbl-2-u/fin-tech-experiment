@@ -1316,3 +1316,164 @@ def test_a_benchmark_with_an_extra_date_stops_the_run_naming_the_date(tmp_path, 
 def test_a_benchmark_the_calendar_agrees_with_is_not_refused(tmp_path, capsys):
     setup(tmp_path)
     assert refused(tmp_path, capsys, default_now(tmp_path))[::2] == (0, True)
+
+
+# ---- 26.4: a candidate that cannot be scored is handled per entry (A9, A10, A11, A12) -------------------------
+
+def candidates_file(tmp_path, *rules, current="symbol: SPY\nstrategy: buyhold\n"):
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(list(rules)))
+    (tmp_path / "r.yaml").write_text(current + "set_on: 2026-12-04\nreason: x\n")
+
+
+def labels(rows):
+    return [x["label"] for x in rows]
+
+
+def test_26_4_a9_a_candidate_missing_a_benchmark_date_is_not_run_naming_the_date_and_the_rest_are_scored(tmp_path, capsys):
+    ds = setup(tmp_path)
+    candidates_file(tmp_path, {"symbol": "QQQ", "strategy": "buyhold"}, {"symbol": "IWM", "strategy": "buyhold"})
+    gone = ds[-4]
+    rewrite(tmp_path, "QQQ", [d for d in ds if d != gone])
+    rewrite(tmp_path, "IWM", ds)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert labels(r["results"]) == ["SPY hold", "IWM hold"]
+    (nr,) = r["not_run"]
+    assert nr["label"] == "QQQ hold" and nr["rule"] == {"symbol": "QQQ", "strategy": "buyhold"} and nr["current"] is False
+    assert nr["reason"] == f"QQQ: no completed bar on {gone.isoformat()}, a forward day of the benchmark's"
+    assert "QQQ hold: not run" in capsys.readouterr().out
+
+
+def test_26_4_a9_a_candidate_that_ends_a_day_early_or_has_an_extra_date_is_not_run(tmp_path):
+    ds = setup(tmp_path)
+    candidates_file(tmp_path, {"symbol": "QQQ", "strategy": "buyhold"}, {"symbol": "IWM", "strategy": "buyhold"})
+    rewrite(tmp_path, "QQQ", ds[:-1])
+    sat = next(d for d in (ds[-5] + timedelta(days=i) for i in range(1, 8)) if d.weekday() == 5)
+    rewrite(tmp_path, "IWM", sorted(ds + [sat]))
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert labels(r["results"]) == ["SPY hold"]
+    why = {x["label"]: x["reason"] for x in r["not_run"]}
+    assert why["QQQ hold"] == f"QQQ: no completed bar on {ds[-1].isoformat()}, a forward day of the benchmark's"
+    assert why["IWM hold"].startswith("IWM: bars file not readable") and sat.isoformat() in why["IWM hold"]   # the loader
+
+
+def test_26_4_a9_a_stock_with_a_bar_on_no_forward_day_of_the_benchmark_is_named_with_the_date():
+    from types import SimpleNamespace as Bar
+    want = [date(2026, 12, 3), date(2026, 12, 4)]
+    mine = [Bar(date=d) for d in (date(2026, 12, 2), *want, date(2026, 12, 5))]       # as when no calendar is installed
+    rule = {"symbol": "QQQ", "strategy": "buyhold"}
+    assert fs.candidate_gap(rule, lambda *a: mine, want, {}) == \
+        "QQQ: has a bar on 2026-12-05, not a forward day of the benchmark's"
+    assert fs.candidate_gap(rule, lambda *a: mine[:3], want + [date(2026, 12, 7)], {}) == \
+        "QQQ: no completed bar on 2026-12-07, a forward day of the benchmark's"
+    assert fs.candidate_gap(rule, lambda *a: mine[:3], want, {}) is None
+
+
+def test_26_4_a9_the_rule_in_force_is_not_run_the_same_way_and_the_file_is_written(tmp_path):
+    ds = setup(tmp_path)
+    candidates_file(tmp_path, {"symbol": "SPY", "strategy": "buyhold"}, current="symbol: QQQ\nstrategy: buyhold\n")
+    rewrite(tmp_path, "QQQ", [d for d in ds if d != ds[-2]])
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert labels(r["results"]) == ["SPY hold"] and r["not_run"][0]["current"] is True
+
+
+def test_26_4_a9_a_candidate_with_every_date_is_scored_as_before(tmp_path):
+    setup(tmp_path)
+    assert run(tmp_path) == 0
+    assert "not_run" not in out(tmp_path)
+
+
+def short_history(tmp_path, first):
+    """setup's bars, with QQQ's cut to start at `first`; c.yaml holds QQQ rules of 24 and of 4 months beside SPY."""
+    ds = setup(tmp_path)
+    rewrite(tmp_path, "QQQ", [d for d in ds if d >= first])
+    candidates_file(tmp_path, {"symbol": "QQQ", "strategy": "trend", "months": 24},
+                    {"symbol": "QQQ", "strategy": "trend", "months": 4},
+                    {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 104},
+                    {"symbol": "QQQ", "strategy": "tsmom", "months": 23})
+    return ds
+
+
+def test_26_4_a10_a_look_back_longer_than_the_bars_is_not_run_not_scored_zero(tmp_path, capsys):
+    short_history(tmp_path, date(2025, 10, 1))
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert labels(r["results"]) == ["SPY hold", "QQQ trend 4m"]
+    why = {x["label"]: x["reason"] for x in r["not_run"]}
+    assert set(why) == {"QQQ trend 24m", "QQQ weekly 104", "QQQ momentum 23m"}
+    assert all(v.startswith("QQQ: bars too short") for v in why.values()), why
+    assert "2025-10-01" in why["QQQ trend 24m"]
+    assert "QQQ trend 24m: not run (QQQ: bars too short" in capsys.readouterr().out
+
+
+def test_26_4_a10_a_rule_with_enough_history_has_the_numbers_it_had_without_the_check(tmp_path, monkeypatch):
+    from engine import warmup
+    short_history(tmp_path, date(2025, 10, 1))
+    assert run(tmp_path) == 0
+    now = out(tmp_path)
+    monkeypatch.setattr(warmup, "gap", lambda *a, **k: None)         # the code as it was: no history check
+    assert run(tmp_path) == 0
+    before = out(tmp_path)
+    assert entry(now, "QQQ trend 4m") == entry(before, "QQQ trend 4m")
+    zero = entry(before, "QQQ trend 24m")                             # what the check stops: cash, scored as 0.0
+    assert zero["fills"] == 0 and zero["total_return"] == 0.0
+
+
+def test_26_4_a10_a_pair_whose_bars_are_too_short_is_not_run_too(tmp_path):
+    fwd, days = crypto_setup(tmp_path, rules=[{"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 104}])
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert labels(r["results"]) == ["QQQ hold", "SPY hold"]
+    assert r["not_run"][0]["reason"].startswith("BTC/USD: bars too short")
+
+
+def test_26_4_a11_a_default_written_out_is_the_same_rule_as_the_rule_in_force(tmp_path):
+    t = tmp_path
+    setup(t)
+    (t / "r.yaml").write_text("symbol: QQQ\nstrategy: trend\nmonths: 10\nset_on: 2026-12-04\nreason: x\n")
+    (t / "c.yaml").write_text("- {symbol: QQQ, strategy: trend}\n- {symbol: QQQ, strategy: trend, months: 12}\n")
+    got = fs.candidates(str(t / "c.yaml"), str(t / "r.yaml"))
+    assert [(c[0].get("months"), c[1]) for c in got] == [(10, True), (12, False)]
+
+
+def test_26_4_a11_the_same_rule_spelled_twice_is_one_entry_in_the_file_and_one_line_in_n(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: trend\nmonths: 10\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "c.yaml").write_text("- {symbol: QQQ, strategy: trend}\n- {symbol: QQQ, strategy: trend, months: 10}\n")
+    reg = tmp_path / "trials.jsonl"
+    assert run(tmp_path, "--trials", str(reg)) == 0
+    assert labels(out(tmp_path)["results"]) == ["QQQ trend 10m"]
+    assert len(reg.read_text().strip().split("\n")) == 1
+
+
+def test_26_4_a12_a_window_of_one_day_writes_a_file_and_each_entry_says_too_few_days(tmp_path, capsys):
+    setup(tmp_path, last_n_forward=1)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["days"] == 1 and r["results"] == []
+    assert labels(r["not_run"]) == ["QQQ hold", "SPY hold", "QQQ weekly 4"]
+    for n in r["not_run"]:
+        assert set(n) == {"rule", "label", "current", "reason"} and "too few days" in n["reason"], n
+    assert r["shadow"]["status"] == "no bars" and "too few days" in r["shadow"]["reason"]
+    assert all(b["status"] == "no bars" and "too few days" in b["reason"] for b in r["baselines"])
+    assert "not run (too few days" in capsys.readouterr().out
+
+
+def test_26_4_a12_a_window_of_one_day_with_an_ai_folder_and_a_pair_still_writes_a_file(tmp_path):
+    four_setup(tmp_path, forward=1)
+    (tmp_path / "ai").mkdir()
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "BTC/USD", "strategy": "buyhold"}]))
+    assert run(tmp_path, "--ai-decisions", str(tmp_path / "ai")) == 0
+    r = out(tmp_path)
+    assert r["days"] == 1 and r["results"] == [] and r["ai_trader_note"]
+    assert all("too few days" in n["reason"] for n in r["not_run"])
+    assert [b["status"] for b in r["baselines"]] == ["no bars"] * len(r["baselines"])
+
+
+def test_26_4_a12_two_days_are_scored_as_before(tmp_path):
+    setup(tmp_path, last_n_forward=2)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["days"] == 2 and "not_run" not in r and len(r["results"]) == 3
