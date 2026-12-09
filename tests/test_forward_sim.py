@@ -1103,3 +1103,130 @@ def test_last_bars_with_no_forward_days(tmp_path):
     assert run(tmp_path) == 0
     r = json.loads((tmp_path / "o.json").read_text())
     assert [x["date"] for x in r["last_bars"]] == [d.isoformat() for d in ds[-2:]]
+
+
+# ---- plan/20, chunk 20.6 (A9, A10): a crypto candidate runs as crypto -------------------------------------------
+
+BTC_WEEKLY = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 4}
+
+
+def crypto_setup(tmp_path, rules=(BTC_WEEKLY,)):
+    """four_setup's bars and costs, with c.yaml holding the given rules beside SPY and QQQ."""
+    sessions, fwd, days = four_setup(tmp_path)
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump(
+        [{"symbol": "SPY", "strategy": "buyhold"}, *rules]))
+    return fwd, days
+
+
+def entry(r, label):
+    return next(x for x in r["results"] if x["label"] == label)
+
+
+def test_20_6_a9_a_crypto_candidate_runs_as_crypto_and_a_weekend_bar_does_not_raise(tmp_path, monkeypatch):
+    from functools import partial
+    from engine.backtest import run as run_one
+    from engine.broker import SimBroker
+    from engine.strategies import TrendSMAWeekly
+    fwd, days = crypto_setup(tmp_path)
+    stamped = []
+    real_submit = SimBroker.submit
+    monkeypatch.setattr(SimBroker, "submit", lambda self, o, *a, **k: (stamped.append((o.symbol, o.asset_class)),
+                                                                       real_submit(self, o, *a, **k))[1])
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    b = entry(r, "BTC/USD weekly 4")
+    assert b["rule"] == BTC_WEEKLY and b["fills"] > 0 and b["refusals"] == 0
+    assert {ac for sym, ac in stamped if sym == "BTC/USD"} == {"crypto"}      # orders stamped crypto
+    cost = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    curve, fills, refusals = engine_run(tmp_path, TrendSMAWeekly("BTC/USD", 4), ["BTC/USD"], fwd[-1],
+                                        relaxed_limits(), cost, asset_class="crypto")
+    keep = set(fwd)
+    assert b["curve"] == [[p.date.isoformat(), round(p.equity, 2)] for p in curve if p.date in keep]
+    assert (b["fills"], b["refusals"]) == (fills, refusals)
+    # the crypto costs were charged: with none, the same candidate ends higher
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(dict(cost, crypto={k: 0 for k in CRYPTO})))
+    assert run(tmp_path) == 0
+    assert entry(out(tmp_path), "BTC/USD weekly 4")["curve"][-1][1] > b["curve"][-1][1]
+
+
+def test_20_6_a10_the_curve_and_the_doubled_cost_run_cover_exactly_the_benchmarks_dates(tmp_path):
+    fwd, days = crypto_setup(tmp_path, rules=[BTC_WEEKLY, {"symbol": "BTC/USD", "strategy": "buyhold"}])
+    assert run(tmp_path) == 0                     # the doubled run is compared on identical dates, or it raises
+    r = out(tmp_path)
+    want = [d.isoformat() for d in fwd]
+    for label in ("BTC/USD weekly 4", "BTC/USD hold"):
+        x = entry(r, label)
+        assert [d for d, _ in x["curve"]] == want == [d for d, _ in r["benchmark_curve"]]
+        assert x["stressed"]["total_return"] is not None and x["stressed"]["cost_multiplier"] == 2
+        assert x["stressed"]["total_return"] <= x["total_return"] + 1e-9      # twice the costs never help
+
+
+def test_20_6_a10_a_candidate_with_no_bar_on_a_benchmark_date_is_not_run_and_the_rest_are_scored(tmp_path, capsys):
+    fwd, days = crypto_setup(tmp_path)
+    gone = fwd[7]
+    kept = [d for d in days if d != gone]
+    write_csv(tmp_path / BTC_FILE, kept, [50000.0 + 100 * i for i in range(len(kept))])
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert [x["label"] for x in r["results"]] == ["QQQ hold", "SPY hold"]         # the rest are scored
+    (nr,) = r["not_run"]
+    assert nr["rule"] == BTC_WEEKLY and nr["label"] == "BTC/USD weekly 4"
+    assert nr["reason"] == f"BTC/USD: no completed bar on {gone.isoformat()}, a forward day of the benchmark's"
+    assert "not run" in capsys.readouterr().out
+    assert list(r)[-3:] == ["baselines", "last_bars", "shadow"]
+
+
+def test_20_6_a10_a_missing_bars_file_or_crypto_costs_is_not_run_too(tmp_path):
+    fwd, days = crypto_setup(tmp_path)
+    (tmp_path / BTC_FILE).unlink()
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert [x["label"] for x in r["results"]] == ["QQQ hold", "SPY hold"]
+    assert r["not_run"][0]["reason"] == "BTC/USD: no bars file"
+    crypto_setup(tmp_path)
+    (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs(half_spread_bps=2.0, slippage_bps=3.0)))
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["not_run"][0]["reason"] == "BTC/USD: the costs file has no crypto section"
+
+
+def test_20_6_an_equity_only_file_has_no_not_run_key_and_the_old_keys_hold(tmp_path):
+    four_setup(tmp_path)
+    assert run(tmp_path) == 0
+    assert "not_run" not in out(tmp_path)
+
+
+# ---- plan/20, chunk 20.7 (A11): the series entry of a crypto pair says crypto -----------------------------------
+
+def test_20_7_a_crypto_pairs_series_entry_says_crypto_and_an_equity_entry_is_unchanged(tmp_path):
+    fwd, days = crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["series"]["BTC/USD"] == {"symbol": "BTC/USD", "feed": "unknown", "adjustment": "unknown",
+                                      "dividends": None, "asset_class": "crypto"}
+    assert r["series"]["SPY"] == r["benchmark_series"] and "asset_class" not in r["series"]["SPY"]
+
+
+def test_20_7_the_crypto_entry_reads_the_feed_from_its_meta_file(tmp_path):
+    write_csv(tmp_path / "BTC_USD.csv", [date(2026, 12, 3)], [1.0])
+    (tmp_path / "BTC_USD.meta.json").write_text(json.dumps(
+        {"symbol": "BTC/USD", "feed": "us", "adjustment": "raw", "asset_class": "crypto"}))
+    got = fs.price_series(tmp_path / "BTC_USD.csv", "BTC/USD")
+    assert got == {"symbol": "BTC/USD", "feed": "us", "adjustment": "unknown", "dividends": None,
+                   "asset_class": "crypto"}
+
+
+def test_20_7_a11_a_forward_file_with_a_crypto_candidate_passes_the_scorecard(tmp_path):
+    import loop_scorecard as sc
+    from engine import loop_log
+    fwd, days = crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    dec = tmp_path / "decisions.jsonl"
+    qqq = {"symbol": "QQQ", "strategy": "buyhold"}
+    loop_log.append(str(dec), {"date": fwd[1].isoformat(), "action": "changed", "rule_before": qqq,
+                               "rule_after": BTC_WEEKLY, "reason": "made up", "forward_days": 1, "attempt_count": 31})
+    card = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(tmp_path / "o.json"), "--out", str(card)]) == 0
+    got = json.loads(card.read_text(encoding="utf-8"))
+    assert got["changes"][0]["new_rule"]["status"] == "tracked"
+    assert out(tmp_path)["series"]["BTC/USD"]["asset_class"] == "crypto"
