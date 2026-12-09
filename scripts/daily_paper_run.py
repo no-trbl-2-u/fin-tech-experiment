@@ -87,24 +87,45 @@ def orders_logged_for_bar(ledger, signal_date):
                and (r["payload"].get("order") or {}).get("signal_date") == day)
 
 
-def bought_by_ledger(ledger, symbol, broker="alpaca_paper"):
-    """True when the ledger holds a buy fill of `symbol` from this broker (D56): the run bought it."""
-    return any(r["kind"] == "fill" and r["payload"].get("broker") == broker
-               and r["payload"].get("symbol") == symbol and r["payload"].get("side") == "buy" for r in ledger)
+def ledger_net_qty(ledger, symbol, broker="alpaca_paper"):
+    """Shares of `symbol` this ledger bought and has not sold (D56): buy fills minus sell fills from this broker.
+    Symbols compare with any '/' removed, as the adapter normalises a pair."""
+    want = symbol.replace("/", "")
+    net = 0.0
+    for r in ledger:
+        p = r["payload"]
+        if r["kind"] == "fill" and p.get("broker") == broker and str(p.get("symbol", "")).replace("/", "") == want:
+            q = float(p.get("qty") or 0.0)
+            net += q if p.get("side") == "buy" else -q if p.get("side") == "sell" else 0.0
+    return net
 
 
 def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out):
-    """P4-B, D56: a symbol the account holds that the rule does not name. One this ledger bought is priced
-    from its own last completed bar, so the rule's weight of 0 sells all of it. One it never bought is left
-    alone (dropped from the sizing view) and noted by name. A bought one with no price stops the run, naming it."""
+    """P4-B, D56: a symbol the account holds that the rule does not name. The run only ever sells the ledger's
+    own net quantity (buy fills minus sell fills) of a long position, priced from its own last completed bar
+    (stale beyond MAX_STALE_DAYS refuses), so the rule's weight of 0 sells that much. A symbol the ledger has no
+    net quantity in, a short, a crypto pair, and any holding beyond the ledger's net are left alone and noted
+    by name. A sellable one with no price stops the run, naming it."""
+    def leave(sym, msg, text, **extra):
+        out(f"holding {sym} {text}")
+        ledger.append("note", {"msg": msg, "symbol": sym, "qty": positions[sym], **extra})
     for sym in sorted(set(positions) - {symbol}):
         if abs(positions[sym]) <= 1e-9:
             continue
-        if not bought_by_ledger(ledger, sym):
-            out(f"holding {sym} was not bought by this ledger: left alone, not ordered")
-            ledger.append("note", {"msg": "held_not_bought_by_ledger", "symbol": sym, "qty": positions[sym]})
+        if not paper_rules.is_equity_ticker(sym):
+            leave(sym, "held_crypto_left_alone", "is a crypto pair: left alone, not priced or ordered here")
             del positions[sym]
             continue
+        net = ledger_net_qty(ledger, sym)
+        if net <= 1e-9:
+            leave(sym, "held_not_bought_by_ledger", "was not bought by this ledger: left alone, not ordered")
+            del positions[sym]
+            continue
+        if positions[sym] < 0:
+            leave(sym, "held_short_left_alone", "is a short position: left alone, not covered")
+            del positions[sym]
+            continue
+        held = positions[sym]
         try:
             vis = ClockGate(recent_bars(sym, now.date(), a.lookback_days, a.feed, data_client, request_builder,
                                         env, now=now)).visible(now)
@@ -112,7 +133,15 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
             raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
         if not vis:
             raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
+        if (now.date() - vis[-1].date).days > MAX_STALE_DAYS:
+            raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
+                          f"{MAX_STALE_DAYS} days")
         prices[sym] = vis[-1].close
+        if held > net + 1e-9:
+            rest = held - net
+            out(f"holding {sym}: {rest:.6f} beyond the ledger's {net:.6f} is left alone")
+            ledger.append("note", {"msg": "held_beyond_ledger", "symbol": sym, "qty": rest, "ledger_net": net})
+            positions[sym] = net
 
 
 def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
