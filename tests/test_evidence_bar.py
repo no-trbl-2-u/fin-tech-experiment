@@ -474,3 +474,16 @@ def test_stale_reads_the_last_session_before_the_date_holidays_included():
     s = ld._stale({"last_date": "2026-12-23"}, "2026-12-28")
     assert "2026-12-23" in s and "2026-12-24" in s and "2026-12-28" in s
     assert ld._stale({"last_date": "2026-12-24"}, "2026-12-29") is not None
+
+
+# ---- 28.6, MU-X: a result of kind ai_trader is not a peer of limb 4 --------------------------------
+
+
+def test_mu_x_an_ai_trader_result_does_not_change_the_deflated_sharpe_peers():
+    f = forward()
+    before = ld.evidence([], HOLD, WEEKLY, f, COUNTED)["limbs"]["deflated_sharpe"]["value"]
+    assert before is not None                          # the figure is worked out, so a change would show
+    days = [d for d, _ in f["benchmark_curve"]]
+    f["results"].append({"kind": "ai_trader", "label": "AI trader", "curve": curve(days, 0.01, 77, sd=0.02)})
+    after = ld.evidence([], HOLD, WEEKLY, f, COUNTED)["limbs"]["deflated_sharpe"]["value"]
+    assert after == before

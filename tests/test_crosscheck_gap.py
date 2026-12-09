@@ -188,3 +188,129 @@ def test_the_script_opens_no_network():
     src = open(os.path.join(ROOT, "scripts", "crosscheck_gap.py"), encoding="utf-8").read()
     for word in ("requests", "urllib", "http.client", "socket", "quantconnect.com"):
         assert word not in src
+
+
+# --- 26.18 (P5-G, D81, D82): a gap equal to the limit passes; the window and capital are compared ----------
+
+def _ours(cagr, dd, start="2016-01-04", end="2024-11-29"):
+    return cg.ours_from_result({"start": start, "end": end, "metrics": {"strategy": {"cagr": cagr, "max_drawdown": dd}}})
+
+
+def test_a41_a_return_gap_of_exactly_the_limit_as_typed_passes_in_every_case_of_the_proof():
+    """p5-opus t6_cross.py: our CAGR 5.00%..19.99%, QuantConnect exactly 1.00 point lower, typed to 2 decimals."""
+    blocked = [c for c in range(500, 2000)
+               if cg.check(_ours(c / 10000, 0.30), cg.qc_from_numbers(f"{(c - 100) / 100:.2f}", "30.00"),
+                           LIMITS)["verdict"] == "BLOCK"]
+    assert blocked == []
+
+
+def test_a41_a_drop_gap_of_exactly_the_limit_as_typed_passes_in_every_case_of_the_proof():
+    blocked = [c for c in range(500, 2000)
+               if cg.check(_ours(0.10, c / 10000), cg.qc_from_numbers("10.00", f"{(c + 300) / 100:.2f}"),
+                           LIMITS)["verdict"] == "BLOCK"]
+    assert blocked == []
+
+
+def test_a41_p5_sonnet_cases_of_three_and_one_decimals_pass():
+    """p5-sonnet t6_cross.py: exact 1.0 and 3.0 point gaps typed with 3 and 1 decimals."""
+    blocked = []
+    for a in range(1000, 1600, 7):
+        v = cg.check(_ours(a / 1000 / 100, 0.3374), cg.qc_from_numbers(str(a / 1000 - 1.0), "33.74"), LIMITS)
+        if v["verdict"] == "BLOCK":
+            blocked.append(("return", a))
+    for a in range(100, 700, 3):
+        v = cg.check(_ours(0.1, a / 1000), cg.qc_from_numbers("10.0", f"{a / 10 - 3:.1f}"), LIMITS)
+        if v["verdict"] == "BLOCK":
+            blocked.append(("drop", a))
+    assert blocked == []
+
+
+@pytest.mark.parametrize("ours,qc", [((14.87, 33.74), (13.87, 30.74)), ((0.1 + 0.2, 30.0), (0.1 + 0.2 - 1.0, 27.0)),
+                                     ((12.0, 30.0), (13.0, 33.0)), ((12.0, 30.0), (11.0, 27.0))])
+def test_a41_after_float_arithmetic_a_gap_equal_to_the_limit_passes(ours, qc):
+    v = cg.check(ours, qc, LIMITS)
+    assert v["verdict"] == "PASS" and v["reasons"] == []
+
+
+@pytest.mark.parametrize("ours,qc", [((12.0, 30.0), (13.000001, 30.0)), ((12.0, 30.0), (12.0, 33.000001))])
+def test_a41_a_gap_one_millionth_over_the_limit_still_blocks(ours, qc):
+    assert cg.check(ours, qc, LIMITS)["verdict"] == "BLOCK"
+
+
+def test_a41_the_cli_passes_a_typed_gap_of_exactly_the_limit(files, capsys):
+    ours, cfg = files(res=result(cagr=0.1487, dd=0.3374))
+    code, out, _ = run(["--ours", ours, "--qc-return", "13.87", "--qc-drawdown", "30.74", "--config", cfg], capsys)
+    assert code == 0 and "PASS" in out
+
+
+WINDOW = ["--qc-start", "2016-01-04", "--qc-end", "2024-11-29", "--qc-capital", "100000"]
+
+
+def with_capital(**kw):
+    r = result(**kw)
+    r["capital"] = 100000.0
+    return r
+
+
+def test_a42_a_matching_window_and_capital_passes_and_says_they_were_compared(files, capsys):
+    ours, cfg = files(res=with_capital())
+    code, out, _ = run(["--ours", ours, "--qc-return", "12.5", "--qc-drawdown", "31", "--config", cfg] + WINDOW, capsys)
+    assert code == 0 and "PASS" in out and "window and capital match" in out and "not compared" not in out
+
+
+@pytest.mark.parametrize("flag,value,says", [("--qc-start", "2016-01-05", "window"), ("--qc-end", "2020-12-31", "window"),
+                                             ("--qc-capital", "2000", "capital")])
+def test_a42_a_window_or_capital_that_differs_blocks_and_names_the_difference(files, capsys, flag, value, says):
+    ours, cfg = files(res=with_capital())
+    argv = list(WINDOW)
+    argv[argv.index(flag) + 1] = value
+    code, out, _ = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg] + argv, capsys)
+    assert code == 1 and "BLOCK" in out and f"{says} differs" in out and value in out
+    other = "capital" if says == "window" else "window"
+    assert f"{other} differs" not in out
+
+
+def test_a42_a_difference_blocks_even_when_the_gaps_are_inside(files, capsys):
+    ours, cfg = files(res=with_capital())
+    code, out, _ = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg,
+                        "--qc-start", "2018-01-02", "--qc-end", "2024-11-29", "--qc-capital", "100000"], capsys)
+    assert code == 1 and "return gap" not in out and "window differs" in out
+
+
+def test_a42_not_given_the_verdict_says_window_not_compared(files, capsys):
+    ours, cfg = files(res=with_capital())
+    code, out, _ = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg], capsys)
+    assert code == 0 and "PASS" in out and "window not compared" in out and "capital not compared" in out
+    v = cg.check((12.0, 30.0), (12.0, 30.0), LIMITS)
+    assert v["verdict"] == "PASS" and "window not compared" in v["setup"] and "capital not compared" in v["setup"]
+
+
+def test_a42_only_the_capital_given_compares_the_capital_and_not_the_window(files, capsys):
+    ours, cfg = files(res=with_capital())
+    code, out, _ = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg,
+                        "--qc-capital", "100,000"], capsys)
+    assert code == 0 and "window not compared" in out and "capital not compared" not in out
+
+
+@pytest.mark.parametrize("extra", [["--qc-start", "2016-01-04"], ["--qc-end", "2024-11-29"],
+                                   ["--qc-start", "2016-1-4", "--qc-end", "2024-11-29"],
+                                   ["--qc-start", "2016-01-04", "--qc-end", "2024-11-29", "--qc-capital", "lots"],
+                                   ["--qc-capital", "0"], ["--qc-capital", "nan"]])
+def test_a42_a_half_given_or_bad_window_or_capital_is_refused(files, capsys, extra):
+    ours, cfg = files(res=with_capital())
+    code, out, err = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg] + extra, capsys)
+    assert code == 2 and "REFUSED" in err and "PASS" not in out
+
+
+def test_a42_a_result_that_does_not_record_what_is_asked_is_refused(files, capsys):
+    res = result()                                                  # no capital in the file
+    ours, cfg = files(res=res)
+    code, _, err = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg,
+                        "--qc-capital", "100000"], capsys)
+    assert code == 2 and "capital" in err
+    res = result()
+    del res["start"], res["metrics"]["strategy"]["start"]
+    ours, cfg = files(res=res)
+    code, _, err = run(["--ours", ours, "--qc-return", "12", "--qc-drawdown", "30", "--config", cfg,
+                        "--qc-start", "2016-01-04", "--qc-end", "2024-11-29"], capsys)
+    assert code == 2 and "start" in err

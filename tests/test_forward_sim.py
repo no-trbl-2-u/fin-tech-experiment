@@ -1259,6 +1259,34 @@ def test_20_9_a14_a_crypto_entry_and_the_crypto_baseline_are_marked_and_a_stock_
     assert [i for i, v in marks.items() if v is not None] == ["btc-trend"]
 
 
+# ---- 28.6, MU-W: the drawdown mark of a forward entry ---------------------------------------------
+
+
+def test_mu_w_drawdown_ok_is_at_most_075_of_the_benchmarks_and_none_without_one():
+    from collections import namedtuple
+    P = namedtuple("P", "date equity")
+    days = [date(2026, 12, 3) + timedelta(days=i) for i in range(3)]
+
+    def curve(*eq):
+        return [P(d, e) for d, e in zip(days, eq)]
+
+    bench = curve(100.0, 50.0, 50.0)                 # peak 100, trough 50: drawdown 0.5; 0.75 of it is 0.375
+    # (trough, drawdown): 62.5 -> 0.375 (exactly 0.75 of the benchmark's, exact in binary), 60 -> 0.4 (0.8 of it),
+    # 65 -> 0.35 (0.7 of it)
+    got = {}
+    for trough in (62.5, 60.0, 65.0):
+        mine = curve(100.0, trough, trough)
+        r = fs._result({"symbol": "SPY", "strategy": "buyhold"}, "x", False, (mine, 0, 0, 0.0), mine, bench, bench)
+        got[r["max_drawdown"]] = r["drawdown_ok"]
+        assert r["benchmark_max_drawdown"] == 0.5
+    assert got == {0.375: True, 0.4: False, 0.35: True}
+    flat = curve(100.0, 100.0, 100.0)                # the benchmark never fell: no ratio to take
+    mine = curve(100.0, 90.0, 90.0)
+    r = fs._result({"symbol": "SPY", "strategy": "buyhold"}, "x", False, (mine, 0, 0, 0.0), mine, flat, flat)
+    assert r["benchmark_max_drawdown"] == 0.0 and r["drawdown_ok"] is None
+    assert fs.GATE_DD == 0.75
+
+
 # ---- 26.3: the benchmark is the last completed session, with no hole and no extra (A7, A8) --------------------
 
 def rewrite(tmp_path, sym, dates):
