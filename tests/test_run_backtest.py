@@ -225,3 +225,39 @@ def test_a_trend_run_records_its_lookback_and_a_buyhold_run_does_not(env):
     res = {n: json.loads((env / "results" / f"{n}.json").read_text()) for n in ("m6", "m10", "bh")}
     assert res["m6"]["months"] == 6 and res["m10"]["months"] == 10
     assert "months" not in res["bh"]
+
+
+def test_trials_adds_one_registry_line_for_the_run_and_none_without_the_flag(env):
+    """26.9, A24 (P5-C): `--trials <registry>` adds one line; without it none is written and the file is as before."""
+    from engine import trials
+    reg = env / "log" / "trials.jsonl"
+    (env / "exp" / "0001-x.md").write_text("- id: 0001\n- status: shakedown\n")
+    assert cli.main(args(env, "plain", "trend", "--experiment", "0001")) == 0
+    assert not reg.exists()
+    assert cli.main(args(env, "withreg", "trend", "--experiment", "0001", "--trials", str(reg))) == 0
+    lines = trials.read(reg)
+    assert len(lines) == 1
+    d = lines[0]
+    assert d["source"] == "backtest" and d["run"] == "0001"
+    assert d["rule"] == {"symbol": "SPY", "strategy": "trend", "months": 10}
+    assert d["window"] == {"start": "2019-01-01", "end": "2020-06-30"}
+    a = json.loads((env / "results" / "plain.json").read_text())
+    b = json.loads((env / "results" / "withreg.json").read_text())
+    assert a == b                                           # the output file is as without the flag
+    assert cli.main(args(env, "again", "trend", "--experiment", "0001", "--trials", str(reg))) == 0
+    assert len(trials.read(reg)) == 1                       # the same evaluation is not counted twice
+    assert cli.main(args(env, "m6", "trend", "--experiment", "0001", "--months", "6", "--trials", str(reg))) == 0
+    assert len(trials.read(reg)) == 2
+
+
+def test_a_backtest_whose_registry_cannot_be_appended_leaves_no_result_and_no_ledger(env, capsys):
+    from engine import trials
+    reg = env / "trials.jsonl"
+    (env / "trials.jsonl.lock").write_text("pid 1 token x\n")
+    assert cli.main(args(env, "r", "buyhold", "--trials", str(reg))) == 2
+    assert "lock" in capsys.readouterr().err
+    left = sorted(p.name for p in (env / "results").glob("*")) if (env / "results").exists() else []
+    assert left == [] and not reg.exists()
+    (env / "trials.jsonl.lock").unlink()
+    assert cli.main(args(env, "r", "buyhold", "--trials", str(reg))) == 0       # the same --out name works again
+    assert len(trials.read(reg)) == 1

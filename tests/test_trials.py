@@ -397,6 +397,47 @@ def test_run_grid_without_trials_writes_no_registry(env):    # noqa: F811
     assert not (t / "trials.jsonl").exists()
 
 
+def test_a_grid_run_whose_registry_cannot_be_appended_leaves_no_result_file(env, capsys):    # noqa: F811
+    """26.9, A23 (P5-H): the registry lines go in before the result file is written; a failed append is a
+    refusal with nothing written, and the rerun counts each combination once."""
+    t, _ = env
+    p = t / "trials.jsonl"
+    (t / "trials.jsonl.lock").write_text("pid 1 token x\n")                  # another writer holds the registry
+    assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 2
+    assert "lock" in capsys.readouterr().err
+    assert not (t / "g.json").exists() and not p.exists()
+    (t / "trials.jsonl.lock").unlink()
+    assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 0
+    assert len(trials.read(p)) == 12 and (t / "g.json").exists()
+
+
+def test_a_grid_run_with_a_corrupt_registry_is_refused_and_writes_no_result_file(env, capsys):    # noqa: F811
+    t, _ = env
+    p = t / "trials.jsonl"
+    p.write_text("not json\n")
+    assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 2
+    assert "REFUSED" in capsys.readouterr().err
+    assert not (t / "g.json").exists() and p.read_text() == "not json\n"
+
+
+def test_a_failed_result_write_after_the_append_is_counted_once_on_the_rerun(env, monkeypatch, capsys):    # noqa: F811
+    t, _ = env
+    p = t / "trials.jsonl"
+    real = cli.Path.write_text
+
+    def boom(self, *a, **k):
+        if self.name == "g.json":
+            raise OSError("disk full")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(cli.Path, "write_text", boom)
+    assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 2
+    assert not (t / "g.json").exists() and len(trials.read(p)) == 12     # the tries were counted first
+    monkeypatch.setattr(cli.Path, "write_text", real)
+    assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 0
+    assert len(trials.read(p)) == 12                                      # each combination once
+
+
 def test_forward_sim_main_adds_its_results(tmp_path, monkeypatch):
     doc = forward([QQQ_VT, SPY])
     monkeypatch.setattr(forward_sim, "simulate", lambda *a, **k: doc)
