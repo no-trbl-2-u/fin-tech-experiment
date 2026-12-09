@@ -1266,12 +1266,13 @@ The daily loop runs it at step 5. It reads the last run's file at `--out` first,
 - **Worst days**: the 5 lowest daily returns of the rule in use (the forward file's one `current` rule), worst first, each with the benchmark's return that day and the tag of the close before it, the regime the day began in (a day's own fall can change its own tag; chunk 24.14).
 - **Episodes**: each drawdown of the rule in use of at least 1%: `peak` (the last day at the high), `trough`, `recovered` (the first day back at the high, or null), `depth`, `sessions_down` and the tag of the close before the trough day (the regime it began in; chunk 24.14).
 - **`since_last`**: against the last file: its date, the worst days that are new, how many episodes are new (by peak), the deepest episode now and before, and `deeper`. With no last file every worst day and episode counts as new.
+  The last file counts only when its `rule` has the same `rule_key` as the rule in use and its `date` is not after the forward file's `last_date`; otherwise it is read as no last file. A same-day rerun (equal dates) keeps the earlier `since_last` unchanged (chunk 25.13).
 
-Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
+Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object, or the forward file's `last_date` is older than the last file's `date`; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
 
 ### Tests (`tests/test_postmortem.py`)
 
-Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
+Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; a last file for another rule is not compared; a same-day rerun keeps the earlier `since_last`; an older forward file is exit 2 and the stored file is unchanged; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
 
 ## Generated rules
 
