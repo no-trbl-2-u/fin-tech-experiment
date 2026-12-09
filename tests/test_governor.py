@@ -422,3 +422,55 @@ def test_real_limits_file_daily_loss_stop_is_3_percent_adr_0038():
     just_under = state(equity=eq, positions=held, today_loss_usd=eq * 3 / 100 - 0.01)
     assert check(order(), just_under, real).allowed                              # 2.9999% does not trip it
     assert not check(order(), state(equity=eq, today_loss_usd=eq * 0.04), real).allowed
+
+
+# --- spec 28.4: the order cap as a share of equity, the position cap for an option (MU-V, MU-Z) ---
+# The dial is set inside each test (D112); config/limits.yaml is not read for it and does not change.
+MU_OPT = "SPY261218C00100000"
+
+
+def test_mu_v_max_order_pct_refuses_over_5_percent_of_equity():
+    lim = limits(max_order_pct=5, max_position_pct=100)
+    eq = 10_000.0                                   # cap = 10,000 * 5 / 100 = 500
+    d = check(order(qty=600), state(equity=eq), lim)
+    assert not d.allowed and d.reasons == ["order notional exceeds max_order_pct of equity"]
+    assert check(order(qty=500), state(equity=eq), lim).allowed
+    assert check(order(qty=501), state(equity=eq), lim).allowed is False
+
+
+def test_mu_v_a_sell_that_only_reduces_is_not_held_to_the_order_cap():
+    lim = limits(max_order_pct=5, max_position_pct=100)
+    d = check(order(side="sell", qty=600), state(equity=10_000.0, positions={SYM: 600}), lim)
+    assert d.allowed and d.reasons == []
+
+
+# An option counts x100. Equity 10,000, max_position_pct 50 -> cap 5,000; price 1.0.
+#   51 contracts = 5,100 refused; 50 = 5,000 allowed; 49 = 4,900 allowed.
+#   30 held + 21 = 51 contracts = 5,100 refused; 30 held + 19 = 49 = 4,900 allowed.
+def _opt_limits(**kw):
+    return limits(max_order_usd=1e9, max_position_pct=50, **kw)
+
+
+def test_mu_z_option_position_cap_counts_the_multiplier():
+    lim, eq = _opt_limits(), 10_000.0
+    d = check(order(asset_class="us_option", symbol=MU_OPT, qty=51), state(equity=eq), lim)
+    assert not d.allowed and d.reasons == ["resulting position exceeds max_position_pct of equity"]
+    assert check(order(asset_class="us_option", symbol=MU_OPT, qty=50), state(equity=eq), lim).allowed
+    assert check(order(asset_class="us_option", symbol=MU_OPT, qty=49), state(equity=eq), lim).allowed
+
+
+def test_mu_z_option_position_cap_counts_what_is_held():
+    lim, eq = _opt_limits(), 10_000.0
+    held = {MU_OPT: 30}
+    d = check(order(asset_class="us_option", symbol=MU_OPT, qty=21), state(equity=eq, positions=held), lim)
+    assert not d.allowed and d.reasons == ["resulting position exceeds max_position_pct of equity"]
+    assert check(order(asset_class="us_option", symbol=MU_OPT, qty=19), state(equity=eq, positions=held), lim).allowed
+
+
+def test_mu_z_an_account_of_one_dollar_can_buy_ten_cents():
+    # 1 contract x 0.001 x 100 = 0.10 dollars against a cap of 1 * 100% = 1 dollar: allowed.
+    # `eq <= 1` for `eq <= 0` would refuse it; an account of 0 is refused.
+    lim = limits(max_order_usd=1e9, max_position_pct=100)
+    o = order(asset_class="us_option", symbol=MU_OPT, qty=1, est_price=0.001)
+    assert check(o, state(equity=1.0, cash=1.0), lim).allowed
+    assert not check(o, state(equity=0.0, cash=0.0), lim).allowed
