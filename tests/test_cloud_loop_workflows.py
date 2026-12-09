@@ -38,7 +38,9 @@ ACTIONS = ROOT / ".github" / "actions"
 
 # The five workflows that existed before the loop, and their git blob ids at 2906c96 (the commit
 # chunk 09.1 was cut from): `git ls-tree 2906c96 .github/workflows/`.
-# daily-sim.yml is the one exception: on 2026-12-05 the owner allowed one pull request that edits it
+# verify-data.yml is the other: chunk 26.17 (D80) ends its fetch at 2024-12-02, the verified files' last date, and the
+# tests under "26.17" below say what it holds.
+# daily-sim.yml is the other exception: on 2026-12-05 the owner allowed one pull request that edits it
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
@@ -47,7 +49,7 @@ EXISTING = {
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
     "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
-    "verify-data.yml": "e2b289e978d533529af6ead45c4bde6fa68ce777",
+    "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
 LOOP_WORKFLOWS = ("march.yml", "pr-flow.yml", "pr-resolve.yml")
@@ -898,3 +900,69 @@ def test_a43_the_persist_step_copies_only_ledger_jsonl_and_the_run_step_loads_on
     loaded = code_lines(load_step[0]["run"])
     assert [l for l in loaded if "git show" in l] == ["git show origin/paper-ledger:ledger.jsonl > results/paper/ledger.jsonl"]
     assert not [l for l in loaded if ".head" in l]
+
+
+# ---- 26.17 (P5-F, A40): verify-data stops its fetch at the verified files' last date ------------------
+#
+# data/verified/*.csv end on 2024-12-02 and the holdout begins after it, so the check never fetches a later
+# date: the end date is the earlier of yesterday and 2024-12-02 (D80).
+
+VERIFIED_LAST = "2024-12-02"
+
+
+def verify_data_script():
+    steps = [s for s in load("verify-data.yml")["jobs"]["verify"]["steps"] if "fetch_bars.py" in s.get("run", "")]
+    assert len(steps) == 1
+    return steps[0]["run"]
+
+
+def end_date_of_the_step(yesterday):
+    """Run the step's END lines with `date` answering `yesterday`, and return the date it passes as --end."""
+    code = code_lines(verify_data_script())
+    first = next(i for i, l in enumerate(code) if l.startswith("END="))
+    last = next(i for i, l in enumerate(code) if i > first and l == "fi")
+    lines = "\n".join(code[first:last + 1])
+    out = subprocess.run(["bash", "-c", f'date() {{ echo {yesterday}; }}\n{lines}\necho "$END"'],
+                         capture_output=True, text=True, check=True)
+    return out.stdout.strip()
+
+
+@pytest.mark.parametrize("yesterday,end", [
+    ("2026-12-08", VERIFIED_LAST), ("2024-12-04", VERIFIED_LAST), ("2024-12-03", VERIFIED_LAST),
+    ("2024-12-02", VERIFIED_LAST), ("2024-12-01", "2024-12-01"), ("2016-01-02", "2016-01-02"),
+])
+def test_a40_verify_data_ends_its_fetch_at_the_earlier_of_yesterday_and_the_verified_last_date(yesterday, end):
+    assert end_date_of_the_step(yesterday) == end
+
+
+def test_a40_verify_data_passes_that_end_date_and_computes_it_once():
+    script = verify_data_script()
+    command = " ".join(script[script.index("python scripts/fetch_bars.py"):].replace("\\\n", " ").split())
+    assert '--end "$END"' in command and command.count("--end") == 1
+    assert script.count("yesterday") == 1
+    assert VERIFIED_LAST in script
+
+
+def test_a40_with_matching_data_the_comparison_exits_0_at_that_end_date(tmp_path, monkeypatch):
+    """The audit's proof (p5-opus t9_verify.py) with made-up bars: the days after the verified file's last date
+    are 'only in' the fetch, so a fetch past it exits 1; a fetch to the end date the step now passes exits 0."""
+    from datetime import date, datetime, timedelta, timezone
+    from types import SimpleNamespace as NS
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import fetch_bars
+    days = [d for d in (date(2024, 11, 25) + timedelta(days=i) for i in range(16)) if d.weekday() < 5]
+    rows = ["date,open,high,low,close,volume"] + [f"{d},100,101,99,100,5" for d in days if d.isoformat() <= VERIFIED_LAST]
+    (tmp_path / "verified.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    class Fake:
+        def get_stock_bars(self, req):
+            return {"SPY": [NS(timestamp=datetime(d.year, d.month, d.day, 5, tzinfo=timezone.utc), open=100, high=101,
+                               low=99, close=100, volume=7) for d in days]}
+
+    def fetch(end):
+        return fetch_bars.main(["--start", "2024-11-25", "--end", end, "--ignore-volume", "--adjustment", "all",
+                                "--out", str(tmp_path / f"f{end}.csv"), "--compare", str(tmp_path / "verified.csv")],
+                               client=Fake(), request_builder=lambda *a: a)
+
+    assert fetch("2024-12-10") == 1                                   # what the step did on a day after the holdout began
+    assert fetch(end_date_of_the_step("2026-12-08")) == 0
