@@ -72,6 +72,16 @@ A chunk or a test that must not read bar files builds with `--curves-from`. To r
 | `sel` | The setting selected when the page opens. |
 | `curvesData` | Static page only: the curves themselves, equal to the curves file's content. |
 
+### What a row is (chunk 26.1, D75, D76)
+
+A row is one result: its whole setting and one cost multiplier. Its fields beyond the figures:
+
+- `k`: the key, the canonical text of the combination without `cost_multiplier` (keys sorted, no spaces, a whole-number float written as an integer). Two results that differ in `vol_target`, a `tsmom` or `regime` rule or a limit dial have two keys. The page finds a row's curve by the same key, computed from the curve's `combo`, the run (`exp`) and cost 1x. A curves file is not rewritten.
+- `s`: the rule code the knobs use. A plain rule keeps its old code (`bh`, `m6`, `w26`); `t12` is a tsmom rule, `r<tags>` a regime rule, and any other dial follows after `~` (`bh~vt0.15`). `sl` is its short button text, `ln` its leaf name in the leaderboard and `ll` its long text in a label.
+- `gp`: the result's stored `gate_pass`, or `null` when it has none. The page's pass mark and `passes()` are `gp` when it is not `null`; only a row without one is read under the formula. A ratio the page rounds cannot flip a pass mark.
+
+`label(row)` is `<symbol> with <ll>` and `, <out> when out` for a bond: a vol-target hold is not "buy and hold", a tsmom rule is not "the monthly N rule", a regime rule lists its tags, a dial is named with its value.
+
 The data is JSON with `<`, `>` and `&` written as JSON escapes, so no text in a result or a curves file can end the script block. A parser reads the same values back.
 
 The template uses `D.curvesData` when it is there and otherwise fetches `D.curves`.
@@ -126,4 +136,4 @@ What the test cannot see: whether a browser draws the page correctly (the curves
 
 ## Tests
 
-`tests/test_build_dashboard.py`: the template's slots, `headline()`, `label()`, and `build()` and `main()` on made-up results, experiments and curves in a temporary folder; and the tracked static page against the tracked check-in page and curves file (above). No test re-runs a grid, reads a bar file or uses the network.
+`tests/test_build_dashboard.py`: the template's slots, `headline()`, `label()`, row keys, labels and pass marks (A1 to A3 of spec 26), the key the page's JavaScript computes for a curve (run with `node`, skipped if it is missing), and `build()` and `main()` on made-up results, experiments and curves in a temporary folder; and the tracked static page against the tracked check-in page and curves file (above). No test re-runs a grid, reads a bar file or uses the network.

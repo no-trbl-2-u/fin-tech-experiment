@@ -180,21 +180,23 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SYMS=[...new Set(D.rows.map(r=>r.sym))];
-const SIG=[...new Set(D.rows.map(r=>r.s))].sort((a,b)=>(a==="bh"?-1:b==="bh"?1:a[0]!==b[0]?(a[0]<b[0]?-1:1):(+a.slice(1))-(+b.slice(1)))).map(k=>[k,k==="bh"?"Hold":(k[0]==="m"?"Mo ":"Wk ")+k.slice(1)]);
+const bs=r=>r.s.split("~")[0],dl=r=>r.s.split("~").slice(1).join("~");
+const SIG=[...new Set(D.rows.map(r=>r.s))].sort((a,b)=>(a==="bh"?-1:b==="bh"?1:a.localeCompare(b,undefined,{numeric:true}))).map(k=>[k,(D.rows.find(r=>r.s===k)||{}).sl||(k==="bh"?"Hold":(k[0]==="m"?"Mo ":"Wk ")+k.slice(1))]);
 const OUTS=[...new Set(D.rows.map(r=>r.out))].sort((a,b)=>a==="cash"?-1:b==="cash"?1:0).map(k=>[k,k==="cash"?"Cash":k+" bonds"]);
 const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const long=s=>s==="bh"?"hold":(s[0]==="m"?"monthly ":"weekly ")+s.slice(1);
-const nm=r=>`${r.sym} · ${long(r.s)}${r.out!=="cash"?" → "+r.out:""}`;
+const canon=c=>JSON.stringify(Object.keys(c).filter(k=>k!=="cost_multiplier").sort().reduce((o,k)=>(o[k]=c[k],o),{}));
+const nm=r=>`${r.sym} · ${r.ln||long(r.s)}${r.out!=="cash"?" → "+r.out:""}`;
 const pct0=x=>Math.round(x*100)+"%";
 const sg=v=>(v>=0?"+":"−")+Math.abs(Math.round(v));
 const money=v=>"$"+Math.round(v).toLocaleString("en-US");
 const hn=h=>h==="cash"?"cash":h.replace("/USD","");
 const hk=h=>h.replace("/USD","");
-/* rows: last one wins on duplicates */
-const M=new Map();D.rows.forEach(r=>M.set([r.sym,r.s,r.out,r.cm].join("|"),r));
+/* rows: one per whole setting (r.k) and cost; last one wins on duplicates */
+const M=new Map();D.rows.forEach(r=>M.set([r.exp,r.k,r.cm].join("|"),r));
 const ALL=[...M.values()],ONE=ALL.filter(r=>r.cm===1);
 const gapOf=r=>(r.ret-r.bret)*100;
-const passOf=r=>r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));
+const passOf=r=>r.gp!==null&&r.gp!==undefined?!!r.gp:r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));
 const atax=(r,t)=>(r.ee-t*Math.max(0,r.rp))/r.se-1;
 let st={sym:D.sel.sym,s:D.sel.s,out:D.sel.out,tax:D.tax};
 const find=()=>ONE.find(r=>r.sym===st.sym&&r.s===st.s&&r.out===st.out);
@@ -229,9 +231,7 @@ let CURVES=null,curveErr=null,G=null;
 if(D.curvesData)CURVES=D.curvesData;else fetch(D.curves).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{CURVES=j;draw()}).catch(e=>{curveErr=String(e&&e.message||e);draw()});
 function curveFor(r){
   if(!CURVES)return null;
-  const cs=r.sym==="BTC"?"BTC/USD":r.sym==="ETH"?"ETH/USD":r.sym;
-  const strat=r.s==="bh"?"buyhold":r.s[0]==="m"?"trend":"trend_weekly",n=+r.s.slice(1);
-  return CURVES.find(c=>{const k=c.combo;return c.exp===r.exp&&k.symbol===cs&&k.strategy===strat&&(r.s==="bh"||(r.s[0]==="m"?k.months:k.weeks)===n)&&(k.out||"cash")===r.out&&k.cost_multiplier===1})||null;
+  return CURVES.find(c=>c.exp===r.exp&&c.combo.cost_multiplier===1&&canon(c.combo)===r.k)||null;
 }
 const dds=a=>{let m=0;return a.map(v=>{m=Math.max(m,v);return v/m-1})};
 const fig=$("fig");
@@ -388,11 +388,11 @@ function loss(r){
 function med(a){if(!a.length)return 0;a=a.slice().sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2}
 function diffs(rows,gk,vk,f){const g=new Map();rows.forEach(r=>{const k=gk(r);(g.get(k)||g.set(k,[]).get(k)).push(r)});const o=[];g.forEach(a=>{for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(vk(a[i])!==vk(a[j]))o.push(Math.abs(f(a[i])-f(a[j])))});return o}
 const fP=r=>(r.ret-r.bret)*100,fD=r=>r.ddr;
-const nb=ONE.filter(r=>r.s!=="bh");
+const nb=ONE.filter(r=>bs(r)!=="bh");
 const VARS=[
  ["Symbol",ONE,r=>r.s+"|"+r.out,r=>r.sym],
- ["Hold vs trend rule",ONE.filter(r=>r.out==="cash"),r=>r.sym,r=>r.s==="bh"?"h":"t"],
- ["Rule length",nb,r=>r.sym+r.out+r.s[0],r=>r.s],
+ ["Hold vs trend rule",ONE.filter(r=>r.out==="cash"),r=>r.sym+"|"+dl(r),r=>bs(r)==="bh"?"h":"t"],
+ ["Rule length",nb,r=>r.sym+r.out+bs(r)[0]+"|"+dl(r),r=>bs(r)],
  ["Cash vs bonds",nb,r=>r.sym+"|"+r.s,r=>r.out],
  ["Costs, 1× vs 4×",ALL.filter(r=>r.cm===1||r.cm===4),r=>r.sym+"|"+r.s+"|"+r.out,r=>r.cm]
 ];

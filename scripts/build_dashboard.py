@@ -30,16 +30,74 @@ STATIC_OUT = ROOT / "docs" / "dashboard" / "index.html"
 SLOTS = ("__TITLE__", "__HEADLINE__", "__LEAD__", "__FOOTER__", "__DATA__")
 
 
+_PLAIN = {"symbol", "strategy", "months", "weeks", "out", "cost_multiplier", "regimes"}
+
+
+def _norm(v):
+    """Integral floats as ints, so the text is the same in Python and in the page's JavaScript."""
+    if isinstance(v, float) and v == int(v):
+        return int(v)
+    if isinstance(v, list):
+        return [_norm(x) for x in v]
+    return v
+
+
+def canon(combo):
+    """The row's key (D75): the whole combination without cost_multiplier, keys sorted, no spaces."""
+    return json.dumps({k: _norm(v) for k, v in combo.items() if k != "cost_multiplier"}, sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=False)
+
+
+def _num(v):
+    v = _norm(v)
+    return str(v)
+
+
+def _dial(k, v):
+    """A dial other than symbol, rule length and out: (code, short text, long text)."""
+    if k == "vol_target":
+        return f"vt{_num(v)}", f"vol target {_num(round(v * 100, 6))}%", f"vol target {_num(round(v * 100, 6))}%"
+    name = k.replace("vol_", "vol ").replace("_pct", "").replace("_", " ")
+    pct = "%" if k.endswith("_pct") else ""
+    return f"{k}={_num(v)}", f"{name} {_num(v)}{pct}", f"{name} {_num(v)}{pct}"
+
+
+def signal(c):
+    """(code, short, long, long label) of a combination's rule and dials, symbol and out apart. The code is the
+    old one (bh, m6, w26) for a plain rule and carries every other dial after `~`, so it tells rows apart."""
+    st = c["strategy"]
+    n = c.get("months") or c.get("weeks")
+    if st == "buyhold":
+        code, sh, ln, ll = "bh", "Hold", "hold", "buy and hold"
+    elif st == "trend_weekly":
+        code, sh, ln, ll = f"w{n}", f"Wk {n}", f"weekly {n}", f"the weekly {n} rule"
+    elif st == "tsmom":
+        code, sh, ln, ll = f"t{n}", f"TS {n}", f"tsmom {n}", f"the {n}-month tsmom rule"
+    elif st == "regime":
+        tags = " + ".join(", ".join(s) if isinstance(s, list) else s for s in c.get("regimes", []))
+        code = "r" + "+".join("/".join(s) if isinstance(s, list) else s for s in c.get("regimes", []))
+        sh, ln, ll = f"Regime {tags}", f"regime {tags}", f"the regime rule ({tags})"
+    else:
+        code, sh, ln, ll = f"m{n}", f"Mo {n}", f"monthly {n}", f"the monthly {n} rule"
+    extra = [_dial(k, c[k]) for k in sorted(c) if k not in _PLAIN]
+    if extra:
+        code += "~" + "~".join(e[0] for e in extra)
+        sh += " " + " ".join(e[1] for e in extra)
+        ln += ", " + ", ".join(e[2] for e in extra)
+        ll += ", " + ", ".join(e[2] for e in extra)
+    return code, sh, ln, ll
+
+
 def rows_for(exp, results_dir):
     r = json.loads((Path(results_dir) / f"grid-{exp}.json").read_text(encoding="utf-8"))
     out = []
     for x in r["results"]:
         c, m = x["combo"], x["metrics"]
-        st, n = c["strategy"], c.get("months") or c.get("weeks")
-        s = "bh" if st == "buyhold" else (f"w{n}" if st == "trend_weekly" else f"m{n}")
+        s, sl, ln, ll = signal(c)
         mc = x.get("montecarlo")
         out.append({"sym": c["symbol"].replace("/USD", ""), "s": s, "out": c.get("out", "cash"),
                     "cm": c.get("cost_multiplier", 1), "exp": exp,
+                    "k": canon(c), "sl": sl, "ln": ln, "ll": ll, "gp": m.get("gate_pass"),
                     "ret": round(m["total_return"], 5), "cagr": round(m["cagr"], 5),
                     "dd": round(m["max_drawdown"], 5), "ddr": round(m["dd_ratio"], 4),
                     "se": m["start_equity"], "ee": round(m["end_equity"], 2), "rp": round(m["realised_pnl"], 2),
@@ -70,15 +128,19 @@ def loss_row(lb):
 
 
 def label(r):
-    sig = "buy and hold" if r["s"] == "bh" else ("the " + ("monthly " if r["s"][0] == "m" else "weekly ")
-                                                 + r["s"][1:] + " rule")
+    sig = r.get("ll") or ("buy and hold" if r["s"] == "bh" else ("the " + ("monthly " if r["s"][0] == "m" else "weekly ")
+                                                                 + r["s"][1:] + " rule"))
     tail = f", {r['out']} when out" if r["out"] != "cash" else ""
     return f"{r['sym']} with {sig}{tail}"
 
 
 def passes(r):
-    """The gate on one row. A row from a grid since 18.4 carries `cvr` and needs CVaR95 <= 0.75x SPY's too
-    (ADR-0035; None there fails); an older row has no `cvr` and is read under the gate it ran with."""
+    """The gate on one row: the grid's own verdict (`gp`, the stored gate_pass, D76) when the result has one, so a
+    ratio the page rounds cannot flip it. A row without it is read under the formula: a row from a grid since
+    18.4 carries `cvr` and needs CVaR95 <= 0.75x SPY's too (ADR-0035; None there fails); an older row has no
+    `cvr` and is read under the gate it ran with."""
+    if r.get("gp") is not None:
+        return bool(r["gp"])
     if "cvr" in r and (r["cvr"] is None or r["cvr"] > 0.75):
         return False
     return r["ret"] >= r["bret"] and r["ddr"] <= 0.75
