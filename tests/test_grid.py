@@ -535,3 +535,11 @@ def test_bad_regime_entries_refused(env, bad):
     raw = yaml.safe_load((t / "spec.yaml").read_text())
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "strategies": [bad]})
+
+
+@pytest.mark.parametrize("mc", [{"block": 0}, {"n": 0}, {"n": 30000}])
+def test_a27_bad_montecarlo_setting_refused_at_load(env, mc):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    with pytest.raises(grid.GridError):
+        grid.load_spec({**raw, "montecarlo": mc})

@@ -40,9 +40,8 @@ def _utcnow():
 
 def _yaml(flag, path):
     try:
-        with open(path, encoding="utf-8") as f:
-            return yaml.safe_load(f)
-    except (OSError, ValueError, yaml.YAMLError) as e:
+        return paper_rules.read(path)
+    except (OSError, ValueError, yaml.YAMLError, paper_rules.RulesError) as e:
         raise AITraderError(flag, f"cannot read {path} ({e})") from None
 
 

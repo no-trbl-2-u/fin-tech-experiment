@@ -193,3 +193,21 @@ def test_the_cap_counts_neighbours_and_regime_signals_together():
             sc("QQQ regime down-calm+up-calm", 0.5)]
     room = g.remaining([{"date": "2026-12-07"}], "2026-12-07")
     assert room == 2 and [s["key"] for s in g.pick(pool, room)] == ["QQQ regime up-calm", "QQQ hold + vol target 0.2"]
+
+
+LEADERS = [
+    {"symbol": "QQQ", "strategy": "buyhold"},
+    {"symbol": "QQQ", "strategy": "trend", "months": 10},
+    {"symbol": "QQQ", "strategy": "trend"},
+    {"symbol": "QQQ", "strategy": "tsmom", "months": 12, "vol_target": 0.15},
+    {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 40},
+    {"symbol": "QQQ", "strategy": "regime", "regimes": ["up-calm", "up-volatile"], "vol_target": 0.15},
+]
+
+
+@pytest.mark.parametrize("leader", LEADERS, ids=lambda r: r["strategy"])
+def test_a8_every_rule_proposed_for_a_leader_passes_the_strict_check(leader):
+    props = g.proposals(leader)
+    assert props
+    for r in props:
+        paper_rules.check({**r, "set_on": date(2026, 1, 1), "reason": "-"})     # refuses a key its strategy does not read

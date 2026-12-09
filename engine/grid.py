@@ -173,6 +173,8 @@ def load_spec(path_or_dict, root=None):
         if not isinstance(mc, dict) or set(mc) - {"n", "block", "seed"} or any(
                 isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in mc.values()):
             raise GridError("montecarlo: {n: int, block: int, seed: int} (all optional)")
+        if not 1 <= mc.get("n", 1000) <= 20000 or mc.get("block", 21) < 1:
+            raise GridError("montecarlo: n must be 1..20000 and block >= 1")
         mc = {"n": mc.get("n", 1000), "block": mc.get("block", 21), "seed": mc.get("seed", 0)}
     lb = raw.get("loss_bootstrap")
     if lb is not None and (not isinstance(lb, dict) or set(lb) - {"n", "block", "seed"} or any(

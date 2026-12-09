@@ -264,3 +264,9 @@ def test_without_trials_new_rules_tried_is_still_needed(tmp_path, capsys):
             "--after", str(tmp_path / "hold.yaml"), "--reason", "x", "--forward-days", "2", "--first-count", "154"]
     assert ld.main(argv) == 2
     assert "new-rules-tried" in capsys.readouterr().err
+
+
+def test_a7_a_stored_trial_line_with_an_unread_key_still_checks_and_keys_the_same():
+    plain = {"symbol": "QQQ", "strategy": "trend"}
+    d = trials.line("grid", {**plain, "weeks": 26}, ("2020-01-02", "2024-01-02"), run="x")
+    assert trials.check(d) is d and d["key"] == trials.distinct_key(plain)

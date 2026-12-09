@@ -176,3 +176,19 @@ def test_dashboard_pass_needs_the_cvar_limb_on_new_rows_only():
     assert not bd.passes({**old, "cvr": None})
     html = bd.TEMPLATE.read_text(encoding="utf-8")
     assert 'r.cvr<=.75' in html
+
+
+def test_a26_crash_day_at_the_edges_is_drawn_as_often_as_in_the_middle():
+    def low_worst_21d(pos, L=120):
+        rets = [0.001] * L
+        rets[pos] = -0.5
+        vals = [100.0]
+        for r in rets:
+            vals.append(vals[-1] * (1 + r))
+        # blocks of 60 of 120: a day is in a redraw about half the time, so the 30% quantile sees the crash
+        # when the day is drawn as often as the middle one, and does not when it is drawn rarely.
+        return m.basket_intervals(curve(vals), n=300, block=60, seed=4, level=0.40)["worst_21d"][0]
+    mid = low_worst_21d(60)
+    assert mid < -0.3
+    assert abs(low_worst_21d(0) - mid) <= 0.05
+    assert abs(low_worst_21d(119) - mid) <= 0.05

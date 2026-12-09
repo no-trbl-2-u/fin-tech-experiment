@@ -1041,6 +1041,51 @@ def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
     assert row["curve"][-1][0] == fwd[-1].isoformat()
 
 
+# ---- 24.4: candidates, generated and rules files go through the strict reader (A10) --------------
+
+BAD_TEXT = {"repeat": "- {symbol: SPY, strategy: trend, months: 6, months: 7}\n",
+            "zero": "- {symbol: SPY, strategy: trend, months: 010}\n"}
+
+
+@pytest.mark.parametrize("kind,word", [("repeat", "months"), ("zero", "010")])
+def test_a_candidates_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, kind, word):
+    setup(tmp_path)
+    (tmp_path / "c.yaml").write_text(BAD_TEXT[kind], encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=rf"c\.yaml:1: .*{word}"):
+        fs.candidates(str(tmp_path / "c.yaml"), None)
+
+
+@pytest.mark.parametrize("kind,word", [("repeat", "months"), ("zero", "010")])
+def test_a_generated_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, kind, word):
+    setup(tmp_path)
+    (tmp_path / "g.yaml").write_text(BAD_TEXT[kind], encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=rf"g\.yaml:1: .*{word}"):
+        fs.candidates(str(tmp_path / "c.yaml"), None, str(tmp_path / "g.yaml"))
+
+
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, text, word):
+    setup(tmp_path)
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                     encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=word):
+        fs.candidates(str(tmp_path / "c.yaml"), str(tmp_path / "r.yaml"))
+
+
+def test_a_stored_generated_entry_with_an_unread_key_still_reads(tmp_path):
+    # The generated file holds the generator's earlier output: stored history reads leniently (D19, D20, A7),
+    # as loop_generate and loop_archive read it. A repeated key or a leading zero is still refused (above).
+    setup(tmp_path)
+    (tmp_path / "g.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    got = fs.candidates(str(tmp_path / "c.yaml"), None, str(tmp_path / "g.yaml"))
+    assert any(o[0].get("strategy") == "buyhold" and o[0].get("months") == 6 for o in got)
+
+
+def test_a_candidates_entry_with_an_unread_key_is_still_refused(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "c.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match="months"):
+        fs.candidates(str(tmp_path / "c.yaml"), None)
 # ---- 20.1: the forward file keeps the benchmark's last two bars (last_bars) ----
 
 def test_last_bars_are_the_benchmarks_last_two(tmp_path):

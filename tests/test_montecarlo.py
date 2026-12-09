@@ -84,3 +84,20 @@ def test_runtime():
     t = time.time()
     replay(half_down(b), b, n=1000)
     assert time.time() - t < 5
+
+
+def _beat_rate(pos, length=120, n=1500, seed=3):
+    """The strategy trails the benchmark by a hair every day except one +20% day at return `pos`;
+    the share of redraws where it beats the benchmark is the share that drew that day."""
+    flat, strat = [100.0], [100.0]
+    for k in range(length - 1):
+        flat.append(flat[-1] * 1.0003)
+        strat.append(strat[-1] * (1.2 if k == pos else 1.0))
+    return replay(strat, flat, n=n, block=21, seed=seed)["beat_return_rate"]
+
+
+def test_a25_edge_day_is_drawn_as_often_as_a_middle_day():
+    first, mid = _beat_rate(0), _beat_rate(60)
+    assert abs(first - mid) <= 0.05
+    assert abs(_beat_rate(118) - mid) <= 0.05           # last return too
+    assert _beat_rate(0) == _beat_rate(0)               # seeded run repeats

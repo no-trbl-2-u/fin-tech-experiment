@@ -63,3 +63,91 @@ def test_a_baseline_key_is_refused_in_a_rule_and_in_a_rules_file(tmp_path, value
     with pytest.raises(pr.RulesError, match="baseline"):
         pr.load(f)
     assert "baseline" not in pr.KEYS
+
+
+@pytest.mark.parametrize("text, key", [
+    ("strategy: trend\nweeks: 26\n", "weeks"), ("strategy: trend_weekly\nmonths: 6\n", "months"),
+    ("strategy: buyhold\nmonths: 10\n", "months"), ("strategy: trend\nmonth: 6\n", "month"),
+    ("strategy: buyhold\nvol_target: 0.15\nmonths: 3\n", "months")])
+def test_a6_ported_proof_cases_s4_opus_t4_and_s4_sonnet_t3_are_refused_by_load(tmp_path, text, key):
+    p = tmp_path / "r.yaml"
+    p.write_text("set_on: 2026-12-04\nreason: x\nsymbol: QQQ\n" + text)
+    with pytest.raises(pr.RulesError, match=key):
+        pr.load(p)
+
+
+@pytest.mark.parametrize("strategy, key, value", [
+    ("trend", "weeks", 26), ("trend_weekly", "months", 6), ("buyhold", "months", 10), ("buyhold", "weeks", 10),
+    ("tsmom", "weeks", 26), ("trend", "regimes", ["up-calm"]), ("trend_weekly", "regimes", ["up-calm"]),
+    ("tsmom", "regimes", ["up-calm"]), ("buyhold", "regimes", ["up-calm"])])
+def test_a6_a_key_the_strategy_does_not_read_is_refused_naming_key_and_strategy(strategy, key, value):
+    with pytest.raises(pr.RulesError) as e:
+        pr.check({**BASE, "strategy": strategy, key: value})
+    assert key in str(e.value) and strategy in str(e.value)
+
+
+def test_a6_the_keys_a_strategy_reads_are_still_taken():
+    for strategy, extra in (("trend", {"months": 6}), ("tsmom", {"months": 6}), ("trend_weekly", {"weeks": 26}),
+                            ("regime", {"regimes": ["up-calm"]}), ("buyhold", {})):
+        assert pr.check({**BASE, "strategy": strategy, **extra, "vol_target": 0.15})["strategy"] == strategy
+
+
+# ---- 24.4: one strict reader (A9). Ported from the audit proofs s4-opus/t4_rules.py and s4-sonnet/t3.py ------
+
+HEAD = "symbol: QQQ\nset_on: 2026-12-04\nreason: x\n"
+
+
+def test_a_repeated_key_is_refused_naming_the_key_and_the_line(tmp_path):
+    p = tmp_path / "r.yaml"
+    p.write_text(HEAD + "strategy: trend\nmonths: 6\nstrategy: buyhold\n", encoding="utf-8")
+    with pytest.raises(pr.RulesError, match=r"r\.yaml:6: strategy: key repeated"):
+        pr.load(p)
+    p.write_text(HEAD + "strategy: trend\nmonths: 6\nmonths: 7\n", encoding="utf-8")
+    with pytest.raises(pr.RulesError, match="months"):
+        pr.load(p)
+
+
+def test_a_repeated_key_in_a_flow_mapping_or_a_list_entry_is_refused():
+    with pytest.raises(pr.RulesError, match="months"):
+        pr.parse("- {symbol: QQQ, strategy: trend, months: 6, months: 7}\n", "c.yaml")
+    with pytest.raises(pr.RulesError, match="c.yaml:3: symbol"):
+        pr.parse("- strategy: buyhold\n  symbol: QQQ\n  symbol: SPY\n", "c.yaml")
+
+
+def test_the_same_key_in_two_entries_is_not_a_repeat():
+    assert pr.parse("- {symbol: QQQ}\n- {symbol: SPY}\n") == [{"symbol": "QQQ"}, {"symbol": "SPY"}]
+
+
+@pytest.mark.parametrize("text", ["months: 010", "months: 06", "months: +07", "vol_target: 00.5", "weeks: -010"])
+def test_a_number_with_a_leading_zero_is_refused_naming_it(text):
+    with pytest.raises(pr.RulesError, match=r"x\.yaml:1: .*leading zero"):
+        pr.parse(text + "\n", "x.yaml")
+
+
+def test_010_in_a_rules_file_is_refused_not_read_as_octal_8(tmp_path):
+    p = tmp_path / "r.yaml"
+    p.write_text(HEAD + "strategy: trend\nmonths: 010\n", encoding="utf-8")
+    with pytest.raises(pr.RulesError, match="010"):
+        pr.load(p)
+
+
+@pytest.mark.parametrize("text", ["months: 10", "months: 0", "vol_target: 0.15", "vol_target: 0", "weeks: 26"])
+def test_numbers_without_a_leading_zero_still_read(text):
+    assert pr.parse(text + "\n")
+
+
+def test_strings_that_start_with_a_zero_are_not_numbers():
+    assert pr.parse("reason: '010'\nsymbol: QQQ\n") == {"reason": "010", "symbol": "QQQ"}
+
+
+def test_a_merge_key_override_is_not_a_repeated_key():
+    doc = pr.parse("a: &a {x: 1, m: 1}\ny: {<<: *a, m: 2}\n")
+    assert doc["y"] == {"x": 1, "m": 2}
+    with pytest.raises(pr.RulesError, match="m"):
+        pr.parse("a: &a {x: 1}\ny: {<<: *a, m: 1, m: 2}\n")
+
+
+@pytest.mark.parametrize("text", ["months: 0_1", "months: 0_10", "vol_target: 0_1.5"])
+def test_a_leading_zero_hidden_by_an_underscore_is_refused(text):
+    with pytest.raises(pr.RulesError, match="leading zero"):
+        pr.parse(text + "\n", "x.yaml")
