@@ -154,7 +154,9 @@ def test_scorecard_cli_reads_the_registry_and_writes_nothing_to_it(tmp_path, cap
     f = fwd(30)
     (tmp_path / "f.json").write_text(json.dumps(f))
     reg = tmp_path / "trials.jsonl"
-    trials.append(reg, trials.from_results_dir(ROOT / "results"))
+    # the repo's two shakedown backtests end past the tuning edge (24.23); the live registry already holds
+    # them, so seed the stored lines directly: a stored line is never re-checked
+    reg.write_text("".join(json.dumps(d) + "\n" for d in trials.from_results_dir(ROOT / "results")))
     before = reg.read_bytes()
     assert sc.main(["--decisions", str(tmp_path / "none.jsonl"), "--forward", str(tmp_path / "f.json"),
                     "--out", str(tmp_path / "card.json"), "--trials", str(reg)]) == 0
