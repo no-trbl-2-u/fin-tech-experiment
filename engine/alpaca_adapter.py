@@ -29,6 +29,8 @@ Rules (fail closed):
   the runner see the same symbol they order with.
 - A client exception becomes a Rejection naming only the exception type (no message,
   in case it echoes request details).
+- positions() = held positions plus the rest of every order still open at the broker (S5-C,
+  chunk 24.2; see open_order_positions), so a repeat run sizes to zero. Fails closed.
 - Governor state: equity/cash/positions from the account; cumulative_loss =
   max(0, deposited_usd - equity), where deposited_usd is passed by the caller (the
   owner's total deposits, ADR-0005); today_loss = max(0, last_equity - equity);
@@ -75,6 +77,7 @@ FINAL_STATUSES = ("filled", "canceled", "expired", "rejected", "replaced")
 BROKER = "alpaca_paper"
 _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
+OPEN_ORDERS_PAGE = 50     # alpaca-py get_orders() returns at most 50 by default; a full page fails closed
 
 
 class AdapterError(Exception):
@@ -190,8 +193,98 @@ class AlpacaPaperBroker:
         self._safety = safety     # engine.safety.Safety or None: latches and drawdown limits (ADR-0038)
 
     # -- state --------------------------------------------------------------
-    def positions(self):
+    def held_positions(self):
+        """What the account holds now, without orders still open."""
         return {_norm_symbol(p): float(p.qty) for p in self._client.get_all_positions()}
+
+    def open_order_positions(self, prices=None, held=None):
+        """Signed quantity still to fill on every order open at the broker, by symbol (S5-C, D23):
+        a buy adds, a sell takes away, netted. Counts an order whether or not the ledger knows it. See
+        _open_order_sides for the pricing and the fail-closed cases."""
+        buys, sells = self._open_order_sides(self._list_open_orders(), prices, held)
+        out = dict(buys)
+        for sym, q in sells.items():
+            out[sym] = out.get(sym, 0.0) - q
+        return out
+
+    def _list_open_orders(self):
+        try:
+            orders = list(self._client.get_orders())      # alpaca-py: status defaults to open
+        except Exception as e:
+            raise AdapterError(f"open orders could not be listed: {type(e).__name__}")
+        if len(orders) >= OPEN_ORDERS_PAGE:
+            raise AdapterError(f"{len(orders)} open orders: a full page, more may be open; not counted")
+        return orders
+
+    def _open_order_sides(self, orders, prices=None, held=None):
+        """(buys, sells): the rest of every open order, by symbol, as positive share counts, kept apart
+        so that a sell check can ignore open buys and a buy check can ignore open sells. The part
+        already filled is in the held position, so only the rest is counted. A dollar order's rest is
+        turned into shares with, in order: `prices[symbol]`, the held position's current price, the
+        est_price of the ledger order with the same client_order_id. Fails closed (AdapterError) when
+        a dollar order has no price or an order has neither qty nor notional."""
+        prices = dict(prices or {})
+        buys, sells = {}, {}
+        for o in orders:
+            if _status(o.status) in FINAL_STATUSES:
+                continue
+            sym = _norm_symbol(o)
+            filled = float(o.filled_qty or 0)
+            if o.qty is not None:
+                rest = float(o.qty) - filled
+            elif o.notional is not None:
+                done = filled * float(o.filled_avg_price or 0)
+                price = prices.get(sym) or self._position_price(sym, held) \
+                    or self._ledger_est_price(getattr(o, "client_order_id", None))
+                if not price:
+                    raise AdapterError(f"open dollar order for {sym} has no price to count it in shares")
+                rest = (float(o.notional) - done) / float(price)
+            else:
+                raise AdapterError(f"open order for {sym} has neither qty nor notional; not counted")
+            side = sells if _status(o.side) == "sell" else buys
+            side[sym] = side.get(sym, 0.0) + max(0.0, rest)
+        return buys, sells
+
+    def _position_price(self, sym, held=None):
+        for p in (held if held is not None else self._client.get_all_positions()):
+            if _norm_symbol(p) == sym and getattr(p, "current_price", None) is not None:
+                return float(p.current_price)
+        return None
+
+    def _ledger_est_price(self, coid):
+        if not coid:
+            return None
+        for r in self._ledger:
+            if r["kind"] == "order" and r["payload"].get("client_order_id") == coid:
+                return r["payload"]["order"].get("est_price")
+        return None
+
+    def positions(self, prices=None, side=None):
+        """Held positions plus orders still open at the broker, so a run that sizes from this does not
+        order again what is already on its way (S5-C). side=None nets open buys and open sells (for
+        sizing). side="sell" is held minus open sells, ignoring open buys, for the no-short checks;
+        side="buy" is held plus open buys, ignoring open sells, for the position cap: never looser than
+        held. Positions are read, then open orders listed, then positions read again; if the two position
+        reads differ an order filled in between and could be counted twice (a netted figure would then
+        be wrong in the unsafe direction), so this fails closed with AdapterError and the run sends
+        nothing; a later run retries."""
+        before = {_norm_symbol(p): float(p.qty) for p in self._client.get_all_positions()}
+        orders = self._list_open_orders()
+        raw = list(self._client.get_all_positions())
+        pos = {_norm_symbol(p): float(p.qty) for p in raw}
+        if pos != before:
+            raise AdapterError("positions changed while open orders were being listed (an order filled); "
+                               "not sizing from a mixed view")
+        buys, sells = self._open_order_sides(orders, prices, raw)
+        if side != "sell":
+            for sym, q in buys.items():
+                pos[sym] = pos.get(sym, 0.0) + q
+        if side != "buy":
+            for sym, q in sells.items():
+                pos[sym] = pos.get(sym, 0.0) - q
+        # Netting adds floats (1.1 - 1.0 = 0.10000000000000009); round to Alpaca's finest quantity (9
+        # decimals) so the run, its sell cap and the governor all compare the same number.
+        return {sym: round(q, 9) for sym, q in pos.items()}
 
     def cash(self):
         return float(self._client.get_account().cash)
@@ -204,11 +297,17 @@ class AlpacaPaperBroker:
         return sum(1 for r in self._ledger if r["kind"] == "order"
                    and r["payload"].get("broker") == BROKER and r["ts_utc"][:10] == today)
 
-    def _gov_state(self):
+    def _gov_state(self, prices=None, side=None):
+        st = self._account_state()
+        st["positions"] = self.positions(prices, side)
+        return st
+
+    def _account_state(self):
+        """Governor state without positions (the de-risk check needs no position)."""
         acct = self._client.get_account()
         eq = float(acct.equity)
         loss = max(0.0, self._deposited - eq)
-        st = {"equity": eq, "cash": float(acct.cash), "positions": self.positions(),
+        st = {"equity": eq, "cash": float(acct.cash),
               "cumulative_loss_usd": loss,
               "today_loss_usd": max(0.0, float(acct.last_equity) - eq),
               "orders_today": self._orders_today()}
@@ -219,7 +318,7 @@ class AlpacaPaperBroker:
     def derisk_active(self):
         """True while ADR-0038's de-risk is on (15% below the equity peak, until back within 10%). False when
         this broker has no safety. Reads the account and may write ledger notes, like a submit does."""
-        return bool(self._gov_state().get("derisk"))
+        return bool(self._account_state().get("derisk"))
 
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order, coid=None):
@@ -241,10 +340,11 @@ class AlpacaPaperBroker:
             usd = notional_usd(order)     # None: a quantity order. The float product above can
             if usd is not None and usd < MIN_FRACTIONAL_USD:     # be 1.0 when the cents are 0.99.
                 return self._refuse("broker", [f"fractional order under ${MIN_FRACTIONAL_USD:g} notional"], order)
+            px = {order.symbol: order.est_price} if order.est_price else None
             if order.asset_class == "crypto" and order.side == "sell" \
-                    and order.qty > self.positions().get(order.symbol, 0.0) + _EPS:
+                    and order.qty > self.positions(px, order.side).get(order.symbol, 0.0) + _EPS:
                 return self._refuse("broker", ["crypto cannot be sold short: qty exceeds held"], order)
-            decision = check(order.to_governor(), self._gov_state(), self._limits)
+            decision = check(order.to_governor(), self._gov_state(px, order.side), self._limits)
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order)
         if not decision.allowed:
