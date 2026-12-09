@@ -52,7 +52,7 @@ All three are UTF-8 with unix line ends on every OS. The same inputs give the sa
 
 ## Where the curves come from
 
-- Without `--curves-from`: `export_curves.export` re-runs every cost-1x combination of each run's grid and checks total return and max drawdown against the stored result. This reads the bar files the spec names. It adds no tuning attempts.
+- Without `--curves-from`: `export_curves.export` re-runs every cost-1x combination of each run's grid and checks total return and max drawdown against the stored result. This reads the bar files the spec names. It adds no tuning attempts. It stops, naming the combination, when a re-run combination has no stored match (for example a stored grid with no cost dial) or a stored cost-1x result gets no curve; nothing is written then, and an empty list is never written as "all match" (26.14, A35). The success line gives the matched count: `wrote <file>: N curves, N matched stored results`. Test: `tests/test_export_curves.py`.
 - With `--curves-from FILE`: the curves are the content of `FILE`, a curves file written by an earlier build. No grid is re-run and no bar file is read. The curves are not checked against the stored results again; the builder only checks the file's shape and that every curve belongs to a run named on the command line. The curves file written to `--out-dir` has the same content as `FILE`.
 
 A chunk or a test that must not read bar files builds with `--curves-from`. To rebuild the static page for a check-in whose files are tracked, point `--out-dir` at a temporary folder so the tracked pair is not rewritten:
