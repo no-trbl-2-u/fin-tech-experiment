@@ -116,8 +116,9 @@ def _curve(rule, bars, end, limits, costs, pnl=False, keep=None):
     steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
     run and the doubled-cost run both cover exactly those dates."""
     crypto = paper_rules.is_crypto(rule["symbol"])
+    extra = {"runner": partial(run, asset_class="crypto")} if crypto else {}   # equity keeps `_run`'s own default
     got = _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
-               partial(run, asset_class="crypto") if crypto else run, pnl=pnl)
+               pnl=pnl, **extra)
     if crypto and keep is not None:
         got = ([p for p in got[0] if p.date in keep],) + got[1:]
     return got
