@@ -759,3 +759,28 @@ def test_ordinary_branch_names_still_pass(branch):
 def test_a_windows_short_name_is_bad_input(path):
     with pytest.raises(BadInput):
         refused(("M", path))
+
+
+# ---- 28.7, MU-Y: a failed git diff and a protected branch spelled with a suffix ---------------------
+
+
+def test_mu_y_a_failed_git_diff_is_exit_2_not_a_clean_pass(tmp_path, monkeypatch, capsys):
+    """rev-parse and merge-base succeed; diff exits 1. A failed diff must not read as "no changes"."""
+    fake = tmp_path / "fake-git"
+    fake.write_text('#!/bin/sh\ncase "$1" in\n  rev-parse|merge-base) echo ' + "a" * 40 + ' ;;\n'
+                    '  diff) echo "fatal: bad object" >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(loop_fence, "GIT", str(fake))
+    assert loop_fence.main(["main", "nexus/1"]) == 2
+    captured = capsys.readouterr()
+    assert "git diff failed" in captured.err and "refused" not in captured.out
+
+
+@pytest.mark.parametrize("rev", ["paper-config~2", "origin/paper-ledger^{commit}", "daily-sim@{1}", "paper-ledger:x"])
+def test_mu_y_a_protected_branch_with_a_suffix_is_refused_as_group_4(rev, tmp_path, monkeypatch, capsys):
+    """The name is cut at the first of ~ ^ @ : before it is compared; git is never reached (GIT is a no-such file)."""
+    monkeypatch.setattr(loop_fence, "GIT", str(tmp_path / "no-such-git"))
+    for argv in ([rev, "nexus/1"], ["main", rev]):
+        assert loop_fence.main(argv) == 1
+        out = capsys.readouterr().out
+        assert "1 refused" in out and "group 4" in out
