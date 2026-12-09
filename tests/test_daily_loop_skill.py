@@ -962,3 +962,33 @@ def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
 def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
     step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
     assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6
+
+
+# ---- 31.5: the loop keeps one digest line of its scorecard a day (A13) ----------------------------------
+
+def test_31_5_step_7_keeps_the_digest_once_a_day_after_the_scorecards_second_run():
+    text = step("log")[1]
+    cmd = re.search(r"`PY scripts/loop_digest\.py ([^`]*)`", text)
+    assert cmd, "step 7 has no loop_digest command"
+    for flag in ("--scorecard <tmp>/scorecard.json", "--out <pc>/log/scorecard.jsonl", "--date YYYY-MM-DD"):
+        assert flag in cmd.group(1), flag
+    assert text.index("scripts/loop_digest.py") > text.index("run the step 5 scorecard command once more")
+    assert "once a day" in text and "the first run's file when the second exited 2" in text
+    assert "Exit 10" in text.split("scripts/loop_digest.py")[1] and "never replaced" in text
+    assert "Never write or edit `log/scorecard.jsonl` by hand" in text
+
+
+def test_31_5_the_digest_is_committed_with_log_and_no_scorecard_today_leaves_no_line():
+    text = step("log")[1]
+    commit = re.search(r"Then commit `log/`.*?push `paper-config`", text).group(0)
+    assert "`log/scorecard.jsonl`" in commit
+    assert 'On a day with "no scorecard today" run nothing: that day has no line' in text
+    assert "an older scorecard file is never kept as today's" in text
+
+
+def test_31_5_the_skill_uses_only_flags_the_digest_script_has():
+    import loop_digest
+    src = Path(loop_digest.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`[^`]*scripts/loop_digest\.py([^`]*)`", SKILL)
+    for flag in re.findall(r"--[a-z-]+", cmd.group(1)):
+        assert f'"{flag}"' in src, flag
