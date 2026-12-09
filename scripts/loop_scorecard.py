@@ -336,6 +336,10 @@ def _rule(rule, curves, i):
             "return": None if eq is None or i is None else _ret(eq, i), **_assumed(rule)}
 
 
+HELPED_NOTE = ("helped is return only: it leaves out the cost and the tax of the switch itself, which neither "
+               "curve carries.")
+
+
 def _beat(a, b):
     return None if a is None or b is None else a > b
 
@@ -499,8 +503,8 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
         out["sentence"] = (f"The forward file has no curve yet for the rule in use, {out['label']}, so there is no "
                            f"forward return and no luck test for it today.")
         return out
-    out["forward_return"] = _ret(eq, 0)
-    span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days
+    out["forward_return"] = _ret(eq, 0) if len(eq) >= 2 else None       # a return needs two closes (A46)
+    span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days if ds else 0
     if n >= MIN_DAYS and span > 0:                   # a few days, annualised, is a wild number: not given
         out["forward_return_per_year"] = round((eq[-1] / eq[0]) ** (365.25 / span) - 1, PLACES)
         if g is not None:
@@ -775,13 +779,20 @@ def _daily(eq):
     return [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq))]
 
 
-def overfit_section(forward, ds, curves, counted):
+PBO_ODD_NOTE = ("pbo counts the splits where the best rule lands below the middle of the field out of sample and "
+                "pbo_le_median also those where it lands on the middle, which an odd number of rules makes possible, "
+                "so the two differ here; neither is in the evidence bar.")
+
+
+def overfit_section(forward, ds, curves, counted, rule=None):
     """The `overfit` section (18.2): Deflated Sharpe of each rule in the forward file at the registry's N and
     at its effective N, and the PBO of picking the best of them (engine/overfit.py). Information, as the
     rest of the scorecard; the evidence bar in scripts/loop_decision.py is the gate (ADR-0036).
 
     `counted` is `engine.loop_log.trial_counts`'s answer. The trials whose Sharpes spread the bar are the
     forward file's rules over the same days. Under MIN_DAYS forward days every figure is null, with a note.
+    `rule` is the rule in use as `rule_in_use` gives it (the luck panel's, A24); None marks no rule, and
+    `score` passes it always.
     """
     n = forward["days"]
     keys = list(curves)
@@ -789,7 +800,7 @@ def overfit_section(forward, ds, curves, counted):
     few = n < MIN_DAYS
     note = (f"{n} forward day{'' if n == 1 else 's'}: under {MIN_DAYS} the Deflated Sharpe and the PBO are not "
             f"worked out, they would be noise." if few else None)
-    marked = {loop_log.rule_key(r) for r in _marked(forward).values()}
+    marked = set() if rule is None else {loop_log.rule_key(rule)}
     rules = []
     for r in forward["results"]:
         if is_ai(r):
@@ -808,13 +819,17 @@ def overfit_section(forward, ds, curves, counted):
                 rd[f] = None if v is None else round(v, STAT_PLACES)
         rules.append(rd)
     p = None if few else overfit.pbo_of([series[k] for k in keys])
+    pbo = None if p is None else p["pbo"]
     for rd in rules:
         del rd["key"]
     return {"n": counted["n"], "distinct": counted["distinct"], "effective": counted["effective"],
             "cut": counted["cut"], "forward_days": n, "rules": rules,
-            "pbo": None if p is None else round(p["pbo"], STAT_PLACES), "pbo_blocks": None if p is None else p["blocks"],
-            "pbo_note": None if p is not None else (note or "under 2 rules, or too few days for 4 blocks of "
-                                                           f"{overfit.MIN_BLOCK}"),
+            "pbo": None if pbo is None else round(pbo, STAT_PLACES),
+            "pbo_le_median": None if pbo is None else round(p["pbo_le_median"], STAT_PLACES),
+            "pbo_blocks": None if pbo is None else p["blocks"],
+            "pbo_note": (PBO_ODD_NOTE if pbo is not None and p["pbo_le_median"] != pbo else
+                         None if pbo is not None else p["note"] if p is not None else
+                         note or f"under 2 rules, or too few days for 4 blocks of {overfit.MIN_BLOCK}"),
             "note": note}
 
 
@@ -881,6 +896,8 @@ def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None)
              "days_scored": after, "new_rule": new, "old_rule": old,
              "benchmark": {"symbol": forward["benchmark"], "return": b},
              "helped": _beat(new["return"], old["return"]), "beat_benchmark": _beat(new["return"], b) if claim else None}
+        if status == SCORED:                         # only a scored change: the others stay byte for byte (A47)
+            c["helped_note"] = HELPED_NOTE
         counts[status] += 1
         helped += c["helped"] is True
         changes.append(c)
@@ -904,7 +921,7 @@ def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None)
     if "shadow" in forward:                          # 18.8: a forward file without it gives no section
         card["shadow"] = shadow_section(decisions, forward, ds, curves)
     if counted is not None:                          # only with --trials (18.2): without it the card is what it was
-        card["overfit"] = overfit_section(forward, ds, curves, counted)
+        card["overfit"] = overfit_section(forward, ds, curves, counted, rule_in_use(decisions, forward)[0])
         for c in changes:                            # the new rule's DSR range and the PBO beside every change
             c["overfit"] = _change_overfit(card["overfit"], c["new_rule"]["rule"])
     if tax is not None:                              # only with --tax: without it the scorecard is what it was
@@ -1014,7 +1031,9 @@ def main(argv=None):
         rng = ("not worked out" if cur is None or cur["dsr_at_n"] is None else
                f"{f2(cur['dsr_at_n'])} at N={o['n']} to {f2(cur['dsr_at_n_effective'])} at N={o['effective']}")
         print(f"loop_scorecard: overfit: {o['n']} trials, {o['distinct']} distinct, {o['effective']} effective; "
-              f"rule in use Deflated Sharpe {rng}; PBO {'not worked out' if o['pbo'] is None else o['pbo']}")
+              f"rule in use{'' if cur is None else ' (' + cur['label'] + ')'} Deflated Sharpe {rng}; PBO {'not worked out' if o['pbo'] is None else o['pbo']}"
+              + ("" if o["pbo"] is None or o["pbo_le_median"] == o["pbo"] else
+                 f" ({o['pbo_le_median']} counting a tie at the middle)"))
     if "after_tax" in card:                          # the rate goes to the file, never to the screen
         t = card["after_tax"]
         k = len(t["entries"])

@@ -208,3 +208,41 @@ def test_s3a_a_lone_strong_challenger_raises_its_own_bar():
     assert among < alone
     assert among == pytest.approx(0.0247, abs=1e-3)
     assert alone == pytest.approx(0.0804, abs=1e-3)
+
+
+# --- 25.15 (A25): rules alike give no PBO (port of p2-sonnet t9.py and p2-opus t_basic.py)
+
+def test_a25_identical_rules_give_pbo_null_with_a_note_not_zero():
+    rnd = random.Random(2)
+    r = [rnd.gauss(0.001, 0.01) for _ in range(100)]
+    p = overfit.pbo_of([r, list(r)])
+    assert p["pbo"] is None and p["pbo_le_median"] is None
+    assert p["note"] == "rules alike: not known" and p["blocks"] == 16
+
+
+def test_a25_partial_ties_and_ordinary_rules_keep_their_numbers():
+    rnd = random.Random(2)
+    r = [rnd.gauss(0.001, 0.01) for _ in range(100)]
+    other = [rnd.gauss(0.0, 0.01) for _ in range(100)]
+    p = overfit.pbo_of([r, list(r), other])
+    assert p["pbo"] is not None and "note" not in p
+    noise = [[rnd.gauss(0, 0.01) for _ in range(100)] for _ in range(4)]
+    assert overfit.pbo_of(noise)["pbo"] == overfit.cscv(noise, 16)["pbo"]
+
+
+def test_a25_the_scorecard_shows_null_and_the_note_for_alike_rules():
+    f = fwd(40)
+    for res in f["results"][1:]:
+        res["curve"] = [list(x) for x in f["results"][0]["curve"]]
+    o = sc.score([], f, counted={"n": 5, "distinct": 5, "effective": 5, "cut": 0.7})["overfit"]
+    assert o["pbo"] is None and o["pbo_blocks"] is None and o["pbo_note"] == "rules alike: not known"
+
+
+# --- 25.16 (A26): the two PBOs differ with 3 rules on a seeded null series and agree with 4
+
+def test_a26_pbo_and_pbo_le_median_differ_for_3_rules_and_agree_for_4():
+    np = pytest.importorskip("numpy")
+    for n, differ in ((3, True), (4, False)):
+        m = (np.random.default_rng(0).standard_normal((n, 64)) * 0.01).tolist()
+        p = overfit.pbo_of(m)
+        assert (p["pbo"] != p["pbo_le_median"]) is differ and p["pbo"] <= p["pbo_le_median"]

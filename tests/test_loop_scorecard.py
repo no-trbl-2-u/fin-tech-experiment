@@ -260,7 +260,7 @@ def test_shape_is_named_sections_with_a_schema_number():
                                                    "dividends": True},
                               "benchmark_note": "SPY with dividends reinvested (iex, adjustment all)"}
     assert list(out["changes"][0]) == ["date", "reason", "status", "from_date", "to_date", "days_scored",
-                                       "new_rule", "old_rule", "benchmark", "helped", "beat_benchmark"]
+                                       "new_rule", "old_rule", "benchmark", "helped", "beat_benchmark", "helped_note"]
 
 
 def test_returns_are_fractions_rounded_to_six_places():
@@ -452,7 +452,7 @@ def test_reads_a_file_that_forward_sim_wrote(tmp_path):
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
-    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
+    assert fs.main(["--now", f"{(ds[-1] + timedelta(days=1)).isoformat()}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
                     "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
     f = json.loads((tmp_path / "f.json").read_text())
@@ -614,7 +614,7 @@ def _fetched_run(tmp_path, adjustment):
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
-    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
+    assert fs.main(["--now", f"{(ds[-1] + timedelta(days=1)).isoformat()}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
                     "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
     f = json.loads((tmp_path / "f.json").read_text())
@@ -809,13 +809,21 @@ BEFORE_15_4 = [                                              # the five sections
 ]
 
 
+def _old_view(out, keys):
+    """`keys` of a card as it was before 25.28: a scored change has no `helped_note` (the one key added since)."""
+    view = {k: out[k] for k in keys}
+    view["changes"] = [{k: v for k, v in c.items() if k != "helped_note"} for c in out["changes"]]
+    return view
+
+
 @pytest.mark.parametrize("name, lines, sha", BEFORE_15_4, ids=[b[0] for b in BEFORE_15_4])
 def test_a3_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha):
     import hashlib
     old = ("schema", "forward", "totals", "luck", "changes")
     for f in (FIVE, with_baselines(FIVE, FOUR), with_baselines(FIVE, [NO_BARS])):
         out = sc.score(lines(), f)
-        assert hashlib.sha256(sc.dumps({k: out[k] for k in old}).encode("utf-8")).hexdigest() == sha
+        before = sc.dumps(_old_view(out, old))
+        assert hashlib.sha256(before.encode("utf-8")).hexdigest() == sha
         assert list(out) == [*old, "baselines", "ai_trader"] and out["schema"] == 3     # `ai_trader` since 12.5
         whole = sc.dumps(out)                                # the new section is the tail of the file
         assert whole.startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "baselines": {')
@@ -1054,10 +1062,10 @@ def test_a3_ai_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha
     f = with_baselines(FIVE, FOUR)
     for g in (f, with_ai(f), with_ai(f, note=LEFT_OUT), dict(f, ai_trader_note="no decision file in the folder")):
         out = sc.score(lines(), g)
-        before = sc.dumps({k: out[k] for k in old})
+        before = sc.dumps(_old_view(out, old))
         assert hashlib.sha256(before.encode("utf-8")).hexdigest() == sha
         assert list(out) == [*old, "ai_trader"]
-        assert sc.dumps(out).startswith(before[:-3] + ',\n "ai_trader": {')      # the new section is the file's tail
+        assert sc.dumps(out).startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "ai_trader": {')      # the new section is the file's tail
 
 
 def test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice(tmp_path):
@@ -1291,3 +1299,105 @@ def test_20_9_a14_the_luck_panel_of_a_crypto_rule_is_marked():
     got = sc.score([], f)
     assert got["luck"]["label"] == "BTC/USD weekly 26" and got["luck"]["costs_assumed"] is True
     assert "costs_assumed" not in sc.score([], FIVE)["luck"]
+
+
+# ---- 25.15 (A24): the overfit section names the rule in use, the luck panel's rule (port of p2-opus t_overfit.py, part 2)
+
+def _a24_card(decisions):
+    eqs = [[2000.0 + i * s for i in range(30)] for s in (1.0, 2.0, 0.5)]
+    f = forward([(QQQ, eqs[0]), (WEEKLY, eqs[1]), (TREND, eqs[2])], [2000.0 + i for i in range(30)])
+    return f, sc.score(decisions, f, counted={"n": 200, "distinct": 40, "effective": 12, "cut": 0.7})
+
+
+def test_a24_on_a_change_day_the_overfit_section_marks_the_new_rule_as_in_use():
+    f = forward([(QQQ, [2000.0] * 30)], [2000.0] * 30)
+    last = f["last_date"]
+    _, card = _a24_card([line(last, QQQ, WEEKLY)])
+    assert card["luck"]["label"] == "QQQ weekly 26" == card["baselines"]["label"]
+    assert [r["label"] for r in card["overfit"]["rules"] if r["current"]] == ["QQQ weekly 26"]
+
+
+def test_a24_without_a_change_the_forward_files_mark_stands_and_the_cli_line_names_the_rule(tmp_path, capsys):
+    f, card = _a24_card([])
+    assert [r["label"] for r in card["overfit"]["rules"] if r["current"]] == ["QQQ hold"]
+    d = tmp_path / "d.jsonl"
+    d.write_text(json.dumps(line(f["last_date"], QQQ, WEEKLY)) + "\n", encoding="utf-8")
+    (tmp_path / "f.json").write_text(json.dumps(f), encoding="utf-8")
+    (tmp_path / "t.jsonl").write_text("", encoding="utf-8")
+    assert sc.main(["--decisions", str(d), "--forward", str(tmp_path / "f.json"), "--out", str(tmp_path / "o.json"),
+                    "--trials", str(tmp_path / "t.jsonl")]) == 0
+    out = capsys.readouterr().out
+    assert "rule in use (QQQ weekly 26) Deflated Sharpe" in out
+
+
+# ---- 25.16 (A26): pbo and pbo_le_median side by side (port of audit proofs x/c04b_pbo_ties.py, x/c04_pbo_sonnet.py)
+
+def _a26_section(n_rules):
+    import numpy as np
+    rules = [QQQ, WEEKLY, TREND, MOM][:n_rules]
+    m = (np.random.default_rng(0).standard_normal((n_rules, 64)) * 0.01).tolist()      # a seeded null series
+    items = [(r, _p2a_equity(row)) for r, row in zip(rules, m)]
+    bench = [2000.0 * 1.0002 ** i for i in range(65)]
+    return sc.score([], forward(items, bench), counted=P2A_N200)["overfit"]
+
+
+def test_a26_three_rules_show_both_pbos_and_the_note_says_why_they_differ():
+    o = _a26_section(3)
+    assert list(o).index("pbo_le_median") == list(o).index("pbo") + 1
+    assert o["pbo"] == pytest.approx(0.6714, abs=1e-4)                  # today's value, unchanged
+    assert o["pbo_le_median"] == pytest.approx(1.0, abs=1e-4) and o["pbo_le_median"] > o["pbo"]
+    assert o["pbo_note"].count(".") == 1 and "odd" in o["pbo_note"] and "middle" in o["pbo_note"]
+
+
+def test_a26_four_rules_give_equal_pbos_and_no_note():
+    o = _a26_section(4)
+    assert o["pbo"] == o["pbo_le_median"] == pytest.approx(0.8857, abs=1e-4)
+    assert o["pbo_note"] is None
+
+
+def test_a26_a_null_pbo_has_a_null_pbo_le_median():
+    o = sc.score([], forward([(QQQ, [2000.0] * 10)], [2000.0] * 10), counted=P2A_N200)["overfit"]
+    assert o["pbo"] is None and o["pbo_le_median"] is None
+
+
+# ---- 25.28 (A46, A47): a 0-day file, a 1-day return, `helped` return only (ports of p2-sonnet t1.py, p2-opus t_basic.py)
+
+def _a46_zero_day_file():
+    ai = {"kind": "ai_trader", "rule": None, "curve": [], "current": False}
+    return {"forward_start": "2026-12-03", "last_date": None, "days": 0, "benchmark": "SPY",
+            "results": [{"rule": QQQ, "curve": [], "current": True}, {"rule": WEEKLY, "curve": [], "current": False}, ai],
+            "baselines": [{"id": "b", "label": "B", "status": "ran", "curve": []}]}
+
+
+def test_a46_a_zero_day_file_marked_with_empty_curves_gives_a_valid_scorecard(tmp_path, capsys):
+    dec, fwd, out = files(tmp_path, [line("2026-12-03", QQQ, WEEKLY)], _a46_zero_day_file())
+    reg = tmp_path / "trials.jsonl"
+    reg.write_text("", encoding="utf-8")
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--trials", str(reg)]) == 0
+    card = json.loads(out.read_text(encoding="utf-8"))
+    assert card["luck"]["forward_return"] is None and card["luck"]["sentence"]
+    assert card["totals"]["forward_days"] == 0 and card["luck"]["forward_days"] == 0
+    assert card["changes"][0]["status"] == "not scored yet"
+    assert card["overfit"]["pbo"] is None and card["overfit"]["note"]
+    assert all(e["return"] is None and e["ahead"] is None and e["note"] for e in card["baselines"]["entries"])
+    assert "luck:" in capsys.readouterr().out
+
+
+def test_a46_one_forward_day_gives_a_null_forward_return_not_zero():
+    f = forward([(QQQ, [2000]), (WEEKLY, [2000])], [2000])
+    luck = sc.score([], f)["luck"]
+    assert luck["forward_return"] is None and luck["verdict"] == sc.TOO_EARLY
+    two = forward([(QQQ, [2000, 2010])], [2000, 2005])
+    assert sc.score([], two)["luck"]["forward_return"] == 0.005
+
+
+# ---- A47: `helped` is return only
+
+def test_a47_a_scored_change_says_helped_is_return_only():
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
+    c = out["changes"][0]
+    assert c["status"] == "scored" and c["helped_note"] == sc.HELPED_NOTE
+    assert "return only" in sc.HELPED_NOTE and "cost" in sc.HELPED_NOTE and "tax" in sc.HELPED_NOTE
+    assert list(c)[-1] == "helped_note"                                 # appended: the other keys keep their order
+    unscored = sc.score([line("2026-12-09", QQQ, WEEKLY)], FIVE)["changes"][0]
+    assert unscored["helped"] is None and "helped_note" not in unscored

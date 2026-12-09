@@ -10,7 +10,9 @@ prepare_update(old_path, new_path) -> (ok, reason)
   verifies, and (c) the new file is a STRICT extension of the old one: the old file's
   bytes are an exact prefix of the new file's and the new file has at least one more
   record. An equal file is refused ("no new records") so the workflow does not make an
-  empty commit; the caller may treat that reason as a clean no-op.
+  empty commit; the caller may treat that reason as a clean no-op. An EMPTY new file with a
+  non-empty stored ledger is refused ("new ledger is empty", exit 1), as a shorter file is
+  (27.8); empty with nothing stored stays "no new records".
   Limit: truncation of the stored ledger that happened before this check cannot be
   seen from the files alone (ledger.py says the same); the branch's git history is the
   second witness.
@@ -48,6 +50,8 @@ def prepare_update(old_path, new_path):
         return False, why
     new = _bytes(new_path)
     if not new:
+        if old_path and os.path.exists(old_path) and os.path.getsize(old_path) > 0:
+            return False, "new ledger is empty but the remote ledger has records (a run that lost its ledger?)"
         return False, NO_NEW
     if not new.endswith(b"\n"):
         return False, "new ledger does not end with a newline"

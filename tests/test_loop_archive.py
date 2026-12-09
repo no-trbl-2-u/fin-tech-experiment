@@ -263,6 +263,71 @@ def test_both_or_neither_with_an_existing_archive(box, monkeypatch):
     assert snapshot(box) == before
 
 
+# ---- 27.7 A14: the archive is written whole -----------------------------------------------------------------
+
+def test_27_7_a14_a_partial_write_of_the_archive_leaves_it_byte_for_byte(box, monkeypatch, capsys):
+    forward(box, rows())
+    assert la.main(args(box)) == 0                                   # an archive with one entry
+    forward(box, rows(b=-0.5))
+    before = snapshot(box)
+    real = la.os.fsync
+
+    def boom(fd):
+        raise OSError("disk full")                                   # after some bytes are written
+    monkeypatch.setattr(la.os, "fsync", boom)
+    assert la.main(args(box)) == 2
+    monkeypatch.setattr(la.os, "fsync", real)
+    assert snapshot(box) == before                                   # no half entry, no temporary file
+    assert "unchanged" in capsys.readouterr().err
+    assert la.main(args(box)) in (0, la.NOTHING)                     # the next run reads it
+
+
+def test_27_7_a14_a_failed_write_of_a_new_archive_leaves_no_file(box, monkeypatch):
+    forward(box, rows())
+    before = snapshot(box)
+
+    def boom(fd):
+        raise OSError("disk full")
+    monkeypatch.setattr(la.os, "fsync", boom)
+    assert la.main(args(box)) == 2
+    assert snapshot(box) == before
+
+
+# ---- 27.7 A15: a rule archived once; a bad entry is a message ------------------------------------------------
+
+def test_27_7_a15_a_rule_in_both_files_leaves_generated_with_no_second_entry(box, capsys):
+    forward(box, rows(a=0.5))                                        # A does not trail now
+    (box / "generated-archive.yaml").write_text(
+        "- {symbol: QQQ, strategy: buyhold, vol_target: 0.1, archived_on: '2027-01-01', reason: r, sessions: 40, "
+        "return: -0.05, rule_in_force_return: 0.01}\n", encoding="utf-8")
+    archived_before = (box / "generated-archive.yaml").read_bytes()
+    assert la.main(args(box)) == 0
+    assert [loop_log.rule_key(r) for r in generated(box)] == [loop_log.rule_key(B), loop_log.rule_key(C)]
+    assert (box / "generated-archive.yaml").read_bytes() == archived_before
+    assert "already archived" in capsys.readouterr().out
+
+
+def test_27_7_a15_a_stale_duplicate_beside_a_new_move_archives_only_the_new_one(box):
+    forward(box, rows(a=-0.05, b=-0.5))
+    (box / "generated-archive.yaml").write_text(
+        "- {symbol: QQQ, strategy: buyhold, vol_target: 0.1, archived_on: '2027-01-01', reason: r, sessions: 40, "
+        "return: -0.05, rule_in_force_return: 0.01}\n", encoding="utf-8")
+    assert la.main(args(box)) == 0
+    assert [loop_log.rule_key(r) for r in generated(box)] == [loop_log.rule_key(C)]
+    assert [loop_log.rule_key(arc.rule_of(e)) for e in archive(box)] == [loop_log.rule_key(A), loop_log.rule_key(B)]
+
+
+@pytest.mark.parametrize("key", ["set_on", "reason", "archived_on"])
+def test_27_7_a15_a_generated_entry_with_a_meta_key_exits_2_naming_it(box, capsys, key):
+    forward(box, rows())
+    (box / "generated.yaml").write_text("- {symbol: QQQ, strategy: trend, months: 6, %s: x}\n" % key, encoding="utf-8")
+    before = snapshot(box)
+    assert la.main(args(box)) == 2
+    assert snapshot(box) == before
+    err = capsys.readouterr().err
+    assert key in err and "generated" in err and "Traceback" not in err
+
+
 @pytest.mark.parametrize("bad", [
     {"date": "2027-2-1"}, {"min_sessions": "0"}, {"forward": "nope.json"}, {"generated_entry": True},
     {"archive_entry": True}, {"forward_text": "not json"}, {"decisions_text": "garbage\n"},

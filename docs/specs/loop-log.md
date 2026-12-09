@@ -277,6 +277,7 @@ One JSON object with seven named sections, in this order: `schema`, `forward`, `
 | `changes[].new_rule`, `changes[].old_rule` | `rule` (the decision's rule object), `label` (`paper_rules.label`, for display), `status` (`tracked` or `not tracked`), `return` (fraction or `null`). |
 | `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
 | `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
+| `changes[].helped_note` | Only on a `scored` change, last in the record: "helped is return only: it leaves out the cost and the tax of the switch itself, which neither curve carries." `helped` compares the two simulated curves' returns; the switch's own trading cost and tax are not in either, and no estimate of them is made (D49). Other changes have no such key. |
 | `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added section, which left `schema` at `3`. The example below is from before it. |
 | `ai_trader` | The AI paper trader beside the rules, since 12.5: see "AI trader in the scorecard" for its fields. Always there, and the last of the seven. An added section, which left `schema` at `3`. The example below is from before it. |
 | `after_tax` | Only with `--tax`, since 14.5, and then the last section, after `ai_trader`: the tax rate and each rule's and the benchmark's return before and after tax. See "After tax in the scorecard". An added section, which left `schema` at `3`. Without `--tax` the key is absent. |
@@ -328,7 +329,7 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 
 - `--backtest` names a file that is missing, unreadable, not JSON, or not the shape `run_grid.py` writes (see "Luck panel"). The message starts `backtest`.
 
-A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
+A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`. So is one whose results are marked and whose curves are empty (as `forward_sim.py` writes before its first day): exit 0, every figure null, each section with its note (A46).
 
 The scorecard is built in memory first. It is then written to a temporary file in the output folder and renamed over `--out`, so a run that fails leaves no half-written file.
 
@@ -383,7 +384,7 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 | `forward_days` | The forward file's `days`. |
 | `rules_tried` | The last decision line's `attempt_count`, as given to the scorecard: the running count of rules ever tried. `null` when the record has no lines. The daily loop runs the scorecard a second time after it logs the day's line, so the panel it shows counts that day. |
 | `rules_tried_note` | `null`, or why `rules_tried` is `null`. |
-| `forward_return` | The rule's curve, last point over first point, minus 1. Rounded to 6 decimals. The move from the opening $2,000 to the first close is not in it (the scorecard reads curve points only). |
+| `forward_return` | The rule's curve, last point over first point, minus 1. Rounded to 6 decimals. The move from the opening $2,000 to the first close is not in it (the scorecard reads curve points only). `null` with 0 or 1 forward days: a return needs two closes, and a single point is not a return of 0.0 (A46). |
 | `forward_return_per_year` | The same as a yearly rate, `(last / first) ** (365.25 / calendar days between the two points) - 1`: the definition of `cagr` in `engine/metrics.py`, so it can be set beside a backtest's `cagr`. `null` under 20 forward days: a few days turned into a yearly rate is a wild number. At 20 days it is still very rough. |
 | `backtest_return_per_year` | The rule's `cagr` from the `--backtest` file, rounded to 6 decimals, or `null`. |
 | `backtest_window` | `"<start> to <end>"` of that backtest, or `null`. |
@@ -633,6 +634,18 @@ Made-up forward dicts and decision lines; no network, no market data, nothing da
 - A3, the other sections: `test_a3_every_other_section_is_byte_for_byte_what_it_was` (the SHA-256 of the five sections, taken from the code before the chunk, for five records, each with and without a `baselines` list).
 - `test_a3_score_leaves_a_baselines_list_alone`; `test_a_bad_baselines_list_is_refused_by_field_name`; `test_cli_writes_the_baselines_section_and_prints_one_line_for_each`; `test_cli_with_no_baselines_key_prints_no_baseline_line`; `test_reads_a_file_that_forward_sim_wrote` reads the real writer's list.
 - In `tests/test_daily_loop_skill.py`: `test_scorecard_step_says_what_the_baselines_section_holds`, `test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known`, `test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known`. These check the skill's words, not what an agent then does.
+
+## The benchmark must be the last completed session (chunk 26.3, D65)
+
+`scripts/forward_sim.py main` checks the benchmark's bar file (`--bars-dir/SPY.csv`) before it scores or writes anything (`check_benchmark`). It refuses, with exit 1, one line on stderr starting `REFUSED:` and no forward file, when:
+
+- **stale:** the benchmark's last completed bar (`known_at` at or before `now`) is not the last completed XNYS session at `now`. A session is complete from its own close, so at 23:43 UTC and at 00:10 UTC the day after it is the same session. The message names both dates.
+- **a hole:** a session between `FORWARD_START` and that last session has no bar; the message names the first one it misses.
+- **an extra date:** a date in the forward window that is not an XNYS session (a weekend or holiday bar; the loader's own error is carried in the message).
+
+Without `exchange_calendars` the sessions are not known and nothing is checked. A candidate's own bars are not checked here (chunk 26.4). `simulate()` itself is unchanged and still takes any `now`.
+
+Tests: `tests/test_forward_sim.py`, `test_a_benchmark_*`, at 23:43 and at 00:10 UTC; other tests that run `main` with made-up bars pass a `now` just after their last bar.
 
 ## Baselines in the forward file
 
@@ -1192,14 +1205,15 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 
 ### What feeds it
 
-- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
+- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag). The registry is read before the run starts and appended before the result file is written (26.9, A23): a registry that cannot be read or appended (a corrupt line, a held lock) is exit 2 with no result file, and a result write that fails after the append leaves the lines, which the rerun skips by identity, so each combination is counted once.
+- `scripts/run_backtest.py --trials <file>`: one line (source `backtest`, run the experiment id or null, the rule from `engine.trials.from_backtest`) for the run, appended before the result file is written (26.9, A24). The same append rule as the grid's: a failed append is exit 2 with no result file and no ledger, so the same `--out` works on the rerun. Without the flag no registry is touched and the output file is as before; the file is the same with the flag. The same rule and window start again is the same evaluation and adds 0.
 - `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted, the generated rules of `--generated` included (19.3). The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
 - `scripts/loop_generate.py --trials <file>`: one line (source `loop`, run `generator`) for every rule the generator scores, kept or not, with its weekly return series and its tuning-window numbers as `gate`. A rule scored again on the same window is the same evaluation and is not counted again ("Generated rules", below).
 - `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
 
 ### Tests (`tests/test_trials.py`)
 
-Made-up series and bars only. One rule written two ways is one evaluation; a crypto or rotate rule has one key whatever its `reason`, order or spelling; a file with pre-24.22 keys reads with the same counts. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+Made-up series and bars only. One rule written two ways is one evaluation; a crypto or rotate rule has one key whatever its `reason`, order or spelling; a file with pre-24.22 keys reads with the same counts. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was, and a registry that cannot be appended leaves no result file (26.9); `run_backtest.py --trials` adds one line for the run and none without the flag; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
 
 ## Overfitting in the scorecard
 
@@ -1213,8 +1227,8 @@ With `--trials <file>` the scorecard reads the registry (never writes it), count
 |---|---|
 | `n`, `distinct`, `effective`, `cut` | The registry's counts ("Trial registry"). |
 | `forward_days` | The forward file's `days`. |
-| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current`, `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
-| `pbo`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. |
+| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current` (true for the rule in use as the luck panel and the baselines have it, `rule_in_use`: on a change day the new rule, not the forward file's mark), `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
+| `pbo`, `pbo_le_median`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. When every rule ties out of sample in every split (alike rules), `engine.overfit.pbo_of` gives `pbo` null with the note "rules alike: not known", never 0.0; partial ties keep today's numbers. The command-line overfit line names the rule in use.  `pbo` is the share of splits where the best rule's out-of-sample logit is strictly below 0, which is the paper's figure as the code reads it; `pbo_le_median` is the share at or below 0, shown beside it (information only, and `pbo` keeps its value). With an odd number of rules the best rule can land exactly on the middle of the field, so the two differ (3 rules on a seeded null series: 0.67 and 1.00); with an even number they are equal. `pbo_note` then says so in one sentence. Neither is in the evidence bar. |
 | `note` | Under 20 forward days: every figure is null and this says why. Otherwise null. |
 
 Each change record gains `overfit`: the new rule's `dsr_at_n` and `dsr_at_n_effective`, `n`, `effective` and `pbo`. The DSR is reported as a range, at N (strict) and at effective N (lenient). It is information; the evidence bar in `scripts/loop_decision.py` is the gate (ADR-0036). Without `--trials` the scorecard is byte for byte what it was.
@@ -1350,7 +1364,9 @@ A proposal whose key (`engine.trials.distinct_key`: key order, defaults and numb
 
 ### Scoring and ranking
 
-Each remaining proposal is run through `engine.backtest.run` and `engine.broker.SimBroker` with `config/limits.yaml` and `config/costs.yaml` (the repo's cost model), $2,000 at the start, cash earning the T-bill rate of `--cash-rate` (default `data/long/rf_daily.csv`). Bars: `--csv SYMBOL=PATH`, defaults SPY = `data/long/sp500_price_daily.csv` and QQQ = `data/long/nasdaq100_daily.csv` (price only), read through `engine.data.load_tuning_bars`. The window runs from `--start` (default 1990-01-02, four years after the first bar, so a 24-month signal is warm) to the last bar on or before 2024-12-02.
+Each remaining proposal is run through `engine.backtest.run` and `engine.broker.SimBroker` with `config/limits.yaml` and `config/costs.yaml` (the repo's cost model), $2,000 at the start, cash earning the T-bill rate of `--cash-rate` (default `data/long/rf_daily.csv`). Bars: `--csv SYMBOL=PATH`, defaults SPY = `data/long/sp500_price_daily.csv` and QQQ = `data/long/nasdaq100_daily.csv` (price only), read through `engine.data.load_tuning_bars`. The window is one window for the whole run (27.2, D96): it runs from the later of `--start` (default 1990-01-02) and the latest first bar among the symbols of the proposals, to the earliest last bar of those symbols (and never past 2024-12-02, the bars being clamped). Every kept rule, every log line and every registry line of the run carries that window, and the run prints `common window <first>..<last> for <symbols>`. With one symbol the window is as before: `--start` (or its first bar) to its last bar. With the default files a run holding both symbols is scored on the SPY file's span (to 2015-12-31), so QQQ rules lose the later years; point `--csv` at files that cover the same years to change that. Warm-up is not added: a long look-back rule sits in cash at the start of the window.
+
+A run refuses, with exit 2, a message on stderr and nothing written (27.3): no `--trials` (the registry is required, so N counts every try, D98); a `--generated`, `--log` or `--trials` that is the same file as `--rules`, `--candidates` or `--archive` in any spelling (resolved path, a link, or one inode, D98); and a common window under 252 sessions (`engine.generator.PERIODS`, one year), `--start` on the last tuning bar included (D97), counted on the shortest of the feeds before anything is scored, so no registry line is written.
 
 The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
 
@@ -1420,7 +1436,7 @@ A generated entry is archived when its result in the forward file (found by `eng
 
 ### Move, never delete
 
-The entry leaves `generated.yaml` (its one line is taken out; comments and the other lines stay byte for byte), so the daily simulation stops scoring it from its next run. It is appended to `generated-archive.yaml`. Both files are written or neither: the archive is appended first, then `generated.yaml` is replaced; if that fails the archive is put back. The trial registry is never read or written: the rule's registry lines stay counted (ADR-0036). `scripts/loop_generate.py` reads the archive and never proposes an archived rule again.
+The entry leaves `generated.yaml` (its one line is taken out; comments and the other lines stay byte for byte), so the daily simulation stops scoring it from its next run. The archive gains it as new entries after the old ones. Both files are written whole, each through a temporary file and a rename (27.7, D103), never appended: a failed or partial write leaves the archive byte for byte as it was, the message says both files are unchanged, and the next run reads it. Both files are written or neither: the archive first, then `generated.yaml`; if that fails the archive is put back. A generated rule whose key is already in the archive (a run that failed between the two writes) is taken out of `generated.yaml` with no second archive entry, and the output says it was already archived (D104); a generated entry with a key that is not a trading key (such as `set_on`) is exit 2 naming the key. The trial registry is never read or written: the rule's registry lines stay counted (ADR-0036). `scripts/loop_generate.py` reads the archive and never proposes an archived rule again.
 
 ### `generated-archive.yaml`
 
