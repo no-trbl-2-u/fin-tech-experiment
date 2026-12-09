@@ -43,9 +43,14 @@ a leading `./` is dropped, and letter case is ignored (`PLAN/Pending/Plot-x.md` 
 on the owner's PC). The patterns themselves are strict: `plan/1-x.md`, `plan/sub/10-x.md` and
 `plan/pending/plotter.md` are not plots.
 
-The `## Chunks` section runs from the one line that is exactly `## Chunks` to the next line that
-starts a level 1 or 2 heading, or to the end of the file. Code fences are not parsed: a `## ` line
-inside a fence ends the section, which can only add a hold. No such line, or two of them: `hold`.
+The `## Chunks` section runs from the one line that is exactly `## Chunks` down the run of lines
+that are blank, the `Measure:` line, a chunk line (`- [ ] **` or `- [x] **`), or indented by two
+spaces or more and not a heading. The first other line ends it, and so does any heading: ATX
+(`#` to `######` after up to three spaces, a bare `##` too), setext (an underline of `=` or `-`)
+or HTML (`<h1>` to `<h6>`). Text after the chunks is outside the section and compared. A line
+before the first chunk line that is not a heading and not indented is a preamble and stays inside.
+Code fences are not parsed: a heading-shaped line inside a fence ends the section, which can only
+add a hold. No `## Chunks` line, or two of them: `hold`.
 """
 import argparse
 import json
@@ -59,7 +64,10 @@ CHUNKS_HEADING = "## Chunks"
 
 _SPEC = re.compile(r"plan/[0-9]{2}-[^/]+\.md", re.IGNORECASE)
 _PLOT = re.compile(r"plan/pending/plot-[^/]+\.md", re.IGNORECASE)
-_SECTION_START = re.compile(r"#{1,2}\s")
+_HEADING = re.compile(r" {0,3}#{1,6}(\s|$)|\s*<h[1-6][\s>/]", re.IGNORECASE)  # Markdown ATX or HTML heading
+_SETEXT_UNDERLINE = re.compile(r" {0,3}(=+|-+)[ \t]*$")
+_CHUNK_LINE = re.compile(r"- \[[ x]\] \*\*")
+_INDENTED = re.compile(r"  ")
 
 
 def normalise_path(path):
@@ -84,14 +92,38 @@ def is_plot_pending(path):
 
 def _outside_chunks(text):
     """The lines not in the `## Chunks` section body, as (up to and with the heading, after the
-    section). None unless exactly one line is the heading."""
+    section). None unless exactly one line is the heading. See `_section_end` for where it ends."""
     lines = text.replace("\r\n", "\n").split("\n")
     at = [i for i, line in enumerate(lines) if line == CHUNKS_HEADING]
     if len(at) != 1:
         return None
     start = at[0] + 1
-    end = next((j for j in range(start, len(lines)) if _SECTION_START.match(lines[j])), len(lines))
-    return lines[:start], lines[end:]
+    return lines[:start], lines[_section_end(lines, start):]
+
+
+def _section_end(lines, start):
+    """The index of the first line after the section body that begins at `start` (D99). The body
+    is the run of lines that are blank, the Measure line, a chunk line (`- [ ] **` or `- [x] **`),
+    or indented by two spaces or more and not a heading. A line that is none of these, and any
+    heading (ATX `#` to `######` after up to three spaces, setext, HTML `<h1>` to `<h6>`), ends it.
+    Before the first chunk line, a line that is not a heading is a preamble and stays inside."""
+    seen_chunk = False
+    for j in range(start, len(lines)):
+        line = lines[j]
+        if _HEADING.match(line) or _SETEXT_UNDERLINE.match(line):
+            return j
+        if line.strip() == "" or line.startswith("Measure:"):
+            continue
+        if _CHUNK_LINE.match(line):
+            seen_chunk = True
+            continue
+        if _INDENTED.match(line):
+            continue
+        if seen_chunk:
+            return j
+        if j + 1 < len(lines) and _SETEXT_UNDERLINE.match(lines[j + 1]):
+            return j  # the text line of a setext heading
+    return len(lines)
 
 
 def spec_changed_outside_chunks(old_text, new_text):

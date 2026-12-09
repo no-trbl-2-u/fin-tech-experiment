@@ -16,9 +16,9 @@ SimBroker rules:
   slippage_bps, and a TAKER fee of fee_taker_bps of the notional, because a market
   order is a taker, docs/ACCOUNT-FACTS.md). A crypto order with no crypto section is
   refused (fail closed). fee_maker_bps is loaded and validated but unused: no limit orders.
-- Long only, no margin: insufficient shares is a rejection. A fractional us_equity buy that
-  the cash cannot fully pay at the open is filled for what the cash buys (logged as a note);
-  if nothing is affordable it is a rejection.
+- Long only, no margin: insufficient shares is a rejection. A fractional buy (us_equity or crypto) that
+  the cash cannot fully pay at the open is filled for what the cash buys, fee included (logged as a note);
+  if nothing is affordable it is a rejection. Whole-share and option buys are never clipped.
 - Fractional (ADR-0023 D12, default fractional=True): qty is rounded DOWN to 6 decimals
   before the governor sees it; an order under $1 notional (at the fill price) is refused
   and logged as a refusal. fractional=False (back-compat) refuses non-whole us_equity
@@ -472,15 +472,26 @@ class SimBroker:
         min_why = f"notional under ${MIN_NOTIONAL_USD:g} at the fill price (fractional minimum)"
         if order.side == "buy":
             cost = order.qty * mult * price + fee
-            if cost > self._cash and self._fractional and not crypto and not option and self._cash > fee:
+            if cost > self._cash and (self._fractional or crypto) and not option:
                 # The order was sized at the signal close; the open (plus costs) can be higher.
                 # Fill what the cash buys, like an Alpaca notional market order for the cash
-                # (PLAN item G). Rounded down to 6 decimals; logged as a note.
-                afford = math.floor((self._cash - fee) / price * 1e6) / 1e6
+                # (PLAN item G). Rounded down to 6 decimals; logged as a note. A crypto fee is a share of
+                # the notional, so the qty solves qty * price * (1 + rate) <= cash (26.11, D84); an equity
+                # fee is flat and comes off the cash first.
+                afford = 0.0
+                if crypto:
+                    rate = c["fee_taker_bps"] / 10_000.0
+                    afford = math.floor(self._cash / (price * (1 + rate)) * QTY_SCALE) / QTY_SCALE
+                    while afford > 0 and afford * price + afford * price * rate > self._cash:
+                        afford = round(afford - 1 / QTY_SCALE, 6)       # float noise: one step down, never over the cash
+                elif self._cash > fee:
+                    afford = math.floor((self._cash - fee) / price * 1e6) / 1e6
                 if afford > 0:
                     clip_note = {"source": "broker", "clipped_buy": order.to_payload(),
                                  "filled_qty": afford, "reason": "cash short at the open"}
                     order = replace(order, qty=afford)
+                    if crypto:
+                        fee = order.qty * price * c["fee_taker_bps"] / 10_000.0
                     cost = order.qty * price + fee
             if cost > self._cash:
                 return self._refuse("broker", ["insufficient cash"], order)
