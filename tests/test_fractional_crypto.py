@@ -291,6 +291,9 @@ class FakeTrading:
     def get_all_positions(self):
         return self.pos
 
+    def get_orders(self, filter=None):          # nothing open at the broker
+        return []
+
     def submit_order(self, order_data):
         self.submitted.append(order_data)
         return NS(id="o-1", status=NS(value="accepted"), filled_qty="0", filled_avg_price=None)

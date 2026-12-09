@@ -30,9 +30,13 @@ strategy sees the visible bars of all symbols, oldest first; prices for sizing a
 symbol's latest visible close.
 On a day with both sells and buys (a switch), sells are submitted first; each buy is then
 cut to what the cash after those sells pays for at its sized price (noted in the ledger).
+In whole-share mode (fractional=False, us_equity) every buy, in run and run_multi alike, is cut to the
+whole shares the cash at hand pays for at that session's open plus modelled costs (noted in the ledger),
+so a gap up above the 0.5% allowance still buys that session (D31).
 A live runner would do the same: wait for the sell fills, then buy. Without this, a gap
 down in the sold asset makes the buy exceed 100% of equity and the governor refuses it.
 """
+import math
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -46,11 +50,25 @@ class EquityPoint:
     equity: float
 
 
+def _whole_buy_fit(order, broker, bar_open, extra_buffer, ledger, d, asset_class="us_equity"):
+    """Whole-share mode (us_equity, fractional=False): cut a buy to the whole shares the cash at hand pays
+    for at this session's open plus modelled costs, so a gap up or a short sell fill does not make the broker
+    refuse the whole buy (D31). Returns the order to submit, or None when not even one share fits."""
+    commission = getattr(broker, "commission", lambda ac: 0.0)(asset_class)
+    room = math.floor(max(0.0, broker.cash() - commission) / (bar_open * (1 + extra_buffer)))
+    if order.qty <= room:
+        return order
+    ledger.append("note", {"msg": "whole-share buy cut to cash at the open", "sim_date": d.isoformat(),
+                           "symbol": order.symbol, "sized_qty": order.qty, "qty": room})
+    return replace(order, qty=room) if room > 0 else None
+
+
 def run(strategy, bars, broker, ledger, start, end, asset_class="us_equity", fractional=True):
     gate = ClockGate(bars)
     all_dates = [b.date for b in bars]
     nxt = {d: all_dates[i + 1] for i, d in enumerate(all_dates[:-1])}
     extra_buffer = getattr(broker, "sizing_buffer", lambda ac: 0.0)(asset_class)
+    whole = (not fractional) and asset_class == "us_equity"
     curve, pending, last_targets = [], [], None
     sessions = [b for b in bars if start <= b.date <= end]
     if not sessions:
@@ -58,6 +76,10 @@ def run(strategy, bars, broker, ledger, start, end, asset_class="us_equity", fra
     for bar in sessions:
         broker.begin_session(bar)
         for order in pending:
+            if whole and order.side == "buy":
+                order = _whole_buy_fit(order, broker, bar.open, extra_buffer, ledger, bar.date)
+                if order is None:
+                    continue
             broker.submit(order)
         pending = []
         broker.mark_close(bar)
@@ -96,6 +118,7 @@ def run_multi(strategy, feeds, broker, ledger, start, end, asset_class="us_equit
     all_dates = [b.date for b in primary]
     nxt = {d: all_dates[i + 1] for i, d in enumerate(all_dates[:-1])}
     extra_buffer = getattr(broker, "sizing_buffer", lambda ac: 0.0)(asset_class)
+    whole = (not fractional) and asset_class == "us_equity"
     curve, pending, last_targets = [], [], None
     sessions = [b.date for b in primary if start <= b.date <= end]
     if not sessions:
@@ -112,6 +135,10 @@ def run_multi(strategy, feeds, broker, ledger, start, end, asset_class="us_equit
         for order in pending:
             if order.side == "sell":
                 sold = True
+            elif whole:
+                order = _whole_buy_fit(order, broker, by_date[order.symbol][d].open, extra_buffer, ledger, d)
+                if order is None:
+                    continue
             elif sold:
                 room = floor_qty(broker.cash() / (order.est_price * (1 + 0.005 + extra_buffer)))
                 if order.qty > room:
