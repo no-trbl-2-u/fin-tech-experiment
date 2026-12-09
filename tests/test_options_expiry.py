@@ -5,9 +5,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from engine.broker import Fill, Order, SimBroker
+from engine.broker import Fill, Order, Rejection, SimBroker
 from engine.ledger import Ledger
-from engine.options import load_options_config
+from engine.options import OptionsError, load_options_config, require_unadjusted, underlying_is_unadjusted
 from engine.reconcile import reconcile_broker
 from helpers import ROOT, costs, relaxed_limits
 from synth import make_bars, weekdays
@@ -100,3 +100,100 @@ def test_a_settled_contract_can_no_longer_be_bought_or_marked(tmp_path):
     assert b.equity() == pytest.approx(b.cash())                   # nothing left to mark
     r = b.submit(Order(s, "buy", 1, asset_class="us_option", signal_date=DAYS[EXP_I]))
     assert not isinstance(r, Fill)
+
+
+# -- 24.26: no option is bought for nothing on its expiry day (A48, S6-G; proofs s6-opus/opt_check.py, s6-sonnet/opt_t.py) --
+
+def warmed(tmp_path, upto):
+    led = Ledger(tmp_path / "l.jsonl")
+    b = SimBroker(100_000, relaxed_limits(), costs(), led, options=OPTS)
+    for bar in BARS[:upto]:
+        b.begin_session(bar); b.mark_close(bar)
+    return b, led
+
+
+def fills(led):
+    return [r for r in led if r["kind"] == "fill"]
+
+
+def test_a_buy_on_the_expiry_date_is_refused_and_leaves_no_fill(tmp_path):
+    s = sym("C", 470.0)                                        # in the money: intrinsic value at the open is not 0
+    b, led = warmed(tmp_path, EXP_I)
+    b.begin_session(BARS[EXP_I])                               # the session dated the expiry date
+    r = b.submit(Order(s, "buy", 1, asset_class="us_option", signal_date=DAYS[EXP_I - 1]))
+    assert isinstance(r, Rejection) and any("expir" in x for x in r.reasons)
+    assert fills(led) == [] and b.positions() == {}
+
+
+def test_a_buy_the_day_before_expiry_still_fills(tmp_path):
+    b, led = warmed(tmp_path, EXP_I - 1)
+    b.begin_session(BARS[EXP_I - 1])
+    r = b.submit(Order(sym("C", 470.0), "buy", 1, asset_class="us_option", signal_date=DAYS[EXP_I - 2]))
+    assert isinstance(r, Fill)
+
+
+def test_a_buy_after_the_expiry_date_is_still_refused(tmp_path):
+    b, led = warmed(tmp_path, EXP_I + 1)
+    b.begin_session(BARS[EXP_I + 1])
+    r = b.submit(Order(sym("C", 470.0), "buy", 1, asset_class="us_option", signal_date=DAYS[EXP_I]))
+    assert isinstance(r, Rejection) and fills(led) == []
+
+
+def test_a_sell_on_the_expiry_date_is_unchanged(tmp_path):
+    s = sym("C", 470.0)
+    b, led, f = held_to_expiry(tmp_path, s, last=EXP_I)
+    b.begin_session(BARS[EXP_I])
+    r = b.submit(Order(s, "sell", 2, asset_class="us_option", signal_date=DAYS[EXP_I - 1]))
+    assert isinstance(r, Fill) and r.side == "sell"
+    assert b.positions() == {}
+
+
+def test_a_far_out_of_the_money_buy_that_prices_at_zero_is_refused(tmp_path):
+    s = sym("C", 20000.0, expiry=DAYS[EXP_I + 3])              # strike far above spot: the model price underflows to 0
+    b, led = warmed(tmp_path, 22)
+    b.begin_session(BARS[22])
+    r = b.submit(Order(s, "buy", 1, asset_class="us_option", signal_date=DAYS[21], est_price=1.0))   # a valid est_price: the governor passes
+    assert isinstance(r, Rejection) and fills(led) == []
+    assert r.source == "broker" and any("price" in x for x in r.reasons)
+
+
+def test_a_far_out_of_the_money_buy_the_day_before_expiry_is_refused_under_one_tick(tmp_path):
+    s = sym("C", 560.0)                                        # far out of the money, one session before it expires
+    b, led = warmed(tmp_path, EXP_I - 1)
+    b.begin_session(BARS[EXP_I - 1])
+    r = b.submit(Order(s, "buy", 10, asset_class="us_option", signal_date=DAYS[EXP_I - 2], est_price=1.0))
+    assert isinstance(r, Rejection) and fills(led) == []
+    assert r.source == "broker" and any("tick" in x for x in r.reasons)
+
+
+@pytest.mark.parametrize("px", [0.0, -0.01, float("nan")])
+def test_a_buy_filled_at_zero_or_less_is_refused_by_the_broker_itself(tmp_path, monkeypatch, px):
+    import engine.options as o
+    monkeypatch.setattr(o, "fill_price", lambda *a, **k: px)       # the governor priced it from the mid, so it passes
+    b, led = warmed(tmp_path, 22)
+    b.begin_session(BARS[22])
+    r = b.submit(Order(sym("C", 470.0), "buy", 1, asset_class="us_option", signal_date=DAYS[21]))
+    assert isinstance(r, Rejection) and fills(led) == []
+    assert r.source == "broker" and any("price" in x for x in r.reasons)
+
+
+# -- 24.26: option runs can refuse adjusted bars (A49, S6-H) ------------------------------------------
+
+def test_only_a_raw_meta_is_unadjusted():
+    assert underlying_is_unadjusted({"adjustment": "raw"}) is True
+    for bad in ("all", "split", "dividend"):
+        assert underlying_is_unadjusted({"adjustment": bad}) is False
+
+
+@pytest.mark.parametrize("meta", [None, {}, [], "raw", {"adjustment": None}, {"adjustment": ""}, {"adjustment": "RAW"},
+                                  {"adjustment": 0}, {"adjustment": ["raw"]}, {"Adjustment": "raw"}])
+def test_an_unknown_or_malformed_meta_is_not_unadjusted(meta):
+    assert underlying_is_unadjusted(meta) is False
+    with pytest.raises(OptionsError):
+        require_unadjusted(meta)
+
+
+def test_require_unadjusted_refuses_adjusted_naming_it_and_passes_raw():
+    require_unadjusted({"adjustment": "raw", "symbol": "SPY"})
+    with pytest.raises(OptionsError, match="all"):
+        require_unadjusted({"adjustment": "all"})

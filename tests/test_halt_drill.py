@@ -24,11 +24,17 @@ from engine import stop
 from engine.alpaca_adapter import AlpacaPaperBroker
 from engine.broker import Order, Rejection
 from engine.ledger import Ledger
+from engine.safety import Safety
 from helpers import relaxed_limits
 from synth import weekdays
 from test_daily_paper_run import ENV, FakeTrading
 
 UTC = timezone.utc
+
+
+def clear_latch(ledger_path, kind):
+    """The owner's clear (24.7): the file goes and a safety_latch_cleared note is appended."""
+    Safety(Ledger(ledger_path), relaxed_limits()).clear(kind, "drill")
 NOW = datetime(2024, 11, 21, 15, 0, tzinfo=UTC)          # a Thursday, market open, today's bar unknown
 
 
@@ -269,7 +275,7 @@ def test_permanent_stop_latch_holds_across_runs_until_the_owner_clears_it(env, c
     assert t2.submitted == []
     assert "latched" in capsys.readouterr().out
     # The owner deletes the latch file: the next run sends its order.
-    os.remove(led + ".latch-permanent_stop")
+    clear_latch(led, "permanent_stop")
     t3 = FakeTrading(equity=10_000.0)
     assert cli.main(argv, data_client=MadeUpBars(last=date(2024, 11, 21)), trading_client=t3,
                     request_builder=lambda *a: a, order_builder=lambda o: ("REQ", o.symbol, o.side, o.qty),
@@ -315,6 +321,30 @@ def test_drawdown_halt_blocks_buys_across_runs_until_the_owner_clears_it(env, ca
     t3 = FakeTrading(equity=10_000.0)                                                       # recovered, still halted
     assert _next_day_run(env, led, flag, t3, days[2]) == 0
     assert t3.submitted == [] and "halt" in capsys.readouterr().out
-    os.remove(led + ".latch-halt")                                                          # the owner clears it
+    clear_latch(led, "halt")                                                                # the owner clears it
     t4 = FakeTrading(equity=10_000.0)
     assert _next_day_run(env, led, flag, t4, days[3]) == 0 and len(t4.submitted) == 1
+
+
+def test_a_halt_still_blocks_buys_on_a_fresh_runner_with_only_the_pushed_ledger(env, capsys):
+    led, flag = str(env / "p" / "ledger.jsonl"), flag_path(env)
+    days = [datetime(2024, 11, d, 15, 0, tzinfo=UTC) for d in (21, 22, 25)]
+    assert _next_day_run(env, led, flag, FakeTrading(equity=10_000.0), days[0]) == 0
+    t2 = FakeTrading(equity=7_800.0)
+    assert _next_day_run(env, led, flag, t2, days[1]) == 0 and t2.submitted == []
+    assert os.path.exists(led + ".latch-halt")
+    os.remove(led + ".latch-halt")                          # the paper-run branch carries the ledger and nothing else
+    t3 = FakeTrading(equity=10_000.0)
+    assert _next_day_run(env, led, flag, t3, days[2]) == 0
+    assert t3.submitted == [] and "halt" in capsys.readouterr().out
+
+
+def test_a_permanent_stop_still_blocks_buys_on_a_fresh_runner(env, capsys):
+    (env / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits(permanent_stop_usd=2000)))
+    led, flag = str(env / "p" / "ledger.jsonl"), flag_path(env)
+    t1 = FakeTrading(equity=7_500.0)
+    assert go(env, flag, "--submit", "--deposited-usd", "10000", trading=t1) == 0 and t1.submitted == []
+    os.remove(led + ".latch-permanent_stop")
+    t2 = FakeTrading(equity=10_000.0)
+    assert _next_day_run(env, led, flag, t2, datetime(2024, 11, 22, 15, 0, tzinfo=UTC)) == 0
+    assert t2.submitted == [] and "latched" in capsys.readouterr().out
