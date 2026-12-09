@@ -121,7 +121,20 @@ def _all_days_drawdown(curve):
     return max_drawdown([float(p.equity) for p in curve])
 
 
-def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False):
+def decision_weights(led, curve):
+    """The target weights after each session's decision, `[[date, {symbol: weight}], ...]` for each date of `curve`
+    (26.13, TW-2, D91). The engine writes a `decision` record only when the targets change, so a session without
+    one keeps the targets before it; a session before any decision holds `{}`. Read from the run's own ledger,
+    not recomputed from bars."""
+    by_day = {r["payload"]["sim_date"]: r["payload"]["targets"] for r in led if r["kind"] == "decision"}
+    held, out = {}, []
+    for p in curve:
+        held = by_day.get(p.date.isoformat(), held)
+        out.append([p.date.isoformat(), {k: round(float(v), 6) for k, v in held.items()}])
+    return out
+
+
+def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False, weights=None):
     """`_run` of the rule's strategy. A crypto pair runs as crypto, as the btc-trend baseline does (20.6): the run
     steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
     run and the doubled-cost run both cover exactly those dates. With `all_days`, a crypto rule's answer has one
@@ -129,10 +142,12 @@ def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False)
     crypto = paper_rules.is_crypto(rule["symbol"])
     extra = {"runner": partial(run, asset_class="crypto")} if crypto else {}   # equity keeps `_run`'s own default
     got = _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
-               pnl=pnl, **extra)
+               pnl=pnl, weights=weights, **extra)
     full = _all_days_drawdown(got[0]) if crypto else None
     if crypto and keep is not None:
         got = ([p for p in got[0] if p.date in keep],) + got[1:]
+        if weights is not None and weights[0] is not None:
+            weights[0] = [x for x in weights[0] if date.fromisoformat(x[0]) in keep]
     return got + (full,) if all_days and crypto else got
 
 
@@ -162,12 +177,13 @@ def candidate_gap(rule, read, want, costs):
     return warmup.gap(rule, have, FORWARD_START)
 
 
-def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
+def _run(strategy, bars, end, limits, costs, runner=run, pnl=False, weights=None):
     """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals).
 
     `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay and a
     baseline over several symbols).
     With `pnl`, a fourth item: the run's net realised P&L in dollars (SimBroker.realised_pnl).
+    `weights`, an empty list: `decision_weights` of the run is put in it as its one item (26.13).
     """
     with tempfile.TemporaryDirectory() as tmp:
         led = Ledger(Path(tmp) / "l.jsonl")
@@ -175,6 +191,8 @@ def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
         curve = runner(strategy, bars, broker, led, FORWARD_START, end)
         if curve[0].date < FORWARD_START:
             raise RuntimeError("scored a date inside the holdout")
+        if weights is not None:
+            weights[:] = [decision_weights(led, curve)]
         out = (curve, sum(1 for r in led if r["kind"] == "fill"), sum(1 for r in led if "refus" in r["kind"]))
         return out + (float(broker.realised_pnl),) if pnl else out
 
@@ -494,7 +512,9 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
             not_run.append({"rule": c, "label": paper_rules.label(c), "current": current, "reason": gap})
             continue
         asset_class = "crypto" if paper_rules.is_crypto(c["symbol"]) else "us_equity"
-        base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep, all_days=True)
+        wt = []
+        base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep, all_days=True,
+                      weights=wt)
         full = base[4] if len(base) > 4 else None         # 27.9: a pair's drawdown before the cut
         base = base[:4]
         curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
@@ -504,6 +524,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
             res["results"][-1]["max_drawdown_all_days"] = full     # 27.9: reported only, after costs_assumed
         if made and made[0]:
             res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
+        if wt and wt[0] is not None:                      # 26.13: after every other key; the target weights per session
+            res["results"][-1]["weights"] = wt[0]
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
         had = set(load)
         replay, feeds, described, note = (None, None, None, TOO_FEW.format(n=len(fwd))) if few else \
