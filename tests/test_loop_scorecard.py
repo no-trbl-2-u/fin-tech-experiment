@@ -1208,3 +1208,65 @@ def test_pin_p2a_scorecard_six_near_copies_of_the_challenger_raise_its_value_at_
     lo, hi = _p2a_scorecard_dsr(small)["SPY hold"], _p2a_scorecard_dsr(big)["SPY hold"]
     assert lo == pytest.approx(0.0023, abs=1e-4) and hi == pytest.approx(0.1249, abs=2e-3)
     assert hi >= 50 * lo
+
+
+# ---- A21 (plan/25, chunk 25.12; finding P2-E): the scorecard says when its forward file is old ---------
+# Port of p2-sonnet t5.py and p2-opus t_luck_tax.py (the stale part): a forward file that stopped on
+# 2026-12-10 was scored beside decisions of 2027-01-20 with nothing said.
+
+def test_a21_with_a_date_a_file_older_than_the_last_session_before_it_is_stale():
+    # FIVE ends on Wed 2026-12-09. For --date Mon 2026-12-14 the last session before it is Fri 2026-12-11.
+    card = sc.score([], FIVE, as_of="2026-12-14")
+    assert card["forward"]["stale"] is True
+    assert "2026-12-09" in card["forward"]["note"] and "2026-12-11" in card["forward"]["note"]
+    assert "2026-12-14" in card["forward"]["note"] and "stale" in card["forward"]["note"]
+
+
+def test_a21_a_file_ending_on_the_last_session_before_the_date_is_not_stale():
+    for day in ("2026-12-10", "2026-12-09"):           # the day's own file (last session before is 12-09 or 12-08)
+        card = sc.score([], FIVE, as_of=day)
+        assert card["forward"]["stale"] is False and card["forward"]["note"] is None
+
+
+def test_a21_a_weekday_session_missing_from_the_curve_is_named():
+    ds = [d for d in days(6) if d != "2026-12-08"]     # 12-08 is a Tuesday session with no point
+    f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310])], [2000, 4000, 4000, 4000, 4200], ds=ds)
+    card = sc.score([], f, as_of="2026-12-10")
+    assert card["forward"]["stale"] is False
+    assert "2026-12-08" in card["forward"]["note"] and "missing" in card["forward"]["note"]
+
+
+def test_a21_a_forward_start_that_is_not_the_first_curve_date_is_named():
+    ds = days(5, start=date(2026, 12, 4))
+    f = forward([(QQQ, [2000, 2100, 2200, 2300, 2400])], [2000, 2000, 2000, 2000, 2000], ds=ds)
+    assert f["forward_start"] == "2026-12-03"
+    card = sc.score([], f, as_of="2026-12-11")
+    assert "forward_start 2026-12-03" in card["forward"]["note"] and "2026-12-04" in card["forward"]["note"]
+
+
+def test_a21_without_a_date_the_card_is_what_it_was(tmp_path):
+    decisions = [line("2026-12-04", QQQ, WEEKLY)]
+    old = sc.dumps(sc.score(decisions, FIVE))
+    assert list(sc.score(decisions, FIVE)["forward"]) == ["forward_start", "last_date", "days", "benchmark",
+                                                           "min_days", "benchmark_series", "benchmark_note"]
+    assert "stale" not in old
+    assert sc.dumps(sc.score(decisions, FIVE, as_of=None)) == old
+    dec = tmp_path / "d.jsonl"
+    dec.write_text(json.dumps(decisions[0]) + "\n", encoding="utf-8")
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps(FIVE), encoding="utf-8")
+    out = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == old
+
+
+def test_a21_the_command_line_takes_a_date_and_says_stale(tmp_path, capsys):
+    dec = tmp_path / "d.jsonl"
+    dec.write_text("", encoding="utf-8")
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps(FIVE), encoding="utf-8")
+    out = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--date", "2026-12-14"]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["forward"]["stale"] is True
+    assert "stale" in capsys.readouterr().out
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--date", "nope"]) == 2

@@ -24,7 +24,8 @@ Contract:
 """
 import json
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from engine import paper_rules
 
@@ -135,6 +136,31 @@ def check(d, prev=None):
         if d["attempt_count"] < prev["attempt_count"]:
             raise _bad("attempt_count", f"{d['attempt_count']} is less than the last line's {prev['attempt_count']}")
     return d
+
+
+NY = ZoneInfo("America/New_York")
+
+
+def today_ny(now=None):
+    """Today's calendar date in New York, YYYY-MM-DD, from `now` (an aware datetime; the clock when None). The
+    loop's day is this date (docs/specs/loop-log.md, D42): a `--date` after it is a day that has not come."""
+    now = datetime.now(timezone.utc) if now is None else now
+    return now.astimezone(NY).date().isoformat()
+
+
+def last_session_before(day):
+    """The last US equity session strictly before `day` (YYYY-MM-DD), as a date string: weekends and market
+    holidays are skipped (engine.data.SessionClock's XNYS calendar, plain weekdays without it)."""
+    from engine import data                        # data loads pandas lazily; this module stays light
+    try:
+        d = date.fromisoformat(day)
+    except (TypeError, ValueError):
+        raise _bad("date", "must be a date, YYYY-MM-DD") from None
+    clock = data.SessionClock(d - timedelta(days=21), d)
+    got = clock.sessions(d - timedelta(days=14), d - timedelta(days=1))
+    if not got:
+        raise _bad("date", f"no US session in the 14 days before {day}")
+    return got[-1].isoformat()
 
 
 def trial_counts(trials_path, pending=()):

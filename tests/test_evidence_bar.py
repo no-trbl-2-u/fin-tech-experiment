@@ -6,7 +6,7 @@ the holdout.
 import json
 import random
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -155,11 +155,25 @@ def box(tmp_path):
     return tmp_path
 
 
-def run(box, f, after="weekly.yaml", extra=()):
+@pytest.fixture(autouse=True)
+def _clock_far_ahead(monkeypatch):
+    """The script refuses a --date after today's New York date (D42); these made-up days are in 2027."""
+    monkeypatch.setattr(ld, "_clock", lambda: datetime(2030, 1, 1, 12, tzinfo=timezone.utc))
+
+
+def next_day(f):
+    """The weekday after the forward file's last date: a day on which that file is not stale."""
+    d = date.fromisoformat(f["last_date"]) + timedelta(days=1)
+    while d.weekday() >= 5:
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def run(box, f, after="weekly.yaml", extra=(), day=None, now=None):
     (box / "f.json").write_text(json.dumps(f), encoding="utf-8")
-    return ld.main(["--log", str(box / "d.jsonl"), "--date", "2027-04-01", "--before", str(box / "hold.yaml"),
+    return ld.main(["--log", str(box / "d.jsonl"), "--date", day or next_day(f), "--before", str(box / "hold.yaml"),
                     "--after", str(box / after), "--reason", "made up", "--forward", str(box / "f.json"),
-                    "--trials", str(box / "trials.jsonl"), "--results-dir", str(box / "none")] + list(extra))
+                    "--trials", str(box / "trials.jsonl"), "--results-dir", str(box / "none")] + list(extra), now=now)
 
 
 def test_a_refused_change_is_exit_2_and_writes_nothing(box, capsys):
@@ -397,3 +411,66 @@ def test_pin_p2a_six_near_copies_of_the_challenger_raise_its_value_at_least_50_t
         seen[mu] = (lo, hi)
         assert hi >= 50 * lo
     assert seen[0.002][0] == pytest.approx(0.0023, abs=1e-4) and seen[0.002][1] == pytest.approx(0.1249, abs=2e-3)
+
+
+# ---- D41 / D42 (plan/25, chunk 25.12; findings P1-D): a stale forward file cannot carry a change --------
+# Port of p1-sonnet t_decision2.py (3, 3b, 4) and p1-opus t2_decision.py T5, made-up data.
+
+def stale_file():
+    """80 sessions, and a --date 10 sessions later: the file is 9 sessions behind the last session before it."""
+    f = forward()
+    return f, sessions(90)[-1]
+
+
+def test_a_changed_line_on_a_stale_forward_file_is_refused_and_writes_nothing(box, capsys):
+    # A20. T5 of the proof: a challenger that led to session 70 and then fell passed on the stale file of
+    # session 70 and was refused on the day's own file. Now the stale file refuses on every limb.
+    f, day = stale_file()
+    assert run(box, f, day=day) == 2
+    err = capsys.readouterr().err
+    assert "evidence bar refused" in err and "forward file is stale" in err
+    for limb in ld.LIMBS:
+        assert limb in err
+    assert not (box / "d.jsonl").exists() and not (box / "trials.jsonl").exists()
+
+
+def test_every_limb_notes_that_the_forward_file_is_stale():
+    ev = ld.evidence([], HOLD, WEEKLY, forward(), COUNTED, stale="2026-12-10 is the last session before 2026-12-11")
+    assert ev["passed"] is False and failing(ev) == sorted(ld.LIMBS)
+    for v in ev["limbs"].values():
+        assert v["ok"] is False and v["value"] is None and "forward file is stale" in v["note"]
+    assert ld.evidence([], HOLD, WEEKLY, forward(), COUNTED)["passed"] is True       # not stale: today's answer
+
+
+def test_the_same_change_on_the_days_own_file_gives_todays_answer(box):
+    f = forward()
+    assert run(box, f, day=next_day(f)) == 0                     # last_date is the session before --date
+    (d,) = loop_log.read(box / "d.jsonl")
+    assert d["action"] == "changed" and d["evidence"]["passed"] is True
+    assert "stale" not in json.dumps(d["evidence"])
+
+
+def test_a_stale_file_does_not_stop_a_kept_line_and_the_output_names_the_stale_date(box, capsys):
+    f, day = stale_file()
+    assert run(box, f, after="hold.yaml", day=day) == 0
+    (d,) = loop_log.read(box / "d.jsonl")
+    assert d["action"] == "kept" and "evidence" not in d
+    out = capsys.readouterr().out
+    assert f"forward file is stale: last_date {f['last_date']}" in out and day in out
+
+
+def test_a_forward_file_with_no_last_date_is_stale_not_known(box, capsys):
+    f = forward()
+    next_ok = next_day(f)
+    del f["last_date"]
+    assert run(box, f, day=next_ok) == 2
+    assert "forward file is stale" in capsys.readouterr().err
+
+
+def test_stale_reads_the_last_session_before_the_date_holidays_included():
+    # 2026-12-28 is the Monday after Christmas week; Friday the 25th is closed, so the last session before it
+    # is Thursday the 24th.
+    assert ld._stale({"last_date": "2026-12-24"}, "2026-12-28") is None
+    s = ld._stale({"last_date": "2026-12-23"}, "2026-12-28")
+    assert "2026-12-23" in s and "2026-12-24" in s and "2026-12-28" in s
+    assert ld._stale({"last_date": "2026-12-24"}, "2026-12-29") is not None

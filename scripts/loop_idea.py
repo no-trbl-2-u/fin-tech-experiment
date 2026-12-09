@@ -9,7 +9,8 @@ Exit 10: no idea filed, nothing written: the cap is reached (an idea was filed i
         CAP_DAYS days, counted from the ideas log by `date`), or this idea is already filed (its
         `strategy_name` is in the ideas log, or its row is in the candidates file).
 Exit 2: bad input, nothing written and no folder made; a message on stderr naming the flag or the
-        field. A refused idea (`engine.idea`), a corrupt ideas log and a candidates file without
+        field. A --date after today's New York date is bad input (D42): a future line would hold the cap
+        for every real day after it. A refused idea (`engine.idea`), a corrupt ideas log and a candidates file without
         one `## Pending` section are all bad input, and all are checked before the cap: bad input
         is never reported as "no idea this week", and a corrupt log is never a count that starts
         again.
@@ -35,13 +36,14 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import idea as ideas  # noqa: E402
+from engine import loop_log  # noqa: E402
 
 CAP_REACHED = 10
 CAP_DAYS = 7              # the cap: at most one idea in any CAP_DAYS days (plan/11, open question; the owner's to change)
@@ -239,6 +241,11 @@ def _not_config(flag, path):
     return p
 
 
+def _clock():
+    """The clock `--date` is held against: now, in UTC. A test replaces it, or passes `now` to `main`."""
+    return datetime.now(timezone.utc)
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--idea", required=True, help="a file holding one idea record, as docs/specs/idea-record.md")
@@ -248,12 +255,15 @@ def parser():
     return ap
 
 
-def main(argv=None):
+def main(argv=None, now=None):
     a = parser().parse_args(argv)
     try:
         day = _iso(a.date)
         if day is None:
             raise FilingError("date: must be a date, YYYY-MM-DD")
+        today = loop_log.today_ny(now if now is not None else _clock())
+        if a.date > today:                       # D42 (P1-D): a future line would wedge the cap for every real day
+            raise FilingError(f"date: {a.date} is after today's New York date, {today}")
         if _not_config("log", a.log) == _not_config("candidates", a.candidates):
             raise FilingError("log: the ideas log and the candidates file must be two files")
         log = read_log(a.log)
