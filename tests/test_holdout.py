@@ -129,6 +129,59 @@ def test_seal_moves_rows_by_date_text_into_one_file(tmp_path):
     assert sealed.read_text().splitlines() == rows
 
 
+def _mini(tmp_path):
+    f = tmp_path / "data" / "verified" / "zzz_daily.csv"
+    f.parent.mkdir(parents=True)
+    f.write_text("date,open,high,low,close,volume\n2024-12-02,1,1,1,1,1\n2024-12-03,2,2,2,2,2\n2025-01-02,3,3,3,3,3\n")
+    return f, tmp_path / "data" / "sealed" / "holdout.csv"
+
+
+def test_seal_after_a_failure_between_its_two_writes_keeps_each_sealed_row_once(tmp_path, monkeypatch):
+    f, sealed = _mini(tmp_path)
+    before = f.read_text()
+    real_replace = os.replace
+
+    def boom(src, dst, *a, **k):
+        if Path(dst) == f:
+            raise OSError("disk full (simulated)")
+        return real_replace(src, dst, *a, **k)
+
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        holdout.seal_file(f, sealed, source="zzz")
+    monkeypatch.setattr(os, "replace", real_replace)
+    assert f.read_text() == before                              # the tuning file is whole, never half written
+    assert [p.name for p in f.parent.iterdir()] == [f.name]     # no temporary file left behind
+    assert holdout.seal_file(f, sealed, source="zzz") == 2      # the re-run finishes the move
+    assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "zzz,2024-12-03,2,2,2,2,2",
+                                               "zzz,2025-01-02,3,3,3,3,3"]
+    assert f.read_text().splitlines()[-1].startswith("2024-12-02,")
+
+
+def test_sealing_the_same_file_twice_leaves_each_sealed_row_once(tmp_path):
+    f, sealed = _mini(tmp_path)
+    keep = f.read_text()
+    holdout.seal_file(f, sealed, source="zzz")
+    f.write_text(keep)                                          # the same rows turn up again
+    holdout.seal_file(f, sealed, source="zzz")
+    assert sealed.read_text().splitlines().count("zzz,2025-01-02,3,3,3,3,3") == 1
+    assert len(sealed.read_text().splitlines()) == 3
+
+
+def test_seal_from_rev_twice_leaves_each_sealed_row_once(tmp_path):
+    env = dict(os.environ, GIT_AUTHOR_NAME="a", GIT_AUTHOR_EMAIL="a@a", GIT_COMMITTER_NAME="a", GIT_COMMITTER_EMAIL="a@a")
+    run = lambda *c: subprocess.run(c, cwd=tmp_path, env=env, check=True, capture_output=True)  # noqa: E731
+    run("git", "init", "-q")
+    (tmp_path / "data" / "verified").mkdir(parents=True)
+    (tmp_path / "data" / "verified" / "y.csv").write_text("date,open\n2024-12-02,1\n2024-12-04,1\n")
+    run("git", "add", "-A")
+    run("git", "commit", "-qm", "x")
+    sealed = tmp_path / "sealed.csv"
+    sh.seal_from_rev("HEAD", ["data/verified/y.csv"], sealed, tmp_path)
+    sh.seal_from_rev("HEAD", ["data/verified/y.csv"], sealed, tmp_path)
+    assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "data/verified/y.csv,2024-12-04,1"]
+
+
 def test_split_rows_refuses_a_file_without_dates():
     with pytest.raises(holdout.HoldoutError):
         holdout.split_rows(["symbol,close", "SPY,1"])
