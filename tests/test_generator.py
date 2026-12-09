@@ -92,6 +92,13 @@ def test_score_runs_the_rule_through_the_backtester_on_the_tuning_window():
     assert s["returns"] and all(d <= s["window"]["end"] for d, _ in s["returns"])
 
 
+def test_a4_score_stops_at_a_given_end_before_the_last_bar():
+    b = bars()
+    s = g.score(LEADER, b, relaxed_limits(), costs(), start=date(2023, 3, 1), end=date(2023, 12, 1))
+    assert s["window"]["end"] == "2023-12-01"
+    assert all(d <= "2023-12-01" for d, _ in s["returns"])
+
+
 def test_rank_by_sharpe_then_return_then_key():
     def sc(k, sh, tr):
         return {"key": k, "metrics": {"sharpe": sh, "total_return": tr}}

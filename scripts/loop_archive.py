@@ -13,7 +13,7 @@ archived. Judging is `engine.archive.judge`.
 
 Move, never delete: an archived entry leaves `--generated` (so the forward simulation stops scoring it) and is
 appended to `--archive` as the rule's keys and `archived_on`, `reason` (one line with the numbers), `sessions`,
-`return`, `rule_in_force_return`. The archive is append-only; an entry is never rewritten. The trial registry is
+`return`, `rule_in_force_return`. The archive only grows; an entry is never rewritten, and the file is written whole through a temporary file and a rename (27.7), so a failed write leaves it as it was. The trial registry is
 never read or written: the rule's registry lines stay counted. `scripts/loop_generate.py` reads the archive and
 never proposes an archived rule again.
 
@@ -26,8 +26,10 @@ With --floor-only only `--archive` is read and the floor line printed (exit 0; e
 The floor line: "floor: best archived rule <label> <return>" (`engine.archive.floor`, the archive's best `return`),
 or "no archived rules yet": never a zero.
 
-Both files or neither: the archive is appended first, then the generated file is replaced; if that fails, the
-archive is put back as it was.
+Both files or neither: the archive is replaced first (old text plus the new entries), then the generated file; if
+that fails, the archive is put back as it was. A generated rule already in the archive (a run that failed between
+the two) is taken out of the generated file with no second entry; a generated entry with a key that is not a
+trading key is exit 2 naming it.
 
 MIN_SESSIONS (engine/archive.py) = 40, confirmed by the owner on 2026-12-07 (plan/19 A5). This script reads no git and no network, writes only the two files it is given (never one under
 `config/`), and never edits the rules file, the decisions log or the registry. Spec: docs/specs/loop-log.md,
@@ -113,6 +115,10 @@ def read_generated(path):
     text = _read("generated", path, missing_ok=True)
     doc = _yaml_list("generated", text)
     for i, e in enumerate(doc, 1):
+        extra = sorted(set(e) - set(arc.RULE_KEYS), key=str)
+        if extra:
+            raise ArchiveInputError(f"generated: entry {i}: key {', '.join(map(str, extra))} is not a trading key "
+                                    f"({', '.join(arc.RULE_KEYS)})")
         try:
             loop_log.rule_key(e)
         except loop_log.LoopLogError as err:
@@ -169,7 +175,8 @@ def dump(entries):
 # ---- writing ------------------------------------------------------------------------------------
 
 def _write_new(path, data):
-    """Replace `path` with `data` through a temp file in the same folder."""
+    """Replace `path` with `data` through a temp file in the same folder: whole or not at all."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = f"{path}.loop-archive.tmp"
     try:
         with open(tmp, "wb") as f:
@@ -180,14 +187,6 @@ def _write_new(path, data):
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
-
-
-def _append(path, data):
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "ab") as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
 
 
 def _restore(path, text):
@@ -264,19 +263,23 @@ def main(argv=None):
         return _bad(e)
 
     keep = arc.protected(in_force, decisions)
-    moving, staying, seen = [], [], set()
+    in_archive = {loop_log.rule_key(arc.rule_of(e)) for e in archived}
+    moving, staying, seen, dups = [], [], set(), []
     for rule in generated:
         k = loop_log.rule_key(rule)
         if k in seen:
             continue
         seen.add(k)
+        if k in in_archive:                        # archived before, left behind by a failed run (27.7, D104)
+            dups.append(rule)
+            continue
         if k in keep:
             staying.append((rule, "the rule in force or a rule of a changed decision; never archived"))
             continue
         v = arc.judge(results.get(k), results.get(rif_key), a.min_sessions)
         (moving if v["archive"] else staying).append((rule, v) if v["archive"] else (rule, v["why"]))
 
-    if not moving:
+    if not moving and not dups:
         for rule, why in staying:
             print(f"loop_archive: kept {arc.label(rule)}: {why}")
         print(f"loop_archive: nothing archived on {a.date}; nothing written")
@@ -284,31 +287,35 @@ def main(argv=None):
         return NOTHING
 
     new = [arc.entry(rule, a.date, v) for rule, v in moving]
-    gone = {loop_log.rule_key(r) for r, _ in moving}
+    gone = {loop_log.rule_key(r) for r, _ in moving} | {loop_log.rule_key(r) for r in dups}
     gnew = without(gtext, gone)
     expect = [r for r in generated if loop_log.rule_key(r) not in gone]
     head = "" if ztext else HEADER
     sep = "\n" if ztext and not ztext.endswith("\n") else ""
-    added = head + sep + dump(new)
+    added = head + sep + dump(new) if new else ""
     try:
         if (yaml.safe_load(gnew) or []) != expect:
             raise ArchiveInputError("generated: an entry to archive is not on one line of its own; "
                                     "the file must be as scripts/loop_generate.py writes it")
-        if (yaml.safe_load((ztext or "") + added) or []) != archived + new:
+        if new and (yaml.safe_load((ztext or "") + added) or []) != archived + new:
             raise ArchiveInputError("archive: the new entries would not read back as written")
     except (ArchiveInputError, yaml.YAMLError) as e:
         return _bad(e)
 
     try:
-        _append(a.archive, added.encode("utf-8"))
+        if new:
+            _write_new(a.archive, ((ztext or "") + added).encode("utf-8"))      # whole file, never appended (D103)
         try:
             _write_new(a.generated, gnew.encode("utf-8"))
         except OSError:
-            _restore(a.archive, ztext)            # both files or neither
+            if new:
+                _restore(a.archive, ztext)            # both files or neither
             raise
     except OSError as e:
         print(f"loop_archive: cannot write ({type(e).__name__}); generated file and archive unchanged", file=sys.stderr)
         return 2
+    for rule in dups:
+        print(f"loop_archive: {arc.label(rule)} is already archived; taken out of {a.generated}, no second entry")
     for e in new:
         print(f"loop_archive: {a.date} archived {arc.label(arc.rule_of(e))}: {e['reason']} -> {a.archive}")
     for rule, why in staying:

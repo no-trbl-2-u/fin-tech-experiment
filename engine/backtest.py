@@ -123,6 +123,13 @@ def run_multi(strategy, feeds, broker, ledger, start, end, asset_class="us_equit
     sessions = [b.date for b in primary if start <= b.date <= end]
     if not sessions:
         raise ValueError("no sessions between start and end")
+    for d in sessions:                             # 27.12: one clock, checked before any order of the run
+        for s in syms[1:]:
+            b = by_date[s].get(d)
+            if b is not None and d in by_date[syms[0]] and b.known_at != by_date[syms[0]][d].known_at:
+                raise DataError(f"{s} bar of {d}: known_at {b.known_at.isoformat()} differs from {syms[0]}'s "
+                                f"{by_date[syms[0]][d].known_at.isoformat()}; run_multi sizes on one clock "
+                                "(feeds on two clocks are not supported)")
     for d in sessions:
         day = []
         for s in syms:
