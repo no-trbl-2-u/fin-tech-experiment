@@ -163,3 +163,46 @@ def test_scorecard_cli_reads_the_registry_and_writes_nothing_to_it(tmp_path, cap
     want = loop_log.trial_counts(reg, trials.from_forward(f))
     assert card["overfit"]["n"] == want["n"] == len(trials.read(reg)) + len(RULES)
     assert "overfit:" in capsys.readouterr().out
+
+
+# --- S3-A (plan/24, chunk 24.29, acceptance A55): the two cases in which the luck test fails today.
+# These pin TODAY's answers. They are not a statement that the answers are right. The owner's answer
+# to the S3-A question (24.5, options a to d) changes these tests: the fix flips them on purpose.
+
+def test_s3a_near_copies_give_the_plain_probabilistic_sharpe_at_n_1000():
+    """S3-A case 1 (port of the proof s3-opus/dsr_var0.py, made-up data): identical or near-identical
+    trial series have a Sharpe spread of about 0, so the expected best Sharpe by luck is 0 and the
+    'deflated' Sharpe is the plain probabilistic Sharpe, whatever N is. Today: about 0.79 at N=1000.
+    Once the owner answers S3-A (a or b), this must change: with a noise spread of 1/T the same series
+    scores about 0.008."""
+    rng = random.Random(3)
+    x = [0.004 + rng.gauss(0, 0.01) for _ in range(60)]
+    y = [v * 1.0001 for v in x]
+    z = [v + 1e-7 for v in x]
+    sk, ku = overfit.skew_kurt(x)
+    plain = overfit.psr(overfit.sharpe(x), 0, len(x), sk, ku)
+    same = overfit.dsr_of(x, [x, list(x), list(x)], 1000)
+    near = overfit.dsr_of(x, [x, y, z], 1000)
+    assert same == pytest.approx(plain, abs=1e-9)           # no deflation at all
+    assert same == pytest.approx(0.7939, abs=1e-3)
+    assert near == pytest.approx(0.7939, abs=1e-3)
+    assert overfit.dsr_of(x, [x, list(x), list(x)], 2) == pytest.approx(same, abs=1e-9)   # N does not matter
+    # What a spread of 1/T (noise) would give, for contrast: far lower.
+    assert overfit.dsr(overfit.sharpe(x), 1 / 60, 1000, 60, sk, ku) == pytest.approx(0.0082, abs=1e-3)
+
+
+def test_s3a_a_lone_strong_challenger_raises_its_own_bar():
+    """S3-A case 2 (made-up data): a strong challenger among weak rules widens the spread of Sharpes
+    itself, so with the challenger counted in the spread (as scripts/loop_decision.py does today) its
+    DSR is lower than when it is judged against those rules alone. Today: about 0.025 against 0.080
+    at N=154. Once the owner answers S3-A (a, b or c), the challenger no longer sets its own bar and
+    this must change."""
+    rng = random.Random(11)
+    rules = [[0.0003 + rng.gauss(0, 0.01) for _ in range(60)] for _ in range(5)]
+    ch = [0.004 + rng.gauss(0, 0.01) for _ in range(60)]
+    assert overfit.sharpe(ch) > max(overfit.sharpe(r) for r in rules)
+    among = overfit.dsr_of(ch, rules + [ch], 154)           # today's call in loop_decision: challenger in
+    alone = overfit.dsr_of(ch, rules, 154)                  # judged against the other rules only
+    assert among < alone
+    assert among == pytest.approx(0.0247, abs=1e-3)
+    assert alone == pytest.approx(0.0804, abs=1e-3)
