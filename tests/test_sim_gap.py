@@ -24,7 +24,7 @@ COSTS = {"half_spread_bps": 0.5, "slippage_bps": 1.0, "commission_usd": 0.0, "sh
 OPENS = {"SPY": [["2026-12-03", 100.0], ["2026-12-04", 200.0], ["2026-12-07", 210.0]],
          "BTC/USD": [["2026-12-05", 50000.0], ["2026-12-06", 60000.0]]}
 ROW_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "asset_class", "session_date", "open", "sim_price",
-            "paper_price", "gap_bps", "gap_usd"]
+            "paper_price", "gap_bps", "gap_usd", "forward_file", "costs_from"]
 LEFT_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "paper_price", "reason"]
 REPORT_KEYS = ["schema", "what", "broker", "rows", "left_out", "total_gap_usd", "fills_compared", "fills_left_out"]
 
@@ -294,7 +294,8 @@ def test_the_runner_writes_the_report_gap_gives(tmp_path, capsys):
     assert go(tmp_path) == 0
     text = (tmp_path / "gap.json").read_text(encoding="utf-8")
     r = json.loads(text)
-    want = sim_gap.gap(list(Ledger(tmp_path / "ledger.jsonl")), OPENS, COSTS)
+    want = sim_gap.gap_forward(list(Ledger(tmp_path / "ledger.jsonl")),
+                               [("forward.json", json.loads((tmp_path / "forward.json").read_text()))], COSTS)
     assert r == want and list(r) == REPORT_KEYS and text.endswith("}\n")
     assert r["total_gap_usd"] == pytest.approx(0.337, abs=1e-6)
     said = capsys.readouterr().out
@@ -395,3 +396,135 @@ def test_the_runner_prices_fills_from_a_forward_file_forward_sim_wrote(tmp_path)
     open_ = 100 + (len(ds) - 2) * 0.1                              # synth's open is that day's close
     assert row["session_date"] == ds[-2].isoformat() and row["open"] == pytest.approx(open_)
     assert row["sim_price"] == pytest.approx(open_ * 1.00015, abs=1e-6)
+
+
+# ---- 26.7: the open and the costs of the day the session first appeared (A17, A18) ---------------
+
+def fwd(last, opens, costs_used=None):
+    """A forward file's fields the gap report reads."""
+    f = {"last_date": last, "opens": opens}
+    if costs_used is not None:
+        f["costs_used"] = costs_used
+    return f
+
+
+# A paper buy of 3 QQQ, signal 2026-12-03, so the session is 2026-12-04. Paper paid the raw open plus 1.5 bps.
+QBUY = (order("q", "QQQ", "buy", 3.0, "2026-12-03"), fill("q", "QQQ", "buy", 3.0, round(600.0 * 1.00015, 6)))
+F = 1 - 0.0015            # an ex-dividend after the fill scales every earlier open by this in a later file
+
+
+def test_a17_the_open_comes_from_the_earliest_file_that_holds_the_session_so_a_later_dividend_does_not_move_it():
+    day = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, COSTS)
+    later = fwd("2026-12-22", {"QQQ": [["2026-12-03", 599.0 * F], ["2026-12-04", 600.0 * F], ["2026-12-22", 610.0]]}, COSTS)
+    for order_ in ([("day.json", day), ("later.json", later)], [("later.json", later), ("day.json", day)]):
+        r = sim_gap.gap_forward(records(*QBUY), order_, COSTS)
+        (row,) = r["rows"]
+        assert row["open"] == 600.0 and row["sim_price"] == pytest.approx(600.0 * 1.00015, abs=1e-6)
+        assert row["gap_bps"] == pytest.approx(0.0, abs=1e-3) and r["total_gap_usd"] == pytest.approx(0.0, abs=1e-5)
+        assert row["forward_file"] == "day.json"
+    # the newest file alone is the old bug: a 15 bps bias that is not in the fill
+    (bad,) = sim_gap.gap_forward(records(*QBUY), [("later.json", later)], COSTS)["rows"]
+    assert bad["open"] == pytest.approx(600.0 * F) and bad["gap_bps"] == pytest.approx(15.0, abs=0.3)
+
+
+def test_a17_a_file_that_ends_before_the_session_is_passed_over():
+    short = fwd("2026-12-03", {"QQQ": [["2026-12-03", 599.0]]}, COSTS)
+    full = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, COSTS)
+    (row,) = sim_gap.gap_forward(records(*QBUY), [("a.json", short), ("b.json", full)], COSTS)["rows"]
+    assert row["forward_file"] == "b.json" and row["open"] == 600.0
+
+
+def test_a17_each_fill_takes_its_own_files_open():
+    one = fwd("2026-12-04", {"SPY": [["2026-12-03", 100.0], ["2026-12-04", 200.0]]}, COSTS)
+    two = fwd("2026-12-07", {"SPY": [["2026-12-03", 100.0 * F], ["2026-12-04", 200.0 * F], ["2026-12-07", 210.0 * F]]}, COSTS)
+    r = sim_gap.gap_forward(records(*BUY, *SELL), [("one.json", one), ("two.json", two)], COSTS)
+    assert [(x["forward_file"], x["session_date"], x["open"]) for x in r["rows"]] == [
+        ("one.json", "2026-12-04", 200.0), ("two.json", "2026-12-07", pytest.approx(210.0 * F))]
+
+
+def test_a17_a_fill_no_file_holds_is_left_out_as_no_open():
+    only = fwd("2026-12-03", {"QQQ": [["2026-12-03", 599.0]]}, COSTS)
+    r = sim_gap.gap_forward(records(*QBUY), [("a.json", only)], COSTS)
+    assert r["rows"] == [] and r["left_out"][0]["reason"] == "no open"
+
+
+def test_a18_the_costs_come_from_costs_used_of_the_file_the_open_came_from():
+    old = dict(COSTS, half_spread_bps=3.0, slippage_bps=2.0)               # the costs the day's run used
+    day = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, old)
+    later = fwd("2026-12-22", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0], ["2026-12-22", 610.0]]}, COSTS)
+    (row,) = sim_gap.gap_forward(records(*QBUY), [("day.json", day), ("later.json", later)], COSTS)["rows"]
+    assert row["sim_price"] == pytest.approx(600.0 * 1.0005, abs=1e-6) and row["costs_from"] == "costs_used"
+    # a later edit of config/costs.yaml (the `costs` argument) does not move the old row
+    edited = dict(COSTS, half_spread_bps=50.0)
+    (again,) = sim_gap.gap_forward(records(*QBUY), [("day.json", day)], edited)["rows"]
+    assert again == row
+
+
+def test_a18_a_crypto_fill_uses_the_crypto_costs_of_costs_used():
+    used = dict(COSTS, crypto=dict(COSTS["crypto"], half_spread_bps=20, slippage_bps=20))
+    f = fwd("2026-12-06", {"BTC/USD": [["2026-12-05", 50000.0], ["2026-12-06", 60000.0]]}, used)
+    (row,) = sim_gap.gap_forward(records(*CRYPTO), [("f.json", f)], COSTS)["rows"]
+    assert row["sim_price"] == pytest.approx(60000.0 * 1.004, abs=1e-6)
+
+
+def test_a18_a_file_without_costs_used_falls_back_to_the_costs_file_and_says_so():
+    f = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]})
+    (row,) = sim_gap.gap_forward(records(*QBUY), [("f.json", f)], COSTS)["rows"]
+    assert row["sim_price"] == pytest.approx(600.0 * 1.00015, abs=1e-6)
+    assert row["costs_from"] == "costs file" and row["forward_file"] == "f.json"
+
+
+def test_a18_a_costs_used_that_fails_validation_is_refused_naming_the_file():
+    f = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, {"half_spread_bps": -1})
+    with pytest.raises(sim_gap.GapError, match="f.json"):
+        sim_gap.gap_forward(records(*QBUY), [("f.json", f)], COSTS)
+
+
+def test_the_one_file_form_reports_where_its_costs_came_from():
+    (row,) = sim_gap.gap(records(*BUY), OPENS, COSTS)["rows"]
+    assert row["forward_file"] is None and row["costs_from"] == "costs file"
+
+
+def runner_files(tmp_path, forwards, items=QBUY):
+    files(tmp_path, [*items])
+    folder = tmp_path / "fw"
+    folder.mkdir()
+    for name, f in forwards.items():
+        (folder / name).write_text(json.dumps(f))
+    return folder
+
+
+def test_the_runner_takes_a_folder_and_picks_the_earliest_file_holding_the_session(tmp_path, capsys):
+    day = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, COSTS)
+    later = fwd("2026-12-22", {"QQQ": [["2026-12-03", 599.0 * F], ["2026-12-04", 600.0 * F], ["2026-12-22", 610.0]]}, COSTS)
+    rerun = fwd("2026-12-30", {"QQQ": [["2026-12-04", 1.0], ["2026-12-05", 1.0]]}, COSTS)
+    folder = runner_files(tmp_path, {"2026-12-05.json": day, "2026-12-23.json": later, "2026-12-05.rerun-7.json": rerun})
+    assert go(tmp_path, forward=folder) == 0
+    (row,) = json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))["rows"]
+    assert row["forward_file"] == "2026-12-05.json" and row["open"] == 600.0 and row["costs_from"] == "costs_used"
+    assert "2026-12-05.json" in capsys.readouterr().out
+
+
+def test_the_runner_takes_several_files(tmp_path):
+    day = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, COSTS)
+    later = fwd("2026-12-22", {"QQQ": [["2026-12-03", 599.0 * F], ["2026-12-04", 600.0 * F], ["2026-12-22", 610.0]]}, COSTS)
+    folder = runner_files(tmp_path, {"b.json": later, "a.json": day})
+    argv = ["--ledger", str(tmp_path / "ledger.jsonl"), "--forward", str(folder / "b.json"), str(folder / "a.json"),
+            "--costs", str(tmp_path / "costs.yaml"), "--out", str(tmp_path / "gap.json")]
+    assert runner.main(argv) == 0
+    (row,) = json.loads((tmp_path / "gap.json").read_text(encoding="utf-8"))["rows"]
+    assert row["forward_file"] == "a.json" and row["open"] == 600.0
+
+
+def test_the_runner_skips_a_folder_file_written_before_opens_but_refuses_a_named_one(tmp_path):
+    day = fwd("2026-12-04", {"QQQ": [["2026-12-03", 599.0], ["2026-12-04", 600.0]]}, COSTS)
+    folder = runner_files(tmp_path, {"2026-12-04.json": {"last_date": "2026-12-03", "days": 1}, "2026-12-05.json": day})
+    assert go(tmp_path, forward=folder) == 0
+    assert go(tmp_path, forward=folder / "2026-12-04.json") == 2
+
+
+def test_the_runner_refuses_an_empty_folder_or_one_with_no_usable_file(tmp_path, capsys):
+    folder = runner_files(tmp_path, {})
+    assert go(tmp_path, forward=folder) == 2 and "forward" in capsys.readouterr().err
+    (folder / "x.json").write_text("{not json")
+    assert go(tmp_path, forward=folder) == 2

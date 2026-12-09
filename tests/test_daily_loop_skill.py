@@ -383,7 +383,7 @@ def line_starting(start):
 def test_a1_gap_report_runs_on_the_fetched_paper_ledger_and_the_days_forward_file():
     cmd, text = gap_command(), gap_point()
     assert "git show origin/paper-ledger:ledger.jsonl > <tmp>/ledger.jsonl" in text
-    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward.json" in cmd
+    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward-days" in cmd
     assert "--out <tmp>/gap.json" in cmd
     assert "exit code" in text
     # the forward file is copied before the command, and the ledger is fetched before that
@@ -391,6 +391,16 @@ def test_a1_gap_report_runs_on_the_fetched_paper_ledger_and_the_days_forward_fil
     assert SKILL.index("scripts/sim_gap.py") > SKILL.index("git fetch origin paper-ledger")
     assert SKILL.index("scripts/sim_gap.py") < SKILL.index("6. **Decide.**")
     assert "gap report" in step("Paper results")[1]
+
+
+def test_26_7_gap_report_copies_every_day_file_and_prices_from_the_earliest_that_holds_the_session():
+    text = gap_point()
+    assert "git ls-tree --name-only origin/daily-sim forward/" in text
+    assert "git show origin/daily-sim:forward/YYYY-MM-DD.json > <tmp>/forward-days/YYYY-MM-DD.json" in text
+    assert "`.rerun-`" in text
+    assert "earliest forward file that holds its session" in text and "never the newest file's" in text
+    assert "`costs_used`" in text and "`forward_file`" in text and "`costs_from`" in text
+    assert "--forward <tmp>/forward.json" not in gap_command()
 
 
 def test_a1_gap_command_passes_only_flags_the_script_has_and_every_required_one():
