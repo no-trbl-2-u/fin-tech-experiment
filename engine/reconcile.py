@@ -42,11 +42,30 @@ def _good_usd(v):
     return type(v) in (int, float) and math.isfinite(v) and v > 0
 
 
+def _finite(v):
+    """float(v) when it is a finite number, else None (NaN, infinity, None and text are not numbers)."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _check_tolerance(name, v):
+    x = _finite(v)
+    if x is None or x < 0 or type(v) is bool:
+        raise ValueError(f"{name} must be a finite number at or above 0, not {v!r}")
+
+
 def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=None,
               qty_tolerance=1e-6, broker=None, record=True, account_starting_cash=None):
     """tolerance is in USD (cash); qty_tolerance in shares. broker filters fills by their
     "broker" field (SimBroker fills have none, so leave None for it). A starting_cash note counts when it
-    names no broker or the same one. account_starting_cash: see the module note (a slice of an account)."""
+    names no broker or the same one. account_starting_cash: see the module note (a slice of an account).
+    A broker cash or quantity that is not a finite number (27.10, D107) is a difference, never a match; a
+    tolerance that is not a finite number at or above 0 raises ValueError before anything is read or written."""
+    _check_tolerance("tolerance", tolerance)
+    _check_tolerance("qty_tolerance", qty_tolerance)
     diffs, pos, start = [], {}, starting_cash
     acct, acct_set = account_starting_cash, account_starting_cash is not None
     cash, note_seen = None, False
@@ -68,25 +87,41 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
             sign = 1 if p["side"] == "buy" else -1
             pos[p["symbol"]] = pos.get(p["symbol"], 0.0) + sign * q
             cash = (cash or 0.0) - sign * q * mult * px - fee
+    broker_cash_n = _finite(broker_cash)
+    cash_bad = broker_cash_n is None
+    if cash_bad:
+        diffs.append({"item": "cash: the broker's cash is not a finite number", "ledger": None, "broker": None,
+                      "diff": None})
     if start is None:
         diffs.append({"item": "starting_cash", "ledger": None, "broker": None,
                       "diff": "no starting-cash record: cannot reconcile"})
         led_cash = None
     else:
         led_cash = start + (cash or 0.0)
-        broker_cash = float(broker_cash)
-        if acct_set and not _good_usd(acct):
+        if cash_bad:
+            pass                                        # reported above, with or without a starting cash
+        elif acct_set and not _good_usd(acct):
             diffs.append({"item": "account_starting_cash", "ledger": None, "broker": None,
                           "diff": "account starting cash is not a positive number: cannot compare the slice"})
         else:
+            broker_cash = broker_cash_n
             if acct_set:
                 broker_cash = broker_cash - float(acct) + start       # the account's cash read as the slice's
             d = broker_cash - led_cash
             if abs(d) > tolerance:
                 diffs.append({"item": "cash", "ledger": led_cash, "broker": broker_cash, "diff": d})
     pos = {s: q for s, q in pos.items() if abs(q) > qty_tolerance}
-    bp = {s: float(q) for s, q in dict(broker_positions).items() if abs(float(q)) > qty_tolerance}
-    for s in sorted(set(pos) | set(bp)):
+    bp, bad_qty = {}, []
+    for s, q in dict(broker_positions).items():
+        n = _finite(q)
+        if n is None:
+            bad_qty.append(s)
+        elif abs(n) > qty_tolerance:
+            bp[s] = n
+    for s in sorted(bad_qty):
+        diffs.append({"item": f"position:{s}: the broker's quantity is not a finite number",
+                      "ledger": pos.get(s, 0.0), "broker": None, "diff": None})
+    for s in sorted((set(pos) | set(bp)) - set(bad_qty)):
         d = bp.get(s, 0.0) - pos.get(s, 0.0)
         if abs(d) > qty_tolerance:
             diffs.append({"item": f"position:{s}", "ledger": pos.get(s, 0.0),
