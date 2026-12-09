@@ -564,3 +564,30 @@ def test_20_9_a13_a_crypto_line_says_its_costs_are_assumed(tmp_path):
     stock, crypto = trials.from_forward(doc, recorded="2026-12-09")
     assert crypto["gate"]["costs_assumed"] is True
     assert "costs_assumed" not in stock["gate"]
+
+
+# ---- plan/25, chunk 25.6 (A12, P1-J, D45): a line records the loop's date, not the machine's -------------------
+
+def _clock(monkeypatch, day):
+    """The machine's date, as `trials.line` reads it."""
+    real = trials.date
+
+    class Day(real):
+        @classmethod
+        def today(cls):
+            return real.fromisoformat(day)
+    monkeypatch.setattr(trials, "date", Day)
+
+
+def test_25_6_a12_loop_decision_writes_recorded_equal_to_its_date_on_another_days_clock(tmp_path, monkeypatch):
+    _clock(monkeypatch, "2026-12-08")                                 # the machine says the 8th
+    (tmp_path / "f.json").write_text(json.dumps(forward([QQQ_VT, SPY])))
+    assert decide(tmp_path, "2026-12-07") == 0                        # the loop is deciding the 7th
+    assert {d["recorded"] for d in trials.read(tmp_path / "trials.jsonl")} == {"2026-12-07"}
+
+
+def test_25_6_a12_registry_lines_pass_the_day_to_every_line_and_the_default_is_still_today(monkeypatch):
+    _clock(monkeypatch, "2026-12-08")
+    doc = forward([QQQ_VT, SPY])
+    assert {d["recorded"] for d in ld.registry_lines(doc, ROOT / "results", "2026-12-07")} == {"2026-12-07"}
+    assert {d["recorded"] for d in ld.registry_lines(doc, None)} == {"2026-12-08"}         # no day given: the clock

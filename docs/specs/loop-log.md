@@ -1158,7 +1158,7 @@ Code: `engine/trials.py` (plan spec 18, chunk 18.1, acceptance A1; ADR-0036). Ev
 
 | Field | Meaning |
 |---|---|
-| `recorded` | The day the line was written, `YYYY-MM-DD`. |
+| `recorded` | The day the line was written, `YYYY-MM-DD`: the caller's date. `loop_decision.py` passes its `--date` (the loop's ET date) to every line it adds, so the machine's clock never decides it (25.6); `engine/generator.py` passes its day; a caller that passes none (`run_grid.py`, `forward_sim.py`, `run_backtest.py`) gets the machine's date. |
 | `source` | `grid` (`scripts/run_grid.py` or a stored `results/grid-NNNN.json`), `backtest` (a stored `results/NNNN-*.json`), `forward` (an entry of a forward file's `results`) or `loop`. |
 | `run` | The experiment number for a grid or a backtest; null for a forward evaluation. |
 | `rule` | The rule as evaluated: a grid's whole `combo` (its cost dial and any limit dial included), a forward entry's `rule`, or null for the AI trader. |
