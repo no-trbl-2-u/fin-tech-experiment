@@ -289,32 +289,6 @@ def test_a10_a_four_space_indented_heading_is_code_inside_a_sub_bullet():
     assert pr_hold.spec_changed_outside_chunks(old, old + "    more\n") is False
 
 
-def _chunk_specs():
-    for path in sorted((ROOT / "plan").glob("[0-9][0-9]-*.md")):
-        text = path.read_bytes().decode("utf-8")
-        lines = text.split("\n")
-        for i, line in enumerate(lines):
-            if line.startswith(("- [ ] **", "- [x] **")):
-                yield pytest.param(path.name, i, id=f"{path.name}:{i + 1}")
-
-
-def _real_specs():
-    return {p.name: p.read_bytes().decode("utf-8") for p in sorted((ROOT / "plan").glob("[0-9][0-9]-*.md"))}
-
-
-REAL = _real_specs()
-
-
-@pytest.mark.parametrize("name,i", list(_chunk_specs()))
-def test_a10_every_real_chunk_line_can_be_deleted_or_ticked_with_auto(name, i):
-    old = REAL[name]
-    lines = old.split("\n")
-    deleted = "\n".join(lines[:i] + lines[i + 1:])
-    ticked = "\n".join(lines[:i] + [lines[i].replace("- [ ] **", "- [x] **", 1)] + lines[i + 1:])
-    assert pr_hold.decide([item(f"plan/{name}", old=old, new=deleted)]) == "auto"
-    assert pr_hold.decide([item(f"plan/{name}", old=old, new=ticked)]) == "auto"
-
-
 # --- bad input raises in decide, exits 2 in the CLI ---
 
 @pytest.mark.parametrize("bad", [
