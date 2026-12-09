@@ -106,9 +106,10 @@ class _Strict(yaml.SafeLoader):
 
     def construct_mapping(self, node, deep=False):
         if isinstance(node, yaml.MappingNode):
-            self.flatten_mapping(node)
             seen = set()
             for knode, _ in node.value:
+                if knode.tag == "tag:yaml.org,2002:merge":      # `<<` merges; an override of a merged key is no repeat
+                    continue
                 try:
                     k = self.construct_object(knode, deep=True)
                     hash(k)
@@ -117,10 +118,11 @@ class _Strict(yaml.SafeLoader):
                 if k in seen:
                     raise RulesError(f"{self._where(knode)}: {k}: key repeated at one level; keep one")
                 seen.add(k)
+            self.flatten_mapping(node)
         return super().construct_mapping(node, deep=deep)
 
     def _no_zero(self, node):
-        if re.match(r"[-+]?0\d", node.value):
+        if re.match(r"[-+]?0_*\d", node.value):
             raise RulesError(f"{self._where(node)}: {node.value}: a number with a leading zero is refused "
                              f"(YAML reads 010 as octal 8); write it without the zero")
 

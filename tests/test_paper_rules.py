@@ -138,3 +138,16 @@ def test_numbers_without_a_leading_zero_still_read(text):
 
 def test_strings_that_start_with_a_zero_are_not_numbers():
     assert pr.parse("reason: '010'\nsymbol: QQQ\n") == {"reason": "010", "symbol": "QQQ"}
+
+
+def test_a_merge_key_override_is_not_a_repeated_key():
+    doc = pr.parse("a: &a {x: 1, m: 1}\ny: {<<: *a, m: 2}\n")
+    assert doc["y"] == {"x": 1, "m": 2}
+    with pytest.raises(pr.RulesError, match="m"):
+        pr.parse("a: &a {x: 1}\ny: {<<: *a, m: 1, m: 2}\n")
+
+
+@pytest.mark.parametrize("text", ["months: 0_1", "months: 0_10", "vol_target: 0_1.5"])
+def test_a_leading_zero_hidden_by_an_underscore_is_refused(text):
+    with pytest.raises(pr.RulesError, match="leading zero"):
+        pr.parse(text + "\n", "x.yaml")
