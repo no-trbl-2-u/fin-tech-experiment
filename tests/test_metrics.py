@@ -94,3 +94,20 @@ def test_a_curve_or_benchmark_with_a_bad_start_equity_is_refused_by_name(bad):
     bars = make_bars([d0 + timedelta(days=i) for i in range(3)], [100.0, 101.0, 102.0])
     with pytest.raises(MetricsError, match="start equity"):
         benchmark_curve(bars, [b.date for b in bars], bad)
+
+
+# ---- 26.22 (MU-K): volatility is the sample sd about the mean, whatever the mean ------------------------------
+
+def test_mu_k_volatility_is_the_sample_sd_of_daily_returns_when_their_mean_is_not_zero():
+    import statistics
+    vals = [100.0, 103.0, 101.0, 106.0, 109.0, 107.0, 112.0]            # returns with a mean near +1.9% a day
+    rets = [vals[i + 1] / vals[i] - 1 for i in range(len(vals) - 1)]
+    assert abs(statistics.fmean(rets)) > 0.01
+    assert compute(curve(vals))["volatility"] == pytest.approx(statistics.stdev(rets) * math.sqrt(252), abs=1e-12)
+    assert compute(curve(vals), periods_per_year=365)["volatility"] == pytest.approx(
+        statistics.stdev(rets) * math.sqrt(365), abs=1e-12)
+    falling = [100.0 * 0.99 ** i * (1.004 if i % 2 else 1.0) for i in range(8)]       # a negative mean
+    r2 = [falling[i + 1] / falling[i] - 1 for i in range(len(falling) - 1)]
+    assert compute(curve(falling))["volatility"] == pytest.approx(statistics.stdev(r2) * math.sqrt(252), abs=1e-12)
+    # two points make one return: no spread to measure, so exactly 0.0 (not 1)
+    assert compute(curve([100.0, 110.0]))["volatility"] == 0.0

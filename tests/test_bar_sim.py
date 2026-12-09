@@ -282,3 +282,203 @@ def test_a_near_clone_and_a_worse_rule_pass_about_as_often_as_a_clone():
         assert abs(r - ref["rates"][label]["2"]) <= b, (label, r, ref["rates"][label]["2"], b)
     assert got["near_clone"].sum() >= 15                              # the near-clone does pass: not a vacuous bound
     assert 0.5 * got["clone"].sum() <= got["worse"].sum() <= got["clone"].sum()
+
+
+# --- the process mode: the bar as coded past its first change (plan/27, chunk 27.1; BD-J, D95) -----------------------
+# Readings of the loop (D95), not rules: every session each rule other than the rule in force is a challenger, judged by
+# the bar against the rule in force; at most one change a session, to the passing challenger with the largest limb 4
+# value; the replaced rule rejoins as a challenger; limb 5 stays against the day-one shadow (series 0); N fixed (K + 1
+# or 168) or the number of rules in the file as the registry grows; a late rule is back-filled from the forward start
+# (P1-B). A change made on session s is dated session s's last curve date.
+
+# (name, yearly Sharpes of every rule, correlation, session each rule joins the file or None for all from day one)
+PROC_AGREE = [
+    ("proc_K3_r05", [4.0] * 4, 0.5, None),
+    ("proc_K5_r09", [4.0] * 6, 0.9, None),
+    ("proc_grow_r09", [4.0] * 8, 0.9, [1, 1, 1, 1, 20, 40, 60, 80]),
+]
+PROC_H = 140           # curve points of an agreement case
+PROC_PATHS = 6
+PROC_FROM = 55         # sessions compared: from here (no limb 1 pass before 60) to PROC_H
+
+
+def _proc_case(case):
+    name, sharpes, rho, avail = case
+    eq = bs.gen_equity(bs.rng_for(name), PROC_PATHS, sharpes, rho, PROC_H)
+    avail = np.ones(len(sharpes), int) if avail is None else np.asarray(avail)
+    return eq, avail
+
+
+def _close(copy, real):
+    """One limb of the copy against the real one: `ok` exactly; the value exactly, the Deflated Sharpe to its
+    rounding (the real one is rounded to 4 places) and the returns of limb 5 to theirs (6 places)."""
+    if copy["ok"] != real["ok"]:
+        return False
+    a, b = copy["value"], real["value"]
+    if isinstance(b, dict):
+        return (isinstance(a, dict) and a["sessions"] == b["sessions"]
+                and abs(a["challenger"] - b["challenger"]) <= 1.0001e-6 and abs(a["shadow"] - b["shadow"]) <= 1.0001e-6)
+    if isinstance(b, float) and not isinstance(b, bool):
+        return a is not None and abs(a - b) <= 1.0001e-4
+    return a == b
+
+
+@pytest.mark.parametrize("case", PROC_AGREE, ids=[c[0] for c in PROC_AGREE])
+def test_process_copy_equals_real_evidence_after_a_first_and_a_second_change(case):
+    """A1 (BD-J, D95): the loop is run session after session through the real `evidence()`, the decision log growing
+    as it changes, and at every (path, session, challenger) point the copy's six limbs equal the real ones, value and
+    ok. The real run picks among the passing challengers by the largest limb 4 value; the copy's process makes the
+    same changes on the same sessions. After a first and a second logged change the dwell and budget limbs count from
+    the last change, limb 5 reads the day-one shadow, and a replaced rule is judged again as a challenger."""
+    eq, avail = _proc_case(case)
+    m = eq.shape[1]
+    for label in ("K+1", 168):
+        n_t = bs.proc_n(avail, PROC_H, label)
+        static = bs.proc_static(eq, avail, n_t, values=True)
+        inforce, changed = bs.run_process(static)
+        seen = {"second": 0, "dwell_flip": set(), "replaced_judged": 0, "replaced_passed": 0, "late_in_force": 0}
+        for p in range(eq.shape[0]):
+            curves = bs._curves(eq[p])[1]
+            cur, log, replaced = 0, [], set()
+            for t in range(2, PROC_H + 1):
+                present = [i for i in range(m) if avail[i] <= t]
+                doc = bs.process_doc(curves, t, present, cur)
+                changes = [s for s in range(2, t) if changed[p, s]]
+                passing = {}
+                for k in present:
+                    if k == cur or t < PROC_FROM:
+                        continue
+                    real = ld.evidence(log, bs.proc_rule(cur), bs.proc_rule(k), doc, {"n": int(n_t[t]), "effective": int(n_t[t])})
+                    copy = bs.proc_limbs(eq[p], static, p, k, t, changes)
+                    for limb in ld.LIMBS:
+                        assert _close(copy[limb], real["limbs"][limb]), (case[0], label, p, t, k, limb, copy[limb], real["limbs"][limb])
+                    if real["passed"]:
+                        passing[k] = real["limbs"]["deflated_sharpe"]["value"]
+                    if log:
+                        seen["dwell_flip"].add(real["limbs"]["dwell"]["ok"])
+                    if k in replaced:
+                        seen["replaced_judged"] += 1
+                        seen["replaced_passed"] += real["passed"]
+                if passing:
+                    best = max(passing.values())
+                    pick = int(inforce[p, t])
+                    assert pick in passing and passing[pick] == best, (case[0], label, p, t, passing, pick)
+                    log.append({"date": curves[0][t - 1][0], "action": "changed"})
+                    if cur != 0:
+                        replaced.add(cur)
+                    cur = pick
+                    seen["late_in_force"] += avail[pick] > 1
+                assert bool(changed[p, t]) == bool(passing) and int(inforce[p, t]) == cur, (case[0], label, p, t)
+            seen["second"] += len(log) >= 2
+        assert seen["second"] >= 1 and seen["dwell_flip"] == {True, False}, (case[0], label, seen)
+        if case[0] != "proc_K3_r05" or label == "K+1":
+            assert seen["replaced_judged"] > 0, (case[0], label, seen)
+        if case[3] is not None and label == "K+1":
+            assert seen["late_in_force"] >= 1, (case[0], label, seen)
+
+
+def test_process_copy_reaches_a_replaced_rule_again():
+    """A1: across the agreement cases a rule replaced at a change (not the day-one rule, which never beats itself)
+    passes the bar again as a challenger, so the copy does not drop it."""
+    hits = 0
+    for case in PROC_AGREE:
+        eq, avail = _proc_case(case)
+        for label in ("K+1", 168):
+            static = bs.proc_static(eq, avail, bs.proc_n(avail, PROC_H, label))
+            inforce, changed = bs.run_process(static)
+            for p in range(eq.shape[0]):
+                seq = [int(inforce[p, t]) for t in range(2, PROC_H + 1) if changed[p, t]]
+                hits += any(r in seq[:i] for i, r in enumerate(seq) if i)
+    assert hits >= 1
+
+
+def test_process_gates_the_second_change_by_the_real_numbers():
+    """The process reads its gates from the real module (20 sessions of dwell, one change in 20 sessions), so no two
+    changes of one path are closer than MIN_DWELL and CHANGE_WINDOW sessions, and none comes before limb 1's 60."""
+    eq, avail = _proc_case(PROC_AGREE[1])
+    static = bs.proc_static(eq, avail, bs.proc_n(avail, PROC_H, "K+1"))
+    _, changed = bs.run_process(static)
+    for p in range(eq.shape[0]):
+        s = np.nonzero(changed[p])[0]
+        assert (s >= ld.MIN_CHALLENGER_SESSIONS).all()
+        assert (np.diff(s) >= max(ld.MIN_DWELL, ld.CHANGE_WINDOW)).all(), s
+
+
+# A2: the change rate of the process, pinned (BD-J; D52 bounds, descriptive, not a target). Reference: the recorded
+# full run (results/analysis-bar-sim-2026-12-09/process/), whose first 500 sessions of its first 1,500 paths are the
+# CI paths. Values per (cell, N): (mean changes per path by 500, share of paths with 2 or more changes by 500; in
+# the growing cell, the share with any change by 500).
+PROC_REF = {
+    "proc_K5_r05": {"K+1": (1.577, 0.2071), "168": (0.2231, 0.0374)},
+    "proc_K5_r09": {"K+1": (2.9686, 0.3383), "168": (1.5266, 0.1961)},
+    "proc_grow_r09": {"K+1": (3.9138, 0.5094), "168": (2.6057, 0.3909)},
+}
+PROC_RECORD = RECORD / "process"
+
+
+@pytest.fixture(scope="module")
+def proc_ci():
+    import time
+    t0 = time.perf_counter()
+    rows = bs.run_process_cells(bs.PROC_CI_CELLS, bs.CI_PATHS, bs.PROC_CI_HORIZON, looks=(bs.PROC_CI_HORIZON,))
+    return rows, time.perf_counter() - t0
+
+
+@pytest.fixture(scope="module")
+def proc_ci_090():
+    return bs.run_process_cells(bs.PROC_CI_CELLS, bs.CI_PATHS, bs.PROC_CI_HORIZON, looks=(bs.PROC_CI_HORIZON,), bar=0.90)
+
+
+def _proc_outside(row):
+    """The measures of `row` outside their stated bounds."""
+    mean_ref, share_ref = PROC_REF[row["cell"]][str(row["N"])]
+    kind = bs.proc_share_kind(row["cell"])
+    out = []
+    lo, hi = bs.proc_mean_bounds(mean_ref, PROC_REF_SD[row["cell"]][str(row["N"])], bs.CI_PATHS)
+    if not lo <= row["mean_by_500"] <= hi:
+        out.append("mean")
+    b = bs.band(share_ref, bs.CI_PATHS)
+    if not share_ref - b <= row[f"{kind}_by_500"]["rate"] <= share_ref + b:
+        out.append(kind)
+    return out
+
+
+PROC_REF_SD = {
+    "proc_K5_r05": {"K+1": 3.4468, "168": 1.117},
+    "proc_K5_r09": {"K+1": 5.1062, "168": 3.6386},
+    "proc_grow_r09": {"K+1": 5.9636, "168": 4.8785},
+}  # per-path sd of the changes by 500 in the recorded run
+
+
+def test_process_change_rate_is_inside_the_stated_bounds(proc_ci):
+    """A2: at the CI seed, cell by cell (no edge; K 5 at 0.5 and 0.9; N of K + 1 and 168; at 0.9 a registry growing
+    by one rule every 20 sessions up to 60, back-filled), the mean changes per path and the share with two or more
+    (any, in the growing cell) by 500 sessions are inside the bounds. The CI cells run in under 30 seconds."""
+    rows, secs = proc_ci
+    assert {(r["cell"], str(r["N"])) for r in rows} == {(c, n) for c in PROC_REF for n in PROC_REF[c]}
+    for row in rows:
+        assert row["paths"] == bs.CI_PATHS and row["bar"] == ld.DSR_BAR
+        assert _proc_outside(row) == [], (row["cell"], row["N"], _proc_outside(row))
+    assert secs < 30, secs
+
+
+def test_process_copy_with_the_bar_at_090_lands_outside_the_bounds(proc_ci_090):
+    """A2: the bounds are a real test of the bar: read 0.95 as 0.90 and every cell leaves them, on both measures."""
+    assert {r["bar"] for r in proc_ci_090} == {0.90} and ld.DSR_BAR == 0.95
+    for row in proc_ci_090:
+        assert set(_proc_outside(row)) == {"mean", bs.proc_share_kind(row["cell"])}, (row["cell"], row["N"])
+
+
+def test_process_reference_is_the_recorded_run():
+    """The pinned table is the recorded full run, kept in a folder engine.trials does not count (D53)."""
+    run = json.loads((PROC_RECORD / "run.json").read_text())
+    assert run["seed"] == bs.SEED and run["bar"] == ld.DSR_BAR and run["run"] == "process"
+    assert run["horizon"] == 1260 and run["paths"] >= 1500
+    rows = json.loads((PROC_RECORD / "process_full.json").read_text())
+    got = {(r["cell"], str(r["N"])): r for r in rows}
+    for cell, by_n in PROC_REF.items():
+        for n, (mean, share) in by_n.items():
+            r = got[(cell, n)]
+            assert round(r["mean_by_500"], 4) == mean and round(r[f"{bs.proc_share_kind(cell)}_by_500"]["rate"], 4) == share
+            assert round(r["sd_by_500"], 4) == PROC_REF_SD[cell][n]
+    assert not list((ROOT / "results").glob("analysis-bar-sim*.json"))
