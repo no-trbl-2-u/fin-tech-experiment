@@ -50,6 +50,7 @@ Spec: docs/specs/loop-log.md, "Writing a line".
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,7 +90,12 @@ def load_rule(flag, path):
     if not isinstance(r, dict):
         raise DecisionError(f"{flag}: {path} must hold one rule, as config/paper_rules.yaml")
     try:
+        # a new rules file is checked strictly (A6): a key its strategy does not read is refused. A candidate-style
+        # mapping has no set_on or reason; they are not part of the trading rule, so they are filled for the check only.
+        paper_rules.check({"set_on": date.min, "reason": "-", **r})
         loop_log.rule_key(r)
+    except paper_rules.RulesError as e:
+        raise DecisionError(f"{flag}: {path}: {e}") from None
     except loop_log.LoopLogError as e:
         raise DecisionError(f"{flag}: {path}: {str(e).split(': ', 1)[-1]}") from None
     return loop_log.trading_rule(r)

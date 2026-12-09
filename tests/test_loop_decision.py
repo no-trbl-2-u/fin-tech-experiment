@@ -72,7 +72,7 @@ def test_full_rules_file_is_stored_as_trading_keys_only(box):
 
 
 def test_same_rule_written_differently_is_kept(box):
-    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\nmonths: 10\n"
+    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\n"
                                       "set_on: 2026-12-07\nreason: \"same rule, new reason\"\n", encoding="utf-8")
     assert run(box, after="spelled.yaml") == 0
     assert lines(box)[0]["action"] == "kept"
@@ -357,3 +357,26 @@ def test_check_rules_bad_rules_file_or_missing_flag_exits_2(box, capsys):
     with pytest.raises(SystemExit) as e:                                # --log and --date are needed
         ld.main(["--check-rules", str(box / "hold.yaml")])
     assert e.value.code == 2
+
+
+# ---- 24.4 fix: the strict key check (A6, A10) holds for --before, --after and --check-rules ---------------
+UNREAD = "symbol: QQQ\nstrategy: buyhold\nmonths: 6\nset_on: 2026-12-04\nset_by: claude\nreason: x\n"
+
+
+@pytest.mark.parametrize("flag", ["before", "after"])
+def test_an_unread_key_in_before_or_after_is_refused_naming_key_and_strategy(box, capsys, flag):
+    (box / "unread.yaml").write_text(UNREAD, encoding="utf-8")
+    bad(box, capsys, "months: strategy buyhold does not read it", **{flag: "unread.yaml"})
+    assert lines(box) is None
+
+
+def test_an_unread_key_in_a_candidate_style_rule_without_set_on_is_refused(box, capsys):
+    (box / "unread.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nmonths: 6\n", encoding="utf-8")
+    bad(box, capsys, "months: strategy buyhold does not read it", after="unread.yaml")
+
+
+def test_check_rules_refuses_an_unread_key(box, capsys):
+    (box / "unread.yaml").write_text(UNREAD, encoding="utf-8")
+    assert run(box) == 0
+    rc, _, err = check(box, capsys, rules="unread.yaml")
+    assert rc == 2 and "months: strategy buyhold does not read it" in err
