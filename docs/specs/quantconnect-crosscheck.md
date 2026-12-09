@@ -99,7 +99,8 @@ The holdout (2024-12-03 to 2026-12-02, ADR-0039) is never sent to QuantConnect:
 | `max_return_gap_pts` | 1.0 | \|our yearly return - QuantConnect's\| is MORE than this many percentage points |
 | `max_drawdown_gap_pts` | 3.0 | \|our largest drop - QuantConnect's\| is MORE than this many percentage points |
 
-A gap equal to the limit passes. A block holds the finalist back from the holdout until the gap is explained
+A gap equal to the limit passes: each gap is rounded to 6 decimals before it is compared, so a gap that
+reads exactly the limit as typed is not blocked by float error. No limit changes. A block holds the finalist back from the holdout until the gap is explained
 (ADR-0026); the explanation goes in the finalist's experiment page. The first control-rule port shows the
 normal gap; if it sits near or above a limit, that is a `[needs-user-call]` on retuning the knobs or fixing
 the cost match first (ADR-0041, "What would change this").
@@ -118,10 +119,17 @@ python scripts/crosscheck_gap.py --ours results/<our result>.json --qc-json <sta
   `statistics` (values like `"12.877%"`). `-` reads it from stdin, so the owner's paste works as is. A negative
   drawdown is read as its size.
 - `--config`: the limits, default `config/crosscheck.yaml`.
+- `--qc-start` and `--qc-end` (together, `YYYY-MM-DD`) and `--qc-capital`: the window and the starting cash
+  of the QuantConnect run, as the owner set them. Each given part is compared with our result's `start`,
+  `end` and `capital`; one that differs blocks (exit 1) even when both gaps are inside, and the verdict names
+  it (`window differs: ours ..., QuantConnect ...`, `capital differs: ...`). A part not given is said to be
+  not compared: the verdict prints `window not compared` and `capital not compared`. Our result must record
+  what is asked for (`start` and `end`, top level or under `metrics.strategy`; `capital`), or it is refused.
 - Prints both values, both gaps and both limits, then `PASS` or `BLOCK` with the reasons.
 - Exit 0 PASS, 1 BLOCK, 2 refused.
 
-Fails closed (refused, exit 2, counts as BLOCK): a missing, empty or non-numeric number; NaN or infinity; a
+Fails closed (refused, exit 2, counts as BLOCK): only one of `--qc-start` and `--qc-end`; a date not in
+`YYYY-MM-DD`; a capital that is not a number above 0; a missing, empty or non-numeric number; NaN or infinity; a
 yearly return outside -100%..1000% or a drop outside 0%..100%; only one of the two hand-typed numbers; both
 input forms at once; unreadable JSON or JSON without both labels; a result file without both metrics or that
 touches the holdout; a limits file that is missing, lacks a key, or holds a limit that is not a number above 0.
