@@ -487,3 +487,39 @@ def test_mu_x_an_ai_trader_result_does_not_change_the_deflated_sharpe_peers():
     f["results"].append({"kind": "ai_trader", "label": "AI trader", "curve": curve(days, 0.01, 77, sd=0.02)})
     after = ld.evidence([], HOLD, WEEKLY, f, COUNTED)["limbs"]["deflated_sharpe"]["value"]
     assert after == before
+
+
+# ---- 26.22 (MU-B): limb 5 reads the challenger's and the shadow's own first and last session --------------
+
+def _shadow_doc(shadow_last_delta):
+    """A forward file whose challenger runs 2000 -> 2200 over 80 sessions (+10%) on a zig-zag, and whose shadow
+    starts at 2000 and ends at the challenger's end plus `shadow_last_delta` on its own zig-zag."""
+    f = forward()
+    days = [d for d, _ in f["results"][1]["curve"]]
+    ch = [2000.0 + 200.0 * i / 79 + (7.0 if i % 3 == 1 else -5.0 if i % 3 == 2 else 0.0) for i in range(80)]
+    ch[-1] = 2200.0
+    sh = [2000.0 + 150.0 * i / 79 + (11.0 if i % 4 == 1 else -9.0 if i % 4 == 3 else 0.0) for i in range(80)]
+    sh[-1] = 2200.0 + shadow_last_delta
+    f["results"][1]["curve"] = [[d, v] for d, v in zip(days, ch)]
+    f["shadow"]["curve"] = [[d, v] for d, v in zip(days, sh)]
+    return f
+
+
+def _limb5(shadow_last_delta):
+    return ld.evidence([], HOLD, WEEKLY, _shadow_doc(shadow_last_delta), COUNTED)["limbs"]["beats_shadow"]
+
+
+def test_mu_b_limb_5_reports_the_two_returns_from_first_to_last_session():
+    v = _limb5(-22.0)["value"]
+    assert v["challenger"] == 0.1                                       # 2200 / 2000 - 1, not 2200 / 2000
+    assert v["shadow"] == pytest.approx(2178.0 / 2000.0 - 1, abs=1e-6)  # 0.089
+    assert v["sessions"] == 80
+
+
+def test_mu_b_a_challenger_one_cent_ahead_of_the_shadow_passes_and_one_cent_behind_fails():
+    # the shadow's last value is the challenger's end, less / plus a cent (a return of 0.1 +- 0.000005)
+    ahead, level, behind = _limb5(-0.01), _limb5(0.0), _limb5(0.01)
+    assert ahead["ok"] is True
+    assert level["ok"] is False                                         # a tie is not above
+    assert behind["ok"] is False
+    assert ahead["value"]["shadow"] < ahead["value"]["challenger"] < behind["value"]["shadow"]
