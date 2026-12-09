@@ -67,8 +67,9 @@ def replay(strategy_values, benchmark_values, n=1000, block=21, seed=0, dd_ratio
         sc, bc = [1.0], [1.0]
         s_eq = b_eq = 1.0
         for _b in range(nblocks):
-            start = rng.randrange(length - block + 1)
-            for j in range(start, start + block):
+            start = rng.randrange(length)             # circular blocks: every day drawn equally often (D28)
+            for k in range(block):
+                j = (start + k) % length
                 if len(sc) > length:
                     break
                 s_eq *= 1 + sr[j]

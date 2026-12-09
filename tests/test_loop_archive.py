@@ -385,3 +385,28 @@ def test_skill_dashboard_marks_generated_rules_and_shows_the_floor_never_a_zero(
     assert '"generated": true' in s9 and 'marked "generated"' in s9
     assert '"floor: best archived rule <label> <return>"' in s9
     assert '"no archived rules yet"' in s9 and "never as a zero" in s9
+
+
+# ---- 24.4: the rules, generated and archive files go through the strict reader (A10) ----------------
+@pytest.mark.parametrize("entry,word", [("- {symbol: QQQ, strategy: trend, months: 6, months: 7}\n", "months"),
+                                        ("- {symbol: QQQ, strategy: trend, months: 010}\n", "010")])
+@pytest.mark.parametrize("name", ["generated.yaml", "generated-archive.yaml"])
+def test_a_list_file_with_a_repeated_key_or_a_leading_zero_is_exit_2(box, capsys, name, entry, word):
+    forward(box, rows())
+    (box / name).write_text(entry, encoding="utf-8")
+    before = snapshot(box)
+    assert la.main(args(box)) == 2
+    assert snapshot(box) == before
+    err = capsys.readouterr().err
+    assert "loop_archive: bad input" in err and word in err
+
+
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_exit_2(box, capsys, text, word):
+    forward(box, rows())
+    (box / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                          encoding="utf-8")
+    before = snapshot(box)
+    assert la.main(args(box)) == 2
+    assert snapshot(box) == before
+    assert word in capsys.readouterr().err

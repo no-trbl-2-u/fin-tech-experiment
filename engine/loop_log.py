@@ -63,7 +63,7 @@ def _check_rule(field, rule):
     if meta:
         raise _bad(field, f"holds trading keys only, not {meta}")
     try:
-        paper_rules.check({**rule, "set_on": date.min, "reason": "-"})
+        paper_rules.check({**rule, "set_on": date.min, "reason": "-"}, strict=False)    # stored history reads (A7)
     except paper_rules.RulesError as e:
         raise _bad(field, str(e)) from None
     return _key(rule)
