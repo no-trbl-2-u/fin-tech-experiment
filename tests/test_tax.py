@@ -143,7 +143,7 @@ def simulate(tmp_path, cands, cost=None, forward=60):
 def test_each_result_and_the_benchmark_get_the_three_fields(tmp_path):
     r = simulate(tmp_path, [(CHOPPY, True), (SPY_HOLD, False)])
     for x in r["results"]:
-        assert list(x)[-3:] == FIELDS                             # the last three keys of an entry
+        assert list(x)[-4:] == FIELDS + ["weights"]               # the tax keys, then 26.13's `weights`
         assert all(isinstance(x[k], float) for k in FIELDS)
         assert x["start_equity"] == fs.CAPITAL                    # no fill before the first forward close
         assert x["end_equity"] / x["start_equity"] - 1 == pytest.approx(x["total_return"], abs=1e-12)
@@ -186,7 +186,7 @@ def test_the_three_fields_are_added_and_every_other_byte_is_what_it_was(tmp_path
     r = simulate(tmp_path, [(CHOPPY, True), (SPY_HOLD, False)], cost=dict(half_spread_bps=20.0, slippage_bps=10.0))
     text = json.dumps(r, indent=1, default=str)
     old = {k: v for k, v in r.items() if k not in ("benchmark_result", "shadow")}     # `shadow` since 18.8
-    old["results"] = [{k: v for k, v in x.items() if k not in FIELDS} for x in r["results"]]
+    old["results"] = [{k: v for k, v in x.items() if k not in FIELDS + ["weights"]} for x in r["results"]]
     assert list(old) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
                          "benchmark_curve", "costs_used", "cost_model", "opens", "baselines", "last_bars"]
     assert list(old["results"][0]) == ["rule", "label", "current", "total_return", "max_drawdown",

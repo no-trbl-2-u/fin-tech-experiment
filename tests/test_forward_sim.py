@@ -615,7 +615,7 @@ def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tm
         for x in full["results"]:
             assert list(x) == RESULT_KEYS + ["stressed", "fragile",      # the two new keys come last,
                                              "realised_pnl", "start_equity", "end_equity",   # then 14.5's three
-                                             "weights"]                                     # then 26.13's, last
+                                             "weights"]                                     # then 26.13's
         old = {k: v for k, v in full.items() if k not in COST_KEYS}
         old["results"] = [{k: x[k] for k in RESULT_KEYS} for x in full["results"]]
         return json.dumps(old, indent=1), full
@@ -1581,7 +1581,7 @@ def test_a32_each_rule_row_has_weights_one_entry_per_curve_date_and_every_other_
     r = json.loads(text)
     assert r["results"]
     for row in r["results"]:
-        assert list(row)[-1] == "weights"                         # additive, last
+        assert list(row)[list(row).index("end_equity") + 1] == "weights"      # additive, right after the tax fields
         assert [d for d, _ in row["weights"]] == [d for d, _ in row["curve"]]
         assert all(isinstance(w, dict) for _, w in row["weights"])
     hold = next(x for x in r["results"] if x["label"] == "QQQ hold")

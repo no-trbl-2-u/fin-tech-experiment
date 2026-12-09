@@ -161,7 +161,7 @@ Code: `engine/sim_gap.py` (`paper_watch`), `scripts/paper_watch.py` (the runner)
 
 ### What it does
 
-The gap report above prices fills. The paper watch compares what the paper run aimed to hold with what the simulator held for the same rule. The forward file carries, on each rule row, `weights`: `[[date, {symbol: weight}], ...]`, the target weights after each forward session's decision, one entry for each date of the row's `curve`, read from the simulator's own `decision` records (a session without one keeps the targets before it; a session before any decision holds `{}`). The AI trader's row and the baselines have none. The key is the last of the row, so every other field is as it was. The paper watch does not recompute rules from bars.
+The gap report above prices fills. The paper watch compares what the paper run aimed to hold with what the simulator held for the same rule. The forward file carries, on each rule row, `weights`: `[[date, {symbol: weight}], ...]`, the target weights after each forward session's decision, one entry for each date of the row's `curve`, read from the simulator's own `decision` records (a session without one keeps the targets before it; a session before any decision holds `{}`). The AI trader's row and the baselines have none. The key sits right after the row's tax fields (`end_equity`), so every other field is as it was and `generated` is still last. The paper watch does not recompute rules from bars.
 
 ### `paper_watch(ledger_records, forward, slice_usd=2000.0, limit_usd=40.0)`
 

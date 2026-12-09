@@ -12,7 +12,7 @@ A symbol with `/` in it has `_` in its place in the file name: BTC/USD is <bars-
 The output names the price series of every symbol loaded (`series`, and `benchmark_series` for the
 benchmark): feed, adjustment and whether that adjustment counts dividends in, read from the
 <SYMBOL>.meta.json that fetch_bars.py writes beside each CSV. No readable meta: "unknown", never true.
-Each rule row ends with `weights` (26.13): the target weights after each forward session's decision, read from the
+Each rule row has `weights` after its tax fields (26.13): the target weights after each forward session's decision, read from the
 run's own decision records.
 Baselines (plan/15): the fixed list in engine/baselines.py is scored with the same capital, limits and
 costs and written to a top-level `baselines` list, apart from `results`. It is the same whatever
@@ -136,7 +136,7 @@ def decision_weights(led, curve):
     return out
 
 
-def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False, weights=None):
+def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False, *, weights=None):
     """`_run` of the rule's strategy. A crypto pair runs as crypto, as the btc-trend baseline does (20.6): the run
     steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
     run and the doubled-cost run both cover exactly those dates. With `all_days`, a crypto rule's answer has one
@@ -179,7 +179,7 @@ def candidate_gap(rule, read, want, costs):
     return warmup.gap(rule, have, FORWARD_START)
 
 
-def _run(strategy, bars, end, limits, costs, runner=run, pnl=False, weights=None):
+def _run(strategy, bars, end, limits, costs, runner=run, pnl=False, *, weights=None):
     """One strategy from FORWARD_START to `end` on a fresh CAPITAL: (curve, fills, refusals).
 
     `bars` is one symbol's bars for `run`, or {symbol: bars} for `run_multi` (the AI trader's replay and a
@@ -521,13 +521,13 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         base = base[:4]
         curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
+        if wt and wt[0] is not None:                      # 26.13: right after the tax fields; `generated` stays last
+            res["results"][-1]["weights"] = wt[0]
         if paper_rules.is_crypto(c["symbol"]):            # 20.9: its costs are guesses (config/costs.yaml); no evidence
             res["results"][-1]["costs_assumed"] = True
             res["results"][-1]["max_drawdown_all_days"] = full     # 27.9: reported only, after costs_assumed
         if made and made[0]:
             res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
-        if wt and wt[0] is not None:                      # 26.13: after every other key; the target weights per session
-            res["results"][-1]["weights"] = wt[0]
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
         had = set(load)
         replay, feeds, described, note = (None, None, None, TOO_FEW.format(n=len(fwd))) if few else \

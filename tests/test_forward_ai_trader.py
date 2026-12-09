@@ -92,7 +92,7 @@ def test_a2_the_entry_is_the_last_result_with_a_rules_fields_and_a_decisions_cou
     assert list(e["stressed"]) == list(f["results"][0]["stressed"]) and e["fragile"] in (True, False, None)
     assert e["fills"] >= 3 and e["benchmark_return"] == f["results"][0]["benchmark_return"]
     for r in f["results"][:-1]:                              # a rule's entry gains no field
-        assert list(r) == RULE_KEYS
+        assert list(r) == RULE_KEYS + ["weights"]         # 26.13: the one key a rule's entry gained
     assert f["ai_trader_note"] is None
 
 
