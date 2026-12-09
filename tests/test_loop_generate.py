@@ -306,3 +306,24 @@ def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_exits_2(box, capsys,
     assert lg.main(args(box)) == 2
     assert snapshot(box) == before
     assert word in capsys.readouterr().err
+
+
+# ---- 24.4 fix: stored history still reads (A7); new proposals stay strict (A8) ---------------------------------
+def test_an_archive_entry_with_an_unread_key_still_reads(box):
+    (box / "generated-archive.yaml").write_text(
+        "- {symbol: QQQ, strategy: buyhold, months: 6, archived_on: '2026-12-06', reason: trails, sessions: 40, "
+        "return: 0.01, rule_in_force_return: 0.02}\n", encoding="utf-8")
+    assert lg.main(args(box)) == 0
+
+
+def test_a_generated_entry_with_an_unread_key_still_reads(box):
+    (box / "generated.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    assert lg.main(args(box)) == 0
+
+
+def test_a_candidates_entry_with_an_unread_key_is_refused(box, capsys):
+    (box / "candidates.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    before = snapshot(box)
+    assert lg.main(args(box)) == 2
+    assert snapshot(box) == before
+    assert "months" in capsys.readouterr().err

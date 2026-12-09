@@ -129,16 +129,17 @@ def _yaml_list(flag, path, missing_ok):
     return raw, doc
 
 
-def read_rules(flag, path, missing_ok=False, archive=False):
+def read_rules(flag, path, missing_ok=False, archive=False, strict=True):
     """(raw bytes, [trading rules]) of a candidates-shaped file. An archive entry (19.4, engine/archive.py) is the
-    rule's keys and archived_on, reason, sessions, return, rule_in_force_return: its trading keys are taken."""
+    rule's keys and archived_on, reason, sessions, return, rule_in_force_return: its trading keys are taken.
+    `strict=False` for stored history (the generated and archive files, A7): an unread key still reads."""
     raw, doc = _yaml_list(flag, path, missing_ok)
     out = []
     for i, e in enumerate(doc, 1):
         try:
             if archive:
                 e = arc.rule_of(e)
-            out.append(gen.checked(e))
+            out.append(gen.checked(e, strict=strict))
         except (gen.GeneratorError, arc.ArchiveError) as err:
             raise GenError(f"{flag}: entry {i}: {err}") from None
     return raw, out
@@ -243,8 +244,8 @@ def main(argv=None):
         except (OSError, paper_rules.RulesError, gen.GeneratorError, yaml.YAMLError) as e:
             raise GenError(f"rules: {e}") from None
         _, cands = read_rules("candidates", a.candidates)
-        graw, generated = read_rules("generated", a.generated, missing_ok=True)
-        _, archived = read_rules("archive", a.archive, missing_ok=True, archive=True)
+        graw, generated = read_rules("generated", a.generated, missing_ok=True, strict=False)
+        _, archived = read_rules("archive", a.archive, missing_ok=True, archive=True, strict=False)
         if a.trials:
             try:
                 trials.read(a.trials)
