@@ -561,3 +561,20 @@ def test_a28_each_spec_says_a_buy_short_of_cash_is_filled_for_the_cash(path):
     with open(os.path.join(root, path), encoding="utf-8") as f:
         text = " ".join(f.read().split())
     assert CLIP_PHRASE in text
+
+
+# ---- 26.22 (MU-H): the simulated broker fails closed too ----------------------------------------------------
+
+def test_mu_h_when_the_governor_check_raises_the_submit_is_a_logged_refusal(tmp_path, monkeypatch):
+    import engine.broker as eb
+
+    def boom(*a, **k):
+        raise ValueError("malformed limit")
+    monkeypatch.setattr(eb, "check", boom)
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "governor" and "error before check" in r.reasons[0]
+    assert b.positions() == {} and b.cash() == 10_000
+    rows = list(led)
+    assert kinds(led) == ["refusal"] and rows[0]["payload"]["source"] == "governor"

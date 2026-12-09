@@ -13,6 +13,7 @@ Code: `engine/broker.py`, `config/costs.yaml`. Status: draft. Cost model version
 - Long only, cash only. Realised P&L uses average cost, net of fees.
 - Tax: a flat short-term rate (`short_term_tax_rate` in `config/costs.yaml`: since ADR-0025 the default of the tax dial, no longer "TBD-owner") applied to net positive realised P&L in `tax_report()` only. See "Which tax rate is used where". It does not change cash or equity. No loss carry-forward, wash sales or long-term rate.
 - Governor account state: cumulative loss = max(0, starting cash - equity); daily loss = fall from the session-start equity; orders today = orders accepted this session.
+- When a session starts (26.25, D85; written from the code, no number moves): A session starts with the day-start equity taken from the previous close's marks and the held positions then marked at the open, so an overnight gap counts as that day's loss. `begin_session` takes the day-start equity first, with every mark still at the last close, then moves the marks of the session's bars to the open. The governor therefore sees the lower (or higher) equity before any fill: a gap down of 7% on a 50% position can reach the 3% daily loss stop on the session's first order. The order's `est_price` is not a mark and moves none. Test: `tests/test_spec_readings.py::test_a55_the_day_starts_from_the_closing_marks_and_the_open_marks_the_holdings_so_a_gap_is_a_loss`.
 
 ## Cash at the risk-free rate (plan spec 18, chunk 18.11)
 
@@ -57,6 +58,7 @@ Partial fills (beyond the one clip of a fractional buy to the cash), liquidity l
 
 - `test_fill_at_next_bar_open_not_signal_bar_close`, `test_order_cannot_fill_on_its_own_signal_bar`.
 - `test_costs_are_deducted_both_ways` (spread, slippage, commission, realised P&L).
+- 26.25: `tests/test_spec_readings.py` (the session-start reading above, with its anchor sentence).
 - `test_tax_is_reporting_only_not_cash`, `test_tax_zero_on_net_loss`.
 - `test_governor_refusal_is_written_to_ledger_as_refusal`, `test_governor_position_cap_applies`, `test_permanent_stop_after_losses_refuses_buys_allows_reducing_sell`, `test_orders_today_resets_each_session`.
 - `test_accepted_order_and_fill_are_logged`, `test_insufficient_cash_and_no_short`, `test_equity_marks_to_close`.

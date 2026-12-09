@@ -89,3 +89,17 @@ def test_every_span_or_date_inside_the_holdout_is_caught(obj):
 ])
 def test_forward_and_tuning_records_are_not_flagged(obj):
     assert holdout.holdout_hits(obj) == []
+
+
+# ---- 26.22 (MU-M): a date written as a full time stamp is still a date ------------------------------------------
+
+def test_mu_m_a_time_stamp_inside_the_holdout_is_caught_and_one_before_it_passes():
+    for obj in (
+        {"start": "2016-01-04", "end": "2024-12-03T00:00:00"},                     # the first holdout day, as a time stamp
+        {"start": "2016-01-04", "end": "2025-06-02T16:00:00+00:00"},
+        {"curve": [["2024-11-29T21:00:00", 1.0], ["2025-06-02T21:00:00", 1.2]]},
+        {"window": ["2016-01-04T00:00:00", "2026-12-02T23:59:59"]},
+    ):
+        assert holdout.holdout_hits(obj), obj
+    assert holdout.holdout_hits({"start": "2016-01-04T00:00:00", "end": "2024-12-02T23:59:59"}) == []
+    assert holdout._iso("2024-12-03T00:00:00") == holdout._iso("2024-12-03") is not None

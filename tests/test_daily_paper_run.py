@@ -145,6 +145,19 @@ def test_refuses_non_paper_limits(env, capsys):
     assert "paper" in capsys.readouterr().err and t.submitted == []
 
 
+def test_mu_i_the_script_refuses_non_paper_limits_in_its_own_words_before_the_adapter_is_built(env, capsys, monkeypatch):
+    (env / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits(mode="live", armed=True)))
+    built = []
+
+    def not_built(*a, **k):
+        built.append(1)
+        raise cli.AdapterError("stub: the adapter was built")
+    monkeypatch.setattr(cli, "AlpacaPaperBroker", not_built)
+    assert go(env, "--submit") == 2
+    assert "limits mode is not 'paper'; this script is paper only" in capsys.readouterr().err
+    assert built == []
+
+
 def test_refuses_stale_bars(env, capsys):
     assert go(env, data=FakeData(last=date(2026, 11, 10))) == 2
     assert "older than" in capsys.readouterr().err

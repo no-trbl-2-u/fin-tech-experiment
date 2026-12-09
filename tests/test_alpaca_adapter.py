@@ -728,3 +728,34 @@ def test_mu_z_waiting_order_age_is_in_minutes(tmp_path):
     assert br.refresh_pending(30, now=t0 + timedelta(minutes=30, seconds=30)).stale == [coid]
     assert br.cancel_stale(30, now=t0 + timedelta(minutes=30)).still_open == [coid]
     assert c.cancelled == []
+
+
+# ---- 26.22 (MU-D, MU-H) ----------------------------------------------------------------------------------
+
+def test_mu_d_the_daily_order_count_counts_this_brokers_order_rows_and_nothing_else(tmp_path):
+    from engine.alpaca_adapter import BROKER
+    br, led = build(tmp_path)
+    o = order().to_payload()
+    led.append("refusal", {"source": "governor", "reasons": ["x"], "order": o, "broker": BROKER})
+    led.append("note", {"msg": "a note that carries the broker's mark", "broker": BROKER})
+    led.append("fill", {"order": o, "broker": BROKER, "qty": 1, "price": 100.0})
+    assert br._account_state()["orders_today"] == 0                       # refusals, notes and fills are no orders
+    led.append("order", {"order": o, "broker": BROKER, "client_order_id": "a", "sent_as": "qty"})
+    led.append("order", {"order": o, "broker": BROKER, "client_order_id": "b", "sent_as": "qty"})
+    led.append("order", {"order": o, "broker": "sim", "client_order_id": "c", "sent_as": "qty"})   # not ours
+    assert br._account_state()["orders_today"] == 2
+
+
+def test_mu_h_when_the_governor_check_raises_the_submit_is_a_logged_refusal(tmp_path, monkeypatch):
+    import engine.alpaca_adapter as aa
+
+    def boom(*a, **k):
+        raise ValueError("malformed account answer")
+    monkeypatch.setattr(aa, "check", boom)
+    c = FakeClient()
+    br, led = build(tmp_path, client=c)
+    r = br.submit(order())
+    assert isinstance(r, Rejection) and r.source == "governor" and "error before check" in r.reasons[0]
+    assert c.submitted == []
+    rows = list(led)
+    assert [x["kind"] for x in rows] == ["refusal"] and "error before check" in rows[0]["payload"]["reasons"][0]
