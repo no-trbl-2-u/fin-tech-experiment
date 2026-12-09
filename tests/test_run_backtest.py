@@ -120,9 +120,12 @@ NEW_KEYS = ["cost_model", "costs_used", "fragile", "stressed"]
 SPEC18_KEYS = ["loss_basket", "data_sha256", "engine_commit", "engine_dirty", "limits_version"]                      # added by plan spec 18 (18.3); checked in their own tests
 
 
+LOOKBACK_KEYS = ["months"]          # 24.23: a trend run records its look-back
+
+
 def old_text(path):
     full = json.loads(path.read_text())
-    assert sorted(set(full) - set(SPEC18_KEYS)) == sorted(OLD_KEYS + NEW_KEYS)
+    assert sorted(set(full) - set(SPEC18_KEYS) - set(LOOKBACK_KEYS)) == sorted(OLD_KEYS + NEW_KEYS)
     return json.dumps({k: full[k] for k in OLD_KEYS}, indent=2, sort_keys=True)
 
 
@@ -212,3 +215,13 @@ def test_costs_that_cannot_be_doubled_stop_the_run_before_anything_is_written(en
     with pytest.raises(BrokerError):
         cli.main(a)
     assert not (env / "results").exists()
+
+
+def test_a_trend_run_records_its_lookback_and_a_buyhold_run_does_not(env):
+    """24.23, A44: the result file carries `months` for a trend run, so the registry can tell 6 from 10."""
+    assert cli.main(args(env, "m6", "trend", "--months", "6")) == 0
+    assert cli.main(args(env, "m10", "trend")) == 0
+    assert cli.main(args(env, "bh", "buyhold")) == 0
+    res = {n: json.loads((env / "results" / f"{n}.json").read_text()) for n in ("m6", "m10", "bh")}
+    assert res["m6"]["months"] == 6 and res["m10"]["months"] == 10
+    assert "months" not in res["bh"]
