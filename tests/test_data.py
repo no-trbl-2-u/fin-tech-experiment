@@ -120,3 +120,21 @@ def test_a20_validate_bars_refuses_high_below_low_but_allows_flat():
     with pytest.raises(DataError) as ei:
         validate_bars([bad])
     assert str(bars[0].date) in str(ei.value)
+
+
+@pytest.mark.parametrize("head", [
+    "Date,open,high,low,close,volume", "date,Open,high,low,close,volume", "DATE,OPEN,HIGH,LOW,CLOSE,VOLUME",
+])
+def test_load_refuses_a_header_in_another_letter_case_with_its_own_message(tmp_path, head):
+    p = tmp_path / "case.csv"
+    p.write_text(head + "\n2020-01-06,1,2,1,1,1\n")
+    with pytest.raises(DataError, match="lower case"):
+        load_bars_csv(p, clock=CLOCK)
+
+
+def test_load_wrong_names_keep_the_exact_header_message(tmp_path):
+    p = tmp_path / "names.csv"
+    p.write_text("date,open,high,low,close\n2020-01-06,1,2,1,1\n")
+    with pytest.raises(DataError, match="header must be exactly") as e:
+        load_bars_csv(p, clock=CLOCK)
+    assert "lower case" not in str(e.value)

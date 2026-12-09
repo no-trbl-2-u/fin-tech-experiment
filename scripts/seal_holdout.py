@@ -64,13 +64,7 @@ def seal_from_rev(rev, rels, sealed, root=ROOT):
                               check=True).stdout
         _, moved = holdout.split_rows(text.splitlines())
         if moved:
-            Path(sealed).parent.mkdir(parents=True, exist_ok=True)
-            new = not Path(sealed).exists() or Path(sealed).stat().st_size == 0
-            with open(sealed, "a", encoding="utf-8", newline="") as f:
-                if new:
-                    f.write(holdout.SEALED_HEADER + "\n")
-                for line in moved:
-                    f.write(f"{rel},{line}\n")
+            holdout.append_sealed(sealed, rel, moved)
         total += len(moved)
         print(f"{rel}@{rev}: {len(moved)} rows sealed")
     return total
