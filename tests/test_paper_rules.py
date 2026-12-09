@@ -74,3 +74,19 @@ def test_a6_ported_proof_cases_s4_opus_t4_and_s4_sonnet_t3_are_refused_by_load(t
     p.write_text("set_on: 2026-12-04\nreason: x\nsymbol: QQQ\n" + text)
     with pytest.raises(pr.RulesError, match=key):
         pr.load(p)
+
+
+@pytest.mark.parametrize("strategy, key, value", [
+    ("trend", "weeks", 26), ("trend_weekly", "months", 6), ("buyhold", "months", 10), ("buyhold", "weeks", 10),
+    ("tsmom", "weeks", 26), ("trend", "regimes", ["up-calm"]), ("trend_weekly", "regimes", ["up-calm"]),
+    ("tsmom", "regimes", ["up-calm"]), ("buyhold", "regimes", ["up-calm"])])
+def test_a6_a_key_the_strategy_does_not_read_is_refused_naming_key_and_strategy(strategy, key, value):
+    with pytest.raises(pr.RulesError) as e:
+        pr.check({**BASE, "strategy": strategy, key: value})
+    assert key in str(e.value) and strategy in str(e.value)
+
+
+def test_a6_the_keys_a_strategy_reads_are_still_taken():
+    for strategy, extra in (("trend", {"months": 6}), ("tsmom", {"months": 6}), ("trend_weekly", {"weeks": 26}),
+                            ("regime", {"regimes": ["up-calm"]}), ("buyhold", {})):
+        assert pr.check({**BASE, "strategy": strategy, **extra, "vol_target": 0.15})["strategy"] == strategy
