@@ -84,9 +84,11 @@ def _read(flag, path, missing_ok):
 
 def _yaml_list(flag, text):
     try:
-        doc = yaml.safe_load(text) if text else None
+        doc = paper_rules.parse(text, flag) if text else None
     except yaml.YAMLError:
         raise ArchiveInputError(f"{flag}: not a YAML file") from None
+    except paper_rules.RulesError as e:
+        raise ArchiveInputError(f"{flag}: {e}") from None
     if doc is None:
         return []
     if not isinstance(doc, list) or not all(isinstance(e, dict) for e in doc):
@@ -146,8 +148,8 @@ def without(text, gone):
     for line in text.splitlines(keepends=True):
         if line.startswith("- "):
             try:
-                doc = yaml.safe_load(line)
-            except yaml.YAMLError:
+                doc = paper_rules.parse(line, "generated")
+            except (yaml.YAMLError, paper_rules.RulesError):
                 doc = None
             if isinstance(doc, list) and len(doc) == 1 and isinstance(doc[0], dict):
                 try:
