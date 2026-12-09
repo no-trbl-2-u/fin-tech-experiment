@@ -198,3 +198,10 @@ def test_20_5_refuse_crypto_refuses_any_slash_and_any_non_ticker_shape(sym):
 def test_20_5_refuse_crypto_takes_a_plain_ticker():
     pr.refuse_crypto("QQQ")
     pr.refuse_crypto("SPY")
+
+
+@pytest.mark.parametrize("sym", ["ВТС", "СРУ"])   # Cyrillic look-alikes of BTC and SPY
+def test_a_non_ascii_look_alike_ticker_is_not_a_ticker(sym):
+    assert not pr.is_equity_ticker(sym)
+    with pytest.raises(pr.RulesError):
+        pr.refuse_crypto(sym)

@@ -900,3 +900,20 @@ def test_20_3_a_rule_changed_tonight_is_first_traded_at_the_next_evenings_paper_
     assert "comes before this loop" in s7
     assert "first traded at the next evening's run" in s7
     assert "picks the rules up at its 6:43 pm" not in s7
+
+
+def test_20_3_a_catch_up_run_before_4_pm_decides_the_previous_session():
+    m = re.search(r"The loop's date is.*?\n", SKILL)
+    para = " ".join(m.group(0).split())
+    assert "A run before 4 pm New York time on a session day" in para
+    assert "decides the previous session and uses that session's date" in para
+
+
+def test_20_3_step_2_counts_pending_runs_and_rechecks_before_dispatching():
+    s2 = step("forward simulation")[1]
+    assert "`pending`, `waiting` or `requested`" in s2
+    assert "re-check `last_date` before dispatching" in s2
+
+
+def test_20_3_step_7_says_an_edt_rule_can_be_traded_that_night():
+    assert "In EDT the loop (about 7:30 pm EDT) can come before the 7:43 pm EDT run" in step("Write the log")[1]

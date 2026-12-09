@@ -61,8 +61,8 @@ def is_crypto(symbol):
 
 
 def is_equity_ticker(symbol):
-    """True for the plain US equity ticker shape `check` accepts: one to five capital letters."""
-    return isinstance(symbol, str) and symbol.isalpha() and symbol.isupper() and len(symbol) <= 5
+    """True for the plain US equity ticker shape `check` accepts: one to five ASCII capital letters."""
+    return isinstance(symbol, str) and symbol.isascii() and symbol.isalpha() and symbol.isupper() and len(symbol) <= 5
 
 
 def refuse_crypto(symbol):
