@@ -13,6 +13,8 @@ The holdout is 2024-12-03 to 2026-12-02. Its bars live in ONE sealed file, `data
 - `split_rows` / `seal_file` move bar rows from a tuning CSV to the sealed file by comparing the date text
   only: no price is parsed, nothing is scored (`scripts/seal_holdout.py`).
 """
+import json
+import os
 from datetime import date
 from pathlib import Path
 
@@ -26,6 +28,7 @@ SEALED_DIR = ROOT / "data" / "sealed"
 SEALED_FILE = SEALED_DIR / "holdout.csv"
 SEALED_READER = "scripts/run_holdout.py"   # the one reader (owner-armed; not written yet)
 FORWARD_DIR = ROOT / "data" / "forward"
+USED_FILE = ROOT / "data" / "holdout-used.json"   # the record of the one use (chunk 24.17; not read or written yet)
 SEALED_HEADER = "source,date,open,high,low,close,volume"
 
 
@@ -111,6 +114,49 @@ def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
     return len(moved)
 
 
+# ---- "used once" guard (chunk 24.17, A33) -------------------------------------------------------------------
+# Pure: it touches only the record file it is given, never the sealed file. Nothing calls it yet; the owner
+# arms the reader, and the reader would call `use_once` before it opens the sealed file (ADR-0039).
+
+def first_use(record_path=USED_FILE):
+    """The record of the first use as a dict, or None when the holdout has not been used.
+
+    Anything at the path that cannot be read as a record (a dangling link, a directory, bytes that are not
+    UTF-8 JSON, an OS error) counts as a use that cannot be named: it raises, never None."""
+    if not os.path.lexists(record_path):
+        return None
+    try:
+        rec = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):                  # UnicodeDecodeError is a ValueError
+        rec = None
+    if not isinstance(rec, dict):
+        raise HoldoutError(f"{record_path} exists but is not a readable record: the holdout counts as used")
+    return rec
+
+
+def use_once(record_path=USED_FILE, *, by, when, note=""):
+    """Write the record of the first use and return it; refuse a second use, naming the first.
+
+    The record is created exclusively (`x`), so two callers cannot both win. `by` and `when` are required
+    non-empty text (who opened it, an ISO time the caller reads from its own clock)."""
+    if not (isinstance(by, str) and by.strip() and isinstance(when, str) and when.strip()):
+        raise HoldoutError("a use of the holdout records who and when, as non-empty text")
+    record_path = Path(record_path)
+    rec = {"by": by, "when": when, "note": str(note)}
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(record_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        first = first_use(record_path)
+        if first is None:
+            raise HoldoutError(f"{record_path} exists but is not a readable record: the holdout counts as used") from None
+        raise HoldoutError(f"the holdout was already used once: by {first.get('by')} at {first.get('when')} "
+                           f"({first.get('note') or 'no note'}); it is used once, never twice") from None
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(json.dumps(rec, sort_keys=True) + "\n")
+    return rec
+
+
 # ---- result files (chunk 18.6, acceptance A6) ---------------------------------------------------------------
 
 EXPOSED_RESULTS = ("0001-buyhold.json", "0002-trend.json")    # ran to 2026-12-02 before the seal; noted in
@@ -134,12 +180,25 @@ def _vals(v):
     return [v]
 
 
+def _list_dates(item):
+    """The date an item of a list carries: an ISO date string, a `[date, value]` pair, or an object with `date`."""
+    if isinstance(item, (list, tuple)) and item:
+        item = item[0]
+    elif isinstance(item, dict):
+        item = item.get("date")
+    d = _iso(item)
+    return [d] if d else []
+
+
 def holdout_hits(obj):
     """Why a result file (parsed JSON) touches the holdout: a list of short reasons, empty when it does not.
 
     A file touches it when an end date it records (`end`, `last_date`, `tuning_end`, `end_date`, or the last
-    item of a `window` list) falls in 2024-12-03..2026-12-02, or when one object records a start and an end
-    whose span overlaps those dates. Dates are read from those keys only, at any depth."""
+    item of a `window` list) or a start date it records (`start`, `first_date`, `window_start`, `start_date`,
+    or the first item of a `window` list) falls in 2024-12-03..2026-12-02, when one object records a start
+    and an end whose span overlaps those dates, or when a date inside them is held in a list (as a date, a
+    `[date, value]` pair or an object with `date`: a curve, a return list) or as a key of a date-keyed
+    mapping. A record that starts after 2026-12-02 (forward) is not flagged. Any key, at any depth (A32)."""
     hits = []
 
     def walk(o, where):
@@ -155,12 +214,22 @@ def holdout_hits(obj):
             for d in ends:
                 if in_holdout(d):
                     hits.append(f"{where or '/'}: ends {d}")
+            for d in starts:
+                if in_holdout(d):
+                    hits.append(f"{where or '/'}: starts {d}")
+            for k, v in o.items():                     # a date held as the key of a date-keyed mapping
+                d = _iso(k)
+                if d and in_holdout(d):
+                    hits.append(f"{where}/{k}: dated {d}")
             if starts and ends and min(starts) < HOLDOUT_START and max(ends) > HOLDOUT_END:
                 hits.append(f"{where or '/'}: spans {min(starts)}..{max(ends)}")
             for k, v in o.items():
                 walk(v, f"{where}/{k}")
         elif isinstance(o, list):
             for i, v in enumerate(o):
+                for d in _list_dates(v):               # a curve or return list holding a date
+                    if in_holdout(d):
+                        hits.append(f"{where}[{i}]: dated {d}")
                 walk(v, f"{where}[{i}]")
 
     walk(obj, "")

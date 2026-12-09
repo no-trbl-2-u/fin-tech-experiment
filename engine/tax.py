@@ -36,6 +36,10 @@ def load_rate(path):
     v = data[KEY]
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None, NOT_A_NUMBER
-    if not math.isfinite(v) or not 0 <= v <= 1:
+    try:
+        finite = math.isfinite(v)
+    except OverflowError:                       # a whole number too big for a float
+        return None, NOT_READABLE
+    if not finite or not 0 <= v <= 1:
         return None, OUT_OF_RANGE
     return float(v), None

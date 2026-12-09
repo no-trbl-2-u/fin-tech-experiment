@@ -13,9 +13,9 @@ Words used here:
 ## What it does
 
 - `is_stopped(path)` (`engine/stop.py`) returns `True` or `False`. It is the whole module: one function, no state, no writing, no network.
-- It answers `False` ("not stopped") only when both hold: nothing exists at `path`, and the parent of `path` exists and is a directory. A bare file name's parent is the current directory.
+- It answers `False` ("not stopped") only when both hold: nothing exists at `path` (a broken symlink there is something: it answers `True`, since chunk 24.20), and the parent of `path` exists and is a directory. A bare file name's parent is the current directory.
 - Every other case answers `True` ("stopped"): the file exists; the parent is missing; the parent is a regular file; permission is denied; `path` is empty (`""` or `b""`); `path` is `None` or another value that is not a path; any other error. The function never raises.
-- Only existence counts. The content is never read, so an empty file is enough. A directory at the path also counts as set.
+- Only existence counts. The content is never read, so an empty file is enough. A directory at the path also counts as set, and so does a symlink to a folder, a symlink loop and a broken symlink (fails closed on every OS).
 - An empty path answers `True` (since chunk 13.2). The function refuses it by name, before any lookup: the lookup of `""` fails as "not found" and the parent would then fall back to the current directory, which read as "not stopped" before. This follows the standing decision in `plan/bearings.md` ("The stop flag fails closed on every OS"). No caller passes `""` by default. What an empty path means at each read site is in "A stop path that is empty or not given" below.
 
 ### Where the file is
