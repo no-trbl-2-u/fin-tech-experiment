@@ -236,3 +236,13 @@ def test_a25_the_scorecard_shows_null_and_the_note_for_alike_rules():
         res["curve"] = [list(x) for x in f["results"][0]["curve"]]
     o = sc.score([], f, counted={"n": 5, "distinct": 5, "effective": 5, "cut": 0.7})["overfit"]
     assert o["pbo"] is None and o["pbo_blocks"] is None and o["pbo_note"] == "rules alike: not known"
+
+
+# --- 25.16 (A26): the two PBOs differ with 3 rules on a seeded null series and agree with 4
+
+def test_a26_pbo_and_pbo_le_median_differ_for_3_rules_and_agree_for_4():
+    np = pytest.importorskip("numpy")
+    for n, differ in ((3, True), (4, False)):
+        m = (np.random.default_rng(0).standard_normal((n, 64)) * 0.01).tolist()
+        p = overfit.pbo_of(m)
+        assert (p["pbo"] != p["pbo_le_median"]) is differ and p["pbo"] <= p["pbo_le_median"]

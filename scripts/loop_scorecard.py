@@ -775,6 +775,11 @@ def _daily(eq):
     return [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq))]
 
 
+PBO_ODD_NOTE = ("pbo counts the splits where the best rule lands below the middle of the field out of sample and "
+                "pbo_le_median also those where it lands on the middle, which an odd number of rules makes possible, "
+                "so the two differ here; neither is in the evidence bar.")
+
+
 def overfit_section(forward, ds, curves, counted, rule=None):
     """The `overfit` section (18.2): Deflated Sharpe of each rule in the forward file at the registry's N and
     at its effective N, and the PBO of picking the best of them (engine/overfit.py). Information, as the
@@ -816,8 +821,10 @@ def overfit_section(forward, ds, curves, counted, rule=None):
     return {"n": counted["n"], "distinct": counted["distinct"], "effective": counted["effective"],
             "cut": counted["cut"], "forward_days": n, "rules": rules,
             "pbo": None if pbo is None else round(pbo, STAT_PLACES),
+            "pbo_le_median": None if pbo is None else round(p["pbo_le_median"], STAT_PLACES),
             "pbo_blocks": None if pbo is None else p["blocks"],
-            "pbo_note": (None if pbo is not None else p["note"] if p is not None else
+            "pbo_note": (PBO_ODD_NOTE if pbo is not None and p["pbo_le_median"] != pbo else
+                         None if pbo is not None else p["note"] if p is not None else
                          note or f"under 2 rules, or too few days for 4 blocks of {overfit.MIN_BLOCK}"),
             "note": note}
 
@@ -1018,7 +1025,9 @@ def main(argv=None):
         rng = ("not worked out" if cur is None or cur["dsr_at_n"] is None else
                f"{f2(cur['dsr_at_n'])} at N={o['n']} to {f2(cur['dsr_at_n_effective'])} at N={o['effective']}")
         print(f"loop_scorecard: overfit: {o['n']} trials, {o['distinct']} distinct, {o['effective']} effective; "
-              f"rule in use{'' if cur is None else ' (' + cur['label'] + ')'} Deflated Sharpe {rng}; PBO {'not worked out' if o['pbo'] is None else o['pbo']}")
+              f"rule in use{'' if cur is None else ' (' + cur['label'] + ')'} Deflated Sharpe {rng}; PBO {'not worked out' if o['pbo'] is None else o['pbo']}"
+              + ("" if o["pbo"] is None or o["pbo_le_median"] == o["pbo"] else
+                 f" ({o['pbo_le_median']} counting a tie at the middle)"))
     if "after_tax" in card:                          # the rate goes to the file, never to the screen
         t = card["after_tax"]
         k = len(t["entries"])

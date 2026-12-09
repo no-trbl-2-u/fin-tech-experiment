@@ -1320,3 +1320,33 @@ def test_a24_without_a_change_the_forward_files_mark_stands_and_the_cli_line_nam
                     "--trials", str(tmp_path / "t.jsonl")]) == 0
     out = capsys.readouterr().out
     assert "rule in use (QQQ weekly 26) Deflated Sharpe" in out
+
+
+# ---- 25.16 (A26): pbo and pbo_le_median side by side (port of audit proofs x/c04b_pbo_ties.py, x/c04_pbo_sonnet.py)
+
+def _a26_section(n_rules):
+    import numpy as np
+    rules = [QQQ, WEEKLY, TREND, MOM][:n_rules]
+    m = (np.random.default_rng(0).standard_normal((n_rules, 64)) * 0.01).tolist()      # a seeded null series
+    items = [(r, _p2a_equity(row)) for r, row in zip(rules, m)]
+    bench = [2000.0 * 1.0002 ** i for i in range(65)]
+    return sc.score([], forward(items, bench), counted=P2A_N200)["overfit"]
+
+
+def test_a26_three_rules_show_both_pbos_and_the_note_says_why_they_differ():
+    o = _a26_section(3)
+    assert list(o).index("pbo_le_median") == list(o).index("pbo") + 1
+    assert o["pbo"] == pytest.approx(0.6714, abs=1e-4)                  # today's value, unchanged
+    assert o["pbo_le_median"] == pytest.approx(1.0, abs=1e-4) and o["pbo_le_median"] > o["pbo"]
+    assert o["pbo_note"].count(".") == 1 and "odd" in o["pbo_note"] and "middle" in o["pbo_note"]
+
+
+def test_a26_four_rules_give_equal_pbos_and_no_note():
+    o = _a26_section(4)
+    assert o["pbo"] == o["pbo_le_median"] == pytest.approx(0.8857, abs=1e-4)
+    assert o["pbo_note"] is None
+
+
+def test_a26_a_null_pbo_has_a_null_pbo_le_median():
+    o = sc.score([], forward([(QQQ, [2000.0] * 10)], [2000.0] * 10), counted=P2A_N200)["overfit"]
+    assert o["pbo"] is None and o["pbo_le_median"] is None
