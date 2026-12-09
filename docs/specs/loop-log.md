@@ -139,6 +139,8 @@ Made-up rules files and lines in a temporary folder; no network, no git. A kept 
 
 `tests/test_daily_loop_skill.py` reads the skill's text and checks that it still holds every hard limit and valid front matter; that the scorecard step comes before the deciding step, names the exit code, "no scorecard today" and never reading an older file; that it says the scorecard is information, not a gate; that a replaced rule stays in `candidates.yaml`; that the decision line is written by the script, never by hand, with exit 10 and the corrupt-record rule; that every flag the skill passes exists in the two scripts; and that the dashboard step shows the scorecard. It checks words, not what an agent then does.
 
+25.2 adds four tests to it: `test_a4_the_rules_check_runs_before_paper_rules_is_committed_with_every_flag`, `test_a4_exit_2_of_the_check_puts_before_yaml_back_pushes_no_rule_change_and_reports`, `test_a4_the_exit_10_and_corrupt_log_steps_say_to_put_the_rule_back` and `test_a5_results_dir_comes_from_a_checkout_of_origin_main_fetched_in_the_same_run` (step 4's detached `<main>` checkout of `origin/main`, step 7's `--results-dir <main>/results`).
+
 ## Not covered
 
 - The scorecard is described under "Scorecard" below, the benchmark's price series under "Price series", the luck panel and its formula under "Luck panel".

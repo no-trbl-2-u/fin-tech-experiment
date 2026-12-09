@@ -786,3 +786,49 @@ def test_19_3_the_skills_check_command_runs_on_a_paper_config_with_generated_rul
                                              encoding="utf-8")
     assert forward_sim.candidates(*args)[-1] == ({"symbol": "QQQ", "strategy": "regime", "regimes": ["up-calm"]},
                                                  False, True)
+
+
+# ---- 25.2: the rules check before the commit, and result files from main (A4, A5) ---------------------
+
+def _check_cmd():
+    m = re.search(r"`PY scripts/loop_decision\.py --check-rules([^`]*)`", SKILL)
+    assert m, "no --check-rules command"
+    return m.group(1)
+
+
+def test_a4_the_rules_check_runs_before_paper_rules_is_committed_with_every_flag():
+    n, text = step("log")
+    cmd = _check_cmd()
+    for flag in ("<pc>/paper_rules.yaml", "--log <pc>/log/decisions.jsonl", "--date YYYY-MM-DD"):
+        assert flag in cmd, flag
+    assert text.index("--check-rules") < text.index("Then commit `log/`")
+    import loop_decision
+    src = Path(loop_decision.__file__).read_text(encoding="utf-8")
+    for flag in ["--check-rules"] + re.findall(r"--[a-z-]+", cmd):
+        assert f'"{flag}"' in src, flag
+
+
+def test_a4_exit_2_of_the_check_puts_before_yaml_back_pushes_no_rule_change_and_reports():
+    text = step("log")[1]
+    m = re.search(r"Exit 2 \(([^)]*)\): (.*?)(?= Never commit)", text[text.index("--check-rules"):])
+    assert m, "no exit 2 sentence for the check"
+    assert "put `<tmp>/before.yaml` back over `<pc>/paper_rules.yaml`" in m.group(2)
+    assert "push no rule change" in m.group(2) and "report" in m.group(2)
+    assert "Never commit `paper_rules.yaml` without this check passing" in text
+
+
+def test_a4_the_exit_10_and_corrupt_log_steps_say_to_put_the_rule_back():
+    text = step("log")[1]
+    ten = re.search(r"- Exit 10:([^\n]*?)(?= - Exit 2)", text).group(1)
+    assert "put `<tmp>/before.yaml` back" in ten
+    corrupt = re.search(r"- Exit 2 naming a `line N`([^\n]*?)(?= - Exit 2 starting)", text).group(1)
+    assert "put the rule back" in corrupt.lower() and "<tmp>/before.yaml" in corrupt and "push no rule change" in corrupt
+
+
+def test_a5_results_dir_comes_from_a_checkout_of_origin_main_fetched_in_the_same_run():
+    n4, s4 = step("Current rules")
+    n7, s7 = step("log")
+    assert "git fetch origin main" in s4 and "git worktree add --detach <main> origin/main" in s4
+    assert "--results-dir <main>/results" in s7
+    assert "--results-dir" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
+    assert "never from this checkout's `results/`" in s4
