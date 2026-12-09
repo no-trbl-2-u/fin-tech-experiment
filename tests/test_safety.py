@@ -10,7 +10,7 @@ import pytest
 from engine.broker import Order, Rejection, SimBroker
 from engine.governor import check
 from engine.ledger import Ledger
-from engine.safety import PERMANENT_STOP, Safety, latch_path
+from engine.safety import HALT, PERMANENT_STOP, Safety, SafetyError, latch_path
 from helpers import costs, relaxed_limits
 from synth import weekdays
 
@@ -73,11 +73,12 @@ def test_latch_stays_after_the_account_recovers_and_in_a_new_process(tmp_path):
     assert fresh.observe(equity=2000.0, cumulative_loss_usd=0.0)["permanent_stop_latched"] is True
 
 
-def test_clearing_the_latch_is_deleting_its_file(tmp_path):
+def test_clearing_the_latch_removes_its_file_and_notes_it(tmp_path):
     led = Ledger(tmp_path / "l.jsonl")
     sf = Safety(led, stops_only(permanent_stop_usd=2000))
     sf.observe(equity=0.0, cumulative_loss_usd=2000.0)
-    os.remove(latch_path(led.path, PERMANENT_STOP))                          # the owner, on the PC
+    sf.clear(PERMANENT_STOP, "owner test")                                   # the owner, on the PC
+    assert not os.path.exists(latch_path(led.path, PERMANENT_STOP))
     assert sf.observe(equity=2000.0, cumulative_loss_usd=0.0)["permanent_stop_latched"] is False
 
 
@@ -88,7 +89,6 @@ def test_anything_at_the_latch_path_counts_as_latched(tmp_path):
 
 
 def test_safety_needs_a_ledger_with_a_path():
-    from engine.safety import SafetyError
     with pytest.raises(SafetyError):
         Safety(object(), lim())
 
@@ -118,7 +118,7 @@ def test_buys_stay_refused_in_a_later_run_after_the_permanent_stop(tmp_path):
     res = br2.submit(Order("SPY", "buy", 1, est_price=100, signal_date=ds[1]))
     assert isinstance(res, Rejection) and any("latched" in r for r in res.reasons)
     # The owner clears it: the next buy goes through.
-    os.remove(latch_path(led2.path, PERMANENT_STOP))
+    Safety(led2, limits).clear(PERMANENT_STOP, "owner test")
     res = br2.submit(Order("SPY", "buy", 1, est_price=100, signal_date=ds[1]))
     assert not isinstance(res, Rejection)
 
@@ -229,12 +229,12 @@ def test_halt_sets_at_22_percent_and_survives_recovery_and_a_new_process(tmp_pat
     assert sum(1 for r in led if r["payload"].get("msg") == "safety_latch_set" and r["payload"]["latch"] == "halt") == 1
 
 
-def test_clearing_the_halt_is_deleting_its_file_and_the_peak_stays(tmp_path):
+def test_clearing_the_halt_removes_its_file_and_the_peak_stays(tmp_path):
     path = tmp_path / "l.jsonl"
     sf = Safety(Ledger(path), lim())
     sf.observe(10_000.0, 0.0)
     sf.observe(7_000.0, 0.0)
-    os.remove(latch_path(str(path), "halt"))                                           # the owner
+    sf.clear("halt", "owner test")                                                     # the owner
     assert sf.observe(9_000.0, 0.0)["halt_latched"] is False                           # back within 10%: stays clear
     assert sf.observe(7_000.0, 0.0)["halt_latched"] is True                            # the old peak still counts
 
@@ -259,4 +259,121 @@ def test_a_simulated_broker_blocks_buys_after_the_halt_in_this_run_and_the_next(
     led2 = Ledger(tmp_path / "sim.jsonl")                               # the next run: a fresh broker on the ledger
     br2 = SimBroker(10_000.0, limits, costs(), led2, safety=Safety(led2, limits))
     res = day(br2, 4, 100.0, "buy", 1)                                  # equity back at 10,000, still latched
+    assert isinstance(res, Rejection) and any("halt" in r for r in res.reasons)
+
+
+# -- a latch outlives the runner (24.7, D26, A14): the ledger remembers it, not only the file ----------
+
+def _tripped(tmp_path, kind=PERMANENT_STOP):
+    led = Ledger(tmp_path / "l.jsonl")
+    if kind == PERMANENT_STOP:
+        Safety(led, stops_only(permanent_stop_usd=2000)).observe(equity=0.0, cumulative_loss_usd=2000.0)
+    else:
+        sf = Safety(led, lim())
+        sf.observe(10_000.0, 0.0)
+        sf.observe(7_000.0, 0.0)
+    return led, latch_path(led.path, kind)
+
+
+@pytest.mark.parametrize("kind", [PERMANENT_STOP, HALT])
+def test_a_latch_holds_on_a_fresh_runner_that_has_only_the_ledger(tmp_path, kind):
+    led, f = _tripped(tmp_path, kind)
+    os.remove(f)                                    # a fresh runner: only ledger.jsonl was pushed
+    limits = stops_only(permanent_stop_usd=2000) if kind == PERMANENT_STOP else lim()
+    fresh = Safety(Ledger(led.path), limits)
+    assert fresh.is_latched(kind) is True
+    out = fresh.observe(10_000.0, 0.0)
+    assert out["permanent_stop_latched" if kind == PERMANENT_STOP else "halt_latched"] is True
+
+
+def test_deleting_the_file_alone_does_not_clear_a_latch(tmp_path):
+    led, f = _tripped(tmp_path)
+    os.remove(f)
+    assert Safety(Ledger(led.path), lim()).observe(2000.0, 0.0)["permanent_stop_latched"] is True
+
+
+def test_the_clear_note_lifts_the_latch_and_a_new_trip_latches_again(tmp_path):
+    led, f = _tripped(tmp_path)
+    sf = Safety(Ledger(led.path), stops_only(permanent_stop_usd=2000))
+    sf.clear(PERMANENT_STOP, "owner read the loss")
+    assert sf.is_latched(PERMANENT_STOP) is False and not os.path.lexists(f)
+    notes = [r["payload"] for r in Ledger(led.path) if r["payload"].get("msg") == "safety_latch_cleared"]
+    assert len(notes) == 1 and notes[0]["latch"] == PERMANENT_STOP and notes[0]["reason"] == "owner read the loss"
+    fresh = Safety(Ledger(led.path), stops_only(permanent_stop_usd=2000))
+    assert fresh.is_latched(PERMANENT_STOP) is False                  # a fresh runner reads it clear
+    fresh.observe(equity=0.0, cumulative_loss_usd=2000.0)             # set, cleared, set: latched
+    assert Safety(Ledger(led.path), lim()).is_latched(PERMANENT_STOP) is True
+    assert Ledger(led.path).verify() == (True, None)
+
+
+def test_a_clear_note_for_another_latch_does_not_clear_this_one(tmp_path):
+    led, f = _tripped(tmp_path)
+    Ledger(led.path).append("note", {"msg": "safety_latch_cleared", "latch": HALT})
+    os.remove(f)
+    assert Safety(Ledger(led.path), lim()).is_latched(PERMANENT_STOP) is True
+
+
+def test_a_clear_note_with_no_latch_before_it_does_nothing(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    sf = Safety(led, lim())
+    sf.clear(HALT, "nothing to clear")
+    assert sf.is_latched(HALT) is False
+
+
+def test_an_unreadable_ledger_counts_as_latched(tmp_path):
+    led, f = _tripped(tmp_path)
+    os.remove(f)
+    with open(led.path, "a", encoding="utf-8") as fh:
+        fh.write("this is not json\n")
+    sf = Safety(Ledger(led.path), lim())
+    assert sf.is_latched(PERMANENT_STOP) is True and sf.is_latched(HALT) is True
+
+
+def test_a_ledger_with_a_broken_chain_counts_as_latched(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    led.append("note", {"msg": "hello"})
+    raw = open(led.path, encoding="utf-8").read().replace("hello", "tampered")
+    open(led.path, "w", encoding="utf-8").write(raw)
+    assert Safety(Ledger(led.path), lim()).is_latched(HALT) is True
+
+
+def test_an_unreadable_latch_path_counts_as_latched(tmp_path, monkeypatch):
+    led = Ledger(tmp_path / "l.jsonl")
+    sf = Safety(led, lim())
+    real = os.lstat
+
+    def boom(p, *a, **k):
+        if str(p).endswith(".latch-halt"):
+            raise PermissionError("denied")
+        return real(p, *a, **k)
+    monkeypatch.setattr(os, "lstat", boom)
+    assert sf.is_latched(HALT) is True
+
+
+def test_clear_refuses_an_unknown_kind_or_empty_reason(tmp_path):
+    sf = Safety(Ledger(tmp_path / "l.jsonl"), lim())
+    with pytest.raises(SafetyError):
+        sf.clear("nonsense", "why")
+    with pytest.raises(SafetyError):
+        sf.clear(HALT, "  ")
+
+
+def test_a_simulated_broker_refuses_buys_on_a_fresh_runner_after_a_halt(tmp_path):
+    from engine.data import SessionClock, build_bar
+    limits = lim()
+    ds = weekdays(date(2024, 1, 2), 6)
+    clock = SessionClock(ds[0], ds[-1])
+    led = Ledger(tmp_path / "sim.jsonl")
+    br = SimBroker(10_000.0, limits, costs(), led, safety=Safety(led, limits))
+
+    def day(b, i, px, side, qty):
+        b.begin_session(build_bar("SPY", ds[i], px, px, px, px, 1000, clock))
+        return b.submit(Order("SPY", side, qty, est_price=px, signal_date=ds[i - 1] if i else date(2023, 12, 29)))
+
+    assert not isinstance(day(br, 0, 100, "buy", 90), Rejection)
+    assert isinstance(day(br, 2, 70.0, "buy", 1), Rejection)
+    os.remove(latch_path(led.path, HALT))                                # the fresh runner has no latch file
+    led2 = Ledger(tmp_path / "sim.jsonl")
+    br2 = SimBroker(10_000.0, limits, costs(), led2, safety=Safety(led2, limits))
+    res = day(br2, 4, 100.0, "buy", 1)
     assert isinstance(res, Rejection) and any("halt" in r for r in res.reasons)

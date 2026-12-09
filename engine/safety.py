@@ -3,11 +3,15 @@
 The governor (engine.governor.check) is pure: no file, no memory. This module is the memory. A broker
 asks Safety.observe(equity, cumulative_loss_usd) for the extra account_state fields before each check.
 
-A latch is a small JSON file beside the ledger, at "<ledger path>.latch-<kind>" (kinds: permanent_stop, halt).
-Writing it is whole-or-nothing (temporary file, then os.replace). A trip is also written to the ledger as
-a note, so the hash-chained ledger shows when and why. Clearing is the owner's act: delete the file on the
-PC, the way config/STOP is cleared. Nothing in this repo deletes one, and any entry at that path
-(a file, a folder, anything) counts as latched.
+A latch is set when its file is there OR the ledger holds a "safety_latch_set" note for it with no later
+"safety_latch_cleared" note (24.7, D26). The file is a small JSON file beside the ledger, at
+"<ledger path>.latch-<kind>" (kinds: permanent_stop, halt); writing it is whole-or-nothing (temporary file,
+then os.replace). The note is what a fresh runner with only the pushed ledger still sees. Clearing is the
+owner's act and needs the clear note: scripts/clear_latch.py (owner only) calls Safety.clear, which appends the
+note and removes the file. Deleting the file alone does not clear a latch whose set note is in the ledger.
+Nothing the loop runs clears one. Any entry at the file's path (a file, a folder, anything) counts as latched,
+and so does any state that cannot be read (a ledger that fails to read or verify, a path that cannot be
+looked at): fail closed.
 
 observe() raises when it cannot read or write what it needs; the brokers turn that into a refusal.
 """
@@ -21,6 +25,9 @@ PERMANENT_STOP = "permanent_stop"
 HALT = "halt"                        # 22% below the equity peak (ADR-0038)
 PEAK_NOTE = "safety_peak"            # ledger note: a new equity peak
 DERISK_NOTES = ("safety_derisk_on", "safety_derisk_off")
+LATCH_SET_NOTE = "safety_latch_set"
+LATCH_CLEARED_NOTE = "safety_latch_cleared"
+LATCH_KINDS = (PERMANENT_STOP, HALT)
 
 
 class SafetyError(Exception):
@@ -38,8 +45,57 @@ class Safety:
             raise SafetyError("safety needs a ledger with a path")
         self._ledger, self._limits, self._path = ledger, limits, path
 
+    def _file_there(self, kind):
+        try:
+            os.lstat(latch_path(self._path, kind))
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True                      # cannot be looked at: fail closed
+
+    def _ledger_latched(self, kind):
+        """True when the ledger's last note about this latch is a set (or the ledger cannot be read or verified)."""
+        try:
+            verify = getattr(self._ledger, "verify", None)
+            if verify is not None and verify()[0] is not True:
+                return True
+            latched = False
+            for r in self._ledger:
+                if r["kind"] != "note":
+                    continue
+                p = r["payload"]
+                if p.get("latch") != kind:
+                    continue
+                if p.get("msg") == LATCH_SET_NOTE:
+                    latched = True
+                elif p.get("msg") == LATCH_CLEARED_NOTE:
+                    latched = False
+            return latched
+        except Exception:
+            return True                      # unreadable state: fail closed
+
     def is_latched(self, kind):
-        return os.path.lexists(latch_path(self._path, kind))
+        return self._file_there(kind) or self._ledger_latched(kind)
+
+    def clear(self, kind, reason):
+        """The owner's clear: append the clear note, then remove the file. Returns False when nothing was latched.
+        Only scripts/clear_latch.py calls this; no run does."""
+        if kind not in LATCH_KINDS:
+            raise SafetyError(f"unknown latch: {kind!r}")
+        if not isinstance(reason, str) or not reason.strip():
+            raise SafetyError("a clear needs a reason")
+        if not self.is_latched(kind):
+            return False
+        self._ledger.append("note", {"msg": LATCH_CLEARED_NOTE, "latch": kind, "reason": reason.strip(),
+                                     "cleared_at_utc": datetime.now(timezone.utc).isoformat()})
+        target = latch_path(self._path, kind)
+        if os.path.lexists(target):
+            if os.path.isdir(target) and not os.path.islink(target):
+                os.rmdir(target)
+            else:
+                os.remove(target)
+        return True
 
     def _trip(self, kind, why, **detail):
         """Write the latch (once) and note it in the ledger."""
@@ -60,7 +116,7 @@ class Safety:
             except OSError:
                 pass
             raise
-        self._ledger.append("note", {"msg": "safety_latch_set", "latch": kind, "why": why, **detail})
+        self._ledger.append("note", {"msg": LATCH_SET_NOTE, "latch": kind, "why": why, **detail})
 
     def _scan(self):
         """(peak equity or None, de-risk on?) as the ledger's notes say. The peak is only ever read from the
