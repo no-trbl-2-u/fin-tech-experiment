@@ -66,7 +66,7 @@ def test_round_trip_at_the_far_side_with_fees_in_the_ledger(tmp_path, sym):
     assert f.fee == pytest.approx(2 * (0.015 + 0.025 + 0.0003))
     cost = 2 * 100 * f.price + f.fee
     assert b.cash() == pytest.approx(100_000 - cost)
-    assert b.positions() == {sym: 2}
+    assert b.positions() == {"".join(sym.split()): 2}      # the compact form is the key (D108)
     b.mark_close(BARS[22])
     b.begin_session(BARS[23])
     mid2 = expected_mid(sym, 23)
@@ -208,3 +208,56 @@ def test_option_model_version_and_fee_helper():
     cfg = OPTS["fees"]
     assert fees("buy", 3, 5.0, cfg) == pytest.approx(3 * 0.0403)
     assert fees("sell", 3, 5.0, cfg) == pytest.approx(3 * 0.0403 + 0.0000206 * 3 * 100 * 5.0)
+
+
+# -- 27.11 (A20): three spellings of one contract are one position -------------------------------
+PADDED = "SPY   240315C00475000"
+SPELLINGS = ("SPY240315C00475000", "SPY 240315C00475000", PADDED, "spy240315c00475000")
+
+
+def test_padded_buy_can_be_sold_in_the_compact_form(tmp_path):
+    b, led = mk(tmp_path)
+    run_to(b, 22)
+    assert isinstance(b.submit(buy(PADDED, 2, 22)), Fill)
+    assert b.positions() == {"SPY240315C00475000": 2}
+    b.mark_close(BARS[22])
+    b.begin_session(BARS[23])
+    r = b.submit(sell(CALL, 2, 23))
+    assert isinstance(r, Fill), r
+    assert b.positions() == {}
+    assert {r["payload"]["symbol"] for r in led if r["kind"] == "fill"} == {"SPY240315C00475000"}
+
+
+def test_spellings_are_one_position_and_one_cap(tmp_path):
+    b, _ = mk(tmp_path)
+    run_to(b, 22)
+    for s in SPELLINGS:
+        assert isinstance(b.submit(buy(s, 1, 22)), Fill)
+    assert b.positions() == {"SPY240315C00475000": 4}
+
+
+def test_position_cap_sees_the_contract_across_spellings(tmp_path):
+    lim = relaxed_limits(allowed_asset_classes=["us_equity", "us_option"], max_position_pct=1)
+    b, _ = mk(tmp_path, limits=lim)
+    run_to(b, 22)
+    eq = b.equity()
+    mid = expected_mid(CALL, 22)
+    fit = int(eq * 0.01 / (mid * 100))
+    assert fit >= 1
+    assert isinstance(b.submit(buy(PADDED, fit, 22)), Fill)
+    r = b.submit(buy(CALL, fit, 22))
+    assert isinstance(r, Rejection) and "resulting position exceeds max_position_pct of equity" in r.reasons
+
+
+def test_padded_position_settles_at_expiry_once(tmp_path):
+    b, led = mk(tmp_path)
+    exp = DAYS[23].strftime("%y%m%d")
+    padded, compact = f"SPY   {exp}C00475000", f"SPY{exp}C00475000"
+    run_to(b, 22)
+    assert isinstance(b.submit(buy(padded, 1, 22)), Fill)
+    for i in range(22, 24):
+        b.mark_close(BARS[i])
+        b.begin_session(BARS[i + 1])
+    assert b.positions() == {}
+    sett = [r["payload"] for r in led if r["kind"] == "fill" and r["payload"].get("settlement")]
+    assert [p["symbol"] for p in sett] == [compact]

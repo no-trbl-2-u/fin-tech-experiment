@@ -194,3 +194,83 @@ def test_fit_chooses_on_the_first_half_only_and_reports_the_second(tmp_path):
     assert row["oos"]["worst_median"] > 0.063 and not row["oos"]["both_within_half_spread"]
     assert row["oos_at_premium_0"]["worst_median"] > row["oos"]["worst_median"]
     assert res["fit_days"] < res["days"]
+
+
+# --- 27.6 (A13, D102, finding U2-B): SPY starts early enough for the longest volatility window the fit tries ---
+# Made-up prices; no fetch, no network. The calendar is the real XNYS one, installed with the project.
+
+def _xnys_sessions(first, last):
+    from engine.data import SessionClock
+    clock = SessionClock(first=first, last=last)
+    assert clock.uses_calendar
+    return clock.sessions(first, last)
+
+
+def test_a13_spy_start_leaves_61_xnys_closes_before_the_first_contracts_first_window_day():
+    first_day = fob.window(fob.expiries()[0])[0]
+    assert first_day == date(2023, 12, 18)
+    before = [d for d in _xnys_sessions(date(2023, 1, 1), first_day) if fob.SPY_START <= d < first_day]
+    assert len(before) >= max(fob.FIT_WINDOWS) + 1 == 61
+    # the start is the latest that does so, not a margin typed in
+    assert len([d for d in before if d > fob.SPY_START]) < 61
+
+
+def test_a13_the_old_start_left_only_54_closes():
+    first_day = fob.window(fob.expiries()[0])[0]
+    old = [d for d in _xnys_sessions(date(2023, 1, 1), first_day) if date(2023, 10, 2) <= d < first_day]
+    assert len(old) == 54
+
+
+def test_a13_history_start_counts_closes_back_from_a_day():
+    days = _xnys_sessions(date(2023, 1, 1), date(2024, 1, 31))
+    for need in (1, 20, 61):
+        start = fob.history_start(date(2024, 1, 22), need)
+        assert len([d for d in days if start <= d < date(2024, 1, 22)]) == need
+        assert start in days
+    with pytest.raises(ValueError):
+        fob.history_start(date(2024, 1, 22), 0)
+
+
+def _synthetic_fetched_set(tmp_path, spy_start):
+    """A fetched set as run_fetch writes it, for the first contract only, from made-up closes."""
+    out = tmp_path / "set"
+    out.mkdir()
+    days = _xnys_sessions(spy_start, date(2024, 3, 29))
+    spy = [fob.Row(d, 470 + 5 * math.sin(i / 3), 471 + 5 * math.sin(i / 3), 469 + 5 * math.sin(i / 3),
+                   470 + 5 * math.sin(i / 3), 1e6) for i, d in enumerate(days)]
+    fob._write_rows(spy, out / "spy_raw_daily.csv")
+    exp = fob.expiries()[0]
+    s, t = fob.window(exp)
+    sym = fob.occ_symbol("SPY", exp, "C", 470.0)
+    fob._write_rows([fob.Row(d, 5.0, 5.5, 4.5, 5.0, 10.0) for d in days if s <= d <= t], out / f"{sym}.csv")
+    (out / "meta.json").write_text(json.dumps({"contracts": [
+        {"symbol": sym, "expiry": exp.isoformat(), "start": s.isoformat(), "end": t.isoformat()}]}),
+        encoding="utf-8")
+    return out
+
+
+def test_a13_fit_windows_keep_every_contract_day_the_20_day_window_keeps(tmp_path):
+    out = _synthetic_fetched_set(tmp_path, fob.SPY_START)
+    only20 = [o["day"] for o in fob.observations(out, None, (20,))]
+    every = [o["day"] for o in fob.observations(out, None, fob.FIT_WINDOWS)]
+    assert len(only20) == 20 and every == only20
+
+
+def test_a13_the_old_start_dropped_contract_days_at_the_longest_window(tmp_path):
+    out = _synthetic_fetched_set(tmp_path, date(2023, 10, 2))
+    assert len(fob.observations(out, None, (20,))) == 20
+    assert len(fob.observations(out, None, fob.FIT_WINDOWS)) == 13
+
+
+def test_a13_the_fetch_asks_for_spy_from_that_start(tmp_path):
+    stock = FakeStock()
+    fetch(tmp_path, stock=stock)
+    assert stock.calls and stock.calls[0][1] == fob.SPY_START
+
+
+def test_a13_without_the_calendar_the_start_is_never_later(monkeypatch):
+    import engine.data as data
+    real = data.SessionClock
+    monkeypatch.setattr(data, "SessionClock", lambda first=None, last=None: real(first, last, use_calendar=False))
+    day = fob.window(fob.expiries()[0])[0]
+    assert fob.history_start(day, 61) <= fob.SPY_START

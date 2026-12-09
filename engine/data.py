@@ -23,6 +23,7 @@ Judgement calls (documented):
 """
 import bisect
 import csv
+import json
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -152,6 +153,45 @@ def validate_bars(bars):
                 raise DataError(f"dates not ascending: {prev.date} then {b.date}")
         prev = b
     return bars
+
+
+BAR_ADJUSTMENTS = ("raw", "split", "dividend", "all")      # alpaca-py's Adjustment values; engine.fetch.ADJUSTMENTS
+
+
+def bars_adjustment(path):
+    """How a bars file's prices are adjusted, from its sibling `<name>.meta.json` (written by engine.fetch):
+    one of BAR_ADJUSTMENTS, or None for unknown. No meta, a meta that cannot be read or is not an object, and
+    an `adjustment` that is missing or not one of the four values are all unknown, never a guess (26.19, D83).
+    A crypto file is unknown too: the crypto client takes no adjustment, so its meta's value says nothing."""
+    p = str(path)
+    try:
+        with open((p[:-4] if p.endswith(".csv") else p) + ".meta.json", encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(meta, dict) or meta.get("asset_class") == "crypto":
+        return None
+    adj = meta.get("adjustment")
+    return adj if isinstance(adj, str) and adj in BAR_ADJUSTMENTS else None
+
+
+def check_one_adjustment(paths):
+    """Refuse a run whose bars files hold two known, different adjustments, naming the files (26.19, A43).
+
+    A file with no meta is unknown and is left out of the comparison: it loads. Returns the one known
+    adjustment, or None when no file has one. Reads only the meta files."""
+    known = {}
+    for path in paths:
+        adj = bars_adjustment(path)
+        if adj is not None:
+            known.setdefault(str(path), adj)
+    if len(set(known.values())) > 1:
+        by = {}
+        for path, adj in known.items():
+            by.setdefault(adj, []).append(path)
+        raise DataError("bars files of one run must share one price adjustment, but they mix: "
+                        + "; ".join(f"{adj!r}: {', '.join(ps)}" for adj, ps in by.items()))
+    return next(iter(known.values()), None)
 
 
 def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):

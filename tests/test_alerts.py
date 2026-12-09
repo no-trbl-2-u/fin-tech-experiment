@@ -334,3 +334,14 @@ def test_the_order_ended_key_is_one_for_both_cancel_spellings():
     def s(status):
         return {"order_ended": [{"client_order_id": "c1", "status": status, "symbol": "SPY"}]}
     assert alerts.alert_key(s("cancelled")) == alerts.alert_key(s("canceled"))
+
+
+def test_a4_a_reconcile_record_with_and_without_fills_builds_the_same_alert():
+    diffs = [{"item": "cash", "ledger": 1.0, "broker": 2.0, "diff": 1.0}]
+    old = alerts.summarize_ledger([rec(1, "reconcile", {"ok": False, "differences": diffs})])
+    new = alerts.summarize_ledger([rec(1, "reconcile", {"ok": False, "differences": diffs, "fills": 7,
+                                                        "ledger_cash": 1.0, "ledger_positions": {}})])
+    assert old["reconcile"] == new["reconcile"]
+    assert alerts.build(old) == alerts.build(new)
+    ok_new = alerts.summarize_ledger([rec(1, "reconcile", {"ok": True, "differences": [], "fills": 7})])
+    assert alerts.build(ok_new) is None

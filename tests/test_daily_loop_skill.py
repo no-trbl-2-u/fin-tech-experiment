@@ -193,16 +193,21 @@ def test_a3_ai_trader_decides_from_what_the_loop_has_already_read_and_no_news():
     assert re.search(r"No news \(ADR-0012\)", text)
 
 
-def test_a3_ai_trader_command_passes_every_required_flag_the_script_has_and_never_now():
+def test_a3_ai_trader_command_passes_every_required_flag_the_script_has():
     src = (ROOT / "scripts" / "ai_decision.py").read_text(encoding="utf-8")
     args = re.findall(r'add_argument\("(--[a-z-]+)"(, required=True)?', src)
     has = {flag for flag, _ in args}
     required = {flag for flag, req in args if req}
-    assert has == {"--dir", "--session", "--targets", "--reason", "--rules", "--candidates", "--now"}
-    assert required == has - {"--now"}
+    assert has == {"--dir", "--session", "--targets", "--reason", "--rules", "--candidates"}
+    assert required == has                                  # all six are required; there is no --now
+    assert "--now" not in src
     passed = set(re.findall(r"--[a-z-]+", ai_command()))
     assert passed == required, passed ^ required
-    assert re.search(r"Never pass `--now`", step("AI trader")[1])
+
+
+def test_a3_ai_trader_step_says_there_is_no_now_flag():
+    assert re.search(r"There is no `--now` flag: the script stamps the time itself", step("AI trader")[1])
+    assert "Never pass `--now`" not in step("AI trader")[1]
 
 
 def test_a3_ai_trader_command_writes_into_the_paper_config_checkout_with_the_days_rules():
@@ -383,7 +388,7 @@ def line_starting(start):
 def test_a1_gap_report_runs_on_the_fetched_paper_ledger_and_the_days_forward_file():
     cmd, text = gap_command(), gap_point()
     assert "git show origin/paper-ledger:ledger.jsonl > <tmp>/ledger.jsonl" in text
-    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward.json" in cmd
+    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward-days" in cmd
     assert "--out <tmp>/gap.json" in cmd
     assert "exit code" in text
     # the forward file is copied before the command, and the ledger is fetched before that
@@ -391,6 +396,16 @@ def test_a1_gap_report_runs_on_the_fetched_paper_ledger_and_the_days_forward_fil
     assert SKILL.index("scripts/sim_gap.py") > SKILL.index("git fetch origin paper-ledger")
     assert SKILL.index("scripts/sim_gap.py") < SKILL.index("6. **Decide.**")
     assert "gap report" in step("Paper results")[1]
+
+
+def test_26_7_gap_report_copies_every_day_file_and_prices_from_the_earliest_that_holds_the_session():
+    text = gap_point()
+    assert "git ls-tree --name-only origin/daily-sim forward/" in text
+    assert "git show origin/daily-sim:forward/YYYY-MM-DD.json > <tmp>/forward-days/YYYY-MM-DD.json" in text
+    assert "`.rerun-`" in text
+    assert "earliest forward file that holds its session" in text and "never the newest file's" in text
+    assert "`costs_used`" in text and "`forward_file`" in text and "`costs_from`" in text
+    assert "--forward <tmp>/forward.json" not in gap_command()
 
 
 def test_a1_gap_command_passes_only_flags_the_script_has_and_every_required_one():
@@ -947,3 +962,93 @@ def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
 def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
     step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
     assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6
+
+
+# ---- 26.12: the bar watch (A31) ---------------------------------------------------------------------------
+
+def bar_watch_point():
+    return point(5, "Bar watch")
+
+
+def test_26_12_a31_step_5_runs_bar_watch_after_the_scorecard_and_before_deciding():
+    text = step_text(5)
+    assert text.index("PY scripts/loop_scorecard.py") < text.index("PY scripts/bar_watch.py")
+    assert text.index("PY scripts/bar_watch.py") < text.index("PY scripts/loop_generate.py")
+    assert "after the scorecard and before you decide" in bar_watch_point()
+
+
+def test_26_12_a31_the_command_passes_only_flags_the_script_has_and_every_required_one():
+    import bar_watch
+    src = Path(bar_watch.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`PY scripts/bar_watch\.py ([^`]*)`", SKILL).group(1)
+    flags = re.findall(r"--[a-z-]+", cmd)
+    for flag in flags:
+        assert f'"{flag}"' in src, flag
+    for required in re.findall(r'add_argument\("(--[a-z-]+)", required=True', src):
+        assert required in flags, required
+    assert "--forward <tmp>/forward.json" in cmd and "--log <pc>/log/bar-watch.jsonl" in cmd
+    assert "--trials <pc>/log/trials.jsonl" in cmd and "--results-dir <main>/results" in cmd
+    assert "--date YYYY-MM-DD" in cmd
+
+
+def test_26_12_a31_the_day_page_names_every_flag_as_not_evidence_and_the_exits_are_said():
+    text = bar_watch_point()
+    assert "name every flag it prints in the day's page" in text and '"not evidence"' in text
+    assert "`limb1_from_before_added`" in text and "`dsr_moves`" in text
+    assert '"no bar-watch flags"' in text
+    assert "Exit 2: nothing was written" in text and '"no bar watch today"' in text
+
+
+def test_26_12_a31_the_line_is_committed_with_the_other_logs_and_never_written_by_hand():
+    text = bar_watch_point()
+    assert "Commit `log/bar-watch.jsonl` with the other files of `log/`" in text
+    assert "Never write or edit `bar-watch.jsonl` by hand" in text
+    assert "one line per rule per day" in text
+
+
+def test_26_12_the_bar_watch_only_reports():
+    text = bar_watch_point()
+    assert "It only reports: it changes no rule, no limit, no threshold and not the bar" in text
+    assert "step 6's bar stays the only bar" in text
+    assert "--owner-override" not in text
+
+
+def test_31_2_step_3_shows_the_paper_fill_counts_and_the_last_reconcile_and_gates_nothing():
+    said = point(3, "Paper fills against the 30")
+    for words in ("`fill` lines whose `broker` is `alpaca_paper`", "the distinct `client_order_id`", "ADR-0037",
+                  "N of 30 paper fills", "M of 30 paper orders", "never say which one the stage 3 gate reads",
+                  "open question 1", "gates nothing", "newest `reconcile` record", "reconcile ok",
+                  "reconcile MISMATCH", "each item of `differences`", "no reconcile yet", "`fills`",
+                  "not yet reconciled", "never acted on", "never call the broker", "no paper fills yet"):
+        assert words in said, words
+    assert "reconcile" in step("Paper results")[1].lower()
+
+
+# ---- 31.5: the loop keeps one digest line of its scorecard a day (A13) ----------------------------------
+
+def test_31_5_step_7_keeps_the_digest_once_a_day_after_the_scorecards_second_run():
+    text = step("log")[1]
+    cmd = re.search(r"`PY scripts/loop_digest\.py ([^`]*)`", text)
+    assert cmd, "step 7 has no loop_digest command"
+    for flag in ("--scorecard <tmp>/scorecard.json", "--out <pc>/log/scorecard.jsonl", "--date YYYY-MM-DD"):
+        assert flag in cmd.group(1), flag
+    assert text.index("scripts/loop_digest.py") > text.index("run the step 5 scorecard command once more")
+    assert "once a day" in text and "the first run's file when the second exited 2" in text
+    assert "Exit 10" in text.split("scripts/loop_digest.py")[1] and "never replaced" in text
+    assert "Never write or edit `log/scorecard.jsonl` by hand" in text
+
+
+def test_31_5_the_digest_is_committed_with_log_and_no_scorecard_today_leaves_no_line():
+    text = step("log")[1]
+    commit = re.search(r"Then commit `log/`.*?push `paper-config`", text).group(0)
+    assert "`log/scorecard.jsonl`" in commit
+    assert 'On a day with "no scorecard today" run nothing: that day has no line' in text
+    assert "an older scorecard file is never kept as today's" in text
+
+
+def test_31_5_the_skill_uses_only_flags_the_digest_script_has():
+    import loop_digest
+    src = Path(loop_digest.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`[^`]*scripts/loop_digest\.py([^`]*)`", SKILL)
+    for flag in re.findall(r"--[a-z-]+", cmd.group(1)):
+        assert f'"{flag}"' in src, flag

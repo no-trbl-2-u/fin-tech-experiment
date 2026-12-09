@@ -5,7 +5,8 @@ from the ledger: starting cash (note with msg "starting_cash", or the starting_c
 argument) plus every "fill" record (buys cost qty*price + fee, sells return qty*price - fee; an option fill
 carries multiplier 100 and counts qty*multiplier*price).
 It compares them with the broker's and returns a Report. The report is appended to the
-ledger as kind "reconcile" unless record=False. Read-only against the broker.
+ledger as kind "reconcile" unless record=False. Read-only against the broker. The record carries
+"fills", the number of fill records it was rebuilt from (31.2); a record written before that has none.
 
 A slice (24.21, S5-E): the ledger holds the fills of a small slice (say $2,000) of a bigger account (say
 $100,000), so the broker's cash is the account's. With the account's cash at the start (the argument
@@ -22,10 +23,11 @@ class Report:
     differences: list = field(default_factory=list)   # dicts: item, ledger, broker, diff
     ledger_cash: float = None
     ledger_positions: dict = field(default_factory=dict)
+    fills: int = 0          # the `fill` records the report was rebuilt from, after the broker filter (31.2, A4)
 
     def to_payload(self):
         return {"ok": self.ok, "differences": self.differences, "ledger_cash": self.ledger_cash,
-                "ledger_positions": self.ledger_positions}
+                "ledger_positions": self.ledger_positions, "fills": self.fills}
 
 
 def record_starting_cash(ledger, usd, broker=None, account_usd=None):
@@ -68,7 +70,7 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
     _check_tolerance("qty_tolerance", qty_tolerance)
     diffs, pos, start = [], {}, starting_cash
     acct, acct_set = account_starting_cash, account_starting_cash is not None
-    cash, note_seen = None, False
+    cash, note_seen, n_fills = None, False, 0
     for r in ledger:
         p = r["payload"]
         if r["kind"] == "note" and p.get("msg") == "starting_cash":
@@ -82,6 +84,7 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
         if broker is not None and p.get("broker") != broker:
             continue
         if r["kind"] == "fill":
+            n_fills += 1
             q, px, fee = float(p["qty"]), float(p["price"]), float(p.get("fee", 0.0) or 0.0)
             mult = float(p.get("multiplier", 1) or 1)       # an option fill: 100 shares a contract
             sign = 1 if p["side"] == "buy" else -1
@@ -126,7 +129,7 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
         if abs(d) > qty_tolerance:
             diffs.append({"item": f"position:{s}", "ledger": pos.get(s, 0.0),
                           "broker": bp.get(s, 0.0), "diff": d})
-    rep = Report(not diffs, diffs, led_cash, pos)
+    rep = Report(not diffs, diffs, led_cash, pos, n_fills)
     if record:
         ledger.append("reconcile", rep.to_payload())
     return rep

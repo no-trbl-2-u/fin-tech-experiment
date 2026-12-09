@@ -312,3 +312,42 @@ def test_a24_a_failed_overwrite_keeps_the_old_pair(tmp_path):
     with pytest.raises(FetchError):
         write_bars(bad, p, "SPY", "iex", "all", overwrite=True)
     assert (p.read_bytes(), (tmp_path / "z.meta.json").read_bytes()) == (old_csv, old_meta)
+
+
+# ---- 26.19: the comparison refuses `all` against `raw` (A44) ----------------------------------------------
+
+def pair_with_adjustments(tmp_path, adj_a, adj_b):
+    a, b = two_csvs(tmp_path, "2024-01-02,10,11,9,10.5,100\n2024-01-03,10,11,9,10.5,100\n")
+    for p, adj in ((a, adj_a), (b, adj_b)):
+        if adj is not None:
+            p.with_suffix(".meta.json").write_text(json.dumps({"adjustment": adj}))
+    return a, b
+
+
+def test_a44_all_against_raw_is_refused_naming_both_files(tmp_path):
+    a, b = pair_with_adjustments(tmp_path, "all", "raw")
+    with pytest.raises(FetchError) as e:
+        compare_csv(a, b)
+    msg = str(e.value)
+    assert str(a) in msg and str(b) in msg and "'all'" in msg and "'raw'" in msg
+
+
+def test_a44_the_proof_5_pair_written_by_write_bars_is_refused(tmp_path):
+    from engine.fetch import Row
+    for name, adj in (("e_all", "all"), ("e_raw", "raw")):
+        write_bars([Row(date(2024, 3, 1), 100.0, 101.0, 99.0, 100.0, 1.0)], tmp_path / f"{name}.csv", "SPY", "iex", adj)
+    with pytest.raises(FetchError, match="all.*raw|raw.*all"):
+        compare_csv(tmp_path / "e_all.csv", tmp_path / "e_raw.csv")
+
+
+@pytest.mark.parametrize("adj_a, adj_b", [("all", "all"), ("raw", "raw"), ("all", None), (None, "raw"), (None, None)])
+def test_a44_the_same_or_an_unknown_adjustment_still_compares(tmp_path, adj_a, adj_b):
+    a, b = pair_with_adjustments(tmp_path, adj_a, adj_b)
+    assert compare_csv(a, b)["ok"]
+
+
+def test_a44_the_cli_exits_2_and_names_both_files(tmp_path, capsys):
+    a, b = pair_with_adjustments(tmp_path, "all", "raw")
+    assert cli.main(["--compare-only", str(a), str(b)]) == 2
+    err = capsys.readouterr().err
+    assert "REFUSED" in err and str(a) in err and str(b) in err

@@ -27,7 +27,7 @@ Measure: 2 open · 0 closed · next A3
 """
 CHUNKS_EDIT = SPEC.replace("- [ ] **10.1**", "- [x] **10.1**")
 DESIGN_EDIT = SPEC.replace("- The design.", "- Another design.")
-BASE, HEAD = "b" * 40, "h" * 40
+BASE, HEAD, MERGE_BASE = "b" * 40, "h" * 40, "m" * 40
 SPEC_PATH = "plan/10-a-spec.md"
 
 
@@ -43,13 +43,19 @@ def run_hold_cli(items):
 
 
 class FakeGh:
-    """Stands in for `gh`: answers the three kinds of call `answer` makes and records each one."""
+    """Stands in for `gh`: answers the kinds of call `answer` makes and records each one.
+
+    `heads` is the head the pull request has at its first read, its second read and so on (the last
+    one repeats), so a test can move the head. `base` is `base.sha`; `merge_base` is what the compare
+    call names as `merge_base_commit`, the commit the file list is a diff from (27.5)."""
 
     def __init__(self, pages, texts=None, *, changed_files=None, head=HEAD, base=BASE, fail_on=None,
-                 files_reply=None):
+                 files_reply=None, merge_base=MERGE_BASE, heads=None, compare_reply=None, base_ref="main"):
         self.pages, self.texts, self.head, self.base = pages, texts or {}, head, base
         self.changed_files = sum(len(p) for p in pages) if changed_files is None else changed_files
         self.fail_on, self.files_reply, self.calls = fail_on, files_reply, []
+        self.merge_base, self.heads, self.compare_reply, self.base_ref = merge_base, heads or [head], compare_reply, base_ref
+        self.pull_reads = 0
 
     def __call__(self, args):
         assert isinstance(args, list) and all(isinstance(a, str) for a in args)
@@ -61,13 +67,19 @@ class FakeGh:
             assert "Accept: application/vnd.github.raw" in args
             path, ref = url.split("/contents/")[1].split("?ref=")
             return self.texts[(path, ref)].encode("utf-8")
+        if "/compare/" in url:
+            if self.compare_reply is not None:
+                return self.compare_reply
+            return json.dumps({"merge_base_commit": {"sha": self.merge_base}}).encode("utf-8")
         if url.split("?")[0].endswith("/files"):
             assert "--paginate" in args and "--slurp" in args
             if self.files_reply is not None:
                 return self.files_reply
             return json.dumps(self.pages).encode("utf-8")
+        head = self.heads[min(self.pull_reads, len(self.heads) - 1)]
+        self.pull_reads += 1
         return json.dumps({"number": 7, "changed_files": self.changed_files,
-                           "head": {"sha": self.head}, "base": {"sha": self.base}}).encode("utf-8")
+                           "head": {"sha": head}, "base": {"sha": self.base, "ref": self.base_ref}}).encode("utf-8")
 
 
 # --- build_items: the pure part ---
@@ -159,24 +171,128 @@ def test_hold_when_the_second_page_adds_a_spec():
     assert pri.answer(7, gh)[0] == "hold"
 
 
-def test_a_modified_spec_is_fetched_at_base_and_head_and_never_checked_out():
+def test_a_modified_spec_is_fetched_at_the_merge_base_and_head_and_never_checked_out():
     gh = FakeGh([[api(SPEC_PATH), api("src/x.py")]],
-                {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
+                {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
     assert pri.answer(7, gh) == ("auto", "")
     fetched = [a for call in gh.calls for a in call if "/contents/" in a]
-    assert fetched == [f"repos/{{owner}}/{{repo}}/contents/{SPEC_PATH}?ref={BASE}",
+    assert fetched == [f"repos/{{owner}}/{{repo}}/contents/{SPEC_PATH}?ref={MERGE_BASE}",
                        f"repos/{{owner}}/{{repo}}/contents/{SPEC_PATH}?ref={HEAD}"]
     assert all(call[0] == "api" for call in gh.calls)  # only `gh api` reads; no git, no checkout
 
 
+# --- 27.5 (A11, D100): the old text is read at the merge base the compare call names ---
+
+def test_a11_a_revert_of_a_design_change_made_on_main_since_base_sha_is_hold():
+    # `main` gained a design change after `base.sha`; the pull request's head has the older text, so
+    # against `base.sha` the spec looks unchanged, against the merge base it reverts the change.
+    on_main = DESIGN_EDIT
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, MERGE_BASE): on_main,
+                                     (SPEC_PATH, HEAD): SPEC})
+    word, why = pri.answer(7, gh)
+    assert (word, why) == ("hold", "")
+    fetched = [a.split("?ref=")[1] for call in gh.calls for a in call if "/contents/" in a]
+    assert fetched == [MERGE_BASE, HEAD]  # never base.sha
+
+
+def test_a11_the_compare_names_the_base_branch_and_the_head_and_is_made_once():
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT},
+                base_ref="release/1.0 x")
+    assert pri.answer(7, gh) == ("auto", "")
+    compares = [a for call in gh.calls for a in call if "/compare/" in a]
+    assert compares == [f"repos/{{owner}}/{{repo}}/compare/release/1.0%20x...{HEAD}"]
+
+
+@pytest.mark.parametrize("pages", [
+    [[api("src/x.py"), api("tests/test_x.py", "added")]],
+    [[api("plan/11-new.md", "added"), api("plan/README.md")]],
+    [[api(SPEC_PATH, "removed")]],
+])
+def test_a11_the_compare_is_made_only_when_a_spec_is_modified(pages):
+    gh = FakeGh(pages)
+    pri.answer(7, gh)
+    assert not any("/compare/" in a for call in gh.calls for a in call)
+
+
+@pytest.mark.parametrize("reply", [b"", b"not json", b"[]", b"{}", b'{"merge_base_commit": null}',
+                                   b'{"merge_base_commit": {}}', b'{"merge_base_commit": {"sha": ""}}',
+                                   b'{"merge_base_commit": {"sha": 7}}', b"\xff\xfe"])
+def test_a11_a_compare_reply_without_a_merge_base_is_hold_and_nothing_is_read_at_base_sha(reply):
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): SPEC}, compare_reply=reply)
+    word, why = pri.answer(7, gh)
+    assert word == "hold" and why
+    assert not any("/contents/" in a for call in gh.calls for a in call)
+
+
+def test_a11_a_pull_reply_without_a_base_branch_is_hold_when_a_spec_is_modified():
+    class NoRef(FakeGh):
+        def __call__(self, args):
+            out = super().__call__(args)
+            if any("/pulls/7" in a and "/files" not in a for a in args):
+                d = json.loads(out)
+                del d["base"]["ref"]
+                return json.dumps(d).encode()
+            return out
+    word, why = pri.answer(7, NoRef([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): SPEC}))
+    assert word == "hold" and why
+    assert pri.answer(7, NoRef([[api("src/x.py")]])) == ("auto", "")
+
+
+# --- 27.5 (A12, D101): every file is read at one head ---
+
+OTHER = "o" * 40
+
+
+def test_a12_a_head_that_moves_before_the_file_list_is_hold_naming_both_heads():
+    gh = FakeGh([[api("src/x.py")]], heads=[HEAD, OTHER])
+    word, why = pri.answer(7, gh)
+    assert word == "hold" and HEAD in why and OTHER in why
+
+
+def test_a12_the_pull_request_is_read_again_after_the_file_list_and_the_texts():
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
+    assert pri.answer(7, gh) == ("auto", "")
+    kinds = []
+    for call in gh.calls:
+        url = next(a for a in call if a.startswith("repos/"))
+        kinds.append("files" if url.split("?")[0].endswith("/files") else
+                     "text" if "/contents/" in url else "compare" if "/compare/" in url else "pull")
+    assert kinds == ["pull", "files", "compare", "text", "text", "pull"]
+
+
+def test_a12_a_head_that_moves_after_the_texts_is_hold():
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT},
+                heads=[HEAD, OTHER])
+    word, why = pri.answer(7, gh)
+    assert word == "hold" and HEAD in why and OTHER in why
+
+
+def test_a12_a_second_read_that_fails_or_lacks_a_head_is_hold():
+    class Second(FakeGh):
+        def __call__(self, args):
+            if self.pull_reads >= 1 and any(a.endswith("/pulls/7") for a in args):
+                self.calls.append(args)
+                return self.second
+            return super().__call__(args)
+    for reply in (b"", b"{}", b'{"head": null}'):
+        gh = Second([[api("src/x.py")]])
+        gh.second = reply
+        word, why = pri.answer(7, gh)
+        assert word == "hold" and why
+
+
+def test_a12_a_head_that_stays_is_auto():
+    assert pri.answer(7, FakeGh([[api("src/x.py")]], heads=[HEAD, HEAD])) == ("auto", "")
+
+
 def test_a_modified_spec_changed_in_its_design_is_hold():
-    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): DESIGN_EDIT})
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): DESIGN_EDIT})
     assert pri.answer(7, gh) == ("hold", "")
 
 
 @pytest.mark.parametrize("fail_on", ["/pulls/7", "/pulls/7/files", "/contents/"])
 def test_a_gh_failure_at_any_call_is_hold_with_a_reason(fail_on):
-    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT},
+    gh = FakeGh([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT},
                 fail_on=fail_on if fail_on != "/pulls/7" else "/pulls/7")
     word, why = pri.answer(7, gh)
     assert word == "hold" and "gh failed" in why
@@ -204,7 +320,7 @@ def test_text_that_is_not_utf8_is_hold():
         def __call__(self, args):
             out = super().__call__(args)
             return b"\xff\xfe\x00" if any("/contents/" in a for a in args) else out
-    gh = Bad([[api(SPEC_PATH)]], {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
+    gh = Bad([[api(SPEC_PATH)]], {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
     assert pri.answer(7, gh)[0] == "hold"
 
 
@@ -241,7 +357,7 @@ def test_main_prints_one_word_and_exits_0_only_with_an_answer(capsys):
 
 def test_main_can_print_the_hold_rules_input(capsys):
     gh = FakeGh([[api(SPEC_PATH)], [api("src/x.py", "added")]],
-                {(SPEC_PATH, BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
+                {(SPEC_PATH, MERGE_BASE): SPEC, (SPEC_PATH, HEAD): CHUNKS_EDIT})
     assert pri.main(["7", "--print-input"], run=gh) == 0
     items = json.loads(capsys.readouterr().out)
     assert items == [{"path": SPEC_PATH, "status": "modified", "old": SPEC, "new": CHUNKS_EDIT},
@@ -301,7 +417,7 @@ def test_a_non_utf8_spec_with_a_newline_in_its_name_is_one_clean_line():
         def __call__(self, args):
             out = super().__call__(args)
             return b"\xff\xfe\x00" if any("/contents/" in a for a in args) else out
-    word, why = pri.answer(7, Bad([[api(path)]], {(path.replace("\n", "%0A"), BASE): SPEC,
+    word, why = pri.answer(7, Bad([[api(path)]], {(path.replace("\n", "%0A"), MERGE_BASE): SPEC,
                                                   (path.replace("\n", "%0A"), HEAD): SPEC}))
     assert word == "hold" and "UTF-8" in why and "\n" not in why and len(why) < 150
 
