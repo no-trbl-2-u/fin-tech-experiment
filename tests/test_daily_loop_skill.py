@@ -205,8 +205,9 @@ def test_a3_ai_trader_command_passes_every_required_flag_the_script_has():
     assert passed == required, passed ^ required
 
 
-def test_a3_ai_trader_step_says_never_pass_now():
-    assert re.search(r"Never pass `--now`", step("AI trader")[1])
+def test_a3_ai_trader_step_says_there_is_no_now_flag():
+    assert re.search(r"There is no `--now` flag: the script stamps the time itself", step("AI trader")[1])
+    assert "Never pass `--now`" not in step("AI trader")[1]
 
 
 def test_a3_ai_trader_command_writes_into_the_paper_config_checkout_with_the_days_rules():
