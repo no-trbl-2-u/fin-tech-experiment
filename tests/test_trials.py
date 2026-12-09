@@ -400,6 +400,7 @@ def test_run_grid_without_trials_writes_no_registry(env):    # noqa: F811
 def test_forward_sim_main_adds_its_results(tmp_path, monkeypatch):
     doc = forward([QQQ_VT, SPY])
     monkeypatch.setattr(forward_sim, "simulate", lambda *a, **k: doc)
+    monkeypatch.setattr(forward_sim, "check_benchmark", lambda *a, **k: None)
     monkeypatch.setattr(forward_sim, "candidates", lambda *a, **k: [])
     monkeypatch.setattr(forward_sim, "load_limits", lambda p: {})
     monkeypatch.setattr(forward_sim, "load_costs", lambda p: {})

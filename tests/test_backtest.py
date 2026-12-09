@@ -153,6 +153,23 @@ def test_run_multi_refuses_missing_bar(tmp_path):
         run_multi(BuyAndHold("SPY"), {"SPY": BARS, "IEF": IEF[:-3]}, b, led, MD[0], MD[-1])
 
 
+def test_27_12_a22_run_multi_refuses_feeds_on_different_clocks_before_any_order(tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+    late = tuple(replace(x, known_at=x.known_at + timedelta(hours=7)) if x.date == MD[2] else x for x in IEF)
+    b, led = setup(tmp_path)
+    with pytest.raises(DataError) as e:
+        run_multi(BuyAndHold("SPY"), {"SPY": BARS, "IEF": late}, b, led, MD[0], MD[-1])
+    assert "IEF" in str(e.value) and MD[2].isoformat() in str(e.value) and "known_at" in str(e.value)
+    assert list(led) == []                                              # no decision, no order, no fill
+
+
+def test_27_12_a22_feeds_on_one_clock_still_run(tmp_path):
+    b, led = setup(tmp_path)
+    run_multi(BuyAndHold("SPY"), {"SPY": BARS, "IEF": IEF}, b, led, MD[0], MD[-1])
+    assert fills(led)
+
+
 def test_rotate_rejects_same_symbol():
     with pytest.raises(ValueError):
         Rotate(TrendSMA("SPY", 3), "SPY")
