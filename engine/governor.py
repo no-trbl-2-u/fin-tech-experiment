@@ -63,10 +63,13 @@ def drawdown_limits(limits):
 
 
 def drawdown_pct(equity, peak):
-    """Percent below the peak (0 or more); 0 when there is no usable peak."""
+    """Percent below the peak (0 or more), worked to 9 decimals; 0 when there is no usable peak.
+
+    The rounding makes an exact fall to the cent read as exact: 782.73 against a peak of 1003.5 is
+    22.0, not 21.999999999999996 (plan 26.24, D88). No threshold moves."""
     if not _num(peak, positive=True) or not _num(equity):
         return 0.0
-    return max(0.0, (peak - equity) / peak * 100)
+    return max(0.0, round((peak - equity) / peak * 100, 9))
 ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
 MULTIPLIER = {"us_option": 100}
 
