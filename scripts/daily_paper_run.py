@@ -87,6 +87,70 @@ def orders_logged_for_bar(ledger, signal_date):
                and (r["payload"].get("order") or {}).get("signal_date") == day)
 
 
+def ledger_net_qty(ledger, symbol, broker="alpaca_paper"):
+    """Shares of `symbol` this ledger bought and has not sold (D56): buy fills minus sell fills from this broker.
+    Symbols compare with any '/' removed, as the adapter normalises a pair."""
+    want = symbol.replace("/", "")
+    net = 0.0
+    for r in ledger:
+        p = r["payload"]
+        if r["kind"] == "fill" and p.get("broker") == broker and str(p.get("symbol", "")).replace("/", "") == want:
+            q = float(p.get("qty") or 0.0)
+            net += q if p.get("side") == "buy" else -q if p.get("side") == "sell" else 0.0
+    return net
+
+
+def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out,
+                         open_sells=None):
+    """P4-B, D56: a symbol the account holds that the rule does not name. The run only ever sells the ledger's
+    own net quantity (buy fills minus sell fills) of a long position, priced from its own last completed bar
+    (stale beyond MAX_STALE_DAYS refuses), so the rule's weight of 0 sells that much. A symbol the ledger has no
+    net quantity in, a short, a crypto pair, and any holding beyond the ledger's net are left alone and noted
+    by name. A sellable one with no price stops the run, naming it. `open_sells` is the rest of this account's
+    sell orders still open at the broker, by symbol: those shares are already spoken for, so the sell is sized to
+    min(held, max(0, net - open sell)) and the send-time cap (held minus open sells) can never exceed it."""
+    open_sells = open_sells or {}
+    def leave(sym, msg, text, **extra):
+        out(f"holding {sym} {text}")
+        ledger.append("note", {"msg": msg, "symbol": sym, "qty": positions[sym], **extra})
+    for sym in sorted(set(positions) - {symbol}):
+        if abs(positions[sym]) <= 1e-9:
+            continue
+        if not paper_rules.is_equity_ticker(sym):
+            leave(sym, "held_not_ticker_left_alone",
+                  "is not a plain equity ticker: left alone, not priced or ordered here")
+            del positions[sym]
+            continue
+        net = ledger_net_qty(ledger, sym)
+        if net <= 1e-9:
+            leave(sym, "held_not_bought_by_ledger", "was not bought by this ledger: left alone, not ordered")
+            del positions[sym]
+            continue
+        if positions[sym] < 0:
+            leave(sym, "held_short_left_alone", "is a short position: left alone, not covered")
+            del positions[sym]
+            continue
+        held = positions[sym]
+        try:
+            vis = ClockGate(recent_bars(sym, now.date(), a.lookback_days, a.feed, data_client, request_builder,
+                                        env, now=now)).visible(now)
+        except (FetchError, DataError) as e:
+            raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
+        if not vis:
+            raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
+        if (now.date() - vis[-1].date).days > MAX_STALE_DAYS:
+            raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
+                          f"{MAX_STALE_DAYS} days")
+        prices[sym] = vis[-1].close
+        cap = min(held, max(0.0, net - open_sells.get(sym, 0.0)))
+        if held > cap + 1e-9:
+            rest = held - cap
+            out(f"holding {sym}: {rest:.6f} beyond the ledger's {net:.6f} (less open sells) is left alone")
+            ledger.append("note", {"msg": "held_beyond_ledger", "symbol": sym, "qty": rest, "ledger_net": net,
+                                   "open_sells": open_sells.get(sym, 0.0)})
+            positions[sym] = cap
+
+
 def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
     """One `slice_state` note per run (S5-A, D24, 24.6): the virtual $2,000 slice rebuilt from the ledger's
     fills, beside the account's equity and cash. It is only written down. Nothing reads it yet: sizing,
@@ -161,7 +225,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
         broker.cancel_stale(a.stale_minutes)
 
-    derisked = broker.derisk_active()         # ADR-0038: 15% below the peak, the targets are cut to 50%
+    derisked = broker.derisk_active(write=bool(a.submit))  # ADR-0038: 15% below the peak, the targets are cut to 50%
     if derisked:
         targets = safety.scale_targets(targets, True)
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
@@ -181,13 +245,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             positions[sym] = held[sym]
         else:
             positions.pop(sym, None)
-    orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
+    price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out,
+                         open_sells=broker.open_sell_positions(prices))
+    orders = weights_to_orders(targets, positions, equity, prices, last.date)
     submit = bool(a.submit)
-    ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
-                               "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
-                               "rules": paper_rules.label(rules) if rules else None,
-                               "signal_date": last.date.isoformat(), "dry_run": not submit,
-                               "intended_orders": [o.to_payload() for o in orders]})
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
     if any(abs(q) > 1e-9 for q in pending.values()):
@@ -195,13 +256,22 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
         out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
+    def write_decision():
+        # D61: written after the repeat guard, so a refused run leaves none. `dry_run: false` means the run
+        # was allowed to send; the orders it sent are the `order` records after it.
+        ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
+                                   "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
+                                   "rules": paper_rules.label(rules) if rules else None,
+                                   "signal_date": last.date.isoformat(), "dry_run": not submit,
+                                   "intended_orders": [o.to_payload() for o in orders]})
     if not submit:
+        write_decision()
         out("dry run: nothing sent")
         return 0
     if orders and orders_logged_for_bar(ledger, last.date) > 0:
-        # The decision record just written is not an order; an order for this bar means a repeat.
         raise Refused(f"orders for signal bar {last.date} were already logged; refusing to submit again "
                       "(a second run that sees the same last bar sends nothing)")
+    write_decision()
     n = {"fill": 0, "pending": 0, "rejected": 0, "unknown": 0}
     not_sent = 0
     for i, o in enumerate(orders):

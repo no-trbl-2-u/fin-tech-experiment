@@ -146,3 +146,25 @@ def test_new_ledger_missing_beside_its_head_still_reported_as_missing(tmp_path):
     new = make(tmp_path / "new.jsonl", 2)
     new.unlink()
     assert prepare_update(None, new) == (False, "new ledger file is missing")
+
+
+def test_a43_the_check_is_the_same_with_or_without_head_files(tmp_path):
+    # The runner holds ledger.jsonl alone (no .head beside either file); the step still demands a strict extension.
+    old = make(tmp_path / "old.jsonl", 3)
+    new = tmp_path / "new.jsonl"
+    shutil.copy(old, new)
+    Ledger(new).append("note", {"more": 1})
+    for p in (old, new):
+        (tmp_path / (p.name + ".head")).unlink()
+    assert prepare_update(old, new)[0]
+    assert prepare_update(old, old) == (False, NO_NEW)
+    cut = tmp_path / "cut.jsonl"                           # a new ledger shorter than the branch's: refused
+    cut.write_bytes(b"".join(new.read_bytes().splitlines(keepends=True)[:2]))
+    ok, why = prepare_update(old, cut)
+    assert not ok and "extension" in why
+    other = tmp_path / "other.jsonl"                       # another history: refused
+    Ledger(other).append("note", {"i": "x"})
+    for i in range(4):
+        Ledger(other).append("note", {"i": i})
+    ok, why = prepare_update(old, other)
+    assert not ok and "extension" in why

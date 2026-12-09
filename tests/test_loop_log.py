@@ -298,3 +298,23 @@ def test_20_5_a_crypto_pair_is_a_valid_decision_rule():
     pair = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
     assert ll.check({**KEPT, "rule_before": pair, "rule_after": pair})
     assert ll.rule_key(pair)
+
+
+# ---- 25.12: the New York date and the last US session before a date ---------------------------------
+
+def test_today_ny_is_the_new_york_calendar_date_of_the_clock():
+    utc = dt.timezone.utc
+    assert ll.today_ny(dt.datetime(2026, 12, 10, 2, 0, tzinfo=utc)) == "2026-12-09"      # 21:00 EST
+    assert ll.today_ny(dt.datetime(2026, 12, 10, 5, 0, tzinfo=utc)) == "2026-12-10"      # 00:00 EST
+    assert ll.today_ny(dt.datetime(2026, 7, 1, 3, 59, tzinfo=utc)) == "2026-06-30"       # 23:59 EDT
+    assert ll.today_ny(dt.datetime(2026, 7, 1, 4, 0, tzinfo=utc)) == "2026-07-01"
+    assert len(ll.today_ny()) == 10
+
+
+def test_last_session_before_skips_weekends_and_holidays():
+    assert ll.last_session_before("2026-12-14") == "2026-12-11"      # Monday: the Friday before
+    assert ll.last_session_before("2026-12-11") == "2026-12-10"
+    assert ll.last_session_before("2026-12-28") == "2026-12-24"      # Christmas Day, Friday the 25th, is closed
+    assert ll.last_session_before("2027-01-04") == "2026-12-31"      # New Year's Day, Friday 2027-01-01, is closed
+    with pytest.raises(ll.LoopLogError, match="date"):
+        ll.last_session_before("2026-13-01")

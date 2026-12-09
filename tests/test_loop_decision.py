@@ -6,6 +6,7 @@ nothing in the holdout.
 """
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,12 @@ HOLD = "symbol: QQQ\nstrategy: buyhold\nvol_target: 0.15\nset_on: 2026-12-04\nse
 WEEKLY = "symbol: QQQ\nstrategy: trend_weekly\nweeks: 26\nset_on: 2026-12-07\nset_by: claude\nreason: \"led\"\n"
 HOLD_RULE = {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}
 WEEKLY_RULE = {"strategy": "trend_weekly", "symbol": "QQQ", "weeks": 26}
+
+
+@pytest.fixture(autouse=True)
+def _clock_far_ahead(monkeypatch):
+    """The script refuses a --date after today's New York date (D42); the days below are made up."""
+    monkeypatch.setattr(ld, "_clock", lambda: datetime(2030, 1, 1, 12, tzinfo=timezone.utc))
 
 
 @pytest.fixture
@@ -404,3 +411,40 @@ def test_20_5_check_rules_refuses_a_crypto_pair(box, capsys):
 def test_20_5_before_may_still_read_a_pair(box):
     (box / "pair.yaml").write_text(PAIRFILE, encoding="utf-8")
     assert run(box, before="pair.yaml", after="hold.yaml") == 0
+
+
+# ---- D42 (plan/25, chunk 25.12, A19; finding P1-D): a --date after today's New York date is refused ---------
+# Port of p1-sonnet t_decision2.py (3, 3b): one future line wedged every later real day.
+
+def run_at(box, day, now, **kw):
+    argv = ["--log", str(box / "log" / "decisions.jsonl"), "--date", day, "--before", str(box / "hold.yaml"),
+            "--after", str(box / "hold.yaml"), "--reason", "made up", "--forward-days", "3",
+            "--new-rules-tried", "0", "--first-count", "154"]
+    return ld.main(argv, now=now)
+
+
+def at(y, mo, d, h=12, mi=0):
+    return datetime(y, mo, d, h, mi, tzinfo=timezone.utc)
+
+
+def test_a_date_after_todays_new_york_date_is_exit_2_and_writes_nothing(box, capsys):
+    assert run_at(box, "2027-06-01", at(2026, 12, 9, 22)) == 2
+    err = capsys.readouterr().err
+    assert "after today" in err and "2027-06-01" in err and "2026-12-09" in err
+    assert lines(box) is None
+
+
+def test_the_next_real_day_logs_normally_after_a_refused_future_date(box):
+    assert run_at(box, "2027-06-01", at(2026, 12, 9, 22)) == 2
+    assert run_at(box, "2026-12-10", at(2026, 12, 10, 22)) == 0
+    assert [d["date"] for d in lines(box)] == ["2026-12-10"]
+
+
+def test_the_new_york_date_decides_not_the_utc_date(box):
+    # 02:00 UTC on the 10th is 21:00 on the 9th in New York: the 10th is still tomorrow there.
+    assert run_at(box, "2026-12-10", at(2026, 12, 10, 2)) == 2
+    assert run_at(box, "2026-12-09", at(2026, 12, 10, 2)) == 0          # today's New York date is allowed
+
+
+def test_a_past_date_is_still_logged(box):
+    assert run_at(box, "2026-12-01", at(2026, 12, 9, 22)) == 0

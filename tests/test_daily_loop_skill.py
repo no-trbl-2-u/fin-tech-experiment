@@ -708,6 +708,15 @@ def test_a7_the_skill_never_sets_the_variable_or_edits_the_workflow():
         assert "paper-run.yml" not in text or "never edits" in text
 
 
+def test_25_24_false_means_the_run_was_allowed_to_send_and_orders_are_the_order_records():
+    said = point(3, "Sent or dry run")
+    spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
+    sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]
+    for text in (said, sec):
+        assert "`false` means the run was allowed to send" in text
+        assert "orders sent are the `order` records after it" in text
+
+
 def test_a7_the_spec_describes_the_paper_mode_line():
     spec = (ROOT / "docs" / "specs" / "loop-log.md").read_text(encoding="utf-8")
     sec = spec.split("## Paper orders: sent or dry run")[1].split("\n## ")[0]
@@ -917,6 +926,22 @@ def test_20_3_step_2_counts_pending_runs_and_rechecks_before_dispatching():
 
 def test_20_3_step_7_says_an_edt_rule_can_be_traded_that_night():
     assert "In EDT the loop (about 7:30 pm EDT) can come before the 7:43 pm EDT run" in step("Write the log")[1]
+
+
+# ---- 25.12: the date goes to the scorecard, and a stale forward file is said (A19 to A21) ----------------
+
+def test_25_12_step_5_passes_the_et_date_to_the_scorecard():
+    text = " ".join(step("scorecard")[1].split())
+    cmd = re.search(r"`PY scripts/loop_scorecard\.py ([^`]*)`", text)
+    assert cmd and "--date YYYY-MM-DD" in cmd.group(1)
+    assert "forward.stale" in text and "forward.note" in text and "missing from the curve" in text
+    assert "forward_start" in text and "refuses any change on a stale file" in text
+
+
+def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
+    text = " ".join(step("log")[1].split())
+    assert "after today's ET date is exit 2 with nothing written" in text
+    assert "forward file is stale" in text and "names the stale date" in text
 
 
 def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():

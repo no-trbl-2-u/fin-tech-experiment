@@ -138,3 +138,10 @@ def test_every_type_checks_builds_labels_keys_simulates_and_counts(name, tmp_pat
                              first_count=154)
     assert d["action"] == "changed" and d["attempt_count"] == 155
     assert ll.check(d)["rule_after"]["strategy"] == name
+
+
+def test_25_17_weights_to_orders_names_the_symbol_it_has_no_price_for():
+    # P4-B: a held symbol with no price is an error that names it (the paper run prices it first).
+    from engine.strategies import weights_to_orders
+    with pytest.raises(ValueError, match="no price for SPY"):
+        weights_to_orders({"QQQ": 1.0}, {"SPY": 3.0}, 2000.0, {"QQQ": 400.0}, dt.date(2026, 12, 7))

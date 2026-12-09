@@ -107,7 +107,7 @@ Both work on strings. Neither opens a file.
 - **Scope the charter sets that this code does not screen.** Only the block list and the phrases above are enforced. An idea that proposes shorting, leverage, options, crypto, news or other non-price data, or a paid data source, passes this check when its fields are well formed (`CHARTER.md` s2 and s3 decide those; the plan asks the code for the block list and the word screen only). `ANT` written in a text field, not in `symbols`, also passes. These are for review at `/oversight`.
 - Whether the idea is new in substance. Only the name is compared with `STRATEGIES`. A rule the four types can already express, filed under a new name, passes.
 - Whether an earlier idea used the same `strategy_name`. `engine/idea.py` does not know; the runner does, from the ideas log ("Filing an idea"). Two ideas with the same `title` and different names are both filed.
-- Whether `date` is today, a trading day, or after the last idea. `date` may be any real date.
+- Whether `date` is a trading day, or after the last idea. `engine/idea.py` takes any real date; `scripts/loop_idea.py` refuses one after today's New York date ("Filing an idea").
 - A lower bound on `test_window_end`, and whether data exists for the symbols up to it.
 - A date written inside a text field. "Tested to 2025-06-30" in `test` passes when `test_window_end` is in the tuning window. The field is the commitment; the text is for review.
 - Whether a symbol is a real, tradable ticker. Shape and block list only.
@@ -144,6 +144,7 @@ Everything that can be exit 2 is checked before the cap. So a refused idea, a co
 What is bad input, beside an idea `engine/idea.py` refuses:
 
 - A `--date` that is not a real date in the form `YYYY-MM-DD`.
+- A `--date` after today's New York date (D42, 25.12): `date: <day> is after today's New York date, <today>`. A future idea would block the cap for every real day after it. The clock is `engine.loop_log.today_ny`; a test passes it in.
 - An idea whose `date` is not `--date`. The cap is counted by `date`, so an idea cannot be dated into a free week.
 - An idea file that cannot be read.
 - A candidates file that is missing, is not UTF-8, or does not have exactly one `## Pending` heading outside a code block.
