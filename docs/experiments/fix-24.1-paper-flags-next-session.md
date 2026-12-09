@@ -1,6 +1,5 @@
-# Experiment 0028: paper run reads week-end and month-end from the next session
+# Engine fix 24.1: paper run reads week-end and month-end from the next session
 
-- id: 0028
 - date written: 2026-12-09
 - status: engine fix (chunk 24.1, finding S1-H); no strategy rule changed, no grid run
 - attempt count: unchanged (nothing was scored)
