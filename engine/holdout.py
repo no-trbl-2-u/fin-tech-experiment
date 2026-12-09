@@ -134,12 +134,25 @@ def _vals(v):
     return [v]
 
 
+def _list_dates(item):
+    """The date an item of a list carries: an ISO date string, a `[date, value]` pair, or an object with `date`."""
+    if isinstance(item, (list, tuple)) and item:
+        item = item[0]
+    elif isinstance(item, dict):
+        item = item.get("date")
+    d = _iso(item)
+    return [d] if d else []
+
+
 def holdout_hits(obj):
     """Why a result file (parsed JSON) touches the holdout: a list of short reasons, empty when it does not.
 
     A file touches it when an end date it records (`end`, `last_date`, `tuning_end`, `end_date`, or the last
-    item of a `window` list) falls in 2024-12-03..2026-12-02, or when one object records a start and an end
-    whose span overlaps those dates. Dates are read from those keys only, at any depth."""
+    item of a `window` list) or a start date it records (`start`, `first_date`, `window_start`, `start_date`,
+    or the first item of a `window` list) falls in 2024-12-03..2026-12-02, when one object records a start
+    and an end whose span overlaps those dates, or when a date inside them is held in a list (as a date, a
+    `[date, value]` pair or an object with `date`: a curve, a return list) or as a key of a date-keyed
+    mapping. A record that starts after 2026-12-02 (forward) is not flagged. Any key, at any depth (A32)."""
     hits = []
 
     def walk(o, where):
@@ -155,12 +168,22 @@ def holdout_hits(obj):
             for d in ends:
                 if in_holdout(d):
                     hits.append(f"{where or '/'}: ends {d}")
+            for d in starts:
+                if in_holdout(d):
+                    hits.append(f"{where or '/'}: starts {d}")
+            for k, v in o.items():                     # a date held as the key of a date-keyed mapping
+                d = _iso(k)
+                if d and in_holdout(d):
+                    hits.append(f"{where}/{k}: dated {d}")
             if starts and ends and min(starts) < HOLDOUT_START and max(ends) > HOLDOUT_END:
                 hits.append(f"{where or '/'}: spans {min(starts)}..{max(ends)}")
             for k, v in o.items():
                 walk(v, f"{where}/{k}")
         elif isinstance(o, list):
             for i, v in enumerate(o):
+                for d in _list_dates(v):               # a curve or return list holding a date
+                    if in_holdout(d):
+                        hits.append(f"{where}[{i}]: dated {d}")
                 walk(v, f"{where}[{i}]")
 
     walk(obj, "")
