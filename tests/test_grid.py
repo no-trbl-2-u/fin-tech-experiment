@@ -652,3 +652,48 @@ def test_experiment_0028_specs_and_entry_agree():
     for needle in ("V1", "V2", "V3", "attempt count so far: 171", "Kill line", "confidence 50", "ADR-0025"):
         assert needle in entry
     assert re.search(r"^- status: (shakedown|counts)\b", entry, re.M)
+
+
+# ---- 26.23 (A53, D87): a repeated strategy entry or dial value is refused at load, not counted twice ----
+
+def _dup_raw(t, **kw):
+    return {**yaml.safe_load((t / "spec.yaml").read_text()), **kw}
+
+
+@pytest.mark.parametrize("strategies, named", [
+    ([{"name": "buyhold"}, {"name": "buyhold"}], "buyhold"),                                    # the audit's c07
+    ([{"name": "trend", "months": [6, 6]}], "trend"),
+    ([{"name": "trend", "months": [3, 6]}, {"name": "trend", "months": [6, 9]}], "trend"),
+    ([{"name": "trend_weekly", "weeks": [26, 26]}], "trend_weekly"),
+    ([{"name": "tsmom", "months": [12]}, {"name": "tsmom", "months": [12]}], "tsmom"),
+    ([{"name": "buyhold", "vol_target": 0.15}, {"name": "buyhold", "vol_target": 0.15}], "buyhold"),
+    ([{"name": "regime", "regimes": [["up-calm", "down-calm"], ["down-calm", "up-calm"]]}], "regime"),
+])
+def test_a_repeated_strategy_entry_is_refused_at_load_and_named(env, strategies, named):
+    t, _ = env
+    with pytest.raises(grid.GridError) as e:
+        grid.load_spec(_dup_raw(t, strategies=strategies))
+    assert named in str(e.value) and "more than once" in str(e.value)
+
+
+def test_a_repeated_dial_value_or_symbol_is_refused_at_load(env):
+    t, _ = env
+    for dials in ({"max_position_pct": [25, 25]}, {"cost_multiplier": [1, 1.0]}):
+        with pytest.raises(grid.GridError) as e:
+            grid.load_spec(_dup_raw(t, dials=dials))
+        assert "duplicate" in str(e.value) and list(dials)[0] in str(e.value)
+    with pytest.raises(grid.GridError) as e:
+        grid.load_spec(_dup_raw(t, symbols=["SPY", "SPY"], csv={"SPY": str(t / "spy.csv")}))
+    assert "SPY" in str(e.value) and "more than once" in str(e.value)
+
+
+def test_a_spec_without_a_repeat_expands_to_the_same_combinations_in_the_same_order(env):
+    t, _ = env
+    spec = grid.load_spec(t / "spec.yaml")
+    combos = grid.expand(spec)
+    assert len(combos) == 12
+    assert [(c["strategy"], c.get("months")) for c in combos[:4]] == [
+        ("buyhold", None)] * 4
+    assert len({json.dumps(c, sort_keys=True) for c in combos}) == 12
+    again = grid.expand(grid.load_spec(_dup_raw(t)))
+    assert again == combos
