@@ -126,6 +126,10 @@ The rule (engineering decision `D117`, confidence 45, queued as `[needs-user-cal
 
 The bias that remains:
 
+In one statement (the universe file carries the same words, and a test compares them): Survivorship bias that remains: names Alpaca never recorded, or recorded with no bars, are missing from this list, and many such names fell hard before they left. A long-only rule never meets them, so its result is probably too high (direction: too high; size not known; confidence 55 on the direction). A reused or renamed ticker may join two histories (direction not known), and some ETFs remain (direction not known).
+
+In detail:
+
 - Names delisted before Alpaca recorded them, or with no bars at Alpaca, are missing. Many such names fell hard before they left. A long-only rule that never meets them looks better than it would have been. Direction: the result is too high. Size: not known (confidence 55 on the direction; for trades flat every night the size is likely smaller than for a buy-and-hold rule).
 - A ticker reused by a second company, or renamed, may join two histories. Direction: not known.
 - Some ETFs remain. Direction: not known.
