@@ -7,7 +7,8 @@ A day's regime comes from the benchmark's prices alone (no news, no other data, 
 - trend: "up" when the close is at or above the mean of the last TREND_DAYS closes, else "down";
 - volatility: "volatile" when the annualised spread of the last VOL_DAYS daily returns is at least
   VOLATILE, else "calm".
-The tag is "<trend>-<volatility>", or "unknown" before there are TREND_DAYS closes.
+The tag is "<trend>-<volatility>", or "unknown" until there are 21 closes: VOL_DAYS returns need VOL_DAYS + 1
+closes, so a curve of 20 closes tags its last day unknown and the 21st close is the first one tagged.
 """
 import math
 
