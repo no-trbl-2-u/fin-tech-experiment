@@ -74,7 +74,7 @@ Window 2: Nasdaq-100 long history, 1987-01-02 to 2015-12-31, benchmark S&P 500 p
 | V2 (weekly, 0.5) | 202 | 14.8899 | -9.3816 | 11.3278 | 11.3163 | 0.1974 | 0.348 | 0.621 | pass | killed (before-tax below reference) |
 | V3 (monthly, 0.5) | 116 | 13.6219 | -10.6496 | 10.4918 | 10.3526 | 0.2745 | 0.484 | 0.664 | pass | killed (before-tax below reference) |
 
-Monte Carlo gate pass rate (reported, not gated): window 1 reference 0.353, V1 0.338, V2 0.291, V3 0.243; window 2 reference 0.766, V1 0.538, V2 0.768, V3 0.644. Fragile at doubled costs: 0 of 4 in each window.
+Monte Carlo gate pass rate (reported, not gated): window 1 reference 0.353, V1 0.338, V2 0.291, V3 0.243; window 2 reference 0.766, V1 0.538, V2 0.768, V3 0.644. Fragile at doubled costs: window 1 not applicable (`fragile` is null: no row beats SPY at base costs, `engine/broker.py`); window 2, 0 of 4.
 
 - Pass or fail, per variant against the kill line and the prediction (written before the run):
   - V1, window 1: survives the kill line (before-tax +0.0785 over the reference; drop ratio 0.596, under 0.75). Prediction met: trades 51 against half of 116 (58), after-tax 1.8692 above 1.7318. The whole-gain figure also rises (1.7409 against 1.6812), so the gain is not only deferral, though it is smaller (+0.060 against +0.138). Not clean: the CVaR limb (0.784, above 0.75) fails where the reference's passes (0.739); this is reported and not a kill.
