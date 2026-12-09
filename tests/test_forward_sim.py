@@ -1055,3 +1055,19 @@ def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path,
                                      encoding="utf-8")
     with pytest.raises(paper_rules.RulesError, match=word):
         fs.candidates(str(tmp_path / "c.yaml"), str(tmp_path / "r.yaml"))
+
+
+def test_a_stored_generated_entry_with_an_unread_key_still_reads(tmp_path):
+    # The generated file holds the generator's earlier output: stored history reads leniently (D19, D20, A7),
+    # as loop_generate and loop_archive read it. A repeated key or a leading zero is still refused (above).
+    setup(tmp_path)
+    (tmp_path / "g.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    got = fs.candidates(str(tmp_path / "c.yaml"), None, str(tmp_path / "g.yaml"))
+    assert any(o[0].get("strategy") == "buyhold" and o[0].get("months") == 6 for o in got)
+
+
+def test_a_candidates_entry_with_an_unread_key_is_still_refused(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "c.yaml").write_text("- {symbol: QQQ, strategy: buyhold, months: 6}\n", encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match="months"):
+        fs.candidates(str(tmp_path / "c.yaml"), None)

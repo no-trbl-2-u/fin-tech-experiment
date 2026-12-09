@@ -103,7 +103,7 @@ def candidates(path, rules_path, generated_path=None):
     if generated_path is not None and Path(generated_path).exists():
         seen = {loop_log.rule_key(o[0]) for o in out}
         for c in paper_rules.read(generated_path) or []:
-            paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"})
+            paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"}, strict=False)  # stored history (D19)
             k = loop_log.rule_key(c)
             if k not in seen:
                 seen.add(k)
