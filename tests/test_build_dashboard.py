@@ -535,3 +535,22 @@ def test_the_template_keys_rows_and_curves_by_k_and_trusts_the_stored_pass_mark(
     t = bd.TEMPLATE.read_text(encoding="utf-8")
     assert "r.k" in t and "canon(c.combo)===r.k" in t and "r.gp" in t
     assert "M.set([r.sym,r.s,r.out,r.cm].join" not in t
+
+
+def test_two_runs_holding_the_same_setting_give_one_row(tmp_path, no_grid):
+    spy = {"symbol": "SPY", "strategy": "buyhold"}
+    res = {"9001": [result("SPY", "buyhold", 0.5), result("SPY", "buyhold", 0.4, cm=2.0)],
+           "9002": [result("SPY", "buyhold", 0.7), result("QQQ", "trend_weekly", 0.8, weeks=26)]}
+    args = setup(tmp_path, results=res)
+    assert bd.main(args + ["--curves-from", str(tmp_path / "stored-curves.json"), "9001", "9002"]) == 0
+    page, _, static, _ = paths(tmp_path)
+    for f in (page, static):
+        rows = data_of(f.read_text(encoding="utf-8"))["rows"]
+        spy1 = [r for r in rows if r["k"] == bd.canon(spy) and r["cm"] == 1]
+        assert len(spy1) == 1 and spy1[0]["exp"] == "9002" and spy1[0]["ret"] == 0.7      # the last run wins
+        assert len({(r["k"], r["cm"]) for r in rows}) == len(rows) == 3                   # one per setting and cost
+
+
+def test_the_template_keys_the_row_map_by_setting_and_cost_alone():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    assert 'M.set([r.k,r.cm].join("|"),r)' in t and "r.exp,r.k,r.cm" not in t

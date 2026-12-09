@@ -192,8 +192,8 @@ const sg=v=>(v>=0?"+":"−")+Math.abs(Math.round(v));
 const money=v=>"$"+Math.round(v).toLocaleString("en-US");
 const hn=h=>h==="cash"?"cash":h.replace("/USD","");
 const hk=h=>h.replace("/USD","");
-/* rows: one per whole setting (r.k) and cost; last one wins on duplicates */
-const M=new Map();D.rows.forEach(r=>M.set([r.exp,r.k,r.cm].join("|"),r));
+/* rows: one per whole setting (r.k) and cost across runs; the last run wins on duplicates */
+const M=new Map();D.rows.forEach(r=>M.set([r.k,r.cm].join("|"),r));
 const ALL=[...M.values()],ONE=ALL.filter(r=>r.cm===1);
 const gapOf=r=>(r.ret-r.bret)*100;
 const passOf=r=>r.gp!==null&&r.gp!==undefined?!!r.gp:r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));

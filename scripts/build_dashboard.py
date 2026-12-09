@@ -112,6 +112,14 @@ def rows_for(exp, results_dir):
     return out
 
 
+def collapse(rows):
+    """One row per setting and cost across runs (the page's own rule): the last run wins, in the first one's place."""
+    seen = {}
+    for r in rows:
+        seen[(r["k"], r["cm"])] = r
+    return list(seen.values())
+
+
 def _r(v, n=5):
     return None if v is None else round(v, n)
 
@@ -221,7 +229,7 @@ def build(checkin, date, runs, out_dir, results_dir, experiments_dir, headline_t
     """Fill the template once; write the check-in page and its curves file, and, when static_out is given, the
     same page with the curves inside its data (`curvesData`), which opens from disk with no server."""
     exps = [r[0] for r in runs]
-    rows = [r for exp in exps for r in rows_for(exp, results_dir)]
+    rows = collapse([r for exp in exps for r in rows_for(exp, results_dir)])
     if not rows:
         raise ValueError("no rows")
     auto, sel = headline(rows, tax)

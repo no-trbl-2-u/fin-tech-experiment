@@ -66,7 +66,7 @@ A chunk or a test that must not read bar files builds with `--curves-from`. To r
 
 | Key | What |
 |---|---|
-| `rows` | One row per result of every run, every cost multiplier. |
+| `rows` | One row per setting (`k`) and cost multiplier across the runs; where two runs hold the same setting and cost, the last run named wins. |
 | `tax` | The tax rate the dial starts at. |
 | `curves` | The curves file's name, for the check-in page to fetch. |
 | `sel` | The setting selected when the page opens. |
