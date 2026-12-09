@@ -21,11 +21,17 @@ class MetricsError(Exception):
     pass
 
 
+def _good_equity(e):
+    return isinstance(e, (int, float)) and not isinstance(e, bool) and math.isfinite(e) and e > 0
+
+
 def _pairs(curve):
     out = []
     for p in curve:
         d, e = (p.date, p.equity) if hasattr(p, "equity") else p
-        if not isinstance(d, date) or not isinstance(e, (int, float)) or not math.isfinite(e) or e <= 0:
+        if not out and isinstance(d, date) and not _good_equity(e):
+            raise MetricsError(f"start equity must be a positive finite number, got {e!r}")
+        if not isinstance(d, date) or not _good_equity(e):
             raise MetricsError("bad equity point")
         out.append((d, float(e)))
     if len(out) < 2:
@@ -61,6 +67,8 @@ def compute(curve, periods_per_year=TRADING_DAYS):
 
 def benchmark_curve(bars, dates, capital):
     """Buy the benchmark at the first date's close and hold; no costs."""
+    if not _good_equity(capital):
+        raise MetricsError(f"start equity must be a positive finite number, got {capital!r}")
     close = {b.date: b.close for b in bars}
     try:
         base = close[dates[0]]
@@ -85,8 +93,8 @@ def after_tax_return(start_equity, end_equity, realised_pnl, tax_rate):
     which never sells). Losses give no credit. Never touches cash or the gate."""
     if not 0 <= tax_rate <= 1:
         raise MetricsError("tax_rate must be between 0 and 1")
-    if start_equity <= 0:
-        raise MetricsError("start_equity must be positive")
+    if not _good_equity(start_equity):
+        raise MetricsError(f"start_equity must be a positive finite number, got {start_equity!r}")
     return (end_equity - tax_rate * max(0.0, realised_pnl)) / start_equity - 1
 
 

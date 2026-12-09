@@ -74,3 +74,23 @@ def test_after_tax_return_rejects_bad_rate():
     from engine.metrics import MetricsError, after_tax_return
     with pytest.raises(MetricsError):
         after_tax_return(1000, 1200, 200, 1.5)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 0.0, 0, -100.0])
+def test_after_tax_return_refuses_a_bad_start_equity(bad):
+    from engine.metrics import after_tax_return
+    with pytest.raises(MetricsError, match="start_equity"):
+        after_tax_return(bad, 110.0, 10.0, 0.2)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 0.0, -5.0])
+def test_a_curve_or_benchmark_with_a_bad_start_equity_is_refused_by_name(bad):
+    d0 = date(2020, 1, 6)
+    curve = [(d0, bad), (d0 + timedelta(days=1), 100.0)]
+    with pytest.raises(MetricsError, match="start equity"):
+        compute(curve)
+    with pytest.raises(MetricsError, match="start equity"):
+        compare(curve, [(d0, 100.0), (d0 + timedelta(days=1), 100.0)])
+    bars = make_bars([d0 + timedelta(days=i) for i in range(3)], [100.0, 101.0, 102.0])
+    with pytest.raises(MetricsError, match="start equity"):
+        benchmark_curve(bars, [b.date for b in bars], bad)
