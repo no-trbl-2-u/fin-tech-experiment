@@ -248,6 +248,18 @@ The kit's defaults for a new adoption. Skills read them through
   ADR-0041's 1 and 3. A finalist is re-run the same way: a port
   in `quantconnect/`, pasted by the owner, checked with
   `scripts/crosscheck_gap.py` (spec 06, complete 2026-12-07).
+- **The loop proposes its own rules and counts every try**
+  (spec 19, complete 2026-12-09). A generator proposes up to 3
+  rules a day: parameter neighbours of the rule in force and
+  regime-tag signals on the traded symbol's own prices. They
+  live in `generated.yaml` on `paper-config` (archived ones in
+  `generated-archive.yaml`, log `log/generated.jsonl`), never in
+  `config/candidates.yaml`. Each one scored is a line in
+  `log/trials.jsonl`, so N grows with every try (ADR-0036). A
+  generated rule with 40 or more forward sessions that trails
+  the rule in force is archived, never deleted. Generation stays
+  in the tuning window (ADR-0039) and a generated rule goes into
+  force only past the evidence bar, like any other.
 - **Build chunks never edit the owner's files**: the five older
   workflows, `.claude/settings.json`, `config/limits.yaml`,
   `config/paper_rules.yaml`, `config/candidates.yaml`. A chunk

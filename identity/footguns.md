@@ -2,6 +2,7 @@
 
 ## Open
 
+- **pending-body-text** · `next/land.md` says loop defaults go as lines in the close's body, but plan-check refuses any text before the first `## ` section → write each default as a `## Decisions` line · seen 2× · last 2026-12-07 · open
 ## Watch (seen once: searched before adding a line, not read before building)
 
 ## Guarded

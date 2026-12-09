@@ -80,7 +80,7 @@ Two dials vary: the range length L and the target T. Everything else is fixed by
 | ORB-30-1R | 30 minutes | 1R | 5 |
 | ORB-30-2R | 30 minutes | 2R | 6 |
 
-Why these two dials (engineering decision `D?orb-grid-dials`, confidence 60, queued as `[needs-user-call]`): they are the two numbers their tools expose as the main settings of this rule, each with a written default (rows 2 and 11), and the owner was shown "3 range lengths x 2 targets" as the example. The stop rule is held at their default (the midpoint) so that each version differs from its neighbour in one number. 15 minutes is their default and 5 and 30 bracket it. 2R is their plan default and 1R their printed example.
+Why these two dials (engineering decision `D114`, confidence 60, queued as `[needs-user-call]`): they are the two numbers their tools expose as the main settings of this rule, each with a written default (rows 2 and 11), and the owner was shown "3 range lengths x 2 targets" as the example. The stop rule is held at their default (the midpoint) so that each version differs from its neighbour in one number. 15 minutes is their default and 5 and 30 bracket it. 2R is their plan default and 1R their printed example.
 
 No version may be added after the first run without a new dated entry and new attempt lines. The cost runs at 2x are not versions: they are the same six rules (the registry leaves the cost dial out of a rule's key, `engine/trials.py:36`, and the intraday list does the same). The 0.25% risk runs are not versions either, for the same reason: the risk setting is a dial of the run, like the cost multiplier, and is left out of a version's key. They write no attempt line.
 
@@ -112,7 +112,7 @@ Thin volume. The scan rules above stay as written. Their reason changes with the
 - No filter uses anything known only at the day's end (such as how many bars the day had). That would choose days by their future.
 - If the probe is refused (the account is not served SIP): the run waits for the owner and nothing is fetched on IEX by itself (see "Data"). If the owner then chooses IEX, which is about 2.5% of market volume, the earlier reasoning applies: volume is only ever compared with the same stock's own volume (relative volume) or used as a floor on dollar volume, and no stock is ranked by its raw volume against another's (confidence 55 that this removes most of the skew; it cannot remove the noise of a thin first bar). The $1,000,000 floor would then stand for about $40 million of full-market trading. That choice would be a new dated entry or an edit before the first run, and it is not assumed here.
 
-Engineering decisions `D?orb-scan` (the two stages, the 20, the rank sum, the 3; confidence 50) and `D?orb-tradable` (the $5 and $1,000,000 floors, the missing-bar rules; confidence 50), both queued as `[needs-user-call]`.
+Engineering decisions `D115` (the two stages, the 20, the rank sum, the 3; confidence 50) and `D116` (the $5 and $1,000,000 floors, the missing-bar rules; confidence 50), both queued as `[needs-user-call]`.
 
 ## The universe, and its bias
 
@@ -122,7 +122,7 @@ What the repo has: no dated constituent or symbol list. `data/verified/` holds s
 
 What Alpaca's free asset list can give: today's assets, active and inactive, with symbol, exchange, class and status, and no listing or delisting dates. Whether its inactive list covers names delisted between 2016 and 2024, and whether bars are served for them, is not known (confidence 50). Chunk 29.3 checks it on five names delisted in that span and records the answer.
 
-The rule (engineering decision `D?orb-universe`, confidence 45, queued as `[needs-user-call]`): the universe is Alpaca's asset list, active and inactive, class `us_equity`, listed on NYSE, NASDAQ or AMEX, plain tickers only, drawn once, frozen with its date and hash. A stock is in a day's scan only if it has daily bars before that day (stage 1). ARCA and BATS listings are left out to drop most ETFs, as their pack drops ETFs; ETFs listed on NASDAQ or NYSE stay in.
+The rule (engineering decision `D117`, confidence 45, queued as `[needs-user-call]`): the universe is Alpaca's asset list, active and inactive, class `us_equity`, listed on NYSE, NASDAQ or AMEX, plain tickers only, drawn once, frozen with its date and hash. A stock is in a day's scan only if it has daily bars before that day (stage 1). ARCA and BATS listings are left out to drop most ETFs, as their pack drops ETFs; ETFs listed on NASDAQ or NYSE stay in.
 
 The bias that remains:
 
@@ -134,22 +134,22 @@ This bias is stated in the result. It is one reason the default reading of a pas
 
 ## Data
 
-- Source: Alpaca market data, free Basic plan, `feed=sip` given explicitly (the owner's choice, ADR-0047 term 10). 5-minute bars for the 20 stage-1 names of each day; daily bars for the universe. Adjustment: split only, so share counts and gaps are not distorted by splits (engineering decision `D?orb-adjust`, confidence 70). SPY's daily bars for the benchmark come from `data/verified/spy_daily.csv` (adjustment `all`), as in the daily grids.
+- Source: Alpaca market data, free Basic plan, `feed=sip` given explicitly (the owner's choice, ADR-0047 term 10). 5-minute bars for the 20 stage-1 names of each day; daily bars for the universe. Adjustment: split only, so share counts and gaps are not distorted by splits (engineering decision `D118`, confidence 70). SPY's daily bars for the benchmark come from `data/verified/spy_daily.csv` (adjustment `all`), as in the daily grids.
 - Window: 2016-01-04, or the first session the intake finds 5-minute SIP bars for SPY if later, to 2024-12-02. The Basic plan says history since 2016 (`docs/experiments/analysis-day-trader-skill-2026-12-08/sources.md` item 4, confidence 90); the intake records the real first date. The first 20 sessions are warm-up for the scan and are not scored.
 - Holdout: 2024-12-03 to 2026-12-02 stays sealed (ADR-0039). No bar after 2024-12-02 is requested; the intake refuses such a request before any call is made. No real data after 2024-12-02 is loaded or named as an input.
 - Size of the fetch: daily bars, about U x 2,240 rows, where U is the universe (not counted yet; likely 10,000 to 15,000 names with inactive ones), so about 20 to 35 million rows; 5-minute bars, 20 names x about 2,240 days x 78 bars, about 3.5 million bars. At Alpaca's 200 calls a minute and up to 10,000 bars a page, about 2,000 to 4,000 calls: roughly 15 to 40 minutes. The files are a few hundred megabytes, so they are kept out of git, in `data/intraday/`, with a manifest of hashes committed under `results/intraday/`.
-- Where it runs: the owner's machine (ADR-0014 allows heavy runs there), where the Alpaca paper keys already live in `.env` and are read by name only (`engine/envkeys.py`). Engineering decision `D?orb-where-run`, confidence 65. No workflow file is added.
+- Where it runs: the owner's machine (ADR-0014 allows heavy runs there), where the Alpaca paper keys already live in `.env` and are read by name only (`engine/envkeys.py`). Engineering decision `D126`, confidence 65. No workflow file is added.
 - Feed: SIP, the full-market history, for this test only (ADR-0047 term 10). The daily work stays on IEX. `CHARTER.md` s3 reads "Free only (IEX data, GitHub Actions)"; the feed is free, and ADR-0047 records the owner's choice of it. The owner's answer was conditional on the account being entitled to it, and Alpaca's own pages disagree (read 2026-12-08). `https://docs.alpaca.markets/us/docs/about-market-data-api` lists for the free Basic plan "Historical data limitation: latest 15 minutes" and says free plans are "real time IEX or 15 mins delayed SIP". `https://docs.alpaca.markets/us/docs/historical-stock-data-1` says of IEX "This is the only feed that can be used without a subscription". Confidence 70 that a free account is served SIP bars older than 15 minutes.
-- Probe first (engineering decision `D?orb-sip-probe`, confidence 70): the intake's first step is one small request, `feed=sip`, for a day before 2024-12-03 (for example SPY, one day of 5-minute bars). Only if it returns bars does the intake go on. If it is refused, the intake stops with a clear message, fetches nothing on IEX by itself, and the run waits for the owner (a `[needs-user-call]` row). No fallback is assumed. The probe's date, the request and the answer go in the manifest.
+- Probe first (engineering decision `D123`, confidence 70): the intake's first step is one small request, `feed=sip`, for a day before 2024-12-03 (for example SPY, one day of 5-minute bars). Only if it returns bars does the intake go on. If it is refused, the intake stops with a clear message, fetches nothing on IEX by itself, and the run waits for the owner (a `[needs-user-call]` row). No fallback is assumed. The probe's date, the request and the answer go in the manifest.
 
 ## Fills and costs
 
 - Entry at the open of the bar after the trigger bar closes. Not the trigger bar's close, which is what their replay does (`timemachine.py:463`).
 - Stop and target are checked bar by bar after entry. If one bar reaches both, the stop is taken first. A bar that opens below the stop fills at its open. A bar that opens above the target fills at the target. Otherwise the stop fills at the stop and the target at the target.
 - Flat at the open of the 15:55 bar (12:55 on a 1:00 pm close).
-- Every fill pays costs. `config/costs.yaml` was measured on SPY quotes only (0.5 bps half spread) and assumes 1 bp of slippage (`config/costs.yaml:5-10`). It does not describe a stock that gapped up, in its first hour. Engineering decision `D?orb-costs` (confidence 40, queued as `[needs-user-call]`): each fill pays the larger of the `costs.yaml` equity costs and a stated intraday assumption of 10 bps half spread plus 5 bps slippage. The assumption lives in its own file, `config/intraday_costs.yaml`, marked ASSUMPTION, not measured. `config/costs.yaml` is not edited.
+- Every fill pays costs. `config/costs.yaml` was measured on SPY quotes only (0.5 bps half spread) and assumes 1 bp of slippage (`config/costs.yaml:5-10`). It does not describe a stock that gapped up, in its first hour. Engineering decision `D119` (confidence 40, queued as `[needs-user-call]`): each fill pays the larger of the `costs.yaml` equity costs and a stated intraday assumption of 10 bps half spread plus 5 bps slippage. The assumption lives in its own file, `config/intraday_costs.yaml`, marked ASSUMPTION, not measured. `config/costs.yaml` is not edited.
 - The gate is read at 1x and at 2x of those costs. A third run at the plain `costs.yaml` values (1x) is reported for comparison only.
-- Cash earns nothing, as in the 2016-2024 daily grids (for example `0026-qqq-hold-vol-target-18-22-etf-window.md`). A version with cash at the T-bill rate (`data/long/rf_daily.csv`) is reported beside, not gated (engineering decision `D?orb-cash-zero`, confidence 60).
+- Cash earns nothing, as in the 2016-2024 daily grids (for example `0026-qqq-hold-vol-target-18-22-etf-window.md`). A version with cash at the T-bill rate (`data/long/rf_daily.csv`) is reported beside, not gated (engineering decision `D122`, confidence 60).
 
 ## Sizing
 
@@ -159,7 +159,7 @@ From the stop distance, on a virtual account of $2,000, in whole shares (their d
 - then cut to the position cap of `config/limits.yaml` (25% of equity for a stock, `CHARTER.md` s4, ADR-0017) and to the cash on hand;
 - 0 shares means no trade, counted.
 
-Each order carries its stop and passes `engine/governor.py` with `config/limits.yaml` unchanged (risk per trade at most 0.5% of equity, the 3% daily loss stop, the de-risk and halt levels of ADR-0038, at most 50 orders a day). A refusal is counted, never retried. Engineering decision `D?orb-sizing`, confidence 60.
+Each order carries its stop and passes `engine/governor.py` with `config/limits.yaml` unchanged (risk per trade at most 0.5% of equity, the 3% daily loss stop, the de-risk and halt levels of ADR-0038, at most 50 orders a day). A refusal is counted, never retried. Engineering decision `D121`, confidence 60.
 
 The owner's choices (ADR-0047 terms 7 and 8, 2026-12-08):
 

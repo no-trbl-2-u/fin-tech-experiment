@@ -125,14 +125,14 @@ Each is a `(proposed)` decision, numbered at settle by the
 pending file, and queued as a `[needs-user-call]` row in
 `plan/AUDIT.md`.
 
-- **D?spec31-lanes** · No Asap chunk and none held. 31.1 is first
+- **D140** · No Asap chunk and none held. 31.1 is first
   in the spec, then 31.2, then the alarms 31.3 and 31.4, then the
   learning log 31.5 to 31.7. Reason: S6-A is tier 1, but the
   audit's re-test reaches it only by breaking a written rule, and
   an Asap line would be a second edit of the lane line that spec
   24's pending file already edits. 31.1 is S and needs nothing; the
   owner may move it to the Asap lane. Confidence 70.
-- **D?reconcile-caller** · The caller sits in
+- **D141** · The caller sits in
   `scripts/daily_paper_run.py`, after `refresh_pending` and before
   the day's orders are sized, and runs on dry runs and submit runs
   alike once a starting-cash note exists. A mismatch is a record,
@@ -143,14 +143,14 @@ pending file, and queued as a `[needs-user-call]` row in
   paper run already has the broker open. Confidence 75; changes if
   the owner wants a mismatch to block the next order (that sets a
   limit-like rule and is the owner's).
-- **D?reconcile-start** · The starting-cash note is the slice's
+- **D142** · The starting-cash note is the slice's
   $2,000 (`VIRTUAL_EQUITY_USD`, ADR-0024), tagged `alpaca_paper`,
   written once by the first submit run when the ledger holds no
   such note and no `fill` record. A ledger that has fills and no
   note is a mismatch ("no starting-cash record: cannot
   reconcile"), never a guess. Reason: a note written after fills
   would hide them. Confidence 80.
-- **D?reconcile-tolerance** · The cash tolerance of the caller is
+- **D143** · The cash tolerance of the caller is
   $1.00 and the quantity tolerance is `reconcile`'s own default
   (1e-6 shares). Reason: Alpaca reports fills to 9 decimals and
   cash to the cent; over 30 or more fills the rounding can reach
@@ -159,7 +159,7 @@ pending file, and queued as a `[needs-user-call]` row in
   is a size of a report, not a limit, so it is decided here and
   logged. Confidence 60; changes if live cash drifts by more than
   a few cents a fill.
-- **D?fill-count** · The loop's page shows two counts, each beside
+- **D144** · The loop's page shows two counts, each beside
   the 30 of ADR-0037 point 1: the ledger's `fill` records of broker
   `alpaca_paper` (the rows `scripts/sim_gap.py` prices, each
   partial fill of an order its own row,
@@ -168,7 +168,7 @@ pending file, and queued as a `[needs-user-call]` row in
   stage 3 gate reads is the owner's (question 1, no favourite:
   it sets how much paper evidence stands before real money, rule
   12). Confidence 80 that showing both is right.
-- **D?alarm-where** · The failure alarm for `daily-sim` is an added
+- **D145** · The failure alarm for `daily-sim` is an added
   job in `daily-sim.yml`; the missed-run checks are an added job in
   `heartbeat.yml`. Alternative: one new workflow file
   (`workflow_run` and `schedule`). Rejected:
@@ -179,7 +179,7 @@ pending file, and queued as a `[needs-user-call]` row in
   a fourth file would break the guard that keeps the build loop
   away from trading. An added job needs only the file's blob pin
   and the one test that pins `daily-sim.yml`'s jobs. Confidence 80.
-- **D?alarm-age** · A missed-run issue opens when the newest record
+- **D146** · A missed-run issue opens when the newest record
   is older than 4 days and not when it is exactly 4 days old (the
   rule of 25.23). The daily-sim record is the newest commit time of
   the `daily-sim` branch; the loop's record is the date of the last
@@ -201,11 +201,11 @@ pending file, and queued as a `[needs-user-call]` row in
   the next Monday. A last record on Tuesday is noticed the same
   Monday at 5.6 days, and one on Friday is noticed on Wednesday
   at 4.6 days, so Monday to the next Monday is the worst case.
-- **D?alarm-verify-data** · `verify-data.yml` is not given an
+- **D147** · `verify-data.yml` is not given an
   alarm: its only trigger is `workflow_dispatch`, so a failure is
   seen by the person who started it. Confidence 75; changes if the
   owner schedules it, and then it joins 31.3's job list.
-- **D?digest-keep** · The loop keeps a digest, not the whole
+- **D148** · The loop keeps a digest, not the whole
   scorecard: one line a day in `log/scorecard.jsonl` on
   `paper-config`, with the numbers the scorecard already computed
   copied and nothing recomputed. Alternative: commit the scorecard
@@ -215,7 +215,7 @@ pending file, and queued as a `[needs-user-call]` row in
   files; the whole file can be rebuilt from the decision record and
   the day's forward file only if the registry and the backtest file
   of that day are known. Confidence 70.
-- **D?expected-form** · A prediction is an optional object on any
+- **D149** · A prediction is an optional object on any
   decision line: `claim` (`beats_before` or `beats_benchmark`),
   `horizon_sessions` (1 to 252) and `confidence` (0 to 100). It is
   checked with the scorecard's own return rule and rounding
@@ -227,14 +227,14 @@ pending file, and queued as a `[needs-user-call]` row in
   better than the benchmark). It gates nothing (ADR-0030, ADR-0036).
   Confidence 60; changes if the loop's agent writes the same claim
   every day (a reading in the weekly step would show it).
-- **D?limbs-on-kept** · The bar's limb values are not copied onto a
+- **D150** · The bar's limb values are not copied onto a
   `kept` line. Spec 26's `log/bar-watch.jsonl` (26.12) holds them
   for every forward rule each day; a second copy on the decision
   line could disagree with it (the reasoning
   `docs/specs/loop-log.md` gives for not storing `set_on` twice),
   and `loop_log.check` refuses `evidence` on a `kept` line by
   design. Confidence 75.
-- **D?readback-sections** · 26.26's readback gains three sections
+- **D151** · 26.26's readback gains three sections
   in one chunk (31.7): the predictions checked, the post-mortem by
   regime tag, and the kept digest's trend. It adds no new script.
   Confidence 70.
@@ -299,7 +299,7 @@ pending file, and queued as a `[needs-user-call]` row in
   the ledger and the day's forward file, and has no rows until
   fills exist; 26.7 changes how it prices a fill.
 - Whether a mismatch should block the next order: the owner's
-  (see D?reconcile-caller).
+  (see D141).
 
 ## Contracts
 
@@ -501,7 +501,7 @@ Each item names the rows it closes.
 The one decision that would touch a limit-like rule (whether a
 reconcile mismatch should block the next order) is not built and
 not asked: nothing in the charter or an ADR calls for it today, and
-D?reconcile-caller says what would change that. Every other
+D141 says what would change that. Every other
 engineering choice above is decided and queued as a
 `[needs-user-call]` row.
 
@@ -543,7 +543,7 @@ chunk's `needs`.
   (26.5 edits the persist step and so moves the persist hash); 31.3
   adds one job between `sim` and `persist`, which leaves that hash
   alone; whichever lands second recomputes the file's pin.
-  26.12 holds the limb values (D?limbs-on-kept). 26.26 is the
+  26.12 holds the limb values (D150). 26.26 is the
   reader 31.7 extends: 31.7 needs 26.26.
 - **Spec 23.** 23.6 proves `reconcile` with two symbols; the
   caller of 31.2 is per symbol already and needs no change.
@@ -602,9 +602,9 @@ Every item of the brief and every row it names.
 | `daily-sim` failure raises no alarm | analysis, Loop 1 "Repeat"; `daily-run.md` "Not covered" | 31.3 |
 | A day `daily-sim` did not run | same; heartbeat is the paper run's only check | 31.4 |
 | A day the PC loop did not run | analysis, Loop 1 "Repeat" | 31.4 |
-| `verify-data` failure | analysis, Loop 2 | Not chunked: `workflow_dispatch` is its only trigger; the person who starts a run is watching it (D?alarm-verify-data) |
+| `verify-data` failure | analysis, Loop 2 | Not chunked: `workflow_dispatch` is its only trigger; the person who starts a run is watching it (D147) |
 | The paper run's own failure alarm | `daily-run.md` "Not covered" | Not chunked: 25.20 and 25.23 |
-| Limb values on `kept` lines | analysis, Loop 1 "Learn" | Not chunked: 26.12 writes them for every forward rule to `log/bar-watch.jsonl` (D?limbs-on-kept) |
+| Limb values on `kept` lines | analysis, Loop 1 "Learn" | Not chunked: 26.12 writes them for every forward rule to `log/bar-watch.jsonl` (D150) |
 | The scorecard is deleted each run | same | 31.5 |
 | The gap report is deleted each run | same | Not chunked: rebuilt from the ledger and the day's forward file; no rows until fills exist; 26.7 changes its pricing |
 | No expected result in a decision | same | 31.6 (write), 31.7 (check) |
@@ -619,7 +619,7 @@ Measure: 17 open · 0 closed · next A18
 
 - [ ] **31.1** The AI decision script has no `--now`, so a decision for a session that has opened cannot be written · S · closes A1, A2, A3 · needs —
   - Finding S6-A (tier 1). The owner's answer to spec 24's
-    question 5, 2026-12-09. D?spec31-lanes.
+    question 5, 2026-12-09. D140.
   - Edits `scripts/ai_decision.py` (the flag, its use in `main`,
     the module text), `tests/test_ai_trader.py` (the `run` helper
     sets the clock with `unittest.mock.patch.object(ad, "_utcnow",
@@ -658,8 +658,8 @@ Measure: 17 open · 0 closed · next A18
     choose `now`. If 26.15 lands first its new cases pass `now=`
     through the same helper, so this chunk converts them.
 - [ ] **31.2** The paper run compares its ledger with the broker every run, records the result, and the daily page shows the paper fills and the distinct orders, each beside the 30 stage 3 needs · M · closes A4, A5, A6, A7 · needs 24.21, 27.10
-  - Findings S5-D, TW-4. D?reconcile-caller, D?reconcile-start,
-    D?reconcile-tolerance, D?fill-count. Report only.
+  - Findings S5-D, TW-4. D141, D142,
+    D143, D144. Report only.
   - Edits `engine/reconcile.py` (`Report.fills`, `to_payload`),
     `scripts/daily_paper_run.py` (the call after
     `refresh_pending`, the starting-cash note, the printed line),
@@ -674,7 +674,7 @@ Measure: 17 open · 0 closed · next A18
     (dry runs already write a `decision` record,
     `docs/specs/daily-run.md`). A6 still holds: a dry run writes no
     starting-cash note.
-  - The page shows both counts of D?fill-count and gates nothing;
+  - The page shows both counts of D144 and gates nothing;
     question 1 asks which one the stage 3 gate reads, and 31.2
     does not wait for the answer.
   - Uses `reconcile` as 24.21 and 27.10 leave it; adds no
@@ -700,7 +700,7 @@ Measure: 17 open · 0 closed · next A18
   - Rebases on 24.9 and 25.24 if they land first (same function).
 - [ ] **31.3** A failed or cancelled `daily-sim` run opens one issue, and the same failure the next day adds a comment · M · closes A8, A9 · needs —
   - Findings of Loop 1 "Repeat" and Loop 2 (`daily-sim`).
-    D?alarm-where. Copies the pattern of 25.20; the owner merges
+    D145. Copies the pattern of 25.20; the owner merges
     `.github/workflows/daily-sim.yml` (fenced, ADR-0032 point 4).
   - New `scripts/run_alarm.py` (the `failed` command; it imports
     `scrub` from `scripts/alerts.py` and has no other dependency),
@@ -733,7 +733,7 @@ Measure: 17 open · 0 closed · next A18
     pin do change.
 - [ ] **31.4** A day the daily simulation or the PC loop did not run raises an issue within a week · M · closes A10, A11 · needs 25.23, 31.3
   - Findings of Loop 1 "Repeat" (the PC loop) and the missed
-    `daily-sim`. D?alarm-where, D?alarm-age. The owner merges
+    `daily-sim`. D145, D146. The owner merges
     `.github/workflows/heartbeat.yml` (fenced).
   - Edits `scripts/run_alarm.py` (the `stale` command),
     `tests/test_run_alarm.py`, `.github/workflows/heartbeat.yml`
@@ -761,7 +761,7 @@ Measure: 17 open · 0 closed · next A18
     hide a stale one). It writes nothing to either branch.
 - [ ] **31.5** The loop keeps one digest line of its scorecard each day · S · closes A12, A13 · needs —
   - Finding of Loop 1 "Learn" (the scorecard is deleted at the
-    end of each run). D?digest-keep.
+    end of each run). D148.
   - New `scripts/loop_digest.py`, `tests/test_loop_digest.py`;
     edits `.claude/skills/daily-loop/SKILL.md` step 7 (the command,
     and `log/scorecard.jsonl` in the commit list; pin in
@@ -786,7 +786,7 @@ Measure: 17 open · 0 closed · next A18
   - A day with "no scorecard today" leaves no line; the readback
     (31.7) counts the missing days.
 - [ ] **31.6** Each decision line can carry the loop's prediction, written before the result exists · M · closes A14, A15 · needs 26.21
-  - Finding of Loop 1 "Learn" (no expected result). D?expected-form.
+  - Finding of Loop 1 "Learn" (no expected result). D149.
     The field gates nothing (ADR-0036).
   - Edits `engine/loop_log.py` (`OPTIONAL`, `check`, `append`),
     `scripts/loop_decision.py` (the three flags and the line),
@@ -810,7 +810,7 @@ Measure: 17 open · 0 closed · next A18
     reads a line it does not know (see Conflicts).
 - [ ] **31.7** The weekly readback checks each prediction when its horizon is reached and reports the post-mortem and the kept digest · M · closes A16, A17 · needs 26.26, 31.5, 31.6
   - Findings of Loop 1 "Learn" (no expected result; no reader for
-    the post-mortem). D?readback-sections. Reports only.
+    the post-mortem). D151. Reports only.
   - Edits `scripts/loop_readback.py` (26.26's script: three
     sections and a `--forward` input), `tests/test_loop_readback.py`,
     `.claude/skills/daily-loop/SKILL.md` (26.26's weekly step: the

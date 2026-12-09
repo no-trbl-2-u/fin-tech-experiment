@@ -73,10 +73,16 @@ to show, with the false-pass rate held where ADR-0036 put it.
    zero risk-free rate, as in `engine/overfit.py`.
 4. **The correction for the number of challengers tried is
    Bonferroni:** the one-sided level 0.05 is divided by `m`, the
-   number of challengers tried, passed in by the caller. The
-   measurement reports `m` = 1, 39 (the registry's distinct
-   rules today) and 168 (its lines, the N the Deflated Sharpe
-   bar uses today), so the owner sees both readings.
+   number of challengers tried, which the caller must pass (no
+   default). The measurement reports `m` = 1, K (the challengers
+   in the cell, 7), 39 (the registry's distinct rules today) and
+   168 (its lines, the N the Deflated Sharpe bar uses today). The
+   daily looks are allowed for by a spending boundary (spec 30,
+   D129); the test is also reported without it, as first
+   written. Which `m`, which look design and which lead floor a
+   real limb would use is the owner's, asked only if the owner
+   answers Q-bar (spec 25) with its option (d) (spec 30, Open
+   questions); this spec reports, it does not choose.
 5. **"Today's bar" in the comparison is limb 4 alone**, worked
    out the way the loop works it (`overfit.dsr_of`, bar 0.95,
    N=168). The new test is compared with it one limb against one
@@ -110,22 +116,36 @@ risk-matched basis. Candidates:
 | Bootstrap of the Sharpe difference | Circular block bootstrap of the paired series (Ledoit and Wolf 2008) | Handles clusters and fat tails | Slow: thousands of paths x daily peeks x 7 challengers |
 
 The measurement reports the default and the scaled-difference
-candidate side by side. The bootstrap is run only on a small
+candidate side by side, the scaled difference's t read against
+the same z boundary through `t_to_z` (spec 30,
+D133). The bootstrap is run only on a small
 sample (200 paths per cell) as a check of the default's
-false-pass rate.
+false-pass rate; spec 30's 30.4 builds it, with the block length
+chosen at each look by Politis and White (2004, as corrected in
+2009), at least 1 and at most n/3 (spec 30, D138).
 
-What would change the default: the default's false-pass rate on
-the block-shuffled data, at the same horizon, is above twice
-that of today's bar. Then the scaled difference becomes the
-default, or the bootstrap if both fail. A statistic that fails
-its false-pass check on no-edge data is not used, however
-powerful.
+What would change the default: the default must hold its own
+stated rate. On no-edge data (4,000 paths a cell), at `m` = K
+with the look boundary, its share of paths with any change by H
+must be at most 0.075 (1.5 times 0.05, Bradley's liberal
+criterion) on both recipes at every horizon. If it fails, the
+scaled difference becomes the default under the same check; if
+both fail, no statistic is the default and the analysis says so.
+The analysis gives each statistic's measured rate with its
+interval against 0.05; 0.075 is a tolerance for simulation size
+and Memmel's small-sample excess, not a claim that the rate
+equals ADR-0036's. The comparison with today's bar is reported
+and decides nothing. A statistic that fails its false-pass check
+on no-edge data is not used, however powerful (spec 30,
+D132). The rule is a pure function of spec 30's
+30.2; 21.3 does not build it.
 
 ### The measurement
 
 `scripts/paired_measure.py`, given a seed (default 20261208) and
 an output path. For each cell it builds `P` synthetic paths
-(default 1,000; 200 for the bootstrap check):
+(default 1,000; 4,000 for the no-edge cells, which the absolute
+check reads; 200 for the bootstrap check):
 
 - **No-edge data**, two recipes as the audit used them: a
   Gaussian random walk (`grw`) and a block shuffle of 21-day
@@ -135,7 +155,8 @@ an output path. For each cell it builds `P` synthetic paths
   excess return added to one randomly chosen challenger. Edges
   of 2%, 5% and 10% a year over the incumbent (a daily value of
   the yearly number divided by 252). The added edge is the only
-  difference from the no-edge cell.
+  difference from the no-edge cell. Spec 30's 30.3 adds a sweep
+  of Sharpe leads 0.25 to 3.0 and a worse-rule cell.
 - **Candidates**: the eight rules of `config/candidates.yaml`
   as the audit used them, the incumbent being QQQ hold with a
   15% vol target (the rule in force,
@@ -145,10 +166,13 @@ an output path. For each cell it builds `P` synthetic paths
   only after a test shows it equals the engine's curve to 1e-9
   on one real tuning-window path, as the audit's own
   `loop/validate.py` did for its fast simulator.
-- **Horizons** `H` = 60, 126 and 252 forward sessions.
+- **Horizons** `H` = 60, 126, 252 and 504 forward sessions (504
+  added by spec 30's 30.3).
 - **Peeking**: the test is evaluated on every session from the
-  60th to `H`, the way the loop runs daily. A path passes if it
-  passes on any of them.
+  60th to `H`, the way the loop runs daily. Uncorrected, a path
+  passes if it passes on any of them; with the look boundary
+  (spec 30's 30.2), a path passes at the first session whose
+  statistic is at or above that session's boundary.
 - **The change budget**: one change per 20 sessions and the
   incumbent in place 20 sessions. After a passing challenger
   replaces the incumbent, the next comparison uses the new
@@ -179,25 +203,40 @@ count does not move.
 ## Contracts
 
 - `engine/paired.py` exposes `paired_test(challenger, incumbent,
-  m=1, alpha=0.05)` returning a dict: `statistic` (the Sharpe
-  difference over its standard error), `diff_sharpe_ann`, `p_value`
-  (one-sided), `n` (sessions), `m`, `passed` (true or false), and
-  `basis` (the string `"sharpe_difference_paired"`). It returns
-  `None` when it cannot judge (series of different lengths, under
-  3 sessions, no spread in either series): a missing answer never
-  passes, as in `scripts/loop_decision.py`.
+  *, m, alpha=0.05)` returning a dict: `statistic` (the Sharpe
+  difference over its standard error), `diff_sharpe_ann`,
+  `p_value` (one-sided), `n` (sessions), `m`, `passed` (true or
+  false), and `basis` (the string `"sharpe_difference_paired"`).
+  `m` has no default. The statistic is (a - b) / sqrt(V / n),
+  with a and b the daily Sharpes of challenger and incumbent
+  (mean over sd, sd with n - 1, as `engine/overfit.py`), r their
+  sample correlation, n the number of returns, and V = 2 - 2r +
+  0.5 (a^2 + b^2 - 2 a b r^2) (Memmel 2003). It returns `None`
+  when it cannot judge (series of different lengths, under 3
+  sessions, no spread in either series, or V itself, not V / n,
+  at or below 1e-12, which is a copy or a scaled copy of the
+  incumbent): a missing answer never passes, as in
+  `scripts/loop_decision.py`. Spec 30's 30.1 adds
+  `min_lead_ann=0.0` and `z_bound=None`; with those defaults the
+  function is this test.
 - The two series are daily simple returns on the same sessions,
   oldest first.
 
 ## Acceptance
 
 - **A1** `engine/paired.py` has `paired_test`, with unit tests on
-  made-up series showing: identical series give a statistic of 0
-  and no pass; a challenger that is the incumbent times 1.5
-  (more market, the same Sharpe) does not pass; a challenger with
-  a clear added drift passes; the same series do not pass when `m`
-  is large enough, and the bar rises with `m`; unequal lengths,
-  under 3 sessions and a flat series return `None`.
+  made-up series showing: identical series, and a challenger that
+  is the incumbent times 1.5 (more market, the same Sharpe),
+  return `None` (Memmel's variance is 0 up to rounding, so the
+  closed form would be 0/0) and do not pass; the incumbent times
+  1.5 plus noise with a daily sd of 1e-7 is judged (not `None`)
+  and does not pass at `m` = 168 (the incumbent: 250 daily
+  returns drawn from a normal of mean 0.0004 and sd 0.01, the
+  recipe of the audit's `check.py`, with the unit-test seed
+  20261209); a challenger with a clear added drift passes; the
+  same series do not pass when `m` is large enough, and the bar
+  rises with `m`; a call without `m` is a `TypeError`; unequal
+  lengths, under 3 sessions and a flat series return `None`.
 - **A2** `scripts/paired_measure.py` run twice with one seed
   writes byte-identical results, shown by a test on a small cell;
   it loads bars only through `engine.data.load_tuning_bars`, and a
@@ -208,10 +247,22 @@ count does not move.
   `scripts/loop_decision.evidence(...)["limbs"]["deflated_sharpe"]`
   on one made-up forward document.
 - **A4** `docs/experiments/analysis-paired-test-<date>.md` reports
-  the false-pass rate and the power of both tests, side by side,
-  for each of the two no-edge recipes, each horizon, `m` of 1, 39
-  and 168, and each edge, with intervals, and the bootstrap check
-  of the default.
+  the false-pass rate and the power of today's bar and of the
+  paired test, side by side, with Wilson intervals, for each of
+  the two no-edge recipes and the AR(1) cell, each horizon (60,
+  126, 252, 504), `m` of 1, K, 39 and 168, the test with and
+  without the look boundary, the lead floor at 0 and 0.2, and each
+  edge (2%, 5%, 10% a year and the lead sweep); the smallest lead
+  with 80% power within each horizon beside the one-look floor;
+  the worse-rule and clone rates and their ratio; the
+  autocorrelations; the boundary's size check; which statistic
+  passed the absolute check and so is the default, or that none
+  did; and the bootstrap check of the default with its block
+  lengths. It lists every seed and says the attempt count did not
+  move. The analysis gives each statistic's measured rate with
+  its interval against 0.05; 0.075 is a tolerance for simulation
+  size and Memmel's small-sample excess, not a claim that the
+  rate equals ADR-0036's.
 - **A5** `scripts/loop_decision.py` and `engine/overfit.py` are
   unchanged from `origin/main` at the close, `tests/test_loop_decision.py`
   and `tests/test_overfit.py` pass unedited, and the analysis file
@@ -226,8 +277,9 @@ Each is the owner's unless marked.
   difference with Memmel's paired standard error (table above).
   It changes if the false-pass check fails.
 - Engineering: Bonferroni for the number of challengers. Default:
-  Bonferroni, `m` as given. Alternatives are Holm or Sidak, which
-  differ little at this size.
+  Bonferroni, `m` required, no default (spec 30, D131).
+  Alternatives are Holm or Sidak, which differ little at this
+  size.
 - Engineering: should the statistic ever use backtest days?
   Default: no (selection bias). A version that does needs the
   owner's word, as the analysis asks (question 1).
@@ -235,8 +287,9 @@ Each is the owner's unless marked.
   paths a cell are defaults. They change the cost of the run
   and nothing else.
 - If the numbers show the paired test passes real edges inside a
-  year at a false-pass rate no worse than today's bar: does the
-  owner want a new ADR to replace limb 4? Not asked now; this
+  year while holding its stated false-pass rate (within 0.075 at
+  `m` = K with the look boundary, spec 30's absolute check): does
+  the owner want a new ADR to replace limb 4? Not asked now; this
   spec only produces the numbers.
 
 ## Chunks
@@ -249,9 +302,15 @@ Measure: 5 open · 0 closed · next A6
     `engine.data.load_tuning_bars`; returns of the eight
     candidates per path; the clamp test.
 - [ ] **21.3** The peeking loop with the change budget, both bars side by side, as a seeded script · L · closes A2, A3 · needs 21.1, 21.2
-  - `scripts/paired_measure.py`; edge injection; the Wilson
-    intervals; the equality test against `loop_decision.evidence`.
-- [ ] **21.4** Run it and write the analysis file · M · closes A4, A5 · needs 21.3
+  - `scripts/paired_measure.py` and `tests/test_paired_measure.py`;
+    the uncorrected paired test at `m` = 1, 39 and 168 with d = 0;
+    the scaled difference's t; today's bar; horizons 60, 126 and
+    252; edge injection; the Wilson intervals; the equality test
+    against `loop_decision.evidence`. The boundary column, `m` = K,
+    d = 0.2, the rule that picks the default, the lead sweep, H =
+    504, the AR cell and the bootstrap check are spec 30's (30.2 to
+    30.4).
+- [ ] **21.4** Run it and write the analysis file · M · closes A4, A5 · needs 21.3, 30.2, 30.3, 30.4
   - Raw output under `results/`, the analysis under
     `docs/experiments/`; the final check that the two loop files
     are unchanged.

@@ -62,7 +62,7 @@ rule and no threshold of the bar.
    keeps the red run, does not change code, and the chunk is
    parked on a `[needs-user-call]` row naming the line. A limit
    input is never changed on a builder's reading.
-2. **Each test is shown red.** As spec 26 (D?pin-bite): the
+2. **Each test is shown red.** As spec 26 (D86): the
    builder applies the quoted one-line change by hand to a copy
    or the working tree, shows the red run in the pull request,
    and puts the line back. The mutation harness is not called
@@ -87,7 +87,7 @@ Each is a `(proposed)` decision, numbered at settle by the
 pending file, and queued as a `[needs-user-call]` row in
 `plan/AUDIT.md`.
 
-- **D?mu-cap** · Spec 26's "at most 20" survivor tests
+- **D110** · Spec 26's "at most 20" survivor tests
   (26.22, A51) keeps its meaning for MU-A to MU-O. Spec 28's
   rows MU-P to MU-Z are outside that count and have their own
   cap: at most 24 new tests in all of spec 28 (A15). The pending
@@ -101,12 +101,12 @@ pending file, and queued as a `[needs-user-call]` row in
   the suite fast and the review small. Raising it later is one
   more plot. Confidence 70 (the number is a judgement; the
   split is not).
-- **D?spec28-lanes** · No Asap chunk, none held. Chunks 28.1 to
+- **D111** · No Asap chunk, none held. Chunks 28.1 to
   28.4 (tier 2) come first, in that order, then 28.5 to 28.7
   (tier 3), then 28.8 (the rerun). Every chunk is S or M. Reason:
   no row is a defect; the harm of waiting is a later break going
   unseen, not a wrong number today. Confidence 85.
-- **D?mu-v-dial** · MU-V. The new test sets `max_order_pct` to
+- **D112** · MU-V. The new test sets `max_order_pct` to
   5 inside the test's own limits dict. It does not read
   `config/limits.yaml` and no file under `config/` changes. At
   today's dial of 100% the position cap is as strict, so the
@@ -114,7 +114,7 @@ pending file, and queued as a `[needs-user-call]` row in
   for the day the owner lowers the dial. What the dial should be
   is the owner's (ADR-0027); this spec proposes no value.
   Confidence 90.
-- **D?mu-group** · The rows are grouped by the module or
+- **D113** · The rows are grouped by the module or
   outcome they pin, as spec 26 grouped MU-A onward: MU-P with
   MU-T (both read the last completed week), MU-Q with MU-R (a
   holding trimmed in parts: the order, then the book), MU-S with
@@ -137,10 +137,10 @@ None.
   real gaps. The 26 rows MU-A to MU-Z take the worst of them
   (those read at severity 4 or 5, less the ones a second reader
   found to be the same line as an earlier row, or wrong). The
-  rest, severity 3 and lower, are listed in
-  `proofs/mu/classify_full.tsv` and are not chunked. A later plot
-  can take `engine/grid.py` (115 survivors), `engine/trials.py`
-  and `engine/metrics.py` next.
+  rest are listed in `proofs/mu/classify_full.tsv`. Severity 3 is
+  taken by spec 32 (32.1 to 32.5 pin 116 rows; 32.6 to 32.8 run 11
+  never-mutated modules). Severity 1 and 2 are not chunked (spec
+  32 "Later").
 - Spec 24's 24.15 changes `VolTarget` for a flat series
   (`vol <= 0`). 28.1 pins moving prices only and leaves the flat
   series alone, as 26.20 does.
@@ -248,13 +248,13 @@ Each item names the rows it closes.
   that still survives. (all rows)
 - **A15** Spec 28 adds at most 24 tests in all, each named after
   its row id, and `git diff` of chunks 28.1 to 28.7 shows no
-  change under `engine/`, `scripts/` or `config/`. (D?mu-cap,
-  D?mu-v-dial)
+  change under `engine/`, `scripts/` or `config/`. (D110,
+  D112)
 
 ## Open questions
 
 None for the owner. The one engineering question (the cap) is
-decided above as D?mu-cap and queued for review. Whether the
+decided above as D110 and queued for review. Whether the
 order-size dial should stay at 100% is the owner's (ADR-0027);
 this spec does not ask it.
 
@@ -311,8 +311,8 @@ None.
 Measure: 15 open · 0 closed · next A16
 
 - [ ] **28.1** The vol target's arithmetic and the last-completed-week rule are pinned, for the vol target and the weekly trend · M · closes A1, A2, A3 · needs —
-  - Findings MU-P, MU-T (tier 2, missing tests). D?pin-bite
-    (spec 26), D?mu-cap. Tests only.
+  - Findings MU-P, MU-T (tier 2, missing tests). D86
+    (spec 26), D110. Tests only.
   - `tests/test_strategies.py`. Names: `test_mu_p_*`, `test_mu_t_*`.
   - Worked figures for A1 (the builder recomputes them by hand
     and writes the working in a comment): closes 100, then
@@ -340,7 +340,7 @@ Measure: 15 open · 0 closed · next A16
     (harmless), `:263` `end > 0` to `end >= 0` (only an
     IndexError with all history in one week; one test may take it).
 - [ ] **28.2** A holding trimmed in parts is sized as a sell and booked on its average cost · S · closes A4, A5 · needs —
-  - Findings MU-Q, MU-R (tier 2, missing tests). D?pin-bite.
+  - Findings MU-Q, MU-R (tier 2, missing tests). D86.
     Tests only.
   - `tests/test_strategies.py` (`test_mu_q_*`),
     `tests/test_broker.py` (`test_mu_r_*`).
@@ -357,7 +357,7 @@ Measure: 15 open · 0 closed · next A16
 - [ ] **28.3** Today's loss figure from the account and the age of a waiting order are pinned in the Alpaca adapter · S · closes A6, A7 · needs —
   - Findings MU-S (tier 2), MU-Z age half (tier 3). Missing
     tests; the code is right and follows `docs/specs/governor.md`,
-    `docs/specs/alpaca-adapter.md` and ADR-0038. D?pin-bite.
+    `docs/specs/alpaca-adapter.md` and ADR-0038. D86.
     Tests only. Do not change the figure: if a test is red on
     today's code, stop (decision 1).
   - `tests/test_alpaca_adapter.py` (`test_mu_s_*`, `test_mu_z_*`),
@@ -376,7 +376,7 @@ Measure: 15 open · 0 closed · next A16
     both sides of a 5% stop.
 - [ ] **28.4** The order-size cap as a share of equity, and the position cap for an option, are pinned in the governor · S · closes A8, A9 · needs —
   - Findings MU-V (tier 2), MU-Z options half (tier 3). Missing
-    tests. D?mu-v-dial, D?pin-bite. Tests only.
+    tests. D112, D86. Tests only.
   - `tests/test_governor.py` (`test_mu_v_*`, `test_mu_z_*`).
     `limits(max_order_pct=5, max_position_pct=100)` inside the
     test; the file's `limits()` helper already removes
@@ -395,7 +395,7 @@ Measure: 15 open · 0 closed · next A16
     strict), so on the real file the test pins nothing the
     suite did not; that is the point of setting its own dial.
 - [ ] **28.5** The registry's return series, correlation and clusters are pinned on hand figures · S · closes A10 · needs —
-  - Finding MU-U (tier 3, missing tests). D?pin-bite. Tests
+  - Finding MU-U (tier 3, missing tests). D86. Tests
     only.
   - `tests/test_trials.py` (`test_mu_u_*`).
   - Fails first: `engine/trials.py:87` `b / a - 1` to `b / a + 1`,
@@ -405,7 +405,7 @@ Measure: 15 open · 0 closed · next A16
     mutants only differ when a cluster has two or more members,
     so the cluster test needs two pairs, not three singletons.
 - [ ] **28.6** A forward entry's drawdown mark and the peer set of limb 4 are pinned · S · closes A11, A12 · needs —
-  - Findings MU-W, MU-X (tier 3, missing tests). D?pin-bite.
+  - Findings MU-W, MU-X (tier 3, missing tests). D86.
     Tests only. The new tests must not need `exchange_calendars`.
   - `tests/test_forward_sim.py` (`test_mu_w_*`, through the
     function that holds `:243`, `_result`),
@@ -418,7 +418,7 @@ Measure: 15 open · 0 closed · next A16
     kind `ai_trader` joins the peers). The mark is reported only;
     no limb of the bar reads it, so no limb changes.
 - [ ] **28.7** The pull-request fence refuses a failed `git diff` and a protected name with a suffix · S · closes A13 · needs —
-  - Finding MU-Y (tier 3, missing tests). D?pin-bite. Tests
+  - Finding MU-Y (tier 3, missing tests). D86. Tests
     only.
   - `tests/test_loop_fence.py` (`test_mu_y_*`); the file already
     fakes `GIT` for its other tests.
@@ -427,7 +427,7 @@ Measure: 15 open · 0 closed · next A16
     `and` (`main~1` and `origin/main^{commit}` are not refused).
     Not chased: `:281` `maxsplit` 1 to 0 (equivalent).
 - [ ] **28.8** The mutation run is repeated on the eight modules and records what now survives · S · closes A14, A15 · needs 28.1, 28.2, 28.3, 28.4, 28.5, 28.6, 28.7
-  - Finding MU-P to MU-Z. D?mu-cap.
+  - Finding MU-P to MU-Z. D110.
   - Follows `docs/experiments/analysis-engine-audit-2026-12-08/proofs/mu/README.md`:
     a work folder outside the checkout, `mutator.py enumerate`,
     then `mutator.py run --only <module>` for `engine/strategies.py`,

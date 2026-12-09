@@ -75,13 +75,13 @@ pending file, and queued as a `[needs-user-call]` row in
 `plan/AUDIT.md`. Each gives a confidence (0 to 100) and what
 would change it.
 
-- **D?spec27-lanes** · No Asap chunk and no Held chunk: no row
+- **D94** · No Asap chunk and no Held chunk: no row
   is tier 1, and no fix waits on a choice about money, limits,
   scope or the bar. The tier 2 chunks come first in table order
   (27.1 to 27.6), then tier 3, then tier 4. Every chunk is S or
   M, but 27.1, which is L. Confidence 80; changes if the owner wants 27.4 (the hold)
   before the rest, in which case it moves to the Asap lane.
-- **D?bar-sim-process** · BD-J. 25.4's harness gets a process
+- **D95** · BD-J. 25.4's harness gets a process
   mode: each session every challenger is judged by the copy of
   `evidence()` against the rule in force; at most one change a
   session, to the passing challenger with the largest limb 4
@@ -89,11 +89,11 @@ would change it.
   against the day-one shadow, as coded; N is fixed (K+1, 168) or
   grows as the registry would. These are readings of the loop,
   written as such in the experiment file, not rules. Bounds are
-  descriptive, as D?bar-sim-bounds; output goes where
-  D?bar-sim-output says. Confidence 75; changes if the skill
+  descriptive, as D52; output goes where
+  D53 says. Confidence 75; changes if the skill
   picks among passing challengers another way, which the
   builder checks in `.claude/skills/daily-loop/SKILL.md` first.
-- **D?gen-one-window** · U4-A. All proposals of one generator
+- **D96** · U4-A. All proposals of one generator
   run are scored on one window: from the later of `--start` and
   the latest first bar among their symbols, to the earliest last
   bar. The log line and the registry line carry it. N may grow
@@ -107,7 +107,7 @@ would change it.
   ranked separately, or the defaults pointed at
   `data/verified/spy_daily.csv` and `qqq_daily.csv` (2016-01-04
   to 2024-12-02, the window the gate uses).
-- **D?gen-min-window** · U4-C. The common window must hold at
+- **D97** · U4-C. The common window must hold at
   least 252 sessions (one year; the `PERIODS` constant of
   `engine/generator.py`, not a second literal); a shorter one is
   exit 2 with nothing written and no registry line. A builder
@@ -115,14 +115,14 @@ would change it.
   the owner names another floor. A rule with a long look-back sits
   in cash at the start of a window that begins at the latest
   first bar; the floor does not add that warm-up.
-- **D?gen-guards** · U4-B, U4-D. `--trials` is required, and
+- **D98** · U4-B, U4-D. `--trials` is required, and
   `--generated`, `--log` and `--trials` must each be a file
   other than the rules, the candidates and the archive, compared
   by resolved path. The skill already passes fixed, distinct
   paths, so its run does not change. Confidence 90; changes if
   a caller is found that runs the generator without a registry
   on purpose.
-- **D?hold-chunk-lines** · U5-D. The `## Chunks` section is the
+- **D99** · U5-D. The `## Chunks` section is the
   run of lines that are blank, the Measure line, a chunk line
   (`- [ ] **` or `- [x] **`), or indented by at least two spaces and not a
   Markdown heading (`#` to `######` after up to three spaces) or
@@ -133,7 +133,7 @@ would change it.
   ADR-0033 point 3 asks; `docs/specs/pr-hold.md` says it.
   Confidence 75; changes if a real chunk list holds a line this
   reads as outside (it then holds, never passes).
-- **D?review-merge-base** · U5-F. The old text of a spec is read
+- **D100** · U5-F. The old text of a spec is read
   at the merge base GitHub's compare call names
   (`compare/<base.ref>...<head sha>`, `merge_base_commit`; the
   branch name, URL-quoted, never `base.sha`, whose merge base with
@@ -143,55 +143,55 @@ would change it.
   the merge base is right either way. Changes if `base.sha` is
   shown to be always the merge base (the compare call is then
   redundant).
-- **D?review-one-head** · U5-E. The head sha is read first; the
+- **D101** · U5-E. The head sha is read first; the
   file list and both texts are read after it, and the pull request
   is read again at the end; a head that moved is a hold with the
   reason (the file list cannot be pinned to a sha).
   Confidence 85; changes if GitHub's contents call can be pinned
   to the head in one request.
-- **D?opt-spy-start** · U2-B. `SPY_START` is worked out from the
+- **D102** · U2-B. `SPY_START` is worked out from the
   first contract's first window day and the largest of
   `FIT_WINDOWS` (61 closes before it, on the XNYS calendar), not
   typed. The config comment and `docs/specs/options-fill.md` say
   what the fetched history allows. Confidence 80; changes if the
   free plan's IEX history does not reach that far back.
-- **D?archive-whole** · U5-A. The archive is written whole
+- **D103** · U5-A. The archive is written whole
   (old text plus the new entries) through a temporary file and a
   rename, as `generated.yaml` already is, never appended. A
   failed write leaves the archive as it was. Confidence 90;
   changes if the archive grows too large to rewrite each day.
-- **D?archive-once** · U5-B. A generated rule whose key is
+- **D104** · U5-B. A generated rule whose key is
   already in the archive leaves `generated.yaml` with no second
   archive entry, and the output says so; a generated entry with a
   key that is not a trading key is exit 2 with its name.
   Confidence 80; changes if a meta key in `generated.yaml` is
   ever meant to be there.
-- **D?ledger-empty** · U5-C. An empty incoming ledger with a
+- **D105** · U5-C. An empty incoming ledger with a
   non-empty stored one is refused (exit 1, "new ledger is
   empty"), as a shorter ledger is; both empty stays "no new
   records". The workflow's exit 1 path already refuses, so no
   workflow line changes. Confidence 85; changes if a normal
   paper run can write an empty ledger.
-- **D?crypto-dd-all-days** · U3-B. A crypto entry of the forward
+- **D106** · U3-B. A crypto entry of the forward
   file (the `btc-trend` baseline, and a candidate once 20.6 runs
   one) gains `max_drawdown_all_days`, from its curve before the
   cut to the benchmark's dates. `max_drawdown`, which the
   scorecard and the bar read, stays as today. Reported only.
   Confidence 75; which figure a bar reads for a crypto rule is
   for stage 3 of spec 20 (Later).
-- **D?reconcile-nan** · U3-C. A broker cash or quantity that is
+- **D107** · U3-C. A broker cash or quantity that is
   not a finite number is a difference ("not a number"), never
   equal; a tolerance that is not a finite number at or above 0
   raises `ValueError`. Confidence 90; changes if the broker API
   is found to send NaN for a normal "none".
-- **D?occ-one-key** · U2-A. The simulated broker keys an option
+- **D108** · U2-A. The simulated broker keys an option
   position by the compact OCC form (`engine.options.parse_occ`),
   so the padded and compact spellings are one position; the
   governor reads the held quantity the same way. A fill records
   the compact form. Confidence 85; changes if Alpaca reports
   option positions in the padded form, which 27.11's builder
   checks in `docs/` before choosing the stored spelling.
-- **D?multi-one-clock** · U1-A. `run_multi` refuses, before any
+- **D109** · U1-A. `run_multi` refuses, before any
   order, a session whose bars do not all share one `known_at`,
   naming the symbol and the date. Every caller today shares one
   clock, so no run changes. Marking a later feed at its last
@@ -257,7 +257,7 @@ Each item names the rows it closes.
 
 - **A1** `scripts/bar_sim.py` has a process mode that runs the
   bar as coded session after session over a whole path, with the
-  readings of D?bar-sim-process. A test shows its copy of
+  readings of D95. A test shows its copy of
   `evidence()` equal to the real one, limb by limb, on seeded
   cases after a first and a second logged change: the dwell and
   budget limbs counted from the last change, limb 5 against the
@@ -316,7 +316,7 @@ Each item names the rows it closes.
   that adds one after the chunks gives `hold`); any pin of 25.21
   that flips is named in the pull request; and
   `docs/specs/pr-hold.md` states the section's end as
-  D?hold-chunk-lines does, and drops "A `###` heading stays
+  D99 does, and drops "A `###` heading stays
   inside it". (U5-D)
 - **A11** With a fake `gh` whose `base.sha` is older than the
   merge base, a pull request that reverts a design change made
@@ -460,8 +460,8 @@ None. No row here is tier 1.
 Measure: 23 open · 0 closed · next A24
 
 - [ ] **27.1** The bar as coded is simulated past its first change, and its change rate is pinned · L · closes A1, A2, A3 · needs 25.5
-  - Finding BD-J. D?bar-sim-process, and spec 25's
-    D?bar-sim-copy, D?bar-sim-bounds, D?bar-sim-output. Measures,
+  - Finding BD-J. D95, and spec 25's
+    D50, D52, D53. Measures,
     changes nothing.
   - `scripts/bar_sim.py` (a process mode), `tests/test_bar_sim.py`,
     `results/analysis-bar-sim-<date>/`,
@@ -476,7 +476,7 @@ Measure: 23 open · 0 closed · next A24
   - Finding U4-A (reach known: the default SPY file ends 2015-12-31
     and the QQQ file 2024-12-02, and the skill passes no `--csv`,
     so SPY proposals are scored to 2015 and QQQ ones to 2024
-    today). D?gen-one-window.
+    today). D96.
   - `engine/generator.py` (`score`), `scripts/loop_generate.py`
     (`main`), `tests/test_generator.py`,
     `tests/test_loop_generate.py`, `docs/specs/loop-log.md`.
@@ -484,7 +484,7 @@ Measure: 23 open · 0 closed · next A24
     `t_e2e.py`): the 3 kept rules are QQQ on 2024-09-02 to
     2024-12-02 while the SPY rule ran from 2023-06-01.
 - [ ] **27.3** The generator refuses a run with no registry, an output file that is an input, or a window too short · S · closes A6, A7, A8 · needs 27.2
-  - Findings U4-D, U4-B, U4-C. D?gen-guards, D?gen-min-window.
+  - Findings U4-D, U4-B, U4-C. D98, D97.
   - `scripts/loop_generate.py` (`parser`, `main`),
     `tests/test_loop_generate.py`, `docs/specs/loop-log.md`.
   - Fails first: `unchecked/U4-o/run2.sh` after `run1.sh` (10
@@ -492,7 +492,7 @@ Measure: 23 open · 0 closed · next A24
     (`candidates.yaml` grows from 2 lines to 5),
     `unchecked/U4-s/t_short.py` (`MetricsError` traceback).
 - [ ] **27.4** A spec edit after the chunk list is held, whatever heading starts it · S · closes A9, A10 · needs 25.21
-  - Finding U5-D. D?hold-chunk-lines. Makes the hold stricter
+  - Finding U5-D. D99. Makes the hold stricter
     only.
   - `scripts/pr_hold.py` (`_outside_chunks`), `tests/test_pr_hold.py`,
     `docs/specs/pr-hold.md`.
@@ -503,7 +503,7 @@ Measure: 23 open · 0 closed · next A24
     or ticking each chunk line gives `auto`.
 - [ ] **27.5** The review reads a spec's old text at the merge base and every file at one head · S · closes A11, A12 · needs 25.27
   - Findings U5-F (plausible: proved on a fake `gh` first), U5-E.
-    D?review-merge-base, D?review-one-head.
+    D100, D101.
   - `scripts/pr_review_input.py` (`hold_input`),
     `tests/test_pr_review_input.py`, `docs/specs/pr-review.md`,
     `.claude/skills/pr-review/SKILL.md` step 5 and its pin test
@@ -521,7 +521,7 @@ Measure: 23 open · 0 closed · next A24
     script; `unchecked/U5-o/s6_pr_review_input.py` shows the
     comparison is `base.sha` against the head).
 - [ ] **27.6** The option fetch starts early enough for the longest volatility window it fits · S · closes A13 · needs —
-  - Finding U2-B. D?opt-spy-start. No fetch, no refit, no config
+  - Finding U2-B. D102. No fetch, no refit, no config
     value changes.
   - `scripts/fetch_option_bars.py` (`SPY_START`, the
     `FIT_WINDOWS` comment), the comment in `config/options.yaml`,
@@ -531,21 +531,21 @@ Measure: 23 open · 0 closed · next A24
     closes before the first window day; 13 observations at
     `FIT_WINDOWS` against 20 at `(20,)`.
 - [ ] **27.7** The archive is written whole, a rule is archived once, and a bad entry is a message · M · closes A14, A15 · needs —
-  - Findings U5-A, U5-B. D?archive-whole, D?archive-once.
+  - Findings U5-A, U5-B. D103, D104.
   - `scripts/loop_archive.py` (`main`, `_append`),
     `tests/test_loop_archive.py`, `docs/specs/loop-log.md`.
   - Fails first: `unchecked/U5-s/t_arc.py` cases 9 (a partial
     append leaves half an entry) and 3, 4 (archived twice; an
     `ArchiveError` traceback).
 - [ ] **27.8** An empty incoming ledger is refused, not read as nothing new · S · closes A16 · needs —
-  - Finding U5-C. D?ledger-empty. No workflow line changes.
+  - Finding U5-C. D105. No workflow line changes.
   - `engine/ledger_branch.py` (`prepare_update`, `:50-51`),
     `tests/test_ledger_branch.py`, `docs/specs/fetch.md` (the
     ledger branch's section).
   - Fails first: `unchecked/U5-s/t_lb2.py` and `t_lb.py`: "B empty
     new: (False, 'no new records') exit 3".
 - [ ] **27.9** A crypto entry of the forward file also reports its drawdown over every calendar day · S · closes A17, A18 · needs 20.6, 26.4
-  - Finding U3-B. D?crypto-dd-all-days. Reported only.
+  - Finding U3-B. D106. Reported only.
   - `scripts/forward_sim.py` (`score_baselines` and 20.6's
     candidate path), `tests/test_forward_sim.py`,
     `docs/specs/loop-log.md`.
@@ -553,7 +553,7 @@ Measure: 23 open · 0 closed · next A24
     `unchecked/U3-o/t5_weekend_dd.py`: 0.104 against 0.005 (S),
     0.082 against 0.0035 (O); the field does not exist.
 - [ ] **27.10** `reconcile` never reads a NaN as a match · S · closes A19 · needs 24.21
-  - Finding U3-C. D?reconcile-nan. No caller today (S5-D).
+  - Finding U3-C. D107. No caller today (S5-D).
   - `engine/reconcile.py` (`reconcile`), `tests/test_reconcile.py`,
     `docs/specs/reconcile.md`.
   - Fails first: `unchecked/U3-o/t3_reconcile.py` and
@@ -561,7 +561,7 @@ Measure: 23 open · 0 closed · next A24
     Report(ok=True, differences=[] ...)"; the test runs with
     record=True and False.
 - [ ] **27.11** One option contract is one position, whatever its spelling · M · closes A20, A21 · needs 24.26, 24.19, 26.11
-  - Finding U2-A. D?occ-one-key. No runner sends an option order
+  - Finding U2-A. D108. No runner sends an option order
     today. After 24.18 (nearby lines of `engine/broker.py`); 24.19
     and 26.11 are in `needs`. The `_options` set, the expiry
     settlement (`engine/broker.py:258-272`) and `_marks` use the
@@ -574,7 +574,7 @@ Measure: 23 open · 0 closed · next A24
     `unchecked/U2-s/t2.py`: padded bought, compact sell refused;
     6 contracts and $2,400 against a cap of about $1,000.
 - [ ] **27.12** `run_multi` refuses feeds on different clocks instead of sizing on a bar not yet known · S · closes A22 · needs —
-  - Finding U1-A. D?multi-one-clock. No run changes today.
+  - Finding U1-A. D109. No run changes today.
   - `engine/backtest.py` (`run_multi`), `tests/test_backtest.py`,
     `docs/specs/backtest-metrics.md`.
   - Fails first: `unchecked/U1-o/t_multi.py` (T5): a buy sized at
