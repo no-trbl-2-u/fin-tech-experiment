@@ -4,7 +4,8 @@ The kill switch is chosen: ADR-0022 (Accepted) chose disabling the workflow in G
 CHARTER.md s4 adds this flag (default config/STOP) beside it. docs/specs/stop-flag.md has the
 whole picture.
 
-is_stopped(path) is True when the flag file exists. Fails closed: the answer is
+is_stopped(path) is True when the flag file exists, or when anything sits at the path, a broken symlink
+included (stat follows the link and says "not found"; lstat does not: chunk 24.20). Fails closed: the answer is
 False only when the flag is absent AND its parent directory exists and is a
 directory (a bare filename's parent is the current directory). Anything else
 (permission error, bad path, empty path, parent missing or not a directory, any
@@ -31,6 +32,8 @@ def is_stopped(path):
             os.stat(p)
             return True
         except FileNotFoundError:
+            if os.path.lexists(p):      # a broken symlink: something is there, it just points nowhere
+                return True
             parent = os.path.dirname(p) or os.curdir
             return not stat.S_ISDIR(os.stat(parent).st_mode)
     except Exception:
