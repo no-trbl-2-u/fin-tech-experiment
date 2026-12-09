@@ -433,7 +433,7 @@ def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_t
     assert with_text == without_text                             # nothing else depends on `opens`
     old = json.dumps({k: v for k, v in json.loads(text).items() if k in OLD_KEYS}, indent=1)
     assert text.startswith(old[:-2])                             # the old fields come first, unchanged
-    tail = {k: json.loads(text)[k] for k in ("baselines", "shadow")}         # `shadow` since 18.8
+    tail = {k: json.loads(text)[k] for k in ("baselines", "last_bars", "shadow")}         # `shadow` since 18.8
     assert text.endswith(json.dumps(tail, indent=1)[1:])
 
 
