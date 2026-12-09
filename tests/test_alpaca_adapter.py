@@ -415,3 +415,56 @@ def test_governor_position_cap_sees_the_open_order(tmp_path):
     c.submitted.clear()
     r = br.submit(order(symbol="XYZ", qty=20, est_price=100.0))   # +$2,000 would make 60% (SPY is exempt)
     assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+
+
+# --- 24.2 fix: open buys and open sells are kept apart, so netting never loosens a check ---
+
+def test_open_buy_does_not_let_a_crypto_sell_through(tmp_path):
+    c = FakeClient()
+    c.open_orders = [open_order(symbol="BTC/USD", side="buy", qty="1", asset_class="crypto")]
+    br, _ = build(tmp_path, client=c)
+    r = br.submit(order(symbol="BTC/USD", side="sell", qty=1, est_price=50_000.0, asset_class="crypto"))
+    assert isinstance(r, Rejection) and "sold short" in r.reasons[0] and c.submitted == []
+
+
+def test_open_buy_does_not_let_an_equity_sell_through(tmp_path):
+    c = FakeClient()
+    c.open_orders = [open_order(symbol="XYZ", side="buy", qty="1")]
+    br, _ = build(tmp_path, client=c)
+    r = br.submit(order(symbol="XYZ", side="sell", qty=1, est_price=100.0))
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+
+
+def test_open_sell_does_not_loosen_the_position_cap_on_a_buy(tmp_path):
+    c = FakeClient(equity=10_000.0, positions=[NS(symbol="XYZ", qty="40")])
+    c.open_orders = [open_order(symbol="XYZ", side="sell", qty="40")]     # may never fill
+    br, _ = build(tmp_path, client=c, limits=relaxed_limits(max_position_pct=50))
+    r = br.submit(order(symbol="XYZ", qty=45, est_price=100.0))           # 85% of equity if the sell is cancelled
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+
+
+def test_open_sell_still_counts_against_a_second_sell(tmp_path):
+    c = FakeClient(positions=[NS(symbol="XYZ", qty="40")])
+    c.open_orders = [open_order(symbol="XYZ", side="sell", qty="40")]
+    br, _ = build(tmp_path, client=c)
+    r = br.submit(order(symbol="XYZ", side="sell", qty=10, est_price=100.0))
+    assert isinstance(r, Rejection) and c.submitted == []
+    assert br.positions() == {"XYZ": 0.0}                                  # sizing still sees the net
+
+
+def test_open_orders_are_listed_before_positions_are_read(tmp_path):
+    calls = []
+    c = FakeClient()
+    c.get_orders = lambda filter=None: calls.append("orders") or []
+    c.get_all_positions = lambda: calls.append("positions") or []
+    br, _ = build(tmp_path, client=c)
+    br.positions()
+    assert calls == ["orders", "positions"]
+
+
+def test_open_order_with_neither_qty_nor_notional_is_an_adapter_error(tmp_path):
+    c = FakeClient(positions=[NS(symbol="SPY", qty="1", current_price="300")])    # a price is known
+    c.open_orders = [open_order(qty=None, notional=None)]
+    br, _ = build(tmp_path, client=c)
+    with pytest.raises(AdapterError):
+        br.positions()
