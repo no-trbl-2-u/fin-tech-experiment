@@ -204,6 +204,14 @@ def _csv_map(pairs):
     return {s: (p if Path(p).is_absolute() else str(ROOT / p)) for s, p in out.items()}
 
 
+def common_window(feeds, start):
+    """(first day, last day) every rule of the run is scored on (27.2, D96): the later of `start` and the latest
+    first bar among the feeds, to the earliest last bar. With one feed that is `start` (or its first bar) to its last."""
+    first = max(min(b.date for b in bars) for bars in feeds.values())
+    last = min(max(b.date for b in bars) for bars in feeds.values())
+    return max(start, first), last
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--rules", required=True, help="the rules in force (paper_rules.yaml): the leader")
@@ -276,11 +284,13 @@ def main(argv=None):
             if sym not in csvs:
                 raise GenError(f"csv: no bars for {sym}; give --csv {sym}=PATH")
             feeds[sym] = load_tuning_bars(csvs[sym], symbol=sym, clock=SessionClock(use_calendar=False))
-        scores = [gen.score(r, feeds[r["symbol"]], limits, costs, start, cash_rate=rates) for r in todo]
+        wstart, wend = common_window(feeds, start)
+        scores = [gen.score(r, feeds[r["symbol"]], limits, costs, wstart, cash_rate=rates, end=wend) for r in todo]
     except (GenError, gen.GeneratorError, holdout.HoldoutError, DataError, BrokerError, OSError, ValueError) as e:
         print(f"loop_generate: bad input: {' '.join(str(e).split())}; nothing written", file=sys.stderr)
         return 2
 
+    print(f"loop_generate: common window {wstart.isoformat()}..{wend.isoformat()} for {', '.join(sorted(feeds))}")
     kept = gen.pick(scores, room)
     try:
         lines = [gen.log_line(s, a.date, leader) for s in kept]

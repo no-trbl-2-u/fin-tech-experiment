@@ -127,6 +127,37 @@ def test_a_rule_scored_again_on_the_same_window_is_not_counted_twice(box):
     assert len(trials.read(box / "log" / "trials.jsonl")) == n
 
 
+# ---- 27.2 A4/A5: every proposal of one run is scored on one window ------------------------------------------
+
+def test_27_2_a4_a_run_with_two_symbols_scores_every_rule_on_one_window(box, capsys):
+    write_csv(box / "spy.csv", start=date(2022, 6, 1))
+    write_csv(box / "qqq.csv", start=date(2023, 9, 1), seed=0.0015)
+    (box / "candidates.yaml").write_text(CANDIDATES.replace("- {symbol: SPY, strategy: buyhold, vol_target: 0.15}\n", ""),
+                                         encoding="utf-8")                  # so the SPY swap is proposed
+    a = args(box)
+    a[a.index("--start") + 1] = "2022-06-01"
+    assert lg.main(a) == 0
+    reg = trials.read(box / "log" / "trials.jsonl")
+    wins = {json.dumps(d["window"], sort_keys=True) for d in log(box) + reg}
+    assert len(wins) == 1
+    w = json.loads(wins.pop())
+    assert "2023-09-01" <= w["start"] <= "2023-09-05" and w["end"] == "2024-12-02"
+    assert {d["rule"]["symbol"] for d in reg} == {"QQQ", "SPY"}
+    assert "common window 2023-09-01..2024-12-02" in capsys.readouterr().out      # A5: the run prints it
+
+
+def test_27_2_a5_with_one_symbol_the_window_is_the_feeds_own(box, capsys):
+    (box / "rules.yaml").write_text("symbol: IWM\nstrategy: buyhold\nset_on: 2026-12-04\nset_by: claude\nreason: x\n",
+                                    encoding="utf-8")
+    write_csv(box / "iwm.csv", start=date(2023, 1, 2))
+    a = args(box) + ["--csv", f"IWM={box / 'iwm.csv'}"]
+    assert lg.main(a) == 0
+    reg = trials.read(box / "log" / "trials.jsonl")
+    assert {d["rule"]["symbol"] for d in reg} == {"IWM"}
+    assert {(d["window"]["start"], d["window"]["end"]) for d in reg} == {("2023-06-01", "2024-12-02")}
+    assert "common window 2023-06-01..2024-12-02" in capsys.readouterr().out
+
+
 # ---- A4: at most 3 a day, counted from the log -----------------------------------------------------------
 
 def test_cap_three_a_day_and_a_rerun_adds_none(box, capsys):
