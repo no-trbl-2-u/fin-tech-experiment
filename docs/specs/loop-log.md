@@ -635,6 +635,18 @@ Made-up forward dicts and decision lines; no network, no market data, nothing da
 - `test_a3_score_leaves_a_baselines_list_alone`; `test_a_bad_baselines_list_is_refused_by_field_name`; `test_cli_writes_the_baselines_section_and_prints_one_line_for_each`; `test_cli_with_no_baselines_key_prints_no_baseline_line`; `test_reads_a_file_that_forward_sim_wrote` reads the real writer's list.
 - In `tests/test_daily_loop_skill.py`: `test_scorecard_step_says_what_the_baselines_section_holds`, `test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known`, `test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known`. These check the skill's words, not what an agent then does.
 
+## The benchmark must be the last completed session (chunk 26.3, D65)
+
+`scripts/forward_sim.py main` checks the benchmark's bar file (`--bars-dir/SPY.csv`) before it scores or writes anything (`check_benchmark`). It refuses, with exit 1, one line on stderr starting `REFUSED:` and no forward file, when:
+
+- **stale:** the benchmark's last completed bar (`known_at` at or before `now`) is not the last completed XNYS session at `now`. A session is complete from its own close, so at 23:43 UTC and at 00:10 UTC the day after it is the same session. The message names both dates.
+- **a hole:** a session between `FORWARD_START` and that last session has no bar; the message names the first one it misses.
+- **an extra date:** a date in the forward window that is not an XNYS session (a weekend or holiday bar; the loader's own error is carried in the message).
+
+Without `exchange_calendars` the sessions are not known and nothing is checked. A candidate's own bars are not checked here (chunk 26.4). `simulate()` itself is unchanged and still takes any `now`.
+
+Tests: `tests/test_forward_sim.py`, `test_a_benchmark_*`, at 23:43 and at 00:10 UTC; other tests that run `main` with made-up bars pass a `now` just after their last bar.
+
 ## Baselines in the forward file
 
 Code: `scripts/forward_sim.py` (`score_baselines`, `bars_file`) and `engine/baselines.py` (chunks 15.1 and 15.3, plan 15, acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".
@@ -1193,14 +1205,15 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 
 ### What feeds it
 
-- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag).
+- `scripts/run_grid.py --trials <file>`: one line per combination, with its weekly return series (from the weekly curve, which is then left out of the result file, so the file is the same as without the flag). The registry is read before the run starts and appended before the result file is written (26.9, A23): a registry that cannot be read or appended (a corrupt line, a held lock) is exit 2 with no result file, and a result write that fails after the append leaves the lines, which the rerun skips by identity, so each combination is counted once.
+- `scripts/run_backtest.py --trials <file>`: one line (source `backtest`, run the experiment id or null, the rule from `engine.trials.from_backtest`) for the run, appended before the result file is written (26.9, A24). The same append rule as the grid's: a failed append is exit 2 with no result file and no ledger, so the same `--out` works on the rerun. Without the flag no registry is touched and the output file is as before; the file is the same with the flag. The same rule and window start again is the same evaluation and adds 0.
 - `scripts/forward_sim.py --trials <file>`: one line per entry of `results` not yet counted, the generated rules of `--generated` included (19.3). The forward file is the same with or without the flag. The daily simulation on GitHub Actions does not pass it; the loop counts the same entries itself (next point).
 - `scripts/loop_generate.py --trials <file>`: one line (source `loop`, run `generator`) for every rule the generator scores, kept or not, with its weekly return series and its tuning-window numbers as `gate`. A rule scored again on the same window is the same evaluation and is not counted again ("Generated rules", below).
 - `scripts/loop_decision.py --trials <file> [--results-dir results]`: before the decision line is written, every entry of the forward file it read and every stored result file in `--results-dir` (default `results/` of the checkout) is added, skipping those already counted. The decision line's `attempt_count` is then the registry's `n` (`engine.loop_log.trial_counts`), never below the last line's; `--new-rules-tried` and `--first-count` are not read, and the output says so. Exit 2 writes neither file. Without `--trials` the count is worked out as in "Writing a line" and `--new-rules-tried` is required.
 
 ### Tests (`tests/test_trials.py`)
 
-Made-up series and bars only. One rule written two ways is one evaluation; a crypto or rotate rule has one key whatever its `reason`, order or spelling; a file with pre-24.22 keys reads with the same counts. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+Made-up series and bars only. One rule written two ways is one evaluation; a crypto or rotate rule has one key whatever its `reason`, order or spelling; a file with pre-24.22 keys reads with the same counts. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was, and a registry that cannot be appended leaves no result file (26.9); `run_backtest.py --trials` adds one line for the run and none without the flag; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
 
 ## Overfitting in the scorecard
 

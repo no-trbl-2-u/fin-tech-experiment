@@ -2,7 +2,9 @@
 
 Re-runs ALREADY REGISTERED combinations only (cost multiplier 1, tuning window, holdout never
 loaded), so it adds no attempts. Each re-run is checked against results/grid-NNNN.json.
-  python3 scripts/analyze_checkin.py [--out results/analysis-checkin2.json]
+  python3 scripts/analyze_checkin.py --attempts 143 [--out results/analysis-checkin2.json]
+--attempts is the attempt count N behind the Deflated Sharpe rows (no default; check-in 2 was 143) and is written in
+the output as `attempts`. The leave-one-year-out gate is the same three-limb gate as engine.grid.verdict (26.16).
 Refs: Bailey & Lopez de Prado (2014) Deflated Sharpe Ratio; Bailey, Borwein, Lopez de Prado,
 Zhu (2015) Probability of Backtest Overfitting (CSCV). Standard library only.
 """
@@ -24,6 +26,7 @@ TARGET = ("0010", {"symbol": "QQQ", "strategy": "trend_weekly", "weeks": 26, "co
 
 # ---------- pure maths ----------
 # DSR, PBO and CSCV live in engine/overfit.py since plan/18 chunk 18.2; imported here under the old names.
+from engine import grid, metrics  # noqa: E402
 from engine.overfit import (EULER, ND, cscv, dsr, expected_max_sharpe, mean, psr, sd, sharpe,  # noqa: E402,F401
                             skew_kurt)
 
@@ -160,12 +163,16 @@ def part1(dates, eq, hold, spy, qqq):
                        "spy": window_return(dates, spy, a_, b_), "qqq": window_return(dates, qqq, a_, b_)})
     spy_tr, spy_dd = spy[-1] / spy[0] - 1, max_dd(spy)
     loo = []
+    spy_cv = metrics.cvar(spy_r)
     for y in sorted(ys):
         p = splice_year(dates, sr_, spy_r, y)
         tr, dd = p[-1] - 1, max_dd(p)
-        loo.append({"year_replaced_by_spy": y, "total_return": tr, "max_drawdown": dd, "dd_ratio": dd / spy_dd,
-                    "return_ok": tr >= spy_tr, "drawdown_ok": dd / spy_dd <= 0.75,
-                    "gate_pass": tr >= spy_tr and dd / spy_dd <= 0.75})
+        # the gate of engine.grid.verdict, CVaR limb included (ADR-0035), on the spliced path (26.16, D79)
+        v = grid.verdict({"total_return": tr, "max_drawdown": dd, "cvar95": metrics.cvar(rets(p))},
+                         {"total_return": spy_tr, "max_drawdown": spy_dd, "cvar95": spy_cv})
+        loo.append({"year_replaced_by_spy": y, "total_return": tr, "max_drawdown": dd, "dd_ratio": v["dd_ratio"],
+                    "return_ok": v["return_ok"], "drawdown_ok": v["drawdown_ok"],
+                    "cvar_ratio": v["cvar_ratio"], "cvar_ok": v["cvar_ok"], "gate_pass": v["gate_pass"]})
     return {"time_in_market_pct": 100 * mean(in_mkt), "switches": sw, "days": len(dates),
             "beta_vs_spy": bs, "alpha_daily_vs_spy": as_, "corr_vs_spy": cs,
             "beta_vs_qqq": bq, "alpha_daily_vs_qqq": aq, "corr_vs_qqq": cq,
@@ -210,7 +217,11 @@ def part2(trials, spy_r, n_attempts, focus=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", default=str(ROOT / "results" / "analysis-checkin2.json"))
+    ap.add_argument("--attempts", required=True, type=int,
+                    help="the attempt count N for the Deflated Sharpe rows; no default (check-in 2 used 143)")
     a = ap.parse_args(argv)
+    if a.attempts < 1:
+        ap.error("--attempts must be at least 1")
     trials, target = [], None
     for exp, spec in RUNS:
         for combo, metrics, dates, eq, hold in rerun(exp, spec):
@@ -224,10 +235,10 @@ def main(argv=None):
     spy, qqq = bars_close("data/verified/spy_daily.csv", dates), bars_close("data/verified/qqq_daily.csv", dates)
     if abs((spy[-1] - 1) - target["metrics"]["benchmark_total_return"]) > 1e-9:
         raise SystemExit("SPY buy-and-hold does not match stored benchmark")
-    res = {"window": [d0.isoformat(), d1.isoformat()], "holdout_untouched": d1 <= date(2024, 12, 2),
+    res = {"attempts": a.attempts, "window": [d0.isoformat(), d1.isoformat()], "holdout_untouched": d1 <= date(2024, 12, 2),
            "verified_against_stored": [t["exp"] + " " + t["label"] for t in trials],
            "part1": part1(dates, target["eq"], target["hold"], spy, qqq),
-           "part2": part2(trials, rets(spy), 143, target)}
+           "part2": part2(trials, rets(spy), a.attempts, target)}
     Path(a.out).write_text(json.dumps(res, indent=1))
     p1, p2 = res["part1"], res["part2"]
     t = p1["totals"]
