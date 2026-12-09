@@ -10,6 +10,10 @@ gap(ledger_records, opens, costs) -> the report, a dict. Contract: docs/specs/si
   the half spread and the slippage of the order's asset class exactly as SimBroker.submit moves it:
   open x (1 + bps / 10000) for a buy, open x (1 - bps / 10000) for a sell. Fees are not in a price
   and are not compared.
+- With several forward files (gap_forward), the open and the costs come from the earliest file that
+  holds the session: bars are fetched adjusted, so a later file has every earlier open scaled by a
+  dividend that paper never saw. The costs are that file's `costs_used`; a file without one falls back
+  to the costs file, and the row says which (`costs_from`).
 - gap_usd is (paper price - simulated price) x qty for a buy and the opposite sign for a sell, so
   a positive gap means paper cost more than the simulator assumed. gap_bps has the same sign.
 - A fill that cannot be priced is listed in `left_out` with its reason and is not in the total.
@@ -106,14 +110,56 @@ def _paper(record, kind):
 
 
 def gap(ledger_records, opens, costs):
-    """The gap report for the paper fills in `ledger_records`. See the module text and docs/specs/sim-gap.md.
+    """The gap report for the paper fills in `ledger_records`, priced from one `opens`. See the module text
+    and docs/specs/sim-gap.md.
 
     ledger_records: ledger records in file order (dicts with `kind` and `payload`; `seq` when there).
     opens: the forward file's `opens`. costs: config/costs.yaml as engine.broker.load_costs gives it.
     Returns a dict with, in order: schema, what, broker, rows, left_out, total_gap_usd, fills_compared,
     fills_left_out. total_gap_usd is None when no fill was compared. The inputs are not changed.
     """
-    days = check_opens(opens)
+    return _report(ledger_records, [{"label": None, "last": "", "days": check_opens(opens), "costs": None}], costs)
+
+
+def _last(forward, days):
+    last = forward.get("last_date")
+    if _day(last) is not None:
+        return last
+    seen = [rows[-1][0].isoformat() for rows in days.values() if rows]
+    return max(seen) if seen else ""
+
+
+def gap_forward(ledger_records, forwards, costs):
+    """The gap report, each fill priced from the earliest forward file that holds its session (D71).
+
+    forwards: [(label, forward file as a dict)], any order. Each file's `opens` is checked as for gap(); its
+    `costs_used`, when it has one, is validated and is what that file's rows are priced with. Files are taken
+    by `last_date` (the newest session they reach), then label. `costs` is the fallback for a file without
+    `costs_used`; a row says which it used in `costs_from` ("costs_used" or "costs file") and which file in
+    `forward_file`.
+    """
+    if not isinstance(forwards, (list, tuple)):
+        raise GapError("forwards must be a list of (label, forward file)")
+    sources = []
+    for label, f in forwards:
+        if not isinstance(f, dict):
+            raise GapError(f"{label}: not a JSON object")
+        try:
+            days = check_opens(f.get("opens"))
+        except GapError as e:
+            raise GapError(f"{label}: {e}") from None
+        used = f.get("costs_used")
+        if used is not None:
+            try:
+                validate_costs(used)
+            except BrokerError as e:
+                raise GapError(f"{label}: costs_used: {e}") from None
+        sources.append({"label": label, "last": _last(f, days), "days": days, "costs": used})
+    sources.sort(key=lambda x: (x["last"], str(x["label"])))
+    return _report(ledger_records, sources, costs)
+
+
+def _report(ledger_records, sources, costs):
     try:
         validate_costs(costs)
     except BrokerError as e:
@@ -157,11 +203,18 @@ def gap(ledger_records, opens, costs):
             out("no signal_date")
             continue
         crypto = order.get("asset_class") == "crypto"
-        c = costs.get("crypto") if crypto else costs          # as SimBroker.submit picks them
+        src, session = None, None
+        for cand in sources:                                   # the earliest file that holds the session
+            session = _session(cand["days"].get(symbol, ()), signal)
+            if session is not None:
+                src = cand
+                break
+        used = src is not None and src["costs"] is not None
+        book = src["costs"] if used else costs
+        c = book.get("crypto") if crypto else book            # as SimBroker.submit picks them
         if c is None:
             out("no costs")
             continue
-        session = _session(days.get(symbol, ()), signal)
         if session is None:
             out("no open")
             continue
@@ -172,7 +225,8 @@ def gap(ledger_records, opens, costs):
         rows.append({**base, "asset_class": "crypto" if crypto else "us_equity", "session_date": day.isoformat(),
                      "open": open_, "sim_price": round(sim, 6), "paper_price": price,
                      "gap_bps": round(sign * (price - sim) / sim * 10_000.0, 4),
-                     "gap_usd": round(sign * (price - sim) * qty, 6)})
+                     "gap_usd": round(sign * (price - sim) * qty, 6),
+                     "forward_file": src["label"], "costs_from": "costs_used" if used else "costs file"})
     return {"schema": SCHEMA, "what": WHAT, "broker": PAPER_BROKER, "rows": rows, "left_out": left,
             "total_gap_usd": round(sum(x["gap_usd"] for x in rows), 6) if rows else None,
             "fills_compared": len(rows), "fills_left_out": len(left)}

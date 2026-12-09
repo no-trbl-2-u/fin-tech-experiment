@@ -40,7 +40,7 @@ from pathlib import Path
 from engine.backtest import run, run_multi
 from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, BrokerError, SimBroker, load_costs, scale_costs,
                            stress_mark, validate_costs)
-from engine.data import DataError, SessionClock, load_rate_csv, load_tuning_bars
+from engine.data import DataError, SessionClock, check_one_adjustment, load_rate_csv, load_tuning_bars
 from engine.holdout import TUNING_END
 from engine.governor import load_limits
 from engine.ledger import Ledger
@@ -318,8 +318,10 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
     outs = {c["out"] for c in combos if "out" in c}
     def _clock(sym):     # calendar: false -> long-history files with pre-1952 Saturdays (data/long/)
         return None if spec.get("calendar", True) else SessionClock(use_calendar=False, asset_class=_ac(sym))
+    names = list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))
+    check_one_adjustment([spec["csv"][s] for s in names] + [spec["benchmark"]["csv"]])    # 26.19: no raw/adjusted mix
     bars_by = {s: load_tuning_bars(spec["csv"][s], symbol=s, asset_class=_ac(s), clock=_clock(s))
-               for s in list(spec["symbols"]) + sorted(outs - set(spec["symbols"]))}
+               for s in names}
     bench_bars = load_tuning_bars(spec["benchmark"]["csv"], symbol=spec["benchmark"]["symbol"],
                                clock=_clock(spec["benchmark"]["symbol"]))
     base_limits, base_costs = load_limits(spec["limits"]), load_costs(spec["costs"])

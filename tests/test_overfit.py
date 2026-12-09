@@ -246,3 +246,29 @@ def test_a26_pbo_and_pbo_le_median_differ_for_3_rules_and_agree_for_4():
         m = (np.random.default_rng(0).standard_normal((n, 64)) * 0.01).tolist()
         p = overfit.pbo_of(m)
         assert (p["pbo"] != p["pbo_le_median"]) is differ and p["pbo"] <= p["pbo_le_median"]
+
+
+# ---- 26.22 (MU-A): dsr_of worked out by hand ------------------------------------------------------------
+
+def _hand_series(seed, n=40, drift=0.001, sd_=0.01):
+    rnd = random.Random(seed)
+    return [drift + rnd.gauss(0, sd_) for _ in range(n)]
+
+
+def test_mu_a_dsr_of_is_the_dsr_with_the_sample_variance_of_the_trials_sharpes():
+    import statistics
+    trials = [_hand_series(s, drift=0.0005 * (s + 1)) for s in range(1, 6)]
+    for n in (5, 50, 500):
+        for ch in trials[:2]:
+            # by hand: per-period Sharpe = mean / sample sd; the trials' Sharpes have a sample variance
+            sr = lambda r: statistics.fmean(r) / statistics.stdev(r)    # noqa: E731
+            var = statistics.variance([sr(r) for r in trials])
+            m, T = statistics.fmean(ch), len(ch)
+            m2 = sum((v - m) ** 2 for v in ch) / T
+            skew = sum((v - m) ** 3 for v in ch) / T / m2 ** 1.5
+            kurt = sum((v - m) ** 4 for v in ch) / T / m2 ** 2
+            em = ((1 - overfit.EULER) * overfit.ND.inv_cdf(1 - 1 / n)
+                  + overfit.EULER * overfit.ND.inv_cdf(1 - 1 / (n * math.e))) * math.sqrt(var)
+            den = 1 - skew * sr(ch) + (kurt - 1) / 4 * sr(ch) ** 2
+            want = overfit.ND.cdf((sr(ch) - em) * math.sqrt(T - 1) / math.sqrt(den))
+            assert overfit.dsr_of(ch, trials, n) == pytest.approx(want, abs=1e-9)

@@ -400,3 +400,22 @@ def test_25_24_peek_derisk_does_not_set_a_latch_below_the_halt(tmp_path):
     n = len(list(Ledger(path)))
     assert sf.peek_derisk(7_000.0) is True                       # 30% below: halt territory
     assert len(list(Ledger(path))) == n and not sf.is_latched(HALT)
+
+
+# ---- 26.22 (MU-C): a latch that cannot be written is a failure, not a quiet carry-on ------------------------
+
+def test_mu_c_a_failed_latch_write_raises_and_leaves_no_note_and_no_latch(tmp_path, monkeypatch):
+    led = Ledger(tmp_path / "l.jsonl")
+    sf = Safety(led, stops_only(permanent_stop_usd=2000))
+
+    def boom(src, dst, *a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        sf.observe(equity=900.0, cumulative_loss_usd=2500.0)           # the stop is reached: the trip must write
+    monkeypatch.undo()
+    assert not any(r["payload"].get("msg") == "safety_latch_set" for r in led)    # no note for a latch not there
+    assert not os.path.exists(latch_path(led.path, PERMANENT_STOP))
+    assert not os.path.exists(latch_path(led.path, PERMANENT_STOP) + ".tmp")      # the temp file is cleaned up
+    assert sf.is_latched(PERMANENT_STOP) is False
+    assert sf.observe(equity=900.0, cumulative_loss_usd=2500.0)["permanent_stop_latched"] is True   # a later run trips
