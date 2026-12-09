@@ -14,6 +14,9 @@ the newest bar is stale; --submit while the STOP flag (--stop-path, default conf
 cannot be checked, an empty --stop-path "" included (engine.stop; a dry run goes on); --submit
 would repeat orders already logged for the same signal bar (S5-C: keyed on the bar, not the UTC date);
 or the broker's open orders cannot be listed (they count in the position used for sizing).
+The summary line counts each order as filled, pending, rejected (an order Alpaca ends at once included,
+S5-H) or outcome unknown (the send call raised; the next run looks it up, S5-B). After an unknown
+outcome the run sends none of its remaining orders.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -28,13 +31,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, AdapterError, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AdapterError, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.safety import Safety  # noqa: E402
+from engine.slice import slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
@@ -81,6 +85,16 @@ def orders_logged_for_bar(ledger, signal_date):
     day = signal_date.isoformat()
     return sum(1 for r in ledger if r["kind"] == "order"
                and (r["payload"].get("order") or {}).get("signal_date") == day)
+
+
+def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
+    """One `slice_state` note per run (S5-A, D24, 24.6): the virtual $2,000 slice rebuilt from the ledger's
+    fills, beside the account's equity and cash. It is only written down. Nothing reads it yet: sizing,
+    the governor and the safety layer are unchanged (24.8 is held for ADR-0046)."""
+    s = slice_state(ledger, held, prices, symbols=(symbol,), virtual_usd=VIRTUAL_EQUITY_USD)
+    ledger.append("note", {"msg": "slice_state", "signal_date": last.date.isoformat(), "slice": s,
+                           "account": {"equity": account_equity, "cash": broker.cash()}})
+    return s
 
 
 def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
@@ -152,8 +166,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     # S5-C: orders still open at the broker count in the position, so a repeat run sizes to zero.
     prices = {a.symbol: last.close}
     pending = broker.open_order_positions(prices)
-    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions(prices)
+    account_equity = broker.equity()
+    equity, positions = min(account_equity, VIRTUAL_EQUITY_USD), broker.positions(prices)
     held = broker.held_positions()
+    note_slice(ledger, broker, a.symbol, last, account_equity, held, prices)   # measurement only (S5-A, 24.6)
     for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
         if abs(pending[sym]) > 1e-9:
             out(f"open order in {sym}, not traded by this run: not counted in sizing")
@@ -182,8 +198,15 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         # The decision record just written is not an order; an order for this bar means a repeat.
         raise Refused(f"orders for signal bar {last.date} were already logged; refusing to submit again "
                       "(a second run that sees the same last bar sends nothing)")
-    n = {"fill": 0, "pending": 0, "rejected": 0}
-    for o in orders:
+    n = {"fill": 0, "pending": 0, "rejected": 0, "unknown": 0}
+    not_sent = 0
+    for i, o in enumerate(orders):
+        if n["unknown"]:
+            # S5-B, D27: a send whose outcome is unknown may be at the broker yet not in its open-order
+            # list; sizing the next order from that view could oversize it, so nothing more is sent.
+            not_sent = len(orders) - i
+            out(f"  a send's outcome is unknown: the run's other {not_sent} order(s) are not sent")
+            break
         if o.side == "sell":
             # Never sell more than held minus open sells; an earlier open buy must not turn the exit
             # into a refused short. Nothing is cancelled.
@@ -198,12 +221,16 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         res = broker.submit(o)
         if isinstance(res, Fill):
             n["fill"] += 1
+        elif isinstance(res, Pending) and res.status == UNKNOWN:
+            n["unknown"] += 1      # not a refusal: the next run looks it up by client order id
+            out("  send raised: outcome unknown, looked up again by the next run")
         elif isinstance(res, Pending):
             n["pending"] += 1
         elif isinstance(res, Rejection):
-            n["rejected"] += 1
+            n["rejected"] += 1     # an order Alpaca ended at once counts here, not as pending (S5-H)
             out(f"  rejected by {res.source}: {'; '.join(res.reasons)}")
-    out(f"submitted {len(orders)}: filled {n['fill']}, pending {n['pending']}, rejected {n['rejected']}")
+    out(f"submitted {len(orders)}: filled {n['fill']}, pending {n['pending']}, rejected {n['rejected']}, "
+        f"outcome unknown {n['unknown']}" + (f", not sent {not_sent}" if not_sent else ""))
     out(f"ledger {a.ledger}")
     return 0
 
