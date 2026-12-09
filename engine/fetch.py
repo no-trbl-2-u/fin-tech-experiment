@@ -40,11 +40,11 @@ from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
 
 from engine import envkeys
-from engine.data import COLUMNS, DataError, SessionClock
+from engine.data import BAR_ADJUSTMENTS, COLUMNS, DataError, SessionClock, bars_adjustment
 
 NY = ZoneInfo("America/New_York")
 FEEDS = ("iex", "sip", "otc")
-ADJUSTMENTS = ("raw", "split", "dividend", "all")
+ADJUSTMENTS = BAR_ADJUSTMENTS
 # alpaca-py's Adjustment enum: raw = unadjusted, split = stock splits only, dividend = dividends
 # only, all = every corporate action. So these two give prices with dividends counted in.
 DIVIDEND_ADJUSTMENTS = ("dividend", "all")
@@ -314,7 +314,11 @@ def read_csv_rows(path):
 def compare_csv(a_path, b_path, price_tol=0.0051, volume_tol=0.0, ignore_volume=False):
     """Diff two bar CSVs. Prices match within price_tol (absolute), volume within
     volume_tol (relative). Returns dict: only_in_a, only_in_b, mismatches
-    [(date, field, a, b)], compared, ok."""
+    [(date, field, a, b)], compared, ok. Raises FetchError for two files whose metas name two known,
+    different adjustments (an `all` file against a `raw` one): their prices differ by design (A44)."""
+    adj_a, adj_b = bars_adjustment(a_path), bars_adjustment(b_path)
+    if adj_a is not None and adj_b is not None and adj_a != adj_b:
+        raise FetchError(f"cannot compare bars of different adjustments: {a_path} is {adj_a!r}, {b_path} is {adj_b!r}")
     a, b = read_csv_rows(a_path), read_csv_rows(b_path)
     mism = []
     for d in sorted(set(a) & set(b)):

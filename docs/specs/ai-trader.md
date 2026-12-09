@@ -48,7 +48,7 @@ A symbol must be `SPY`, the symbol of the rule in use, or the symbol of a candid
 
 `session_open(day)` is the XNYS open as a UTC instant, from `exchange_calendars`, the same calendar `engine.data.SessionClock` uses for the close. If the calendar is not installed, or the lookup fails, the decision is refused: there is no fixed-time fallback.
 
-`written_at` is the writer's own clock, or `--now`. It is a statement in the file, not proof: a file edited by hand could carry any time. The proof that a file existed before the open is its commit on `paper-config`, which this code does not read.
+`written_at` is the writer's own clock; there is no flag to set it (no `--now`, removed 2026-12-09, plan/31.1), so a session that has opened cannot be written with an earlier time. Tests set the clock by patching `_utcnow`. It is a statement in the file, not proof: a file edited by hand could carry any time. The proof that a file existed before the open is its commit on `paper-config`, which this code does not read.
 
 ## Checking: `engine/ai_trader.py`
 
@@ -61,7 +61,7 @@ A symbol must be `SPY`, the symbol of the rule in use, or the symbol of a candid
 
 ```
 python scripts/ai_decision.py --dir <folder> --session YYYY-MM-DD --targets '<json>' \
-    --reason "<line>" --rules <file> --candidates <file> [--now <UTC time>]
+    --reason "<line>" --rules <file> --candidates <file>
 ```
 
 | Flag | Meaning |
@@ -72,9 +72,8 @@ python scripts/ai_decision.py --dir <folder> --session YYYY-MM-DD --targets '<js
 | `--reason` | One line. |
 | `--rules` | The rules file in use (`config/paper_rules.yaml`). |
 | `--candidates` | The candidates file (`config/candidates.yaml`). |
-| `--now` | The instant to treat as now, `YYYY-MM-DDTHH:MM:SSZ`. Default: the PC's clock. Tests pass it. |
 
-The writer stamps `written_at` itself (now, cut to the whole second) and writes `<dir>/<session>.json`. There is no flag that sets `written_at` apart from now, none that overwrites, and none that skips a check.
+The writer stamps `written_at` itself (the PC's clock, cut to the whole second) and writes `<dir>/<session>.json`. There is no flag that sets `written_at` apart from now, none that overwrites, and none that skips a check.
 
 | Exit | Meaning | Output |
 |---|---|---|
@@ -82,7 +81,7 @@ The writer stamps `written_at` itself (now, cut to the whole second) and writes 
 | 10 | that session's file already exists; it is left exactly as it was | stdout: one line, `ai_decision: already written: ...` |
 | 2 | refused; nothing is written | stderr: one line, `ai_decision: refused: <field>: ...` |
 
-Exit 2 covers: the session's open is at or before now; the session is not the first XNYS session whose open is after now (the message names that session; a decision is written for it only); `--session` is not a date in that form, not a session, or before 2026-12-03; a bad `--targets` (not JSON, not an object, a bad symbol, ANT, a symbol not allowed, a bad share, a sum above 1); a bad `--reason`; a bad `--now`; a `--rules` or `--candidates` file that cannot be read or fails `engine.paper_rules.check`; a missing or unknown flag.
+Exit 2 covers: the session's open is at or before now; the session is not the first XNYS session whose open is after now (the message names that session; a decision is written for it only); `--session` is not a date in that form, not a session, or before 2026-12-03; a bad `--targets` (not JSON, not an object, a bad symbol, ANT, a symbol not allowed, a bad share, a sum above 1); a bad `--reason`; a `--rules` or `--candidates` file that cannot be read or fails `engine.paper_rules.check`; a missing or unknown flag (`--now` is one: there is no such flag).
 
 Order: `--session`'s form is checked first (exit 2). Then the existing file (exit 10), so a second run on the same day is exit 10 even after the open. Then everything else (exit 2). The file is written whole or not at all: the text goes to a temporary file in the folder's parent (never in the folder, so `load_dir` cannot read it) and is linked to `<session>.json`, which fails if that name exists, so two runs at once cannot both write it and a crash leaves nothing in the folder. The temporary file is removed on the way out.
 

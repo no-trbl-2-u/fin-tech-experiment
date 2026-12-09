@@ -2,8 +2,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from engine.data import (Bar, ClockGate, DataError, LookaheadError, SessionClock, load_bars_csv,
-                         validate_bars)
+from engine.data import (Bar, ClockGate, DataError, LookaheadError, SessionClock, bars_adjustment,
+                         check_one_adjustment, load_bars_csv, validate_bars)
 from synth import CLOCK, make_bars, weekdays, write_csv
 
 D = weekdays(date(2020, 1, 6), 5)           # Mon..Fri
@@ -138,3 +138,63 @@ def test_load_wrong_names_keep_the_exact_header_message(tmp_path):
     with pytest.raises(DataError, match="header must be exactly") as e:
         load_bars_csv(p, clock=CLOCK)
     assert "lower case" not in str(e.value)
+
+
+# ---- 26.19: a file's adjustment is read from its sibling meta; a run mixing two known ones is refused ----
+
+def bars_file(tmp_path, name, adjustment="absent"):
+    p = tmp_path / f"{name}.csv"
+    write_csv(p, D, [100, 101, 102, 103, 104])
+    if adjustment != "absent":
+        import json
+        (tmp_path / f"{name}.meta.json").write_text(json.dumps({"symbol": name, "adjustment": adjustment}))
+    return p
+
+
+@pytest.mark.parametrize("adjustment", ["raw", "split", "dividend", "all"])
+def test_a43_a_files_adjustment_is_read_from_its_meta(tmp_path, adjustment):
+    assert bars_adjustment(bars_file(tmp_path, "a", adjustment)) == adjustment
+
+
+@pytest.mark.parametrize("meta", [None, "{not json", "[1]", "{}", '{"adjustment": null}', '{"adjustment": ""}',
+                                  '{"adjustment": "adjusted"}', '{"adjustment": 3}', '{"adjustment": "ALL"}'])
+def test_a43_no_meta_or_an_unreadable_one_reads_as_unknown(tmp_path, meta):
+    p = bars_file(tmp_path, "a")
+    if meta is not None:
+        (tmp_path / "a.meta.json").write_text(meta)
+    assert bars_adjustment(p) is None
+    assert bars_adjustment(tmp_path / "missing.csv") is None
+    assert len(load_bars_csv(p, clock=CLOCK)) == 5                      # unknown loads, as before
+
+
+def test_a43_two_known_different_adjustments_are_refused_naming_the_files(tmp_path):
+    a, b = bars_file(tmp_path, "spy", "all"), bars_file(tmp_path, "qqq", "raw")
+    with pytest.raises(DataError) as e:
+        check_one_adjustment([a, b])
+    msg = str(e.value)
+    assert str(a) in msg and str(b) in msg and "'all'" in msg and "'raw'" in msg
+
+
+def test_a43_a_mix_of_a_known_adjustment_and_unknown_files_loads(tmp_path):
+    a, b, c = bars_file(tmp_path, "a", "all"), bars_file(tmp_path, "b"), bars_file(tmp_path, "c", "all")
+    assert check_one_adjustment([a, b, c]) == "all"
+    assert check_one_adjustment([b]) is None and check_one_adjustment([]) is None
+    assert check_one_adjustment([a, a]) == "all"                         # one file named twice is one file
+
+
+def test_a43_split_and_all_are_different_adjustments(tmp_path):
+    with pytest.raises(DataError):
+        check_one_adjustment([bars_file(tmp_path, "a", "split"), bars_file(tmp_path, "b", "all")])
+
+
+def test_a43_a_crypto_files_adjustment_is_unknown_because_the_crypto_client_takes_none(tmp_path):
+    p = bars_file(tmp_path, "btc")
+    (tmp_path / "btc.meta.json").write_text('{"asset_class": "crypto", "adjustment": "all"}')
+    assert bars_adjustment(p) is None
+    assert check_one_adjustment([p, bars_file(tmp_path, "spy", "raw")]) == "raw"
+
+
+def test_the_two_lists_of_adjustments_are_one():
+    from engine.data import BAR_ADJUSTMENTS
+    from engine.fetch import ADJUSTMENTS
+    assert ADJUSTMENTS == BAR_ADJUSTMENTS == ("raw", "split", "dividend", "all")
