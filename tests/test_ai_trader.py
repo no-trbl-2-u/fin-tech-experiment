@@ -458,3 +458,96 @@ def test_20_5_a_crypto_pair_in_the_rules_file_is_refused_but_a_candidate_pair_is
     assert_refused(box, capsys, "rules", "simulate only", rules="pair.yaml")
     (box / "pc.yaml").write_text("- {symbol: BTC/USD, strategy: buyhold}\n", encoding="utf-8")
     assert "BTC/USD" in ad.load_symbols(box / "paper_rules.yaml", box / "pc.yaml")
+
+
+# ---- 26.15: whole or not at all (A36), and only for the next session (A37) --------------------------
+class _Crash(BaseException):
+    """A process killed in the middle of a write (not an Exception, so nothing handles it)."""
+
+
+def _crashing_open(monkeypatch, box):
+    """Make every file the writer opens for writing under `box` take half its text and then die."""
+    import builtins
+    real_open = builtins.open
+
+    class Half:
+        def __init__(self, f):
+            self.f = f
+
+        def write(self, text):
+            self.f.write(text[:len(text) // 2])
+            self.f.flush()
+            raise _Crash()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+            return False
+
+        def __getattr__(self, name):
+            return getattr(self.f, name)
+
+    def fake(file, mode="r", *a, **kw):
+        f = real_open(file, mode, *a, **kw)
+        inside = str(box) in str(file) and "ai_trader" in str(file) or Path(str(file)).parent == box
+        return Half(f) if inside and ("x" in mode or "w" in mode) else f
+
+    monkeypatch.setattr(builtins, "open", fake)
+    return lambda: monkeypatch.setattr(builtins, "open", real_open)
+
+
+def test_a26_36_a_crash_in_the_middle_of_the_write_leaves_no_file_and_the_rerun_writes_it(box, monkeypatch, capsys):
+    restore = _crashing_open(monkeypatch, box)
+    with pytest.raises(_Crash):
+        run(box)
+    restore()
+    assert written(box) == []                                    # nothing in ai_trader/, so load_dir sees nothing
+    assert at.load_dir(box / "ai_trader") == []
+    assert sorted(p.name for p in box.iterdir()) == ["ai_trader", "candidates.yaml", "paper_rules.yaml"]
+    capsys.readouterr()
+    assert run(box) == 0                                         # the rerun writes it
+    assert at.load_dir(box / "ai_trader", ALLOWED) == [good()]
+    assert run(box) == 10                                        # a second call writes nothing, exit 10
+    assert written(box) == [MON + ".json"]
+
+
+def test_a26_36_a_failed_link_leaves_neither_a_file_nor_a_temporary_file(box, monkeypatch):
+    def refuse(src, dst, **kw):
+        raise OSError("link refused")
+    monkeypatch.setattr(ad.os, "link", refuse)
+    assert run(box) == 2
+    assert written(box) == []
+    assert sorted(p.name for p in box.iterdir()) == ["ai_trader", "candidates.yaml", "paper_rules.yaml"]
+
+
+def test_a26_36_two_writers_racing_for_one_session_write_one_file(box, monkeypatch):
+    real_link = ad.os.link
+    def other_writer_first(src, dst, **kw):                      # the other run links its file just before ours
+        Path(dst).write_text("the other run", encoding="utf-8")
+        return real_link(src, dst, **kw)
+    monkeypatch.setattr(ad.os, "link", other_writer_first)
+    assert run(box) == 10
+    assert (box / "ai_trader" / (MON + ".json")).read_text(encoding="utf-8") == "the other run"
+    assert sorted(p.name for p in box.iterdir()) == ["ai_trader", "candidates.yaml", "paper_rules.yaml"]
+
+
+def test_a26_37_a_session_after_the_next_one_is_refused_naming_the_next(box, capsys):
+    assert_refused(box, capsys, "session", says="2026-12-07", session="2026-12-08", now="2026-12-06T12:00:00Z")
+    assert_refused(box, capsys, "session", says="next session", session="2026-12-21", now="2026-12-06T12:00:00Z")
+    assert run(box, now="2026-12-06T12:00:00Z") == 0             # Sunday: Monday is the next session
+
+
+def test_a26_37_the_next_session_skips_a_weekend_and_a_holiday(box, capsys):
+    friday = "2026-12-04T23:00:00Z"
+    assert_refused(box, capsys, "session", says="2026-12-07", session="2026-12-08", now=friday)
+    eve = "2026-12-24T23:00:00Z"                                 # Christmas Day is no session: next is Monday 12-28
+    assert_refused(box, capsys, "session", says="2026-12-28", session="2026-12-29", now=eve)
+    assert run(box, session="2026-12-28", now=eve) == 0
+
+
+def test_a26_37_after_the_open_the_session_after_is_the_next(box, capsys):
+    assert_refused(box, capsys, "session", says="open", now="2026-12-07T15:00:00Z")      # Monday is open
+    assert run(box, session="2026-12-08", now="2026-12-07T15:00:00Z") == 0                # Tuesday is next
+    assert written(box) == ["2026-12-08.json"]

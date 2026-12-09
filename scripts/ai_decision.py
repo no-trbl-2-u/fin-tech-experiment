@@ -7,7 +7,8 @@
 Exit 0: <dir>/<session>.json written; one line on stdout.
 Exit 10: that session's file already exists; it is never overwritten; nothing written.
 Exit 2: refused; one line on stderr naming the field; nothing written. The session's XNYS open is
-        at or before now, the session is not a session, or a field is bad.
+        at or before now, the session is not the first session to open after now, the session is
+        not a session, or a field is bad.
 
 The script stamps `written_at` itself (now, or --now) and there is no flag to set it apart from
 now, to overwrite, or to skip a check. A symbol must be SPY, the symbol of the rule in use
@@ -19,8 +20,9 @@ Spec: docs/specs/ai-trader.md, "Writing".
 """
 import argparse
 import json
+import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,9 +69,25 @@ def load_symbols(rules_path, candidates_path):
     return ai_trader.allowed_symbols(rule, cands)
 
 
+def next_session(now):
+    """The first XNYS session whose open is after `now`, as (date, open)."""
+    start = now.astimezone(timezone.utc).date() - timedelta(days=1)
+    for i in range(15):                                    # the longest closure is a long weekend
+        day = start + timedelta(days=i)
+        try:
+            opened = ai_trader.session_open(day)
+        except AITraderError:                              # not a session
+            continue
+        if opened > now:
+            return day, opened
+    raise AITraderError("session", f"no XNYS session opens in the 14 days after {ai_trader.format_instant(now)}")
+
+
 def write(folder, session, targets_text, reason, rules_path, candidates_path, now):
     """Write the file and return (path, decision), or return (path, None) when it already exists.
 
+    The file is written whole or not at all: its text goes to a temporary file in the folder's parent
+    and is linked to its final name, which fails if the name exists. A crash leaves nothing in `folder`.
     Raises AITraderError, with nothing written, on anything refused.
     """
     ai_trader.parse_session(session)                       # before the string is used in a path
@@ -80,6 +98,11 @@ def write(folder, session, targets_text, reason, rules_path, candidates_path, no
     if opened <= now:
         raise AITraderError("session", f"{session} opened at {ai_trader.format_instant(opened)}, at or before now "
                                        f"({ai_trader.format_instant(now)}); a decision is written before the open")
+    following, _ = next_session(now)
+    if following.isoformat() != session:
+        raise AITraderError("session", f"{session} is not the next session: the first session to open after now "
+                                       f"({ai_trader.format_instant(now)}) is {following.isoformat()}, and a decision "
+                                       f"is written for that session only")
     symbols = load_symbols(rules_path, candidates_path)
     try:
         targets = ai_trader.loads(targets_text)
@@ -91,11 +114,21 @@ def write(folder, session, targets_text, reason, rules_path, candidates_path, no
                          "reason": reason}, symbols, path.name)
     text = json.dumps(d, indent=2, ensure_ascii=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent.parent / f".{session}.json.{os.getpid()}.tmp"      # outside the folder: load_dir never sees it
     try:
-        with open(path, "x", encoding="utf-8", newline="\n") as f:     # "x": never over an existing file
+        with open(tmp, "x", encoding="utf-8", newline="\n") as f:
             f.write(text)
-    except FileExistsError:
-        return path, None
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, path)                                           # fails if the name exists: never over a file
+        except FileExistsError:
+            return path, None
+    finally:
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
     return path, d
 
 

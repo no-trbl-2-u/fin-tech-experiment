@@ -474,3 +474,61 @@ def test_mu_z_an_account_of_one_dollar_can_buy_ten_cents():
     o = order(asset_class="us_option", symbol=MU_OPT, qty=1, est_price=0.001)
     assert check(o, state(equity=1.0, cash=1.0), lim).allowed
     assert not check(o, state(equity=0.0, cash=0.0), lim).allowed
+
+
+# ---- 26.24 (X-D, D88, A54): an exact fall to the cent reads as exact ----------------------------------
+
+from engine.governor import drawdown_pct  # noqa: E402
+
+
+def _held_halt(peak, equity):
+    return check(order(), state(equity=equity, peak_equity=peak), L)
+
+
+def test_a54_the_proof_case_peak_1003_50_equity_782_73_is_22_and_halts():
+    assert drawdown_pct(782.73, 1003.5) == 22.0                      # 21.999999999999996 before 26.24
+    d = _held_halt(1003.5, 782.73)
+    assert not d.allowed and any("drawdown halt" in r for r in d.reasons)
+
+
+def test_a54_one_cent_above_the_22_percent_bar_is_allowed():
+    assert drawdown_pct(782.74, 1003.5) < 22.0
+    assert _held_halt(1003.5, 782.74).allowed
+
+
+@pytest.mark.parametrize("peak,at_22,at_15", [(1003.5, 782.73, None), (1003.0, 782.34, 852.55), (2303.0, 1796.34, 1957.55)])
+def test_a54_peaks_in_cents_read_exact_at_both_bars(peak, at_22, at_15):
+    assert drawdown_pct(at_22, peak) == 22.0
+    assert drawdown_pct(round(at_22 + 0.01, 2), peak) < 22.0
+    assert not _held_halt(peak, at_22).allowed and _held_halt(peak, round(at_22 + 0.01, 2)).allowed
+    if at_15 is not None:
+        assert drawdown_pct(at_15, peak) == 15.0
+        assert drawdown_pct(round(at_15 + 0.01, 2), peak) < 15.0
+
+
+def test_a54_the_15_percent_bar_derisks_at_the_exact_fall_and_not_a_cent_above():
+    peak, bar = 2303.0, 1957.55
+    big_buy = order(symbol="SPY", qty=1, est_price=0.6 * bar)                     # 60% of equity: over the 50% de-risk cap
+    d = check(big_buy, state(equity=bar, peak_equity=peak), L)
+    assert not d.allowed and any("de-risk" in r for r in d.reasons)
+    assert check(big_buy, state(equity=round(bar + 0.01, 2), peak_equity=peak), L).allowed
+
+
+def test_a54_every_exact_fall_to_the_cent_reads_exact_and_a_cent_above_does_not():
+    """Peaks in whole cents for which 22% (every 50 cents) or 15% (every 20 cents) of the peak is a whole cent."""
+    for cents in range(100_000, 1_000_000, 50):
+        peak, eq = cents / 100, cents * 78 // 100 / 100
+        assert drawdown_pct(eq, peak) >= 22.0, (peak, eq)
+        assert drawdown_pct(eq + 0.01, peak) < 22.0, (peak, eq)
+    for cents in range(100_000, 1_000_000, 20):
+        peak, eq = cents / 100, cents * 85 // 100 / 100
+        assert drawdown_pct(eq, peak) >= 15.0, (peak, eq)
+        assert drawdown_pct(eq + 0.01, peak) < 15.0, (peak, eq)
+
+
+def test_a54_drawdown_pct_keeps_its_other_readings():
+    assert drawdown_pct(10_000, 10_000) == 0.0 and drawdown_pct(11_000, 10_000) == 0.0       # at or above the peak
+    assert drawdown_pct(7_800, 10_000) == 22.0
+    assert drawdown_pct(5_000, None) == 0.0 and drawdown_pct(5_000, 0) == 0.0 and drawdown_pct(5_000, -1) == 0.0
+    assert drawdown_pct(None, 10_000) == 0.0 and drawdown_pct(float("nan"), 10_000) == 0.0
+    assert drawdown_pct(1, 3) == 66.666666667                                                 # worked to 9 decimals
