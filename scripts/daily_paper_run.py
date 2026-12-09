@@ -50,9 +50,10 @@ class Refused(Exception):
 VIRTUAL_EQUITY_USD = 2000.0   # ADR-0024
 
 
-def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env):
+def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env, now=None):
+    # now is the run's clock (injected in tests), so the forming-bar check agrees with the run.
     rows = fetch_daily_bars(symbol, today - timedelta(days=lookback_days), today, client=data_client,
-                            feed=feed, request_builder=request_builder, env=env)
+                            feed=feed, request_builder=request_builder, env=env, now=now)
     clock = SessionClock(rows[0].date, rows[-1].date)
     return tuple(validate_bars([build_bar(symbol, r.date, r.open, r.high, r.low, r.close, r.volume, clock)
                                 for r in rows]))
@@ -100,7 +101,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if limits.get("mode") != "paper":
         raise Refused("limits mode is not 'paper'; this script is paper only")
 
-    bars = recent_bars(a.symbol, now.date(), a.lookback_days, a.feed, data_client, request_builder, env)
+    bars = recent_bars(a.symbol, now.date(), a.lookback_days, a.feed, data_client, request_builder, env, now=now)
     gate = ClockGate(bars)
     visible = gate.visible(now)
     if not visible:
