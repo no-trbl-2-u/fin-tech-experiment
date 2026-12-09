@@ -259,9 +259,12 @@ Each is the owner's unless marked.
 - BIL on the position-cap exemption list in `config/limits.yaml`
   (ADR-0029 is the precedent). An owner step.
 - Do cash-on reruns of registered rules count as attempts? The
-  2026-12-08 analysis asked this (its question 4). Default in this
-  spec: the cross-check (A6) is an analysis and adds no attempt,
-  and cash-on numbers are labelled, not registered as new rules.
+  2026-12-08 analysis asked this (its question 4). Asked as spec
+  33's question 1 (the plot gives no favourite). Until it is
+  answered, 23.4's cross-check (A6) is an analysis file outside
+  the registry and adds no attempt, which is option (a) there, and
+  cash-on numbers are labelled, not registered as new rules. If
+  33.5 has run, 23.4 cites its row.
 - Engineering: the tolerance of 0.30 points a year in A1 is a
   default. A bigger gap would say BIL and the rate file differ more
   than fees explain.

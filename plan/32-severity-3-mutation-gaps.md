@@ -67,7 +67,7 @@ so it adds no attempt (ADR-0036, ADR-0039).
    a `[needs-user-call]` row naming the line (as spec 28's
    decision 1). A limit input is never changed on a builder's
    reading.
-2. **Each test is shown red.** As spec 26 (D?pin-bite): the
+2. **Each test is shown red.** As spec 26 (D86): the
    builder applies the row's one-line change by hand to a copy or
    the working tree, shows the red run in the pull request, and
    puts the line back. The harness is not called from the suite.
@@ -169,7 +169,7 @@ Each is a `(proposed)` decision, numbered at settle by the pending
 file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
 (ADR-0031).
 
-- **D?mu-cap32** · How spec 32 counts. Spec 26's "at most 20"
+- **D152** · How spec 32 counts. Spec 26's "at most 20"
   (26.22, A51) stays with MU-A to MU-O; spec 28's "at most 24"
   (A15) stays with MU-P to MU-Z. Spec 32 has **no cap on the
   number of tests**. Its measure is closure: every row of the five
@@ -187,7 +187,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   count is not. Confidence 65 (the 20 seconds is a judgement; the
   switch from a count to a closed list is not). What would change
   it: the owner wanting a test count; then set it in A6.
-- **D?mu-sev3-scope** · The 116 include the sample's 48 rows
+- **D153** · The 116 include the sample's 48 rows
   (`classify.py`) as well as the 68 of `classify_full.tsv`, and
   the 66 rows behind a MU line are excluded by line (see "How the
   rows were counted"). Reason: a gap read as severity 3 is a gap
@@ -197,7 +197,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   What would change it: a MU test that is shown not to kill a
   mutant on its own line; 32.8 reports any, and the next plot
   takes them.
-- **D?mu-needs** · A pin chunk `needs` another only where that
+- **D154** · A pin chunk `needs` another only where that
   chunk rewrites the very code a row quotes (32.1 needs 24.13;
   32.2 needs 24.16, 24.22 and 24.25; 32.3 needs 22.2 and 26.23;
   32.4 needs 24.15, 24.18, 24.19, 24.26, 26.11 and 33.3; 32.5
@@ -226,7 +226,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   only, so no mutation point moves. Confidence 70. What would
   change it: the owner wanting the pins now; then drop the
   `needs` and accept the rebase.
-- **D?mu-new-batch** · The run on never-mutated modules covers 11
+- **D155** · The run on never-mutated modules covers 11
   of the 34: `engine/data.py`, `engine/fetch.py`,
   `engine/options.py`, `engine/generator.py`, `engine/loop_log.py`,
   `engine/regime.py`, `engine/sim_gap.py`, `engine/reconcile.py`,
@@ -244,13 +244,13 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   a few hours on three workers. Confidence 60. What would change it: the owner
   wanting every module in one run; then 32.6 takes the list
   `engine/*.py` and `scripts/*.py` less the 20 and runs longer.
-- **D?spec32-lanes** · No Asap chunk and none held. Chunks 32.1 to
+- **D157** · No Asap chunk and none held. Chunks 32.1 to
   32.5 are independent pins (each after the spec 24, 22 and 26
   chunks it needs), 32.6 then 32.7 the new modules, 32.8 last.
   Every chunk is M. Reason: no row is a defect; the harm of
   waiting is a later break going unseen, not a wrong number
   today. Confidence 85.
-- **D?mu-new-record** · The run on new modules is recorded in a
+- **D156** · The run on new modules is recorded in a
   folder of its own under `docs/experiments/`, with the harness
   copy it ran and the same columns as `full_run.tsv` and
   `classify_full.tsv`; the stored harness under
@@ -292,7 +292,7 @@ None.
   several of them (`archive`, `ledger_branch`, `pr_hold`,
   `pr_review_input`), so a run now would be thrown away. (The
   11 of 32.6 are not treated so: they are run as they stand and
-  32.7 waits on the chunks that rewrite them; see D?mu-needs. The
+  32.7 waits on the chunks that rewrite them; see D154. The
   23 are left because a rewrite there would void most of a run,
   not a few lines of it.)
 - **Severity 3 survivors on a MU line that a MU test misses**
@@ -394,10 +394,10 @@ Each item names the chunks that close it.
   bar passing, and the fence refusing a malformed row, an
   option-looking revision and a bad argument. (32.5)
 - **A6** Each pin test of 32.1 to 32.5 is shown red under its
-  row's change in the pull request (D?pin-bite) and the suite's
-  time grows by at most 20 seconds in all (D?mu-cap32). (32.8
+  row's change in the pull request (D86) and the suite's
+  time grows by at most 20 seconds in all (D152). (32.8
   checks it for 32.1 to 32.5)
-- **A7** The run on the 11 modules (D?mu-new-batch) is done with
+- **A7** The run on the 11 modules (D155) is done with
   the stored harness and recorded in `docs/experiments/`: points,
   killed, survived, kill rate per module, every survivor read as
   harmless (a) or a gap (b) with a severity 1 to 5 and a note, and
@@ -430,8 +430,8 @@ Each item names the chunks that close it.
 ## Open questions
 
 None for the owner. The engineering questions are decided above
-as D?mu-cap32, D?mu-sev3-scope, D?mu-needs, D?mu-new-batch,
-D?spec32-lanes and D?mu-new-record and queued for review. No row
+as D152, D153, D154, D155,
+D157 and D156 and queued for review. No row
 is about money, a limit, the scope or the evidence bar's
 thresholds. The row nearest the bar (`loop_decision#109`, a
 Deflated Sharpe of exactly 0.95) is settled by ADR-0036, so it is
@@ -443,7 +443,7 @@ not a question.
   (no two share a test file; 32.4 and 32.5 each touch several).
   32.6 needs nothing (it runs on the modules as they stand);
   32.7 follows 32.6 and the chunks that rewrite the 11 modules
-  (D?mu-needs), and 32.8 needs all of them and the two other
+  (D154), and 32.8 needs all of them and the two other
   reruns (26.22, 28.8) so that its "before" figures are theirs.
 - **Spec 24.** 24.13 rewrites the block bootstrap
   (`engine/metrics.py:166-190`, the 16 bootstrap rows of 32.1 on
@@ -456,7 +456,7 @@ not a question.
   check and the expiry-day rule); 24.15 changes `VolTarget`
   (`engine/strategies.py:245-271`, which holds the default
   look-back at line 246, row `strategies#110`). Each is a need of
-  the chunk it hits (D?mu-needs). 24.5 and 25.15 change `engine/overfit.py:60-76`
+  the chunk it hits (D154). 24.5 and 25.15 change `engine/overfit.py:60-76`
   and `pbo_of`, not the lines of 32.1's three rows; 25.16
   adds the `pbo_le_median` figure beside `pbo` and keeps `pbo`
   strict, which is what `overfit#155` pins.
@@ -497,7 +497,7 @@ not a question.
   (`OPTIONAL`, `check`, `append`); 33.1 rewrites `engine/sim_gap.py`
   and 33.4 (held) `scripts/build_dashboard.py`. All are modules of
   32.6's batch, so 32.6 runs before them on purpose and 32.7
-  needs 31.2, 31.6 and 33.1 (D?mu-needs). 33.3 rewrites the fee
+  needs 31.2, 31.6 and 33.1 (D154). 33.3 rewrites the fee
   line and the sell branch of `SimBroker.submit`, `COST_MODEL` and
   `sizing_buffer` (`engine/broker.py:349, 464, 469`, rows of
   32.4), so 32.4 needs 33.3. 31.2 edits `scripts/daily_paper_run.py`
@@ -738,7 +738,7 @@ Measure: 11 open · 0 closed · next A12
     only; the code is right** (read at each line; the loss
     directions follow `docs/specs/backtest-metrics.md` and ADR-0035;
     the PBO keeps its strict count, which 25.16 keeps).
-    D?pin-bite (spec 26), D?mu-cap32. Tests only.
+    D86 (spec 26), D152. Tests only.
   - `tests/test_metrics.py`, `tests/test_loss_basket.py`,
     `tests/test_overfit.py`. Names: `test_mu3_metrics_<index>_*`,
     `test_mu3_overfit_<index>_*`.
@@ -771,7 +771,7 @@ Measure: 11 open · 0 closed · next A12
     table 32.2. **Missing tests only; the code is right.** The
     trend default is `docs/specs/strategies.md` line 9 (months 10);
     nothing else here is stated by a spec, so the tests pin
-    today's behaviour. D?pin-bite, D?mu-cap32. Tests only.
+    today's behaviour. D86, D152. Tests only.
   - `tests/test_trials.py`, `tests/test_holdout.py`,
     `tests/test_paper_rules.py`. Names as 32.1.
   - Rule for the rest: as 32.1. 24.16 and 24.25 rewrite the two
@@ -804,7 +804,7 @@ Measure: 11 open · 0 closed · next A12
     attempts, which ADR-0011 forbids. The default capital 2,000.0
     equals CHARTER s3 "Paper size" (ADR-0024) and the default
     `calendar: true` is not written in `docs/specs/grid.md` (Later):
-    the tests pin both as they are. D?pin-bite, D?mu-cap32.
+    the tests pin both as they are. D86, D152.
     Tests only.
   - `tests/test_grid.py` (it builds small specs in `tmp_path` on
     the synthetic bars `tests/synth.py` gives; no real file).
@@ -828,7 +828,7 @@ Measure: 11 open · 0 closed · next A12
     **Missing tests only; the code is right.** Tax on realised
     profit plus interest is `docs/specs/sim-broker.md` line 21; an
     option may fill on its expiry date (`docs/specs/options-fill.md`
-    line 23). D?pin-bite, D?mu-cap32. Tests only.
+    line 23). D86, D152. Tests only.
   - `tests/test_broker.py`, `tests/test_backtest.py`,
     `tests/test_strategies.py`. The fake cash-rate and the option
     helpers the files already use are reused.
@@ -876,8 +876,8 @@ Measure: 11 open · 0 closed · next A12
     `docs/specs/governor.md` line 79; the Deflated Sharpe boundary
     is ADR-0036 ("at least 0.95"). The adapter, governor and safety
     rows validate or follow limits and orders but change no limit
-    value; the test files already fake the broker. D?pin-bite,
-    D?mu-cap32. Tests only. If a test is red on today's code, stop
+    value; the test files already fake the broker. D86,
+    D152. Tests only. If a test is red on today's code, stop
     (decision 1): none of these lines may be changed on a
     builder's reading.
   - `tests/test_alpaca_adapter.py`, `tests/test_governor.py`,
@@ -909,10 +909,10 @@ Measure: 11 open · 0 closed · next A12
     is deselected (`verify_high.tsv`) and is not in the table.
 - [ ] **32.6** The mutation run is made on 11 modules it never mutated, and what survives is recorded and read · M · closes A7 · needs —
   - Finding: the audit's "Not checked" (modules outside the 20 were
-    not mutated). D?mu-new-batch, D?mu-new-record. Reads files and
+    not mutated). D155, D156. Reads files and
     runs copies; no engine or script file changes. The run is made
     on the 11 modules as they stand on the day it starts, with no
-    `needs` (D?mu-needs): the record names the commit it ran on, so
+    `needs` (D154): the record names the commit it ran on, so
     32.7 can tell which survivors an open chunk has since
     rewritten.
   - Script and command, from
@@ -926,7 +926,7 @@ Measure: 11 open · 0 closed · next A12
     `--only <module>` for one). Three changes, in the work
     folder's copy of `mutator.py` only (the stored file is not
     edited; the change is saved as a diff in the new folder):
-    `MODULES` becomes the 11 modules of D?mu-new-batch, and
+    `MODULES` becomes the 11 modules of D155, and
     `CAP[m]` is set to the module's point count so every point is
     run, as the full run did; `baseline.json` is made again by one
     run of the whole suite on the unmutated copy (a test that
@@ -989,11 +989,11 @@ Measure: 11 open · 0 closed · next A12
     pins the severity 4 and 5 rows and queues a `[needs-user-call]`
     row to plot the rest, and A8 is met on the rows pinned.
   - Fails first: the same as every pin chunk: each test red under
-    its row's change (D?pin-bite); and the table does not exist
+    its row's change (D86); and the table does not exist
     before 32.6.
 - [ ] **32.8** The mutation run is repeated on the modules this spec touched and records what now survives · M · closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7, 26.22, 28.8
   - Findings: all rows of tables 32.1 to 32.5, and 32.7's. Models:
-    28.8. D?mu-cap32.
+    28.8. D152.
   - Follows the same README as 32.6 for the modules that have a
     new test: `engine/metrics.py`, `engine/overfit.py`,
     `engine/trials.py`, `engine/holdout.py`, `engine/paper_rules.py`,

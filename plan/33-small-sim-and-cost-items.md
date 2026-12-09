@@ -20,7 +20,7 @@ worth the following, in the candidates' own numbers.
 
 **1. Paper sizing, score 3.5** (`plan/CANDIDATES.md`, "Paper
 sizing"; the candidate says it "waits until paper fills exist",
-and D?gap-cause-now overrides that, for the reason given there).
+and D158 overrides that, for the reason given there).
 A dollar-notional paper buy fills a share count the
 simulator does not predict, and Alpaca paper fills about 10% of
 orders in part (`docs/ACCOUNT-FACTS.md`, "How paper fills work").
@@ -125,7 +125,7 @@ is judged on (33.4, 33.5).
 4. **No registered grid is rerun by 33.1 to 33.3.** 33.3 bounds the
    fee's size from stored fields and from the three rows the replay
    test runs (spec 26.2). Reruns are 33.5, held, and are one round
-   (decision D?one-round).
+   (decision D163).
 5. **No limit, paper rule, candidate file or workflow is edited.**
    `config/limits.yaml`, `config/paper_rules.yaml`,
    `config/candidates.yaml`, `.github/workflows/` and
@@ -147,7 +147,7 @@ is judged on (33.4, 33.5).
    owner whether that citation should be corrected). The reading
    taken here: a regulator's published rate is a sourced fact, like
    `commission_usd` in the same file, not a measured cost, so 33.2
-   and 33.3 are engineering and are not held (D?sell-fee-config;
+   and 33.3 are engineering and are not held (D160;
    confidence 70). If the owner reads "measured costs" as covering
    every change to `config/costs.yaml`, 33.2 and 33.3 go on the
    Held lane (one line each).
@@ -158,7 +158,7 @@ Each is a `(proposed)` decision, numbered at settle by the pending
 file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
 (ADR-0031).
 
-- **D?gap-cause-now** · Item 1. Build the tagging now, proved on
+- **D158** · Item 1. Build the tagging now, proved on
   ledgers that the adapter's own fake client writes
   (`tests/test_notional_fills.py` shows the way), and do not wait
   for paper fills. The first real fills are read once by hand
@@ -169,7 +169,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   tags are read only. Confidence 70. Changes if the first real
   order records lack a field the fake client wrote: re-cut the
   tags then.
-- **D?gap-cause-fields** · Item 1. A row gains `order_qty`,
+- **D159** · Item 1. A row gains `order_qty`,
   `filled_qty_total`, `qty_gap` and `causes` (a list from a fixed
   vocabulary: `notional`, `partial`; an empty list means the
   ledger shows no quantity difference, "price only"). The report
@@ -179,7 +179,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   record written before `sent_as` existed gets no `notional` tag.
   Confidence 65. Changes if a reader of the report breaks on an
   added field (none is known).
-- **D?sell-fee-config** · Item 2. The fees go in an optional
+- **D160** · Item 2. The fees go in an optional
   `sell_fees` section of `config/costs.yaml`, not a new file.
   Reason: `costs_used` in every output then names the fee values
   without new plumbing, `scale_costs` already carries unknown keys
@@ -195,7 +195,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   `sell_fees` like every other cost. Leaving one out would narrow a
   threshold of the evidence bar, which is the owner's. Spec 34
   reads it the same way.
-- **D?sell-fee-flat-rate** · Item 2. One current rate is applied
+- **D161** · Item 2. One current rate is applied
   over the whole history, as every other cost number is, and the
   chunk's experiment note says whether the rates of 2016 to 2024
   differed (the builder reads the earlier schedules). No dated
@@ -203,19 +203,19 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   dated table is more machinery than the effect. Confidence 70.
   Changes if the note shows the older rates were several times the
   current ones.
-- **D?sell-fee-scope** · Item 2. The term applies to `us_equity`
+- **D162** · Item 2. The term applies to `us_equity`
   sells only. Options keep their own fees (`config/options.yaml`,
   ADR-0040; it already holds an SEC rate for option sells) and
   crypto its taker fee (the `crypto:` section of `config/costs.yaml`); neither pays the new term.
   The builder confirms from the sources which asset classes pay.
   Confidence 80.
-- **D?one-round** · Item 3. The reruns of chunk 33.5 are one
+- **D163** · Item 3. The reruns of chunk 33.5 are one
   round that carries the cash basis, the start and cost model 2
   together, with each change's effect shown alone as a view (as
   0021 did), not three rounds. Reason: each round would add its
   combinations to N if Q1 is answered "counted". Confidence 75.
   Changes if the owner wants each change registered alone.
-- **D?rerun-scope** · Item 3. The rerun covers the paper
+- **D164** · Item 3. The rerun covers the paper
   candidates and the rule in force, one registered tuning-window
   combination each (the entries of `config/candidates.yaml` and
   `config/paper_rules.yaml`, read and not edited; at most 9), not
@@ -225,7 +225,7 @@ file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`
   registered tuning-window row ("not rerun: no row") and counts
   nothing for it. Confidence 55. Changes if the owner wants the
   whole register rerun.
-- **D?spec33-lanes** · Chunks 33.1 to 33.3 are ready as soon as
+- **D165** · Chunks 33.1 to 33.3 are ready as soon as
   their needs close, in table order; 33.4 and 33.5 are on the Held
   lane. No Asap chunk. Reason: nothing here is urgent or harmful
   to wait for. Confidence 85.
@@ -271,7 +271,7 @@ comparable). Each has a pin test in `tests/test_daily_loop_skill.py`.
 - **Spec 34's stop fills** (if they go through `SimBroker.submit`)
   are sells and pay the term through the same fee line, doubled in
   the doubled-cost run like any fill; spec 34's chunk says so.
-- **A dated fee schedule** for 2016 to 2024 (see D?sell-fee-flat-rate).
+- **A dated fee schedule** for 2016 to 2024 (see D161).
 
 ## Contracts
 
@@ -496,7 +496,7 @@ and on `docs/specs/sim-broker.md`, `docs/specs/options-fill.md`
 (options already charge their own SEC rate; no double charge) and
 ADR-0040. Spec 14's own decision "`config/costs.yaml` is not edited
 by any chunk" was for spec 14's chunks; the one still open, 14.6,
-does not touch `config/costs.yaml`. D?sell-fee-config says what
+does not touch `config/costs.yaml`. D160 says what
 changes if the owner wants the file closed. Overlaps: 24.18,
 24.19, 24.26, 26.11, 27.11 and 28.2 on `engine/broker.py` and
 `tests/test_broker.py` (ordering above); spec 26.2's replay (33.3
@@ -504,7 +504,7 @@ needs it and adds `moved.json` entries); spec 22's turnover rows
 (they rerun a reference row "on the same code": if 33.3 has landed
 their reruns are cost model 2; their entry states `meta.cost_model`,
 which is automatic); spec 29 (a later call, see "Later"); spec 20
-(crypto pays no new term, D?sell-fee-scope). Spec 34's 34.1 (held)
+(crypto pays no new term, D162). Spec 34's 34.1 (held)
 edits the same sell branch and comes after 33.3.
 
 **33.4 and 33.5** rest on 18.11 (closed: `cash_rate`, warmup),
@@ -560,7 +560,7 @@ and the plan.
 Measure: 11 open · 0 closed · next A12
 
 - [ ] **33.1** Each paper-fill row of the gap report says whether the gap came with a dollar order, a partial fill, or neither · M · closes A1, A2, A3 · needs 26.7
-  - Item 1. D?gap-cause-now, D?gap-cause-fields. Read only; no
+  - Item 1. D158, D159. Read only; no
     number moves.
   - `engine/sim_gap.py` (the row, the report, a pure helper that
     groups the paper fills of one `client_order_id`),
@@ -581,7 +581,7 @@ Measure: 11 open · 0 closed · next A12
   - Fails first: the row has no `causes`; a dollar buy filled in
     two steps shows neither tag.
 - [ ] **33.2** The sell-side regulatory fees on stock and ETF sells are read from their sources, recorded as facts and held as config · S · closes A4, A5 · needs —
-  - Item 2, first half. D?sell-fee-config, D?sell-fee-scope. No rate is written from memory
+  - Item 2, first half. D160, D162. No rate is written from memory
     (decision 2).
   - The builder reads, in this order: Alpaca's fee page
     (`https://docs.alpaca.markets/us/docs/regulatory-fees`, the one
@@ -610,7 +610,7 @@ Measure: 11 open · 0 closed · next A12
     ACCOUNT-FACTS row does not exist (a test reads the file for the
     row's key words and a URL).
 - [ ] **33.3** A stock or ETF sell in the simulator pays the fees, the cost model is numbered 2, and the size of the term is logged · M · closes A6, A7, A8 · needs 33.2, 24.19, 24.26, 26.11, 27.11, 26.2, 28.2
-  - Item 2, second half. D?sell-fee-flat-rate, D?sell-fee-scope.
+  - Item 2, second half. D161, D162.
     Everything in "Contracts" for cost model 2.
   - `engine/broker.py` (the fee line and the sell branch of
     `SimBroker.submit`, `COST_MODEL`, and `sizing_buffer` only if the
@@ -621,7 +621,7 @@ Measure: 11 open · 0 closed · next A12
     its pin test, new
     `docs/experiments/analysis-sell-fees-<date>.md`.
   - The experiment file says what the builder found about 2016 to
-    2024 rates (D?sell-fee-flat-rate), gives the upper bound of the
+    2024 rates (D161), gives the upper bound of the
     drag per registered tuning-window rule from stored fields, and
     says no registered grid was rerun. If a bound shows a verdict
     could move, it says which and adds a `[needs-user-call]` row;
@@ -656,8 +656,8 @@ Measure: 11 open · 0 closed · next A12
     on the first scored day, and without them it holds cash; the
     label text is absent.
 - [ ] **33.5** The rule in force and each paper candidate are rerun once on the tuning window with cash at the T-bill rate, the chosen start and cost model 2 · M · closes A10, A11 · needs 33.3, 33.4
-  - Item 3, first half. Held on Q1 and Q2. D?one-round,
-    D?rerun-scope. **This chunk causes reruns; whether they add to
+  - Item 3, first half. Held on Q1 and Q2. D163,
+    D164. **This chunk causes reruns; whether they add to
     the attempt count and to N is Q1's answer (ADR-0011, ADR-0036).**
   - One new grid spec per registered tuning-window row in
     `docs/checkins/`, copied from the registered spec with

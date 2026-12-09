@@ -111,3 +111,8 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-07 · 05 · spec complete: A simple options fill model · absorbed into bearings · deleted in (this commit)
 - 2026-12-07 · 06.3 · QuantConnect re-run recorded: PASS, gaps 0.13 and 0.04 · (this commit)
 - 2026-12-07 · 06 · spec complete: QuantConnect re-run for a finalist · absorbed into bearings · deleted in (this commit)
+- 2026-12-07 · 19.1 · The generator proposes up to 3 neighbours a day · 62bb8e5d..5bdfe09a
+- 2026-12-07 · 19.2 · The generator also proposes regime-tag signals · ff80bcc6..5bc6d284
+- 2026-12-07 · 19.3 · The daily sim scores generated rules; N counts them · e8ca2b5b..0a985066
+- 2026-12-07 · 19.4 · Trailing generated rules are archived, never deleted; floor shown · a20dcd7f..a20dcd7f
+- 2026-12-09 · 19 · spec complete: The paper loop generates new candidate rules, and every try is counted · absorbed into bearings · deleted in (this commit)

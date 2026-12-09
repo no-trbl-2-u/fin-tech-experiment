@@ -118,7 +118,7 @@ paper rule, a candidate file or a threshold of the evidence bar.
    simulation and the paper run. It does not touch the intraday
    test of spec 29 (ADR-0047, Proposed), which has its own stop
    logic on 5-minute bars in its own folder (`engine/intraday/`,
-   D?orb-fills). Nothing here changes spec 29, and spec 29's
+   D120). Nothing here changes spec 29, and spec 29's
    isolation contract (its A15) means it reads none of this.
 3. **Paper and simulation only.** No real order is placed,
    cancelled or changed. The paper adapter stays locked to paper
@@ -152,7 +152,7 @@ does not know whether the low or the high came first. The rules
 below read every unknown against the rule (the conservative
 reading), so a stop never looks kinder in the simulation than it
 could have been in the market. They read the same as spec 29's
-D?orb-fills where both apply.
+D120 where both apply.
 
 - **How a rule declares a stop (34.9).** A rule file may carry
   `stop_pct` and `target_pct` (each optional, a positive number,
@@ -162,7 +162,7 @@ D?orb-fills where both apply.
   `stop_price` and `target_price` (new optional fields). The same
   two numbers are used by the backtest, the forward simulation and
   the paper run, because all three know the signal close
-  (D?stop-rule). Until 34.9 is built, a stop is given only by a
+  (D167). Until 34.9 is built, a stop is given only by a
   test or a caller of `SimBroker`.
 - **Exits are armed from the session after the entry fill.** The
   paper run sends once a day after the close, so it can send a
@@ -170,7 +170,7 @@ D?orb-fills where both apply.
   from the next session on. The simulator does the same, so the
   two paths agree on when an exit can fill. An entry bar that
   would have hit its stop is not a stop fill in either path
-  (D?stop-fill).
+  (D166).
 - **Gap through the stop.** A bar that opens at or below the stop
   fills the stop at the open, not at the stop. This covers an
   entry that filled at an open already below its own stop: the
@@ -191,7 +191,7 @@ D?orb-fills where both apply.
   the fill price x (1 - (half spread + slippage) bps), plus the
   commission and any sell-side fee in force (33.3 adds the SEC
   and TAF fees configured by 33.2 to sells; a stop fill pays them
-  like any sell). No new cost number is added (D?stop-cost). The
+  like any sell). No new cost number is added (D168). The
   doubled-cost run (`STRESS_MULTIPLIER`, ADR-0036 limb 6) doubles
   them as for any fill.
 - **Order of a session.** `begin_session` sets the open as the
@@ -206,7 +206,7 @@ D?orb-fills where both apply.
   back; only that is a new entry with new levels. Without this
   the paper run, which sizes against its positions, would buy
   back the next day while the backtest, which acts only on a
-  change of weights, would not (D?stop-rule).
+  change of weights, would not (D167).
 - **Order records.** `to_payload` leaves out `stop_price` and
   `target_price` when they are `None`, so a run with no stop
   writes the same order and refusal records as before.
@@ -281,18 +281,18 @@ Each is a `(proposed)` decision, numbered at settle by the pending
 file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`.
 Each says its confidence (0 to 100).
 
-- **D?stop-fill** · The fill rules above: exits armed from the
+- **D166** · The fill rules above: exits armed from the
   session after the entry fill, gap through the stop fills at the
   open, a stop inside the bar at the stop, a target at the target
   even on a gap up, the stop first when one bar holds both.
   Reason: each unknown is read against the rule, the rules match
-  spec 29's D?orb-fills, and arming after the entry fill is what
+  spec 29's D120, and arming after the entry fill is what
   the after-close paper run can do, so the simulator and paper
   agree on timing. Confidence 65. What would change it: a measured
   paper record (34.3's gap rows) showing stops fill better than
   this reading, or a paper run that sends during market hours
   (then exits could be armed on the entry bar in both).
-- **D?stop-rule** · A rule declares a stop and a target as
+- **D167** · A rule declares a stop and a target as
   `stop_pct` and `target_pct`, fixed as prices at the signal
   close; after an exit fill the symbol stays out until the rule's
   weight for it goes to zero and comes back. Reason: the signal
@@ -302,7 +302,7 @@ Each says its confidence (0 to 100).
   trade the same. Confidence 55. What would change it: a rule
   family that needs a stop from the fill price or a trailing stop
   (a later version, a new attempt).
-- **D?stop-cost** · A stop or target fill pays the sell costs of
+- **D168** · A stop or target fill pays the sell costs of
   today's cost model, with no extra stop slippage number.
   Reason: a stop slips more than an order at the open, but there
   is no measured figure, measured costs are the owner's
@@ -310,7 +310,7 @@ Each says its confidence (0 to 100).
   and the doubled-cost run already gates fragility (ADR-0036 limb
   6). The paper gap rows of 34.3 are the evidence a later number
   would rest on. Confidence 50.
-- **D?stop-paper** · The paper run sends a rule's stop and target
+- **D169** · The paper run sends a rule's stop and target
   as one resting paper sell on the held quantity that cancels the
   other when one fills (OCO), governor checked, rather than
   checking the close and selling at the next open; sent again each
@@ -320,7 +320,7 @@ Each says its confidence (0 to 100).
   Confidence 50. What would change it: 34.3's probe finding that
   Alpaca does not take such an order for the paper run's
   fractional quantities (then the chunk stops and asks).
-- **D?fresh-price** · U4 is a second governor check at send time
+- **D170** · U4 is a second governor check at send time
   on a fresh price, keeping the stricter answer: an order is sent
   only if it passes at both the price it was sized on and the
   fresh price. The fresh price is the latest trade from Alpaca's
@@ -340,7 +340,7 @@ Each says its confidence (0 to 100).
   close, so for a stock the fresh price is about the close the
   governor already uses; the check bites only on an after-hours
   move or crypto (not traded in paper yet, ADR-0044).
-- **D?screen-scope** · The five screens run on closes only, as new
+- **D171** · The five screens run on closes only, as new
   strategy types in `engine/paper_rules.py`'s table, proposed by
   spec 19's generator under its cap of 3 a day, each on the
   leader's symbol only, as `regime_signals` does (SPY or QQQ, the
@@ -353,7 +353,7 @@ Each says its confidence (0 to 100).
   list is the owner's scope question S3 of the analysis. Reason:
   it keeps the universe, the data path and the trial registry as
   they are, and keeps N as low as the item allows. Confidence 60.
-- **D?screen-exit** · Each screen has its own entry and exit,
+- **D172** · Each screen has its own entry and exit,
   written here and fixed in a dated entry before its first
   scoring; a screen holds 100% of the symbol while in and 0%
   while out; a new signal while in is ignored (the clock is not
@@ -383,7 +383,7 @@ Each says its confidence (0 to 100).
   stop fill and no new data, and one version per screen keeps the
   count at 5 rules. Confidence 35 (the definitions and exits are
   ours; that is why they are fixed before the run and counted).
-- **D?spend-source** · The ledger reads token counts from the
+- **D173** · The ledger reads token counts from the
   session's own record of its run (the Claude Code transcript of
   the session, which holds usage figures per message), through a
   script, and records numbers only. Its first step is a probe:
@@ -396,7 +396,7 @@ Each says its confidence (0 to 100).
   record it cannot read. Reason: no other source of per-run tokens
   exists in the repo. Confidence 50 that the transcript carries
   usable figures in a stable form.
-- **D?spend-where** · On a build or plot branch, a run writes one
+- **D174** · On a build or plot branch, a run writes one
   new file, `log/spend/<date>-<skill>-<short id>.json` (the short
   id from the session id), in the commit it already makes: a new
   file per run conflicts with nothing on `main`. The daily loop
@@ -406,7 +406,7 @@ Each says its confidence (0 to 100).
   push the run does not already make, and no shared file on
   `main` (`plan/pending/README.md`: two branches never write the
   same file). Confidence 60.
-- **D?spec34-lanes** · The order inside the spec lists the
+- **D175** · The order inside the spec lists the
   analysis' C2 order: U2 (34.1, 34.9, 34.2, 34.3), then U4 (34.4),
   then U1 (34.5); then U3 (34.6); then the ledger (34.7) and the
   scheduled pass (34.8). Question 2's favourite departs from C2's
@@ -501,12 +501,12 @@ request the owner merges after the ADR, not part of 34.8
   prices and every reason from either is returned. No other check
   changes.
 - **Screens.** A screen type reads closes up to the signal bar
-  only; its entry and exit are those of D?screen-exit, fixed in its
+  only; its entry and exit are those of D172, fixed in its
   dated entry before its first scoring; a screen rule is a registry
   line each time it is scored.
 - **Spend record.** `{date, run, skill, chunk, model,
   input_tokens, output_tokens, cache_read_tokens, subagent_tokens,
-  minutes, floor}` (`floor` is always true: see D?spend-source).
+  minutes, floor}` (`floor` is always true: see D173).
   One file per run under `log/spend/` on a build or plot branch;
   one line per run in `log/spend.jsonl` on `paper-config`. Numbers
   and names only: no prompt text, no file content, no path outside
@@ -573,7 +573,7 @@ request the owner merges after the ADR, not part of 34.8
   reading closes up to the signal bar only; a look-ahead test
   (changing any later bar never changes a day's signal) passes
   for each.
-- **A12** Each screen's entry and exit are those of D?screen-exit,
+- **A12** Each screen's entry and exit are those of D172,
   fixed in its dated entry before its first scoring; a test per
   screen on made-up bars shows the entry day, that a new signal
   while in changes nothing, and the exit day.
@@ -636,7 +636,7 @@ which applies. The rows in `plan/AUDIT.md` carry the same wording.
 2. **Question 2 (rule 11, engineering): should the paper path
    re-check an order's risk on a fresh price before it sends?**
    This is C2 for U4. It is inside ADR-0017 and ADR-0013
-   (D?fresh-price); no new ADR.
+   (D170); no new ADR.
    - (a) Build it now (34.4).
    - (b) Build it when the paper run sends during market hours,
      crypto is traded in paper, or a rule with a stop is in force.
@@ -665,7 +665,7 @@ which applies. The rows in `plan/AUDIT.md` carry the same wording.
      a full $2,000 buy with a stop 2% below risks $40 and is
      refused. The analysis' C2 calls U1 useless without a rule that
      carries a stop; spec 29 found the same cap effect for single
-     stocks intraday (D?orb-sizing).
+     stocks intraday (D121).
    - (a) No: rules keep target weights, and the governor refuses a
      stop order whose risk is over the limit. What it changes:
      34.5 is removed. What it costs and risks: no new risk; a stop
@@ -692,7 +692,7 @@ which applies. The rows in `plan/AUDIT.md` carry the same wording.
    U3. Trying them adds 5 rules to the attempt count and at least
    5 lines to the registry's N (one `loop` line each, one more for
    each the generator keeps; 10 rules and at least 10 lines if run
-   on both SPY and QQQ, which D?screen-scope does not do). A higher
+   on both SPY and QQQ, which D171 does not do). A higher
    N raises the bar every later rule must clear (ADR-0036 limb 4).
    Which screens and exits are tried is Claude's under ADR-0036
    (proposed, scored, counted; never in force except past the
@@ -769,8 +769,8 @@ which applies. The rows in `plan/AUDIT.md` carry the same wording.
      recorded from its first run).
 
 Engineering, for review (no answer needed to build once a hold is
-lifted): every `D?` decision above, in particular D?stop-fill,
-D?stop-rule, D?stop-cost and D?screen-exit.
+lifted): every `D?` decision above, in particular D166,
+D167, D168 and D172.
 
 ## Conflicts and ordering
 
@@ -819,8 +819,8 @@ D?stop-rule, D?stop-cost and D?screen-exit.
 - **Spec 31 (sibling), alarms.** 31.4's `watch` job checks the
   `daily-sim` branch and `log/decisions.jsonl` only. 34.8 adds no
   alarm: a missed pass is not watched in this spec (see "Later").
-- **Spec 29.** No shared file. Spec 29's fills (D?orb-fills) and
-  this spec's D?stop-fill read the same way on purpose, except that
+- **Spec 29.** No shared file. Spec 29's fills (D120) and
+  this spec's D166 read the same way on purpose, except that
   this spec arms exits from the session after the entry fill (the
   after-close paper run cannot do otherwise).
 - **Spec 19.** 34.6 uses the generator as 19.2 did for `regime`;
@@ -853,7 +853,7 @@ Overlaps found, and how each was resolved:
 - **Spec 26 A57 (the governor's price).** U4 would change the
   price the governor is handed. Resolved by adding a second price
   beside it, leaving A57's pin true, and needing 26.25.
-- **Spec 29 (D?orb-fills).** The same stop questions on 5-minute
+- **Spec 29 (D120).** The same stop questions on 5-minute
   bars. Resolved by using the same readings here, in a different
   code path, and touching nothing of spec 29.
 - **Spec 25 question 15.** A different audit (the sliced code
@@ -872,7 +872,7 @@ What each item would cost if its hold is lifted:
 
 | Item | Attempts | Allowance | New law |
 |---|---|---|---|
-| U2 (34.1, 34.9, 34.2, 34.3) | None to build. Each rule with a stop scored later: 1 rule, at least 1 registry line | Four M chunks | None (D?stop-fill is engineering; confidence 65 that no ADR is needed, as costs in `docs/specs/sim-broker.md` are engineering estimates) |
+| U2 (34.1, 34.9, 34.2, 34.3) | None to build. Each rule with a stop scored later: 1 rule, at least 1 registry line | Four M chunks | None (D166 is engineering; confidence 65 that no ADR is needed, as costs in `docs/specs/sim-broker.md` are engineering estimates) |
 | U4 (34.4) | None | One S chunk; one price request per paper order | None: inside ADR-0017 and ADR-0013 (confidence 70) |
 | U1 (34.5) | Each rule version sized this way and scored: 1 rule, at least 1 line | One S chunk | The owner's answer to question 3 becomes an ADR |
 | U3 (34.6) | 5 rules and at least 5 registry lines (10 and 10 on both symbols), raising N for every later rule | One L chunk; afterwards the generator scores the five inside its cap of 3 a day | None: ADR-0036 governs |
@@ -922,7 +922,7 @@ fields name chunks only.
     that assert the old `COST_MODEL` (`tests/test_forward_sim.py`,
     `tests/test_run_backtest.py`, `tests/test_grid.py`, and any
     golden file under `tests/` naming it), `docs/specs/sim-broker.md`;
-    D?stop-fill, D?stop-cost.
+    D166, D168.
   - The stop and target are given by the test or a caller; no rule
     declares one until 34.9.
   - Fails first: a bar opening below the stop must fill at the
@@ -954,7 +954,7 @@ fields name chunks only.
     for the next session, so whether exits are sent again each run,
     (3) whether the pair can go as one order that cancels the other
     (OCO). If (1) or (3) is no, stop and write a
-    `[needs-user-call]` row (D?stop-paper); nothing is sent. Not
+    `[needs-user-call]` row (D169); nothing is sent. Not
     checked by this plot.
   - `engine/alpaca_adapter.py`, `scripts/daily_paper_run.py` (the
     exits, and no buy-back after an exit fill until the weight
@@ -965,7 +965,7 @@ fields name chunks only.
     ("market orders only").
 - [ ] **34.4** The paper adapter re-checks an order on a fresh price and sends it only if both prices pass · S · closes A8, A9 · needs 26.25
   - Held on question 2. Inside ADR-0017 and ADR-0013
-    (D?fresh-price); no ADR.
+    (D170); no ADR.
   - `engine/governor.py` (`fresh_price`), `engine/alpaca_adapter.py`
     (latest trade, dated in the signal session or later),
     `tests/test_governor.py`, `tests/test_alpaca_adapter.py`,
@@ -996,8 +996,8 @@ fields name chunks only.
     `regime_signals`), `tests/test_strategies.py`,
     `tests/test_strategy_table.py`, `tests/test_generator.py`;
     one new dated entry in `docs/experiments/` fixing the five
-    rules, their entries and exits (D?screen-exit) before the first
-    scoring; D?screen-scope.
+    rules, their entries and exits (D172) before the first
+    scoring; D171.
   - Fails first: the look-ahead test for the 20-day breakout (the
     type does not exist).
   - The builder does not edit `config/candidates.yaml` or
@@ -1016,7 +1016,7 @@ fields name chunks only.
     `skills/ship-a-chunk.md`, `skills/plot.md` (each writes a new
     `log/spend/<date>-<skill>-<short id>.json` in the commit it
     makes); the pins in `tests/test_daily_loop_skill.py`;
-    D?spend-source, D?spend-where. The builder pushes nothing to
+    D173, D174. The builder pushes nothing to
     `paper-config`.
   - First step: the probe (one transcript, usage figures found or
     stop; subagent figures found or `null`).
@@ -1044,7 +1044,7 @@ fields name chunks only.
     after an exit fill until the rule's weight has gone to zero and
     come back), `tests/test_paper_rules.py`,
     `tests/test_strategies.py`, `tests/test_backtest.py`,
-    `docs/specs/strategies.md`; D?stop-rule.
+    `docs/specs/strategies.md`; D167.
   - Fails first: a rule file with `stop_pct` is refused today as an
     unknown key.
   - No attempt: no rule with a stop is scored.

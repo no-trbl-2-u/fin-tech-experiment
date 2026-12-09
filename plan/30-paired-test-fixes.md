@@ -124,7 +124,7 @@ count.
 6. **Not chunked: the BD rows.** The audit's BD section measured
    what limb 4 could become (designs B0 to B11) and left the choice
    to the owner with no favourite. This spec uses one of those
-   designs as the look correction of a measurement (D?paired-looks)
+   designs as the look correction of a measurement (D129)
    and cites BD figures as evidence; it does not close a BD row and
    does not build a design for limb 4.
 
@@ -140,7 +140,7 @@ both as `[needs-user-call]` rows. Each has two halves:
 
 - SIM2-B. What `m` the measurement reports, and that the function
   has no silent default, is engineering: it decides what is shown,
-  not what is accepted (rule 11, D?paired-m). Which `m` a real limb
+  not what is accepted (rule 11, D131). Which `m` a real limb
   would pass sets how much risk of a false change the owner accepts:
   that is the owner's (rule 12, no favourite). Q-bar's text does not
   name it; it arises only under Q-bar's option (d) (Open
@@ -148,13 +148,13 @@ both as `[needs-user-call]` rows. Each has two halves:
   would set, whichever design".
 - SIM2-C. Checking a test against the level it states is
   calibration, with one textbook answer (rule 11,
-  D?paired-size-check). The level itself (spec 21's one-sided 0.05,
+  D132). The level itself (spec 21's one-sided 0.05,
   which mirrors ADR-0036's 0.95) is not changed here; if the owner
   ever picks another level for a real limb, the check moves with it.
 
 The decisions:
 
-- **D?paired-looks** (SIM2-A). The measurement reports the paired
+- **D129** (SIM2-A). The measurement reports the paired
   test twice on the same paths: uncorrected, as spec 21 first wrote
   it (for comparison), and with a group-sequential boundary for the
   daily looks. The boundary is the Lan-DeMets spending function of
@@ -163,7 +163,7 @@ The decisions:
   (returns at the look over returns at H), looks every session from
   60 to H, worked out by recursive numerical integration (Armitage,
   McPherson and Rowe 1969; Lan and DeMets 1983, Biometrika 70(3));
-  how it is computed is D?paired-bounds-module. Why this one: it
+  how it is computed is D130. Why this one: it
   keeps spec 21's statistic, so the comparison isolates the effect
   of the correction; its size is exact on the boundary (the BD
   section measured 0.0496 and 0.0501 on 400,000 null walks for H of
@@ -191,7 +191,7 @@ The decisions:
   errors (A3), or if the owner, answering Q-bar (d), asks for
   looking with no last session (then a normal-mixture boundary,
   BD's B5, is measured instead).
-- **D?paired-bounds-module** (SIM2-A, how the boundary is
+- **D130** (SIM2-A, how the boundary is
   computed). `spending_bounds` lives in a new module,
   `engine/paired_bounds.py`, which imports numpy; `engine/paired.py`
   stays standard library only (spec 21's decision 2), and the
@@ -220,7 +220,7 @@ The decisions:
   its close. Confidence 75. Would change if numpy is ever removed
   from the install (then the module is rewritten in the standard
   library with thinned looks, and its size measured again).
-- **D?paired-m** (SIM2-B, the measurement half). `paired_test` takes
+- **D131** (SIM2-B, the measurement half). `paired_test` takes
   `m` with no default (a call without it is a `TypeError`). The
   measurement reports `m` = 1, K (the challengers in the cell: 7,
   the eight candidates less the rule in force), 39 and 168. The
@@ -230,7 +230,7 @@ The decisions:
   change if spec 21's measurement grows a registry during a path:
   then `m` counted at each look is added (BD Table 7 shows it holds
   3.5 to 6.2% where a fixed `m` reaches 18 to 38%).
-- **D?paired-size-check** (SIM2-C). The default statistic is the one
+- **D132** (SIM2-C). The default statistic is the one
   that holds its own stated rate. On no-edge data, at `m` = K with
   the look boundary, its share of paths with any change by H must be
   at most 1.5 times 0.05, that is 0.075, on both recipes at every
@@ -249,16 +249,16 @@ The decisions:
   against 0.05; 0.075 is a tolerance for simulation size and
   Memmel's small-sample excess, not a claim that the rate equals
   ADR-0036's.** Order: Memmel first, then the scaled difference
-  (judged against the same boundary by D?paired-scaled-bound); if
+  (judged against the same boundary by D133); if
   both fail, no statistic is the default and the analysis says so.
-  The bootstrap stays a check (D?boot-block) and is no fallback
+  The bootstrap stays a check (D138) and is no fallback
   default. The comparison with today's bar is reported and decides
   nothing. Confidence 70. Would change if the owner sets another
   level for a real limb (the check is then 1.5 times that), or if
   4,000 paths are too slow for the no-edge cells (then the check
   reads the Wilson interval's lower bound against 0.075 at 1,000
   paths, and the analysis says the check is the weaker one).
-- **D?paired-scaled-bound** (SIM2-C, the scaled difference). Spec
+- **D133** (SIM2-C, the scaled difference). Spec
   21's second candidate is a paired t on the daily difference of
   the challenger scaled to the incumbent's sd and the incumbent,
   with n - 1 degrees of freedom; 21.3 builds it in
@@ -277,7 +277,7 @@ The decisions:
   75. Would change if the run shows the scaled difference's t far
   from normal at n of 60 or more (it is not expected to be: it has
   59 or more degrees of freedom).
-- **D?paired-degenerate** (SIM2-G). `paired_test` returns `None`
+- **D134** (SIM2-G). `paired_test` returns `None`
   when Memmel's variance V, the undivided bracket of the Contracts
   (not V/n), is at or below 1e-12: an exact copy, a scaled copy, or
   a copy shifted by less than about 1e-8 a day at a daily sd near
@@ -288,7 +288,7 @@ The decisions:
   passes, as in `scripts/loop_decision.py`. Confidence 85. Would
   change if a real pair of candidates sits between 1e-14 and 1e-12
   (then the cut is read relative to the two Sharpes).
-- **D?paired-lead-floor** (SIM2-D, the measurement half).
+- **D135** (SIM2-D, the measurement half).
   `paired_test` takes `min_lead_ann` (d, a yearly Sharpe lead,
   default 0). With d above 0 the null is "the lead is d or less":
   the statistic is (Sharpe lead minus d/sqrt(252)) over Memmel's
@@ -308,7 +308,7 @@ The decisions:
   no confidence is given on a value). Would change if the owner
   prefers a money condition (BD Table 10's tested return lead) to a
   Sharpe floor.
-- **D?paired-power** (SIM2-F). The measurement adds what can be
+- **D136** (SIM2-F). The measurement adds what can be
   seen: (a) a sweep of edges given as yearly Sharpe leads, 0.25,
   0.5, 0.75, 1.0, 1.5, 2.0 and 3.0, added to one randomly chosen
   challenger as a constant daily return equal to the lead times the
@@ -332,7 +332,7 @@ The decisions:
   the form that keeps n (B's) falls to a power of 0.791. Confidence
   70. Would change if the run is too slow at 1,000 paths a cell:
   then the sweep uses 500 and the analysis says so.
-- **D?paired-autocorr** (SIM2-E). No variance correction is added
+- **D137** (SIM2-E). No variance correction is added
   to the statistic: the BD section found Newey-West does not repair
   autocorrelation at these sample sizes and lifts the rate even on
   independent days (B2 from 4.8 to 7.3%; BD-C, BD Table 4). The
@@ -357,7 +357,7 @@ The decisions:
   Confidence 65. Would change if (a) shows a lag-1 autocorrelation
   outside the band for SPY or QQQ: then the AR cell takes the
   measured phi and joins the check.
-- **D?boot-block** (SIM2-E, the bootstrap half; SIM2's open choice
+- **D138** (SIM2-E, the bootstrap half; SIM2's open choice
   6). Spec 21's bootstrap check is built by 30.4 (no chunk of spec
   21 names it). Exactly: on 200 paths of each no-edge cell, at `m`
   = K and d = 0, at the looks 60, 80, 100 and so on every 20
@@ -390,7 +390,7 @@ The decisions:
   blocks are shorter than (then 21 is reported beside), or if the
   run time of a cell is out of reach (then the resamples drop to
   200 and the analysis says so).
-- **D?spec30-shape**. Spec 30 owns the new chunks; spec 21's text is
+- **D139**. Spec 30 owns the new chunks; spec 21's text is
   corrected through the pending file (`## Edit`), and 21.4 needs
   30.2, 30.3 and 30.4. Not `## Add plan/21-...`: an Add only appends
   acceptance items and chunks, and the fixes rewrite text 21.1 and
@@ -418,7 +418,7 @@ Measure line does not move. After settle they read:
 >    in the cell, 7), 39 (the registry's distinct rules today) and
 >    168 (its lines, the N the Deflated Sharpe bar uses today). The
 >    daily looks are allowed for by a spending boundary (spec 30,
->    D?paired-looks); the test is also reported without it, as first
+>    D129); the test is also reported without it, as first
 >    written. Which `m`, which look design and which lead floor a
 >    real limb would use is the owner's, asked only if the owner
 >    answers Q-bar (spec 25) with its option (d) (spec 30, Open
@@ -430,11 +430,11 @@ default.**
 > The measurement reports the default and the scaled-difference
 > candidate side by side, the scaled difference's t read against
 > the same z boundary through `t_to_z` (spec 30,
-> D?paired-scaled-bound). The bootstrap is run only on a small
+> D133). The bootstrap is run only on a small
 > sample (200 paths per cell) as a check of the default's
 > false-pass rate; spec 30's 30.4 builds it, with the block length
 > chosen at each look by Politis and White (2004, as corrected in
-> 2009), at least 1 and at most n/3 (spec 30, D?boot-block).
+> 2009), at least 1 and at most n/3 (spec 30, D138).
 >
 > What would change the default: the default must hold its own
 > stated rate. On no-edge data (4,000 paths a cell), at `m` = K
@@ -449,7 +449,7 @@ default.**
 > equals ADR-0036's. The comparison with today's bar is reported
 > and decides nothing. A statistic that fails its false-pass check
 > on no-edge data is not used, however powerful (spec 30,
-> D?paired-size-check). The rule is a pure function of spec 30's
+> D132). The rule is a pure function of spec 30's
 > 30.2; 21.3 does not build it.
 
 **Contract, first bullet.**
@@ -529,7 +529,7 @@ peeking.**
 >   rate equals ADR-0036's.
 
 **Open questions.** The Bonferroni line reads "`m` required, no
-default (spec 30, D?paired-m)". The last question's yardstick
+default (spec 30, D131)". The last question's yardstick
 becomes "while holding its stated false-pass rate (within 0.075 at
 `m` = K with the look boundary, spec 30's absolute check)" in place
 of "no worse than today's bar"; the question is otherwise as it was.
@@ -549,7 +549,7 @@ lead sweep, H = 504, the AR cell and the bootstrap check are spec
 
 None. No chunk edits a workflow, a skill or a config file. 30.1
 adds one line, `numpy`, to `requirements.txt`
-(D?paired-bounds-module); it is already installed.
+(D130); it is already installed.
 
 ### Owner steps (not chunks)
 
@@ -597,7 +597,7 @@ option (d), three further choices follow (Open questions).
   looks)`: `looks` is a strictly rising list of return counts; it
   returns one upper z boundary per look, for a one-sided test whose
   chance of crossing any of them under no edge is `alpha`, by the
-  method of D?paired-bounds-module. It imports numpy and
+  method of D130. It imports numpy and
   `statistics.NormalDist`; nothing else. Deterministic: the same
   input gives the same floats.
 - 30.1 extends `paired_test` with `min_lead_ann=0.0` (yearly Sharpe
@@ -606,7 +606,7 @@ option (d), three further choices follow (Open questions).
   z_bound` and `m` and `alpha` are only reported). The dict gains
   `min_lead_ann`. With both defaults every key 21.1 returns is equal
   and `min_lead_ann` reads 0.0.
-- 30.2 judges the scaled difference by D?paired-scaled-bound inside
+- 30.2 judges the scaled difference by D133 inside
   `scripts/paired_measure.py`, and puts the default-picking rule
   there as a pure function of the measured rates.
 - `scripts/loop_decision.py`, `engine/overfit.py`,
@@ -650,7 +650,7 @@ option (d), three further choices follow (Open questions).
   paired test uncorrected and with the boundary of `spending_bounds`
   to each H, at `m` of 1, K, 39 and 168 and d of 0 and 0.2, and the
   scaled difference uncorrected and corrected at d = 0
-  (D?paired-scaled-bound), beside today's bar; its output records
+  (D133), beside today's bar; its output records
   the boundary's size in a seeded simulation of 200,000 Gaussian
   walks per (H, `m`), each within four binomial standard errors of
   0.05/m, 4 sqrt(p (1 - p) / 200,000) with p = 0.05/m; a test on a
@@ -683,7 +683,7 @@ option (d), three further choices follow (Open questions).
   SPY's and QQQ's daily returns on the tuning window and of the
   challenger-minus-incumbent differences on 100 block-shuffled
   paths and on the AR cell, runs the AR(1) phi 0.1 `grw` cell, and
-  runs the bootstrap check of D?boot-block, reporting its rate
+  runs the bootstrap check of D138, reporting its rate
   beside the default's on the same paths and looks and the block
   lengths. A test feeds the autocorrelation reader a bar file with
   rows after 2024-12-02 and shows none reach it and the sealed file
@@ -750,8 +750,8 @@ saying so.
   option (d) (Open questions). 25.4 and 25.5 are a separate harness
   for today's bar.
 - **Spec 27.** 27.1 extends 25.4's harness, not spec 21's; the BD
-  rows stay unchunked there and here. D?paired-looks and
-  D?paired-lead-floor use BD's B2 and B7b as measurement readings;
+  rows stay unchunked there and here. D129 and
+  D135 use BD's B2 and B7b as measurement readings;
   they decide nothing about what limb 4 becomes.
 - **Spec 24.** Its S3-A options (24.5, held) change limb 4's spread;
   SIM2 measured them, but they are not SIM2 rows and nothing here
@@ -771,13 +771,13 @@ saying so.
 
 | Finding | Tier | Fix | Chunk |
 |---|---|---|---|
-| SIM2-A | 3 | Look boundary (D?paired-looks, D?paired-bounds-module); spec 21 decision 4 corrected | 30.1 (function), 30.2 (measured); owner half: only under Q-bar (d) |
-| SIM2-B | 3 | `m` required, readings 1, K, 39, 168 (D?paired-m) | 21.1 (corrected contract and A1), 30.2; owner half: only under Q-bar (d) |
-| SIM2-C | 3 | Absolute check at 1.5 times the stated rate, the scaled difference on the same boundary (D?paired-size-check, D?paired-scaled-bound) | 30.1 (`t_to_z`), 30.2; spec 21's default paragraph corrected |
-| SIM2-D | 3 | Lead floor as a reading, d of 0 and 0.2 (D?paired-lead-floor) | 30.1, 30.2; owner half: only under Q-bar (d) |
-| SIM2-E | 3 | Autocorrelation measured, AR cell, the bootstrap check and its block length (D?paired-autocorr, D?boot-block) | 30.4; 21's bootstrap sentence corrected |
-| SIM2-F | 3 | Lead sweep, H 504, smallest lead and floor, worse-rule ratio (D?paired-power) | 30.3 |
-| SIM2-G | 4 | `None` at Memmel's V of 1e-12 or less (D?paired-degenerate) | 21.1 (corrected contract and A1) |
+| SIM2-A | 3 | Look boundary (D129, D130); spec 21 decision 4 corrected | 30.1 (function), 30.2 (measured); owner half: only under Q-bar (d) |
+| SIM2-B | 3 | `m` required, readings 1, K, 39, 168 (D131) | 21.1 (corrected contract and A1), 30.2; owner half: only under Q-bar (d) |
+| SIM2-C | 3 | Absolute check at 1.5 times the stated rate, the scaled difference on the same boundary (D132, D133) | 30.1 (`t_to_z`), 30.2; spec 21's default paragraph corrected |
+| SIM2-D | 3 | Lead floor as a reading, d of 0 and 0.2 (D135) | 30.1, 30.2; owner half: only under Q-bar (d) |
+| SIM2-E | 3 | Autocorrelation measured, AR cell, the bootstrap check and its block length (D137, D138) | 30.4; 21's bootstrap sentence corrected |
+| SIM2-F | 3 | Lead sweep, H 504, smallest lead and floor, worse-rule ratio (D136) | 30.3 |
+| SIM2-G | 4 | `None` at Memmel's V of 1e-12 or less (D134) | 21.1 (corrected contract and A1) |
 
 **Tier 1 rows whose fix waits on you**
 
@@ -788,8 +788,8 @@ Measure: 6 open · 0 closed · next A7
 
 - [ ] **30.1** The paired test gets a boundary for daily looks and an optional minimum lead, as pure functions · M · closes A1, A2 · needs 21.1
   - Findings SIM2-A (function), SIM2-D (function), SIM2-C (the
-    t-to-z map). D?paired-looks, D?paired-bounds-module,
-    D?paired-lead-floor, D?paired-scaled-bound.
+    t-to-z map). D129, D130,
+    D135, D133.
   - `engine/paired.py` (two keywords of `paired_test`, `t_to_z`;
     standard library only), `engine/paired_bounds.py`
     (`spending_bounds`, numpy), `requirements.txt` (one line,
@@ -801,8 +801,8 @@ Measure: 6 open · 0 closed · next A7
   - Records in its close the time of one boundary of 445 looks.
 - [ ] **30.2** The measurement reports the corrected and uncorrected test at every m and floor, and picks its default by an absolute check · M · closes A3, A4 · needs 21.3, 30.1
   - Findings SIM2-A, SIM2-B, SIM2-C, SIM2-D (measurement).
-    D?paired-looks, D?paired-m, D?paired-size-check,
-    D?paired-scaled-bound, D?paired-lead-floor. Synthetic paths
+    D129, D131, D132,
+    D133, D135. Synthetic paths
     only; seeds per decision 5.
   - `scripts/paired_measure.py`, `tests/test_paired_measure.py`.
   - Fails first: the A4 test (no picker exists after 21.3: 21.3
@@ -812,7 +812,7 @@ Measure: 6 open · 0 closed · next A7
     corrected and scaled-corrected columns.
   - The full run is 21.4's; this chunk runs test cells only.
 - [ ] **30.3** The measurement shows the smallest lead it can see within each horizon, up to 504 sessions, and how often a worse rule passes · M · closes A5 · needs 30.2
-  - Finding SIM2-F. D?paired-power. Synthetic paths only.
+  - Finding SIM2-F. D136. Synthetic paths only.
   - `scripts/paired_measure.py`, `tests/test_paired_measure.py`.
   - Fails first: the small-cell output has no H = 504, no sweep and
     no `smallest_lead_80`; the floor function is missing (A5's
@@ -820,7 +820,7 @@ Measure: 6 open · 0 closed · next A7
   - Says in the output where spec 21's 2%, 5% and 10% edges are
     below the smallest lead seen.
 - [ ] **30.4** The measurement shows how autocorrelated the data and the rule differences are, adds an AR(1) cell, and runs the bootstrap check · L · closes A6 · needs 21.3, 30.1
-  - Finding SIM2-E. D?paired-autocorr, D?boot-block (30.4 builds
+  - Finding SIM2-E. D137, D138 (30.4 builds
     the bootstrap and its block length; no chunk of spec 21 does).
   - `scripts/paired_measure.py`, `tests/test_paired_measure.py`.
     Real bars only through `engine.data.load_tuning_bars`, SPY and

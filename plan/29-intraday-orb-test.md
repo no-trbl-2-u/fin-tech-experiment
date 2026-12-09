@@ -117,12 +117,12 @@ Each is a `(proposed)` decision, numbered at settle by the pending
 file, and queued as a `[needs-user-call]` row in `plan/AUDIT.md`.
 Each says its confidence (0 to 100).
 
-- **D?orb-grid-dials** · The two dials are the range length (5, 15,
+- **D114** · The two dials are the range length (5, 15,
   30 minutes) and the target (1R, 2R); the stop is fixed at the
   range midpoint. They are the pack's two main settings with
   written defaults (15 minutes, 2R; 1R in its printed example),
   and the owner was shown 3 x 2 as the example. Confidence 60.
-- **D?orb-scan** · Stage 1 before the open on daily bars: prior
+- **D115** · Stage 1 before the open on daily bars: prior
   close at least $5, 20-session median dollar volume (SIP) at
   least $1,000,000 (a light floor on SIP, kept as written),
   gap above 0, the 20 largest gaps. Stage 2 at 09:35 on
@@ -131,33 +131,33 @@ Each says its confidence (0 to 100).
   the ranks, take 3; ties by gap, then A to Z. One scan for all six
   versions. Gap-up only, because only long trades are taken.
   Confidence 50.
-- **D?orb-tradable** · A version trades a scanned stock only if its
+- **D116** · A version trades a scanned stock only if its
   own range bars are all present; the slot is not refilled. A
   missing bar after entry fills nothing; the next bar is checked
   with the gap rules. No filter uses end-of-day facts. These rules
   matter less on SIP, where fewer bars are missing, and they
   stay. Confidence 50.
-- **D?orb-universe** · Alpaca's asset list, active and inactive,
+- **D117** · Alpaca's asset list, active and inactive,
   `us_equity`, NYSE, NASDAQ or AMEX, plain tickers, drawn once and
   frozen with date and hash. It is the least biased list buildable
   free: it keeps the inactive names Alpaca knows. The bias left
   (missing delisted names) most likely pushes the result up.
   Confidence 45.
-- **D?orb-adjust** · 5-minute and daily bars are split-adjusted
+- **D118** · 5-minute and daily bars are split-adjusted
   only; the SPY benchmark is `data/verified/spy_daily.csv` as in
   the daily grids. Confidence 70.
-- **D?orb-costs** · `config/costs.yaml` was measured on SPY and is
+- **D119** · `config/costs.yaml` was measured on SPY and is
   not fit for a gapping stock in its first hour. Each
   fill pays the larger of the `costs.yaml` equity costs and a
   stated assumption of 10 bps half spread plus 5 bps slippage, in a
   new file `config/intraday_costs.yaml` marked ASSUMPTION. The gate
   is read at 1x and 2x; the plain `costs.yaml` run is reported only.
   Confidence 40.
-- **D?orb-fills** · Entry at the next bar's open; both inside one
+- **D120** · Entry at the next bar's open; both inside one
   bar, the stop first; a bar opening beyond the stop fills at its
   open; a bar opening beyond the target fills at the target; flat
   at the 15:55 bar's open (12:55 on a 1:00 pm close). Confidence 75.
-- **D?orb-sizing** · Whole shares from the stop distance, cut to the
+- **D121** · Whole shares from the stop distance, cut to the
   position cap and cash; each order carries its stop and passes
   `engine/governor.py` with `config/limits.yaml` unchanged; a
   refusal is counted, never retried. The account is $2,000 and the
@@ -169,10 +169,10 @@ Each says its confidence (0 to 100).
   risk setting, sets the size, and the two runs may trade the same
   sizes on most days (confidence 70). Account size and risk have no
   default in code: the run is given them. Confidence 60.
-- **D?orb-cash-zero** · Cash earns nothing in the gated run, as in
+- **D122** · Cash earns nothing in the gated run, as in
   the 2016-2024 daily grids; a cash-at-T-bill variant is reported
   beside. Confidence 60.
-- **D?orb-sip-probe** · The intake asks for `feed=sip`, and its
+- **D123** · The intake asks for `feed=sip`, and its
   first step is one small request, dated before 2024-12-03, that
   tests whether a free account is served SIP bars. Alpaca's own
   pages disagree (read 2026-12-08): the market-data overview lists
@@ -185,32 +185,32 @@ Each says its confidence (0 to 100).
   clear message, fetches nothing on IEX by itself, and the run
   waits for the owner. No fallback is assumed, because the owner's
   answer was conditional on entitlement. Confidence 70.
-- **D?orb-attempt-list** · The list is
+- **D124** · The list is
   `results/intraday/attempts.jsonl`, one line per version per run,
   with the fields of a registry line plus `source: "intraday"`,
   written by its own module. `engine.trials.check` keeps refusing
   that source, so a line cannot enter the daily registry.
   Confidence 75.
-- **D?orb-store** · Bars go to `data/intraday/` (added to
+- **D125** · Bars go to `data/intraday/` (added to
   `.gitignore`: a few hundred MB); a manifest with hashes, the
   universe file and the results go to `results/intraday/`.
   Confidence 70.
-- **D?orb-where-run** · The run is one command on the owner's
+- **D126** · The run is one command on the owner's
   machine (ADR-0014 allows heavy runs there; the keys are already in
   its `.env`). No workflow is added. Confidence 65.
-- **D?orb-calendar** · Sessions and early closes come from
+- **D127** · Sessions and early closes come from
   `exchange_calendars` (XNYS). Tests that need it use
   `pytest.importorskip`, as `tests/test_data.py:96-97` does; slot
   arithmetic is tested without it. The real run refuses to start
   without the package. Confidence 75.
-- **D?orb-entry-id** · The entry is
+- **D128** · The entry is
   `docs/experiments/intraday-orb-test-2026-12-08.md`, id I-0001, on
   its own list, so it takes no number of the daily register.
   Confidence 70.
 
 ### Workflow lines that change (owner merges)
 
-None. The run is on the owner's machine (D?orb-where-run). If the
+None. The run is on the owner's machine (D126). If the
 owner wants it on GitHub Actions instead, a new
 `.github/workflows/intraday-orb.yml` (`workflow_dispatch` only,
 secrets mapped as in `verify-data.yml:40-41`, the result uploaded
@@ -435,8 +435,8 @@ dialogs; the answers are the owner's own choices, quoted):
 
 Engineering, for review (no answer needed to build): every
 `D?orb-*` decision above, in particular the universe rule and its
-bias (D?orb-universe), the cost assumption (D?orb-costs) and the
-SIP probe (D?orb-sip-probe).
+bias (D117), the cost assumption (D119) and the
+SIP probe (D123).
 
 ## Conflicts and ordering
 
@@ -454,7 +454,7 @@ SIP probe (D?orb-sip-probe).
   Sharpes is set. If it lands before 29.8, 29.8 uses the new
   function and says so in the entry's notes.
 - Spec 23 (ADR-0043, idle cash in a T-bill fund): the gated run
-  keeps cash at zero (D?orb-cash-zero) whatever 23 decides; the
+  keeps cash at zero (D122) whatever 23 decides; the
   T-bill variant is reported beside.
 - `.gitignore` gains one line in 29.1 (`data/intraday/`).
   `tests/test_gitignore.py` gains its check there.
@@ -487,7 +487,7 @@ only.
     step is the probe: one small request dated before 2024-12-03;
     if it is refused the intake stops with a clear message, fetches
     nothing on IEX by itself and writes the answer to the manifest
-    (D?orb-sip-probe). Another feed only behind a flag the owner
+    (D123). Another feed only behind a flag the owner
     sets.
   - Fails first, also: a fake client that refuses `feed=sip` must
     stop the intake after the one probe call.
@@ -498,25 +498,25 @@ only.
     Calendar tests use `pytest.importorskip("exchange_calendars")`.
 - [ ] **29.3** The universe is drawn once from Alpaca's asset list and states its bias · M · closes A4, A5 · needs 29.1
   - New `engine/intraday/universe.py`, `scripts/intraday_universe.py`,
-    `tests/test_intraday_universe.py`; D?orb-universe.
+    `tests/test_intraday_universe.py`; D117.
   - Read-only asset call through an injected client; a fake that
     raises on any other method proves no other call. The delisted
     check runs with the owner's keys in 29.10, not in CI.
   - Fails first: filter counts on a made-up list of 12 assets.
 - [ ] **29.4** The morning scan picks 3 stocks a day by gap and volume, and cannot see past 09:35 · M · closes A6, A7 · needs 29.2, 29.3
   - New `engine/intraday/scan.py`, `tests/test_intraday_scan.py`;
-    D?orb-scan, D?orb-tradable.
+    D115, D116.
   - Fails first: the known-answer case, then the look-ahead case
     (bars after 09:35 changed, list unchanged).
 - [ ] **29.5** The replay enters on the next bar after a breakout and exits at the stop, the target or the flat time · M · closes A8, A9 · needs 29.2
   - New `engine/intraday/sim.py`, `tests/test_intraday_sim.py`;
-    D?orb-fills.
+    D120.
   - Fails first: one test per entry and exit case of A8 and A9 on
     hand-made bars, each with its expected fill price.
 - [ ] **29.6** Each fill pays the intraday costs at 1x or 2x, and each order is sized from its stop and passes the governor · M · closes A10 · needs 29.5
   - `engine/intraday/sim.py`, new `config/intraday_costs.yaml`
     (ASSUMPTION lines), `tests/test_intraday_costs_sizing.py`;
-    D?orb-costs, D?orb-sizing.
+    D119, D121.
   - Reads `config/limits.yaml` through the governor's loader; never
     writes it. Account size and risk are required arguments.
   - Fails first: a fill at 2x pays twice the spread; an order whose
@@ -530,7 +530,7 @@ only.
   - No day-trade cap is built (the owner chose no cap).
 - [ ] **29.7** Intraday attempts go to their own append-only list, which the daily registry refuses · S · closes A11, A12 · needs —
   - New `engine/intraday/attempts.py`, `tests/test_intraday_attempts.py`;
-    D?orb-attempt-list. Does not edit `engine/trials.py`.
+    D124. Does not edit `engine/trials.py`.
   - Fails first: `trials.check` on an intraday line must raise (it
     does today; the pin keeps it), and a run on made-up data must
     leave a copy of a daily registry byte for byte unchanged.
@@ -538,7 +538,7 @@ only.
     writes no line to the list.
 - [ ] **29.8** The scorer reads the charter gate against SPY at 1x and 2x, corrects for the attempt count and writes the report · M · closes A13, A14 · needs 29.6, 29.7
   - New `engine/intraday/score.py`, `tests/test_intraday_score.py`;
-    D?orb-cash-zero; the Deflated Sharpe bar is the owner's
+    D122; the Deflated Sharpe bar is the owner's
     (ADR-0047 term 11).
   - Calls `engine.grid.verdict`, `engine.metrics`, `engine.overfit.dsr_of`
     unchanged. The pass is read at 0.5% risk; the 0.25% runs are

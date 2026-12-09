@@ -57,12 +57,13 @@ no limit value, no paper rule and no threshold of the bar.
    write a log line or a page line. None changes a rule, a
    limit or the bar.
 3. **Spec text follows the code** for CR-A to CR-F
-   (D?readings-follow-code): no stored number moves. If a
+   (D85): no stored number moves. If a
    reading would move one, the owner decides.
 4. **TW-4 (no caller for `engine/reconcile.py`) is not a
    chunk.** Spec 24 lists a reconcile caller under "Later"
    (S5-D, pull request 110). Until it lands, spec 25's alert
-   chunks cannot raise `reconcile-mismatch`.
+   chunks cannot raise `reconcile-mismatch`. Spec 31's 31.2
+   builds it.
 
 ### Engineering decisions (logged for the owner's review)
 
@@ -70,103 +71,103 @@ Each is a `(proposed)` decision, numbered at settle by the
 pending file, and queued as a `[needs-user-call]` row in
 `plan/AUDIT.md`.
 
-- **D?spec26-lanes** · No Asap chunk. 26.1 (P5-A) is first in
+- **D64** · No Asap chunk. 26.1 (P5-A) is first in
   table order and must land before the next check-in page is
   built. 26.2 is recommended to land before spec 24's numeric
   chunks (24.13, 24.15, 24.18, 24.19, 24.22): it is the net
   that shows whether one of them moves a stored number it
   should not. Held: 26.10 (Q-count). The rest by tier. Every
   chunk is S or M.
-- **D?fwd-stale-exit** · P3-E, P3-A. A benchmark whose last bar
+- **D65** · P3-E, P3-A. A benchmark whose last bar
   is not the last completed XNYS session at `now` makes
   `forward_sim.py` exit non-zero and write no file. A red run
   is loud; a stale file named for today is not.
-- **D?fwd-notrun-shape** · P3-A, P3-F, P3-K. A stock candidate
+- **D66** · P3-A, P3-F, P3-K. A stock candidate
   that cannot be scored uses the "not run" shape chunk 20.6
   chose for a crypto candidate.
-- **D?warmup-pure** · P3-F. "Bars a rule needs" is a new pure
+- **D67** · P3-F. "Bars a rule needs" is a new pure
   function in `engine/warmup.py`, so it does not collide with
   24.3, 24.4 and 20.5 in `engine/paper_rules.py`.
-- **D?sim-keep-main-config** · P3-C. When `paper-config` lacks
+- **D68** · P3-C. When `paper-config` lacks
   `candidates.yaml`, `paper_rules.yaml` or `generated.yaml`, the
   checked-out file stays: the step writes to a temporary file
   and moves it only when `git show` succeeds.
-- **D?sim-keep-first** · P3-D. The first forward file of a date
+- **D69** · P3-D. The first forward file of a date
   is the record. A rerun the same day goes to
   `forward/<date>.rerun-<run id>.json` beside it, and the run
   summary says whether it differs (20.1's comparison). The loop
   reads `<date>.json`.
-- **D?sim-symbol-list** · P3-H. The fetch list comes from
+- **D70** · P3-H. The fetch list comes from
   `forward_sim.py --list-symbols`, not inline Python in the
   workflow: one source for what is scored and what is fetched.
-- **D?gap-day-file** · P3-B. The gap report takes a session's
+- **D71** · P3-B. The gap report takes a session's
   open from the earliest forward file whose `last_date` reaches
   it, and that file's `costs_used`; a file without
   `costs_used` falls back to `config/costs.yaml` and says so.
-- **D?export-strict** · P3-I. A re-run combination with no
+- **D72** · P3-I. A re-run combination with no
   stored match, and a stored cost-1x result with no curve, are
   errors, not skips.
-- **D?ai-write-atomic** · P3-J. A decision file is written to a
+- **D73** · P3-J. A decision file is written to a
   temporary file in the folder's parent and linked to its final
   name, which fails if the name exists.
-- **D?ai-next-session** · P3-J. A decision is for the first XNYS
+- **D74** · P3-J. A decision is for the first XNYS
   session whose open is after `now`.
-- **D?dash-row-key** · P5-A. Each dashboard row and curve has one
+- **D75** · P5-A. Each dashboard row and curve has one
   key: the canonical text of the combination without
   `cost_multiplier`. Stored pages and curves files are not
   rewritten; the key is added at build time.
-- **D?dash-gate-stored** · P5-B. The page's pass mark is the
+- **D76** · P5-B. The page's pass mark is the
   row's stored `gate_pass`; `passes()` only for a row with none.
-- **D?dash-tax-grid** · P5-D. The page's after-tax figure is
+- **D77** · P5-D. The page's after-tax figure is
   `engine.metrics.after_tax_return` on realised profit plus cash
   interest, as the grid does. Reported only (ADR-0025).
-- **D?trials-order** · P5-H. Registry lines are appended before
+- **D78** · P5-H. Registry lines are appended before
   the result file is written; a rerun after a failed write adds
   0.
-- **D?loo-gate** · P5-E. The leave-one-year-out gate calls the
+- **D79** · P5-E. The leave-one-year-out gate calls the
   same CVaR limb as `engine.grid.verdict`; N comes from
   `--attempts`, with no default.
-- **D?verify-end** · P5-F. The `verify-data` fetch ends at the
+- **D80** · P5-F. The `verify-data` fetch ends at the
   earlier of yesterday and 2024-12-02; the holdout is never
   fetched into a CI artifact.
-- **D?cross-tol** · P5-G. Gaps are compared after rounding each
+- **D81** · P5-G. Gaps are compared after rounding each
   to 6 decimals, so a gap equal to the limit passes. It changes
   no limit in `config/crosscheck.yaml`.
-- **D?cross-window** · P5-G. Optional `--qc-start`, `--qc-end`
+- **D82** · P5-G. Optional `--qc-start`, `--qc-end`
   and `--qc-capital` are compared with the run's own; a
   difference blocks; omitted, the verdict says "window not
   compared".
-- **D?adj-known-only** · P5-I. The loader refuses only when two
+- **D83** · P5-I. The loader refuses only when two
   known adjustments differ; a file with no meta is unknown and
   loads.
-- **D?crypto-clip** · X-A. A crypto buy that costs more than the
+- **D84** · X-A. A crypto buy that costs more than the
   cash at the open is clipped to the cash, fee included, as an
   equity buy is. The builder reruns grid 0012 and logs it; if
   its gate verdict flips, the chunk stops and asks the owner.
-- **D?readings-follow-code** · CR-A to CR-F. The spec text
+- **D85** · CR-A to CR-F. The spec text
   follows the code; no code changes.
-- **D?pin-bite** · PL, MU. A pin is proved by applying its
+- **D86** · PL, MU. A pin is proved by applying its
   one-line variant by hand and showing the red run in the pull
   request; the mutation harness is not called from the suite.
-- **D?grid-repeat** · X-C. A repeated strategy entry or dial
+- **D87** · X-C. A repeated strategy entry or dial
   value is refused at load, not deduped quietly.
-- **D?governor-cent** · X-D. `drawdown_pct` rounds the
+- **D88** · X-D. `drawdown_pct` rounds the
   percentage to 9 decimals before it is compared, so an exact
   fall to the cent reads as exact. No limit value and no
   threshold changes: the 15% and 22% bars stay where they are.
-- **D?replay-rows** · TW-3. Three stored rows, one per rule type,
+- **D89** · TW-3. Three stored rows, one per rule type,
   on tuning windows already in the repo; moved figures are listed
   in a test file, `tests/golden/moved.json`.
-- **D?watch-thresholds** · TW-1, TW-2. A flag at 0.2 of limb 4
+- **D90** · TW-1, TW-2. A flag at 0.2 of limb 4
   between the two spreads, at 2% of the slice ($40) for the paper
   gap, and at a rule's first scored date. Flags stop nothing.
-- **D?watch-weights** · TW-2. The forward file stores each rule's
+- **D91** · TW-2. The forward file stores each rule's
   target weights per session (an added field); the paper check
   reads them and does not recompute rules from bars.
-- **D?loop-from-main** · TW-5. The loop runs its scripts from a
+- **D92** · TW-5. The loop runs its scripts from a
   throwaway worktree of `origin/main`, not by pulling the PC
   checkout.
-- **D?readback-form** · TW-6. The readback is a script plus one
+- **D93** · TW-6. The readback is a script plus one
   weekly step of the daily-loop skill, not a new skill.
 
 ### Workflow and skill lines that change (owner merges)
@@ -200,7 +201,7 @@ and the `PY` lines), 26.26 (a weekly step). Spec 25 and chunk
 
 ### Later (not built by this spec)
 
-- A caller for `engine/reconcile.py` (TW-4): spec 24 "Later".
+- A caller for `engine/reconcile.py` (TW-4): spec 31's 31.2.
 - Mutants that survive in lines an open chunk rewrites: left to
   that chunk's own tests.
 
@@ -413,7 +414,7 @@ Each item names the rows it closes.
 - **A50** The day's page and the decision log line name the
   commit the scripts ran from. (TW-5)
 - **A51** Tests pin the MU rows of the findings file (MU-A
-  onward), at most 20, each named after its
+  to MU-O; spec 28 takes MU-P to MU-Z), at most 20, each named after its
   mutant id, green on today's code and red under its mutant. A
   mutant in a line an open chunk rewrites, or already pinned by
   26.20, is skipped. (MU)
@@ -495,7 +496,7 @@ Cross-pull-request needs are named here and in each chunk's
 sub-bullets, not in `needs` (spec 24 and specs 21 to 23 have no
 chunks on `main` yet).
 
-- **26.2 before spec 24's numeric chunks** (recommended, D?spec26-lanes).
+- **26.2 before spec 24's numeric chunks** (recommended, D64).
   Spec 24's row sits above this spec's, so in table order 24.13,
   24.15, 24.18, 24.19 and 24.22 are built first. Move 26.2 to the
   Asap lane if the net should be in place first. 26.20 is the
@@ -517,7 +518,7 @@ chunks on `main` yet).
   load function); 26.13 after 24.1.
 - **Spec 25.** 26.12 needs 25.7 (the first scored date) and 25.12
   (stale inputs). 26.13 needs 25.3 (the pinned sizing fixture).
-  26.5 and 25.19 share one `ls-remote` wrapper (D?ls-remote-exit).
+  26.5 and 25.19 share one `ls-remote` wrapper (D59).
 - **Spec 23.** 23.2 (held) rewrites the forward runner: if it
   lands first, 26.4 and 26.13 must cover the BIL leg. 23.6 edits
   `tests/test_sim_gap.py`; 26.7 should land first or rebase.
@@ -584,9 +585,9 @@ Every P3, P5, X, PL, CR, TW and MU row this spec takes.
 | PL-A | 3 | new | 26.20 |
 | PL-B | 3 | new | 26.20 |
 | PL-C | 3 | new | 26.20 |
-| TW-4 | 3 | none in the findings file | known: spec 24 "Later" (a caller for `engine/reconcile.py`, S5-D, pull request 110) |
+| TW-4 | 3 | none in the findings file | known: spec 24 "Later" (a caller for `engine/reconcile.py`, S5-D, pull request 110); 31.2 |
 | TW-5 | 3 | none in the findings file | 26.21 |
-| MU-A onward | 3 | new | 26.22 |
+| MU-A to MU-O | 3 | new | 26.22 |
 | P3-K | 4 | new | 26.4 |
 | P5-J | 4 | new | 26.8 |
 | X-C | 4 | new | 26.23 |
@@ -610,7 +611,7 @@ None. P5-A, the one tier 1 row here, is fixed by 26.1.
 Measure: 61 open · 0 closed · next A62
 
 - [ ] **26.1** A dashboard row is keyed and labelled by its whole setting, and its pass mark is the grid's · M · closes A1, A2, A3 · needs —
-  - Findings P5-A, P5-B. D?dash-row-key, D?dash-gate-stored.
+  - Findings P5-A, P5-B. D75, D76.
     Anytime, first in table order: it must land before the next
     check-in page is built (grids 0014, 0016 and 0022 hold
     vol-target and tsmom rows).
@@ -621,14 +622,14 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: p5-opus `t3_dash.py`, p5-sonnet `t5_dash.py` and
     `t5b.js` (the JS part skipped if `node` is missing).
 - [ ] **26.2** Three stored result rows are re-run in CI and must match to 1e-9 unless the change says why · M · closes A4, A5, A6 · needs —
-  - Finding TW-3. D?replay-rows. Recommended before spec 24's
+  - Finding TW-3. D89. Recommended before spec 24's
     24.13, 24.15, 24.18, 24.19 and 24.22.
   - New `tests/test_replay_stored.py` and `tests/golden/moved.json`
     (empty), `docs/specs/backtest-metrics.md` (one line).
   - Fails first: a planted CVaR floor in `engine/metrics.py` makes
     it fail; on today's code it passes.
 - [ ] **26.3** The forward simulation refuses a stale or holed benchmark and says why · S · closes A7, A8 · needs —
-  - Findings P3-E (late bar), P3-A (benchmark). D?fwd-stale-exit.
+  - Findings P3-E (late bar), P3-A (benchmark). D65.
   - `scripts/forward_sim.py` (`simulate`, `main`, the benchmark
     read), `tests/test_forward_sim.py`, `docs/specs/loop-log.md`.
   - Fails first: p3-opus `t3_gaps.py` (a, c), p3-sonnet `t2.py`,
@@ -636,8 +637,8 @@ Measure: 61 open · 0 closed · next A62
     (exit code, no file). The stale case has no proof: the test
     is the proof.
 - [ ] **26.4** A stock candidate with missing bars, too little history, or a second spelling is handled per entry, not for the whole file · M · closes A9, A10, A11, A12 · needs 20.6, 26.3
-  - Findings P3-A, P3-F, P3-G, P3-K. D?fwd-notrun-shape,
-    D?warmup-pure. After spec 24's 24.4.
+  - Findings P3-A, P3-F, P3-G, P3-K. D66,
+    D67. After spec 24's 24.4.
   - `scripts/forward_sim.py` (`candidates`, `_curve`, the entry
     loop), new `engine/warmup.py`, `tests/test_forward_sim.py`,
     `tests/test_warmup.py`, `docs/specs/loop-log.md`.
@@ -645,8 +646,8 @@ Measure: 61 open · 0 closed · next A62
     p3-sonnet `t2.py`, `t7.py`, `t3.py`.
 - [ ] **26.5** The daily-sim workflow keeps main's config when the branch lacks a file, never overwrites a day's file, and stops on a failed `ls-remote` · M · closes A13, A14, A15 · needs 20.1, 20.8, 25.19
   - Findings P3-C, P3-D, and P4-E's `daily-sim.yml` half (spec
-    25's row). D?sim-keep-main-config, D?sim-keep-first,
-    D?ls-remote-exit. The owner merges.
+    25's row). D68, D69,
+    D59. The owner merges.
   - Edits `.github/workflows/daily-sim.yml` (the `paper-config`
     reads, the two `ls-remote` checks, the branch update);
     recomputes its blob pin in `tests/test_cloud_loop_workflows.py`
@@ -656,14 +657,14 @@ Measure: 61 open · 0 closed · next A62
     `t7_ls_remote.sh` as tests; a rerun-same-day test with a fake
     `daily-sim` worktree.
 - [ ] **26.6** The daily simulation fetches every symbol the AI replay needs, from one list · S · closes A16 · needs 26.4, 26.5
-  - Finding P3-H. D?sim-symbol-list. The owner merges.
+  - Finding P3-H. D70. The owner merges.
   - `scripts/forward_sim.py` (`--list-symbols`), edits
     `.github/workflows/daily-sim.yml` (the fetch list); recomputes
     its blob pin in `tests/test_cloud_loop_workflows.py`;
     `tests/test_forward_sim.py`.
   - Fails first: p3-opus `t4_ai.py`, p3-sonnet `t4.py`.
 - [ ] **26.7** The gap report prices a fill with the open and the costs of the day the session first appeared · M · closes A17, A18 · needs —
-  - Finding P3-B. D?gap-day-file.
+  - Finding P3-B. D71.
   - `engine/sim_gap.py`, `scripts/sim_gap.py` (`--forward` takes
     more than one file or a folder), edits
     `.claude/skills/daily-loop/SKILL.md` step 5 (copy the day
@@ -671,13 +672,13 @@ Measure: 61 open · 0 closed · next A62
     `tests/test_sim_gap.py`, `docs/specs/sim-gap.md`.
   - Fails first: p3-opus `t5_gap.py`, p3-sonnet `t5.py`.
 - [ ] **26.8** The dashboard's after-tax figure matches the grid's, and a null, a bold status or a holdout row does not break the build · S · closes A19, A20, A21, A22 · needs 26.1
-  - Findings P5-D, P5-J. D?dash-tax-grid.
+  - Findings P5-D, P5-J. D77.
   - `scripts/build_dashboard.py` (`after_tax`, `rows_for`,
     `statuses`, a holdout check in `build`),
     `tests/test_build_dashboard.py`.
   - Fails first: p5-sonnet `t5_dash.py`, p5-opus `t3_dash.py`.
 - [ ] **26.9** A grid or backtest run counts its tries first, and `run_backtest.py` can write registry lines · S · closes A23, A24 · needs —
-  - Findings P5-H, P5-C (the option). D?trials-order. After spec
+  - Findings P5-H, P5-C (the option). D78. After spec
     24's 24.23.
   - `scripts/run_grid.py`, `scripts/run_backtest.py` (new
     `--trials`), `tests/test_trials.py`,
@@ -691,7 +692,7 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: N after one step-6 backtest with `--trials` is
     not one higher today.
 - [ ] **26.11** A crypto buy short of cash at the open is filled for the cash, as an equity buy is, and the broker specs say so · M · closes A26, A27, A28 · needs —
-  - Findings X-A, CR-A. D?crypto-clip. After spec 24's 24.18,
+  - Findings X-A, CR-A. D84. After spec 24's 24.18,
     24.19 and 24.26.
   - `engine/broker.py` (the crypto exclusion and a clip that
     solves for the proportional fee), `tests/test_broker.py`,
@@ -701,7 +702,7 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: proofs `c02_cryptogap.py`, `c02b_threshold.py`:
     a crypto buy 0.50% over the signal close is refused today.
 - [ ] **26.12** Each day every forward rule is dry-run through the evidence bar and logged with two flags · M · closes A29, A30, A31 · needs 25.7, 25.12
-  - Finding TW-1. D?watch-thresholds. Reports only.
+  - Finding TW-1. D90. Reports only.
   - New `scripts/bar_watch.py` and `tests/test_bar_watch.py`,
     `docs/specs/loop-log.md`, edits
     `.claude/skills/daily-loop/SKILL.md` step 5 (pin test
@@ -709,7 +710,7 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: the script does not exist (import fails); the
     flag cases are the seeded files of A30.
 - [ ] **26.13** Each day the paper run's dollar target is compared with the simulator's position for the same rule · M · closes A32, A33, A34 · needs 25.3, 26.3, 26.4, 26.7
-  - Finding TW-2. D?watch-weights, D?watch-thresholds. After spec
+  - Finding TW-2. D91, D90. After spec
     24's 24.1. Reports only; its sizing case reuses 25.3's
     fixture instead of measuring the sizing again.
   - `scripts/forward_sim.py` (the `weights` field),
@@ -722,29 +723,29 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: a forward file has no `weights` field; the canary
     cases of A34.
 - [ ] **26.14** `export_curves.py` stops when a combination cannot be checked, instead of writing `[]` · S · closes A35 · needs —
-  - Finding P3-I. D?export-strict.
+  - Finding P3-I. D72.
   - `scripts/export_curves.py`, new `tests/test_export_curves.py`,
     `docs/specs/dashboard.md`.
   - Fails first: p3-opus `t6_export.py`, p3-sonnet `t6.py`.
 - [ ] **26.15** An AI decision file is written whole or not at all, and only for the next session · S · closes A36, A37 · needs —
-  - Finding P3-J. D?ai-write-atomic, D?ai-next-session. After spec
+  - Finding P3-J. D73, D74. After spec
     24's 24.4. Does not touch `--now` (spec 24's S6-A question).
   - `scripts/ai_decision.py` (`write`), `tests/test_ai_trader.py`,
     `docs/specs/ai-trader.md`.
   - Fails first: p3-opus `t7_ai2.py`, p3-sonnet `t4.py`.
 - [ ] **26.16** The leave-one-year-out gate has the CVaR limb, and the attempt count is an argument · S · closes A38, A39 · needs —
-  - Finding P5-E. D?loo-gate.
+  - Finding P5-E. D79.
   - `scripts/analyze_checkin.py`, `tests/test_analyze_checkin.py`.
   - Fails first: p5-opus `t4_analyze.py`, p5-sonnet
     `t7_analyze.py`.
 - [ ] **26.17** The data check stops its fetch at the verified file's last date · S · closes A40 · needs —
-  - Finding P5-F. D?verify-end. The owner merges.
+  - Finding P5-F. D80. The owner merges.
   - Edits `.github/workflows/verify-data.yml` (the fetch dates);
     recomputes its blob pin in `tests/test_cloud_loop_workflows.py`
     and adds a test of the step's date arithmetic.
   - Fails first: p5-opus `t9_verify.py`.
 - [ ] **26.18** A cross-check gap equal to the limit passes, and the window and capital are compared · S · closes A41, A42 · needs —
-  - Finding P5-G. D?cross-tol, D?cross-window. Does not edit
+  - Finding P5-G. D81, D82. Does not edit
     `config/crosscheck.yaml`.
   - `scripts/crosscheck_gap.py` (`check`, `main`),
     `tests/test_crosscheck_gap.py`,
@@ -753,7 +754,7 @@ Measure: 61 open · 0 closed · next A62
     p5-sonnet `t6_cross.py`.
 - [ ] **26.19** A run that mixes raw and adjusted bar files is refused, and the file comparison refuses `all` against `raw` · M · closes A43, A44 · needs —
   - Finding P5-I (plausible: not reproduced closes with no code).
-    D?adj-known-only. After spec 24's 24.11, 24.12 and 24.27;
+    D83. After spec 24's 24.11, 24.12 and 24.27;
     reuses 24.26's "unadjusted" function.
   - `engine/data.py` (the loader reads the sibling meta),
     `engine/grid.py`, `scripts/run_backtest.py`, `engine/fetch.py`
@@ -762,7 +763,7 @@ Measure: 61 open · 0 closed · next A62
     `docs/specs/fetch.md`.
   - Fails first: p5-opus `t5_fetch.py` (5).
 - [ ] **26.20** Three lines no test pinned are pinned: the CVaR tail size, the vol-target rounding and the periods a year · M · closes A45, A47, A48 · needs —
-  - Findings PL-A, PL-B, PL-C. D?pin-bite. Tests only. Recommended
+  - Findings PL-A, PL-B, PL-C. D86. Tests only. Recommended
     before spec 24's 24.13, 24.15, 24.27 and spec 22's 22.1.
   - `tests/test_loss_basket.py`, `tests/test_strategies.py`,
     `tests/test_run_backtest.py` (or `tests/test_fractional_crypto.py`).
@@ -773,7 +774,7 @@ Measure: 61 open · 0 closed · next A62
     grid cutoff plant is not a finding: `tests/test_holdout.py`
     already catches it.
 - [ ] **26.21** The daily loop runs its scripts from a fresh `origin/main` and says which commit · S · closes A49, A50 · needs —
-  - Finding TW-5. D?loop-from-main.
+  - Finding TW-5. D92.
   - Edits `.claude/skills/daily-loop/SKILL.md` (step 1 and the
     `PY` lines; pin test `tests/test_daily_loop_skill.py`).
   - Reuses the worktree of `origin/main` that 25.2 makes for
@@ -786,20 +787,20 @@ Measure: 61 open · 0 closed · next A62
     `git worktree` words; a test asserts the worktree, its use
     for each `PY` line and its removal.
 - [ ] **26.22** The highest-ranked surviving mutants each get a test, at most 20 · M · closes A51, A52 · needs 26.20
-  - Findings MU-A onward (the 15 most serious of 202 survivors
-    of 791 mutants). D?pin-bite. Anytime.
+  - Findings MU-A to MU-O (the 15 most serious of 202 survivors
+    of 791 mutants). D86. Anytime.
   - The test files of the mutated modules, the findings file's MU
     section (survivors list updated).
   - Fails first: each test is red under its mutant; the pull
     request shows the harness output.
 - [ ] **26.23** A grid spec with a repeated entry or value is refused at load · S · closes A53 · needs —
-  - Finding X-C. D?grid-repeat. After spec 24's 24.13.
+  - Finding X-C. D87. After spec 24's 24.13.
   - `engine/grid.py` (spec load), `tests/test_grid.py`,
     `docs/specs/grid.md`.
   - Fails first: proof `c07_grid.py`: `buyhold` twice gives
     `attempt_count` 2 today.
 - [ ] **26.24** An exact 22% or 15% fall to the cent reads as exact in the governor · S · closes A54 · needs —
-  - Finding X-D. D?governor-cent. Edits `engine/governor.py`
+  - Finding X-D. D88. Edits `engine/governor.py`
     (`drawdown_pct` only).
   - Changes no threshold: the 15% and 22% bars stay; an exact
     fall that reads 21.999999999999996% today reads 22%, as the
@@ -809,7 +810,7 @@ Measure: 61 open · 0 closed · next A62
   - Fails first: proof `c09_governor.py`: peak 1003.5, equity
     782.73 is allowed today.
 - [ ] **26.25** The specs say what the code does for the open mark, the two roundings, the governor's price, TSMOM and the Sharpe ratio · M · closes A46, A55, A56, A57, A58, A59 · needs 26.11
-  - Findings CR-B to CR-F. D?readings-follow-code. Builds after
+  - Findings CR-B to CR-F. D85. Builds after
     spec 24's 24.15 (A58 fails until then) and 24.19. No number
     changes.
   - New `tests/test_spec_readings.py`, `docs/specs/sim-broker.md`,
@@ -819,7 +820,7 @@ Measure: 61 open · 0 closed · next A62
     the pins port `s1_open_mark.py`, `s2_qty_rounding.py`,
     `s3_est_price.py`, `s4_tsmom.py`.
 - [ ] **26.26** A weekly step reads the loop's logs back and reports what they show · M · closes A60, A61 · needs 26.12, 26.21
-  - Finding TW-6. D?readback-form. Reports only.
+  - Finding TW-6. D93. Reports only.
   - New `scripts/loop_readback.py` and `tests/test_loop_readback.py`,
     `docs/specs/loop-log.md`, edits
     `.claude/skills/daily-loop/SKILL.md` (a weekly step; pin test
