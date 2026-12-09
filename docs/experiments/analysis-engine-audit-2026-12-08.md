@@ -803,7 +803,7 @@ Rerun the tally from the repo root: `python3 docs/experiments/analysis-engine-au
 
 ### MU after 26.22 (added 2026-12-09)
 
-Chunk 26.22 (D86, closes A51 and A52) gave MU-A to MU-O a test each, 20 test functions in 12 test files, named `test_mu_<letter>_*`. Each was run in a scratch copy of the worktree against the survivors' own mutants (applied by hand to the current text, since several lines have moved since the run) and fails there; each passes on today's code. No code changed.
+Chunk 26.22 (D86, closes A51 and A52) gave MU-A to MU-O a test each, 18 test functions in 12 test files, named `test_mu_<letter>_*`. Each was run in a scratch copy of the worktree against the survivors' own mutants (applied by hand to the current text, since several lines have moved since the run) and fails there; each passes on today's code. No code changed.
 
 | Row | Test file | Mutants killed (of the 202) |
 |---|---|---|
