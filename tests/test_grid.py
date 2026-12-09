@@ -543,3 +543,93 @@ def test_a27_bad_montecarlo_setting_refused_at_load(env, mc):
     raw = yaml.safe_load((t / "spec.yaml").read_text())
     with pytest.raises(grid.GridError):
         grid.load_spec({**raw, "montecarlo": mc})
+
+
+# --- plan 22.2: vol_step and vol_rebalance per strategy item ---
+def _vt_raw(env, **item):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "buyhold", **item}]
+    raw["dials"] = {}
+    return raw
+
+
+@pytest.mark.parametrize("key,bad", [("vol_step", 0), ("vol_step", -0.1), ("vol_step", 1.5), ("vol_step", True),
+                                     ("vol_step", "0.5"), ("vol_step", None),
+                                     ("vol_rebalance", "daily"), ("vol_rebalance", "Monthly"),
+                                     ("vol_rebalance", True), ("vol_rebalance", 1), ("vol_rebalance", None)])
+def test_vol_step_and_rebalance_bad_values_refused_naming_the_key(env, key, bad):
+    with pytest.raises(grid.GridError, match=key):
+        grid.load_spec(_vt_raw(env, vol_target=0.15, **{key: bad}))
+
+
+@pytest.mark.parametrize("key,val", [("vol_step", 0.5), ("vol_rebalance", "monthly")])
+def test_vol_step_and_rebalance_refused_without_vol_target(env, key, val):
+    with pytest.raises(grid.GridError, match=key):
+        grid.load_spec(_vt_raw(env, **{key: val}))
+
+
+def test_vol_step_and_rebalance_ride_the_combination_only_when_set(env):
+    t, _ = env
+    raw = _vt_raw(env)
+    raw["strategies"] = [{"name": "buyhold", "vol_target": 0.15},
+                         {"name": "buyhold", "vol_target": 0.15, "vol_step": 0.5},
+                         {"name": "buyhold", "vol_target": 0.15, "vol_rebalance": "monthly"},
+                         {"name": "buyhold", "vol_target": 0.15, "vol_step": 1, "vol_rebalance": "weekly"}]
+    cs = grid.expand(grid.load_spec(raw))
+    base = {"symbol": "SPY", "strategy": "buyhold", "vol_target": 0.15}
+    assert cs == [base, {**base, "vol_step": 0.5}, {**base, "vol_rebalance": "monthly"},
+                  {**base, "vol_step": 1, "vol_rebalance": "weekly"}]
+
+
+def test_expand_of_a_spec_without_the_new_keys_is_unchanged(env):
+    t, _ = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["strategies"] = [{"name": "buyhold", "vol_target": 0.15}, {"name": "trend", "months": [3], "vol_target": 0.2},
+                         {"name": "tsmom", "months": [12]}]
+    raw["dials"] = {"cost_multiplier": [1, 2]}
+    cs = grid.expand(grid.load_spec(raw))
+    assert cs == [
+        {"symbol": "SPY", "strategy": "buyhold", "vol_target": 0.15, "cost_multiplier": 1},
+        {"symbol": "SPY", "strategy": "buyhold", "vol_target": 0.15, "cost_multiplier": 2},
+        {"symbol": "SPY", "strategy": "trend", "months": 3, "vol_target": 0.2, "cost_multiplier": 1},
+        {"symbol": "SPY", "strategy": "trend", "months": 3, "vol_target": 0.2, "cost_multiplier": 2},
+        {"symbol": "SPY", "strategy": "tsmom", "months": 12, "cost_multiplier": 1},
+        {"symbol": "SPY", "strategy": "tsmom", "months": 12, "cost_multiplier": 2}]
+
+
+def test_vol_step_and_rebalance_reach_the_strategy(env, monkeypatch):
+    seen = []
+    real = grid.VolTarget
+
+    def spy(*a, **kw):
+        seen.append(kw)
+        return real(*a, **kw)
+    monkeypatch.setattr(grid, "VolTarget", spy)
+    raw = _vt_raw(env)
+    raw["strategies"] = [{"name": "buyhold", "vol_target": 0.15},
+                         {"name": "buyhold", "vol_target": 0.15, "vol_step": 0.5, "vol_rebalance": "monthly"}]
+    r = grid.run_grid(grid.load_spec(raw))
+    assert any(k.get("step") == 0.5 and k.get("rebalance") == "monthly" for k in seen)
+    assert any("step" not in k and "rebalance" not in k for k in seen)
+    assert r["dials"]["strategy"] == ["buyhold+vt15", "buyhold+vt15+step50+monthly"]
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly():
+    """A2: a spec with neither new key gives the stored row, over the stored data."""
+    stored = json.load(open(os.path.join(ROOT, "results", "grid-0014.json")))["results"][3]
+    spec = grid.load_spec({
+        "symbols": ["QQQ"], "csv": {"QQQ": "data/verified/qqq_daily.csv"},
+        "benchmark": {"symbol": "SPY", "csv": "data/verified/spy_daily.csv"},
+        "window": {"start": "2016-01-04", "end": "2026-12-02"}, "holdout_years": 2, "capital": 2000,
+        "limits": "config/limits.yaml", "costs": "config/costs.yaml",
+        "strategies": [{"name": "buyhold", "vol_target": 0.15}], "dials": {"cost_multiplier": [1]}}, root=ROOT)
+    (x,) = grid.run_grid(spec)["results"]
+    assert x["combo"] == stored["combo"] == {"cost_multiplier": 1, "strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}
+    for k in ("total_return", "max_drawdown", "trades", "after_tax_total_return"):
+        assert x["metrics"][k] == stored["metrics"][k], k
+    assert (x["metrics"]["total_return"], x["metrics"]["max_drawdown"], x["metrics"]["trades"],
+            x["metrics"]["after_tax_total_return"]) == (2.2121466016380404, 0.1788737863145502, 116, 1.7317999537241713)
