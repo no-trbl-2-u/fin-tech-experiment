@@ -452,7 +452,7 @@ def test_reads_a_file_that_forward_sim_wrote(tmp_path):
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
-    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
+    assert fs.main(["--now", f"{(ds[-1] + timedelta(days=1)).isoformat()}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
                     "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
     f = json.loads((tmp_path / "f.json").read_text())
@@ -614,7 +614,7 @@ def _fetched_run(tmp_path, adjustment):
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
-    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
+    assert fs.main(["--now", f"{(ds[-1] + timedelta(days=1)).isoformat()}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "f.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
                     "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
     f = json.loads((tmp_path / "f.json").read_text())
