@@ -134,6 +134,19 @@ class Safety:
                 derisk = msg == "safety_derisk_on"
         return peak, derisk
 
+    def peek_derisk(self, equity):
+        """The de-risk answer observe() would give for this equity, read from the ledger's notes and written
+        nowhere: no peak or de-risk note, no latch, no file (25.24, D62). A dry run asks this."""
+        peak, derisk = self._scan()
+        if peak is None or equity > peak:
+            peak = float(equity)
+        dd, lim = drawdown_pct(equity, peak), drawdown_limits(self._limits)
+        if not derisk and dd >= lim["derisk_drawdown_pct"]:
+            derisk = True
+        elif derisk and dd <= lim["derisk_resume_pct"]:
+            derisk = False
+        return derisk
+
     def observe(self, equity, cumulative_loss_usd):
         """Trip what the numbers call for, and return the extra account_state fields for the governor."""
         if cumulative_loss_usd >= self._limits["permanent_stop_usd"]:

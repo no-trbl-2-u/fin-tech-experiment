@@ -881,3 +881,20 @@ def test_the_operators_notes_have_a_row_for_a_refused_model_call():
     doc = read(ROOT / ".github" / "CLOUD_LOOP.md")
     section = doc.split("## When something goes wrong")[1]
     assert "Not logged in" in section and "refused.mjs" in section
+
+
+# ---- 25.26 (P4-K, A43): the persist step carries ledger.jsonl and nothing else ----------------------
+
+def test_a43_the_persist_step_copies_only_ledger_jsonl_and_the_run_step_loads_only_it():
+    wf = load("paper-run.yml")
+    persist = [s for s in wf["jobs"]["persist-ledger"]["steps"] if "Update the paper-ledger branch" in s.get("name", "")]
+    assert len(persist) == 1
+    code = code_lines(persist[0]["run"])
+    assert [l for l in code if l.startswith("cp ")] == ["cp ../incoming/ledger.jsonl ../ledger-branch/ledger.jsonl"]
+    assert [l for l in code if l.startswith("git add")] == ["git add ledger.jsonl"]
+    assert not [l for l in code if ".head" in l or "git add -A" in l or "git add ." in l]
+    load_step = [s for _, _, s in steps_of(wf) if "Fetch the existing ledger" in s.get("name", "")]
+    assert len(load_step) == 1
+    loaded = code_lines(load_step[0]["run"])
+    assert [l for l in loaded if "git show" in l] == ["git show origin/paper-ledger:ledger.jsonl > results/paper/ledger.jsonl"]
+    assert not [l for l in loaded if ".head" in l]

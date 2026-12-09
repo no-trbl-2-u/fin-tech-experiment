@@ -689,3 +689,249 @@ def test_pin_sizing_equity_is_the_lower_of_account_and_two_thousand(env, capsys,
     assert len(orders) == 1 and orders[0]["side"] == "buy"
     want = int(sized / (100.0 * 1.005) * 1e6) / 1e6
     assert orders[0]["qty"] == pytest.approx(want, abs=1e-6)
+
+
+# --- 25.17 (P4-B, D56): a holding the rule no longer names ---
+
+class ManyData(FakeData):
+    """Made-up bars per symbol; a symbol not in `prices` returns no bars (a fetch error)."""
+    def __init__(self, prices, last=date(2026, 12, 2)):
+        self.by = {s: BarsTo(last, days=300) for s in prices}
+        for s, px in prices.items():
+            for b in self.by[s].bars:
+                b.close = px
+
+    def get_stock_bars(self, req):
+        return NS(data={req[0]: self.by[req[0]].bars} if req[0] in self.by else {})
+
+
+def _seed_fill(env, symbol, side="buy", qty=19.9):
+    (env / "p").mkdir(exist_ok=True)
+    Ledger(env / "p" / "ledger.jsonl").append("fill", {"broker": "alpaca_paper", "symbol": symbol, "side": side,
+                                                        "qty": qty, "price": 100.0})
+
+
+def test_a28_a_held_symbol_the_ledger_bought_is_priced_and_sold_in_full(env, capsys):
+    # Port of p4-opus t2_wrong_orders.py (C) and p4-sonnet t1.py: SPY held, the rule says QQQ.
+    _seed_fill(env, "SPY")
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0}))
+    assert rc == 0, capsys.readouterr().err
+    sent = {(s[1], s[2]): s[3] for s in t.submitted}
+    assert sent[("SPY", "sell")] == pytest.approx(19.9)
+    assert ("QQQ", "buy") in sent
+    decision = [r for r in records(env) if r["kind"] == "decision"][-1]["payload"]
+    sell = [o for o in decision["intended_orders"] if o["symbol"] == "SPY"][0]
+    assert sell["est_price"] == pytest.approx(110.0)
+
+
+def test_a29_a_held_symbol_the_ledger_never_bought_is_left_alone_and_noted(env, capsys):
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="3.5")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0}))
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
+    assert "SPY" in out.out
+    notes = [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl")
+             if r["kind"] == "note" and r["payload"].get("msg") == "held_not_bought_by_ledger"]
+    assert [n["symbol"] for n in notes] == ["SPY"]
+
+
+def test_a29_a_held_symbol_the_ledger_bought_with_no_price_stops_the_run_naming_it(env, capsys):
+    _seed_fill(env, "SPY")
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    rc = go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0}))
+    assert rc == 2 and t.submitted == []
+    assert "SPY" in capsys.readouterr().err
+
+
+def _sent(t):
+    return {(s[1], s[2]): s[3] for s in t.submitted}
+
+
+def _held_notes(env, msg="held_not_bought_by_ledger"):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl")
+            if r["kind"] == "note" and r["payload"].get("msg") == msg]
+
+
+def test_a29_net_quantity_a_symbol_the_ledger_bought_and_sold_is_left_alone(env, capsys):
+    # Ledger bought 2 and sold 2 (net 0); 50 came in from outside: none of it is the run's to sell.
+    _seed_fill(env, "SPY", "buy", 2.0)
+    _seed_fill(env, "SPY", "sell", 2.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="50")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "sell") not in _sent(t) and ("QQQ", "buy") in _sent(t)
+    assert [n["symbol"] for n in _held_notes(env)] == ["SPY"]
+
+
+def test_a29_net_quantity_the_run_sells_only_the_ledgers_share_of_a_larger_holding(env, capsys):
+    _seed_fill(env, "SPY", "buy", 1.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="500")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert _sent(t)[("SPY", "sell")] == pytest.approx(1.0)
+    left = _held_notes(env, "held_beyond_ledger")
+    assert [(n["symbol"], n["qty"]) for n in left] == [("SPY", pytest.approx(499.0))]
+
+
+def test_a29_net_quantity_partial_sell_history_sells_the_net(env):
+    _seed_fill(env, "SPY", "buy", 10.0)
+    _seed_fill(env, "SPY", "sell", 4.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="6")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert _sent(t)[("SPY", "sell")] == pytest.approx(6.0)
+    assert not _held_notes(env, "held_beyond_ledger")
+
+
+def test_a29_a_short_in_a_symbol_the_ledger_bought_is_left_alone(env, capsys):
+    _seed_fill(env, "SPY", "buy", 5.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="-5")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "buy") not in _sent(t) and ("SPY", "sell") not in _sent(t)
+    assert [n["symbol"] for n in _held_notes(env, "held_short_left_alone")] == ["SPY"]
+
+
+def test_a29_a_held_symbol_with_a_stale_newest_bar_stops_the_run_naming_it(env, capsys):
+    _seed_fill(env, "SPY", "buy", 19.9)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    data = ManyData({"SPY": 110.0, "QQQ": 400.0})
+    data.by["SPY"] = BarsTo(date(2026, 11, 20), days=300)       # 13 days before NOW
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=data) == 2
+    assert t.submitted == [] and "SPY" in capsys.readouterr().err
+
+
+def test_a29_a_crypto_pair_the_ledger_bought_is_left_alone_and_noted(env, capsys):
+    _seed_fill(env, "BTC/USD", "buy", 0.5)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="BTCUSD", qty="0.5")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 0
+    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
+    assert [n["symbol"] for n in _held_notes(env, "held_not_ticker_left_alone")] == ["BTCUSD"]
+
+
+def test_a29_a_non_ticker_equity_is_not_called_a_crypto_pair(env, capsys):
+    _seed_fill(env, "BRK.B", "buy", 3.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="BRK.B", qty="3")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 0
+    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
+    assert [n["symbol"] for n in _held_notes(env, "held_not_ticker_left_alone")] == ["BRK.B"]
+    assert "crypto pair" not in capsys.readouterr().out
+
+
+class _OldSellOpen(Openable):
+    """An earlier bar's sell still open; its status lookup (by client order id) says so."""
+    def __init__(self, open_orders, status="new", filled="0", **kw):
+        super().__init__(open_orders, **kw)
+        self._st, self._filled = status, filled
+
+    def get_order_by_client_id(self, coid):
+        return NS(id="old-1", status=NS(value=self._st), filled_qty=self._filled, filled_avg_price="110")
+
+
+def _old_open_sell(env, qty=10.0):
+    Ledger(env / "p" / "ledger.jsonl").append("order", {
+        "broker": "alpaca_paper", "client_order_id": "c-old",
+        "order": {"symbol": "SPY", "side": "sell", "qty": qty, "est_price": 110.0, "signal_date": "2026-12-01"}})
+    o = _open("SPY", "sell", qty)
+    o.client_order_id = "c-old"
+    return o
+
+
+def test_a29_a_dropped_symbols_open_sell_of_its_own_means_the_outside_shares_are_not_sold(env):
+    # Ledger bought 10; its own sell of 10 is still open; 5 more came from outside (held 15).
+    _seed_fill(env, "SPY", "buy", 10.0)
+    o = _old_open_sell(env)
+    t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "sell") not in _sent(t)
+    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(15.0)]
+
+
+def test_a29_a_partly_filled_open_sell_of_its_own_leaves_nothing_of_the_ledgers_to_sell(env):
+    # Ledger bought 10, sold 4 (filled), 6 of the same sell still open (net 6); held 11.
+    _seed_fill(env, "SPY", "buy", 10.0)
+    _seed_fill(env, "SPY", "sell", 4.0)
+    o = _old_open_sell(env)
+    o.filled_qty = "4"
+    t = _OldSellOpen([o], status="partially_filled", filled="4", equity=100_000.0,
+                     positions=[NS(symbol="SPY", qty="11", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert ("SPY", "sell") not in _sent(t)
+    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(11.0)]
+
+
+def test_a29_an_open_sell_smaller_than_the_net_leaves_the_rest_of_the_net_to_sell(env):
+    # Net 10, an open sell of 4, held 15: the run sells 6 (10 - 4), the send-time cap (11) is not reached.
+    _seed_fill(env, "SPY", "buy", 10.0)
+    o = _old_open_sell(env, 4.0)
+    t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
+    assert _sent(t)[("SPY", "sell")] == pytest.approx(6.0)
+
+
+# --- 25.24 (X-E, X-F, D61, D62): the decision comes after the guard; a dry run writes no safety notes ---
+
+def _decisions(env):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "decision"]
+
+
+def test_a38_a_submit_run_the_repeat_guard_refuses_writes_no_decision(env, monkeypatch, capsys):
+    # Port of x/c16_refused_decision.py. Run 1's DAY order stays open; run 2 sees the same bar.
+    t1, t2 = QueuedTrading(equity=100_000.0), QueuedTrading(equity=100_000.0)
+    when = datetime(2026, 12, 7, 23, 43, tzinfo=UTC)
+    assert run_at(env, monkeypatch, when, t1, BarsTo(MON)) == 0
+    t2.pos = t1.pos
+    t2.open = []                          # the broker no longer shows the order; the ledger guard must hold
+    assert run_at(env, monkeypatch, when, t2, BarsTo(MON)) == 2
+    assert "already logged" in capsys.readouterr().err and t2.submitted == []
+    assert len(_decisions(env)) == 1
+    recs = list(Ledger(env / "p" / "ledger.jsonl"))
+    assert sum(r["kind"] == "order" for r in recs) == len(t1.submitted) == 1
+
+
+def test_a39_a_submit_run_with_no_order_to_send_writes_dry_run_false_and_no_intended_orders(env):
+    t = FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(round(18.777597 * 0.2, 6)))])
+    assert go(env, "--submit", trading=t) == 0
+    d = _decisions(env)
+    assert len(d) == 1 and d[0]["dry_run"] is False and d[0]["intended_orders"] == []
+
+
+def _note_msgs(env):
+    return [r["payload"].get("msg") for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "note"]
+
+
+def test_a40_a_dry_run_writes_no_safety_notes_and_no_latch_file_even_30_percent_below_the_peak(env):
+    # Port of x/c18_dryrun_writes.py.
+    assert go(env, trading=FakeTrading(equity=100_000.0)) == 0
+    assert go(env, trading=FakeTrading(equity=70_000.0)) == 0
+    kinds = [(r["kind"], r["payload"].get("msg")) for r in Ledger(env / "p" / "ledger.jsonl")]
+    assert [k for k in kinds if k[0] != "decision"] == [("note", "slice_state")] * 2
+    assert not [p for p in os.listdir(env / "p") if "latch" in p]
+
+
+def test_a40_a_dry_run_22_percent_below_a_real_peak_derisks_and_writes_no_latch(env, capsys):
+    assert go(env, "--submit", trading=FakeTrading(equity=100_000.0)) == 0
+    capsys.readouterr()
+    assert go(env, trading=FakeTrading(equity=70_000.0)) == 0
+    assert "de-risk (ADR-0038)" in capsys.readouterr().out
+    msgs = _note_msgs(env)
+    assert "safety_derisk_on" not in msgs and msgs.count("slice_state") == 2
+    assert not [p for p in os.listdir(env / "p") if "latch" in p]
+
+
+def test_a40_a_submit_run_still_writes_the_safety_notes(env):
+    assert go(env, "--submit", trading=FakeTrading(equity=100_000.0)) == 0
+    assert "safety_peak" in _note_msgs(env)
+
+
+def test_a40_the_dry_runs_derisk_answer_is_the_one_a_submit_run_gets(env, monkeypatch, capsys):
+    # A peak of 100,000 is on the ledger; 84,000 is 16% below it: de-risk is on for both modes.
+    assert go(env, "--submit", trading=FakeTrading(equity=100_000.0)) == 0
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    capsys.readouterr()
+    assert go(env, trading=FakeTrading(equity=84_000.0)) == 0
+    dry = capsys.readouterr().out
+    assert "de-risk (ADR-0038)" in dry
+    assert "safety_derisk_on" not in _note_msgs(env)
+    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before + 2         # a slice note and a decision
+    assert go(env, "--submit", trading=FakeTrading(equity=84_000.0), data=BarsTo(date(2026, 12, 3)),
+              now=datetime(2026, 12, 4, 23, 43, tzinfo=UTC)) == 0
+    assert "safety_derisk_on" in _note_msgs(env)

@@ -1149,7 +1149,7 @@ Plan 17, chunk 17.7, acceptance A7. The `paper-run` workflow (`.github/workflows
 
 What the day's page (`log/YYYY-MM-DD.md`) and the dashboard say, from the `paper-ledger` branch's `ledger.jsonl`:
 
-- Each `decision` line from `scripts/daily_paper_run.py` has `payload.dry_run` (`true`: printed, nothing sent; `false`: sent), `payload.rules` (the label of the rule it was made under, `null` with no rules file), `payload.strategy` and `payload.symbol`. A line made under a rule other than the rule in use belongs to that rule.
+- Each `decision` line from `scripts/daily_paper_run.py` has `payload.dry_run` (`true`: printed, nothing sent; `false` means the run was allowed to send, and the orders sent are the `order` records after it; a run that had no order to send writes `false` with `intended_orders` empty, and a run the repeat guard refused writes no `decision` at all, chunk 25.24), `payload.rules` (the label of the rule it was made under, `null` with no rules file), `payload.strategy` and `payload.symbol`. A line made under a rule other than the rule in use belongs to that rule.
 - With no `fill` line, or every `decision` line since the last `fill` a dry run: the words `dry run: no paper orders are being sent`. No paper curve, no return and no equity are drawn from a dry run.
 - Otherwise: the fills (date, symbol, side, quantity, price), each with the rule it belongs to.
 

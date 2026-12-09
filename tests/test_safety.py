@@ -377,3 +377,26 @@ def test_a_simulated_broker_refuses_buys_on_a_fresh_runner_after_a_halt(tmp_path
     br2 = SimBroker(10_000.0, limits, costs(), led2, safety=Safety(led2, limits))
     res = day(br2, 4, 100.0, "buy", 1)
     assert isinstance(res, Rejection) and any("halt" in r for r in res.reasons)
+
+
+def test_25_24_peek_derisk_answers_as_observe_does_and_writes_nothing(tmp_path):
+    path = tmp_path / "l.jsonl"
+    sf = Safety(Ledger(path), lim())
+    sf.observe(10_000.0, 0.0)
+    n = len(list(Ledger(path)))
+    assert sf.peek_derisk(8_400.0) is True                       # 16% below the peak
+    assert sf.peek_derisk(9_500.0) is False
+    assert sf.peek_derisk(12_000.0) is False                     # a new peak
+    assert len(list(Ledger(path))) == n and not os.path.exists(latch_path(str(path), HALT))
+    assert sf.observe(8_400.0, 0.0)["derisk"] is True
+    assert sf.peek_derisk(8_900.0) is True                       # hysteresis from the ledger's own state
+    assert sf.peek_derisk(9_000.0) is False
+
+
+def test_25_24_peek_derisk_does_not_set_a_latch_below_the_halt(tmp_path):
+    path = tmp_path / "l.jsonl"
+    sf = Safety(Ledger(path), lim())
+    sf.observe(10_000.0, 0.0)
+    n = len(list(Ledger(path)))
+    assert sf.peek_derisk(7_000.0) is True                       # 30% below: halt territory
+    assert len(list(Ledger(path))) == n and not sf.is_latched(HALT)
