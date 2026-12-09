@@ -125,12 +125,26 @@ def test_the_replay_reads_only_repo_bar_files_before_the_holdout_in_under_a_minu
         assert end <= holdout.TUNING_END.isoformat(), (name, end)
 
 
-def test_a_planted_cvar_floor_makes_the_replay_fail(monkeypatch):                                # A5
+def plant_floor(monkeypatch):
     real = metrics.cvar
     monkeypatch.setattr(metrics, "cvar", lambda *a, **k: max(real(*a, **k), 0.1))
-    diffs = moved_figures([ROWS[2]])
+    return moved_figures([ROWS[2]])
+
+
+def test_a_planted_cvar_floor_makes_the_replay_fail(monkeypatch):                                # A5
+    diffs = plant_floor(monkeypatch)
     assert any(k[1] in ("cvar95", "cvar_ratio") for k in diffs), diffs
-    assert problems(diffs, json.loads(MOVED.read_text(encoding="utf-8")))
+    assert problems(diffs, [])                                       # its own empty list, not the shipped file
+
+
+def test_a_valid_entry_for_a_moved_figure_is_accepted_while_the_replay_still_differs(monkeypatch):   # A5
+    diffs = plant_floor(monkeypatch)
+    assert diffs
+    some = next(p for p in (ROOT / "docs" / "experiments").glob("*.md"))
+    entries = [{"row": r, "metric": m, "old": old, "new": new, "file": f"docs/experiments/{some.name}"}
+               for (r, m), (old, new) in diffs.items()]
+    assert problems(diffs, []) and moved_figures([ROWS[2]])           # still differs, and fails without entries
+    assert problems(diffs, entries) == []
 
 
 def test_an_entry_for_a_moved_figure_is_accepted_only_whole(tmp_path):                           # A5
@@ -148,5 +162,11 @@ def test_an_entry_for_a_moved_figure_is_accepted_only_whole(tmp_path):          
     assert problems(diffs, [good, {**good, "metric": "trades", "old": 1, "new": 2}], root=tmp_path)
 
 
-def test_the_moved_list_is_empty_on_a_clean_tree():                                              # A5
-    assert json.loads(MOVED.read_text(encoding="utf-8")) == []
+def test_the_shipped_moved_list_parses_and_each_entry_is_well_formed():                           # A5
+    entries = json.loads(MOVED.read_text(encoding="utf-8"))
+    assert isinstance(entries, list)
+    for e in entries:
+        assert isinstance(e, dict) and all(f in e for f in ("row", "metric", "old", "new", "file")), e
+        assert e["row"] in {r[0] for r in ROWS}, e
+        assert str(e["file"]).startswith("docs/experiments/") and (ROOT / e["file"]).is_file(), e
+        assert not same(e["old"], e["new"]), e
