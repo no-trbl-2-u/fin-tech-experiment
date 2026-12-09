@@ -293,3 +293,32 @@ def test_the_order_ended_key_is_the_same_on_two_runs_with_the_same_statuses():
 def test_an_ended_order_with_no_order_record_still_alerts_with_an_unknown_symbol():
     s = alerts.summarize_ledger([_ended(1, "gone", "canceled")])
     assert alerts.alert_kinds(s) == ["order-ended"] and "unknown" in alerts.build(s)[1]
+
+
+# Chunk 25.27 (acceptance A44, finding P4-L): an account number with letters and a token ending in == are scrubbed.
+def _body_for(reason):
+    return alerts.build({"refusals": [{"source": "adapter", "reasons": [reason]}]})[1]
+
+
+@pytest.mark.parametrize("secret", ["PA3ABCD12345", "PA3X7Y8Z9W1Q", "ZZ9FAKE0000AB"])
+def test_an_account_number_with_letters_and_digits_is_scrubbed(secret):
+    body = _body_for(f"acct {secret} refused")
+    assert secret not in body and "[redacted]" in body and "refused" in body
+
+
+def test_a_token_ending_in_equals_signs_is_scrubbed():
+    for tok in ("abcDEFghi-jkl_mnoPQRstuvWXYZ0123456789ab==", "x" * 40 + "=", "y" * 33 + "=="):
+        body = _body_for(f"tok {tok} end")
+        assert tok not in body and tok.rstrip("=") not in body and "=" not in body and "end" in body
+
+
+def test_an_eight_digit_run_is_still_scrubbed_and_plain_words_survive():          # the pin
+    body = _body_for("id 12345678 max_order_usd exceeded for QQQ on 2026-12-09")
+    assert "12345678" not in body
+    assert "max_order_usd exceeded for QQQ on 2026-12-09" in body
+
+
+def test_all_three_secrets_in_one_refusal_show_none():
+    body = _body_for("PA3ABCD12345 abcDEFghi-jkl_mnoPQRstuvWXYZ0123456789ab== 12345678")
+    for bad in ("PA3ABCD12345", "WXYZ0123456789ab==", "12345678"):
+        assert bad not in body

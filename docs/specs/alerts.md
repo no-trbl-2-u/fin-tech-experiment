@@ -12,7 +12,7 @@ Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.gi
 - `order-ended` (chunk 25.18): a new `order_final` note with status `rejected`, `expired` or `canceled` is an alert; `filled` is not, and a partial fill alone is not. The body lists each order's id, status and symbol (the symbol comes from the ledger's `order` record for that client order id, `unknown` when none is there). The key adds the sorted statuses, not the symbols, ids or counts, so the same statuses on two runs share a key. The summary key is `order_ended` (list of `client_order_id`, `status`, `symbol`).
 - Exit codes: 0 files written, 10 nothing to report, 2 bad input.
 - Dedupe: title is `paper-run alert [ak-XXXXXXXX]: kinds`. The key hashes the categories, refusal sources, reconcile items and experiment, not counts or dates. The workflow looks for an open issue whose title contains `[key]` (`gh issue list --search`); if found it adds a comment, else it creates an issue.
-- Safety: only whitelisted fields are copied; text is scrubbed of key-like, token-like and long digit strings and truncated; at most 10 items per section. Run logs are linked, not copied.
+- Safety: only whitelisted fields are copied; text is scrubbed of key-like, token-like (a trailing `=` or `==` included), long digit strings and account numbers made of letters and digits (eight or more letters and digits holding both, as `PA3ABCD12345`), and truncated (chunk 25.27); at most 10 items per section. Run logs are linked, not copied.
 - The `alert` job is the only job in the file with `issues: write`. It runs when `run` failed or ran; it needs the `paper-ledger` artifact, which now uploads even on failure.
 
 ## Heartbeat

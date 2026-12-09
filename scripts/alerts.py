@@ -41,7 +41,8 @@ ENDED_BAD = ("rejected", "expired", "canceled", "cancelled")   # an order_final 
 _SECRETS = [
     re.compile(r"\b(?:PK|AK|CK)[A-Z0-9]{14,}\b"),                 # Alpaca key ids
     re.compile(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}\b"),  # GitHub tokens
-    re.compile(r"\b[A-Za-z0-9+/_=-]{32,}\b"),                     # long opaque tokens
+    re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=-]{32,}(?![A-Za-z0-9+/_=-])"),  # long opaque tokens, a trailing == too
+    re.compile(r"\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{8,}\b"),    # account numbers with letters
     re.compile(r"\b\d{7,}\b"),                                    # account-number-like digit runs
 ]
 
