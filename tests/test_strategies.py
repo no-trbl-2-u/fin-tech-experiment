@@ -193,6 +193,25 @@ def test_vol_target_scales_down_in_volatile_markets_and_rounds_down():
     assert v.target_weights(daily(calm[:10]), Context(NOW, False, True)) == {"SPY": 0.0}   # not enough history
 
 
+def _vol_target_series_and_vol():
+    """30 daily closes with returns of about +-1.2% and the annualised sample sd of the last 21, by hand."""
+    import math
+    import statistics
+    closes = [100.0]
+    for i in range(29):
+        closes.append(closes[-1] * (1 + (0.012 if i % 3 else -0.012) + 0.0002 * (i % 5)))
+    rets = [closes[i] / closes[i - 1] - 1 for i in range(len(closes) - 21, len(closes))]
+    return closes, statistics.stdev(rets) * math.sqrt(252)
+
+
+@pytest.mark.parametrize("times,weight", [(0.7, 0.5), (0.99, 0.75), (0.75, 0.75), (1.5, 1.0)])
+def test_a47_vol_target_rounds_down_to_its_step(times, weight):
+    # 26.20 (PL-B, plant 8: round to nearest): raw weight 0.7 -> 0.5, 0.99 -> 0.75, exactly 0.75 -> 0.75, over 1 -> 1.0
+    closes, vol = _vol_target_series_and_vol()
+    v = VolTarget(BuyAndHold("SPY"), target=vol * times, lookback=21, step=0.25)
+    assert v.scale(daily(closes), Context(NOW, False, True)) == pytest.approx(weight)
+
+
 def test_vol_target_uses_last_completed_week_only():
     calm = [100 * (1.0005 ** i) for i in range(60)]
     bars = daily(calm)
@@ -696,3 +715,18 @@ def test_mu_q_a_partial_trim_is_one_sell_of_exact_size():
     # the same distance the other way is still one buy of 4: 5 wanted, 1 held
     orders = weights_to_orders({"SPY": 0.5}, {"SPY": 1}, 1000.0, {"SPY": 100.0}, d, buffer=0)
     assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "buy", 4)]
+
+
+# ---- 26.22 (MU-J): how far back TSMOM looks --------------------------------------------------------------------
+
+def test_mu_j_tsmom_compares_the_last_close_with_the_one_exactly_months_back():
+    s = TSMOM("SPY", months=3)
+    # eight month-ends; the close 3 back from the last is 150 (above the last, 40); its neighbours are below it
+    assert s.target_weights(bars_for([5, 5, 5, 5, 150, 20, 30, 40]), ctx(True)) == {"SPY": 0.0}
+    # the same with the close 3 back at 10 (below the last, 40) and its neighbours above it
+    assert s.target_weights(bars_for([500, 500, 500, 150, 10, 150, 150, 40]), ctx(True)) == {"SPY": 1.0}
+    assert TSMOM("SPY", months=1).target_weights(bars_for([5, 5, 5, 90, 80]), ctx(True)) == {"SPY": 0.0}   # 1 back: 90
+    assert TSMOM("SPY", months=1).target_weights(bars_for([500, 500, 500, 70, 80]), ctx(True)) == {"SPY": 1.0}
+    # a close exactly equal to the one `months` back is not above it: cash
+    assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 50]), ctx(True)) == {"SPY": 0.0}
+    assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 51]), ctx(True)) == {"SPY": 1.0}

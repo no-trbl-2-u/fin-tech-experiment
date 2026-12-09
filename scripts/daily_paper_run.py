@@ -17,6 +17,9 @@ or the broker's open orders cannot be listed (they count in the position used fo
 The summary line counts each order as filled, pending, rejected (an order Alpaca ends at once included,
 S5-H) or outcome unknown (the send call raised; the next run looks it up, S5-B). After an unknown
 outcome the run sends none of its remaining orders.
+Every run with a starting-cash note (or a fill) in its ledger compares the ledger with the broker after the follow-up
+of earlier orders and records one `reconcile` line (31.2): a report only, a mismatch changes no order and not the
+exit code. The first submit run writes the slice's starting-cash note (2,000 USD) before it sends anything.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -37,6 +40,7 @@ from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.reconcile import reconcile, record_starting_cash  # noqa: E402
 from engine.safety import Safety  # noqa: E402
 from engine.slice import slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
@@ -52,6 +56,8 @@ class Refused(Exception):
 
 
 VIRTUAL_EQUITY_USD = 2000.0   # ADR-0024
+PAPER_BROKER = "alpaca_paper"
+RECONCILE_CASH_TOLERANCE_USD = 1.00   # D143: Alpaca's cash is to the cent; a missed fill is hundreds of dollars
 
 
 def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env, now=None):
@@ -161,6 +167,32 @@ def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
     return s
 
 
+def reconcile_with_broker(ledger, broker, submit, out):
+    """31.2 (S5-D, TW-4; D141 to D143): compare the ledger with the broker's positions and cash, append one
+    `reconcile` record and print one line. Report only: a mismatch changes no order and not the exit code
+    (the `alert` job of paper-run.yml turns it into an issue). The first submit run on a ledger with no
+    starting-cash note and no fill writes the slice's note first (2,000 USD, with the account's cash as
+    `account_usd` so the slice's cash is compared, not the account's); a ledger with a fill and no note is
+    reported as a mismatch and no note is written (a note after fills would hide them). A dry run writes no
+    note. It reads only positions and cash, the same account reads the run makes anyway."""
+    recs = [r for r in ledger]
+    has_note = any(r["kind"] == "note" and r["payload"].get("msg") == "starting_cash"
+                   and r["payload"].get("broker") in (None, PAPER_BROKER) for r in recs)
+    has_fill = any(r["kind"] == "fill" for r in recs)
+    if not has_note and not has_fill:
+        if not submit:
+            out("reconcile: not run, no starting cash yet")
+            return None
+        record_starting_cash(ledger, VIRTUAL_EQUITY_USD, broker=PAPER_BROKER, account_usd=broker.cash())
+    rep = reconcile(ledger, broker.held_positions(), broker.cash(), RECONCILE_CASH_TOLERANCE_USD,
+                    broker=PAPER_BROKER)
+    if rep.ok:
+        out(f"reconcile: ok, {rep.fills} paper fills")
+    else:
+        out("reconcile: MISMATCH " + "; ".join(str(d["item"]) for d in rep.differences))
+    return rep
+
+
 def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
         env=None, now=None, out=print):
     now = now or datetime.now(timezone.utc)
@@ -224,6 +256,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         broker.refresh_pending(a.stale_minutes)
     if a.submit and a.cancel_stale and hasattr(broker, "cancel_stale"):
         broker.cancel_stale(a.stale_minutes)
+    reconcile_with_broker(ledger, broker, bool(a.submit), out)   # 31.2: a report, never a stop
 
     derisked = broker.derisk_active(write=bool(a.submit))  # ADR-0038: 15% below the peak, the targets are cut to 50%
     if derisked:

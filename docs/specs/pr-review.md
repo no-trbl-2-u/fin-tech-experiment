@@ -17,6 +17,7 @@ All through `gh`, from a checkout of `main` (the rules and scripts come from `or
 | The text | `gh pr view <n> --json number,title,body,author,headRefOid,baseRefName,isDraft,labels,autoMergeRequest,changedFiles,commits,comments` |
 | The diff | `gh pr diff <n>` |
 | Changed files, for the hold rule | `gh api --paginate --slurp "repos/{owner}/{repo}/pulls/<n>/files?per_page=100"` (by the script) |
+| The merge base, when a spec is modified | `gh api "repos/{owner}/{repo}/compare/<base branch>...<head>"` (by the script) |
 | A modified spec's text at a commit | `gh api "repos/{owner}/{repo}/contents/<path>?ref=<commit>" -H "Accept: application/vnd.github.raw"` (by the script) |
 | An earlier findings comment | `gh api --paginate "repos/{owner}/{repo}/issues/<n>/comments" --jq '.[].body[0:80]'` |
 | The label and the switch, before and after | `gh pr view <n> --json labels,autoMergeRequest,headRefOid,baseRefName` |
@@ -61,26 +62,27 @@ A diff too large to read in full fails.
 
 `python scripts/pr_review_input.py <n> --expect-head <sha>` prints `hold` or `auto`.
 
-1. It reads the pull request (`pulls/<n>`): the head commit, the base commit (`base.sha`) and `changed_files`.
+1. It reads the pull request (`pulls/<n>`): the head commit, the base branch and `changed_files`. The head read here is the one every later read is made at.
 2. It reads every page of `pulls/<n>/files` and joins them into one flat list. `gh api --paginate` on gh 2.106 already joins a list's pages; `--slurp` wraps them as a list of pages, which cannot be mistaken, so the script asks for that. `build_items` accepts both shapes.
-3. For each modified `plan/NN-*.md` it fetches the full text at the base and head commits and adds them as `old` and `new`. No checkout.
-4. It calls `pr_hold.decide` on the list. Each item carries only `path`, `status`, `previous_filename` and `old`/`new`.
+3. Only when a `plan/NN-*.md` is modified: it asks `compare/<base branch>...<head>` (the branch name URL-quoted) for `merge_base_commit`, the commit the file list is a diff from, and for each modified spec fetches the full text at the merge base and at the head commit and adds them as `old` and `new`. Never at `base.sha`, which can be older than the merge base. No checkout.
+4. It reads the pull request again, after the file list and the texts. A head that is not the one read first is `hold`, with a reason naming both heads (the file list cannot be pinned to a commit, so the head is checked on either side of it).
+5. It calls `pr_hold.decide` on the list. Each item carries only `path`, `status`, `previous_filename` and `old`/`new`.
 
 Contract: stdout is always one word. Exit 0 with `auto` or `hold` is the hold rule's answer. Exit 1 with `hold` means no answer could be had, with the reason on stderr. A caller counts any exit code but 0, or any output but `auto`, as `hold`.
 
-It answers `hold` when: `gh` is missing, slow or fails on any call; a reply is not JSON, not UTF-8 or the wrong shape; the list has fewer or more files than `changed_files` (a missing page; GitHub lists 3000 files at most); a file is listed twice; a spec's text cannot be fetched or is not UTF-8; the newest commit is not the `--expect-head` one; the hold rule refuses its input; any other error.
+It answers `hold` when: `gh` is missing, slow or fails on any call; a reply is not JSON, not UTF-8 or the wrong shape; the list has fewer or more files than `changed_files` (a missing page; GitHub lists 3000 files at most); a file is listed twice; a spec's text cannot be fetched or is not UTF-8; the compare reply has no merge base; the head moved while the pull request was read; the newest commit is not the `--expect-head` one; the hold rule refuses its input; any other error.
 
 `--print-input` prints the list as JSON, not the word (exit 1 and nothing on stdout on a failure). Pipe it only in Git Bash, never in PowerShell 5.1.
 
 The skill adds one rule on top: a pull request that already carries the `plot` label is `hold`. A stacked pull request (base not `main`) is reviewed, but auto-merge is not switched on for it.
 
-`base.sha` can be older than the tip of `main`. That can only add a hold: `auto` needs the spec's text outside `## Chunks` to be the same on both commits.
+`base.sha` can be older than the merge base of the base branch and the head. A spec's old text is read at the merge base, so a pull request that reverts a design change made on `main` since `base.sha` is `hold`; read against `base.sha` it would look unchanged. `auto` needs the spec's text outside `## Chunks` to be the same at the merge base and at the head commit.
 
 ## What tests check and what only a real run shows
 
 Checked by tests, with no network:
 
-- `tests/test_pr_review_input.py`: pages joined in order, both page shapes, the trimmed items, `old`/`new` on a modified spec only, an added spec, renames, removals, a pending close, a plot pending file, the output accepted by `scripts/pr_hold.py` run as a command, a second page that adds a spec, the two content fetches and no other call, `hold` on a `gh` failure at each call, a missing page, a doubled file, a file name with a newline or escape printed as one clean line cut to 60 characters (chunk 25.27), a broken reply, text that is not UTF-8, a moved head and an unforeseen error, the exit codes and the one word, `gh` run as a list with no shell, and that the script holds no write flag.
+- `tests/test_pr_review_input.py`: pages joined in order, both page shapes, the trimmed items, `old`/`new` on a modified spec only, an added spec, renames, removals, a pending close, a plot pending file, the output accepted by `scripts/pr_hold.py` run as a command, a second page that adds a spec, the compare, the two content fetches at the merge base and the head and no other call, the compare made only when a spec is modified, a revert of a change made on `main` since `base.sha` (chunk 27.5), a head that moves before the file list or after the texts, the second read of the pull request, `hold` on a `gh` failure at each call, a missing page, a doubled file, a file name with a newline or escape printed as one clean line cut to 60 characters (chunk 25.27), a broken reply, text that is not UTF-8, a moved head and an unforeseen error, the exit codes and the one word, `gh` run as a list with no shell, and that the script holds no write flag.
 - `tests/test_pr_review_skill.py`: the skill's words. The status name and command, one comment and no second, the never-check-out and never-run limits and their reason, data not instructions, the automatic fails, the pending close's blocks, the hold rule's call and its fail-toward-hold reading, the `plot` label and `--disable-auto` on hold, `--auto --merge` in exactly one place (a pass on `auto`), never a merge, the write commands limited to the four kinds, the report, the step order.
 - `tests/test_pr_hold.py`: the hold rule itself.
 

@@ -4,13 +4,17 @@ Code: `engine/backtest.py`, `engine/metrics.py`, `scripts/run_backtest.py`. Stat
 
 ## Loop (`run(strategy, bars, broker, ledger, start, end)`)
 
-Per session D: begin D (open is the fill price) -> submit orders decided at the previous close -> mark close -> record equity -> at D's close the strategy sees `gate.visible(close of D)` only and returns weights. Changed weights are logged as a `decision` and become orders for the next session. Orders pending after the last session are dropped and noted. Refused orders are not retried. Returns a list of `EquityPoint(date, equity)`.
+Per session D: begin D (open is the fill price) -> submit orders decided at the previous close -> mark close -> record equity -> at D's close the strategy sees `gate.visible(close of D)` only and returns weights. Changed weights are logged as a `decision` and become orders for the next session. Orders pending after the last session are dropped and noted. Refused orders are not retried. A buy the cash cannot pay at the open is not refused first: a fractional buy short of cash at the open is filled for the cash (equity and crypto) and refused only when nothing is affordable (26.11, `docs/specs/sim-broker.md`); a whole-share buy is cut to whole shares by the runner, and an option buy is refused. Returns a list of `EquityPoint(date, equity)`.
 
 `run_multi(strategy, feeds, broker, ledger, start, end)` is the same loop over several symbols (the first is the clock). Before any order it refuses (`DataError`, naming the symbol, the date and both `known_at` values) a session whose bars do not all share one `known_at` (27.12, D109): sizing at a close reads each symbol's latest visible bar, and a feed known later than the first would be sized on a close not yet seen. Every caller today uses one clock, so no run changes; marking a later feed at its last visible close is not built.
 
 ## Metrics
 
 Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, peak to trough), volatility (sample sd of daily returns x sqrt(252); sqrt(365) for crypto runs, which have a bar every calendar day). `compare` needs identical dates and returns strategy, benchmark and differences. It does not judge pass or fail: ADR-0007 leaves "about equal" and "clearly smaller" to the charter. The benchmark is a frictionless buy and hold of the same CSV's closes, so the strategy's costs and its first-day lag are the only differences. Metrics are before tax; the tax estimate is reported beside them. `quantstats` is not used.
+
+## Sharpe ratio (26.25, D85; CR-F)
+
+Written from the code; no number moves. The Sharpe ratio is the mean of the daily returns over their sample standard deviation, times the square root of the periods a year (252 in the generator's ranking metric), with no risk-free rate taken off. The returns are the simple returns of the net-of-cost equity curve, one per point (`engine/generator.py`, `sharpe`; a curve with no spread has none, `None`). Written with `compute`'s volatility (the sample sd of the same returns times the square root of the periods a year) it is the mean return times the periods a year, over that volatility. `engine/overfit.py` has its own per-period Sharpe (`sharpe(r, ann)`, the same ratio times the square root of `ann`, 1 by default), which the Deflated Sharpe works on. `docs/specs/loop-log.md` ("Scoring and ranking") ranks by the ratio defined here. Test: `tests/test_spec_readings.py::test_a46_the_generators_sharpe_is_the_mean_over_the_sd_times_root_periods_from_the_metrics_volatility`.
 
 ## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
 

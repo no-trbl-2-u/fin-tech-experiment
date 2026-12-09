@@ -59,6 +59,15 @@ Each rule adds one refusal reason. "Test" names are in `tests/test_governor.py` 
 
 Across the rules: bad inputs and bad limits are covered by `test_bad_order_fails_closed`, `test_missing_order_fields_fail_closed`, `test_bad_state_fails_closed`, `test_missing_state_keys_fail_closed`, `test_garbage_inputs_never_raise` and `test_invalid_limits_fail_closed_in_check`. Several reasons on one refusal: `test_reasons_accumulate`. A plain order under the real file passes: `test_baseline_allowed`.
 
+### What equity and price the rules see (26.25, D85)
+
+Written from the code; no number moves. Two readings the rules above leave open:
+
+- **The equity.** A session starts with the day-start equity taken from the previous close's marks and the held positions then marked at the open, so an overnight gap counts as that day's loss. The `equity` the simulated broker hands the governor is the open-marked one (`docs/specs/sim-broker.md`, "When a session starts"), and `today_loss_usd` is the day-start equity less it.
+- **The price.** The price handed to the governor is the last close, not the sizing price, so the position cap is judged at the last close. An order is sized from the last close times (1 + buffer) (`docs/specs/strategies.md`), but it carries the last close as its `est_price`, and rules 7, 8, 5b and 10 value the order and the whole resulting position at that `est_price`.
+
+Tests: `tests/test_spec_readings.py::test_a55_the_day_starts_from_the_closing_marks_and_the_open_marks_the_holdings_so_a_gap_is_a_loss`, `test_a57_the_order_carries_the_last_close_not_the_sizing_price`, `test_a57_the_position_cap_is_judged_at_the_last_close_not_the_sizing_price`.
+
 ### Limit keys
 
 These are all the keys `load_limits` checks. A key not in this table is ignored without error (no test covers that).

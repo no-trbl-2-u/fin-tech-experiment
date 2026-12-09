@@ -30,6 +30,14 @@ def test_cvar_is_the_mean_of_the_worst_five_percent_as_a_loss():
         m.cvar([])
 
 
+def test_a45_cvar_tail_is_the_ceiling_of_five_percent_of_the_days():
+    # 26.20 (PL-A, plant 4: int for ceil): the tail is ceil(5% of n) days, never fewer
+    assert m.cvar([-0.10, -0.04] + [0.01] * 19) == pytest.approx(0.07)     # 21 returns: 5% is 1.05, so 2 days
+    assert m.cvar([0.01] * 19 + [-0.04, -0.10] + [0.01] * 19) == pytest.approx(0.07)   # 39: 1.95, so 2 days
+    assert m.cvar([-0.10] + [0.01] * 19) == pytest.approx(0.10)            # exactly 20: 1.0, so 1 day
+    assert m.cvar([-0.03]) == pytest.approx(0.03)                          # one return: its own loss
+
+
 def test_ulcer_time_under_water_and_worst_window_by_hand():
     v = [100, 110, 99, 88, 110, 121]                    # drawdowns 0, 0, .1, .2, 0, 0
     assert m.ulcer_index(v) == pytest.approx(math.sqrt((0.01 + 0.04) / 6))
@@ -192,3 +200,71 @@ def test_a26_crash_day_at_the_edges_is_drawn_as_often_as_in_the_middle():
     assert mid < -0.3
     assert abs(low_worst_21d(0) - mid) <= 0.05
     assert abs(low_worst_21d(119) - mid) <= 0.05
+
+
+# ---- 26.22 (MU-N, MU-O) -----------------------------------------------------------------------------------------
+
+def test_mu_n_a_higher_calmar_ranks_better_when_the_other_figures_tie():
+    base = {"cvar95": 0.02, "cvar95_21d": 0.05, "ulcer": 0.03, "worst_21d": -0.08, "time_under_water": 12, "calmar": 1.0}
+    high, low = dict(base, calmar=2.0), dict(base, calmar=0.5)
+    assert m.basket_ranks([high, low]) == pytest.approx([1.0, (5 + 2) / 6])
+    assert m.basket_ranks([low, high]) == pytest.approx([(5 + 2) / 6, 1.0])
+    assert m.basket_ranks([dict(base, calmar=None), low])[0] > m.basket_ranks([dict(base, calmar=None), low])[1]
+    # the other directions, for the record: lower loss figures rank better, a shallower worst window ranks better
+    assert m.basket_ranks([dict(base, cvar95=0.01), base])[0] < m.basket_ranks([dict(base, cvar95=0.01), base])[1]
+    assert m.basket_ranks([dict(base, worst_21d=-0.02), base])[0] < m.basket_ranks([dict(base, worst_21d=-0.02), base])[1]
+
+
+def test_mu_o_the_interval_bounds_are_the_5th_and_95th_ranked_draws_of_a_90_percent_level():
+    import random
+    vals = [100 * (1.0008 ** i) * (1 + 0.03 * math.sin(i * 1.7) + 0.02 * ((i * 7) % 5 - 2) / 2) for i in range(80)]
+    pts = curve(vals)
+    n, seed, block = 100, 7, 21
+    # the same draws, worked out here: circular blocks of 21 days, cut to the curve's length, rebuilt into a curve
+    rets = [vals[i + 1] / vals[i] - 1 for i in range(len(vals) - 1)]
+    L, rng = len(rets), random.Random(seed)
+    draws = {k: [] for k in m.BASKET}
+    for _ in range(n):
+        out = []
+        while len(out) < L:
+            i = rng.randrange(L)
+            out.extend(rets[(i + k) % L] for k in range(block))
+        v = [vals[0]]
+        for r in out[:L]:
+            v.append(v[-1] * (1 + r))
+        years = L / m.TRADING_DAYS
+        cagr = (v[-1] / v[0]) ** (1 / years) - 1
+        for k, x in m._basket(v, cagr).items():
+            if x is not None:
+                draws[k].append(x)
+    got = m.basket_intervals(pts, n=n, block=block, seed=seed, level=0.90)
+    for k in m.BASKET:
+        s = sorted(draws[k])
+        assert len(s) == n
+        assert got[k] == pytest.approx([s[4], s[94]], abs=1e-12), k          # ceil(0.05 * 100) = 5th, ceil(0.95 * 100) = 95th
+    wide = m.basket_intervals(pts, n=n, block=block, seed=seed, level=0.50)  # 25th and 75th
+    for k in m.BASKET:
+        s = sorted(draws[k])
+        assert wide[k] == pytest.approx([s[24], s[74]], abs=1e-12), k
+
+
+def test_mu_l_the_grid_gates_each_rule_on_its_own_cvar_against_the_benchmarks(bars):
+    t, ds = bars
+    spec = grid.load_spec({"symbols": ["SPY"], "csv": str(t / "spy.csv"),
+                           "window": {"start": "2018-01-02", "end": ds[-1].isoformat()},
+                           "strategies": [{"name": "buyhold"}, {"name": "trend", "months": [3]},
+                                          {"name": "trend", "months": [12]}],
+                           "limits": str(t / "lim.yaml"), "costs": COSTS_PATH, "loss_bootstrap": {"n": 5}})
+    r = grid.run_grid(spec)
+    ratios = []
+    for x in r["results"]:
+        mt = x["metrics"]
+        # the ratio the gate used is the rule's own CVaR over the benchmark's, as the row reports them
+        assert mt["cvar_ratio"] == pytest.approx(mt["cvar95"] / mt["benchmark_cvar95"])
+        assert mt["cvar95"] == pytest.approx(x["loss_basket"]["strategy"]["cvar95"])
+        assert mt["benchmark_cvar95"] == pytest.approx(x["loss_basket"]["benchmark"]["cvar95"])
+        assert mt["cvar_ok"] is (mt["cvar_ratio"] <= grid.CVAR_RATIO_MAX)
+        assert mt["gate_pass"] is (mt["return_ok"] and mt["drawdown_ok"] and mt["cvar_ok"])
+        ratios.append(mt["cvar_ratio"])
+    assert any(abs(q - 1.0) > 1e-3 for q in ratios)             # a rule that is not the benchmark has its own tail
+

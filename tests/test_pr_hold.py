@@ -221,8 +221,72 @@ def test_a_section_after_the_chunks_is_compared():
     assert pr_hold.spec_changed_outside_chunks(old, old.replace("\n## Notes\n", "\n")) is True
 
 
-def test_a_subheading_stays_inside_the_chunks_section():
-    assert pr_hold.spec_changed_outside_chunks(SPEC, SPEC + "\n### Later\n\n- [ ] **10.3** Third\n") is False
+def test_a_subheading_ends_the_chunks_section():
+    # D99 (27.4): a `###` line ends the section, so what follows it is outside and compared.
+    assert pr_hold.spec_changed_outside_chunks(SPEC, SPEC + "\n### Later\n\n- [ ] **10.3** Third\n") is True
+    old = SPEC + "\n### Later\n\n- [ ] **10.3** Third\n"
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("Third", "Fourth")) is True
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("- [ ] **10.2**", "- [x] **10.2**")) is False
+
+
+# --- 27.4 (A9, A10, D99): what follows the chunk list is outside it, whatever starts it ---
+
+AFTER_CHUNKS = [
+    pytest.param(" ## Design\nD\n", id="indented-atx-one-space"),
+    pytest.param("  ## Design\nD\n", id="indented-atx-two-spaces"),
+    pytest.param("   ## Design\nD\n", id="indented-atx-three-spaces"),
+    pytest.param("Design\n------\nD\n", id="setext-h2"),
+    pytest.param("Design\n======\nD\n", id="setext-h1"),
+    pytest.param("##\nD\n", id="bare-atx"),
+    pytest.param("###### Design\nD\n", id="atx-level-six"),
+    pytest.param("## Design ##\nD\n", id="closing-hashes"),
+    pytest.param("<h2>Design</h2>\nD\n", id="html-h2"),
+    pytest.param("  <h2>Design</h2>\nD\n", id="indented-html-h2"),
+    pytest.param("<H3 id=x>Design</H3>\nD\n", id="html-h3-upper-case"),
+    pytest.param("A line of prose.\n", id="prose"),
+    pytest.param("---\nD\n", id="rule"),
+    pytest.param("> a quote\n", id="quote"),
+    pytest.param("- a plain bullet\n", id="plain-bullet"),
+]
+
+
+@pytest.mark.parametrize("tail", AFTER_CHUNKS)
+def test_a9_an_edit_after_the_chunks_is_outside_whatever_starts_it(tail):
+    old = SPEC + "\n" + tail
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("D\n", "D changed\n") if "D\n" in tail
+                                               else old + "More.\n") is True
+    assert pr_hold.spec_changed_outside_chunks(SPEC, old) is True
+    assert pr_hold.decide([item("plan/10-a-spec.md", old=old, new=old + "More.\n")]) == "hold"
+
+
+@pytest.mark.parametrize("tail", AFTER_CHUNKS)
+def test_a9_a_chunk_edit_before_the_tail_is_still_chunks_only(tail):
+    old = SPEC + "\n" + tail
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("- [ ] **10.2**", "- [x] **10.2**")) is False
+
+
+def test_a10_sub_bullets_the_measure_line_and_blanks_stay_inside():
+    old = SPEC.replace("needs —\n- [ ] **10.2**", "needs —\n  - a sub-bullet\n\n    deeper text\n- [ ] **10.2**")
+    new = old.replace("  - a sub-bullet", "  - a sub-bullet, edited").replace("2 open", "3 open")
+    assert pr_hold.spec_changed_outside_chunks(old, new) is False
+    new = old + "\n\n  - a late sub-bullet\n    - nested\n"
+    assert pr_hold.spec_changed_outside_chunks(old, new) is False
+
+
+def test_a10_a_preamble_line_before_the_first_chunk_is_inside():
+    old = SPEC.replace("Measure:", "Some lines the spec keeps before its chunks.\nMeasure:")
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("keeps", "kept")) is False
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("- [ ] **10.1**", "- [x] **10.1**")) is False
+
+
+def test_a10_a_setext_heading_before_the_first_chunk_is_not_a_preamble():
+    old = SPEC.replace("Measure:", "Design\n------\nMeasure:")
+    assert pr_hold.spec_changed_outside_chunks(old, old.replace("Design", "Design2")) is True
+
+
+def test_a10_a_four_space_indented_heading_is_code_inside_a_sub_bullet():
+    old = SPEC + "    ## code in a sub-bullet\n"
+    assert pr_hold.spec_changed_outside_chunks(old, old + "    more\n") is False
 
 
 # --- bad input raises in decide, exits 2 in the CLI ---

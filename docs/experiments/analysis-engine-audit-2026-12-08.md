@@ -801,6 +801,30 @@ MU-P is the widest: the vol target that sizes the paper position has no test on 
 
 Rerun the tally from the repo root: `python3 docs/experiments/analysis-engine-audit-2026-12-08/proofs/mu/tally_full.py`. `proofs/mu/full_run.tsv` holds every point and its result, and `proofs/mu/classify_full.tsv` the reading of the 502 new survivors. The four readers' proposed tests are in `proofs/mu/top_gaps_full.md`.
 
+### MU after 26.22 (added 2026-12-09)
+
+Chunk 26.22 (D86, closes A51 and A52) gave MU-A to MU-O a test each, 18 test functions in 12 test files, named `test_mu_<letter>_*`. Each was run in a scratch copy of the worktree against the survivors' own mutants (applied by hand to the current text, since several lines have moved since the run) and fails there; each passes on today's code. No code changed.
+
+| Row | Test file | Mutants killed (of the 202) |
+|---|---|---|
+| MU-A | `tests/test_overfit.py` | 1 (`** 3`) |
+| MU-B | `tests/test_evidence_bar.py` | 4 (the `- 1`, the challenger's first and last session, the shadow's first) |
+| MU-C | `tests/test_safety.py` | 1 (`raise` removed) |
+| MU-D | `tests/test_alpaca_adapter.py` | 1 |
+| MU-E | `tests/test_governor.py` | 1 |
+| MU-F | `tests/test_governor.py` | 1 (`/ mult`; the `eq <= 0` mutant on the same line is harmless, class a, and stays) |
+| MU-G | `tests/test_backtest.py` (`run` and `run_multi`) | 6 (the comparison inverted, and `[:2]` read as `[:3]`, either side, in each) |
+| MU-H | `tests/test_alpaca_adapter.py`, `tests/test_broker.py` | 2 |
+| MU-I | `tests/test_daily_paper_run.py` | 1 |
+| MU-J | `tests/test_strategies.py` | 2 (the look-back, and `>` read as `>=`; the line has been rewritten by 24.15, so the look-back is pinned as the window length) |
+| MU-K | `tests/test_metrics.py` | 2 (`r + mean`, and `0.0` read as 1 for a single return) |
+| MU-L | `tests/test_loss_basket.py` | 1 |
+| MU-M | `tests/test_results_holdout.py` | 1 |
+| MU-N | `tests/test_loss_basket.py` | 1 |
+| MU-O | `tests/test_loss_basket.py` | 4 (and the three more on the upper bound, killed too) |
+
+29 of the 202 survivors are killed, so **173 of the sample's 791 mutants still survive** (127 class b, real gaps; 46 class a, harmless by the hand reading in `proofs/mu/classify.py`). `proofs/mu/survivors.json` is left as the run wrote it, because `tally_full.py` and plan 32 read it; this section is its update. Each remaining class b survivor has its reason: MU-P to MU-Z are taken by spec 28 and the rest of the severity 3 rows by spec 32 (table 32.1); none sits on a line an open chunk rewrites. The `eq <= 0` mutant at `engine/governor.py:245` is class a and is not pinned. The pull request carries the red runs (the commit message of the tests lists each row's mutants). A re-run of the whole harness (about an hour) was not made here: the check was each test against its own mutants.
+
 ## SIM2: the proposed paired test and the S3-A options, simulated
 
 This section is reference material about plans that are not on main, not a decision (ADR-0001). It measures the open plot, spec 21 (`plan/21-paired-challenger-test.md`, pull request 114, not on main), and the S3-A options of the open plot, spec 24 (`plan/24-engine-audit-fixes.md`, "Open questions", pull request 116, not on main). An agent ran it after the SIM section, on the SIM section's harness. Synthetic returns only: no bar, no registry and no forward file of the project was read. No rule was tried and the attempt count does not move.

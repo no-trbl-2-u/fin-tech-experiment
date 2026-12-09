@@ -196,7 +196,7 @@ const hk=h=>h.replace("/USD","");
 const M=new Map();D.rows.forEach(r=>M.set([r.k,r.cm].join("|"),r));
 const ALL=[...M.values()],ONE=ALL.filter(r=>r.cm===1);
 const gapOf=r=>(r.ret-r.bret)*100;
-const passOf=r=>r.gp!==null&&r.gp!==undefined?!!r.gp:r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));
+const passOf=r=>r.gp!==null&&r.gp!==undefined?!!r.gp:r.ddr!=null&&r.ret>=r.bret&&r.ddr<=.75&&(!("cvr" in r)||(r.cvr!==null&&r.cvr<=.75));
 const atax=(r,t)=>(r.ee-t*Math.max(0,r.rp))/r.se-1;
 let st={sym:D.sel.sym,s:D.sel.s,out:D.sel.out,tax:D.tax};
 const find=()=>ONE.find(r=>r.sym===st.sym&&r.s===st.s&&r.out===st.out);
@@ -373,9 +373,9 @@ new ResizeObserver(draw).observe(fig);new ResizeObserver(drawYears).observe(fig2
 /* ---------- big numbers ---------- */
 const yrs=r=>(Date.parse(r.end)-Date.parse(r.start))/86400000/365.25,pct1=x=>(x*100).toFixed(1)+"%";
 function nums(r){
-  const y=yrs(r),py=v=>Math.pow(1+v,1/y)-1,at=atax(r,st.tax),a=r.ret>=r.bret,b=r.ddr<=.75,c=at>=r.bret,per=v=>`over ${y.toFixed(1)} years · ${pct1(v)} a year`;
+  const y=yrs(r),py=v=>Math.pow(1+v,1/y)-1,at=atax(r,st.tax),a=r.ret>=r.bret,b=r.ddr!=null&&r.ddr<=.75,c=at>=r.bret,per=v=>`over ${y.toFixed(1)} years · ${pct1(v)} a year`;
   const mk=(l,big,sub,spy,ok)=>`<div class="num"><div class="nl"><span>${l}</span><span class="${ok?"ok":"no"}">${ok?"✓":"✗"}</span></div><div class="nb">${big}</div>${sub?`<div class="ny">${sub}</div>`:""}<div class="ns">SPY ${spy}</div></div>`;
-  $("nums").innerHTML=mk("Return",pct1(r.ret),per(r.cagr),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",a)+mk("Worst drop","−"+pct0(r.dd),"","−"+pct0(r.bdd),b)+mk("After tax",pct1(at),per(py(at)),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",c)+loss(r);
+  $("nums").innerHTML=mk("Return",pct1(r.ret),per(r.cagr),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",a)+mk("Worst drop","−"+pct0(r.dd),r.ddr==null?"no figure for the drop ratio":"","−"+pct0(r.bdd),b)+mk("After tax",pct1(at),per(py(at)),pct1(r.bret)+" · "+pct1(py(r.bret))+" a year",c)+loss(r);
 }
 /* ADR-0035 loss spikes: CVaR95 (mean of the worst 5% of days) and the reported basket; absent on older rows */
 function loss(r){
@@ -386,8 +386,8 @@ function loss(r){
 }
 /* ---------- what mattered most ---------- */
 function med(a){if(!a.length)return 0;a=a.slice().sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2}
-function diffs(rows,gk,vk,f){const g=new Map();rows.forEach(r=>{const k=gk(r);(g.get(k)||g.set(k,[]).get(k)).push(r)});const o=[];g.forEach(a=>{for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(vk(a[i])!==vk(a[j]))o.push(Math.abs(f(a[i])-f(a[j])))});return o}
-const fP=r=>(r.ret-r.bret)*100,fD=r=>r.ddr;
+function diffs(rows,gk,vk,f){const g=new Map();rows.forEach(r=>{const k=gk(r);(g.get(k)||g.set(k,[]).get(k)).push(r)});const o=[];g.forEach(a=>{for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(vk(a[i])!==vk(a[j])){const d=Math.abs(f(a[i])-f(a[j]));if(isFinite(d))o.push(d)}});return o}
+const fP=r=>(r.ret-r.bret)*100,fD=r=>r.ddr==null?NaN:r.ddr;  /* a row with no ratio gives NaN, which diffs() skips */
 const nb=ONE.filter(r=>bs(r)!=="bh");
 const VARS=[
  ["Symbol",ONE,r=>r.s+"|"+r.out,r=>r.sym],

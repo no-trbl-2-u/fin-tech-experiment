@@ -57,8 +57,13 @@ jobs:
           cmp=""
           if [ -f "data/verified/${lower}_daily.csv" ]; then cmp="--compare data/verified/${lower}_daily.csv"; fi
           if [ "$CLASS" = "crypto" ]; then FEEDARG=""; else FEEDARG="--feed $FEED"; fi
+          # The verified files end on 2024-12-02 and the holdout begins after it: never fetch a later date.
+          END=$(date -u -d yesterday +%F)
+          if [[ "$END" > "2024-12-02" ]]; then
+            END="2024-12-02"
+          fi
           python scripts/fetch_bars.py --symbol "$SYMBOL" --asset-class "$CLASS" --start "$START" \
-            --end "$(date -u -d yesterday +%F)" $FEEDARG --adjustment all --ignore-volume --out "data/fetched/${lower}_daily.csv" $cmp
+            --end "$END" $FEEDARG --adjustment all --ignore-volume --out "data/fetched/${lower}_daily.csv" $cmp
       - uses: actions/upload-artifact@v4
         with:
           name: bars-${{ env.SAFE_NAME }}

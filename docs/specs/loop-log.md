@@ -702,7 +702,7 @@ The same way as a candidate: a fresh virtual $2,000 on `forward_start`, the `--l
 Since chunk 15.3:
 
 - **Several symbols (`dual-momentum`).** SPY, QQQ, IWM and IEF are read in that order and run through `engine.backtest.run_multi`, as the AI trader's replay is. SPY's dates are the sessions. Each of the four must have, on or after `forward_start`, exactly the benchmark curve's dates.
-- **Crypto (`btc-trend`).** BTC/USD is loaded as crypto: every calendar day is a session, and a daily bar is complete at 00:00 UTC of the next day (`engine/data.py`). The rule is run through `engine.backtest.run` with `asset_class="crypto"` on every calendar day from `forward_start` to the benchmark's last date, so weekend moves and weekend trades are in it, and each fill pays the `crypto` section of the costs file. The curve is then cut to the benchmark curve's dates, as `engine/grid.py` does: a point is the equity at the close of that date's BTC/USD bar (24:00 UTC), not at the US close. `fills` and `refusals` count every day of the run, weekends too. `total_return` and `max_drawdown` are computed from the cut curve, so a low on a weekend is not in `max_drawdown`.
+- **Crypto (`btc-trend`).** BTC/USD is loaded as crypto: every calendar day is a session, and a daily bar is complete at 00:00 UTC of the next day (`engine/data.py`). The rule is run through `engine.backtest.run` with `asset_class="crypto"` on every calendar day from `forward_start` to the benchmark's last date, so weekend moves and weekend trades are in it, and each fill pays the `crypto` section of the costs file. The curve is then cut to the benchmark curve's dates, as `engine/grid.py` does: a point is the equity at the close of that date's BTC/USD bar (24:00 UTC), not at the US close. `fills` and `refusals` count every day of the run, weekends too. `total_return` and `max_drawdown` are computed from the cut curve, so a low on a weekend is not in `max_drawdown`. The row also carries `max_drawdown_all_days` (chunk 27.9), the same drawdown worked out on the curve before the cut, every calendar day; see "Drawdown over every calendar day" below.
 - **The bars file of a symbol with `/`.** `<bars-dir>/<SYMBOL>.csv` with each `/` written as `_`: BTC/USD is `<bars-dir>/BTC_USD.csv` (`forward_sim.bars_file`), and its meta file `BTC_USD.meta.json`. A folder `BTC/` holding `USD.csv` is not read. Every symbol without `/` has the name it had. `scripts/fetch_bars.py` takes the file name from `--out` and has no rule of its own for such a symbol; `data/verified/btc_usd_daily.csv` already writes the pair with an underscore.
 
 ### `status`
@@ -783,6 +783,18 @@ Plan 20, chunk 20.6 (acceptance A9, A10). A candidate whose symbol is a crypto p
 - The entry sits in `results` like any rule, with every key an equity entry has.
 
 A candidate that cannot be scored is **not run** and never stops another entry. The shape chosen (D?crypto-not-run-shape): a top-level list `not_run` of `{rule, label, current, reason}`, written only when it is not empty, so a file with no such candidate has the keys it had. It is not an entry of `results` because the scorecard requires a `curve` on the benchmark's dates for each of those. `load_forward`, the scorecard and the trial registry ignore `not_run`; a rule not run is not a trial. The reason is one of `<sym>: no bars file`, `<sym>: bars file not readable (<error>)`, `<sym>: the costs file has no crypto section` and `<sym>: no completed bar on <date>, a forward day of the benchmark's`, the last two the baselines' wording. The command line prints `<label>: not run (<reason>)`.
+
+Per entry, any symbol (chunk 26.4, acceptance A9 to A12; D66, D67). The not-run shape above holds for a stock candidate too, and the rule in force and a generated entry are candidates here. A candidate is not run, with the reason, and every other entry is still scored and the file written, when:
+- its bars file is missing or the loader refuses it (`<sym>: no bars file`, `<sym>: bars file not readable (<error>)`, the loader's message naming the date it refused, such as an extra non-session date);
+- it has no completed bar on a benchmark forward date (`<sym>: no completed bar on <date>, a forward day of the benchmark's`);
+- a stock has a bar on a forward date that is not the benchmark's (`<sym>: has a bar on <date>, not a forward day of the benchmark's`; a pair has weekend bars and is not asked);
+- its look-back reaches before its first bar (`engine.warmup.gap(rule, dates, FORWARD_START)`: `<sym>: bars too short, ...`). `trend` needs `months` completed calendar months before the month of FORWARD_START, `tsmom` one more, `trend_weekly` `weeks` ISO weeks before its week, `regime` `engine.strategies.RegimeFilter.NEED` closes, a `vol_target` 22 closes in completed weeks before its week; the first bar must be in the earliest month or week read (or the count of closes reached). `buyhold` needs nothing. A rule with enough bars is scored with the numbers it had; one without would have sat in cash and read 0.0 against the benchmark.
+
+`candidates()` matches the rule in force, the candidates and the generated entries by `engine.loop_log.rule_key`: `trend` and `trend` with `months: 10` are one entry, counted once in N.
+
+A forward window of one day writes a file: each candidate is in `not_run` with the reason `too few days: 1 forward day, a return needs at least 2`, `results` is empty, the baselines and the shadow read `no bars` with that reason, and `ai_trader_note` says it when `--ai-decisions` is given. `benchmark_curve` and `benchmark_result` are as for any window. Nothing raises. Tests: `tests/test_warmup.py`, and the `test_26_4_*` tests of `tests/test_forward_sim.py`.
+
+Drawdown over every calendar day (chunk 27.9, acceptance A17, A18; D106). A crypto entry of the forward file, the `btc-trend` row of `baselines` (status `ran`) and an entry of `results` whose rule is a pair, carries `max_drawdown_all_days`: the deepest fall from a running peak (`engine.metrics.max_drawdown`) of the entry's curve before the cut to the benchmark's dates, so a weekend fall that recovers by Monday is in it and is not in `max_drawdown`. It is a fraction, like `max_drawdown`. In a `results` entry it comes after `costs_assumed` (and before `generated`, when there is one); in the `btc-trend` row it comes after `curve`, before `costs_assumed`. An equity entry, a baseline other than `btc-trend`, an idle baseline row and the AI trader's entry have no such key. It is reported only: `max_drawdown`, `benchmark_max_drawdown` and `drawdown_ok` are as they were, the scorecard and `scripts/loop_decision.py`'s evidence bar do not read the new key, and which figure a bar reads for a crypto rule is for stage 3 of spec 20. Tests: `test_27_9_a17_*`, `test_27_9_a18_*` (`tests/test_forward_sim.py`).
 
 Costs assumed and trials (chunk 20.9, acceptance A13, A14). Crypto spread and slippage are guesses (`config/costs.yaml`), so every crypto entry is marked `costs_assumed: true`: an entry of `results` whose rule is a pair, and the `btc-trend` row of `baselines` (last key of the row, any status). An equity entry has no such key. The scorecard copies the mark onto each rule object it describes for a pair (`changes[].new_rule` and `old_rule`, `luck`, `baselines.entries[]`, `after_tax.entries[]`, `overfit.rules[]`) and, only when a rule in the forward file's `results` is a pair, ends with `costs_assumed_note` (`loop_scorecard.COSTS_ASSUMED_NOTE`); the `btc-trend` baseline row is in every forward file and carries its own mark, so it does not add the note, and a card with no crypto rule in `results` is as it was. The daily-loop skill says such an entry is never cited as evidence. A crypto rule is a trial like any other: `trials.from_forward` writes one line per entry of `results` that has a curve, so each evaluated crypto rule is a line of `log/trials.jsonl` and counts in N; the mark is copied into the line's `gate` (`trials.FORWARD_GATE`), which is not part of the line's identity. Tests: `test_20_9_a13_*` (`tests/test_trials.py`), `test_20_9_a14_*` (`tests/test_forward_sim.py`, `tests/test_loop_scorecard.py`, `tests/test_daily_loop_skill.py`).
 
@@ -1281,6 +1293,7 @@ Plan spec 25, chunk 25.4 (D50). It measures the bar as coded and changes nothing
 - `vec_pass`, a numpy copy of `evidence` for the first change (no change logged, the never-change shadow is the rule in force, no fragile mark). It gives the pass of every (path, candidate, session) point at once. A session is a curve point: session t means t curve points and t - 1 daily returns. The loop changes on session t when any candidate passes on it. The copy reads the bar's numbers from `loop_decision`, never its own.
 - `real_evidence` runs the real function on the same curves. `tests/test_bar_sim.py` shows the copy equal to it at every (path, candidate, session) point of seeded cases (no edge and edge, K of 1 and 5, N of K + 1 and 168), with 0 disagreements and the same first-pass session on each path. An edit to the bar's logic breaks that test, so the copy cannot drift silently. The copy reads the bar's numbers from the real module, so an edit to a number does not break it; the bounds test (A9) and the recorded-run test catch that.
 - Chunk 25.5 holds today's rates inside stated bounds (D51 to D53, `tests/test_bar_sim.py`). The cells (Gaussian returns at 15% yearly volatility, seed 20261208): no edge (every rule at Sharpe 0.7; K of 1 at correlation 0.5, K of 5 at 0.9), an edge (1.0 against 0.7), a worse rule (0.5 against 0.7), N of K + 1 and 168, daily looks to 60, 250 and 500 sessions. A bound is the recorded 20,000-path rate plus or minus the 99.9% binomial band at the 1,500 CI paths, at most 4 points each side: descriptive, not a target, since a target for luck or power would decide how hard the bar is, which is the owner's (ADR-0036). The copy with the 0.95 bar read as 0.90 lands outside the bounds at 250 and 500 sessions in every cell. The record is `docs/experiments/analysis-bar-sim-2026-12-09.md` and `results/analysis-bar-sim-2026-12-09/` (a folder, so `engine.trials.from_results_dir` does not count it into N).
+- The process mode (plan spec 27, chunk 27.1, D95; finding BD-J) runs the bar as coded session after session over a whole path, past the first change. Its readings of the loop, not rules: each session every rule in the file other than the rule in force is a challenger; at most one change a session, to the passing challenger with the largest limb 4 value (the daily-loop skill names no other way to pick); the replaced rule rejoins as a challenger; limb 5 stays against the day-one shadow, so the day-one rule is never taken back; limbs 2 and 3 count from the last change, dated its session's last curve date; N is K + 1, 168, or the number of rules in the file as a registry grows by one every 20 sessions up to 60, late rules back-filled from the forward start (P1-B). `proc_static` works out limbs 1, 4, 5 and 6 once for every (path, rule, session), since none hangs on the rule in force; `run_process` reads limbs 2 and 3 from the changes so far. `tests/test_bar_sim.py` drives the real `evidence()` the same way, its decision log growing, and shows the copy's six limbs equal to the real ones, ok and value, at every (path, session, challenger) point of seeded cases after a first and a second change, with the same changes on the same sessions; a replaced rule passes again in them. At the CI seed it holds the mean changes per path and the share of paths with two or more changes (any change, in the growing cell) by 500 sessions inside bounds (the recorded rate plus or minus the 99.9% band at 1,500 paths, the share's at most 4 points), cell by cell: no edge, K of 5 at correlation 0.5 and 0.9, N of K + 1 and 168, and the growing registry at 0.9. The copy with the bar read as 0.90 lands outside them in every cell on both measures. `python3 scripts/bar_sim.py --run process` writes `results/analysis-bar-sim-<date>/process/`; the record is `docs/experiments/analysis-bar-sim-process-2026-12-09.md`. It measures and pins; the bar is unchanged, and a change to it is the owner's (Q-bar).
 - SIM-F, a redundancy and no code change: `dwell` (20 forward sessions since the last change) and `change_budget` (at most 1 change in the last 20 sessions, this one included) flip on the same session, 20 whole sessions after a change's day, so one of them adds nothing. ADR-0036 lists them as two limbs and both stay. The test pins it.
 - Through the real function, two pins that pass on today's bar by design: limb 4 reads the rule in force only as one Sharpe in the spread (its returns scaled, same Sharpe: same value; another Sharpe: another value; no term compares the challenger's return with the rule in force's, SIM-C), and a near-clone (+1e-9 a day) passes on a seeded lucky path while an identical copy never does (SIM-E).
 
@@ -1368,7 +1381,7 @@ Each remaining proposal is run through `engine.backtest.run` and `engine.broker.
 
 A run refuses, with exit 2, a message on stderr and nothing written (27.3): no `--trials` (the registry is required, so N counts every try, D98); a `--generated`, `--log` or `--trials` that is the same file as `--rules`, `--candidates` or `--archive` in any spelling (resolved path, a link, or one inode, D98); and a common window under 252 sessions (`engine.generator.PERIODS`, one year), `--start` on the last tuning bar included (D97), counted on the shortest of the feeds before anything is scored, so no registry line is written.
 
-The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
+The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. The Sharpe ratio it ranks by is the one `docs/specs/backtest-metrics.md` defines ("Sharpe ratio"). Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
 
 ### The holdout (A3)
 
@@ -1463,3 +1476,95 @@ Any other key is bad input, to this script and to `loop_generate.py`.
 ### Tests (`tests/test_loop_archive.py`)
 
 Made-up forward files. Archived at 40 sessions when trailing, not at 39, not when level or ahead, not on a null figure, no result or other dates; the rule in force and a changed line's rules never archived; moved with its fields, comments kept, the archive append-only across runs; the forward simulation no longer scores it; both files or neither; every bad input exit 2 with nothing written; the generator never proposes an archived rule and refuses another archive shape; the floor and the empty archive; the skill's wording.
+
+## The bar watch (`log/bar-watch.jsonl`)
+
+Code: `scripts/bar_watch.py`. Plan spec 26, chunk 26.12 (acceptance A29 to A31; finding TW-1; D90). It reports only: it changes no rule, no limit, no threshold and not the evidence bar, and it writes nothing but its own log.
+
+### What it does
+
+Each loop day, after the scorecard and before the decision, `bar_watch.py` takes the newest forward file and the trial registry and runs the bar of `scripts/loop_decision.py` (`evidence`, ADR-0036) for every forward rule as if that rule were the challenger. It appends one line per rule per day to `<pc>/log/bar-watch.jsonl` on `paper-config`. The AI trader's entry is not a rule and gets no line. The flags tell the owner, a day before a change could rest on it, that the bar's numbers for a rule are moving for a reason other than the rule's own forward days. They are not evidence of anything.
+
+`--forward`, `--trials`, `--log` and `--date` are required. `--decisions` (read only) makes limbs 2 and 3 count the logged changes, as `loop_decision.py` does; without it none is counted. `--results-dir` adds the stored result files to N, as `loop_decision.py --results-dir` does. The registry is read, never written: the day's own forward lines are counted as if written (so N and a rule's first scored date are the ones the decision step will see), and the registry file is not touched. A `--date` that is not a date, or is after today's New York date, is exit 2.
+
+### The line
+
+One JSON object per line, UTF-8, LF.
+
+| Field | Meaning |
+|---|---|
+| `date` | the `--date` (the loop's ET date). |
+| `rule` | `engine.loop_log.rule_key` of the rule. |
+| `limbs` | each of the bar's six limbs' `value`, under the bar's own names (`challenger_sessions`, `dwell`, `change_budget`, `deflated_sharpe`, `beats_shadow`, `not_fragile`); `null` where the bar has none. |
+| `limb4_with` | limb 4, the Deflated Sharpe, with the rule in the spread of Sharpes (the bar's own working; equal to `limbs.deflated_sharpe`). |
+| `limb4_without` | the same with the rule left out of the spread. `null` when it cannot be worked out (under 2 other rules, too few returns). |
+| `first_scored` | the earliest `recorded` of the rule's `forward` lines in the registry, with the day's lines counted as written; so a rule the registry has not seen is first scored on `--date`. |
+| `sessions_from_first_scored` | the dates of the rule's curve on or after `first_scored`. |
+| `stale` | the words when the forward file is older than the last US session before `--date` (as `loop_decision.py`), else `null`. A stale file's limbs, limb 4 and sessions are all `null` and no flag is raised. |
+| `flags` | a list; empty when none. |
+
+### The flags (D90)
+
+- `limb1_from_before_added`: limb 1's value is 60 or more (the curve meets the 60-session limb) and `sessions_from_first_scored` is under 60. The rule passes limb 1 on sessions from before it was first scored (P1-B; plan/25 Q-count). A rule whose first scored date is not known is not flagged.
+- `dsr_moves`: `limb4_with` and `limb4_without` differ by more than 0.2, either way. Neither is `null`.
+
+Seeded cases (`tests/test_bar_watch.py`): a rule first scored on session 20 of 70 flags the first and no other rule is flagged; one strong rule among seven like rules flags the second (N 50); eight like rules flag neither.
+
+### Once a day
+
+A line is keyed by `(date, rule)`. A second run on a day adds none and leaves the file byte for byte as it was; a run on a later day appends. A corrupt line, or a last line with no newline, is exit 2 and nothing is written.
+
+### Exit codes
+
+Exit 0: written, or already there; stdout says how many, and names each flag as "not evidence". Exit 2: bad input; a message on stderr beginning `bar_watch: bad input:`; nothing written.
+
+### The skill
+
+`.claude/skills/daily-loop/SKILL.md`, step 5 ("Bar watch"): the command after the scorecard; the day's page names every flag it prints as "not evidence", or says "no bar-watch flags"; exit 2 is "no bar watch today"; `log/bar-watch.jsonl` is committed to `paper-config` with the other files of `log/`; never written by hand. Pinned in `tests/test_daily_loop_skill.py` (`test_26_12_*`).
+
+### Not covered
+
+- No flag changes what the bar decides, and no flag is read by `loop_decision.py`.
+- A rule's own history before the log began is not filled in.
+
+## The kept digest
+
+Code: `scripts/loop_digest.py` (chunk 31.5 of plan 31, acceptance A12 and A13; D148). The loop deletes its scorecard at the end of each run (step 11 of the skill), so nothing of it was kept. It keeps one line a day, in `log/scorecard.jsonl` on `paper-config`, with numbers the scorecard already computed. Reports only: it gates nothing and changes no rule.
+
+```
+python3 scripts/loop_digest.py --scorecard <tmp>/scorecard.json --out log/scorecard.jsonl --date 2026-12-09
+```
+
+### The line
+
+One JSON object on one line (compact, UTF-8, LF, one final newline), keys in this order. Every value is copied from the section of the scorecard with the same name and nothing is recomputed; a section or a key the scorecard lacks reads `null`, and a `null` stays `null`.
+
+| Field | Copied from |
+|---|---|
+| `date` | `--date`, the loop day (ET, as in the skill). |
+| `schema` | `1`: the digest's own, not the scorecard's. |
+| `forward_days`, `too_few_days` | `totals.forward_days`, `totals.too_few_days`. |
+| `rule` | `luck.label`: the rule in use. |
+| `totals` | `decisions`, `kept`, `changes_made`, `changes_scored`, `changes_helped`. |
+| `luck` | `rules_tried`, `forward_return`, `forward_return_per_year`, `backtest_return_per_year`, `gap_per_year`, `verdict`, `t_statistic`, `critical_value`, `months_needed`, `months_needed_floor`. |
+| `baselines` | A list, one object per entry of `baselines.entries` in its order: `id`, `return`, `rule_return`, `ahead`. `null` when the scorecard has no `baselines` section; `[]` when it has no entries. |
+| `ai_trader` | `tracked`, `ahead`. |
+
+### Never kept
+
+The change list (`changes`, with its reasons), `luck.sentence` and every other note, the rule's trading keys, `forward` (dates, benchmark series), `after_tax`, the AI trader's counts, a baseline's label, status and note. The bar's limb values are not here either (`log/bar-watch.jsonl`, D150). The day's page and the decision record hold the rest.
+
+### Exit codes
+
+- **0**: one line appended (the folder is made if missing); one line on stdout.
+- **10**: `--out` already has a line with this `date`. Nothing is written and the line that is there is never replaced.
+- **2**: one line on stderr starting `loop_digest: bad input:`; nothing written, no folder made. A scorecard that is not valid JSON, not an object, or has no `schema`; a `--date` that is not `YYYY-MM-DD`; a digest file whose last line is corrupt (not a JSON object with a `date`) or has no final newline. The file is left as it is.
+
+### A day with no scorecard
+
+A day with "no scorecard today" leaves no line, and an older scorecard is never kept as that day's. The weekly readback (31.7) counts the missing days.
+
+### Tests (`tests/test_loop_digest.py`, `tests/test_daily_loop_skill.py`)
+
+- A12: the made-up scorecard gives the hand-written line byte for byte; a second run with the same date exits 10 with the file unchanged; a new date appends; no `schema`, not JSON, not an object, a missing file or a bad date exit 2 with nothing made; a corrupt or newline-less last line exits 2 with the file unchanged; missing sections read `null`; other keys are not copied.
+- A13: the skill's step 7 says the command, that it runs once a day after the scorecard's second run (with the first run's file when the second exited 2), that `log/scorecard.jsonl` is committed with `log/`, and that "no scorecard today" leaves no line and an older file is never kept as today's. These check the skill's words, not what an agent then does.

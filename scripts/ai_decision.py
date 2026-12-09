@@ -2,7 +2,7 @@
 
   python3 scripts/ai_decision.py --dir ai_trader --session 2026-12-07 \
       --targets '{"QQQ": 0.6, "SPY": 0.3}' --reason "one line" \
-      --rules config/paper_rules.yaml --candidates config/candidates.yaml [--now 2026-12-07T14:29:00Z]
+      --rules config/paper_rules.yaml --candidates config/candidates.yaml
 
 Exit 0: <dir>/<session>.json written; one line on stdout.
 Exit 10: that session's file already exists; it is never overwritten; nothing written.
@@ -10,9 +10,8 @@ Exit 2: refused; one line on stderr naming the field; nothing written. The sessi
         at or before now, the session is not the first session to open after now, the session is
         not a session, or a field is bad.
 
-The script stamps `written_at` itself (now, or --now) and there is no flag to set it apart from
-now, to overwrite, or to skip a check. A symbol must be SPY, the symbol of the rule in use
-(--rules) or a candidate's (--candidates); ANT is always refused. The decision file is never
+The script stamps `written_at` itself, from its own clock, and there is no flag to set the time,
+to overwrite, or to skip a check. A symbol must be SPY, the symbol of the rule in use (--rules) or a candidate's (--candidates); ANT is always refused. The decision file is never
 written by hand.
 
 Paper only: the file is the only output. No market data, no outside call, no order.
@@ -140,10 +139,9 @@ def main(argv=None):
     ap.add_argument("--reason", required=True, help="one line")
     ap.add_argument("--rules", required=True, help="the rules file in use (config/paper_rules.yaml)")
     ap.add_argument("--candidates", required=True, help="the candidates file (config/candidates.yaml)")
-    ap.add_argument("--now", help="the instant to treat as now, YYYY-MM-DDTHH:MM:SSZ; default the clock")
     a = ap.parse_args(argv)
     try:
-        now = _utcnow() if a.now is None else ai_trader.parse_instant(a.now, "now")
+        now = _utcnow()
         path, d = write(a.dir, a.session, a.targets, a.reason, a.rules, a.candidates, now)
     except (OSError, ValueError) as e:
         print(f"ai_decision: refused: {' '.join(str(e).split())}", file=sys.stderr)

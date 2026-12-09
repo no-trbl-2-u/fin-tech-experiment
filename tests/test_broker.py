@@ -426,3 +426,155 @@ def _mu_r_blend(tmp_path):
     assert b.realised_pnl == pytest.approx(170.0)
     assert b.cash() == pytest.approx(10_170.0)
     assert b.positions() == {}
+
+
+# -- 26.11: a crypto buy short of cash at the open is filled for the cash, as an equity buy is -------------------
+# Port of proofs x/c02_cryptogap.py and x/c02b_threshold.py, made-up bars, the shipped costs file.
+
+REAL_CRYPTO = load_costs(COSTS_PATH)["crypto"]
+
+
+def _crypto_broker(tmp_path, cash, crypto=None, fractional=True):
+    led = Ledger(tmp_path / "c.jsonl")
+    cc = dict(REAL_CRYPTO if crypto is None else crypto)
+    return SimBroker(cash, relaxed_limits(), costs(crypto=cc), led, fractional=fractional), led
+
+
+def _crypto_bar(d, o):
+    return make_bars([d], [o], opens=[o], symbol="BTC/USD")[0]
+
+
+def _crypto_buy(b, qty, open_, est=100.0):
+    b.begin_session(_crypto_bar(D[1], open_))
+    return b.submit(Order("BTC/USD", "buy", qty, est_price=est, asset_class="crypto", signal_date=D[0]))
+
+
+def _clip_notes(led):
+    return [x["payload"] for x in led if x["kind"] == "note" and "clipped_buy" in x["payload"]]
+
+
+@pytest.mark.parametrize("gap", [0.003, 0.005, 0.0065, 0.012])
+def test_a26_crypto_buy_over_the_cash_at_the_open_is_filled_for_the_cash(tmp_path, gap):
+    b, led = _crypto_broker(tmp_path, 10_000)
+    open_ = 100.0 * (1 + gap)
+    price = open_ * (1 + (REAL_CRYPTO["half_spread_bps"] + REAL_CRYPTO["slippage_bps"]) / 1e4)
+    rate = REAL_CRYPTO["fee_taker_bps"] / 1e4
+    qty = 10_000 / (100.0 * (1 + 0.0035) * (1 + rate))        # sized on the signal close, in the buffer of the runner
+    qty = qty * 1.0005 if gap < 0.0035 else qty * 1.02         # ...and still over the cash at this open
+    full = qty * price * (1 + rate)
+    assert full > 10_000
+    r = _crypto_buy(b, qty, open_, est=9_990 / qty)            # the signal close the order was sized on
+    assert isinstance(r, Fill) and r.qty < qty
+    assert b.positions() == {"BTC/USD": r.qty}
+    step = price * (1 + rate) * 1e-6                           # the cost of one more 6-decimal step of the asset
+    assert 0 <= b.cash() < step
+    assert r.fee == pytest.approx(r.qty * r.price * rate)
+    notes = _clip_notes(led)
+    assert len(notes) == 1 and notes[0]["filled_qty"] == r.qty and notes[0]["reason"] == "cash short at the open"
+    assert "refusal" not in kinds(led) and b.n_refusals == 0
+
+
+def test_a26_rule_is_long_after_a_gap_of_030_and_050_percent_over_the_signal_close(tmp_path):
+    from engine.backtest import run
+    from engine.data import SessionClock, build_bar
+    from engine.strategies import BuyAndHold
+    cc = SessionClock(asset_class="crypto")
+    ds = [date(2024, 1, 1 + i) for i in range(5)]
+    for gap in (0.003, 0.005):
+        o = [100.0, 100.0 * (1 + gap), 100.0 * (1 + gap), 100.0 * (1 + gap), 100.0 * (1 + gap)]
+        bars = tuple(build_bar("BTC/USD", d, x, x, x, x, 1, cc) for d, x in zip(ds, o))
+        led = Ledger(tmp_path / f"g{gap}.jsonl")
+        b = SimBroker(10_000, relaxed_limits(), load_costs(COSTS_PATH), led)
+        run(BuyAndHold("BTC/USD"), bars, b, led, ds[0], ds[-1], asset_class="crypto")
+        assert b.positions().get("BTC/USD", 0) > 0, gap
+        assert b.n_refusals == 0 and b.n_fills == 1, gap
+        assert 0 <= b.cash() < 100, gap                          # the runner's sizing buffer leaves a little cash
+
+
+@pytest.mark.parametrize("cash", [999.99, 1234.5678, 77.77, 10_000.0, 3.1415])
+@pytest.mark.parametrize("open_", [100.0, 37123.456, 0.8123])
+def test_a26_the_cash_after_a_clipped_crypto_buy_is_under_one_more_step(tmp_path, cash, open_):
+    b, led = _crypto_broker(tmp_path, cash)
+    price = open_ * (1 + (REAL_CRYPTO["half_spread_bps"] + REAL_CRYPTO["slippage_bps"]) / 1e4)
+    rate = REAL_CRYPTO["fee_taker_bps"] / 1e4
+    qty = cash / (price * (1 + rate)) * 1.5
+    r = _crypto_buy(b, qty, open_, est=cash * 0.99 / qty)
+    assert isinstance(r, Fill)
+    assert 0 <= b.cash() < price * (1 + rate) * 1e-6 * (1 + 1e-9)
+    assert len(_clip_notes(led)) == 1
+
+
+def test_a27_crypto_buy_the_cash_cannot_buy_a_step_of_is_still_refused(tmp_path):
+    b, led = _crypto_broker(tmp_path, 0.00005)               # under one 6-decimal step of the asset
+    r = _crypto_buy(b, 1.0, 100.0, est=0.00001)                # the governor sees a price the cash covers
+    assert isinstance(r, Rejection) and r.source == "broker" and "insufficient cash" in r.reasons[0]
+    assert b.cash() == 0.00005 and b.positions() == {} and not _clip_notes(led) and "order" not in kinds(led)
+
+
+def test_a27_a_clipped_crypto_buy_under_one_dollar_is_refused_like_an_equity_one(tmp_path):
+    b, led = _crypto_broker(tmp_path, 0.5)
+    r = _crypto_buy(b, 1.0, 100.0, est=0.1)
+    assert isinstance(r, Rejection) and r.source == "broker" and "fill price" in r.reasons[0]
+    assert b.cash() == 0.5 and "order" not in kinds(led) and not _clip_notes(led)
+
+
+def test_a27_a_crypto_buy_that_fits_the_cash_is_not_clipped(tmp_path):
+    b, led = _crypto_broker(tmp_path, 10_000)
+    r = _crypto_buy(b, 10.0, 100.0)
+    assert isinstance(r, Fill) and r.qty == 10.0 and not _clip_notes(led)
+
+
+def test_a27_whole_share_equity_buy_is_never_clipped(tmp_path):
+    led = Ledger(tmp_path / "w.jsonl")
+    b = SimBroker(500, relaxed_limits(), costs(), led, fractional=False)
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 5, est_price=100, signal_date=D[0]))       # 5 x 110 = 550 > 500
+    assert isinstance(r, Rejection) and "insufficient cash" in r.reasons[0]
+    assert b.cash() == 500 and not _clip_notes(led)
+
+
+def test_a27_option_buy_is_never_clipped(tmp_path):
+    b, led = mk(tmp_path, cash=50)
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY261218C00100000", "buy", 1, est_price=1.0, asset_class="us_option", signal_date=D[0]))
+    assert isinstance(r, Rejection) and not _clip_notes(led) and b.cash() == 50 and b.positions() == {}
+
+
+def test_a27_equity_clip_is_unchanged(tmp_path):
+    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=0))
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 4.6, est_price=108, signal_date=D[0]))     # 4.6 x 110 = 506 > 500
+    assert isinstance(r, Fill) and r.qty == 4.545454 and r.price == 110
+    assert b.cash() == pytest.approx(500 - 4.545454 * 110)
+    n = _clip_notes(led)
+    assert len(n) == 1 and n[0]["filled_qty"] == 4.545454 and n[0]["reason"] == "cash short at the open"
+
+
+CLIP_PHRASE = "a fractional buy short of cash at the open is filled for the cash (equity and crypto) and refused only when nothing is affordable"
+
+
+@pytest.mark.parametrize("path", ["docs/specs/sim-broker.md", "docs/specs/alpaca-adapter.md",
+                                  "docs/specs/backtest-metrics.md"])
+def test_a28_each_spec_says_a_buy_short_of_cash_is_filled_for_the_cash(path):
+    import os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, path), encoding="utf-8") as f:
+        text = " ".join(f.read().split())
+    assert CLIP_PHRASE in text
+
+
+# ---- 26.22 (MU-H): the simulated broker fails closed too ----------------------------------------------------
+
+def test_mu_h_when_the_governor_check_raises_the_submit_is_a_logged_refusal(tmp_path, monkeypatch):
+    import engine.broker as eb
+
+    def boom(*a, **k):
+        raise ValueError("malformed limit")
+    monkeypatch.setattr(eb, "check", boom)
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[1])
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "governor" and "error before check" in r.reasons[0]
+    assert b.positions() == {} and b.cash() == 10_000
+    rows = list(led)
+    assert kinds(led) == ["refusal"] and rows[0]["payload"]["source"] == "governor"

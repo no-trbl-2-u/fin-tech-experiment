@@ -50,6 +50,8 @@ missing file is an empty list. An entry that trades as the rule in force or a ca
 is scored once, as that entry. A generated entry of `results` ends with `"generated": true`; no other entry has the
 key, so without the flag (or with an empty file) the forward file is byte for byte what it was. With --trials each
 scored generated entry is a registry line like any other result, so N counts it.
+Crypto drawdown (plan/27, chunk 27.9): a crypto entry of `results` and the btc-trend baseline row also carry
+`max_drawdown_all_days`, the drawdown of the curve before the cut to the benchmark's dates. Reported only.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -67,20 +69,21 @@ from functools import partial  # noqa: E402
 
 import yaml  # noqa: E402
 
-from engine import ai_trader, baselines, loop_log, paper_rules, trials  # noqa: E402
+from engine import ai_trader, baselines, loop_log, paper_rules, trials, warmup  # noqa: E402
 from engine.backtest import run, run_multi  # noqa: E402
 from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
 from engine.data import DataError, SessionClock, load_bars_csv  # noqa: E402
 from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
-from engine.metrics import compare  # noqa: E402
+from engine.metrics import compare, max_drawdown  # noqa: E402
 
 FORWARD_START = date(2026, 12, 3)
 CAPITAL = 2000.0
 GATE_DD = 0.75
 STRESS_MULTIPLIER = 2       # the second run of each rule and of the benchmark: this many times the costs
 UNKNOWN = "unknown"
+TOO_FEW = "too few days: {n} forward day, a return needs at least 2"      # 26.4: an entry's reason (A12)
 AI_KIND, AI_LABEL = "ai_trader", "AI trader"    # the AI trader's entry of `results` (plan/12)
 # The never-change shadow (plan/18, chunk 18.8; ADR-0036): the rule in force on the loop's day one, the first line of
 # log/decisions.jsonl on paper-config (2026-12-05), carried forward without change. Fixed here: no file or flag moves it.
@@ -96,12 +99,14 @@ def candidates(path, rules_path, generated_path=None):
     cur = paper_rules.load(rules_path) if rules_path else None
     if cur:
         out.append(({k: v for k, v in cur.items() if k not in ("set_on", "set_by", "reason")}, True))
+    seen = {loop_log.rule_key(o[0]) for o in out}         # 26.4: a rule written another way is the same rule
     for c in paper_rules.read(path) or []:
         paper_rules.check({**c, "set_on": FORWARD_START, "reason": "candidate"})
-        if not any(c == o[0] for o in out):
+        k = loop_log.rule_key(c)
+        if k not in seen:
+            seen.add(k)
             out.append((c, False))
     if generated_path is not None and Path(generated_path).exists():
-        seen = {loop_log.rule_key(o[0]) for o in out}
         for c in paper_rules.read(generated_path) or []:
             paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"}, strict=False)  # stored history (D19)
             k = loop_log.rule_key(c)
@@ -111,35 +116,50 @@ def candidates(path, rules_path, generated_path=None):
     return out
 
 
-def _curve(rule, bars, end, limits, costs, pnl=False, keep=None):
+def _all_days_drawdown(curve):
+    """The deepest fall from a running peak over a curve of every calendar day (27.9, D106), before the cut."""
+    return max_drawdown([float(p.equity) for p in curve])
+
+
+def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False):
     """`_run` of the rule's strategy. A crypto pair runs as crypto, as the btc-trend baseline does (20.6): the run
     steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
-    run and the doubled-cost run both cover exactly those dates."""
+    run and the doubled-cost run both cover exactly those dates. With `all_days`, a crypto rule's answer has one
+    more item at the end: the drawdown of the curve before that cut (27.9)."""
     crypto = paper_rules.is_crypto(rule["symbol"])
     extra = {"runner": partial(run, asset_class="crypto")} if crypto else {}   # equity keeps `_run`'s own default
     got = _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
                pnl=pnl, **extra)
+    full = _all_days_drawdown(got[0]) if crypto else None
     if crypto and keep is not None:
         got = ([p for p in got[0] if p.date in keep],) + got[1:]
-    return got
+    return got + (full,) if all_days and crypto else got
 
 
-def crypto_gap(sym, read, want, costs):
-    """Why a crypto candidate on `sym` cannot be scored, or None. `read(sym, asset_class)` gives its bars; `want`
-    is the benchmark's forward dates. Same answers as a baseline's (`score_baselines`): the file, the crypto
-    costs, and a completed bar on every benchmark date."""
+def candidate_gap(rule, read, want, costs):
+    """Why `rule` cannot be scored, or None. `read(sym, asset_class)` gives its symbol's bars; `want` is the
+    benchmark's forward dates. Same answers as a baseline's (`score_baselines`): the file, the crypto costs, and a
+    completed bar on every benchmark date; then, for a stock, no bar on another forward date (26.4); then
+    engine.warmup's: bars back to the first month or week the rule reads before FORWARD_START. A gap is the
+    entry's alone, never the file's."""
+    sym = rule["symbol"]
+    crypto = paper_rules.is_crypto(sym)
     try:
-        mine = read(sym, "crypto")
+        mine = read(sym, "crypto" if crypto else "us_equity")
     except (OSError, DataError, ValueError) as e:
         missing = isinstance(e, FileNotFoundError) or isinstance(e.__context__, FileNotFoundError)
-        return f"{sym}: " + ("no bars file" if missing else f"bars file not readable ({type(e).__name__})")
-    if "crypto" not in costs:
+        return f"{sym}: " + ("no bars file" if missing else f"bars file not readable ({type(e).__name__}: {e})")
+    if crypto and "crypto" not in costs:
         return f"{sym}: the costs file has no crypto section"
     have = {x.date for x in mine}
     lost = next((d for d in want if d not in have), None)
     if lost is not None:
         return f"{sym}: no completed bar on {lost.isoformat()}, a forward day of the benchmark's"
-    return None
+    if not crypto:                                        # a pair has a bar on weekends, a stock none off a session
+        extra = next((d for d in sorted(have) if d >= FORWARD_START and d not in set(want)), None)
+        if extra is not None:
+            return f"{sym}: has a bar on {extra.isoformat()}, not a forward day of the benchmark's"
+    return warmup.gap(rule, have, FORWARD_START)
 
 
 def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
@@ -216,6 +236,9 @@ def score_baselines(read, bcurve, limits, costs):
         if not bcurve:
             row.update(status="no bars", reason="no forward days yet")
             continue
+        if len(bcurve) < 2:
+            row.update(status="no bars", reason=TOO_FEW.format(n=len(bcurve)))
+            continue
         crypto = b.asset_class == "crypto"
         feeds, gap = {}, None
         for sym in b.symbols:
@@ -248,6 +271,7 @@ def score_baselines(read, bcurve, limits, costs):
             curve, fills, refusals = _run(strategy, feeds[b.symbols[0]], want[-1], limits, costs,
                                           partial(run, asset_class="crypto"))
             keep = set(want)
+            all_days = _all_days_drawdown(curve)              # 27.9: before the cut; reported only
             curve = [p for p in curve if p.date in keep]      # as engine/grid.py: the benchmark's sessions only
         elif len(feeds) > 1:
             curve, fills, refusals = _run(strategy, feeds, want[-1], limits, costs, run_multi)
@@ -256,6 +280,8 @@ def score_baselines(read, bcurve, limits, costs):
         m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
         row.update(status="ran", total_return=m["total_return"], max_drawdown=m["max_drawdown"], fills=fills,
                    refusals=refusals, curve=[[p.date.isoformat(), round(p.equity, 2)] for p in curve])
+        if crypto:
+            row["max_drawdown_all_days"] = all_days
     for row, b in zip(out, baselines.BASELINES):
         if b.asset_class == "crypto":                     # 20.9: crypto costs are guesses; the key is last, any status
             row["costs_assumed"] = True
@@ -351,6 +377,8 @@ def score_shadow(read, bcurve, limits, costs):
     row = {"rule": dict(SHADOW_RULE), "label": paper_rules.label(SHADOW_RULE), "since": SHADOW_SINCE}
     if not bcurve:
         return {**row, "status": "no bars", "reason": "no forward days yet"}
+    if len(bcurve) < 2:
+        return {**row, "status": "no bars", "reason": TOO_FEW.format(n=len(bcurve))}
     want = [p.date for p in bcurve]
     sym = SHADOW_RULE["symbol"]
     try:
@@ -459,25 +487,27 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                                "end_equity": float(bcurve[-1].equity)}      # 14.5: the base run, not rounded
     doubled = scale_costs(costs, STRESS_MULTIPLIER)
     bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
-    keep, not_run = set(fwd), []
+    keep, not_run, few = set(fwd), [], len(fwd) < 2       # one day has no return: every entry says so (26.4)
     for c, current, *made in cands:                      # a third item, true: a generated rule (19.3)
-        if paper_rules.is_crypto(c["symbol"]):           # 20.6: a gap is this entry's alone, never the file's
-            gap = crypto_gap(c["symbol"], read, fwd, costs)
-            if gap:
-                not_run.append({"rule": c, "label": paper_rules.label(c), "current": current, "reason": gap})
-                continue
+        gap = TOO_FEW.format(n=len(fwd)) if few else candidate_gap(c, read, fwd, costs)   # 20.6, 26.4: this entry's alone
+        if gap:
+            not_run.append({"rule": c, "label": paper_rules.label(c), "current": current, "reason": gap})
+            continue
         asset_class = "crypto" if paper_rules.is_crypto(c["symbol"]) else "us_equity"
-        base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep)
+        base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep, all_days=True)
+        full = base[4] if len(base) > 4 else None         # 27.9: a pair's drawdown before the cut
+        base = base[:4]
         curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
         if paper_rules.is_crypto(c["symbol"]):            # 20.9: its costs are guesses (config/costs.yaml); no evidence
             res["results"][-1]["costs_assumed"] = True
+            res["results"][-1]["max_drawdown_all_days"] = full     # 27.9: reported only, after costs_assumed
         if made and made[0]:
             res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
     if ai_dir is not None:                                # after every rule: a bad log costs them nothing
         had = set(load)
-        replay, feeds, described, note = ai_replay(ai_dir, bench, fwd, read,
-                                                   lambda sym: price_series(bars_file(bars_dir, sym), sym))
+        replay, feeds, described, note = (None, None, None, TOO_FEW.format(n=len(fwd))) if few else \
+            ai_replay(ai_dir, bench, fwd, read, lambda sym: price_series(bars_file(bars_dir, sym), sym))
         if replay is not None:
             try:
                 base = _run(replay, feeds, fwd[-1], limits, costs, run_multi, pnl=True)
