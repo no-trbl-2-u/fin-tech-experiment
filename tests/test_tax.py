@@ -73,6 +73,8 @@ WRONG = [
     ("not finite", "short_term_tax_rate: .inf\n", tax.OUT_OF_RANGE),
     ("not a number at all", "short_term_tax_rate: .nan\n", tax.OUT_OF_RANGE),
     ("not YAML", "short_term_tax_rate: [0.25\n", tax.NOT_READABLE),
+    ("a whole number too big for a float (A52)", "short_term_tax_rate: 1" + "0" * 400 + "\n", tax.NOT_READABLE),
+    ("a negative whole number too big for a float", "short_term_tax_rate: -1" + "0" * 400 + "\n", tax.NOT_READABLE),
 ]
 
 
