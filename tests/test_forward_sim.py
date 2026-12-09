@@ -1194,3 +1194,39 @@ def test_20_6_an_equity_only_file_has_no_not_run_key_and_the_old_keys_hold(tmp_p
     four_setup(tmp_path)
     assert run(tmp_path) == 0
     assert "not_run" not in out(tmp_path)
+
+
+# ---- plan/20, chunk 20.7 (A11): the series entry of a crypto pair says crypto -----------------------------------
+
+def test_20_7_a_crypto_pairs_series_entry_says_crypto_and_an_equity_entry_is_unchanged(tmp_path):
+    fwd, days = crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert r["series"]["BTC/USD"] == {"symbol": "BTC/USD", "feed": "unknown", "adjustment": "unknown",
+                                      "dividends": None, "asset_class": "crypto"}
+    assert r["series"]["SPY"] == r["benchmark_series"] and "asset_class" not in r["series"]["SPY"]
+
+
+def test_20_7_the_crypto_entry_reads_the_feed_from_its_meta_file(tmp_path):
+    write_csv(tmp_path / "BTC_USD.csv", [date(2026, 12, 3)], [1.0])
+    (tmp_path / "BTC_USD.meta.json").write_text(json.dumps(
+        {"symbol": "BTC/USD", "feed": "us", "adjustment": "raw", "asset_class": "crypto"}))
+    got = fs.price_series(tmp_path / "BTC_USD.csv", "BTC/USD")
+    assert got == {"symbol": "BTC/USD", "feed": "us", "adjustment": "unknown", "dividends": None,
+                   "asset_class": "crypto"}
+
+
+def test_20_7_a11_a_forward_file_with_a_crypto_candidate_passes_the_scorecard(tmp_path):
+    import loop_scorecard as sc
+    from engine import loop_log
+    fwd, days = crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    dec = tmp_path / "decisions.jsonl"
+    qqq = {"symbol": "QQQ", "strategy": "buyhold"}
+    loop_log.append(str(dec), {"date": fwd[1].isoformat(), "action": "changed", "rule_before": qqq,
+                               "rule_after": BTC_WEEKLY, "reason": "made up", "forward_days": 1, "attempt_count": 31})
+    card = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(tmp_path / "o.json"), "--out", str(card)]) == 0
+    got = json.loads(card.read_text(encoding="utf-8"))
+    assert got["changes"][0]["new_rule"]["status"] == "tracked"
+    assert out(tmp_path)["series"]["BTC/USD"]["asset_class"] == "crypto"

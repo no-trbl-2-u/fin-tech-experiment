@@ -766,7 +766,9 @@ Plan 20, chunk 20.6 (acceptance A9, A10). A candidate whose symbol is a crypto p
 
 A candidate that cannot be scored is **not run** and never stops another entry. The shape chosen (D?crypto-not-run-shape): a top-level list `not_run` of `{rule, label, current, reason}`, written only when it is not empty, so a file with no such candidate has the keys it had. It is not an entry of `results` because the scorecard requires a `curve` on the benchmark's dates for each of those. `load_forward`, the scorecard and the trial registry ignore `not_run`; a rule not run is not a trial. The reason is one of `<sym>: no bars file`, `<sym>: bars file not readable (<error>)`, `<sym>: the costs file has no crypto section` and `<sym>: no completed bar on <date>, a forward day of the benchmark's`, the last two the baselines' wording. The command line prints `<label>: not run (<reason>)`.
 
-Not done here: the crypto series description in `series`, and the scorecard's adjustment check (chunk 20.7); the workflow's fetch of the pair's bars (chunk 20.8); the costs-assumed mark (chunk 20.9).
+The series entry (chunk 20.7, acceptance A11): a pair's entry in `series` is `{"symbol", "feed", "adjustment": "unknown", "dividends": null, "asset_class": "crypto"}`, whatever its meta file says (only its `feed` is read). The key `asset_class` is there for a pair only; an equity entry has the four keys it had. `loop_scorecard.benchmark_series` accepts `asset_class` when it is `"crypto"` (any other value is refused), keeps it in its copy, and does not hold such an entry to the benchmark's adjustment: no adjustment applies to crypto. An equity entry, and a pair without the mark, are still held to it.
+
+Not done here: the workflow's fetch of the pair's bars (chunk 20.8); the costs-assumed mark (chunk 20.9).
 
 Tests: `tests/test_forward_sim.py`, the `test_20_6_*` tests.
 

@@ -170,12 +170,19 @@ def price_series(csv_path, sym):
     fetch_bars.py takes, and None with adjustment "unknown" when the meta file is missing, is not
     JSON, describes another symbol or a crypto fetch (no adjustment applies there), or names no
     such adjustment. Unknown is never reported as True.
+
+    A crypto pair (`paper_rules.is_crypto`) is described as crypto (20.7): its entry has adjustment "unknown",
+    dividends None and the extra key `asset_class: "crypto"`, whatever its meta file says; only its feed is read.
     """
     out = {"symbol": sym, "feed": UNKNOWN, "adjustment": UNKNOWN, "dividends": None}
+    crypto = paper_rules.is_crypto(sym)
     try:
         meta = json.loads(Path(meta_path(csv_path)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return out
+        return {**out, "asset_class": "crypto"} if crypto else out
+    if crypto:      # 20.7: a pair's entry says crypto; no adjustment applies to it, so the scorecard skips that check
+        feed = meta.get("feed") if isinstance(meta, dict) and meta.get("symbol") == sym else None
+        return {**out, "feed": feed if isinstance(feed, str) and feed else UNKNOWN, "asset_class": "crypto"}
     if not isinstance(meta, dict) or meta.get("symbol") != sym or meta.get("asset_class", "us_equity") != "us_equity":
         return out
     div = includes_dividends(meta.get("adjustment"))
