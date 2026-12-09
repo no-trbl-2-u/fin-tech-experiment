@@ -169,6 +169,44 @@ def test_a_registry_written_before_24_22_still_reads_with_the_same_counts(tmp_pa
     assert len(trials.read(p)) == 5
 
 
+def _line_2422(rule, key, run="0012", recorded="2026-12-07"):
+    """A grid line exactly as the code between chunks 24.22 and 20.9 stored it (the real registry's lines 143-146):
+    a crypto rule keyed by its canonical JSON, no series."""
+    return {"recorded": recorded, "source": "grid", "run": run, "rule": rule, "key": key,
+            "window": {"start": "2021-01-04", "end": "2024-12-02"}, "returns_sha256": None, "returns": None,
+            "costs": None, "gate": {"total_return": 1.0}}
+
+
+STORED_2422 = [
+    ({"cost_multiplier": 1, "strategy": "buyhold", "symbol": "BTC/USD"}, '{"strategy":"buyhold","symbol":"BTC/USD"}'),
+    ({"cost_multiplier": 1, "strategy": "trend_weekly", "symbol": "BTC/USD", "weeks": 26},
+     '{"strategy":"trend_weekly","symbol":"BTC/USD","weeks":26}'),
+    ({"cost_multiplier": 1, "strategy": "buyhold", "symbol": "ETH/USD"}, '{"strategy":"buyhold","symbol":"ETH/USD"}'),
+    ({"cost_multiplier": 1, "strategy": "trend_weekly", "symbol": "ETH/USD", "weeks": 26},
+     '{"strategy":"trend_weekly","symbol":"ETH/USD","weeks":26}'),
+]
+
+
+@pytest.mark.parametrize("rule,key", STORED_2422)
+def test_a_line_keyed_in_the_24_22_spelling_is_accepted(rule, key):
+    """The real registry holds four such lines; the append-only file is never rewritten, so check takes them."""
+    d = _line_2422(rule, key)
+    assert key != trials.distinct_key(rule)                               # really the old spelling
+    assert trials.check(d) is d
+
+
+def test_a_24_22_keyed_line_is_the_same_distinct_rule_as_one_written_today(tmp_path):
+    for rule, key in STORED_2422:
+        old = _line_2422(rule, key)
+        new = trials.line("grid", rule, ("2021-01-04", "2024-12-02"), run="0099", recorded="2026-12-09")
+        assert trials.counts([old])["distinct"] == 1
+        c = trials.counts([old, new])
+        assert (c["n"], c["distinct"], c["effective"]) == (2, 1, 1)       # one rule evaluated, not two
+    p = tmp_path / "trials.jsonl"
+    p.write_text("".join(json.dumps(_line_2422(r, k)) + "\n" for r, k in STORED_2422), encoding="utf-8")
+    assert trials.counts(trials.read(p))["distinct"] == 4
+
+
 def test_a_key_that_is_neither_spelling_is_refused():
     d = _fw({"symbol": "BTC/USD", "strategy": "trend"})
     with pytest.raises(trials.TrialsError, match="^key"):
