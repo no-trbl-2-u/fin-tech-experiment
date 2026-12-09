@@ -535,3 +535,9 @@ def test_20_5_a_crypto_symbol_is_refused_as_simulate_only(env, capsys):
     assert "crypto is simulate only" in capsys.readouterr().err
     assert go(env, "--symbol", "BTC/USD", "--strategy", "buyhold") == 2
     assert "crypto is simulate only" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("sym", ["BTC/USDT", "BTC/USDC", "ETH/BTC", "btc/usd", "BTC-USD"])
+def test_20_5_other_pair_shapes_are_refused_by_the_paper_run(env, capsys, sym):
+    assert go(env, "--symbol", sym, "--strategy", "buyhold") == 2
+    assert capsys.readouterr().err

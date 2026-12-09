@@ -848,7 +848,7 @@ def test_20_3_a4_step_2_compares_last_date_with_the_last_session_completed_by_ne
 
 def test_20_3_a5_the_loops_date_is_the_et_date_and_says_why():
     text = section("Steps")
-    assert "The loop's date is the New York (ET) date of the session being decided" in text
+    assert "The loop's date is today's calendar date in New York (ET)" in text
     for use in ("`--date`", "the log page", "the idea's `date`"):
         assert use in text, use
     assert "Monday" in text and "00:00 UTC" in text
@@ -871,3 +871,32 @@ def test_20_3_hard_limits_hold_word_for_word():
     limits = section("Hard limits")
     assert "- Paper only. Never place, cancel or modify orders yourself; the `paper-run` workflow does that through the governor. Never touch live trading or money." in SKILL
     assert "Push only to the `paper-config` branch, and to one `idea/<date>` branch that changes `plan/CANDIDATES.md` and nothing else. Never to `main`." in limits
+
+
+# ---- plan/20 review fixes: no early or doubled dispatch, the loop's date, when a rule is first traded ----------
+
+def test_20_3_step_2_waits_for_a_queued_or_running_daily_sim_instead_of_dispatching():
+    s2 = step("forward simulation")[1]
+    assert "gh run list --workflow daily-sim.yml --status queued" in s2
+    assert "gh run list --workflow daily-sim.yml --status in_progress" in s2
+    assert "wait for it" in s2 and "instead of dispatching a second" in s2
+
+
+def test_20_3_step_2_never_dispatches_before_0015_utc():
+    s2 = step("forward simulation")[1]
+    assert "Never dispatch before 00:15 UTC" in s2 and "23:30 UTC" in s2
+
+
+def test_20_3_the_loops_date_is_the_new_york_calendar_date_and_a_no_session_day_logs_no_decision():
+    m = re.search(r"The loop's date is.*?\n", SKILL)
+    para = " ".join(m.group(0).split())
+    assert "today's calendar date in New York" in para
+    assert "no-session day" in para and "no decision is logged" in para
+    assert "no-session day" in step("AI trader")[1] and "today's New York calendar date" in step("AI trader")[1]
+
+
+def test_20_3_a_rule_changed_tonight_is_first_traded_at_the_next_evenings_paper_run():
+    s7 = step("Write the log")[1]
+    assert "comes before this loop" in s7
+    assert "first traded at the next evening's run" in s7
+    assert "picks the rules up at its 6:43 pm" not in s7

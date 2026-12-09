@@ -1128,3 +1128,10 @@ def test_20_7_a_bad_asset_class_is_refused():
     f["series"]["BTC/USD"]["asset_class"] = "stock"
     with pytest.raises(sc.ScorecardError, match="asset_class"):
         sc.benchmark_series(f)
+
+
+def test_20_7_the_crypto_mark_needs_a_pair_symbol():
+    f = crypto_file()
+    f["series"]["QQQ"] = {**series("QQQ", "raw"), "asset_class": "crypto"}
+    with pytest.raises(sc.ScorecardError, match="asset_class"):
+        sc.benchmark_series(f)

@@ -60,12 +60,22 @@ def is_crypto(symbol):
     return isinstance(symbol, str) and _PAIR.fullmatch(symbol) is not None
 
 
+def is_equity_ticker(symbol):
+    """True for the plain US equity ticker shape `check` accepts: one to five capital letters."""
+    return isinstance(symbol, str) and symbol.isalpha() and symbol.isupper() and len(symbol) <= 5
+
+
 def refuse_crypto(symbol):
-    """RulesError when `symbol` is a crypto pair: crypto is simulate only, so no paper rule or paper run takes it
-    (plan/20, A8). Candidates, the decision log, the trial registry and the scorecard do not call this."""
-    if is_crypto(symbol):
+    """RulesError when `symbol` is not a plain US equity ticker: crypto is simulate only, so no paper rule or paper
+    run takes a pair (`BTC/USD`) or any other shape with a `/` (`BTC/USDT`, `ETH/BTC`, `btc/usd`), nor any other
+    symbol that is not a ticker (`BTC-USD`). Candidates, the decision log, the trial registry and the scorecard do
+    not call this (plan/20, A8)."""
+    if isinstance(symbol, str) and "/" in symbol:
         raise RulesError(f"symbol {symbol}: crypto is simulate only; the paper rules and the paper run take "
                          "a US equity ticker")
+    if not is_equity_ticker(symbol):
+        raise RulesError(f"symbol {symbol!r}: the paper rules and the paper run take a US equity ticker "
+                         "(one to five capitals); crypto is simulate only")
 
 
 def regimes(r):
@@ -92,7 +102,7 @@ def check(r, strict=True):
         if k not in r:
             raise RulesError(f"missing {k}")
     sym = r["symbol"]
-    equity = isinstance(sym, str) and sym.isalpha() and sym.isupper() and len(sym) <= 5
+    equity = is_equity_ticker(sym)
     if not equity and not is_crypto(sym):
         raise RulesError("symbol: one US equity ticker, or a crypto pair such as BTC/USD, capitals only")
     unread = sorted(set(r) - COMMON_KEYS - set(_type(r).keys))

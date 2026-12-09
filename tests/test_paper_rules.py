@@ -187,3 +187,14 @@ def test_a8_the_loader_refuses_a_crypto_symbol_and_says_it_is_simulate_only(tmp_
     with pytest.raises(pr.RulesError, match="crypto is simulate only"):
         pr.load(f)
     assert pr.check(pr.read(f))["symbol"] == "BTC/USD"      # candidates, the log and the scorecard still read it
+
+
+@pytest.mark.parametrize("sym", ["BTC/USDT", "BTC/USDC", "ETH/BTC", "btc/usd", "BTC-USD", "BTC/USD"])
+def test_20_5_refuse_crypto_refuses_any_slash_and_any_non_ticker_shape(sym):
+    with pytest.raises(pr.RulesError):
+        pr.refuse_crypto(sym)
+
+
+def test_20_5_refuse_crypto_takes_a_plain_ticker():
+    pr.refuse_crypto("QQQ")
+    pr.refuse_crypto("SPY")

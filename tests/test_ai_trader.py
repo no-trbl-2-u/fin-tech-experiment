@@ -451,3 +451,10 @@ def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, caps
 def test_a_candidates_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, capsys, bad, word):
     (box / "candidates.yaml").write_text("- {symbol: SPY, strategy: trend, " + bad + "}\n", encoding="utf-8")
     assert_refused(box, capsys, "candidates", says=word)
+
+
+def test_20_5_a_crypto_pair_in_the_rules_file_is_refused_but_a_candidate_pair_is_allowed(box, capsys):
+    (box / "pair.yaml").write_text(RULES.replace("QQQ", "BTC/USD"), encoding="utf-8")
+    assert_refused(box, capsys, "rules", "simulate only", rules="pair.yaml")
+    (box / "pc.yaml").write_text("- {symbol: BTC/USD, strategy: buyhold}\n", encoding="utf-8")
+    assert "BTC/USD" in ad.load_symbols(box / "paper_rules.yaml", box / "pc.yaml")

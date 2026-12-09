@@ -380,3 +380,27 @@ def test_check_rules_refuses_an_unread_key(box, capsys):
     assert run(box) == 0
     rc, _, err = check(box, capsys, rules="unread.yaml")
     assert rc == 2 and "months: strategy buyhold does not read it" in err
+
+
+# ---- plan/20, chunk 20.5: the decision gate refuses a crypto pair in the rules file ---------------------------
+PAIRFILE = "symbol: BTC/USD\nstrategy: trend_weekly\nweeks: 26\nset_on: 2026-12-07\nset_by: claude\nreason: \"x\"\n"
+
+
+def test_20_5_after_a_crypto_pair_is_refused_and_nothing_is_logged(box, capsys):
+    (box / "pair.yaml").write_text(PAIRFILE, encoding="utf-8")
+    capsys.readouterr()
+    assert run(box, after="pair.yaml") == 2
+    assert "simulate only" in capsys.readouterr().err
+    assert lines(box) is None
+
+
+def test_20_5_check_rules_refuses_a_crypto_pair(box, capsys):
+    assert run(box) == 0
+    (box / "pair.yaml").write_text(PAIRFILE, encoding="utf-8")
+    rc, out, err = check(box, capsys, rules="pair.yaml")
+    assert rc == 2 and "simulate only" in err
+
+
+def test_20_5_before_may_still_read_a_pair(box):
+    (box / "pair.yaml").write_text(PAIRFILE, encoding="utf-8")
+    assert run(box, before="pair.yaml", after="hold.yaml") == 0

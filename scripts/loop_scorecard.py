@@ -266,6 +266,8 @@ def _one_series(field, s, symbol):
     if "asset_class" in s:          # 20.7: a crypto pair's entry says so; no other value is known
         if s["asset_class"] != "crypto":
             raise _bad(field, f"asset_class must be 'crypto' when it is there, not {s['asset_class']!r}")
+        if not paper_rules.is_crypto(symbol):
+            raise _bad(field, f"asset_class 'crypto' is for a pair such as BTC/USD, not {symbol!r}")
         out["asset_class"] = "crypto"
     return out
 
