@@ -756,6 +756,20 @@ Chunk 15.3 (closes A2), the same file:
 - The scorecard reads the file as written: `test_the_scorecard_takes_a_file_with_all_four_baselines_and_with_two_that_have_no_bars`.
 - In `tests/test_forward_ai_trader.py`, `test_a_symbol_with_other_forward_days_gives_no_entry_and_leaves_no_trace` now uses DIA, a symbol no baseline loads; IWM is one of `dual-momentum`'s.
 
+## Crypto candidates in the forward file
+
+Plan 20, chunk 20.6 (acceptance A9, A10). A candidate whose symbol is a crypto pair (`BTC/USD`, `engine.paper_rules.is_crypto`) runs as crypto, by the path the `btc-trend` baseline has:
+
+- Its bars load with `asset_class="crypto"` (one bar a calendar day, complete at 00:00 UTC the next day) and the run is `partial(run, asset_class="crypto")`. Its orders are stamped `crypto`, so the crypto fee, spread and slippage of `config/costs.yaml` and the crypto position-cap exemption of `config/limits.yaml` apply. The run steps through weekends; a weekend bar does not raise.
+- The curve is cut to the benchmark's forward dates, for the base run and for the doubled-cost run alike, so `compare` sees identical dates and the entry's curve is exactly the benchmark's (the scorecard requires that).
+- The entry sits in `results` like any rule, with every key an equity entry has.
+
+A candidate that cannot be scored is **not run** and never stops another entry. The shape chosen (D?crypto-not-run-shape): a top-level list `not_run` of `{rule, label, current, reason}`, written only when it is not empty, so a file with no such candidate has the keys it had. It is not an entry of `results` because the scorecard requires a `curve` on the benchmark's dates for each of those. `load_forward`, the scorecard and the trial registry ignore `not_run`; a rule not run is not a trial. The reason is one of `<sym>: no bars file`, `<sym>: bars file not readable (<error>)`, `<sym>: the costs file has no crypto section` and `<sym>: no completed bar on <date>, a forward day of the benchmark's`, the last two the baselines' wording. The command line prints `<label>: not run (<reason>)`.
+
+Not done here: the crypto series description in `series`, and the scorecard's adjustment check (chunk 20.7); the workflow's fetch of the pair's bars (chunk 20.8); the costs-assumed mark (chunk 20.9).
+
+Tests: `tests/test_forward_sim.py`, the `test_20_6_*` tests.
+
 ## Opens in the forward file
 
 Code: `scripts/forward_sim.py` (`forward_opens`), chunk 14.1 of plan 14. The forward file has a top-level `opens`, read by the gap report (`scripts/sim_gap.py`, `docs/specs/sim-gap.md`). The scorecard does not read it.

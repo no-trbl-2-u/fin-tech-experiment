@@ -111,9 +111,34 @@ def candidates(path, rules_path, generated_path=None):
     return out
 
 
-def _curve(rule, bars, end, limits, costs, pnl=False):
-    return _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
-                pnl=pnl)
+def _curve(rule, bars, end, limits, costs, pnl=False, keep=None):
+    """`_run` of the rule's strategy. A crypto pair runs as crypto, as the btc-trend baseline does (20.6): the run
+    steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
+    run and the doubled-cost run both cover exactly those dates."""
+    crypto = paper_rules.is_crypto(rule["symbol"])
+    got = _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
+               partial(run, asset_class="crypto") if crypto else run, pnl=pnl)
+    if crypto and keep is not None:
+        got = ([p for p in got[0] if p.date in keep],) + got[1:]
+    return got
+
+
+def crypto_gap(sym, read, want, costs):
+    """Why a crypto candidate on `sym` cannot be scored, or None. `read(sym, asset_class)` gives its bars; `want`
+    is the benchmark's forward dates. Same answers as a baseline's (`score_baselines`): the file, the crypto
+    costs, and a completed bar on every benchmark date."""
+    try:
+        mine = read(sym, "crypto")
+    except (OSError, DataError, ValueError) as e:
+        missing = isinstance(e, FileNotFoundError) or isinstance(e.__context__, FileNotFoundError)
+        return f"{sym}: " + ("no bars file" if missing else f"bars file not readable ({type(e).__name__})")
+    if "crypto" not in costs:
+        return f"{sym}: the costs file has no crypto section"
+    have = {x.date for x in mine}
+    lost = next((d for d in want if d not in have), None)
+    if lost is not None:
+        return f"{sym}: no completed bar on {lost.isoformat()}, a forward day of the benchmark's"
+    return None
 
 
 def _run(strategy, bars, end, limits, costs, runner=run, pnl=False):
@@ -355,10 +380,10 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                               if x.known_at <= now)       # drop today's bar before it is complete
         return load[sym]
 
-    def bars(sym):
+    def bars(sym, asset_class="us_equity"):
         if sym not in series:
             series[sym] = price_series(bars_file(bars_dir, sym), sym)
-        return read(sym)
+        return read(sym, asset_class)
 
     used = copy.deepcopy(costs)                           # the costs as loaded, for `costs_used`
     b = bars(bench)
@@ -381,9 +406,16 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                                "end_equity": float(bcurve[-1].equity)}      # 14.5: the base run, not rounded
     doubled = scale_costs(costs, STRESS_MULTIPLIER)
     bcurve2, _, _ = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, doubled)
+    keep, not_run = set(fwd), []
     for c, current, *made in cands:                      # a third item, true: a generated rule (19.3)
-        base = _curve(c, bars(c["symbol"]), fwd[-1], limits, costs, pnl=True)
-        curve2, _, _ = _curve(c, bars(c["symbol"]), fwd[-1], limits, doubled)
+        if paper_rules.is_crypto(c["symbol"]):           # 20.6: a gap is this entry's alone, never the file's
+            gap = crypto_gap(c["symbol"], read, fwd, costs)
+            if gap:
+                not_run.append({"rule": c, "label": paper_rules.label(c), "current": current, "reason": gap})
+                continue
+        asset_class = "crypto" if paper_rules.is_crypto(c["symbol"]) else "us_equity"
+        base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep)
+        curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
         if made and made[0]:
             res["results"][-1]["generated"] = True        # additive, last: every other key is as it was
@@ -406,6 +438,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
                                    **_result(None, AI_LABEL, False, base, curve2, bcurve, bcurve2),
                                    "decisions": len(replay.used)})
         res["ai_trader_note"] = note
+    if not_run:                                           # 20.6: only when there is one, so older files keep their keys
+        res["not_run"] = not_run
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
@@ -456,6 +490,8 @@ def main(argv=None):
     sh = res["shadow"]
     print(f"    never-change shadow {sh['label']}: " + (f"{sh['total_return']:+.2%}" if sh["status"] == "ran"
                                                       else f"{sh['status']} ({sh['reason']})"))
+    for n in res.get("not_run", []):
+        print(f"    {n['label']}: not run ({n['reason']})")
     for b in res["baselines"]:
         print(f"    baseline {b['label']}: " + (f"{b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}"
                                                 if b["status"] == "ran" else f"{b['status']} ({b['reason']})"))
