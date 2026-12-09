@@ -256,5 +256,5 @@ def test_eight_candidates_on_one_path_of_the_real_tuning_window(cfg):
     p = pp.tuning_params()
     rules = pp.load_candidates()
     out = pp.simulate_path("block_shuffle", p, 60, random.Random(20261208), rules, limits, costs)
-    assert len(out) == len(rules) and all(len(r) == 59 for r in rules and out)
+    assert len(out) == len(rules) and all(len(r) == 59 for r in out)
     assert all(math.isfinite(x) and abs(x) < 0.5 for r in out for x in r)
