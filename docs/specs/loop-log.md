@@ -1144,7 +1144,7 @@ Code: `engine/trials.py` (plan spec 18, chunk 18.1, acceptance A1; ADR-0036). Ev
 | `source` | `grid` (`scripts/run_grid.py` or a stored `results/grid-NNNN.json`), `backtest` (a stored `results/NNNN-*.json`), `forward` (an entry of a forward file's `results`) or `loop`. |
 | `run` | The experiment number for a grid or a backtest; null for a forward evaluation. |
 | `rule` | The rule as evaluated: a grid's whole `combo` (its cost dial and any limit dial included), a forward entry's `rule`, or null for the AI trader. |
-| `key` | `distinct_key(rule)`: the rule as it trades, by `engine.loop_log.rule_key` for the paper keys plus `; k=v` for any other key, the cost dial left out. `AI trader` for null. |
+| `key` | `distinct_key(rule)`: the rule as it trades, by `engine.loop_log.rule_key` for the paper keys plus `; k=v` for any other key, the cost dial left out. A rule outside the paper table (a crypto symbol, `rotate`) is keyed from its canonical form, so a `reason`, key order and number spelling do not change it (24.22). `AI trader` for null. `check` also accepts the key as written before 24.22 (`_legacy_key`), so an older file reads with the same N, distinct and effective counts; the counts use the stored key and never rewrite it. |
 | `window` | `{start, end}` of the evaluation. |
 | `returns` | The return series as `[date, return]` pairs (weekly for a grid run with `--trials`, daily for a forward entry), or null when none was kept (a stored result file keeps no curve). |
 | `returns_sha256` | sha256 of `returns` as stored (compact JSON), or null. |
@@ -1155,7 +1155,7 @@ Fields are added, never renamed. A line is never deleted or rewritten, so a cand
 
 ### One evaluation, one line
 
-`identity(line)` is the source, the run, the whole rule and the window start. `append` skips a line whose identity is already in the file. A forward test that grows by a day keeps its window start, so a rule is counted once per forward start however many days it is scored. A grid's combinations are counted once per experiment, each cost dial value on its own line.
+`identity(line)` is the source, the run, the whole rule in its canonical form (`canonical_rule`: `reason`, `set_on` and `set_by` left out, a whole-number float read as the int, a default spelled out such as trend 10 months, momentum 12 or weekly 40, a paper key the strategy does not read left out) and the window start; so `1` and `1.0`, key order and a default written out are one evaluation (24.22). `append` skips a line whose identity is already in the file. A forward test that grows by a day keeps its window start, so a rule is counted once per forward start however many days it is scored. A grid's combinations are counted once per experiment, each cost dial value on its own line.
 
 ### The three counts
 
@@ -1176,7 +1176,7 @@ On 2026-12-06 the stored result files give 153 lines and 38 distinct rules, the 
 
 ### Tests (`tests/test_trials.py`)
 
-Made-up series and bars only. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
+Made-up series and bars only. One rule written two ways is one evaluation; a crypto or rotate rule has one key whatever its `reason`, order or spelling; a file with pre-24.22 keys reads with the same counts. A line's fields and hash; each bad field refused by name; the key ignores order, spelling and the cost dial and keeps `out`; append-only, a grown forward test not counted twice, a pruned candidate stays counted (A1), a new candidate adds one; a corrupt line named by number; `n`, `distinct` and `effective` with and without series; correlation needs shared dates; the stored files of `results/` give 41 distinct rules (the audit's 38 plus the three volatility targets of experiments 0026 and 0027); `run_grid.py --trials` adds one line per combination and leaves the result file as it was; `forward_sim.py --trials` adds its entries once; `loop_decision.py --trials` takes the count from the registry, counts the stored result files, never goes below the last line and writes nothing on a refused line.
 
 ## Overfitting in the scorecard
 

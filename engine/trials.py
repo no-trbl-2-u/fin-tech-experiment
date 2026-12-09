@@ -26,7 +26,7 @@ import math
 import os
 from datetime import date
 
-from engine import loop_log
+from engine import loop_log, paper_rules
 
 FIELDS = ("recorded", "source", "run", "rule", "key", "window", "returns_sha256", "returns", "costs", "gate")
 SOURCES = ("grid", "backtest", "forward", "loop")
@@ -35,6 +35,8 @@ MIN_OVERLAP = 20             # fewer common dates than this: the correlation is 
 PLACES = 10
 AI_KEY = "AI trader"         # the AI trader's entry of a forward file: one rule tried (ADR-0034)
 DROP_FROM_KEY = ("cost_multiplier",)
+# the defaults of paper_rules.TABLE, in data form (a test holds the two together)
+DEFAULTS = {"trend": {"months": 10}, "trend_weekly": {"weeks": 40}, "tsmom": {"months": 12}}
 
 
 class TrialsError(ValueError):
@@ -52,18 +54,64 @@ def _canon(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
-def distinct_key(rule):
-    """One string per rule as it trades: symbol, strategy and parameters; the cost dial left out.
+def _number(v):
+    """Numbers as numbers: a float that is a whole number is the int (1.0 is 1); lists and objects inside out."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, float) and math.isfinite(v) and v == int(v):
+        return int(v)
+    if isinstance(v, list):
+        return [_number(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _number(x) for k, x in v.items()}
+    return v
 
-    Paper-rule keys go through `engine.loop_log.rule_key` (so defaults and number spellings do not
-    matter); any other key a grid combination holds (`out`, a limit dial) is added as `k=v`. `None`
-    is the AI trader.
-    """
+
+def canonical_rule(rule):
+    """The rule in one form (24.22, D33): notes (`reason`, `set_on`, `set_by`) left out, numbers as numbers,
+    a default spelled out (trend 10 months, momentum 12, weekly 40) and, for a strategy of the paper table,
+    a paper key it does not read left out. Other keys (`out`, a limit dial, the cost dial) stay. `None` stays."""
+    if not isinstance(rule, dict):
+        return rule
+    r = {k: _number(v) for k, v in rule.items() if k not in loop_log.RULE_META}
+    strat = r.get("strategy")
+    if isinstance(strat, str) and strat in paper_rules.TABLE:
+        unread = set(loop_log.RULE_KEYS) - {"symbol", "strategy", "vol_target"} - set(paper_rules.TABLE[strat].keys)
+        r = {k: v for k, v in r.items() if k not in unread}
+        for k, v in DEFAULTS.get(strat, {}).items():
+            r.setdefault(k, v)
+    return r
+
+
+def _legacy_key(rule):
+    """`distinct_key` as written before 24.22. `check` still accepts a stored key in this spelling."""
     if rule is None:
         return AI_KEY
     if not isinstance(rule, dict):
         raise TrialsError("rule: must be an object or null")
     rule = {k: v for k, v in rule.items() if k not in DROP_FROM_KEY}
+    paper = {k: v for k, v in rule.items() if k in loop_log.RULE_KEYS}
+    extra = {k: v for k, v in rule.items() if k not in loop_log.RULE_KEYS}
+    try:
+        base = loop_log.rule_key(paper)
+    except loop_log.LoopLogError:
+        base = _canon(paper)
+    return base + "".join(f"; {k}={_canon(extra[k])}" for k in sorted(extra))
+
+
+def distinct_key(rule):
+    """One string per rule as it trades: symbol, strategy and parameters; the cost dial left out.
+
+    Paper-rule keys go through `engine.loop_log.rule_key`; a rule outside the paper table (a crypto
+    symbol, `rotate`) is written from its canonical form, so a `reason`, key order, a default spelled
+    out and number spelling make no difference. Any other key a grid combination holds (`out`, a limit
+    dial) is added as `k=v`. `None` is the AI trader.
+    """
+    if rule is None:
+        return AI_KEY
+    if not isinstance(rule, dict):
+        raise TrialsError("rule: must be an object or null")
+    rule = {k: v for k, v in canonical_rule(rule).items() if k not in DROP_FROM_KEY}
     paper = {k: v for k, v in rule.items() if k in loop_log.RULE_KEYS}
     extra = {k: v for k, v in rule.items() if k not in loop_log.RULE_KEYS}
     try:
@@ -114,7 +162,7 @@ def check(d):
         raise TrialsError(f"source: must be one of {list(SOURCES)}")
     if d["run"] is not None and (not isinstance(d["run"], str) or not d["run"]):
         raise TrialsError("run: must be a word or null")
-    if d["key"] != distinct_key(d["rule"]):
+    if d["key"] not in (distinct_key(d["rule"]), _legacy_key(d["rule"])):      # a line from before 24.22 keeps its key
         raise TrialsError("key: is not the rule's key")
     w = d["window"]
     if not isinstance(w, dict) or set(w) != {"start", "end"} or not _iso(w["start"]) or not _iso(w["end"]) \
@@ -141,8 +189,9 @@ def check(d):
 
 
 def identity(d):
-    """What makes two lines the same evaluation: source, run, the full rule and the window start."""
-    return _canon([d["source"], d["run"], d["rule"], d["window"]["start"]])
+    """What makes two lines the same evaluation: source, run, the full rule (its canonical form: 1 and 1.0,
+    a default spelled out and a `reason` make no difference) and the window start."""
+    return _canon([d["source"], d["run"], canonical_rule(d["rule"]), d["window"]["start"]])
 
 
 def read(path):

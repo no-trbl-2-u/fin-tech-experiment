@@ -83,6 +83,97 @@ def test_distinct_key_ignores_order_spelling_and_cost_dial_and_keeps_other_dials
     assert trials.distinct_key(None) == trials.AI_KEY
 
 
+def _fw(rule, end="2026-12-05", start="2026-12-03", source="forward", run=None):
+    return trials.line(source, rule, (start, end), run=run, recorded="2026-12-08")
+
+
+def test_one_rule_written_two_ways_is_one_evaluation():
+    """A41: 1 and 1.0, a default spelled out, key order and a note are one evaluation."""
+    a = _fw({"symbol": "QQQ", "strategy": "buyhold", "vol_target": 1})
+    b = _fw({"vol_target": 1.0, "strategy": "buyhold", "symbol": "QQQ", "reason": "day 2"})
+    assert trials.identity(a) == trials.identity(b)
+    t1 = _fw({"symbol": "QQQ", "strategy": "trend"})
+    t2 = _fw({"symbol": "QQQ", "strategy": "trend", "months": 10})
+    assert trials.identity(t1) == trials.identity(t2)
+    assert len(trials.new_lines([], [a, b, t1, t2])) == 2
+    g1 = _fw({**QQQ_VT, "cost_multiplier": 1}, source="grid", run="0099")
+    g2 = _fw({**QQQ_VT, "cost_multiplier": 1.0}, source="grid", run="0099")
+    assert trials.identity(g1) == trials.identity(g2)
+
+
+def test_unlike_rules_stay_unlike_in_identity():
+    base = {"symbol": "QQQ", "strategy": "trend"}
+    ids = {trials.identity(_fw(r)) for r in (
+        base, {**base, "months": 6}, {**base, "vol_target": 0.15}, {**base, "symbol": "SPY"},
+        {**base, "out": "IEF"}, {**base, "cost_multiplier": 2})}
+    assert len(ids) == 6
+    assert trials.identity(_fw({**base, "months": 6})) != trials.identity(_fw({**base, "months": 6.5}))
+
+
+def test_defaults_in_trials_match_the_paper_table():
+    from engine import paper_rules
+    for strat, key in (("trend", "months"), ("trend_weekly", "weeks"), ("tsmom", "months")):
+        dflt = trials.DEFAULTS[strat][key]
+        r = {"symbol": "QQQ", "strategy": strat, "set_on": None}
+        assert paper_rules.label(r) == paper_rules.label({**r, key: dflt})
+
+
+@pytest.mark.parametrize("rule", [
+    {"symbol": "BTC/USD", "strategy": "trend"},
+    {"symbol": "QQQ", "strategy": "rotate", "assets": ["QQQ", "IEF"], "lookback": 6, "top": 1},
+])
+def test_a_crypto_or_rotate_rule_has_one_key(rule):
+    """A42: a reason, key order and number spelling do not change the distinct key."""
+    k = trials.distinct_key(rule)
+    assert trials.distinct_key({**rule, "reason": "day 2"}) == k
+    assert trials.distinct_key({**rule, "reason": "other", "set_on": "2026-12-01", "set_by": "claude"}) == k
+    assert trials.distinct_key(dict(reversed(list(rule.items())))) == k
+    spelled = {kk: (float(v) if isinstance(v, int) and not isinstance(v, bool) else v) for kk, v in rule.items()}
+    assert trials.distinct_key(spelled) == k
+    assert trials.distinct_key({**rule, "cost_multiplier": 3}) == k
+
+
+def test_crypto_default_written_out_is_the_same_key():
+    assert trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend"}) == \
+        trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend", "months": 10})
+    assert trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend", "months": 6}) != \
+        trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend"})
+
+
+def _legacy_line(rule, source="forward", start="2026-12-03", run=None):
+    """A line as written before 24.22: its key is the old spelling."""
+    d = trials.line(source, {"symbol": "QQQ", "strategy": "buyhold"}, (start, "2026-12-05"), run=run,
+                    recorded="2026-12-08")
+    d["rule"] = rule
+    d["key"] = trials._legacy_key(rule)
+    return d
+
+
+def test_a_registry_written_before_24_22_still_reads_with_the_same_counts(tmp_path):
+    """A43: old keys (a reason in the key, an unspelled number) are accepted and counted as stored."""
+    rules = [{"symbol": "BTC/USD", "strategy": "trend", "reason": "day 1"},
+             {"symbol": "BTC/USD", "strategy": "trend", "reason": "day 2"},
+             {"symbol": "QQQ", "strategy": "rotate", "lookback": 6.0},
+             {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}]
+    old = [_legacy_line(r, start=f"2026-12-0{i + 1}") for i, r in enumerate(rules)]
+    assert old[0]["key"] != trials.distinct_key(rules[0])                # really the old spelling
+    p = tmp_path / "trials.jsonl"
+    p.write_text("".join(json.dumps(d) + "\n" for d in old), encoding="utf-8")
+    got = trials.read(p)
+    assert got == old
+    c = trials.counts(got)
+    assert (c["n"], c["distinct"], c["effective"]) == (4, 4, 4)           # as stored, not recomputed
+    new = trials.line("forward", rules[3], ("2026-12-09", "2026-12-10"), recorded="2026-12-09")
+    assert trials.append(p, [new]) == [new]                               # a new-spelling line sits beside them
+    assert len(trials.read(p)) == 5
+
+
+def test_a_key_that_is_neither_spelling_is_refused():
+    d = _fw({"symbol": "BTC/USD", "strategy": "trend"})
+    with pytest.raises(trials.TrialsError, match="^key"):
+        trials.check({**d, "key": "BTC trend (made up)"})
+
+
 # ---- the file -------------------------------------------------------------------------------------
 
 def test_append_is_append_only_and_skips_the_same_evaluation(tmp_path):
