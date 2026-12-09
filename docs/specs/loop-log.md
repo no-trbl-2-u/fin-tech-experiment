@@ -124,6 +124,15 @@ Exit codes (the convention of `scripts/alerts.py`):
 
 On a corrupt record the loop reports the line number, writes no decision line that day and leaves the file for the owner.
 
+### `--check-rules` (D39, P1-A, P1-C)
+
+`loop_decision.py --check-rules <rules file> --log <log> --date D` writes nothing and needs only those three flags. The skill runs it just before it commits `paper_rules.yaml`. A change the bar refused leaves the rules file changed with no line behind it, and a corrupt record leaves no line either; this check is what catches both.
+
+- **0**: the rules file's `rule_key` equals the log's last line's `rule_after`, and that line is dated D. One line on stdout.
+- **2**: anything else, one line on stderr starting `loop_decision: bad input:`. The last line is another day, or its `rule_after` differs: the message names the file's rule and the logged rule, and says to put the rules file back. An empty or missing log: `no logged day`. A corrupt record (`decisions file: line N: ...`), a record with no final newline, or a bad rules file (`check-rules:`). A missing `--log` or `--date` is the argument parser's exit 2.
+
+Tests: in `tests/test_loop_decision.py`, `test_check_rules_*` (the logged rule passes, also written differently; the proof's sequence of a refused change with the rule not put back, p1-opus `t1_decision.py` T2 and p1-sonnet `t_decision2.py` case 5; another day; a different rule on the logged day; no logged day; a corrupt record, p1-opus `t7_decision.py` T8; no final newline; a bad rules file or a missing flag).
+
 ### Tests (`tests/test_loop_decision.py`, `tests/test_daily_loop_skill.py`)
 
 Made-up rules files and lines in a temporary folder; no network, no git. A kept first line and its count from `--first-count`; `changed` derived from two different rules; a full rules file stored as trading keys only and read back by `loop_log.read`; the same rule written differently is `kept`; a candidate-style rule; a later line counts from the line before; `--first-count` ignored on a later line; `days` taken from a forward file; the pure function writes nothing. Exit 10 with the file unchanged. Exit 2 with nothing written and the flag named for: no `--first-count` on the first line, a bad date, reason, count, rules file or forward file, a date before the last line, a corrupt third line (also on a day that has a line), a record with no final newline (and, with `--trials`, the registry unchanged). A second run on a logged day: the same rule is exit 10, a different `--after` is exit 2 naming both rules, compared with the last line's `rule_after` and not its `rule_before`. The script run as a command.

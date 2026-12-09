@@ -14,6 +14,13 @@ Exit 2: bad input, or the log itself is corrupt; a message on stderr naming the 
         (ADR-0036, plan/18 chunk 18.7): the message starts "evidence bar refused" and names each limb
         that failed; nothing is written, neither the line nor the registry.
 
+  python3 scripts/loop_decision.py --check-rules paper_rules.yaml --log log/decisions.jsonl --date 2026-12-07
+
+--check-rules (D39, P1-A, P1-C) writes nothing. Exit 0 only when the rules file's `rule_key` equals the log's
+last line's `rule_after` and that line is dated --date. Otherwise exit 2, naming both rules: after a change
+the bar refused and a rule not put back, a corrupt or newline-less log, or an empty or missing log ("no logged
+day"). The skill runs it just before it commits `paper_rules.yaml`.
+
 The evidence bar: a `changed` line is written only when the challenger (--after) has at least 60
 forward sessions, the rule in force has been in place at least 20 sessions, there is at most 1 change
 in the last 20 sessions (this one included), the challenger's Deflated Sharpe is at least 0.95 at the
@@ -246,14 +253,42 @@ def registry_lines(forward_doc, results_dir):
     return out + (trials.from_results_dir(results_dir) if results_dir else [])
 
 
+def check_rules(rules_path, log, day):
+    """`--check-rules`: exit 0 when `rules_path` is the rule the log's last line, dated `day`, ended on; else 2."""
+    try:
+        try:
+            existing, complete = loop_log._load(log)
+        except (OSError, ValueError) as e:
+            raise ValueError(f"decisions file: {e}") from None
+        if not complete:
+            raise ValueError("decisions file: the last line does not end in a newline; fix the file first")
+        rule = load_rule("check-rules", rules_path)
+        if not existing:
+            raise ValueError(f"check-rules: no logged day: {log} has no line, so {paper_rules.label(rule)} in "
+                             f"{rules_path} has no decision behind it; push no rule change")
+        last = existing[-1]
+        if last["date"] != day or loop_log.rule_key(rule) != loop_log.rule_key(last["rule_after"]):
+            raise ValueError(f"check-rules: {rules_path} is {paper_rules.label(rule)}, but the last line of {log} is "
+                             f"dated {last['date']} (want {day}) with rule_after "
+                             f"{paper_rules.label(last['rule_after'])}; put the rules file back and push no rule change")
+    except (OSError, ValueError) as e:
+        print(f"loop_decision: bad input: {' '.join(str(e).split())}", file=sys.stderr)
+        return 2
+    print(f"loop_decision: rules ok: {rules_path} is {paper_rules.label(rule)}, the rule logged on {day}")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--log", required=True, help="decisions.jsonl; made if it does not exist")
     ap.add_argument("--date", required=True, help="the loop day, YYYY-MM-DD")
-    ap.add_argument("--before", required=True, help="rules file in use when the loop started")
-    ap.add_argument("--after", required=True, help="rules file in use now")
-    ap.add_argument("--reason", required=True, help="one line")
-    fd = ap.add_mutually_exclusive_group(required=True)
+    ap.add_argument("--before", help="rules file in use when the loop started")
+    ap.add_argument("--after", help="rules file in use now")
+    ap.add_argument("--reason", help="one line")
+    ap.add_argument("--check-rules", metavar="RULES",
+                    help="write nothing: exit 0 only when RULES is the rule of the log's last line, dated --date; "
+                         "else exit 2 naming both rules (run just before committing paper_rules.yaml)")
+    fd = ap.add_mutually_exclusive_group()
     fd.add_argument("--forward", help="the forward JSON read today; its `days` is logged")
     fd.add_argument("--forward-days", type=int, help="forward trading days, when there is no forward file")
     ap.add_argument("--new-rules-tried", type=int,
@@ -267,6 +302,13 @@ def main(argv=None):
                     help="the owner's alone: log a change the evidence bar refuses; the line records it. "
                          "The daily-loop skill never passes it")
     a = ap.parse_args(argv)
+    if a.check_rules:
+        return check_rules(a.check_rules, a.log, a.date)
+    for flag, v in (("--before", a.before), ("--after", a.after), ("--reason", a.reason)):
+        if v is None:
+            ap.error(f"{flag} is required")
+    if a.forward is None and a.forward_days is None:
+        ap.error("one of --forward or --forward-days is required")
     counted = None
     try:
         try:

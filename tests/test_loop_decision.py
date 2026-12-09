@@ -264,3 +264,86 @@ def test_command_line(box):
     assert r.returncode == 0 and r.stdout.startswith("loop_decision: logged")
     assert subprocess.run(argv, capture_output=True, text=True).returncode == 10
     assert len((box / "d.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+
+
+# ---- --check-rules (25.2, A3: P1-A, P1-C) ---------------------------------------------------------
+
+def check(box, capsys, rules="hold.yaml", day="2026-12-07"):
+    capsys.readouterr()
+    rc = ld.main(["--check-rules", str(box / rules), "--log", str(box / "log" / "decisions.jsonl"), "--date", day])
+    cap = capsys.readouterr()
+    return rc, cap.out, cap.err
+
+
+def test_check_rules_exit_0_when_the_file_is_the_logged_rule_of_that_day(box, capsys):
+    assert run(box) == 0
+    before = (box / "log" / "decisions.jsonl").read_bytes()
+    rc, out, err = check(box, capsys)
+    assert rc == 0 and "loop_decision" in out and err == ""
+    (box / "hold2.yaml").write_text(HOLD.replace("2026-12-04", "2026-12-09").replace('"start"', '"again"'), encoding="utf-8")
+    assert check(box, capsys, rules="hold2.yaml")[0] == 0              # same rule_key, other set_on and reason
+    assert (box / "log" / "decisions.jsonl").read_bytes() == before     # reads only
+
+
+def test_check_rules_refused_change_not_put_back_exits_2_naming_both_rules(box, capsys):
+    """The proof's sequence (p1-opus t1_decision T2, p1-sonnet t_decision2 case 5): the bar refuses a change,
+    the rules file is left changed, the check must exit 2."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    capsys.readouterr()
+    argv = ["--log", str(p), "--date", "2026-12-08", "--before", str(box / "hold.yaml"),
+            "--after", str(box / "weekly.yaml"), "--reason", "r", "--forward-days", "3", "--new-rules-tried", "0"]
+    assert ld.main(argv) == 2                                           # the bar refuses (no forward file)
+    assert "evidence bar refused" in capsys.readouterr().err
+    rc, out, err = check(box, capsys, rules="weekly.yaml", day="2026-12-08")
+    assert rc == 2 and "QQQ hold" in err and "QQQ weekly" in err and out == ""
+
+
+def test_check_rules_exit_2_when_the_last_line_is_another_day_even_with_the_same_rule(box, capsys):
+    assert run(box) == 0
+    rc, out, err = check(box, capsys, day="2026-12-08")
+    assert rc == 2 and "2026-12-07" in err and "2026-12-08" in err
+
+
+def test_check_rules_exit_2_naming_both_rules_when_the_file_differs_on_the_logged_day(box, capsys):
+    assert run(box) == 0
+    rc, out, err = check(box, capsys, rules="weekly.yaml")
+    assert rc == 2 and "QQQ hold" in err and "QQQ weekly" in err
+
+
+def test_check_rules_empty_or_missing_log_exits_2_no_logged_day(box, capsys):
+    rc, out, err = check(box, capsys)                                   # no file at all
+    assert rc == 2 and "no logged day" in err
+    (box / "log").mkdir()
+    (box / "log" / "decisions.jsonl").write_text("", encoding="utf-8")
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "no logged day" in err
+
+
+def test_check_rules_corrupt_log_exits_2(box, capsys):
+    """p1-opus t7_decision T8: a corrupt decisions file, then the check."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    with open(p, "ab") as f:
+        f.write(b"not json\n")
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "line 2" in err
+
+
+def test_check_rules_log_without_a_final_newline_exits_2(box, capsys):
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    p.write_bytes(p.read_bytes().rstrip(b"\n"))
+    rc, out, err = check(box, capsys)
+    assert rc == 2 and "newline" in err
+
+
+def test_check_rules_bad_rules_file_or_missing_flag_exits_2(box, capsys):
+    assert run(box) == 0
+    (box / "bad.yaml").write_text("symbol: QQQ\nstrategy: nope\n", encoding="utf-8")
+    rc, out, err = check(box, capsys, rules="bad.yaml")
+    assert rc == 2 and "check-rules" in err
+    assert check(box, capsys, rules="missing.yaml")[0] == 2
+    with pytest.raises(SystemExit) as e:                                # --log and --date are needed
+        ld.main(["--check-rules", str(box / "hold.yaml")])
+    assert e.value.code == 2
