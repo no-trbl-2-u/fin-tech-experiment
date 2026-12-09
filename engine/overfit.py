@@ -77,9 +77,14 @@ def dsr_of(returns, trial_returns, n):
 
 
 def cscv(matrix, S=16):
-    """matrix: trials x days (returns). Returns dict with pbo, logits, n_combos.
+    """The dict of `_cscv` alone. matrix: trials x days (returns). Returns dict with pbo, logits, n_combos.
     Leading remainder days are dropped so blocks are equal. Best-by-Sharpe in sample; OOS rank by
     Sharpe (ties share the average rank); omega = rank/(N+1); logit = ln(omega/(1-omega))."""
+    return _cscv(matrix, S)[0]
+
+
+def _cscv(matrix, S):
+    """(cscv's dict, whether every rule tied out of sample in every split)."""
     n, T = len(matrix), len(matrix[0])
     L = T // S
     off = T - L * S
@@ -96,11 +101,13 @@ def cscv(matrix, S=16):
         return (s1 / m) / math.sqrt(var) if var > 0 else 0.0
 
     logits = []
+    alike = True                     # every rule tied out of sample in every split (25.15, A25)
     for ins in itertools.combinations(range(S), S // 2):
         oos = [b for b in range(S) if b not in ins]
         sin = [sr(i, ins) for i in range(n)]
         best = max(range(n), key=lambda i: sin[i])
         sout = [sr(i, oos) for i in range(n)]
+        alike = alike and all(v == sout[0] for v in sout)
         lower = sum(1 for v in sout if v < sout[best])
         ties = sum(1 for v in sout if v == sout[best])
         rank = lower + (ties + 1) / 2
@@ -108,21 +115,28 @@ def cscv(matrix, S=16):
         logits.append(math.log(w / (1 - w)))
     ls = sorted(logits)
     med = (ls[len(ls) // 2 - 1] + ls[len(ls) // 2]) / 2 if len(ls) % 2 == 0 else ls[len(ls) // 2]
-    return {"pbo": sum(1 for v in logits if v < 0) / len(logits),
-            "pbo_le_median": sum(1 for v in logits if v <= 0) / len(logits),
-            "median_logit": med, "n_combos": len(logits), "block_days": L, "days_used": L * S, "days_dropped": off}
+    return ({"pbo": sum(1 for v in logits if v < 0) / len(logits),
+             "pbo_le_median": sum(1 for v in logits if v <= 0) / len(logits),
+             "median_logit": med, "n_combos": len(logits), "block_days": L, "days_used": L * S, "days_dropped": off},
+            alike)
 
 
+ALIKE_NOTE = "rules alike: not known"
 MIN_BLOCK = 5                        # days per CSCV block at the least; fewer and a block's Sharpe is noise
 
 
 def pbo_of(matrix):
     """PBO of a set of trials on the same days, with the most blocks (16, 8 or 4) that give at least
-    MIN_BLOCK days each. None when there are under 2 trials or too few days for 4 blocks."""
+    MIN_BLOCK days each. None when there are under 2 trials or too few days for 4 blocks. When every rule
+    ties out of sample in every split (identical rules), `pbo` and `pbo_le_median` are None and `note` says
+    "rules alike: not known"; partial ties keep today's numbers."""
     if len(matrix) < 2 or not matrix[0] or any(len(r) != len(matrix[0]) for r in matrix):
         return None
     T = len(matrix[0])
     for S in (16, 8, 4):
         if T // S >= MIN_BLOCK:
-            return {**cscv(matrix, S), "blocks": S}
+            c, alike = _cscv(matrix, S)
+            if alike:                # identical rules rank mid-field in every split: that is no PBO of 0.0 (A25)
+                return {**c, "pbo": None, "pbo_le_median": None, "blocks": S, "note": ALIKE_NOTE}
+            return {**c, "blocks": S}
     return None

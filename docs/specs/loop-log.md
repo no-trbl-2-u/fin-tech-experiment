@@ -1213,8 +1213,8 @@ With `--trials <file>` the scorecard reads the registry (never writes it), count
 |---|---|
 | `n`, `distinct`, `effective`, `cut` | The registry's counts ("Trial registry"). |
 | `forward_days` | The forward file's `days`. |
-| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current`, `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
-| `pbo`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. |
+| `rules` | One entry per rule of the forward file, in its order (the AI trader is no rule): `rule`, `label`, `current` (true for the rule in use as the luck panel and the baselines have it, `rule_in_use`: on a change day the new rule, not the forward file's mark), `sharpe_ann` (daily Sharpe times the square root of 252), `dsr_at_n` and `dsr_at_n_effective`. The spread of Sharpes behind the bar is that of the forward file's rules over the same days. |
+| `pbo`, `pbo_blocks`, `pbo_note` | The PBO of picking the best of the forward file's rules, and the blocks used; null with a note when it cannot be worked out. When every rule ties out of sample in every split (alike rules), `engine.overfit.pbo_of` gives `pbo` null with the note "rules alike: not known", never 0.0; partial ties keep today's numbers. The command-line overfit line names the rule in use. |
 | `note` | Under 20 forward days: every figure is null and this says why. Otherwise null. |
 
 Each change record gains `overfit`: the new rule's `dsr_at_n` and `dsr_at_n_effective`, `n`, `effective` and `pbo`. The DSR is reported as a range, at N (strict) and at effective N (lenient). It is information; the evidence bar in `scripts/loop_decision.py` is the gate (ADR-0036). Without `--trials` the scorecard is byte for byte what it was.

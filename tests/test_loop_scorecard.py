@@ -1291,3 +1291,32 @@ def test_20_9_a14_the_luck_panel_of_a_crypto_rule_is_marked():
     got = sc.score([], f)
     assert got["luck"]["label"] == "BTC/USD weekly 26" and got["luck"]["costs_assumed"] is True
     assert "costs_assumed" not in sc.score([], FIVE)["luck"]
+
+
+# ---- 25.15 (A24): the overfit section names the rule in use, the luck panel's rule (port of p2-opus t_overfit.py, part 2)
+
+def _a24_card(decisions):
+    eqs = [[2000.0 + i * s for i in range(30)] for s in (1.0, 2.0, 0.5)]
+    f = forward([(QQQ, eqs[0]), (WEEKLY, eqs[1]), (TREND, eqs[2])], [2000.0 + i for i in range(30)])
+    return f, sc.score(decisions, f, counted={"n": 200, "distinct": 40, "effective": 12, "cut": 0.7})
+
+
+def test_a24_on_a_change_day_the_overfit_section_marks_the_new_rule_as_in_use():
+    f = forward([(QQQ, [2000.0] * 30)], [2000.0] * 30)
+    last = f["last_date"]
+    _, card = _a24_card([line(last, QQQ, WEEKLY)])
+    assert card["luck"]["label"] == "QQQ weekly 26" == card["baselines"]["label"]
+    assert [r["label"] for r in card["overfit"]["rules"] if r["current"]] == ["QQQ weekly 26"]
+
+
+def test_a24_without_a_change_the_forward_files_mark_stands_and_the_cli_line_names_the_rule(tmp_path, capsys):
+    f, card = _a24_card([])
+    assert [r["label"] for r in card["overfit"]["rules"] if r["current"]] == ["QQQ hold"]
+    d = tmp_path / "d.jsonl"
+    d.write_text(json.dumps(line(f["last_date"], QQQ, WEEKLY)) + "\n", encoding="utf-8")
+    (tmp_path / "f.json").write_text(json.dumps(f), encoding="utf-8")
+    (tmp_path / "t.jsonl").write_text("", encoding="utf-8")
+    assert sc.main(["--decisions", str(d), "--forward", str(tmp_path / "f.json"), "--out", str(tmp_path / "o.json"),
+                    "--trials", str(tmp_path / "t.jsonl")]) == 0
+    out = capsys.readouterr().out
+    assert "rule in use (QQQ weekly 26) Deflated Sharpe" in out
