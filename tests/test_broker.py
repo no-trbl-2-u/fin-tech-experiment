@@ -364,3 +364,62 @@ def test_a38_a_tried_order_still_logs_order_then_fill(tmp_path):
     b.begin_session(BARS[0]); b.mark_close(BARS[0]); b.begin_session(BARS[1])
     assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0])), Fill)
     assert kinds(led) == ["order", "fill"]
+
+
+# --- spec 28.2: average cost across partial sells (MU-R) ---
+# Costs: 1% half-spread, $1 commission. Sessions: D4[0] is the signal bar, then one fill a day.
+# Hand sums (buy price = open * 1.01, sell price = open * 0.99):
+#   buy 10 at open 100: price 101, cost 10 * 101 + 1 = 1011, average cost 101.1
+#   sell 4 at open 110: price 108.9, proceeds 4 * 108.9 - 1 = 434.6, pnl 434.6 - 4 * 101.1 = 30.2
+#   sell 6 at open 120: price 118.8, proceeds 6 * 118.8 - 1 = 711.8, pnl 711.8 - 6 * 101.1 = 105.2
+#   realised in all 135.4, which is also cash 10,000 - 1011 + 434.6 + 711.8 - 10,000
+#   then buy 5 at open 100 starts a new average: (5 * 101 + 1) / 5 = 101.2
+#   sell 5 at open 110: proceeds 5 * 108.9 - 1 = 543.5, pnl 543.5 - 5 * 101.2 = 37.5
+D6 = weekdays(date(2020, 1, 6), 6)
+
+
+def _mu_r_broker(tmp_path, opens):
+    b, led = mk(tmp_path, cost=costs(half_spread_bps=100.0, commission_usd=1.0))
+    bars = make_bars(D6[:len(opens)], list(opens), opens=list(opens))
+    return b, bars
+
+
+def _mu_r_trade(b, bars, i, side, qty):
+    b.begin_session(bars[i])
+    f = b.submit(Order("SPY", side, qty, est_price=bars[i].open, signal_date=D6[i - 1]))
+    assert isinstance(f, Fill), f
+    return f
+
+
+def test_mu_r_buy_10_sell_4_sell_6_books_each_sell_on_the_average_cost(tmp_path):
+    b, bars = _mu_r_broker(tmp_path, [100, 100, 110, 120, 100, 110])
+    _mu_r_trade(b, bars, 1, "buy", 10)
+    s1 = _mu_r_trade(b, bars, 2, "sell", 4)
+    assert s1.realised_pnl == pytest.approx(30.2)
+    assert b.realised_pnl == pytest.approx(30.2)
+    assert b.positions() == {"SPY": 6}
+    s2 = _mu_r_trade(b, bars, 3, "sell", 6)          # a dropped average cost raises KeyError here
+    assert s2.realised_pnl == pytest.approx(105.2)
+    assert b.realised_pnl == pytest.approx(135.4)
+    assert b.cash() == pytest.approx(10_135.4)
+    assert b.positions() == {}
+    # the holding is gone and so is its average cost: a new buy starts a new one
+    _mu_r_trade(b, bars, 4, "buy", 5)
+    s3 = _mu_r_trade(b, bars, 5, "sell", 5)
+    assert s3.realised_pnl == pytest.approx(37.5)
+    assert b.realised_pnl == pytest.approx(172.9)
+
+
+# buy 10 (average 101.1), sell 4 (pnl 30.2, 6 left), buy 2 at open 100 (cost 2 * 101 + 1 = 203),
+# new average (6 * 101.1 + 203) / 8 = 809.6 / 8 = 101.2; sell 8 at open 120: proceeds
+# 8 * 118.8 - 1 = 949.4, pnl 949.4 - 8 * 101.2 = 139.8; in all 170.0; cash 10,170.0
+def test_mu_r_buy_10_sell_4_buy_2_sell_8_blends_the_average_cost(tmp_path):
+    b, bars = _mu_r_broker(tmp_path, [100, 100, 110, 100, 120])
+    _mu_r_trade(b, bars, 1, "buy", 10)
+    assert _mu_r_trade(b, bars, 2, "sell", 4).realised_pnl == pytest.approx(30.2)
+    _mu_r_trade(b, bars, 3, "buy", 2)
+    s = _mu_r_trade(b, bars, 4, "sell", 8)
+    assert s.realised_pnl == pytest.approx(139.8)
+    assert b.realised_pnl == pytest.approx(170.0)
+    assert b.cash() == pytest.approx(10_170.0)
+    assert b.positions() == {}

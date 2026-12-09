@@ -692,3 +692,14 @@ def test_mu_t_weekly_trend_mid_week_uses_the_last_completed_weeks():
     assert s.target_weights(bars, Context(NOW, False, True)) == {"SPY": 1.0}
     # dropping two weeks would leave 2 of 3 weeks: cash
     assert len(s.week_end_closes(bars, Context(NOW, False, False))) == 3
+
+
+# --- spec 28.2: a holding trimmed in parts is sized as a sell (MU-Q) ---
+def test_mu_q_a_partial_trim_is_one_sell_of_exact_size():
+    d = date(2024, 1, 2)
+    # target 0.5 * 1000 / 100 = 5 shares wanted, 9 held: sell exactly 4
+    orders = weights_to_orders({"SPY": 0.5}, {"SPY": 9}, 1000.0, {"SPY": 100.0}, d, buffer=0)
+    assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "sell", 4)]
+    # the same distance the other way is still one buy of 4: 5 wanted, 1 held
+    orders = weights_to_orders({"SPY": 0.5}, {"SPY": 1}, 1000.0, {"SPY": 100.0}, d, buffer=0)
+    assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "buy", 4)]
