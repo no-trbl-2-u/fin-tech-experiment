@@ -165,6 +165,8 @@ def main(argv=None):
               "stressed": stressed, "fragile": fragile, "costs_used": costs_used, "cost_model": COST_MODEL,
               "loss_basket": basket,                          # new with 18.3
               **pins([a.csv], a.limits)}                      # new with 18.9: engine_commit, limits_version, ...
+    if a.strategy == "trend":
+        result["months"] = a.months                     # 24.23: the look-back is part of the rule the registry keys on
     out.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
     label = f"experiment {a.experiment} ({status})" if exp else "UNREGISTERED: counts for nothing"

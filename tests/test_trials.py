@@ -3,6 +3,7 @@
 Made-up series and made-up bars only: no network, no market data, nothing in the holdout.
 """
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -81,6 +82,205 @@ def test_distinct_key_ignores_order_spelling_and_cost_dial_and_keeps_other_dials
     assert trials.distinct_key({**WEEKLY, "out": "IEF"}) != trials.distinct_key(WEEKLY)
     assert trials.distinct_key({"symbol": "BTC/USD", "strategy": "buyhold"})      # outside the paper table: still a key
     assert trials.distinct_key(None) == trials.AI_KEY
+
+
+def _fw(rule, end="2026-12-05", start="2026-12-03", source="forward", run=None):
+    return trials.line(source, rule, (start, end), run=run, recorded="2026-12-08")
+
+
+def test_one_rule_written_two_ways_is_one_evaluation():
+    """A41: 1 and 1.0, a default spelled out, key order and a note are one evaluation."""
+    a = _fw({"symbol": "QQQ", "strategy": "buyhold", "vol_target": 1})
+    b = _fw({"vol_target": 1.0, "strategy": "buyhold", "symbol": "QQQ", "reason": "day 2"})
+    assert trials.identity(a) == trials.identity(b)
+    t1 = _fw({"symbol": "QQQ", "strategy": "trend"})
+    t2 = _fw({"symbol": "QQQ", "strategy": "trend", "months": 10})
+    assert trials.identity(t1) == trials.identity(t2)
+    assert len(trials.new_lines([], [a, b, t1, t2])) == 2
+    g1 = _fw({**QQQ_VT, "cost_multiplier": 1}, source="grid", run="0099")
+    g2 = _fw({**QQQ_VT, "cost_multiplier": 1.0}, source="grid", run="0099")
+    assert trials.identity(g1) == trials.identity(g2)
+
+
+def test_unlike_rules_stay_unlike_in_identity():
+    base = {"symbol": "QQQ", "strategy": "trend"}
+    ids = {trials.identity(_fw(r)) for r in (
+        base, {**base, "months": 6}, {**base, "vol_target": 0.15}, {**base, "symbol": "SPY"},
+        {**base, "out": "IEF"}, {**base, "cost_multiplier": 2})}
+    assert len(ids) == 6
+    assert trials.identity(_fw({**base, "months": 6})) != trials.identity(_fw({**base, "months": 6.5}))
+
+
+def test_defaults_in_trials_match_the_paper_table():
+    from engine import paper_rules
+    for strat, key in (("trend", "months"), ("trend_weekly", "weeks"), ("tsmom", "months")):
+        dflt = trials.DEFAULTS[strat][key]
+        r = {"symbol": "QQQ", "strategy": strat, "set_on": None}
+        assert paper_rules.label(r) == paper_rules.label({**r, key: dflt})
+
+
+@pytest.mark.parametrize("rule", [
+    {"symbol": "BTC/USD", "strategy": "trend"},
+    {"symbol": "QQQ", "strategy": "rotate", "assets": ["QQQ", "IEF"], "lookback": 6, "top": 1},
+])
+def test_a_crypto_or_rotate_rule_has_one_key(rule):
+    """A42: a reason, key order and number spelling do not change the distinct key."""
+    k = trials.distinct_key(rule)
+    assert trials.distinct_key({**rule, "reason": "day 2"}) == k
+    assert trials.distinct_key({**rule, "reason": "other", "set_on": "2026-12-01", "set_by": "claude"}) == k
+    assert trials.distinct_key(dict(reversed(list(rule.items())))) == k
+    spelled = {kk: (float(v) if isinstance(v, int) and not isinstance(v, bool) else v) for kk, v in rule.items()}
+    assert trials.distinct_key(spelled) == k
+    assert trials.distinct_key({**rule, "cost_multiplier": 3}) == k
+
+
+def test_crypto_default_written_out_is_the_same_key():
+    assert trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend"}) == \
+        trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend", "months": 10})
+    assert trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend", "months": 6}) != \
+        trials.distinct_key({"symbol": "BTC/USD", "strategy": "trend"})
+
+
+def _legacy_line(rule, source="forward", start="2026-12-03", run=None):
+    """A line as written before 24.22: its key is the old spelling."""
+    d = trials.line(source, {"symbol": "QQQ", "strategy": "buyhold"}, (start, "2026-12-05"), run=run,
+                    recorded="2026-12-08")
+    d["rule"] = rule
+    d["key"] = trials._legacy_key(rule)
+    return d
+
+
+def test_a_registry_written_before_24_22_still_reads_with_the_same_counts(tmp_path):
+    """A43: old keys (a reason in the key, an unspelled number) are accepted and counted as stored."""
+    rules = [{"symbol": "BTC/USD", "strategy": "trend", "reason": "day 1"},
+             {"symbol": "BTC/USD", "strategy": "trend", "reason": "day 2"},
+             {"symbol": "QQQ", "strategy": "rotate", "lookback": 6.0},
+             {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}]
+    old = [_legacy_line(r, start=f"2026-12-0{i + 1}") for i, r in enumerate(rules)]
+    assert old[0]["key"] != trials.distinct_key(rules[0])                # really the old spelling
+    p = tmp_path / "trials.jsonl"
+    p.write_text("".join(json.dumps(d) + "\n" for d in old), encoding="utf-8")
+    got = trials.read(p)
+    assert got == old
+    c = trials.counts(got)
+    assert (c["n"], c["distinct"], c["effective"]) == (4, 4, 4)           # as stored, not recomputed
+    new = trials.line("forward", rules[3], ("2026-12-09", "2026-12-10"), recorded="2026-12-09")
+    assert trials.append(p, [new]) == [new]                               # a new-spelling line sits beside them
+    assert len(trials.read(p)) == 5
+
+
+def test_a_key_that_is_neither_spelling_is_refused():
+    d = _fw({"symbol": "BTC/USD", "strategy": "trend"})
+    with pytest.raises(trials.TrialsError, match="^key"):
+        trials.check({**d, "key": "BTC trend (made up)"})
+
+
+def _bt_doc(months=None, end="2024-11-29", experiment=None):
+    d = {"symbol": "SPY", "strategy": "trend", "start": "2016-01-04", "end": end, "experiment": experiment,
+         "metrics": {"strategy": {"total_return": 1.0}}}
+    if months is not None:
+        d["months"] = months
+    return d
+
+
+def test_a_trend_backtest_keys_on_its_lookback():
+    """A44: trend 6 months and trend 10 months are two keys and two evaluations."""
+    six = trials.from_backtest(_bt_doc(6), recorded="2026-12-08")[0]
+    ten = trials.from_backtest(_bt_doc(10), recorded="2026-12-08")[0]
+    assert six["rule"]["months"] == 6 and six["key"] != ten["key"]
+    assert len(trials.new_lines([], [six, ten])) == 2
+    old = trials.from_backtest(_bt_doc(), recorded="2026-12-08")[0]       # a stored file with no look-back
+    assert old["key"] == ten["key"]                                       # the default, as before
+
+
+def test_the_backtest_cli_result_feeds_the_registry_with_its_lookback(tmp_path):
+    import run_backtest as bt
+    from datetime import date
+    import yaml
+    from helpers import COSTS_PATH, relaxed_limits
+    from synth import weekdays, write_csv
+    write_csv(tmp_path / "bars.csv", weekdays(date(2019, 1, 1), 400), [100 + i * 0.1 for i in range(400)])
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    keys = []
+    for m in ("6", "10"):
+        out = tmp_path / f"m{m}.json"
+        assert bt.main(["--csv", str(tmp_path / "bars.csv"), "--strategy", "trend", "--months", m,
+                        "--start", "2019-01-01", "--end", "2020-06-30", "--out", str(out),
+                        "--limits", str(tmp_path / "limits.yaml"), "--costs", COSTS_PATH,
+                        "--experiments-dir", str(tmp_path)]) == 0
+        keys.append(trials.from_backtest(json.loads(out.read_text()), recorded="2026-12-08")[0]["key"])
+    assert keys[0] != keys[1]
+
+
+@pytest.mark.parametrize("source", ["grid", "backtest", "loop"])
+def test_append_refuses_a_tuning_line_past_the_holdout_edge(tmp_path, source):
+    """A45: a window that ends after 2024-12-02 is refused on append, whole batch, nothing written."""
+    p = tmp_path / "trials.jsonl"
+    ok = trials.line(source, SPY, ("2016-01-04", "2024-12-02"), run="1", recorded="2026-12-08")
+    bad = trials.line(source, QQQ_VT, ("2016-01-04", "2024-12-03"), run="1", recorded="2026-12-08")
+    with pytest.raises(trials.TrialsError, match="window.*2024-12-03.*2024-12-02"):
+        trials.append(p, [ok, bad])
+    assert not p.exists()
+    assert trials.append(p, [ok]) == [ok]                                 # the edge day itself is allowed
+    p.write_bytes(p.read_bytes() + (json.dumps(bad) + "\n").encode())    # stored before the check: it stays
+    assert trials.append(p, [bad]) == []                                  # already counted, so not refused again
+
+
+def test_a_forward_line_may_end_past_the_edge_and_a_stored_file_is_never_checked(tmp_path):
+    p = tmp_path / "trials.jsonl"
+    fwd = trials.line("forward", SPY, ("2026-12-03", "2026-12-08"), recorded="2026-12-08")
+    assert trials.append(p, [fwd]) == [fwd]
+    past = trials.line("grid", QQQ_VT, ("2016-01-04", "2025-06-02"), run="2", recorded="2026-12-08")
+    p.write_bytes(p.read_bytes() + (json.dumps(past) + "\n").encode())    # written before this check existed
+    assert trials.read(p)[1] == past                                      # reading applies no window check
+    assert trials.counts(trials.read(p))["n"] == 2
+
+
+def test_a_lock_file_stops_an_append_and_names_itself(tmp_path):
+    """A46: while the lock exists, append refuses naming it and writes nothing; after release the same lines
+    appended twice stay once; a stale lock is reported and never removed."""
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    p.parent.mkdir()
+    lock.write_text("pid 1 at 2026-12-01T00:00:00Z\n")                  # left by a writer that died long ago
+    with pytest.raises(trials.TrialsError, match=r"trials\.jsonl\.lock.*stale"):
+        trials.append(p, [d])
+    assert lock.exists() and not p.exists()                               # reported, never removed, nothing written
+    assert "pid 1" in lock.read_text()
+    lock.unlink()                                                         # the owner removes it
+    assert trials.append(p, [d]) == [d]
+    assert trials.append(p, [d]) == []
+    assert len(trials.read(p)) == 1 and not lock.exists()                 # the lock is released after each append
+
+
+def test_two_writers_at_once_never_double_a_line(tmp_path):
+    import threading
+    p = tmp_path / "trials.jsonl"
+    d = trials.line("grid", QQQ_VT, ("2016-01-04", "2024-12-02"), run="0099", recorded="2026-12-08")
+    in_read, go = threading.Event(), threading.Event()
+    orig = trials.read
+
+    def slow_read(path):
+        r = orig(path)
+        in_read.set()
+        go.wait(5)
+        return r
+
+    trials.read = slow_read
+    out = {}
+    try:
+        t = threading.Thread(target=lambda: out.update(first=trials.append(p, [d])))
+        t.start()
+        assert in_read.wait(5)                                            # the first writer holds the lock
+        with pytest.raises(trials.TrialsError, match=r"\.lock"):
+            trials.append(p, [d])                                         # the second is refused, not raced
+        go.set()
+        t.join(5)
+    finally:
+        trials.read = orig
+    assert out["first"] == [d] and trials.read(p) == [d]
+    assert trials.append(p, [d]) == [] and len(trials.read(p)) == 1
 
 
 # ---- the file -------------------------------------------------------------------------------------
@@ -235,6 +435,10 @@ def test_loop_decision_takes_the_attempt_count_from_the_registry(tmp_path, capsy
 
 def test_loop_decision_counts_the_stored_result_files(tmp_path):
     (tmp_path / "f.json").write_text(json.dumps(forward([QQQ_VT])))
+    # the repo's two shakedown backtests end 2026-12-02, past the tuning edge; the loop's registry already holds
+    # them (written before 24.23), so seed it that way: a line already stored is never refused again
+    (tmp_path / "trials.jsonl").write_text("".join(
+        json.dumps(d) + "\n" for d in trials.from_results_dir(ROOT / "results", recorded="2026-12-06")))
     assert decide(tmp_path, "2026-12-07", results=ROOT / "results") == 0
     n = loop_log.read(tmp_path / "decisions.jsonl")[0]["attempt_count"]
     assert n == len(trials.read(tmp_path / "trials.jsonl")) and n >= 154
@@ -280,3 +484,54 @@ def test_20_5_a_crypto_rule_is_a_trial_line_and_counts(tmp_path):
     p = tmp_path / "trials.jsonl"
     trials.append(p, got)
     assert trials.counts(trials.read(p))["n"] == 2
+
+
+def test_regimes_order_is_one_identity_and_one_line(tmp_path):
+    a = _fw({"symbol": "SPY", "strategy": "regime", "regimes": ["up-calm", "up-volatile"]})
+    b = _fw({"symbol": "SPY", "strategy": "regime", "regimes": ["up-volatile", "up-calm"]})
+    assert trials.identity(a) == trials.identity(b)
+    p = tmp_path / "log" / "trials.jsonl"
+    trials.append(p, [a, b])
+    assert len(trials.read(p)) == 1
+
+
+def test_a_failed_lock_note_leaves_no_lock(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+
+    def boom():
+        raise OSError("no pid")
+    monkeypatch.setattr(os, "getpid", boom)
+    with pytest.raises(OSError):
+        trials.append(p, [d])
+    assert not (tmp_path / "log" / "trials.jsonl.lock").exists()
+    monkeypatch.undo()
+    assert trials.append(p, [d]) == [d]
+
+
+def test_a_lock_removed_mid_append_is_not_an_error(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    real = trials.new_lines
+
+    def remove_then(existing, lines):
+        lock.unlink()
+        return real(existing, lines)
+    monkeypatch.setattr(trials, "new_lines", remove_then)
+    assert trials.append(p, [d]) == [d]
+    assert len(trials.read(p)) == 1
+
+
+def test_a_lock_taken_over_by_another_writer_is_left_alone(tmp_path, monkeypatch):
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    real = trials.new_lines
+
+    def swap(existing, lines):
+        lock.write_text("pid 2 at 2026-12-09T00:00:00Z token other\n")
+        return real(existing, lines)
+    monkeypatch.setattr(trials, "new_lines", swap)
+    assert trials.append(p, [d]) == [d]
+    assert "token other" in lock.read_text()
