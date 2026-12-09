@@ -174,6 +174,67 @@ def test_a_key_that_is_neither_spelling_is_refused():
         trials.check({**d, "key": "BTC trend (made up)"})
 
 
+def _bt_doc(months=None, end="2024-11-29", experiment=None):
+    d = {"symbol": "SPY", "strategy": "trend", "start": "2016-01-04", "end": end, "experiment": experiment,
+         "metrics": {"strategy": {"total_return": 1.0}}}
+    if months is not None:
+        d["months"] = months
+    return d
+
+
+def test_a_trend_backtest_keys_on_its_lookback():
+    """A44: trend 6 months and trend 10 months are two keys and two evaluations."""
+    six = trials.from_backtest(_bt_doc(6), recorded="2026-12-08")[0]
+    ten = trials.from_backtest(_bt_doc(10), recorded="2026-12-08")[0]
+    assert six["rule"]["months"] == 6 and six["key"] != ten["key"]
+    assert len(trials.new_lines([], [six, ten])) == 2
+    old = trials.from_backtest(_bt_doc(), recorded="2026-12-08")[0]       # a stored file with no look-back
+    assert old["key"] == ten["key"]                                       # the default, as before
+
+
+def test_the_backtest_cli_result_feeds_the_registry_with_its_lookback(tmp_path):
+    import run_backtest as bt
+    from datetime import date
+    import yaml
+    from helpers import COSTS_PATH, relaxed_limits
+    from synth import weekdays, write_csv
+    write_csv(tmp_path / "bars.csv", weekdays(date(2019, 1, 1), 400), [100 + i * 0.1 for i in range(400)])
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    keys = []
+    for m in ("6", "10"):
+        out = tmp_path / f"m{m}.json"
+        assert bt.main(["--csv", str(tmp_path / "bars.csv"), "--strategy", "trend", "--months", m,
+                        "--start", "2019-01-01", "--end", "2020-06-30", "--out", str(out),
+                        "--limits", str(tmp_path / "limits.yaml"), "--costs", COSTS_PATH,
+                        "--experiments-dir", str(tmp_path)]) == 0
+        keys.append(trials.from_backtest(json.loads(out.read_text()), recorded="2026-12-08")[0]["key"])
+    assert keys[0] != keys[1]
+
+
+@pytest.mark.parametrize("source", ["grid", "backtest", "loop"])
+def test_append_refuses_a_tuning_line_past_the_holdout_edge(tmp_path, source):
+    """A45: a window that ends after 2024-12-02 is refused on append, whole batch, nothing written."""
+    p = tmp_path / "trials.jsonl"
+    ok = trials.line(source, SPY, ("2016-01-04", "2024-12-02"), run="1", recorded="2026-12-08")
+    bad = trials.line(source, QQQ_VT, ("2016-01-04", "2024-12-03"), run="1", recorded="2026-12-08")
+    with pytest.raises(trials.TrialsError, match="window.*2024-12-03.*2024-12-02"):
+        trials.append(p, [ok, bad])
+    assert not p.exists()
+    assert trials.append(p, [ok]) == [ok]                                 # the edge day itself is allowed
+    p.write_bytes(p.read_bytes() + (json.dumps(bad) + "\n").encode())    # stored before the check: it stays
+    assert trials.append(p, [bad]) == []                                  # already counted, so not refused again
+
+
+def test_a_forward_line_may_end_past_the_edge_and_a_stored_file_is_never_checked(tmp_path):
+    p = tmp_path / "trials.jsonl"
+    fwd = trials.line("forward", SPY, ("2026-12-03", "2026-12-08"), recorded="2026-12-08")
+    assert trials.append(p, [fwd]) == [fwd]
+    past = trials.line("grid", QQQ_VT, ("2016-01-04", "2025-06-02"), run="2", recorded="2026-12-08")
+    p.write_bytes(p.read_bytes() + (json.dumps(past) + "\n").encode())    # written before this check existed
+    assert trials.read(p)[1] == past                                      # reading applies no window check
+    assert trials.counts(trials.read(p))["n"] == 2
+
+
 # ---- the file -------------------------------------------------------------------------------------
 
 def test_append_is_append_only_and_skips_the_same_evaluation(tmp_path):
@@ -326,6 +387,10 @@ def test_loop_decision_takes_the_attempt_count_from_the_registry(tmp_path, capsy
 
 def test_loop_decision_counts_the_stored_result_files(tmp_path):
     (tmp_path / "f.json").write_text(json.dumps(forward([QQQ_VT])))
+    # the repo's two shakedown backtests end 2026-12-02, past the tuning edge; the loop's registry already holds
+    # them (written before 24.23), so seed it that way: a line already stored is never refused again
+    (tmp_path / "trials.jsonl").write_text("".join(
+        json.dumps(d) + "\n" for d in trials.from_results_dir(ROOT / "results", recorded="2026-12-06")))
     assert decide(tmp_path, "2026-12-07", results=ROOT / "results") == 0
     n = loop_log.read(tmp_path / "decisions.jsonl")[0]["attempt_count"]
     assert n == len(trials.read(tmp_path / "trials.jsonl")) and n >= 154

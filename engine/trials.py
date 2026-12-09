@@ -26,10 +26,11 @@ import math
 import os
 from datetime import date
 
-from engine import loop_log, paper_rules
+from engine import holdout, loop_log, paper_rules
 
 FIELDS = ("recorded", "source", "run", "rule", "key", "window", "returns_sha256", "returns", "costs", "gate")
 SOURCES = ("grid", "backtest", "forward", "loop")
+TUNING_SOURCES = ("grid", "backtest", "loop")     # lines that tune on history: never past the holdout edge
 EFFECTIVE_CUT = 0.7          # two rules are one cluster when their average return correlation is at least this
 MIN_OVERLAP = 20             # fewer common dates than this: the correlation is not known, read as unrelated
 PLACES = 10
@@ -227,10 +228,20 @@ def new_lines(existing, lines):
     return out
 
 
+def check_tuning_window(d):
+    """Refuse a grid, backtest or loop line whose window ends after the last tuning day (2024-12-02, ADR-0019).
+    A forward line is not tuning and may end any day. Applied on append only, never on read (D19)."""
+    if d["source"] in TUNING_SOURCES and d["window"]["end"] > holdout.TUNING_END.isoformat():
+        raise TrialsError(f"window: a {d['source']} line ends {d['window']['end']}, after the last tuning day "
+                          f"{holdout.TUNING_END.isoformat()}; nothing written")
+
+
 def append(path, lines):
     """Add each line not already in the file. Returns the lines written (possibly none)."""
     existing = read(path)
     fresh = new_lines(existing, lines)
+    for d in fresh:                                  # only a line that would be written: one already stored stays
+        check_tuning_window(d)
     if not fresh:
         return []
     text = "".join(json.dumps(d, ensure_ascii=False, allow_nan=False) + "\n" for d in fresh)
