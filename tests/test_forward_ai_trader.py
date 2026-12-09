@@ -28,7 +28,7 @@ RULE_KEYS = ["rule", "label", "current", "total_return", "max_drawdown", "benchm
              "benchmark_max_drawdown", "beats_return", "drawdown_ok", "fills", "refusals", "curve", "stressed",
              "fragile", "realised_pnl", "start_equity", "end_equity"]      # the last three since 14.5
 TOP_KEYS = ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series", "results",
-            "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens", "baselines", "shadow"]
+            "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens", "baselines", "last_bars", "shadow"]
 COSTS = dict(half_spread_bps=5.0, slippage_bps=5.0)          # not zero: a fill must cost what a rule's costs
 
 

@@ -175,7 +175,7 @@ def test_series_fields_are_added_and_nothing_else_changes(tmp_path, capsys):
     full = out(tmp_path)
     assert list(full) == ["forward_start", "last_date", "days", "benchmark", "benchmark_series", "series",
                           "results", "benchmark_curve", "benchmark_result", "costs_used", "cost_model", "opens",
-                          "baselines", "shadow"]
+                          "baselines", "last_bars", "shadow"]
     drop = ("benchmark_series", "series")
     assert {k: v for k, v in full.items() if k not in drop} == {k: v for k, v in bare.items() if k not in drop}
     assert "benchmark SPY: feed iex, adjustment all, dividends yes" in capsys.readouterr().out
@@ -259,8 +259,8 @@ def test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselin
 
     def text_without_baselines():
         full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "shadow"]
-        return (json.dumps({k: v for k, v in full.items() if k not in ("baselines", "shadow")}, indent=1),
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
+        return (json.dumps({k: v for k, v in full.items() if k not in ("baselines", "last_bars", "shadow")}, indent=1),
                 full["baselines"])
 
     assert run(tmp_path) == 0
@@ -359,7 +359,7 @@ def test_no_forward_days_lists_the_baselines_with_nothing_scored(tmp_path):
     setup(tmp_path, last_n_forward=0)
     assert run(tmp_path) == 0
     r = out(tmp_path)
-    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "shadow"]
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert [b["status"] for b in r["baselines"]] == ["no bars"] * 4
     assert all(list(b) == IDLE_KEYS for b in r["baselines"])
     assert all(b["reason"] == "no forward days yet" for b in r["baselines"])
@@ -421,7 +421,7 @@ def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_t
     def text_without_opens():
         text = (tmp_path / "o.json").read_text()
         full = json.loads(text)                                  # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "shadow"]
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
         return text, json.dumps({k: v for k, v in full.items() if k != "opens"}, indent=1), full["opens"]
 
     assert run(tmp_path) == 0
@@ -433,7 +433,7 @@ def test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_t
     assert with_text == without_text                             # nothing else depends on `opens`
     old = json.dumps({k: v for k, v in json.loads(text).items() if k in OLD_KEYS}, indent=1)
     assert text.startswith(old[:-2])                             # the old fields come first, unchanged
-    tail = {k: json.loads(text)[k] for k in ("baselines", "shadow")}         # `shadow` since 18.8
+    tail = {k: json.loads(text)[k] for k in ("baselines", "last_bars", "shadow")}         # `shadow` since 18.8
     assert text.endswith(json.dumps(tail, indent=1)[1:])
 
 
@@ -452,7 +452,7 @@ def test_opens_takes_in_a_symbol_loaded_for_a_baseline_only(tmp_path):
     cands = [({"symbol": "QQQ", "strategy": "buyhold"}, True)]
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
     assert list(r["series"]) == ["QQQ"] and list(r["opens"]) == ["QQQ", "SPY"]
-    assert list(r)[-5:] == COST_KEYS + ["opens", "baselines", "shadow"]
+    assert list(r)[-6:] == COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     os.remove(tmp_path / "SPY.csv")                              # a file that cannot be loaded has no opens
     r = fs.simulate(cands, tmp_path, relaxed_limits(), costs(), bench="QQQ", now=datetime_utc(2027, 6, 1))
     assert list(r["opens"]) == ["QQQ"]
@@ -578,14 +578,14 @@ def test_costs_used_and_cost_model_name_the_costs_and_sit_before_opens(tmp_path)
     sweep_setup(tmp_path)
     assert run(tmp_path) == 0
     r = out(tmp_path)
-    assert list(r) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "shadow"]
+    assert list(r) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert r["costs_used"] == costs(**BASE_COSTS) == yaml.safe_load((tmp_path / "cost.yaml").read_text())
     assert r["cost_model"] == broker.COST_MODEL == 1 and type(r["cost_model"]) is int
     crypto = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
     sweep_setup(tmp_path, cost=dict(BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto), forward=0)
     assert run(tmp_path) == 0
     r = out(tmp_path)                                                   # no forward days: still named
-    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "shadow"]
+    assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert r["costs_used"] == costs(**BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto)   # base values, not doubled
     assert r["cost_model"] == 1 and r["results"] == []
 
@@ -597,7 +597,7 @@ def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tm
 
     def without_the_sweep():
         full = json.loads((tmp_path / "o.json").read_text())             # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "shadow"]
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
         for x in full["results"]:
             assert list(x) == RESULT_KEYS + ["stressed", "fragile",      # the two new keys come last,
                                              "realised_pnl", "start_equity", "end_equity"]   # then 14.5's three
@@ -711,7 +711,7 @@ def test_all_four_baselines_run_on_made_up_bars(tmp_path, capsys):
         assert "current" not in b and "rule" not in b and "baseline" not in b["label"]
     assert by_id(r)["dual-momentum"]["parameters"] == {"months": 12}
     assert by_id(r)["btc-trend"]["parameters"] == {"days": 200}
-    assert list(r)[-2:] == ["baselines", "shadow"] and len(r["results"]) == 3 and all("id" not in x for x in r["results"])
+    assert list(r)[-3:] == ["baselines", "last_bars", "shadow"] and len(r["results"]) == 3 and all("id" not in x for x in r["results"])
     text = capsys.readouterr().out
     for b in r["baselines"]:
         assert f"baseline {b['label']}: {b['total_return']:+.2%}, drop {b['max_drawdown']:.2%}" in text
@@ -921,8 +921,8 @@ def test_baseline_symbols_add_to_opens_only_and_every_other_field_is_byte_for_by
 
     def parts():
         full = json.loads((tmp_path / "o.json").read_text())      # dicts keep the file's key order
-        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "shadow"]
-        rest = json.dumps({k: v for k, v in full.items() if k not in ("opens", "baselines", "shadow")}, indent=1)
+        assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
+        rest = json.dumps({k: v for k, v in full.items() if k not in ("opens", "baselines", "last_bars", "shadow")}, indent=1)
         return rest, full
 
     assert run(tmp_path) == 0
@@ -1015,6 +1015,21 @@ def test_at_2123_utc_the_days_unfinished_btc_bar_is_not_used_and_the_baseline_re
     assert done["status"] == "ran" and done["curve"][-1][0] == last.isoformat()
 
 
+def test_at_0010_utc_the_day_after_the_session_the_btc_bar_is_complete_and_the_baseline_reads_a_number(tmp_path):
+    """daily-sim.yml runs at 00:10 UTC, Tuesday to Saturday (plan/20, chunk 20.2). The Monday-to-Friday session's
+    BTC/USD bar (dated the session) is complete at 00:00 UTC the next day, so the first forward file after the
+    move has a number for btc-trend. The 21:23 test above stays as the unit test of an early run."""
+    _, fwd, _ = four_setup(tmp_path, btc_after=0)
+    last = fwd[-1]
+    assert run(tmp_path, now=f"{(last + timedelta(days=1)).isoformat()}T00:10:00") == 0
+    r = out(tmp_path)
+    assert r["last_date"] == last.isoformat()
+    row = by_id(r)["btc-trend"]
+    assert row["status"] == "ran" and row["curve"][-1][0] == last.isoformat()
+    assert "reason" not in row
+    assert [b["status"] for b in r["baselines"]] == ["ran"] * 4
+
+
 def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
     """A trend rule trades only when the price crosses its line. 'ran' with few or no fills is the baseline holding
     (or sitting in cash), and says nothing about a missing bar. A run on the weekend after, with the bar complete,
@@ -1024,3 +1039,22 @@ def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
     row = by_id(out(tmp_path))["btc-trend"]
     assert row["status"] == "ran" and row["fills"] <= 1 and row["refusals"] == 0
     assert row["curve"][-1][0] == fwd[-1].isoformat()
+
+
+# ---- 20.1: the forward file keeps the benchmark's last two bars (last_bars) ----
+
+def test_last_bars_are_the_benchmarks_last_two(tmp_path):
+    ds = setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = json.loads((tmp_path / "o.json").read_text())
+    assert [x["date"] for x in r["last_bars"]] == [d.isoformat() for d in ds[-2:]]
+    assert set(r["last_bars"][0]) == {"date", "close", "volume"}
+    assert r["last_bars"][1]["close"] == pytest.approx(100 + 1.0 * (len(ds) - 1) * 0.1)
+    assert r["last_bars"][1]["volume"] == 1000
+
+
+def test_last_bars_with_no_forward_days(tmp_path):
+    ds = setup(tmp_path, last_n_forward=0)
+    assert run(tmp_path) == 0
+    r = json.loads((tmp_path / "o.json").read_text())
+    assert [x["date"] for x in r["last_bars"]] == [d.isoformat() for d in ds[-2:]]

@@ -33,8 +33,8 @@ on:
   # The owner switches this on after the dry run (chunk 09.4), at a
   # cadence that keeps the loop under 80% of the monthly Actions
   # minutes (ADR-0032 point 7). 01:17 UTC is after the daily
-  # simulation (21:23 UTC) and the paper run (23:43 UTC), which come
-  # first; GitHub cron is UTC.
+  # simulation (00:10 UTC the next day, Tuesday to Saturday) and the paper
+  # run (23:43 UTC, moving after the loop in plan/20), which come first; GitHub cron is UTC.
   # schedule:
   #   - cron: '17 1 * * *'
   workflow_dispatch:
