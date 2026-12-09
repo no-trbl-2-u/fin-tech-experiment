@@ -23,6 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
+from engine.holdout import TUNING_END  # noqa: E402
+from engine.metrics import after_tax_return  # noqa: E402
 from export_curves import CurveMismatch, export  # noqa: E402
 
 TEMPLATE = ROOT / "docs" / "checkins" / "template" / "dashboard.html"
@@ -99,8 +101,9 @@ def rows_for(exp, results_dir):
                     "cm": c.get("cost_multiplier", 1), "exp": exp,
                     "k": canon(c), "sl": sl, "ln": ln, "ll": ll, "gp": m.get("gate_pass"),
                     "ret": round(m["total_return"], 5), "cagr": round(m["cagr"], 5),
-                    "dd": round(m["max_drawdown"], 5), "ddr": round(m["dd_ratio"], 4),
-                    "se": m["start_equity"], "ee": round(m["end_equity"], 2), "rp": round(m["realised_pnl"], 2),
+                    "dd": round(m["max_drawdown"], 5), "ddr": None if m["dd_ratio"] is None else round(m["dd_ratio"], 4),
+                    "se": m["start_equity"], "ee": round(m["end_equity"], 2),
+                    "rp": round(m["realised_pnl"] + (m.get("cash_interest") or 0.0), 2),
                     "tr": m["trades"], "ref": m["refusals"], "bret": round(m["benchmark_total_return"], 5),
                     "bdd": round(m["benchmark_max_drawdown"], 5), "start": m["start"], "end": m["end"],
                     "mc": None if not mc else round(mc["gate_pass_rate"], 3)})
@@ -151,11 +154,14 @@ def passes(r):
         return bool(r["gp"])
     if "cvr" in r and (r["cvr"] is None or r["cvr"] > 0.75):
         return False
-    return r["ret"] >= r["bret"] and r["ddr"] <= 0.75
+    return r["ddr"] is not None and r["ret"] >= r["bret"] and r["ddr"] <= 0.75
 
 
 def after_tax(r, rate):
-    return (r["ee"] - rate * max(0.0, r["rp"])) / r["se"] - 1
+    """The grid's own figure (D77): engine.metrics.after_tax_return on the row's taxable profit, which is
+    realised profit plus cash interest, as engine.grid computes `after_tax_total_return`. Reported only (ADR-0025).
+    The page's `atax` is the same formula on the same `rp`."""
+    return after_tax_return(r["se"], r["ee"], r["rp"], rate)
 
 
 def headline(rows, rate):
@@ -172,7 +178,7 @@ def headline(rows, rate):
         return (f"{lead} beat SPY before tax: {label(gate[0])}. After tax it loses to SPY."
                 if n == 1 else f"{lead} beat SPY before tax; none after tax. Best: {label(gate[0])}.", gate[0])
     trend = [r for r in one if not (r["sym"] == "SPY" and r["s"] == "bh")]
-    best = max(trend, key=lambda r: (r["ret"] - r["bret"], -r["ddr"]))
+    best = max(trend, key=lambda r: (r["ret"] - r["bret"], -(float("inf") if r["ddr"] is None else r["ddr"])))
     gap = round((best["ret"] - best["bret"]) * 100)
     return (f"No setting beat SPY yet. Closest: {label(best)} ({gap:+d} points).", best)
 
@@ -181,8 +187,9 @@ def statuses(exps, experiments_dir):
     out = {}
     for e in exps:
         f = next(Path(experiments_dir).glob(f"{e}-*.md"), None)
-        m = re.search(r"^- status:\s*(\w+)", f.read_text(encoding="utf-8"), re.M) if f else None
-        out[e] = m.group(1) if m else "unknown"
+        m = re.search(r"^[ \t]*[-*][ \t]+[*_]*status[*_]*[ \t]*:[ \t*_`]*(\w+)", f.read_text(encoding="utf-8"),
+                      re.M | re.I) if f else None
+        out[e] = m.group(1).lower() if m else "unknown"
     return out
 
 
@@ -229,7 +236,12 @@ def build(checkin, date, runs, out_dir, results_dir, experiments_dir, headline_t
     """Fill the template once; write the check-in page and its curves file, and, when static_out is given, the
     same page with the curves inside its data (`curvesData`), which opens from disk with no server."""
     exps = [r[0] for r in runs]
-    rows = collapse([r for exp in exps for r in rows_for(exp, results_dir)])
+    got = [(exp, r) for exp in exps for r in rows_for(exp, results_dir)]
+    for exp, r in got:                                    # D77, A22: the holdout is never shown, whatever file holds it
+        if r["end"] > TUNING_END.isoformat():            # ISO dates sort as text
+            raise ValueError(f"experiment {exp}: a row ends {r['end']}, after the tuning window's last day "
+                             f"{TUNING_END.isoformat()}; the holdout is not shown")
+    rows = collapse([r for _, r in got])
     if not rows:
         raise ValueError("no rows")
     auto, sel = headline(rows, tax)

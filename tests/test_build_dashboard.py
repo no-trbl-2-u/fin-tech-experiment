@@ -554,3 +554,129 @@ def test_two_runs_holding_the_same_setting_give_one_row(tmp_path, no_grid):
 def test_the_template_keys_the_row_map_by_setting_and_cost_alone():
     t = bd.TEMPLATE.read_text(encoding="utf-8")
     assert 'M.set([r.k,r.cm].join("|"),r)' in t and "r.exp,r.k,r.cm" not in t
+
+
+# ---------- 26.8: the page's after-tax figure is the grid's; a null, a bold status and a holdout row (A19 to A22) ----------
+from engine.metrics import after_tax_return  # noqa: E402
+
+
+def with_interest(combo, se=2000.0, ee=2600.0, rp=100.0, interest=80.0, rate=0.24):
+    """A stored result as engine.grid writes it: the grid's own after_tax_total_return taxes profit and interest."""
+    r = stored(combo)
+    r["metrics"].update(start_equity=se, end_equity=ee, realised_pnl=rp, cash_interest=interest,
+                        after_tax_total_return=after_tax_return(se, ee, rp + interest, rate))
+    return r
+
+
+def js_atax(r, rate):
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    line = re.search(r"^const atax=.*$", t, re.M).group(0)
+    prog = line + "\nconsole.log(JSON.stringify(atax(JSON.parse(process.argv[1]),Number(process.argv[2]))))"
+    return float(subprocess.run(["node", "-e", prog, json.dumps(r), str(rate)], capture_output=True, text=True,
+                                check=True).stdout)
+
+
+def test_a19_the_after_tax_return_equals_the_grids_with_cash_interest_included(tmp_path):
+    r = made(tmp_path, [with_interest({"symbol": "SPY", "strategy": "buyhold"})])[0]
+    grid = json.loads((tmp_path / "grid-9100.json").read_text())["results"][0]["metrics"]["after_tax_total_return"]
+    assert bd.after_tax(r, 0.24) == pytest.approx(grid, abs=1e-5)
+    assert bd.after_tax(r, 0.24) == pytest.approx(0.2784) != pytest.approx(0.288)    # not the figure that leaves the interest untaxed
+    assert r["rp"] == 180.0                                       # the profit that is taxed: realised plus interest
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node is not installed")
+def test_a19_the_pages_own_script_gives_the_same_figure_from_the_row(tmp_path):
+    r = made(tmp_path, [with_interest({"symbol": "SPY", "strategy": "buyhold"})])[0]
+    grid = json.loads((tmp_path / "grid-9100.json").read_text())["results"][0]["metrics"]["after_tax_total_return"]
+    assert js_atax(r, 0.24) == pytest.approx(grid, abs=1e-5) and js_atax(r, 0.24) == pytest.approx(bd.after_tax(r, 0.24))
+
+
+def test_a19_a_result_with_no_cash_interest_is_taxed_as_before(tmp_path):
+    r = made(tmp_path, [stored({"symbol": "SPY", "strategy": "buyhold"})])[0]
+    assert r["rp"] == 100.0
+    assert bd.after_tax(r, 0.24) == pytest.approx((r["ee"] - 0.24 * 100.0) / r["se"] - 1)
+
+
+def test_a19_a_loss_is_not_credited_and_interest_alone_is_taxed(tmp_path):
+    r = made(tmp_path, [with_interest({"symbol": "SPY", "strategy": "buyhold"}, rp=-50.0, interest=30.0, ee=2100.0)])[0]
+    grid = json.loads((tmp_path / "grid-9100.json").read_text())["results"][0]["metrics"]["after_tax_total_return"]
+    assert bd.after_tax(r, 0.24) == pytest.approx(grid, abs=1e-5)       # -50 + 30 is a loss: no tax, no credit
+
+
+def null_ratio():
+    c = stored({"symbol": "QQQ", "strategy": "buyhold"}, gate=False)
+    c["metrics"]["dd_ratio"] = None
+    return c
+
+
+def test_a20_a_row_with_a_null_dd_ratio_builds_and_does_not_pass(tmp_path):
+    (r,) = made(tmp_path, [null_ratio()])
+    assert r["ddr"] is None and r["gp"] is False and bd.passes(r) is False
+    old = null_ratio()
+    del old["metrics"]["gate_pass"]
+    (r,) = made(tmp_path, [old], exp="9101")
+    assert r["ddr"] is None and r["gp"] is None and bd.passes(r) is False       # no stored mark: no figure, no pass
+
+
+def test_a20_the_headline_and_the_build_take_a_null_ratio_and_the_page_says_no_figure(tmp_path, no_grid):
+    rows = made(tmp_path, [null_ratio(), stored({"symbol": "SPY", "strategy": "trend", "months": 6}, gate=False)])
+    head, sel = bd.headline(rows, 0.24)
+    assert head.startswith("No setting beat SPY yet.")                                  # nothing raised
+    res = {"9001": [null_ratio()], "9002": [result("QQQ", "trend_weekly", 0.8, weeks=26)]}
+    (tmp_path / "b").mkdir()
+    args = setup(tmp_path / "b", results=res)
+    assert bd.main(args + ["--curves-from", str(tmp_path / "b" / "stored-curves.json"), "9001", "9002"]) == 0
+    page, _, static, _ = paths(tmp_path / "b")
+    for f in (page, static):
+        html = f.read_text(encoding="utf-8")
+        assert [r["ddr"] for r in data_of(html)["rows"] if r["exp"] == "9001"] == [None]
+        assert "no figure" in html and "r.ddr!=null" in html
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node is not installed")
+def test_a20_the_pages_pass_mark_of_a_row_with_no_ratio_and_no_stored_mark_is_not_a_pass():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    line = re.search(r"^const passOf=.*$", t, re.M).group(0)
+    prog = line + "\nconsole.log(JSON.stringify(passOf(JSON.parse(process.argv[1]))))"
+    out = subprocess.run(["node", "-e", prog, json.dumps({"ret": 1, "bret": 0.5, "ddr": None})],
+                         capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "false"
+
+
+@pytest.mark.parametrize("line,want", [
+    ("- status: counts (note)", "counts"),
+    ("- Status: counts", "counts"),
+    ("- STATUS: Counts", "counts"),
+    ("- **status:** counts", "counts"),
+    ("- **Status**: counts", "counts"),
+    ("- **status: shakedown**", "shakedown"),
+    ("- status: `shakedown`", "shakedown"),
+    ("* status:   superseded", "superseded"),
+])
+def test_a21_the_status_is_read_in_any_letter_case_and_with_bold_marks(tmp_path, line, want):
+    (tmp_path / "0001-a.md").write_text(f"# e\n\n- id: 0001\n{line}\n", encoding="utf-8")
+    assert bd.statuses(["0001"], tmp_path) == {"0001": want}
+
+
+@pytest.mark.parametrize("body", ["# e\n\nno status line here\n", "# e\n\n- statuses: counts\n", "# e\n\n- status:\n",
+                                  "# e\n\nstatus: counts\n"])
+def test_a21_a_missing_status_reads_unknown(tmp_path, body):
+    (tmp_path / "0001-a.md").write_text(body, encoding="utf-8")
+    assert bd.statuses(["0001", "0002"], tmp_path) == {"0001": "unknown", "0002": "unknown"}
+
+
+def test_a22_a_row_that_ends_after_the_tuning_window_is_refused_naming_the_experiment(tmp_path, capsys, no_grid):
+    late = result("QQQ", "trend_weekly", 0.8, weeks=26)
+    late["metrics"]["end"] = "2024-12-03"
+    args = setup(tmp_path, results={"9001": [result("SPY", "buyhold", 0.5)], "9002": [late]})
+    assert bd.main(args + ["--curves-from", str(tmp_path / "stored-curves.json"), "9001", "9002"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("REFUSED:") and "9002" in err and "2024-12-03" in err and "9001" not in err, err
+    assert not any(p.exists() for p in paths(tmp_path)[:3])                        # no file written
+
+
+def test_a22_a_row_that_ends_on_the_last_tuning_day_is_not_refused(tmp_path, no_grid):
+    on = result("SPY", "buyhold", 0.5)
+    on["metrics"]["end"] = "2024-12-02"
+    args = setup(tmp_path, results={"9001": [on], "9002": [result("QQQ", "trend_weekly", 0.8, weeks=26)]})
+    assert bd.main(args + ["--curves-from", str(tmp_path / "stored-curves.json"), "9001", "9002"]) == 0

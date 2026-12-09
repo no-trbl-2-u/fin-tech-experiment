@@ -261,3 +261,43 @@ def test_a_backtest_whose_registry_cannot_be_appended_leaves_no_result_and_no_le
     (env / "trials.jsonl.lock").unlink()
     assert cli.main(args(env, "r", "buyhold", "--trials", str(reg))) == 0       # the same --out name works again
     assert len(trials.read(reg)) == 1
+
+
+# -- 26.20 (A48, PL-C): the periods a year the runner hands to compare and basket_report ------------------------
+def _closes_with_noise(n):
+    return [100 * (1 + 0.01 * ((i * 7) % 5 - 2) / 2) * (1.0005 ** i) for i in range(n)]
+
+
+@pytest.mark.parametrize("asset_class,ppy", [("us_equity", 252), ("crypto", 365)])
+def test_a48_periods_a_year_is_252_for_equity_and_365_for_crypto(tmp_path, monkeypatch, asset_class, ppy):
+    import statistics
+    from datetime import timedelta
+    n = 60
+    if asset_class == "crypto":
+        dates = [date(2024, 1, 1) + timedelta(days=i) for i in range(n)]
+    else:
+        dates = weekdays(date(2024, 1, 1), n)
+    closes = _closes_with_noise(n)
+    write_csv(tmp_path / "bars.csv", dates, closes)
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+    (tmp_path / "exp").mkdir()
+    seen = {"compare": [], "basket_report": []}
+    for name in seen:
+        real = getattr(cli, name)
+
+        def spy(*a, _real=real, _name=name, **kw):
+            seen[_name].append(kw.get("periods_per_year", a[2] if len(a) > 2 else None))
+            return _real(*a, **kw)
+        monkeypatch.setattr(cli, name, spy)
+    argv = ["--csv", str(tmp_path / "bars.csv"), "--strategy", "buyhold", "--asset-class", asset_class,
+            "--start", dates[0].isoformat(), "--end", dates[-1].isoformat(), "--out", str(tmp_path / "r.json"),
+            "--limits", str(tmp_path / "limits.yaml"), "--costs", COSTS_PATH, "--experiments-dir", str(tmp_path / "exp")]
+    assert cli.main(argv) == 0
+    assert seen["compare"] == [ppy, ppy]                  # the base run and the doubled-cost run
+    assert seen["basket_report"] == [ppy]
+    res = json.loads((tmp_path / "r.json").read_text())
+    rets = [closes[i + 1] / closes[i] - 1 for i in range(n - 1)]       # the benchmark holds the closes
+    want = statistics.stdev(rets) * ppy ** 0.5
+    assert res["metrics"]["benchmark"]["volatility"] == pytest.approx(want, rel=1e-9)
+    other = (365 if ppy == 252 else 252)
+    assert res["metrics"]["benchmark"]["volatility"] != pytest.approx(statistics.stdev(rets) * other ** 0.5, rel=1e-3)
