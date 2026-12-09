@@ -148,7 +148,7 @@ def test_bad_action_refused(bad):
 
 @pytest.mark.parametrize("field", ["rule_before", "rule_after"])
 @pytest.mark.parametrize("bad", [
-    {**HOLD, "strategy": "yolo"}, {**HOLD, "symbol": "BTC/USD"}, {**HOLD, "vol_target": 0}, {**HOLD, "months": True},
+    {**HOLD, "strategy": "yolo"}, {**HOLD, "symbol": "btc/USD"}, {**HOLD, "symbol": "BTC/USD", "vol_target": 0.15}, {**HOLD, "vol_target": 0}, {**HOLD, "months": True},
     {**HOLD, "vol_target": float("nan")}, {"strategy": "buyhold"}, {**HOLD, "out": "IEF"}, "QQQ hold", None, [HOLD],
     {**HOLD, "set_on": "2026-12-04"}, {**HOLD, "reason": "x"}, {**HOLD, "set_by": "claude"}])
 def test_bad_rule_refused_by_its_field(field, bad):
@@ -292,3 +292,9 @@ def test_a7_a_decision_line_with_an_unread_key_still_checks():
     d = {"date": "2026-12-05", "action": "kept", "rule_before": {**HOLD, "weeks": 26}, "rule_after": HOLD,
          "reason": "r", "forward_days": 1, "attempt_count": 0}
     assert ll.check(d) is d
+
+
+def test_20_5_a_crypto_pair_is_a_valid_decision_rule():
+    pair = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+    assert ll.check({**KEPT, "rule_before": pair, "rule_after": pair})
+    assert ll.rule_key(pair)

@@ -50,6 +50,7 @@ def load_symbols(rules_path, candidates_path):
     rule = _yaml("rules", rules_path)
     try:
         paper_rules.check(rule)
+        paper_rules.refuse_crypto(rule["symbol"])     # the rules file is the paper bot's: crypto is simulate only
     except paper_rules.RulesError as e:
         raise AITraderError("rules", f"{rules_path}: {e}") from None
     cands = _yaml("candidates", candidates_path)

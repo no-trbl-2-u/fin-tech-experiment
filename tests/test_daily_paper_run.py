@@ -528,6 +528,21 @@ def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, 
     assert rc == 2 and t.submitted == []
 
 
+def test_20_5_a_crypto_symbol_is_refused_as_simulate_only(env, capsys):
+    rules = env / "rules.yaml"
+    rules.write_text("symbol: BTC/USD\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    assert go(env, "--rules", str(rules)) == 2
+    assert "crypto is simulate only" in capsys.readouterr().err
+    assert go(env, "--symbol", "BTC/USD", "--strategy", "buyhold") == 2
+    assert "crypto is simulate only" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("sym", ["BTC/USDT", "BTC/USDC", "ETH/BTC", "btc/usd", "BTC-USD"])
+def test_20_5_other_pair_shapes_are_refused_by_the_paper_run(env, capsys, sym):
+    assert go(env, "--symbol", sym, "--strategy", "buyhold") == 2
+    assert capsys.readouterr().err
+
+
 # -- 24.9: the summary line counts a rejection at once as rejected (S5-H) and a send that raised as
 # outcome unknown (S5-B, D27); after an unknown send the run sends nothing more ---------------------
 class EndsAtOnce(FakeTrading):

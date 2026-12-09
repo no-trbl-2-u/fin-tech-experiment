@@ -28,7 +28,8 @@ def test_build_each_strategy():
 
 
 @pytest.mark.parametrize("bad", [
-    {**BASE, "symbol": "BTC/USD"}, {**BASE, "symbol": "qqq"}, {**BASE, "strategy": "yolo"},
+    {**BASE, "symbol": "BTC/usd"}, {**BASE, "symbol": "btc/USD"}, {**BASE, "symbol": "BTC/EUR"}, {**BASE, "symbol": "BTCUSD/USD"},
+    {**BASE, "symbol": "/USD"}, {**BASE, "symbol": "BTC/USD/USD"}, {**BASE, "symbol": "qqq"}, {**BASE, "strategy": "yolo"},
     {**BASE, "weeks": 0}, {**BASE, "months": True}, {**BASE, "vol_target": 3}, {**BASE, "out": "IEF"},
     {k: v for k, v in BASE.items() if k != "reason"}, {**BASE, "set_on": "today"}, [1]])
 def test_bad_rules_refused(bad):
@@ -151,3 +152,56 @@ def test_a_merge_key_override_is_not_a_repeated_key():
 def test_a_leading_zero_hidden_by_an_underscore_is_refused(text):
     with pytest.raises(pr.RulesError, match="leading zero"):
         pr.parse(text + "\n", "x.yaml")
+
+
+# ---- plan/20, chunk 20.5 (A7, A8): a crypto pair is a valid rule, and cannot reach the paper rules ----------------
+
+PAIR = {**BASE, "symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+
+
+def test_a7_check_accepts_an_equity_ticker_or_a_pair():
+    assert pr.check(BASE)["symbol"] == "QQQ"
+    assert pr.check(PAIR)["symbol"] == "BTC/USD"
+    assert pr.check({**BASE, "symbol": "ETH/USD"})["symbol"] == "ETH/USD"
+
+
+def test_a7_a_pair_gets_a_label_and_builds():
+    assert pr.label(PAIR) == "BTC/USD weekly 26"
+    assert isinstance(pr.build(PAIR), TrendSMAWeekly)
+    assert pr.label({**BASE, "symbol": "BTC/USD"}) == "BTC/USD hold"
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_a7_vol_target_is_refused_on_a_pair(strict):
+    with pytest.raises(pr.RulesError, match="vol_target"):
+        pr.check({**PAIR, "vol_target": 0.15}, strict=strict)
+
+
+def test_a7_is_crypto_tells_a_pair_from_a_ticker():
+    assert pr.is_crypto("BTC/USD") and not pr.is_crypto("QQQ")
+
+
+def test_a8_the_loader_refuses_a_crypto_symbol_and_says_it_is_simulate_only(tmp_path):
+    f = tmp_path / "paper_rules.yaml"
+    f.write_text("symbol: BTC/USD\nstrategy: trend_weekly\nweeks: 26\nset_on: 2026-12-04\nreason: x\n")
+    with pytest.raises(pr.RulesError, match="crypto is simulate only"):
+        pr.load(f)
+    assert pr.check(pr.read(f))["symbol"] == "BTC/USD"      # candidates, the log and the scorecard still read it
+
+
+@pytest.mark.parametrize("sym", ["BTC/USDT", "BTC/USDC", "ETH/BTC", "btc/usd", "BTC-USD", "BTC/USD"])
+def test_20_5_refuse_crypto_refuses_any_slash_and_any_non_ticker_shape(sym):
+    with pytest.raises(pr.RulesError):
+        pr.refuse_crypto(sym)
+
+
+def test_20_5_refuse_crypto_takes_a_plain_ticker():
+    pr.refuse_crypto("QQQ")
+    pr.refuse_crypto("SPY")
+
+
+@pytest.mark.parametrize("sym", ["ВТС", "СРУ"])   # Cyrillic look-alikes of BTC and SPY
+def test_a_non_ascii_look_alike_ticker_is_not_a_ticker(sym):
+    assert not pr.is_equity_ticker(sym)
+    with pytest.raises(pr.RulesError):
+        pr.refuse_crypto(sym)
