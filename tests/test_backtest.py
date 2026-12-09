@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -375,3 +375,37 @@ def test_whole_share_buy_with_costs_and_gap_up_keeps_cash_non_negative_a35(tmp_p
 def test_broker_commission_accessor():
     b = SimBroker(1000, relaxed_limits(), costs(commission_usd=1.5), None)
     assert b.commission() == 1.5 and b.commission("crypto") == 0.0
+
+
+# ---- 26.22 (MU-G): the week-end flag inside the simulator ----------------------------------------------------
+
+def _weekly_bars():
+    """Five weeks of weekdays from Monday 2021-01-04, then the next Monday. Each week's last close is 10, 12, 14, 11, 15;
+    on the other days of weeks 4 and 5 the close is 1, so a rule that reads the running week would flip mid-week."""
+    ds = [date(2021, 1, 4) + timedelta(days=7 * (i // 5) + i % 5) for i in range(26)]      # Mon to Fri, no holidays
+    weekend = {4: 10, 9: 12, 14: 14, 19: 11, 24: 15}               # session index -> that week's last close
+    closes = [weekend.get(i, 1 if 15 <= i < 25 else 100) for i in range(26)]
+    return ds, make_bars(ds, closes)
+
+
+def _decision_dates(led):
+    return [r["payload"]["sim_date"] for r in led if r["kind"] == "decision"]
+
+
+def test_mu_g_run_moves_a_weekly_rule_only_on_the_last_session_of_a_week(tmp_path):
+    from engine.strategies import TrendSMAWeekly
+    ds, bars = _weekly_bars()
+    b, led = setup(tmp_path)
+    run(TrendSMAWeekly("SPY", weeks=2), bars, b, led, ds[0], ds[-1])
+    # first session (no target yet), then only Fridays where the target moves: W2 [10,12] up, W4 [14,11] down, W5 [11,15] up
+    assert _decision_dates(led) == [ds[0].isoformat(), ds[9].isoformat(), ds[19].isoformat(), ds[24].isoformat()]
+    assert all(date.fromisoformat(d).weekday() == 4 for d in _decision_dates(led)[1:])
+
+
+def test_mu_g_run_multi_moves_a_weekly_rule_only_on_the_last_session_of_a_week(tmp_path):
+    from engine.backtest import run_multi
+    from engine.strategies import TrendSMAWeekly
+    ds, bars = _weekly_bars()
+    b, led = setup(tmp_path)
+    run_multi(TrendSMAWeekly("SPY", weeks=2), {"SPY": bars}, b, led, ds[0], ds[-1])
+    assert _decision_dates(led) == [ds[0].isoformat(), ds[9].isoformat(), ds[19].isoformat(), ds[24].isoformat()]

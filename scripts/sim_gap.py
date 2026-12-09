@@ -1,11 +1,12 @@
 """Gap report: price each paper fill as the simulator would have (plan 14, chunk 14.1).
 
-  python3 scripts/sim_gap.py --ledger <paper ledger .jsonl> --forward <forward JSON> \
+  python3 scripts/sim_gap.py --ledger <paper ledger .jsonl> --forward <forward JSON or folder> [<more> ...] \
       [--costs config/costs.yaml] --out <report JSON>
 
 For each paper fill in the ledger (a `fill` record written by engine/alpaca_adapter.py), the price the
 simulator would have assumed against the price paper gave, and the total of the difference. The opens
-come from the forward file's `opens` (scripts/forward_sim.py); the costs from config/costs.yaml. A fill
+come from the forward files' `opens` (scripts/forward_sim.py), each fill from the earliest file that holds
+its session, and the costs from that file's `costs_used` (config/costs.yaml when it has none). A fill
 that cannot be priced is listed with its reason and left out of the total, never counted as zero.
 This is paper against the simulator, not live costs: Alpaca paper fills leave out slippage and fees.
 
@@ -47,17 +48,45 @@ def read_ledger(path):
         raise ValueError(f"ledger file: {type(e).__name__}") from None
 
 
-def read_opens(path):
+def read_forward(path):
+    """One forward file as a dict. Raises ValueError for a file that is not there, is not a JSON object
+    or has no `opens` (written before forward_sim.py added it)."""
     try:
         with open(path, encoding="utf-8") as f:
             forward = json.load(f)
     except (OSError, ValueError) as e:
         raise ValueError(f"forward file: {e}") from None
     if not isinstance(forward, dict):
-        raise ValueError("forward file: not a JSON object")
+        raise ValueError(f"forward file {path}: not a JSON object")
     if "opens" not in forward:
-        raise ValueError("forward file: no `opens` (written before forward_sim.py added it)")
-    return forward["opens"]
+        raise ValueError(f"forward file {path}: no `opens` (written before forward_sim.py added it)")
+    return forward
+
+
+def read_forwards(paths):
+    """[(label, forward dict)] from files and folders. A folder gives its `*.json` files, not the
+    `*.rerun-*.json` copies a same-day rerun leaves beside the day's file (D69); a file there that has no
+    `opens` is skipped, as a file named on its own is refused. Raises ValueError when none is usable."""
+    found = []
+    for raw in paths:
+        p = Path(raw)
+        if p.is_dir():
+            for f in sorted(p.glob("*.json")):
+                if ".rerun-" in f.name:
+                    continue
+                try:
+                    found.append((f.name, read_forward(f)))
+                except ValueError as e:
+                    if "no `opens`" not in str(e):
+                        raise
+        else:
+            found.append((p.name, read_forward(p)))
+    if not found:
+        raise ValueError("forward file: none with `opens` found")
+    labels = [x[0] for x in found]
+    if len(set(labels)) != len(labels):
+        raise ValueError("forward file: two files have the same name; give them distinct names")
+    return found
 
 
 def dumps(report):
@@ -85,18 +114,19 @@ def write(path, text):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--ledger", required=True, help="the paper ledger (JSON lines), as fetched from paper-ledger")
-    ap.add_argument("--forward", required=True, help="the day's forward JSON from scripts/forward_sim.py (its `opens`)")
+    ap.add_argument("--forward", required=True, nargs="+",
+                    help="forward JSON files from scripts/forward_sim.py, or folders of them (their `opens` and `costs_used`)")
     ap.add_argument("--costs", default=str(ROOT / "config" / "costs.yaml"), help="the simulator's costs file")
     ap.add_argument("--out", required=True, help="where to write the report JSON")
     a = ap.parse_args(argv)
     try:
         records = read_ledger(a.ledger)
-        opens = read_opens(a.forward)
+        forwards = read_forwards(a.forward)
         try:
             costs = load_costs(a.costs)
         except BrokerError as e:
             raise ValueError(f"costs file: {e}") from None
-        text = dumps(sim_gap.gap(records, opens, costs))
+        text = dumps(sim_gap.gap_forward(records, forwards, costs))
     except ValueError as e:
         print(f"sim_gap: bad input: {e}", file=sys.stderr)
         return 2
@@ -106,7 +136,8 @@ def main(argv=None):
     print(f"sim_gap: {r['fills_compared']} fills compared, {r['fills_left_out']} left out; {total} -> {a.out}")
     for x in r["rows"]:
         print(f"  {x['session_date']} {x['side']} {x['qty']:g} {x['symbol']}: simulator {x['sim_price']:.4f}, "
-              f"paper {x['paper_price']:.4f}, gap {x['gap_bps']:+.2f} bps, {x['gap_usd']:+.2f} USD")
+              f"paper {x['paper_price']:.4f}, gap {x['gap_bps']:+.2f} bps, {x['gap_usd']:+.2f} USD "
+              f"(open and costs from {x['forward_file']}, costs: {x['costs_from']})")
     for x in r["left_out"]:
         print(f"  left out ({x['reason']}): {x['side']} {x['qty']} {x['symbol']} at {x['paper_price']}")
     print(f"sim_gap: {r['what']}")

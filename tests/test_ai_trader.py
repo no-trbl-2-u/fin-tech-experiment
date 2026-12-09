@@ -9,6 +9,7 @@ import json
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -271,9 +272,11 @@ def run(box, session=MON, targets=TARGETS, reason="made up", now=BEFORE, rules="
     argv = ["--dir", str(box / "ai_trader"), "--session", session,
             "--targets", targets if isinstance(targets, str) else json.dumps(targets), "--reason", reason,
             "--rules", str(box / rules), "--candidates", str(box / cands)]
-    if now is not None:
-        argv += ["--now", now]
-    return ad.main(argv)
+    if now is None:
+        return ad.main(argv)
+    clock = at.parse_instant(now, "now")                    # the clock is the script's own: tests patch it
+    with mock.patch.object(ad, "_utcnow", lambda: clock):
+        return ad.main(argv)
 
 
 def written(box):
@@ -400,9 +403,32 @@ def test_a_malformed_reason_is_refused(box, capsys, reason):
     assert_refused(box, capsys, "reason", reason=reason)
 
 
-@pytest.mark.parametrize("now", ["now", "2026-12-07", "2026-12-07T14:29:00", "2026-12-07 14:29:00Z", ""])
-def test_a_malformed_now_is_refused(box, capsys, now):
-    assert_refused(box, capsys, "now", now=now)
+@pytest.mark.parametrize("now", ["2026-12-07T09:00:00Z", "now", "", "2026-12-07"])
+def test_now_is_an_unknown_flag_exit_2_through_the_parser_and_nothing_is_written(box, capsys, now):
+    with pytest.raises(SystemExit) as e:
+        ad.main(["--dir", str(box / "ai_trader"), "--session", MON, "--targets", "{}", "--reason", "x",
+                 "--rules", str(box / "paper_rules.yaml"), "--candidates", str(box / "candidates.yaml"),
+                 "--now", now])
+    assert e.value.code == 2
+    assert "--now" in capsys.readouterr().err
+    assert written(box) == []
+
+
+def test_a31_1_a_session_that_has_opened_is_refused_with_the_clock_set_after_its_open(box, capsys):
+    # S6-A: session 2026-12-07 opened 14:30Z; the clock is 2026-12-08 12:00Z. Before, `--now 2026-12-07T09:00:00Z`
+    # wrote it; there is no such flag now, so no call writes a decision stamped before the open.
+    assert_refused(box, capsys, "session", says="open", now="2026-12-08T12:00:00Z")
+    assert written(box) == []
+
+
+def test_a31_1_a_session_not_yet_open_is_written_with_the_clock_before_its_open(box):
+    assert run(box, now="2026-12-07T09:00:00Z") == 0
+    assert at.load_dir(box / "ai_trader", ALLOWED)[0]["written_at"] == "2026-12-07T09:00:00Z"
+
+
+def test_a31_1_the_script_text_has_no_now_flag():
+    src = (ROOT / "scripts" / "ai_decision.py").read_text(encoding="utf-8")
+    assert "--now" not in src
 
 
 def test_a_bad_rules_or_candidates_file_is_refused(box, capsys):
@@ -424,7 +450,7 @@ def test_a_missing_flag_is_exit_2_with_nothing_written(box, capsys):
 
 
 def test_there_is_no_flag_to_overwrite_or_to_set_written_at(box):
-    for flag in ("--force", "--overwrite", "--written-at"):
+    for flag in ("--force", "--overwrite", "--written-at", "--now"):
         with pytest.raises(SystemExit) as e:
             ad.main(["--dir", str(box / "ai_trader"), "--session", MON, "--targets", "{}", "--reason", "x",
                      "--rules", str(box / "paper_rules.yaml"), "--candidates", str(box / "candidates.yaml"),

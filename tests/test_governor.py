@@ -561,3 +561,33 @@ def test_position_cap_counts_every_spelling_of_the_contract():
     d = check(order(asset_class="us_option", symbol=compact, qty=n, est_price=px),
               state(equity=eq, positions={padded: n}), lim)
     assert not d.allowed and "resulting position exceeds max_position_pct of equity" in d.reasons
+
+
+# ---- 26.22 (MU-E, MU-F) -----------------------------------------------------------------------------------------
+
+def test_mu_e_planned_loss_is_quantity_times_the_distance_to_the_stop():
+    eq = 100_000.0
+    cap = eq * L["risk_per_trade_pct"] / 100                      # dollars at risk
+    lim = limits(max_order_usd=1e9, max_position_pct=100)
+    o = dict(symbol="AAPL", asset_class="us_equity", qty=1, est_price=100.0)
+    half = cap / 2                                                # a stop 2 below: each share risks 2
+    assert check(order(**{**o, "qty": half, "stop_price": 98.0}), state(equity=eq), lim).allowed
+    d = check(order(**{**o, "qty": half + 1, "stop_price": 98.0}), state(equity=eq), lim)
+    assert not d.allowed and any("risk_per_trade" in r for r in d.reasons)
+    # a stop 0.5 below: each share risks half a dollar, twice the shares fit
+    assert check(order(**{**o, "qty": cap * 2, "stop_price": 99.5}), state(equity=eq), lim).allowed
+    assert not check(order(**{**o, "qty": cap * 2 + 1, "stop_price": 99.5}), state(equity=eq), lim).allowed
+    # a stop above the price counts the distance too
+    assert not check(order(**{**o, "qty": half + 1, "stop_price": 102.0}), state(equity=eq), lim).allowed
+
+
+def test_mu_f_the_derisk_cap_counts_an_option_contract_as_100_shares():
+    opt = dict(symbol="SPY261218C00100000", asset_class="us_option", est_price=1.0)   # a premium of 1.00: 100 a contract
+    eq = 10_000.0
+    lim = limits(max_order_usd=1e9, max_position_pct=100)
+    st = state(equity=eq, cash=eq, peak_equity=eq, derisk=True)
+    assert check(order(**opt, qty=50), st, lim).allowed                  # 50 x 100 = 5,000: half of equity
+    d = check(order(**opt, qty=51), st, lim)                             # 5,100: over the half
+    assert not d.allowed and any("de-risk" in r for r in d.reasons)
+    d = check(order(**opt, qty=101), state(equity=eq, cash=eq), lim)     # not de-risked: the plain cap, 10,100 > 10,000
+    assert not d.allowed and any("max_position_pct" in r for r in d.reasons)

@@ -23,9 +23,16 @@ Code: `engine/holdout.py`, `engine/data.py` (`load_tuning_bars`), `scripts/seal_
 - The result-file guard also flags a start date inside the holdout (with or without an end), a holdout date held in any list (a date item, a `[date, value]` pair or an object with `date`) and a date-keyed mapping with a holdout date as a key. The used-once record is `data/holdout-used.json` (`holdout.use_once` / `first_use`): one per checkout, created exclusively, fails closed (anything at that path that is not a readable record counts as used), and not called by anything yet.
 - Tests: `tests/test_holdout.py`, made-up bars only. No test reads the sealed file or a real holdout bar; `test_repo_tuning_files_hold_no_bar_after_the_cut` reads only the first column of each tuning file's last line.
 
+## Price adjustment of a run's files (26.19, A43, D83)
+
+- `bars_adjustment(path)` reads the file's sibling `<name>.meta.json` (the one `engine.fetch.write_bars` writes) and returns its `adjustment`: `raw`, `split`, `dividend` or `all`. Anything else is unknown (`None`): no meta, a meta that does not parse or is not an object, an `adjustment` that is missing or not one of the four values, and any crypto file (`asset_class` `crypto`: the crypto client takes no adjustment, so the value says nothing). Unknown is never a guess and never a refusal: the file loads as before.
+- `check_one_adjustment(paths)` raises `DataError` when two known adjustments differ, naming every file with its value. Files of unknown adjustment are left out. One file named twice is one file.
+- `engine.grid.run_grid` calls it on every bars file it loads (each symbol, each rotate-out symbol and the benchmark) before loading any. The cash-rate file is not a bars file. `load_bars_csv` and `load_tuning_bars` read one file and do not call it. `scripts/run_backtest.py` loads one file, so there is nothing to mix; `scripts/loop_generate.py`, `scripts/paired_paths.py` and the forward simulation do not call it yet.
+- A run of two files that both say `all`, or one `all` and one with no meta (the `data/long/` files), is not refused.
+
 ## Not covered
 
-- Intraday bars (daily only), adjusted-price lookahead (splits and dividends added later; the CSV source must say how prices are adjusted), survivorship.
+- Intraday bars (daily only), adjusted-price lookahead (splits and dividends added later; the CSV source must say how prices are adjusted: only a mix of two known adjustments in one grid is refused, see "Price adjustment of a run's files"), survivorship.
 - Data vendor choice.
 
 ## Tests that prove it (`tests/test_data.py`)
@@ -37,3 +44,4 @@ Code: `engine/holdout.py`, `engine/data.py` (`load_tuning_bars`), `scripts/seal_
 - `test_known_at_is_1600_new_york` (winter and summer offsets).
 - `test_early_close_with_exchange_calendars` (skipped when the library is absent).
 - `tests/test_backtest.py::test_strategy_only_sees_bars_known_at_the_simulated_time`: the strategy's newest bar on day k is day k.
+- 26.19 (`tests/test_data.py`): `test_a43_a_files_adjustment_is_read_from_its_meta`, `test_a43_no_meta_or_an_unreadable_one_reads_as_unknown`, `test_a43_two_known_different_adjustments_are_refused_naming_the_files`, `test_a43_a_mix_of_a_known_adjustment_and_unknown_files_loads`, `test_a43_split_and_all_are_different_adjustments`, `test_a43_a_crypto_files_adjustment_is_unknown_because_the_crypto_client_takes_none`; `tests/test_grid.py`: `test_a43_a_grid_mixing_all_and_raw_is_refused_naming_the_files`, `test_a43_one_adjustment_and_files_with_no_meta_run`.

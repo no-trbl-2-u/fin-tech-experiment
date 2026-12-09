@@ -715,3 +715,18 @@ def test_mu_q_a_partial_trim_is_one_sell_of_exact_size():
     # the same distance the other way is still one buy of 4: 5 wanted, 1 held
     orders = weights_to_orders({"SPY": 0.5}, {"SPY": 1}, 1000.0, {"SPY": 100.0}, d, buffer=0)
     assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "buy", 4)]
+
+
+# ---- 26.22 (MU-J): how far back TSMOM looks --------------------------------------------------------------------
+
+def test_mu_j_tsmom_compares_the_last_close_with_the_one_exactly_months_back():
+    s = TSMOM("SPY", months=3)
+    # eight month-ends; the close 3 back from the last is 150 (above the last, 40); its neighbours are below it
+    assert s.target_weights(bars_for([5, 5, 5, 5, 150, 20, 30, 40]), ctx(True)) == {"SPY": 0.0}
+    # the same with the close 3 back at 10 (below the last, 40) and its neighbours above it
+    assert s.target_weights(bars_for([500, 500, 500, 150, 10, 150, 150, 40]), ctx(True)) == {"SPY": 1.0}
+    assert TSMOM("SPY", months=1).target_weights(bars_for([5, 5, 5, 90, 80]), ctx(True)) == {"SPY": 0.0}   # 1 back: 90
+    assert TSMOM("SPY", months=1).target_weights(bars_for([500, 500, 500, 70, 80]), ctx(True)) == {"SPY": 1.0}
+    # a close exactly equal to the one `months` back is not above it: cash
+    assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 50]), ctx(True)) == {"SPY": 0.0}
+    assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 51]), ctx(True)) == {"SPY": 1.0}
