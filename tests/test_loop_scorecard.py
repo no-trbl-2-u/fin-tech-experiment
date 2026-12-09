@@ -1135,3 +1135,76 @@ def test_20_7_the_crypto_mark_needs_a_pair_symbol():
     f["series"]["QQQ"] = {**series("QQQ", "raw"), "asset_class": "crypto"}
     with pytest.raises(sc.ScorecardError, match="asset_class"):
         sc.benchmark_series(f)
+
+
+# ---- P2-A pins in the scorecard's overfit section (plan/25, chunk 25.10; ports of p2-opus t_dsr_mono.py and
+# t_dsr_sweep.py, made-up data). They pin TODAY's numbers, not a statement that they are right. Spec 24's
+# S3-A question (24.5) flips the lone-challenger pins under options (a), (b) or (c); the near-copy pin under
+# (a) or (b). tests/test_evidence_bar.py pins the same cases through loop_decision.evidence.
+
+import random  # noqa: E402
+
+P2A_CH = {"symbol": "SPY", "strategy": "buyhold"}
+P2A_CROWD = [{"symbol": s, "strategy": "buyhold"} for s in ("IWM", "DIA", "VTI", "TLT", "GLD", "EFA", "XLK")]
+P2A_COPIES = [{"symbol": s, "strategy": "buyhold"} for s in ("XLE", "XLF", "XLV", "XLY", "XLP", "XLU")]
+P2A_N200 = {"n": 200, "distinct": 200, "effective": 200, "cut": 0.7}
+
+
+def _p2a_equity(rets):
+    out, v = [2000.0], 2000.0
+    for r in rets:
+        v *= 1 + r
+        out.append(v)
+    return out
+
+
+def _p2a_scorecard_dsr(items, counted=P2A_N200):
+    """{rule symbol: dsr_at_n} of the overfit section for `items` [(rule, equity curve)], the first the rule in use."""
+    n = len(items[0][1])
+    bench = [2000.0 * 1.0002 ** i for i in range(n)]
+    card = sc.score([], forward(items, bench), counted=counted)
+    return {r["label"]: r["dsr_at_n"] for r in card["overfit"]["rules"]}
+
+
+def test_pin_p2a_scorecard_a_stronger_challenger_stays_below_0_6_among_8_rules():
+    # P2-A. The scorecard's DSR of the challenger among 7 other rules at N=200, 60 returns: its yearly Sharpe
+    # rises from 3 to 61 and the figure goes 0.0075 to 0.5563, never past 0.6. Flips under S3-A (a), (b) or (c).
+    crowd = []
+    for s in range(7):
+        r = random.Random(1000 + s)
+        crowd.append(_p2a_equity([r.gauss(0.0004, 0.01) for _ in range(60)]))
+    base = random.Random(5)
+    z = [base.gauss(0, 0.01) for _ in range(60)]
+    m0 = sum(z) / 60
+    got = []
+    for mu, want in ((0.002, 0.0075), (0.008, 0.2067), (0.04, 0.5563)):
+        ch = _p2a_equity([v - m0 + mu for v in z])
+        dsr = _p2a_scorecard_dsr([(P2A_CH, ch)] + list(zip(P2A_CROWD, crowd)))
+        got.append(dsr["SPY hold"])
+        assert dsr["SPY hold"] == pytest.approx(want, abs=2e-3)
+    assert got == sorted(got) and max(got) < 0.6
+
+
+def test_pin_p2a_scorecard_six_near_copies_of_the_challenger_raise_its_value_at_least_50_times():
+    # P2-A. 120 curve dates, N=200: 0.0023 beside two ordinary rules, 0.1249 once six noisy copies of the
+    # challenger are in the file, 54 times higher. Flips under S3-A (a) or (b).
+    def walk(mu, sig, seed, n=120):
+        r = random.Random(seed)
+        e = [2000.0]
+        for _ in range(n - 1):
+            e.append(round(e[-1] * (1 + r.gauss(mu, sig)), 2))
+        return e
+
+    def near(eq, seed, eps=0.0003):
+        r = random.Random(seed)
+        out = [eq[0]]
+        for i in range(1, len(eq)):
+            out.append(round(out[-1] * (eq[i] / eq[i - 1] + r.gauss(0, eps)), 2))
+        return out
+
+    a, b, c = walk(0.002, 0.01, 22), walk(0.0003, 0.012, 3), walk(0.0, 0.011, 4)
+    small = [(P2A_CH, a), (P2A_CROWD[0], b), (P2A_CROWD[1], c)]
+    big = small + [(r, near(a, 100 + k)) for k, r in enumerate(P2A_COPIES)]
+    lo, hi = _p2a_scorecard_dsr(small)["SPY hold"], _p2a_scorecard_dsr(big)["SPY hold"]
+    assert lo == pytest.approx(0.0023, abs=1e-4) and hi == pytest.approx(0.1249, abs=2e-3)
+    assert hi >= 50 * lo

@@ -276,3 +276,124 @@ def test_the_first_scored_date_is_the_earliest_forward_line_of_the_challenger():
     assert ld.first_scored(lines, WEEKLY) == "2027-03-20"
     assert ld.first_scored(lines, {"symbol": "IWM", "strategy": "buyhold"}) is None
     assert ld.first_scored([{**l, "source": "grid"} for l in lines], WEEKLY) is None
+
+
+# ---- P2-A pins: the challenger raises its own luck bar (plan/25, chunk 25.10; ports of the proofs
+# p2-opus/t_dsr_mono.py and t_dsr_sweep.py, made-up data) --------------------------------------------
+# These pin TODAY's numbers; they are not a statement that the numbers are right. The answer to spec 24's
+# S3-A question (24.5, options a, b, c) flips the lone-challenger pins; (a) and (b) also flip the near-copy
+# pin. engine/overfit.py pins the same cases at its own level (tests/test_overfit.py, 24.29).
+
+CH_RULE = {"symbol": "SPY", "strategy": "buyhold"}
+CROWD = [{"symbol": s, "strategy": "buyhold"} for s in ("IWM", "DIA", "VTI", "TLT", "GLD", "EFA", "XLK")]
+COPIES = [{"symbol": s, "strategy": "buyhold"} for s in ("XLE", "XLF", "XLV", "XLY", "XLP", "XLU")]
+N200 = {"n": 200, "distinct": 200, "effective": 200, "cut": 0.7}
+
+
+def _equity(rets, start=2000.0):
+    out, v = [], start
+    for r in [None] + list(rets):
+        v = v if r is None else v * (1 + r)
+        out.append(v)
+    return out
+
+
+def _doc(rule_rets):
+    """A forward file whose rules (a list of (rule, daily returns), all one length) have those returns."""
+    n = len(rule_rets[0][1]) + 1
+    days = sessions(n)
+    res = [{"rule": r, "current": i == 0, "curve": [[d, e] for d, e in zip(days, _equity(x))], "fragile": False}
+           for i, (r, x) in enumerate(rule_rets)]
+    return {"forward_start": days[0], "last_date": days[-1], "days": n, "benchmark": "SPY",
+            "benchmark_curve": [[d, e] for d, e in zip(days, _equity([0.0002] * (n - 1)))], "results": res}
+
+
+def _crowd_returns():
+    out = []
+    for s in range(7):
+        r = random.Random(1000 + s)
+        out.append([r.gauss(0.0004, 0.01) for _ in range(60)])
+    return out
+
+
+def _challenger_returns(mu):
+    base = random.Random(5)
+    z = [base.gauss(0, 0.01) for _ in range(60)]
+    m0 = sum(z) / 60
+    return [v - m0 + mu for v in z]
+
+
+def _dsr_limb(rule_rets, challenger=CH_RULE):
+    f = _doc(rule_rets)
+    return ld.evidence([], HOLD, challenger, f, N200)["limbs"]["deflated_sharpe"], f
+
+
+def test_pin_p2a_a_stronger_challenger_stays_below_0_6_among_8_rules():
+    # P2-A. 7 other rules, the challenger in the spread, N=200, 60 returns. Its yearly Sharpe rises from 3 to 61
+    # and the Deflated Sharpe stays under 0.6 (0.0075 to 0.5563): the challenger's own Sharpe widens the
+    # spread that sets its bar. Flips under spec 24's S3-A question (24.5), options (a), (b) or (c).
+    from engine import overfit
+    crowd = _crowd_returns()
+    shown = []
+    for mu, want in ((0.002, 0.0075), (0.004, 0.0490), (0.008, 0.2067), (0.02, 0.4725), (0.04, 0.5563)):
+        ch = _challenger_returns(mu)
+        L, _ = _dsr_limb([(CH_RULE, ch)] + [(r, x) for r, x in zip(CROWD, crowd)])
+        shown.append((round(overfit.sharpe(ch, 252), 1), L["value"]))
+        assert L["value"] == pytest.approx(want, abs=2e-3) and L["ok"] is False
+    assert shown[0][0] == pytest.approx(3.0, abs=0.1) and shown[-1][0] == pytest.approx(60.7, abs=0.1)
+    assert [v for _, v in shown] == sorted(v for _, v in shown) and max(v for _, v in shown) < 0.6
+
+
+def test_pin_p2a_the_same_challenger_passes_0_95_at_sharpe_12_when_left_out_of_the_spread():
+    # P2-A. At a yearly Sharpe of 12 the challenger's DSR is 0.2067 in the spread and 0.9616 against the 7 other
+    # rules alone: the bar's own spread sets the gap. evidence always counts the challenger in the spread, so
+    # the left-out figure is worked out from the same file's other curves. Flips under S3-A (a), (b) or (c).
+    from engine import overfit
+    ch = _challenger_returns(0.008)
+    L, f = _dsr_limb([(CH_RULE, ch)] + list(zip(CROWD, _crowd_returns())))
+    assert L["ok"] is False and L["value"] == pytest.approx(0.2067, abs=2e-3)
+    assert overfit.sharpe(ch, 252) == pytest.approx(12.15, abs=0.01)
+    others = [ld._rets(ld._curve("c", r["curve"])) for r in f["results"][1:]]
+    left_out = overfit.dsr_of(ld._rets(ld._curve("c", f["results"][0]["curve"])), others, 200)
+    assert left_out >= 0.95 and left_out == pytest.approx(0.9616, abs=2e-3)
+
+
+def _near(eq, seed, eps=0.0003):
+    r = random.Random(seed)
+    out = [eq[0]]
+    for i in range(1, len(eq)):
+        out.append(round(out[-1] * (eq[i] / eq[i - 1] + r.gauss(0, eps)), 2))
+    return out
+
+
+def _walk(mu, sig, seed, n=120):
+    r = random.Random(seed)
+    e = [2000.0]
+    for _ in range(n - 1):
+        e.append(round(e[-1] * (1 + r.gauss(mu, sig)), 2))
+    return e
+
+
+def _doc_from_curves(items):
+    days = sessions(len(items[0][1]))
+    res = [{"rule": r, "current": i == 0, "curve": [[d, e] for d, e in zip(days, c)], "fragile": False}
+           for i, (r, c) in enumerate(items)]
+    return {"forward_start": days[0], "last_date": days[-1], "days": len(days), "benchmark": "SPY",
+            "benchmark_curve": [[d, e] for d, e in zip(days, _walk(0.0002, 0.001, 8, len(days)))], "results": res}
+
+
+def test_pin_p2a_six_near_copies_of_the_challenger_raise_its_value_at_least_50_times():
+    # P2-A. 120 curve dates, N=200. Beside two ordinary rules the challenger's DSR is 0.0023 (Sharpe 3.5); add six
+    # rules that are noisy copies of it and it is 0.1249, 54 times higher: copies of the challenger shrink the
+    # spread of Sharpes, so the bar falls. Flips under S3-A (a) or (b); (c) and (d) leave it.
+    b, c = _walk(0.0003, 0.012, 3), _walk(0.0, 0.011, 4)
+    seen = {}
+    for mu in (0.002, 0.003, 0.004):
+        a = _walk(mu, 0.01, 22)
+        small = [(CH_RULE, a), (CROWD[0], b), (CROWD[1], c)]
+        big = small + [(r, _near(a, 100 + k)) for k, r in enumerate(COPIES)]
+        lo = ld.evidence([], HOLD, CH_RULE, _doc_from_curves(small), N200)["limbs"]["deflated_sharpe"]["value"]
+        hi = ld.evidence([], HOLD, CH_RULE, _doc_from_curves(big), N200)["limbs"]["deflated_sharpe"]["value"]
+        seen[mu] = (lo, hi)
+        assert hi >= 50 * lo
+    assert seen[0.002][0] == pytest.approx(0.0023, abs=1e-4) and seen[0.002][1] == pytest.approx(0.1249, abs=2e-3)
