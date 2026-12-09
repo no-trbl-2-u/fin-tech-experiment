@@ -17,16 +17,17 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import bar_sim as bs  # noqa: E402
 import loop_decision as ld  # noqa: E402
 
-# (name, incumbent Sharpe, candidate Sharpes, correlation). Sharpes are yearly. The edge cells are large
-# enough that passes and refusals both occur inside the short horizon, so the test is not vacuous.
+# (name, incumbent Sharpe, candidate Sharpes, correlation). Sharpes are yearly and large (4 and 8): at N=168 the
+# luck limb deflates by a spread of Sharpes that two near-equal rules do not have, so a pass inside the short
+# horizon needs a high Sharpe. They are chosen so that EVERY (cell, N) pair shows real passes and real refusals.
 AGREE_CELLS = [
-    ("noedge_K1", 0.7, [0.7], 0.5),
-    ("edge_K1", 0.7, [4.0], 0.5),
-    ("noedge_K5", 0.7, [0.7] * 5, 0.9),
-    ("edge_K5", 0.7, [0.7] * 4 + [4.0], 0.5),
+    ("noedge_K1", 4.0, [4.0], 0.5),
+    ("edge_K1", 4.0, [8.0], 0.5),
+    ("noedge_K5", 4.0, [4.0] * 5, 0.9),
+    ("edge_K5", 4.0, [4.0] * 4 + [8.0], 0.5),
 ]
 HORIZON = 130          # curve points
-PATHS = 3
+PATHS = 8
 
 
 def _case(cell, seed_extra=0):
@@ -37,11 +38,12 @@ def _case(cell, seed_extra=0):
 
 @pytest.mark.parametrize("cell", AGREE_CELLS, ids=[c[0] for c in AGREE_CELLS])
 def test_copy_agrees_with_real_evidence_at_every_point(cell):
-    """A8: every (path, candidate, session) point, N of K+1 and 168, 0 disagreements; same first pass."""
+    """A8: every (path, candidate, session) point, N of K+1 and 168, 0 disagreements; same first pass. For each
+    (cell, N) the real function must give both passes and refusals, so a copy that is wrong in one N alone shows."""
     eq = _case(cell)
     K = len(cell[2])
-    seen = set()
     for N in (K + 1, 168):
+        seen = set()
         ok = bs.vec_pass(eq, [N])[N]                                  # (paths, K, points)
         first_copy = bs.first_pass(ok)
         for p in range(eq.shape[0]):
@@ -54,12 +56,12 @@ def test_copy_agrees_with_real_evidence_at_every_point(cell):
                     if real and (real_first is None or t < real_first):
                         real_first = t
             assert first_copy[p] == (bs.NEVER if real_first is None else real_first), (cell[0], N, p)
-    if cell[0].startswith("edge"):
-        assert seen == {True, False}, "an edge cell must show both passes and refusals"
+        assert seen == {True, False}, (cell[0], N, "each cell and N must show both passes and refusals")
 
 
 def test_copy_reads_the_bar_from_the_real_module():
-    """The copy's thresholds are the real module's: an edit of the bar breaks the equality test above."""
+    """The copy reads its thresholds from the real module, so it follows an edit to a number. The equality test above
+    catches an edit to the logic; the A9 bounds test and the recorded-run test below catch an edit to the numbers."""
     assert bs.DSR_BAR is ld.DSR_BAR or bs.DSR_BAR == ld.DSR_BAR
     assert bs.MIN_SESSIONS == ld.MIN_CHALLENGER_SESSIONS and bs.MIN_DWELL == ld.MIN_DWELL
 
@@ -253,6 +255,9 @@ def test_the_reference_is_the_recorded_run():
         for kind in ("change", "edge"):
             got = tuple(round(r[f"{kind}_by_{L}"]["rate"], 4) for L in bs.LOOKS)
             assert got == REF[r["cell"]][r["N"]][kind], (r["cell"], r["N"], kind)
+    near = [r for r in json.loads((RECORD / "nearclone.json").read_text()) if r["kind"] == "lead_1e-9_cents"]
+    assert len(near) == 4 and {r["beats_shadow_by_500"] for r in near} == {1.0}      # D?cents-rounding
+    assert {(r["inc_sharpe"], round(r["change_by_500"], 3)) for r in near} == {(0.0, 0.170), (0.7, 0.446)}
     assert RECORD.is_dir() and not list((ROOT / "results").glob("analysis-bar-sim*.json"))
 
 
@@ -269,6 +274,7 @@ def test_a_near_clone_and_a_worse_rule_pass_about_as_often_as_a_clone():
     for label, eq in cells.items():
         real = bs.strided_pass(eq, 2, real=True)
         assert np.array_equal(real, bs.strided_pass(eq, 2)), label
+        assert np.array_equal(bs.strided_pass(eq, 168, real=True), bs.strided_pass(eq, 168)), (label, 168)
         got[label] = real
     for label in ("near_clone", "clone", "worse"):
         r = float(got[label].mean())

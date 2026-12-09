@@ -299,18 +299,24 @@ def gen_near_clone(rng, paths, sharpe, points, lead=0.0, noise=0.0, cents=False)
 
 
 def rates_of(eq, big_n, bar=None, looks=LOOKS):
-    """{"change": {L: rate}, "single": {L: rate}} of an equity array through the copy, for one N."""
+    """{"change": {L: rate}, "single": {L: rate}, "beats_shadow": {L: rate}} of an equity array through the copy,
+    for one N. `beats_shadow` is the share of paths on which the challenger's return has been strictly above the
+    shadow's on some session up to L (limb 5 alone, whatever the other limbs say)."""
     paths = eq.shape[0]
     ch = {L: 0 for L in looks}
     one = {L: 0 for L in looks}
+    sh = {L: 0 for L in looks}
     for lo in range(0, paths, BATCH):
-        ok = vec_pass(eq[lo:lo + BATCH], [big_n], bar)[big_n]
+        res = vec_pass(eq[lo:lo + BATCH], [big_n], bar, limbs=True)[big_n]
+        ok, shadow = res["passed"], res["shadow"]
         anyp = ok.any(axis=1)
         first = np.where(anyp.any(axis=1), anyp.argmax(axis=1), NEVER)
         for L in looks:
             ch[L] += int((first <= L).sum())
             one[L] += int(anyp[:, L].sum())
-    return {"change": {L: ch[L] / paths for L in looks}, "single": {L: one[L] / paths for L in looks}}
+            sh[L] += int(shadow[:, 0, :L + 1].any(axis=1).sum())
+    return {"change": {L: ch[L] / paths for L in looks}, "single": {L: one[L] / paths for L in looks},
+            "beats_shadow": {L: sh[L] / paths for L in looks}}
 
 
 # --- the pins through the real evidence() (A10): a stride of looks keeps the real calls few --------------------------
@@ -334,6 +340,26 @@ def strided_pass(eq, big_n, looks=A10_LOOKS, real=False):
     if not real:
         return vec_pass(eq, [big_n])[big_n][:, 0, :][:, list(looks)].any(axis=1)
     return np.array([any(real_evidence(eq[p], t, 1, big_n)["passed"] for t in looks) for p in range(eq.shape[0])])
+
+
+NEAR_KINDS = (("lead_1e-9_unrounded", {"lead": 1e-9}),
+              ("noise_1e-4_cents", {"noise": 1e-4, "cents": True}),
+              ("lead_1e-9_cents", {"lead": 1e-9, "cents": True}))
+
+
+def near_clone_rows(paths, seed=SEED, kinds=NEAR_KINDS):
+    """Rows of nearclone.json: the near-clone kinds at both Sharpes of the rule in force and both N."""
+    near = []
+    for label, kw in kinds:
+        for inc in (0.0, 0.7):
+            eq = gen_near_clone(rng_for(f"nearclone_{label}_{inc}", seed=seed), paths, inc, HORIZON, **kw)
+            for big_n in (2, 168):
+                rt = rates_of(eq, big_n)
+                near.append({"kind": label, "inc_sharpe": inc, "N": big_n, "paths": paths,
+                             **{f"change_by_{L}": round(rt["change"][L], 5) for L in LOOKS},
+                             **{f"single_by_{L}": round(rt["single"][L], 5) for L in LOOKS},
+                             **{f"beats_shadow_by_{L}": round(rt["beats_shadow"][L], 5) for L in LOOKS}})
+    return near
 
 
 def grid_cells():
@@ -415,17 +441,7 @@ def main(argv=None):
     print(f"bar_sim: grid {len(grid)} rows at {a.grid_paths} paths")
     _dump(out / "sweep.json", sweep(max(2000, a.paths // 4), a.seed))
     print("bar_sim: power sweep done")
-    near = []
-    for label, kw in (("lead_1e-9_unrounded", {"lead": 1e-9}),
-                      ("noise_1e-4_cents", {"noise": 1e-4, "cents": True})):
-        for inc in (0.0, 0.7):
-            eq = gen_near_clone(rng_for(f"nearclone_{label}_{inc}", seed=a.seed), a.paths, inc, HORIZON, **kw)
-            for big_n in (2, 168):
-                rt = rates_of(eq, big_n)
-                near.append({"kind": label, "inc_sharpe": inc, "N": big_n, "paths": a.paths,
-                             **{f"change_by_{L}": round(rt["change"][L], 5) for L in LOOKS},
-                             **{f"single_by_{L}": round(rt["single"][L], 5) for L in LOOKS}})
-    _dump(out / "nearclone.json", near)
+    _dump(out / "nearclone.json", near_clone_rows(a.paths, a.seed))
     print("bar_sim: near-clones done")
     return 0
 
