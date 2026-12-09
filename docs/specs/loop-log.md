@@ -1473,3 +1473,45 @@ Any other key is bad input, to this script and to `loop_generate.py`.
 ### Tests (`tests/test_loop_archive.py`)
 
 Made-up forward files. Archived at 40 sessions when trailing, not at 39, not when level or ahead, not on a null figure, no result or other dates; the rule in force and a changed line's rules never archived; moved with its fields, comments kept, the archive append-only across runs; the forward simulation no longer scores it; both files or neither; every bad input exit 2 with nothing written; the generator never proposes an archived rule and refuses another archive shape; the floor and the empty archive; the skill's wording.
+
+## The kept digest
+
+Code: `scripts/loop_digest.py` (chunk 31.5 of plan 31, acceptance A12 and A13; D148). The loop deletes its scorecard at the end of each run (step 11 of the skill), so nothing of it was kept. It keeps one line a day, in `log/scorecard.jsonl` on `paper-config`, with numbers the scorecard already computed. Reports only: it gates nothing and changes no rule.
+
+```
+python3 scripts/loop_digest.py --scorecard <tmp>/scorecard.json --out log/scorecard.jsonl --date 2026-12-09
+```
+
+### The line
+
+One JSON object on one line (compact, UTF-8, LF, one final newline), keys in this order. Every value is copied from the section of the scorecard with the same name and nothing is recomputed; a section or a key the scorecard lacks reads `null`, and a `null` stays `null`.
+
+| Field | Copied from |
+|---|---|
+| `date` | `--date`, the loop day (ET, as in the skill). |
+| `schema` | `1`: the digest's own, not the scorecard's. |
+| `forward_days`, `too_few_days` | `totals.forward_days`, `totals.too_few_days`. |
+| `rule` | `luck.label`: the rule in use. |
+| `totals` | `decisions`, `kept`, `changes_made`, `changes_scored`, `changes_helped`. |
+| `luck` | `rules_tried`, `forward_return`, `forward_return_per_year`, `backtest_return_per_year`, `gap_per_year`, `verdict`, `t_statistic`, `critical_value`, `months_needed`, `months_needed_floor`. |
+| `baselines` | A list, one object per entry of `baselines.entries` in its order: `id`, `return`, `rule_return`, `ahead`. `null` when the scorecard has no `baselines` section; `[]` when it has no entries. |
+| `ai_trader` | `tracked`, `ahead`. |
+
+### Never kept
+
+The change list (`changes`, with its reasons), `luck.sentence` and every other note, the rule's trading keys, `forward` (dates, benchmark series), `after_tax`, the AI trader's counts, a baseline's label, status and note. The bar's limb values are not here either (`log/bar-watch.jsonl`, D150). The day's page and the decision record hold the rest.
+
+### Exit codes
+
+- **0**: one line appended (the folder is made if missing); one line on stdout.
+- **10**: `--out` already has a line with this `date`. Nothing is written and the line that is there is never replaced.
+- **2**: one line on stderr starting `loop_digest: bad input:`; nothing written, no folder made. A scorecard that is not valid JSON, not an object, or has no `schema`; a `--date` that is not `YYYY-MM-DD`; a digest file whose last line is corrupt (not a JSON object with a `date`) or has no final newline. The file is left as it is.
+
+### A day with no scorecard
+
+A day with "no scorecard today" leaves no line, and an older scorecard is never kept as that day's. The weekly readback (31.7) counts the missing days.
+
+### Tests (`tests/test_loop_digest.py`, `tests/test_daily_loop_skill.py`)
+
+- A12: the made-up scorecard gives the hand-written line byte for byte; a second run with the same date exits 10 with the file unchanged; a new date appends; no `schema`, not JSON, not an object, a missing file or a bad date exit 2 with nothing made; a corrupt or newline-less last line exits 2 with the file unchanged; missing sections read `null`; other keys are not copied.
+- A13: the skill's step 7 says the command, that it runs once a day after the scorecard's second run (with the first run's file when the second exited 2), that `log/scorecard.jsonl` is committed with `log/`, and that "no scorecard today" leaves no line and an older file is never kept as today's. These check the skill's words, not what an agent then does.
