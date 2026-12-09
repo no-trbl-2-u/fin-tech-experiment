@@ -1226,6 +1226,15 @@ A limb that cannot be judged fails: no forward file, no curve for the challenger
 
 Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.
 
+### The simulation harness (`scripts/bar_sim.py`, `tests/test_bar_sim.py`)
+
+Plan spec 25, chunk 25.4 (D50). It measures the bar as coded and changes nothing: no limb, no threshold, no rule, no ADR-0036 number.
+
+- A seeded generator of synthetic forward curves: Gaussian daily returns at 15% yearly volatility, every pair of rules correlated through one common factor, equity from $2,000 rounded to cents. One stream per cell name from the seed 20261208, drawn 250 paths at a time. Synthetic only: no file under `data/`, no network, nothing from the holdout.
+- `vec_pass`, a numpy copy of `evidence` for the first change (no change logged, the never-change shadow is the rule in force, no fragile mark). It gives the pass of every (path, candidate, session) point at once. A session is a curve point: session t means t curve points and t - 1 daily returns. The loop changes on session t when any candidate passes on it. The copy reads the bar's numbers from `loop_decision`, never its own.
+- `real_evidence` runs the real function on the same curves. `tests/test_bar_sim.py` shows the copy equal to it at every (path, candidate, session) point of seeded cases (no edge and edge, K of 1 and 5, N of K + 1 and 168), with 0 disagreements and the same first-pass session on each path. An edit to the bar breaks that test, so the copy cannot drift silently.
+- Through the real function, two pins that pass on today's bar by design: limb 4 reads the rule in force only as one Sharpe in the spread (its returns scaled, same Sharpe: same value; another Sharpe: another value; no term compares the challenger's return with the rule in force's, SIM-C), and a near-clone (+1e-9 a day) passes on a seeded lucky path while an identical copy never does (SIM-E).
+
 ## Never-change shadow
 
 Code: `scripts/forward_sim.py` (`SHADOW_RULE`, `score_shadow`), `scripts/loop_scorecard.py` (`shadow_section`). Plan spec 18, chunk 18.8, acceptance A8; ADR-0036 limb 5.
