@@ -998,3 +998,52 @@ def test_26_21_the_other_steps_keep_their_text():
     s4 = step("Current rules")[1]
     assert "git worktree add --detach <main> origin/main" in s4
     assert "never from this checkout's `results/`" in s4
+
+
+# ---- 26.12: the bar watch (A31) ---------------------------------------------------------------------------
+
+def bar_watch_point():
+    return point(5, "Bar watch")
+
+
+def test_26_12_a31_step_5_runs_bar_watch_after_the_scorecard_and_before_deciding():
+    text = step_text(5)
+    assert text.index("PY scripts/loop_scorecard.py") < text.index("PY scripts/bar_watch.py")
+    assert text.index("PY scripts/bar_watch.py") < text.index("PY scripts/loop_generate.py")
+    assert "after the scorecard and before you decide" in bar_watch_point()
+
+
+def test_26_12_a31_the_command_passes_only_flags_the_script_has_and_every_required_one():
+    import bar_watch
+    src = Path(bar_watch.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`PY scripts/bar_watch\.py ([^`]*)`", SKILL).group(1)
+    flags = re.findall(r"--[a-z-]+", cmd)
+    for flag in flags:
+        assert f'"{flag}"' in src, flag
+    for required in re.findall(r'add_argument\("(--[a-z-]+)", required=True', src):
+        assert required in flags, required
+    assert "--forward <tmp>/forward.json" in cmd and "--log <pc>/log/bar-watch.jsonl" in cmd
+    assert "--trials <pc>/log/trials.jsonl" in cmd and "--results-dir <main>/results" in cmd
+    assert "--date YYYY-MM-DD" in cmd
+
+
+def test_26_12_a31_the_day_page_names_every_flag_as_not_evidence_and_the_exits_are_said():
+    text = bar_watch_point()
+    assert "name every flag it prints in the day's page" in text and '"not evidence"' in text
+    assert "`limb1_from_before_added`" in text and "`dsr_moves`" in text
+    assert '"no bar-watch flags"' in text
+    assert "Exit 2: nothing was written" in text and '"no bar watch today"' in text
+
+
+def test_26_12_a31_the_line_is_committed_with_the_other_logs_and_never_written_by_hand():
+    text = bar_watch_point()
+    assert "Commit `log/bar-watch.jsonl` with the other files of `log/`" in text
+    assert "Never write or edit `bar-watch.jsonl` by hand" in text
+    assert "one line per rule per day" in text
+
+
+def test_26_12_the_bar_watch_only_reports():
+    text = bar_watch_point()
+    assert "It only reports: it changes no rule, no limit, no threshold and not the bar" in text
+    assert "step 6's bar stays the only bar" in text
+    assert "--owner-override" not in text
