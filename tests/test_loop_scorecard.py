@@ -260,7 +260,7 @@ def test_shape_is_named_sections_with_a_schema_number():
                                                    "dividends": True},
                               "benchmark_note": "SPY with dividends reinvested (iex, adjustment all)"}
     assert list(out["changes"][0]) == ["date", "reason", "status", "from_date", "to_date", "days_scored",
-                                       "new_rule", "old_rule", "benchmark", "helped", "beat_benchmark"]
+                                       "new_rule", "old_rule", "benchmark", "helped", "beat_benchmark", "helped_note"]
 
 
 def test_returns_are_fractions_rounded_to_six_places():
@@ -809,13 +809,21 @@ BEFORE_15_4 = [                                              # the five sections
 ]
 
 
+def _old_view(out, keys):
+    """`keys` of a card as it was before 25.28: a scored change has no `helped_note` (the one key added since)."""
+    view = {k: out[k] for k in keys}
+    view["changes"] = [{k: v for k, v in c.items() if k != "helped_note"} for c in out["changes"]]
+    return view
+
+
 @pytest.mark.parametrize("name, lines, sha", BEFORE_15_4, ids=[b[0] for b in BEFORE_15_4])
 def test_a3_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha):
     import hashlib
     old = ("schema", "forward", "totals", "luck", "changes")
     for f in (FIVE, with_baselines(FIVE, FOUR), with_baselines(FIVE, [NO_BARS])):
         out = sc.score(lines(), f)
-        assert hashlib.sha256(sc.dumps({k: out[k] for k in old}).encode("utf-8")).hexdigest() == sha
+        before = sc.dumps(_old_view(out, old))
+        assert hashlib.sha256(before.encode("utf-8")).hexdigest() == sha
         assert list(out) == [*old, "baselines", "ai_trader"] and out["schema"] == 3     # `ai_trader` since 12.5
         whole = sc.dumps(out)                                # the new section is the tail of the file
         assert whole.startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "baselines": {')
@@ -1054,10 +1062,10 @@ def test_a3_ai_every_other_section_is_byte_for_byte_what_it_was(name, lines, sha
     f = with_baselines(FIVE, FOUR)
     for g in (f, with_ai(f), with_ai(f, note=LEFT_OUT), dict(f, ai_trader_note="no decision file in the folder")):
         out = sc.score(lines(), g)
-        before = sc.dumps({k: out[k] for k in old})
+        before = sc.dumps(_old_view(out, old))
         assert hashlib.sha256(before.encode("utf-8")).hexdigest() == sha
         assert list(out) == [*old, "ai_trader"]
-        assert sc.dumps(out).startswith(before[:-3] + ',\n "ai_trader": {')      # the new section is the file's tail
+        assert sc.dumps(out).startswith(sc.dumps({k: out[k] for k in old})[:-3] + ',\n "ai_trader": {')      # the new section is the file's tail
 
 
 def test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice(tmp_path):
@@ -1350,3 +1358,46 @@ def test_a26_four_rules_give_equal_pbos_and_no_note():
 def test_a26_a_null_pbo_has_a_null_pbo_le_median():
     o = sc.score([], forward([(QQQ, [2000.0] * 10)], [2000.0] * 10), counted=P2A_N200)["overfit"]
     assert o["pbo"] is None and o["pbo_le_median"] is None
+
+
+# ---- 25.28 (A46, A47): a 0-day file, a 1-day return, `helped` return only (ports of p2-sonnet t1.py, p2-opus t_basic.py)
+
+def _a46_zero_day_file():
+    ai = {"kind": "ai_trader", "rule": None, "curve": [], "current": False}
+    return {"forward_start": "2026-12-03", "last_date": None, "days": 0, "benchmark": "SPY",
+            "results": [{"rule": QQQ, "curve": [], "current": True}, {"rule": WEEKLY, "curve": [], "current": False}, ai],
+            "baselines": [{"id": "b", "label": "B", "status": "ran", "curve": []}]}
+
+
+def test_a46_a_zero_day_file_marked_with_empty_curves_gives_a_valid_scorecard(tmp_path, capsys):
+    dec, fwd, out = files(tmp_path, [line("2026-12-03", QQQ, WEEKLY)], _a46_zero_day_file())
+    reg = tmp_path / "trials.jsonl"
+    reg.write_text("", encoding="utf-8")
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--trials", str(reg)]) == 0
+    card = json.loads(out.read_text(encoding="utf-8"))
+    assert card["luck"]["forward_return"] is None and card["luck"]["sentence"]
+    assert card["totals"]["forward_days"] == 0 and card["luck"]["forward_days"] == 0
+    assert card["changes"][0]["status"] == "not scored yet"
+    assert card["overfit"]["pbo"] is None and card["overfit"]["note"]
+    assert all(e["return"] is None and e["ahead"] is None and e["note"] for e in card["baselines"]["entries"])
+    assert "luck:" in capsys.readouterr().out
+
+
+def test_a46_one_forward_day_gives_a_null_forward_return_not_zero():
+    f = forward([(QQQ, [2000]), (WEEKLY, [2000])], [2000])
+    luck = sc.score([], f)["luck"]
+    assert luck["forward_return"] is None and luck["verdict"] == sc.TOO_EARLY
+    two = forward([(QQQ, [2000, 2010])], [2000, 2005])
+    assert sc.score([], two)["luck"]["forward_return"] == 0.005
+
+
+# ---- A47: `helped` is return only
+
+def test_a47_a_scored_change_says_helped_is_return_only():
+    out = sc.score([line("2026-12-04", QQQ, WEEKLY)], FIVE)
+    c = out["changes"][0]
+    assert c["status"] == "scored" and c["helped_note"] == sc.HELPED_NOTE
+    assert "return only" in sc.HELPED_NOTE and "cost" in sc.HELPED_NOTE and "tax" in sc.HELPED_NOTE
+    assert list(c)[-1] == "helped_note"                                 # appended: the other keys keep their order
+    unscored = sc.score([line("2026-12-09", QQQ, WEEKLY)], FIVE)["changes"][0]
+    assert unscored["helped"] is None and "helped_note" not in unscored

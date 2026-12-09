@@ -188,7 +188,7 @@ def test_twenty_forward_days_is_where_too_early_ends(n, verdict):
 def test_one_day_and_no_days_divide_by_nothing():
     one = luck(fwd([2000.0]))
     assert one["lead_days"] == 0 and one["mean_daily_lead"] is None and one["daily_lead_stdev"] is None
-    assert one["forward_return"] == 0.0 and one["verdict"] == "too early to tell"
+    assert one["forward_return"] is None and one["verdict"] == "too early to tell"     # null, not 0.0 (25.28, A46)
     two = luck(fwd([2000.0, 2010.0]))
     assert two["lead_days"] == 1 and two["mean_daily_lead"] == 0.005 and two["daily_lead_stdev"] is None
     none = luck(forward([], []))
@@ -878,7 +878,9 @@ BEFORE_16_3 = [
 @pytest.mark.parametrize("name, lines, sha", BEFORE_16_3, ids=[b[0] for b in BEFORE_16_3])
 def test_a3_changes_totals_and_forward_are_byte_for_byte_what_they_were(name, lines, sha):
     out = sc.score(lines(), CHANGE_DAY)
-    text = sc.dumps({k: out[k] for k in ("forward", "totals", "changes")})
+    view = {k: out[k] for k in ("forward", "totals", "changes")}
+    view["changes"] = [{k: v for k, v in c.items() if k != "helped_note"} for c in out["changes"]]   # 25.28 key
+    text = sc.dumps(view)
     assert hashlib.sha256(text.encode("utf-8")).hexdigest() == sha
     assert out["schema"] == 3
     assert list(out) == ["schema", "forward", "totals", "luck", "changes", "baselines", "ai_trader"]

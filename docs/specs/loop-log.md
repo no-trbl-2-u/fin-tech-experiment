@@ -277,6 +277,7 @@ One JSON object with seven named sections, in this order: `schema`, `forward`, `
 | `changes[].new_rule`, `changes[].old_rule` | `rule` (the decision's rule object), `label` (`paper_rules.label`, for display), `status` (`tracked` or `not tracked`), `return` (fraction or `null`). |
 | `changes[].benchmark` | `symbol` (from the forward file) and `return` (fraction, or `null` when not scored yet). |
 | `changes[].helped`, `changes[].beat_benchmark` | `true`, `false` or `null`, as above. |
+| `changes[].helped_note` | Only on a `scored` change, last in the record: "helped is return only: it leaves out the cost and the tax of the switch itself, which neither curve carries." `helped` compares the two simulated curves' returns; the switch's own trading cost and tax are not in either, and no estimate of them is made (D49). Other changes have no such key. |
 | `baselines` | Whether the rule in use is ahead of each baseline, since 15.4: see "Baselines in the scorecard" for its fields. An added section, which left `schema` at `3`. The example below is from before it. |
 | `ai_trader` | The AI paper trader beside the rules, since 12.5: see "AI trader in the scorecard" for its fields. Always there, and the last of the seven. An added section, which left `schema` at `3`. The example below is from before it. |
 | `after_tax` | Only with `--tax`, since 14.5, and then the last section, after `ai_trader`: the tax rate and each rule's and the benchmark's return before and after tax. See "After tax in the scorecard". An added section, which left `schema` at `3`. Without `--tax` the key is absent. |
@@ -328,7 +329,7 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 
 - `--backtest` names a file that is missing, unreadable, not JSON, or not the shape `run_grid.py` writes (see "Luck panel"). The message starts `backtest`.
 
-A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
+A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`. So is one whose results are marked and whose curves are empty (as `forward_sim.py` writes before its first day): exit 0, every figure null, each section with its note (A46).
 
 The scorecard is built in memory first. It is then written to a temporary file in the output folder and renamed over `--out`, so a run that fails leaves no half-written file.
 
@@ -383,7 +384,7 @@ Every key is always present, in this order. `null` means "cannot be said"; `sent
 | `forward_days` | The forward file's `days`. |
 | `rules_tried` | The last decision line's `attempt_count`, as given to the scorecard: the running count of rules ever tried. `null` when the record has no lines. The daily loop runs the scorecard a second time after it logs the day's line, so the panel it shows counts that day. |
 | `rules_tried_note` | `null`, or why `rules_tried` is `null`. |
-| `forward_return` | The rule's curve, last point over first point, minus 1. Rounded to 6 decimals. The move from the opening $2,000 to the first close is not in it (the scorecard reads curve points only). |
+| `forward_return` | The rule's curve, last point over first point, minus 1. Rounded to 6 decimals. The move from the opening $2,000 to the first close is not in it (the scorecard reads curve points only). `null` with 0 or 1 forward days: a return needs two closes, and a single point is not a return of 0.0 (A46). |
 | `forward_return_per_year` | The same as a yearly rate, `(last / first) ** (365.25 / calendar days between the two points) - 1`: the definition of `cagr` in `engine/metrics.py`, so it can be set beside a backtest's `cagr`. `null` under 20 forward days: a few days turned into a yearly rate is a wild number. At 20 days it is still very rough. |
 | `backtest_return_per_year` | The rule's `cagr` from the `--backtest` file, rounded to 6 decimals, or `null`. |
 | `backtest_window` | `"<start> to <end>"` of that backtest, or `null`. |

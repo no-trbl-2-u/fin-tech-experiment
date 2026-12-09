@@ -336,6 +336,10 @@ def _rule(rule, curves, i):
             "return": None if eq is None or i is None else _ret(eq, i), **_assumed(rule)}
 
 
+HELPED_NOTE = ("helped is return only: it leaves out the cost and the tax of the switch itself, which neither "
+               "curve carries.")
+
+
 def _beat(a, b):
     return None if a is None or b is None else a > b
 
@@ -499,8 +503,8 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
         out["sentence"] = (f"The forward file has no curve yet for the rule in use, {out['label']}, so there is no "
                            f"forward return and no luck test for it today.")
         return out
-    out["forward_return"] = _ret(eq, 0)
-    span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days
+    out["forward_return"] = _ret(eq, 0) if len(eq) >= 2 else None       # a return needs two closes (A46)
+    span = (date.fromisoformat(ds[-1]) - date.fromisoformat(ds[0])).days if ds else 0
     if n >= MIN_DAYS and span > 0:                   # a few days, annualised, is a wild number: not given
         out["forward_return_per_year"] = round((eq[-1] / eq[0]) ** (365.25 / span) - 1, PLACES)
         if g is not None:
@@ -892,6 +896,8 @@ def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None)
              "days_scored": after, "new_rule": new, "old_rule": old,
              "benchmark": {"symbol": forward["benchmark"], "return": b},
              "helped": _beat(new["return"], old["return"]), "beat_benchmark": _beat(new["return"], b) if claim else None}
+        if status == SCORED:                         # only a scored change: the others stay byte for byte (A47)
+            c["helped_note"] = HELPED_NOTE
         counts[status] += 1
         helped += c["helped"] is True
         changes.append(c)
