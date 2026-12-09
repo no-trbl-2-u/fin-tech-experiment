@@ -880,9 +880,10 @@ def score(decisions, forward, backtest=None, tax=None, counted=None):
             c["overfit"] = _change_overfit(card["overfit"], c["new_rule"]["rule"])
     if tax is not None:                              # only with --tax: without it the scorecard is what it was
         card["after_tax"] = after_tax(forward, tax)
-    if any(_assumed(r.get("rule")) for r in forward["results"]) or any(
-            x.get("costs_assumed") is True for x in forward.get("baselines", [])):
-        card["costs_assumed_note"] = COSTS_ASSUMED_NOTE      # only with a crypto entry: other cards are as they were
+    # Only with a crypto rule in `results`: the btc-trend baseline row is in every forward file and carries
+    # its own mark, so counting it here would put the note on every card.
+    if any(_assumed(r.get("rule")) for r in forward["results"]):
+        card["costs_assumed_note"] = COSTS_ASSUMED_NOTE
     return card
 
 
