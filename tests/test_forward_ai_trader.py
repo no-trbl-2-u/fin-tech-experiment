@@ -9,7 +9,7 @@ import copy
 import json
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import yaml
@@ -59,7 +59,9 @@ def log(tmp_path, *files, name="ai_trader"):
 
 
 def run(tmp_path, folder=None, out="o.json"):
-    argv = ["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / out),
+    last = (tmp_path / "SPY.csv").read_text().strip().split("\n")[-1].split(",")[0]      # 26.3: not a stale benchmark
+    now = f"{(date.fromisoformat(last) + timedelta(days=1)).isoformat()}T00:10:00"
+    argv = ["--now", now, "--bars-dir", str(tmp_path), "--out", str(tmp_path / out),
             "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"), "--limits",
             str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]
     code = fs.main(argv + (["--ai-decisions", str(folder)] if folder is not None else []))

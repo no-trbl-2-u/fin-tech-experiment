@@ -57,7 +57,7 @@ import copy
 import json
 import sys
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,7 +70,7 @@ import yaml  # noqa: E402
 from engine import ai_trader, baselines, loop_log, paper_rules, trials  # noqa: E402
 from engine.backtest import run, run_multi  # noqa: E402
 from engine.broker import COST_MODEL, SimBroker, load_costs, scale_costs  # noqa: E402
-from engine.data import DataError, load_bars_csv  # noqa: E402
+from engine.data import DataError, SessionClock, load_bars_csv  # noqa: E402
 from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -379,6 +379,48 @@ def last_bars(bars):
     return [{"date": x.date.isoformat(), "close": float(x.close), "volume": float(x.volume)} for x in bars[-2:]]
 
 
+class ForwardDataError(Exception):
+    """The benchmark is not the complete series of sessions the file must be scored on (26.3, D65)."""
+
+
+def last_completed_session(now, clock):
+    """The last XNYS session whose close is at or before `now` (a timezone-aware instant). At 23:43 UTC and at
+    00:10 UTC the day after, it is the same session: a date is complete only after its own close."""
+    today = now.astimezone(timezone.utc).date()
+    for s in reversed(clock.sessions(today - timedelta(days=10), today)):
+        if clock.close(s) <= now:
+            return s
+    raise ForwardDataError(f"no XNYS session closed in the 10 days before {now.isoformat()}")
+
+
+def check_benchmark(bars_dir, bench, now):
+    """Refuse a benchmark that is not every completed session from FORWARD_START to the last one at `now`.
+
+    Stale: its last completed bar is not the last completed session (both dates are named). A hole or an extra
+    date inside the forward window names the date. Without exchange_calendars the sessions are not known, so
+    nothing is checked (the loader itself is then as lax). Raises ForwardDataError; returns None."""
+    clock = SessionClock(min(FORWARD_START, now.date() - timedelta(days=20)), now.date())
+    if not clock.uses_calendar:
+        return
+    path = bars_file(bars_dir, bench)
+    try:
+        bars = [x for x in load_bars_csv(str(path), symbol=bench) if x.known_at <= now]
+    except DataError as e:
+        raise ForwardDataError(f"benchmark {bench} ({path}): {e}") from e
+    want = last_completed_session(now, clock)
+    have = bars[-1].date if bars else None
+    if have != want:
+        raise ForwardDataError(f"benchmark {bench} is stale or ahead: its last completed bar is "
+                               f"{have.isoformat() if have else 'none'}, the last completed XNYS session at "
+                               f"{now.isoformat()} is {want.isoformat()}")
+    got = {x.date for x in bars if x.date >= FORWARD_START}
+    sessions = set(clock.sessions(FORWARD_START, want)) if want >= FORWARD_START else set()
+    for d in sorted(sessions - got):
+        raise ForwardDataError(f"benchmark {bench} misses the XNYS session {d.isoformat()} inside the forward window")
+    for d in sorted(got - sessions):
+        raise ForwardDataError(f"benchmark {bench} has an extra date {d.isoformat()} that is not an XNYS session")
+
+
 def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None):
     """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out."""
     now = now or datetime.now(timezone.utc)
@@ -479,6 +521,11 @@ def main(argv=None):
                                         "and marked \"generated\": true. A missing file is an empty list")
     a = ap.parse_args(argv)
     now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
+    try:                                                  # 26.3: before anything is scored or written
+        check_benchmark(a.bars_dir, "SPY", now or datetime.now(timezone.utc))
+    except ForwardDataError as e:
+        print(f"REFUSED: {e}; no forward file is written", file=sys.stderr)
+        return 1
     res = simulate(candidates(a.candidates, a.rules, a.generated), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
                    now=now, ai_dir=a.ai_decisions)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

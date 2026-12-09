@@ -167,6 +167,16 @@ def load_spec(path_or_dict, root=None):
             strategies += [(s["name"], m, out, vt, vs, vr) for m in ms]
     if not strategies:
         raise GridError("strategies: at least one")
+    seen = set()                                      # 26.23 (D87): a repeat is refused, not counted twice
+    for item in strategies:
+        if item in seen:
+            name, param = item[0], item[1]
+            what = name if param is None else f"{name} {list(param) if isinstance(param, tuple) else param}"
+            raise GridError(f"strategies: {what} is listed more than once (the same entry or the same value twice)")
+        seen.add(item)
+    if len(set(symbols)) != len(symbols):
+        dup = sorted({s for s in symbols if symbols.count(s) > 1})
+        raise GridError(f"symbols: {dup} listed more than once")
     dials = raw.get("dials") or {}
     if not isinstance(dials, dict) or set(dials) - set(DIAL_NAMES):
         raise GridError(f"dials: allowed names {DIAL_NAMES}")
