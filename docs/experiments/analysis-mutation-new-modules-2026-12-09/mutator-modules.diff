@@ -1,0 +1,18 @@
+--- a/docs/experiments/analysis-engine-audit-2026-12-08/proofs/mu/mutator.py
++++ b/work/mutator.py
+@@ -12,11 +12,10 @@
+ SRC = os.path.join(HERE, "repo")
+ SEED = 20261208
+ ENGINE_FIRST8 = ["backtest", "broker", "metrics", "overfit", "governor", "safety", "strategies", "grid"]
+-MODULES = [f"engine/{m}.py" for m in ENGINE_FIRST8] + [f"engine/{m}.py" for m in
+-           ["trials", "holdout", "paper_rules", "alpaca_adapter", "ledger", "tax", "stop"]] + \
+-          [f"scripts/{m}.py" for m in ["loop_decision", "loop_scorecard", "forward_sim", "daily_paper_run", "loop_fence"]]
+-CAP = {m: (60 if m.split("/")[1][:-3] in ENGINE_FIRST8 else 30) for m in MODULES}
+-# stage 1 ran with smaller caps (backtest 30, first-eight 20, others 12); stage 2 raised them to the spec (nested samples)
++MODULES = [f"engine/{m}.py" for m in ["data", "fetch", "options", "generator", "loop_log", "regime", "sim_gap",
++                                      "reconcile", "envkeys"]] + \
++          [f"scripts/{m}.py" for m in ["build_dashboard", "loop_generate"]]
++CAP = {m: 10**9 for m in MODULES}   # every point is run (32.6 / D155)
+ 
+ CMP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
+ ARITH = {ast.Add: ast.Sub, ast.Sub: ast.Add, ast.Mult: ast.Div, ast.Div: ast.Mult}

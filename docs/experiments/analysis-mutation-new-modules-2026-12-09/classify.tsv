@@ -1,0 +1,363 @@
+module	index	line	kind	class	sev	note
+engine/data.py	24	88	guard	b	3	crypto branch of SessionClock.sessions removed: crypto symbols would expect weekdays only; no test calls sessions() with asset_class crypto
+engine/data.py	25	93	return	b	2	weekday fallback of sessions() returns an empty list; no test reads sessions() without the calendar (exchange_calendars is not installed in the copy, so only the fallback runs here)
+engine/data.py	28	115	guard	b	2	crypto next_session branch removed: crypto would step to the next weekday; untested
+engine/data.py	44	258	guard	b	2	known_at ordering guard removed: bars built with known_at out of order are accepted; no test builds such a series
+engine/data.py	47	277	raise	b	3	BarSeries lookup of a date with no bar returns None instead of raising DataError; no test asks for a missing date
+engine/data.py	48	43	const	b	2	Bar becomes mutable (frozen=False); no test tries to assign a field of a Bar
+engine/data.py	53	89	return	b	3	crypto sessions() returns an empty list; same missing test as #24
+engine/data.py	58	116	return	b	2	crypto next_session returns 0.0; untested
+engine/data.py	72	220	raise	b	3	load_rate_csv no longer refuses the sealed holdout file (the HoldoutError is swallowed); rows are still clamped to TUNING_END, but the sealed file is opened; no test passes the sealed path
+engine/data.py	73	225	guard	b	1	rate-file header check removed: a reordered or extra-column header is accepted; a missing column still fails at the row read
+engine/data.py	74	240	raise	a	0	"an unreadable rate file then gives an empty result and the ""no rate on or before"" DataError at the end; only the message changes"
+engine/data.py	76	259	raise	b	2	known_at ordering check raises nothing; same missing test as #44
+engine/data.py	78	93	arith	b	2	weekday fallback of sessions() walks backwards from first; same missing test as #25
+engine/data.py	79	102	guard	b	2	calendar branch: a non-session date is no longer refused by close(); only reachable with exchange_calendars, which the copy lacks, so the run cannot tell whether CI kills it
+engine/data.py	81	116	arith	b	2	crypto next_session steps back a day; untested
+engine/data.py	90	151	cmp	a	0	b.date == prev.date is refused on the line before, so <= and < refuse the same bars
+engine/data.py	96	225	boolop	b	2	empty rate file (no header) raises TypeError instead of DataError because and replaces or; no test loads an empty file
+engine/data.py	97	226	raise	b	1	rate-file header mismatch is not raised (as #73)
+engine/data.py	105	89	arith	b	3	crypto sessions() steps backwards from first; same missing test as #24
+engine/data.py	106	94	cmp	b	2	weekday fallback of sessions() includes Saturdays; same missing test as #25
+engine/data.py	109	103	raise	b	2	calendar branch: close() on a non-session date does not raise; needs exchange_calendars (see #79)
+engine/data.py	111	108	raise	b	2	calendar branch: a calendar lookup failure in close() is not turned into DataError; needs exchange_calendars
+engine/data.py	112	121	raise	b	2	calendar branch: a calendar lookup failure in next_session() is not turned into DataError; needs exchange_calendars
+engine/data.py	124	258	cmp	b	2	equal known_at on two bars is accepted (> for >=); same missing test as #44
+engine/data.py	127	93	arith	b	2	weekday fallback of sessions() drops the last day; same missing test as #25
+engine/data.py	128	94	const	b	2	weekday fallback of sessions() keeps Saturdays (weekday < 6); same missing test as #25
+engine/data.py	137	227	const	a	0	only the line number shown in the unparseable-row message changes
+engine/data.py	138	231	raise	a	0	an unparseable row then leaves d and x unset (UnboundLocalError) or repeats the last row, which the ascending check refuses; the load still fails, only the message changes
+engine/data.py	141	76	boolop	b	2	calendar window start uses a date when first is given (or becomes and): only reachable with exchange_calendars; untested here
+engine/data.py	143	89	arith	b	3	crypto sessions() drops the last day; same missing test as #24
+engine/data.py	144	93	const	b	2	weekday fallback of sessions() drops the last day; same missing test as #25
+engine/data.py	147	116	const	b	2	crypto next_session returns the same day; untested
+engine/data.py	148	232	cmp	b	1	a daily rate of exactly 0.01 is accepted (<= for <); no test at the limit
+engine/data.py	151	76	const	a	0	calendar window is padded 8 days instead of 7 at the start; the padding only has to cover the range
+engine/data.py	152	77	const	a	0	calendar window is padded 8 days instead of 7 at the end; the padding only has to cover the range
+engine/data.py	153	89	const	b	3	crypto sessions() drops the last day (+0); same missing test as #24
+engine/data.py	154	93	arith	b	2	weekday fallback of sessions() computes last + first, a TypeError for dates; loud but untested
+engine/data.py	155	94	arith	b	2	weekday fallback of sessions() walks backwards in the filter; same missing test as #25
+engine/data.py	159	76	const	a	0	default calendar start when first is None moves from 2000 to 2001; no caller depends on it
+engine/data.py	160	76	const	b	1	default calendar start date(2000, 0, 1) raises ValueError when first is None; calendar branch, untested here
+engine/data.py	161	76	const	b	1	default calendar start date(2000, 1, 0) raises ValueError when first is None; calendar branch, untested here
+engine/fetch.py	6	254	index	b	2	the meta file's first_date is the second row's date; no test reads first_date from the meta file
+engine/fetch.py	7	254	index	b	2	the meta file's last_date is the second to last row's date; no test reads last_date from the meta file
+engine/fetch.py	9	80	guard	b	1	a plain date as a bar timestamp is no longer passed through (falls to the refusal); the alpaca client gives datetimes, so only the date path is untested
+engine/fetch.py	10	82	raise	b	2	a bar timestamp of a bad type gives None instead of FetchError; no test passes one
+engine/fetch.py	11	89	return	b	1	the stock request builder returns None; it needs alpaca-py (not installed in the copy) and tests inject their own builder
+engine/fetch.py	12	98	return	b	1	the crypto request builder returns None; same reason as #11
+engine/fetch.py	13	106	return	b	1	the crypto client factory returns None; needs alpaca-py and the network, not run by any test
+engine/fetch.py	15	114	return	b	1	the stock client factory returns None; needs alpaca-py and the network, not run by any test
+engine/fetch.py	18	154	guard	b	2	an asset_class other than us_equity or crypto is accepted and read as a stock; no test passes a bad class
+engine/fetch.py	20	159	guard	b	2	an adjustment not in the allowed list is accepted and written to the meta file; no test passes a bad value
+engine/fetch.py	22	178	guard	a	0	"an empty fetch is then refused by the ""no finished bars"" check; only the message changes"
+engine/fetch.py	23	194	guard	b	2	a fetch whose every bar is still forming returns an empty result instead of FetchError; no test with only unfinished bars
+engine/fetch.py	35	81	return	b	1	a date timestamp gives None (same untested date path as #9)
+engine/fetch.py	36	111	boolop	b	1	_alpaca_client: one missing half of the key pair does not stop the client being built; the client then fails at login; excluded from coverage and needs alpaca-py
+engine/fetch.py	39	126	guard	b	2	a row with a negative, NaN or non-float volume is accepted by validate_rows; no test of a bad volume
+engine/fetch.py	42	155	raise	b	2	a bad asset_class is not raised (same as #18)
+engine/fetch.py	45	160	raise	b	2	a bad adjustment is not raised (same as #20)
+engine/fetch.py	50	179	raise	a	0	"an empty fetch is then refused by the ""no finished bars"" check; only the message changes"
+engine/fetch.py	54	195	raise	b	2	no finished bars is not raised (same as #23)
+engine/fetch.py	56	208	const	a	0	the number of dates listed in a note is 11 instead of 10; text only
+engine/fetch.py	62	299	guard	b	1	the bar CSV header check is removed in read_csv_rows; a wrong header then fails at the first row read
+engine/fetch.py	66	57	const	b	1	FetchResult becomes mutable; no test tries to assign a field
+engine/fetch.py	67	65	const	b	1	Row becomes mutable; no test tries to assign a field
+engine/fetch.py	69	106	boolop	b	1	the crypto client factory uses the key pair when only one half is set; needs alpaca-py
+engine/fetch.py	70	111	not	b	1	_alpaca_client refuses when the key is set (not inverted): needs alpaca-py, excluded from coverage
+engine/fetch.py	71	111	not	b	1	_alpaca_client refuses when the secret is set: needs alpaca-py, excluded from coverage
+engine/fetch.py	76	127	raise	b	2	a bad volume is not raised (same as #39)
+engine/fetch.py	82	161	cmp	b	2	a fetch with start equal to end is refused; no test of a one-day fetch
+engine/fetch.py	86	203	boolop	a	0	"the ""exchange_calendars is not installed"" note is only text; the or changes when the note is added"
+engine/fetch.py	91	299	boolop	b	1	the CSV header check fires only for an empty file (and for or); a wrong header then fails at the first row
+engine/fetch.py	92	300	raise	b	1	a wrong CSV header is not raised (same as #62)
+engine/fetch.py	97	126	boolop	b	2	the volume check needs all three tests to fail at once (and for or): a negative or NaN volume is accepted (same as #39)
+engine/fetch.py	102	190	cmp	b	1	a bar whose session ends at exactly now is kept as forming; no test with now equal to the close
+engine/fetch.py	103	197	cmp	b	1	a session ending at exactly now is not expected, so its gap is not reported; no test at the tie
+engine/fetch.py	104	203	cmp	a	0	only the wording of the calendar note changes
+engine/fetch.py	105	203	not	a	0	only the wording of the calendar note changes
+engine/fetch.py	106	209	cmp	a	0	"""... (N in all)"" appears at exactly 10 items; text only"
+engine/fetch.py	116	126	cmp	b	2	a bar with zero volume is refused (> 0 for >= 0); no test with a zero-volume day
+engine/fetch.py	117	192	cmp	a	0	"the ""dropped N forming bars"" note counts a bar ending exactly now as forming; the kept bars are the same"
+engine/fetch.py	120	306	raise	b	2	an unparseable CSV row is not raised: the row then takes the previous row's values or raises NameError; no test of a bad row in read_csv_rows
+engine/fetch.py	122	328	cmp	b	1	a price difference of exactly the tolerance counts as a mismatch; no test at the tie
+engine/fetch.py	126	326	arith	b	2	the volume tolerance is divided instead of multiplied; the tests use volume_tol 0 only
+engine/fetch.py	128	186	cmp	a	0	only the note listing the dropped dates changes (the start date is listed as outside); the kept rows are the same
+engine/fetch.py	132	148	const	b	2	a non-session day is closed at 17:00 New York instead of 16:00; no test for the plain-close fallback
+engine/fetch.py	133	148	const	b	1	a non-session day closes at 16:01; no test pins the fallback minute
+engine/fetch.py	134	261	const	a	0	the meta file is indented by 3 spaces; whitespace only
+engine/fetch.py	135	261	const	b	1	the meta file's keys are no longer sorted; the file is still written the same way each run
+engine/options.py	5	49	guard	a	0	a config that is not a mapping still fails at the first key lookup; only the message changes
+engine/options.py	11	66	guard	a	0	a fees value that is not a mapping still fails at the fee-key check; only the message changes
+engine/options.py	27	151	guard	a	0	a bad window still fails inside realised_vol (ZeroDivisionError, TypeError or too few closes); only the message changes
+engine/options.py	32	169	guard	b	2	a daily rate that is NaN, infinite or a bool is accepted and carried into the price as NaN; no test passes one
+engine/options.py	47	50	raise	a	0	same as #5: the type check is only the first line of defence
+engine/options.py	58	67	raise	a	0	same as #11
+engine/options.py	60	72	cmp	b	1	sec_fee_rate_sell of exactly 1 is accepted; no test at the boundary
+engine/options.py	64	103	boolop	b	2	an option symbol matched by only one of the two OCC patterns is accepted (and for or); no test of such a symbol
+engine/options.py	85	151	boolop	a	0	a bad window still fails inside realised_vol (and for or only lets bad windows through that then fail loudly)
+engine/options.py	86	152	raise	a	0	same as #27
+engine/options.py	93	169	boolop	b	2	the daily-rate check needs every test to fail at once (and for or): NaN, a bool or a text value is accepted; no test (see #32)
+engine/options.py	94	170	raise	b	2	the daily-rate refusal does nothing: NaN or a bool goes through (see #32)
+engine/options.py	106	211	arith	b	3	the per-contract regulatory fee on an option sell is subtracted instead of added; no test checks a sell fee with a nonzero taf_per_contract_sell
+engine/options.py	115	59	cmp	b	2	a config vol_window_days of exactly 2 is refused; no test at the smallest allowed window
+engine/options.py	120	89	const	b	2	Contract becomes mutable (frozen=False); no test tries to assign a field
+engine/options.py	125	111	const	b	1	a strike of $1.00 or less is refused as not positive; no test with a strike at that level
+engine/options.py	141	151	cmp	b	2	realised_vol refuses a window of exactly 2, the smallest it accepts; no test at the boundary
+engine/options.py	148	169	cmp	a	0	a daily rate of exactly -1 then fails in log1p (a ValueError); only the error type changes
+engine/options.py	160	211	arith	b	3	the per-contract regulatory fee on an option sell is divided by the contracts instead of multiplied; same missing test as #106
+engine/options.py	163	229	boolop	a	0	only the wording of the refusal message changes
+engine/options.py	165	59	const	b	2	same as #115 (the constant 2 becomes 3)
+engine/options.py	182	151	const	b	2	same as #141 (the constant 2 becomes 3)
+engine/options.py	198	129	const	b	1	a spot or strike of 1 or less is refused as not positive; no test at that level
+engine/options.py	203	169	const	b	2	a daily rate of zero or below is refused (the -1 limit becomes -0); no test with a zero or negative cash rate
+engine/options.py	216	161	arith	b	3	realised volatility is computed from (r + mean) instead of (r - mean); no test gives returns with a nonzero mean and checks the figure
+engine/options.py	219	157	const	b	1	closes of 1.0 or less are refused as not positive; no test with a low-priced underlying
+engine/generator.py	0	203	index	b	2	the weekly curve keeps the weekday as well as year and week, so every day is kept; no test pins weekly()
+engine/generator.py	1	204	index	b	2	same as #0 (the second slice)
+engine/generator.py	2	230	index	a	0	the post-run holdout check is a second defence: check_bars already refuses any bar after TUNING_END, so the curve cannot end later
+engine/generator.py	8	58	const	b	2	the default capital is 2001 instead of 2000 (ADR-0024); no test pins CAPITAL or the default
+engine/generator.py	19	173	return	a	0	check_bars is called for its refusal; no caller uses the returned bars
+engine/generator.py	20	192	guard	b	1	sharpe with fewer than two returns raises ZeroDivisionError instead of giving None; no test with a two-point curve
+engine/generator.py	23	217	guard	a	0	an empty bar list then fails at max() on the empty sequence; only the error type and message change
+engine/generator.py	24	230	guard	a	0	second defence: check_bars already refuses bars after TUNING_END, so the guard cannot fire
+engine/generator.py	34	62	const	a	0	_ANY_DAY is only a placeholder set_on date for the rule check; no rule check reads its year
+engine/generator.py	38	79	const	b	2	checked() defaults to the lenient rule check; no test calls checked(rule) with a rule that only strict mode refuses
+engine/generator.py	40	192	cmp	b	2	sharpe of a curve with exactly two returns is None (<= 2 for < 2); no test with three points
+engine/generator.py	41	194	arith	b	3	the mean return is multiplied by the count in sharpe(); no test checks sharpe against a hand-computed value, and the candidate ranking uses it
+engine/generator.py	43	218	raise	a	0	an empty bar list then fails at max() on the empty sequence; only the error type and message change
+engine/generator.py	45	231	raise	a	0	second defence, see #24
+engine/generator.py	51	56	const	b	2	the default trend window is 11 months instead of 10; no test pins the default
+engine/generator.py	53	56	const	b	2	the default weekly window is 41 weeks instead of 40; no test pins the default
+engine/generator.py	56	57	const	b	2	the lower bound of the months range is 0 instead of 1; no test of a 0-month neighbour
+engine/generator.py	57	57	const	b	1	the upper bound of the weeks range is 105 instead of 104; no test at the edge
+engine/generator.py	64	180	const	b	2	the tally of fills and refusals starts at 1; no test reads the tally of an empty run
+engine/generator.py	65	183	cmp	b	2	the tally counts the wrong kinds (fill and not-fill swapped); no test checks the fills count
+engine/generator.py	67	191	arith	b	3	sharpe() returns are ratio + 1 instead of ratio - 1: the mean shifts by 2 and the figure is wrong; see #41
+engine/generator.py	68	192	const	b	2	sharpe of exactly two returns is None (3 for 2); same missing test as #40
+engine/generator.py	69	195	arith	b	3	the variance is multiplied by n-1 instead of divided; see #41
+engine/generator.py	70	196	cmp	b	2	a flat curve (zero spread) raises ZeroDivisionError instead of giving None; no test with a flat curve
+engine/generator.py	71	196	arith	b	3	the sharpe is divided by sqrt(252) instead of multiplied; see #41
+engine/generator.py	72	204	cmp	b	2	weekly() keeps the days that are not the last of their week; no test pins weekly()
+engine/generator.py	73	229	raise	a	0	curve is then unbound and a NameError follows; the score still fails, only the error type changes
+engine/generator.py	77	104	cmp	b	2	a neighbour at exactly the upper bound of the range is dropped; no test at the edge
+engine/generator.py	79	111	cmp	b	1	a vol_target of exactly 2.0 is dropped from the neighbours; no test at the edge
+engine/generator.py	81	121	cmp	b	2	a regime set holding every regime (no filter) is proposed as a neighbour; no test for that set
+engine/generator.py	83	186	arith	b	2	a refusal is subtracted from the tally instead of added; no test counts refusals
+engine/generator.py	84	191	arith	b	3	sharpe() multiplies consecutive values instead of dividing; see #41
+engine/generator.py	85	191	const	b	3	sharpe() returns are the ratio, not the ratio less 1; the mean shifts by 1; see #41
+engine/generator.py	86	195	arith	b	3	the variance divisor is n+1 instead of n-1; see #41
+engine/generator.py	88	196	arith	b	3	the sharpe multiplies by the spread instead of dividing; see #41
+engine/generator.py	93	110	const	a	0	rounding the vol_target neighbour to 5 places gives the same value for the 0.05 step
+engine/generator.py	97	186	const	b	2	a refusal adds 0 to the tally; no test counts refusals
+engine/generator.py	99	195	const	b	3	the variance divisor is n instead of n-1; see #41
+engine/generator.py	105	191	arith	b	3	sharpe() reads the previous value instead of the next; see #41
+engine/generator.py	108	246	const	a	0	the sort key for a missing sharpe is the same constant for every such score, so the order is unchanged
+engine/generator.py	112	195	arith	b	3	the variance uses (r + mean) instead of (r - mean); see #41
+engine/generator.py	114	203	arith	b	2	weekly() looks at the previous day instead of the next; no test pins weekly()
+engine/loop_log.py	22	161	guard	a	0	no session in 14 days cannot happen (14 calendar days always hold a weekday and the XNYS calendar has no such gap); the guard cannot fire
+engine/loop_log.py	50	125	guard	b	2	the evidence shape check is removed: a line whose evidence lacks passed, owner_override or limbs raises KeyError or is accepted; no test with a malformed evidence object
+engine/loop_log.py	57	162	raise	a	0	same as #22: the raise cannot be reached
+engine/loop_log.py	78	125	boolop	b	2	the evidence shape check needs every field wrong to fire (and for or); no test with one field wrong
+engine/loop_log.py	79	126	raise	b	2	a malformed evidence object is not refused (same missing test as #50)
+engine/loop_log.py	86	134	cmp	a	0	day == prev date is refused on the line before, so <= and < refuse the same days
+engine/loop_log.py	116	222	const	b	2	json.dumps allows NaN, so a log line could hold the non-JSON token NaN; no test writes a NaN into a line
+engine/loop_log.py	117	159	const	a	0	the calendar is built from 22 days before instead of 21; the window needed is 14
+engine/loop_log.py	118	160	const	a	0	the session window starts 15 days back instead of 14; the last session before the day is the same
+engine/regime.py	4	18	const	b	2	WORST_N is six instead of five: the post-mortem lists six worst days; no test counts the rows
+engine/regime.py	14	29	cmp	a	0	i + 1 <= 20 is i < 20, the same as the or-clause i < VOL_DAYS; the two conditions give the same days
+engine/regime.py	16	33	cmp	b	2	a close equal to the mean of the last 20 is tagged down instead of up; no test at the tie
+engine/regime.py	17	34	arith	a	0	adding 1 instead of subtracting it shifts every return by 2; the standard deviation does not change
+engine/regime.py	19	49	boolop	b	2	a worst day is given a benchmark return when only one of its two benchmark days exists (and for or); no test with a missing benchmark day
+engine/regime.py	20	61	cmp	b	1	a drawdown of exactly the minimum is not an episode; no test at the boundary
+engine/regime.py	25	32	arith	b	2	the trend window starts two closes early (22 closes), the mean changes; no test pins the trend tag near the mean
+engine/regime.py	28	34	const	a	0	"the final ""- 1"" of a daily return becomes ""- 0"": every return shifts by 1 and the standard deviation does not change"
+engine/regime.py	29	36	arith	b	2	the volatility uses n+1 in the divisor (not n-1); no test near the 20% threshold
+engine/regime.py	31	49	const	b	1	the worst-day benchmark return is rounded to 7 places instead of 6; no test pins it
+engine/regime.py	33	71	cmp	b	1	a second close equal to the trough moves the trough date to the later day; no test with a tied trough
+engine/regime.py	34	85	const	b	2	"with no episode the deepest figure is 1 (100%) instead of 0.0, and ""deeper"" then reads true against any earlier report; no test of a curve with no episode"
+engine/regime.py	35	87	boolop	b	2	worst_days of the previous post-mortem are dropped (and for or): every worst day reads as new; no test of since_last with a previous entry
+engine/regime.py	36	88	boolop	b	2	episodes of the previous post-mortem are dropped (and for or): every episode reads as new; no test of since_last with a previous entry
+engine/regime.py	37	89	const	b	2	deepest_before defaults to 1 when the previous post-mortem had no episode, so deeper is never true; no test with a previous entry that has none
+engine/regime.py	38	92	cmp	b	1	an equal deepest drawdown reads as deeper; no test at the tie
+engine/regime.py	39	29	const	a	0	i < 20 or i < VOL_DAYS (= 20) give the same set of days
+engine/regime.py	41	32	const	b	2	the trend window holds 21 closes (start one earlier); same missing test as #25
+engine/regime.py	44	36	const	b	2	the volatility divisor is n (not n-1); same missing test as #29
+engine/regime.py	48	50	const	b	1	the benchmark return of a worst day is rounded to 7 places; no test pins it
+engine/regime.py	52	89	boolop	b	2	episodes of the previous post-mortem are dropped when taking the depth before; same missing test as #35
+engine/regime.py	53	32	const	b	2	the trend window ends one close early (it leaves out today's close); same missing test as #25
+engine/regime.py	63	36	arith	b	2	the volatility is computed from (r + mean) instead of (r - mean); no test near the 20% threshold
+engine/sim_gap.py	23	67	guard	a	0	a non-list rows value (text, object) then fails at the per-entry check; only the message changes (an empty non-list gives zero days)
+engine/sim_gap.py	37	68	raise	a	0	same as #23: the type check is only a first line of defence
+engine/sim_gap.py	86	141	cmp	b	1	a fill of quantity 0 is compared instead of being left out; its gap is 0
+engine/sim_gap.py	92	177	const	b	1	the total gap is rounded to 7 places instead of 6; no test pins the rounding
+engine/sim_gap.py	94	79	const	b	2	an open of exactly 1 or less (a crypto symbol under $1) is refused as not positive; no test with an open at or below 1
+engine/sim_gap.py	96	142	const	b	2	a paper fill priced at 1 or less is left out as having no price; no test with a sub-$1 fill price
+engine/sim_gap.py	99	173	const	b	1	the simulated price in each row is rounded to 7 places instead of 6; no test pins the rounding
+engine/sim_gap.py	101	174	const	b	1	gap_bps rounded to 5 places instead of 4; no test pins the rounding
+engine/sim_gap.py	103	175	const	b	1	gap_usd rounded to 7 places instead of 6; no test pins the rounding
+engine/reconcile.py	12	82	guard	b	3	the broker filter is removed: fills tagged with another broker count toward the ledger cash and positions; no test mixes fills of two brokers in one ledger
+engine/reconcile.py	16	74	boolop	b	2	"any note with no starting_cash message is read as a starting-cash note (KeyError on its ""usd""); no test has another note in the ledger"
+engine/reconcile.py	24	42	const	b	1	an account starting cash between 0 and 1 is refused as not positive; no test at that boundary
+engine/reconcile.py	34	113	cmp	b	1	a ledger position exactly at the tolerance is kept; no test at the boundary
+engine/reconcile.py	35	119	cmp	b	1	a broker position exactly at the tolerance is kept; no test at the boundary
+engine/reconcile.py	36	76	const	b	2	the first-applicable-starting-cash-note rule is lost, a later note can fill account_usd; no test with two starting_cash notes
+engine/reconcile.py	47	125	const	b	3	a ledger position of exactly one share missing at the broker gives diff 0 and is not reported (default 1 for 0.0); no test with a ledger-only position of one share
+engine/reconcile.py	52	86	const	b	1	"one of the two 1s on the multiplier line (the default is absorbed by ""or 1""; the fallback gives a zero-multiplier fill no cash effect); no test of a fill with a zero or empty multiplier"
+engine/reconcile.py	58	123	const	b	1	the ledger figure shown for a position with a bad broker quantity is 1 instead of 0 when the ledger has none; the difference is still reported
+engine/reconcile.py	61	86	const	b	1	the other 1 on the multiplier line (see #52)
+engine/reconcile.py	65	127	const	b	2	"a position held only at the broker reports ""ledger"": 1 instead of 0; the diff is still flagged, only the shown figure is wrong"
+engine/reconcile.py	66	128	const	b	2	"a position held only in the ledger reports ""broker"": 1 instead of 0; the diff is still flagged, only the shown figure is wrong"
+engine/envkeys.py	2	49	index	b	1	"quoted value that fails the closing-quote rule: the slice starts one character late; no test for a value like ""a""b"""
+engine/envkeys.py	3	49	index	b	1	same branch: the slice ends one character early
+engine/envkeys.py	7	48	index	b	1	same branch: compares the second character with the last instead of the first
+engine/envkeys.py	8	48	index	b	1	same branch: compares the first character with the one before the last
+engine/envkeys.py	9	48	index	b	1	same branch: compares the second character with the last
+engine/envkeys.py	21	48	guard	b	1	quote stripping for a value the first branch did not take is removed, so the quotes stay in the key text; a wrong key then fails the login loudly
+engine/envkeys.py	31	49	return	b	1	that branch returns None instead of the value; the key then counts as unset
+engine/envkeys.py	38	46	boolop	a	0	end is -1 or at least 1 (the search starts at 1), so end > 0 and (or) give the same result for every input
+engine/envkeys.py	40	48	cmp	a	0	"a two-character quoted value such as """" is taken by the first branch already; > 2 and >= 2 agree"
+engine/envkeys.py	41	48	cmp	b	1	"a value with mismatched ends such as ""abc""x"" is unquoted by the mutant; no test for it"
+engine/envkeys.py	42	62	return	a	0	the default for a returned {} is {}: the mutant is the same code
+engine/envkeys.py	48	46	cmp	a	0	end cannot be 0 (the search starts at 1) and -1 still fails, so >= 0 and > 0 agree
+engine/envkeys.py	50	48	const	a	0	a value of exactly two characters is taken by the first branch; >= 3 and >= 2 agree
+engine/envkeys.py	54	46	const	b	1	"a value that is an empty quoted string followed by a comment ("""" # c) comes back as """" with the quotes; no test"
+engine/envkeys.py	55	46	not	b	1	a quoted value followed by junk (not a comment) loses its quotes; no test for it
+engine/envkeys.py	56	46	boolop	b	1	a quoted value followed by # with no space is read as a comment; no test for it
+scripts/build_dashboard.py	0	23	index	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	2	249	index	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	3	249	index	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	8	86	index	b	2	the row code of an extra dial uses its short label instead of its code, so two rows can share a code; no test with an extra dial that compares the code
+scripts/build_dashboard.py	9	87	index	b	1	the short label of an extra dial uses the long label; text only
+scripts/build_dashboard.py	12	112	index	b	2	the loss-basket figures are put on the previous row; no test with two rows where only one has a loss basket
+scripts/build_dashboard.py	14	210	index	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	17	42	guard	b	2	list dials in a row key are not normalised (5.0 and 5 give different keys); no test with a list dial holding floats
+scripts/build_dashboard.py	25	123	return	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	26	127	return	b	2	_r returns None, so every loss-basket figure is blank; no test checks a figure of loss_row
+scripts/build_dashboard.py	27	135	return	b	2	loss_row returns nothing; no test reads a loss column from a result with a loss basket
+scripts/build_dashboard.py	30	155	guard	b	2	the cvar ratio check is dropped in passes() for a row without a stored gate flag; only old rows reach it
+scripts/build_dashboard.py	35	203	return	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	37	220	guard	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	38	224	guard	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	39	226	return	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	40	245	guard	a	0	an empty row list then fails at min() on the empty sequence (a ValueError, as the raise is); only the message changes
+scripts/build_dashboard.py	41	282	return	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	44	24	const	a	0	the repository root is put second on sys.path; no module name clashes
+scripts/build_dashboard.py	45	25	const	a	0	the scripts folder is put second on sys.path; no module name clashes
+scripts/build_dashboard.py	57	126	const	b	1	_r rounds to 6 places by default; every call that uses the default shows a longer figure
+scripts/build_dashboard.py	64	206	const	a	0	need_spec defaults to False, but build() refuses a run without a spec at line 272; only the message changes
+scripts/build_dashboard.py	65	210	guard	a	0	a run with no spec (or an empty experiment name) is then refused later in build() or at the file read
+scripts/build_dashboard.py	66	220	boolop	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	67	222	raise	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	68	225	raise	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	71	245	not	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	72	246	raise	a	0	an empty row list then fails at min() on the empty sequence; only the message changes
+scripts/build_dashboard.py	73	265	guard	b	1	a template with a slot twice is not refused; the committed template has each once
+scripts/build_dashboard.py	74	272	guard	a	0	a run without a spec then fails with an IndexError in export; the build still stops
+scripts/build_dashboard.py	75	313	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	78	113	boolop	b	1	cvar columns are added only when both the ratio and the flag are present (and for or); an older grid with the flag alone loses the column
+scripts/build_dashboard.py	80	155	boolop	b	2	a row with no cvar ratio raises TypeError in passes() (None > 0.75); no test with a missing ratio and no gate flag
+scripts/build_dashboard.py	81	156	const	b	2	a row over the cvar limit passes the page gate when it has no stored gate flag; same missing test as #30
+scripts/build_dashboard.py	82	157	cmp	b	1	a row that exactly equals the benchmark return fails the page gate; no test at the tie
+scripts/build_dashboard.py	83	157	cmp	b	1	a row with a drawdown ratio of exactly 0.75 fails the page gate; no test at the limit
+scripts/build_dashboard.py	85	210	boolop	a	0	a run with no experiment name (and for or) is then refused at the file read; only the message changes
+scripts/build_dashboard.py	86	211	raise	a	0	a run with a bad shape is then refused later in build(); only the message changes
+scripts/build_dashboard.py	87	220	not	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	88	220	not	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	89	223	arith	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	90	241	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	92	259	boolop	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	93	265	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	94	266	raise	b	1	a template with a slot twice is not refused (same as #73)
+scripts/build_dashboard.py	95	267	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	96	273	raise	a	0	a run without a spec then fails with an IndexError in export; the build still stops
+scripts/build_dashboard.py	97	282	arith	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	98	49	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	99	50	const	b	1	non-ASCII text in a row key is escaped; no test with a non-ASCII dial value
+scripts/build_dashboard.py	101	136	not	b	2	cvar interval is read as missing when present and as a list when missing; no test with a missing interval
+scripts/build_dashboard.py	102	138	const	b	1	calmar is rounded to 4 places in the loss row; no test pins it
+scripts/build_dashboard.py	103	138	const	b	1	the loss rank is rounded to 3 places; no test pins it
+scripts/build_dashboard.py	105	155	cmp	b	1	a row with a cvar ratio of exactly 0.75 fails the page gate; no test at the limit
+scripts/build_dashboard.py	106	157	const	b	2	the page gate lets a drawdown ratio up to 1.75 pass for a row without a stored gate flag; no test with a ratio between 0.75 and 1.75
+scripts/build_dashboard.py	108	171	cmp	b	1	a row after tax exactly equal to the benchmark is left out of the after-tax list; no test at the tie
+scripts/build_dashboard.py	115	265	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	120	155	const	b	2	the cvar limit on the page gate is 1.75 instead of 0.75 for a row without a stored gate flag; same missing test as #30
+scripts/build_dashboard.py	124	180	boolop	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	125	208	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	127	272	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	128	280	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	129	280	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	130	101	const	b	2	a row with no cost_multiplier gets 0 instead of 1 and drops out of the headline set; no test with an old result row
+scripts/build_dashboard.py	131	103	const	b	1	total return is rounded to 6 places in the row; no test pins it
+scripts/build_dashboard.py	132	103	const	b	1	CAGR is rounded to 6 places in the row; no test pins it
+scripts/build_dashboard.py	133	104	const	b	1	max drawdown is rounded to 6 places in the row; no test pins it
+scripts/build_dashboard.py	134	105	const	b	1	end equity is rounded to 3 places; no test pins it
+scripts/build_dashboard.py	136	106	const	b	1	realised profit is rounded to 3 places; no test pins it
+scripts/build_dashboard.py	137	107	const	b	1	benchmark return is rounded to 6 places; no test pins it
+scripts/build_dashboard.py	138	108	const	b	1	benchmark drawdown is rounded to 6 places; no test pins it
+scripts/build_dashboard.py	140	114	const	b	1	cvar ratio is rounded to 5 places; no test pins it
+scripts/build_dashboard.py	144	181	arith	b	2	the headline picks the trend rule with the largest return plus the benchmark return, not the largest beat; no test with benchmarks that differ between rows
+scripts/build_dashboard.py	145	210	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	146	210	not	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	147	220	boolop	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	148	272	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	150	104	const	b	1	the drawdown ratio is rounded to 5 places; no test pins it
+scripts/build_dashboard.py	152	109	const	b	1	the Monte Carlo pass rate is rounded to 4 places; no test pins it
+scripts/build_dashboard.py	154	210	const	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/build_dashboard.py	155	220	cmp	a	0	caught in CI: test_build_dashboard.py kills it when docs/checkins/template/dashboard.html is present (the 22 template tests the run could not use); not a gap
+scripts/loop_generate.py	2	264	index	b	2	the check that the log is not dated after --date reads the second to last line; no test with a log whose last line is the one after --date
+scripts/loop_generate.py	3	57	const	b	2	"the exit code for ""nothing generated"" is 11 instead of 10; no test pins the number"
+scripts/loop_generate.py	4	92	guard	a	0	an empty log file then fails the newline check on the next line; only the message changes
+scripts/loop_generate.py	5	94	guard	a	0	a log whose last line has no newline then loses its last character and fails the JSON read; only the message changes
+scripts/loop_generate.py	7	128	guard	b	2	an empty candidates, generated or archive file (no YAML document) is refused as not a list instead of read as no rules; no test with an empty file
+scripts/loop_generate.py	8	130	guard	b	2	a YAML file that is not a list of rules is accepted; no test passes a mapping or a list of text
+scripts/loop_generate.py	11	160	guard	b	2	a rule that does not read back from its one-line YAML is written anyway; no test can build such a rule (the keys are validated first)
+scripts/loop_generate.py	15	202	guard	b	2	two paths that are the same but not yet existing (the output file and the archive) are not seen as one file; no test with two missing paths
+scripts/loop_generate.py	20	48	const	a	0	the repository root is put second on sys.path instead of first; no module name clashes
+scripts/loop_generate.py	23	93	raise	a	0	an empty log file then fails the newline check on the next line; only the message changes
+scripts/loop_generate.py	25	95	raise	a	0	same as #5
+scripts/loop_generate.py	26	102	guard	b	2	a log line with the wrong fields or not an object is accepted; no test with a log line of wrong shape
+scripts/loop_generate.py	27	104	guard	b	2	a log line with a bad date is accepted; no test with a log line with a bad date
+scripts/loop_generate.py	28	106	guard	b	2	a log out of date order is accepted; no test with an out-of-order log
+scripts/loop_generate.py	29	129	return	b	2	an empty YAML document gives None, and the caller fails unpacking it; same missing test as #7
+scripts/loop_generate.py	30	130	boolop	b	2	the shape check needs both clauses true (and for or): a mapping is accepted; same missing test as #8
+scripts/loop_generate.py	31	131	raise	b	2	a YAML file that is not a list of rules is accepted; same as #8
+scripts/loop_generate.py	32	135	const	b	2	missing_ok defaults to True: a missing candidates or rules file is read as empty and not refused; no test with a missing required file
+scripts/loop_generate.py	33	135	const	b	2	archive defaults to True: a candidates file is read in the archive shape; no test that a candidates file is not read as an archive
+scripts/loop_generate.py	36	161	raise	b	2	a rule that does not read back is written anyway; same as #11
+scripts/loop_generate.py	41	205	return	b	2	two paths that are one file through a hard link are not seen as one file; no test with a hard link
+scripts/loop_generate.py	43	214	guard	a	0	a --csv value without = or a name gives an empty path, which fails at the file read; only the message changes
+scripts/loop_generate.py	44	248	guard	b	2	a --date that is not a date is accepted and written into the log, which the next read then refuses; no test with a bad --date
+scripts/loop_generate.py	45	251	guard	b	1	a bad --start gives a traceback (TypeError) instead of exit 2; no test with a bad --start
+scripts/loop_generate.py	46	253	guard	a	0	a start after the tuning end gives an empty window, which the 252-session check refuses; only the message changes
+scripts/loop_generate.py	48	264	guard	b	2	a log dated after --date is accepted; no test with such a log
+scripts/loop_generate.py	56	85	return	a	0	the replacement returns [] for []; the mutant is the same code
+scripts/loop_generate.py	57	87	raise	a	0	an unreadable log then fails with an UnboundLocalError; the run still stops, only the message and exit code change
+scripts/loop_generate.py	58	91	raise	a	0	a log that is not UTF-8 then fails with an UnboundLocalError; the run still stops
+scripts/loop_generate.py	59	97	const	a	0	line numbers in log error messages start at 0 instead of 1; text only
+scripts/loop_generate.py	60	102	boolop	b	2	the log-line shape check needs both clauses true (and for or); same missing test as #26
+scripts/loop_generate.py	61	103	raise	b	2	a log line of wrong shape is accepted; same as #26
+scripts/loop_generate.py	62	105	raise	b	2	a log line with a bad date is accepted; same as #27
+scripts/loop_generate.py	64	107	raise	b	2	a log out of date order is accepted; same as #28
+scripts/loop_generate.py	66	119	raise	a	0	a missing file then fails with an UnboundLocalError; the run still stops
+scripts/loop_generate.py	67	121	raise	a	0	an unreadable file then fails with an UnboundLocalError; the run still stops
+scripts/loop_generate.py	68	125	raise	a	0	a file that is not YAML then fails with an UnboundLocalError; the run still stops
+scripts/loop_generate.py	75	214	boolop	a	0	a malformed --csv pair gives an empty or odd path that fails at the file read; only the message changes
+scripts/loop_generate.py	76	215	raise	a	0	same as #43
+scripts/loop_generate.py	77	249	raise	b	2	a --date that is not a date is accepted; same as #44
+scripts/loop_generate.py	78	252	raise	b	1	a bad --start gives a traceback instead of exit 2; same as #45
+scripts/loop_generate.py	80	254	raise	a	0	same as #46
+scripts/loop_generate.py	84	265	raise	b	2	a log dated after --date is accepted; same as #48
+scripts/loop_generate.py	86	299	guard	a	0	a symbol with no --csv then fails with a KeyError; the run still stops
+scripts/loop_generate.py	87	304	cmp	b	1	a common window of exactly 252 sessions is refused; no test at the boundary
+scripts/loop_generate.py	91	72	boolop	b	2	a --date or --start such as 20261209 (not YYYY-MM-DD) is accepted and written into the log in that spelling; no test with a basic-format date
+scripts/loop_generate.py	106	276	raise	a	0	an unreadable registry is then refused at the append (exit 2, nothing written); only the message changes
+scripts/loop_generate.py	109	300	raise	a	0	a symbol with no --csv then fails with a KeyError; the run still stops
+scripts/loop_generate.py	111	320	const	b	2	the exit code for a bad input during scoring is 3 instead of 2; no test pins it
+scripts/loop_generate.py	112	326	const	b	2	the exit code for a registry that cannot be written is 3 instead of 2; no test pins it
+scripts/loop_generate.py	116	217	arith	b	2	a relative --csv path (the default paths are relative) crashes with a TypeError; tests always give absolute paths
+scripts/loop_generate.py	123	296	arith	b	2	a relative --cash-rate path crashes with a TypeError; tests give an absolute path or none
+scripts/loop_generate.py	126	303	cmp	b	1	the session count leaves out the first day; no test at the 252 boundary
+scripts/loop_generate.py	127	303	cmp	b	1	the session count leaves out the last day; no test at the 252 boundary
+scripts/loop_generate.py	128	317	const	b	1	NaN is allowed in a log line; no log field can be NaN today
+scripts/loop_generate.py	129	317	const	b	1	same as #128

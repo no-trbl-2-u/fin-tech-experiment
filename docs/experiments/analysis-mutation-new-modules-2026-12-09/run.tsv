@@ -1,0 +1,1353 @@
+module	index	line	kind	original	mutated	result
+engine/data.py	0	188	index	0	1	killed
+engine/data.py	1	188	index	0	1	killed
+engine/data.py	2	268	index	-1	-2	killed
+engine/data.py	3	188	index	0	1	killed
+engine/data.py	4	188	index	-1	-2	killed
+engine/data.py	5	181	index	1	2	killed
+engine/data.py	6	181	index	2	3	killed
+engine/data.py	7	178	index	1	2	killed
+engine/data.py	8	129	return	return Bar(symbol, d, float(o), float(h), float(l), float(c), float(v), clock.close(d))	return None	killed
+engine/data.py	9	133	return	return isinstance(x, float) and math.isfinite(x) and (x > 0)	return False	killed
+engine/data.py	10	154	return	return bars	return None	killed
+engine/data.py	11	186	guard	if not rows: raise DataError('no rows')	if False: raise DataError('no rows')	killed
+engine/data.py	12	190	return	return tuple(validate_bars(bars))	return None	killed
+engine/data.py	13	198	guard	if holdout.is_forward_path(path): raise DataError(f'{path} is forward data: never a tuning or backtest input')	if False: raise DataError(f'{path} is forward data: never a tuning or backtest input')	killed
+engine/data.py	14	201	guard	if not bars: raise DataError(f'{path}: no bar on or before {holdout.TUNING_END}')	if False: raise DataError(f'{path}: no bar on or before {holdout.TUNING_END}')	killed
+engine/data.py	15	203	return	return bars	return None	killed
+engine/data.py	16	207	const	0.01	1.01	killed
+engine/data.py	17	215	guard	if holdout.is_forward_path(path): raise DataError(f'{path} is forward data: never a tuning or backtest input')	if False: raise DataError(f'{path} is forward data: never a tuning or backtest input')	killed
+engine/data.py	18	241	guard	if not out: raise DataError(f'{path}: no rate on or before {holdout.TUNING_END}')	if False: raise DataError(f'{path}: no rate on or before {holdout.TUNING_END}')	killed
+engine/data.py	19	243	return	return out	return None	killed
+engine/data.py	20	247	guard	if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None: raise DataError('simulated now must be a timezone-aware datetime')	if False: raise DataError('simulated now must be a timezone-aware datetime')	killed
+engine/data.py	21	249	return	return now	return None	killed
+engine/data.py	22	65	guard	if asset_class not in ASSET_CLASSES: raise DataError(f'asset_class must be one of {ASSET_CLASSES}')	if False: raise DataError(f'asset_class must be one of {ASSET_CLASSES}')	killed
+engine/data.py	23	83	return	return self._cal is not None	return False	killed
+engine/data.py	24	88	guard	if self.asset_class == 'crypto': return [first + timedelta(days=i) for i in range((last - first).days + 1)]	if False: return [first + timedelta(days=i) for i in range((last - first).days + 1)]	survived
+engine/data.py	25	93	return	return [first + timedelta(days=i) for i in range((last - first).days + 1) if (first + timedelta(days=i)).weekday() < 5]	return []	survived
+engine/data.py	26	97	guard	if self.asset_class == 'crypto': return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)	if False: return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)	killed
+engine/data.py	27	109	return	return datetime.combine(d, time(16, 0), tzinfo=NY).astimezone(timezone.utc)	return None	killed
+engine/data.py	28	115	guard	if self.asset_class == 'crypto': return d + timedelta(days=1)	if False: return d + timedelta(days=1)	survived
+engine/data.py	29	125	return	return n	return None	killed
+engine/data.py	30	133	boolop	isinstance(x, float) and math.isfinite(x) and (x > 0)	isinstance(x, float) or math.isfinite(x) or x > 0	killed
+engine/data.py	31	143	guard	if b.high < b.low: raise DataError(f'{b.date}: high {b.high:g} is below low {b.low:g}')	if False: raise DataError(f'{b.date}: high {b.high:g} is below low {b.low:g}')	killed
+engine/data.py	32	146	guard	if not (isinstance(v, float) and math.isfinite(v) and (v >= 0)): raise DataError(f'{b.date}: volume must be a non-negative finite number')	if False: raise DataError(f'{b.date}: volume must be a non-negative finite number')	killed
+engine/data.py	33	186	not	not rows	rows	killed
+engine/data.py	34	187	raise	raise DataError('no rows')	pass	killed
+engine/data.py	35	188	boolop	clock or SessionClock(rows[0][0], rows[-1][0], asset_class=asset_class)	clock and SessionClock(rows[0][0], rows[-1][0], asset_class=asset_class)	killed
+engine/data.py	36	199	raise	raise DataError(f'{path} is forward data: never a tuning or backtest input')	pass	killed
+engine/data.py	37	201	not	not bars	bars	killed
+engine/data.py	38	202	raise	raise DataError(f'{path}: no bar on or before {holdout.TUNING_END}')	pass	killed
+engine/data.py	39	216	raise	raise DataError(f'{path} is forward data: never a tuning or backtest input')	pass	killed
+engine/data.py	40	241	not	not out	out	killed
+engine/data.py	41	242	raise	raise DataError(f'{path}: no rate on or before {holdout.TUNING_END}')	pass	killed
+engine/data.py	42	247	boolop	not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None	not isinstance(now, datetime) and now.tzinfo is None and (now.utcoffset() is None)	killed
+engine/data.py	43	248	raise	raise DataError('simulated now must be a timezone-aware datetime')	pass	killed
+engine/data.py	44	258	guard	if any((self._known[i] >= self._known[i + 1] for i in range(len(self._known) - 1))): raise DataError('known_at must be strictly ascending')	if False: raise DataError('known_at must be strictly ascending')	survived
+engine/data.py	45	264	return	return self._bars[:n]	return None	killed
+engine/data.py	46	268	return	return v[-1] if v else None	return None	killed
+engine/data.py	47	277	raise	raise DataError(f'no bar for {d}')	pass	survived
+engine/data.py	48	43	const	True	False	survived
+engine/data.py	49	64	const	True	False	killed
+engine/data.py	50	66	raise	raise DataError(f'asset_class must be one of {ASSET_CLASSES}')	pass	killed
+engine/data.py	51	69	boolop	use_calendar and asset_class == 'us_equity'	use_calendar or asset_class == 'us_equity'	killed
+engine/data.py	52	88	cmp	self.asset_class == 'crypto'	self.asset_class != 'crypto'	killed
+engine/data.py	53	89	return	return [first + timedelta(days=i) for i in range((last - first).days + 1)]	return []	survived
+engine/data.py	54	92	return	return [t.date() for t in idx]	return []	killed
+engine/data.py	55	97	cmp	self.asset_class == 'crypto'	self.asset_class != 'crypto'	killed
+engine/data.py	56	98	return	return datetime.combine(d + timedelta(days=1), time(0, 0), tzinfo=timezone.utc)	return None	killed
+engine/data.py	57	115	cmp	self.asset_class == 'crypto'	self.asset_class != 'crypto'	killed
+engine/data.py	58	116	return	return d + timedelta(days=1)	return 0.0	survived
+engine/data.py	59	122	arith	d + timedelta(days=1)	d - timedelta(days=1)	killed
+engine/data.py	60	123	cmp	n.weekday() >= 5	n.weekday() > 5	killed
+engine/data.py	61	124	arith	n += timedelta(days=1)	n -= timedelta(days=1)	killed
+engine/data.py	62	133	cmp	x > 0	x >= 0	killed
+engine/data.py	63	141	guard	if not _pos(getattr(b, name)): raise DataError(f'{b.date}: {name} must be a positive finite number')	if False: raise DataError(f'{b.date}: {name} must be a positive finite number')	killed
+engine/data.py	64	143	cmp	b.high < b.low	b.high <= b.low	killed
+engine/data.py	65	144	raise	raise DataError(f'{b.date}: high {b.high:g} is below low {b.low:g}')	pass	killed
+engine/data.py	66	146	not	not (isinstance(v, float) and math.isfinite(v) and (v >= 0))	isinstance(v, float) and math.isfinite(v) and (v >= 0)	killed
+engine/data.py	67	147	raise	raise DataError(f'{b.date}: volume must be a non-negative finite number')	pass	killed
+engine/data.py	68	149	guard	if b.date == prev.date: raise DataError(f'duplicate date {b.date}')	if False: raise DataError(f'duplicate date {b.date}')	killed
+engine/data.py	69	151	guard	if b.date < prev.date: raise DataError(f'dates not ascending: {prev.date} then {b.date}')	if False: raise DataError(f'dates not ascending: {prev.date} then {b.date}')	killed
+engine/data.py	70	165	raise	raise DataError(str(e))	pass	killed
+engine/data.py	71	185	raise	raise DataError(f'cannot read {path}: {e}')	pass	killed
+engine/data.py	72	220	raise	raise DataError(str(e))	pass	survived
+engine/data.py	73	225	guard	"if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(RATE_COLUMNS): raise DataError(f""header must be exactly {','.join(RATE_COLUMNS)}"")"	"if False: raise DataError(f""header must be exactly {','.join(RATE_COLUMNS)}"")"	survived
+engine/data.py	74	240	raise	raise DataError(f'cannot read {path}: {e}')	pass	survived
+engine/data.py	75	247	not	not isinstance(now, datetime)	isinstance(now, datetime)	killed
+engine/data.py	76	259	raise	raise DataError('known_at must be strictly ascending')	pass	survived
+engine/data.py	77	69	cmp	asset_class == 'us_equity'	asset_class != 'us_equity'	killed
+engine/data.py	78	93	arith	first + timedelta(days=i)	first - timedelta(days=i)	survived
+engine/data.py	79	102	guard	if not self._cal.is_session(ts): raise DataError(f'{d} is not an XNYS session')	if False: raise DataError(f'{d} is not an XNYS session')	survived
+engine/data.py	80	104	return	return self._cal.session_close(ts).to_pydatetime().astimezone(timezone.utc)	return None	killed
+engine/data.py	81	116	arith	d + timedelta(days=1)	d - timedelta(days=1)	survived
+engine/data.py	82	119	return	return self._cal.next_session(self._pd.Timestamp(d)).date()	return None	killed
+engine/data.py	83	123	const	5	6	killed
+engine/data.py	84	133	const	0	1	killed
+engine/data.py	85	141	not	not _pos(getattr(b, name))	_pos(getattr(b, name))	killed
+engine/data.py	86	142	raise	raise DataError(f'{b.date}: {name} must be a positive finite number')	pass	killed
+engine/data.py	87	146	boolop	isinstance(v, float) and math.isfinite(v) and (v >= 0)	isinstance(v, float) or math.isfinite(v) or v >= 0	killed
+engine/data.py	88	149	cmp	b.date == prev.date	b.date != prev.date	killed
+engine/data.py	89	150	raise	raise DataError(f'duplicate date {b.date}')	pass	killed
+engine/data.py	90	151	cmp	b.date < prev.date	b.date <= prev.date	survived
+engine/data.py	91	152	raise	raise DataError(f'dates not ascending: {prev.date} then {b.date}')	pass	killed
+engine/data.py	92	171	cmp	names != list(COLUMNS)	names == list(COLUMNS)	killed
+engine/data.py	93	172	guard	"if names is not None and [c.lower() for c in names] == list(COLUMNS): raise DataError(f""header names must be lower case: {','.join(COLUMNS)}, not {','.join(names)}"")"	"if False: raise DataError(f""header names must be lower case: {','.join(COLUMNS)}, not {','.join(names)}"")"	killed
+engine/data.py	94	174	raise	"raise DataError(f""header must be exactly {','.join(COLUMNS)}"")"	pass	killed
+engine/data.py	95	181	guard	if nums[1] < nums[2]: raise DataError(f'line {n}: {d}: high {nums[1]:g} is below low {nums[2]:g}')	if False: raise DataError(f'line {n}: {d}: high {nums[1]:g} is below low {nums[2]:g}')	killed
+engine/data.py	96	225	boolop	reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(RATE_COLUMNS)	reader.fieldnames is None and [c.strip().lower() for c in reader.fieldnames] != list(RATE_COLUMNS)	survived
+engine/data.py	97	226	raise	"raise DataError(f""header must be exactly {','.join(RATE_COLUMNS)}"")"	pass	survived
+engine/data.py	98	232	guard	if not (math.isfinite(x) and abs(x) < MAX_DAILY_RATE): raise DataError(f'line {n}: {x!r} is not a daily rate (|rf| < {MAX_DAILY_RATE})')	if False: raise DataError(f'line {n}: {x!r} is not a daily rate (|rf| < {MAX_DAILY_RATE})')	killed
+engine/data.py	99	234	guard	if prev is not None and d <= prev: raise DataError(f'line {n}: dates must be strictly ascending ({prev} then {d})')	if False: raise DataError(f'line {n}: dates must be strictly ascending ({prev} then {d})')	killed
+engine/data.py	100	273	cmp	b.date == d	b.date != d	killed
+engine/data.py	101	274	guard	if b.known_at > _aware(now): raise LookaheadError(f'bar {d} is known at {b.known_at}, after {now}')	if False: raise LookaheadError(f'bar {d} is known at {b.known_at}, after {now}')	killed
+engine/data.py	102	276	return	return b	return None	killed
+engine/data.py	103	76	arith	pd.Timestamp(first or date(2000, 1, 1)) - pd.Timedelta(days=7)	pd.Timestamp(first or date(2000, 1, 1)) + pd.Timedelta(days=7)	killed
+engine/data.py	104	77	arith	pd.Timestamp(last or date.today()) + pd.Timedelta(days=7)	pd.Timestamp(last or date.today()) - pd.Timedelta(days=7)	killed
+engine/data.py	105	89	arith	first + timedelta(days=i)	first - timedelta(days=i)	survived
+engine/data.py	106	94	cmp	(first + timedelta(days=i)).weekday() < 5	(first + timedelta(days=i)).weekday() <= 5	survived
+engine/data.py	107	98	arith	d + timedelta(days=1)	d - timedelta(days=1)	killed
+engine/data.py	108	102	not	not self._cal.is_session(ts)	self._cal.is_session(ts)	killed
+engine/data.py	109	103	raise	raise DataError(f'{d} is not an XNYS session')	pass	survived
+engine/data.py	110	106	raise	raise	pass	killed
+engine/data.py	111	108	raise	raise DataError(f'calendar lookup failed for {d}: {e}')	pass	survived
+engine/data.py	112	121	raise	raise DataError(f'calendar lookup failed for {d}: {e}')	pass	survived
+engine/data.py	113	146	cmp	v >= 0	v > 0	killed
+engine/data.py	114	172	boolop	names is not None and [c.lower() for c in names] == list(COLUMNS)	names is not None or [c.lower() for c in names] == list(COLUMNS)	killed
+engine/data.py	115	173	raise	"raise DataError(f""header names must be lower case: {','.join(COLUMNS)}, not {','.join(names)}"")"	pass	killed
+engine/data.py	116	181	cmp	nums[1] < nums[2]	nums[1] <= nums[2]	killed
+engine/data.py	117	182	raise	raise DataError(f'line {n}: {d}: high {nums[1]:g} is below low {nums[2]:g}')	pass	killed
+engine/data.py	118	225	cmp	[c.strip().lower() for c in reader.fieldnames] != list(RATE_COLUMNS)	[c.strip().lower() for c in reader.fieldnames] == list(RATE_COLUMNS)	killed
+engine/data.py	119	232	not	not (math.isfinite(x) and abs(x) < MAX_DAILY_RATE)	math.isfinite(x) and abs(x) < MAX_DAILY_RATE	killed
+engine/data.py	120	233	raise	raise DataError(f'line {n}: {x!r} is not a daily rate (|rf| < {MAX_DAILY_RATE})')	pass	killed
+engine/data.py	121	234	boolop	prev is not None and d <= prev	prev is not None or d <= prev	killed
+engine/data.py	122	235	raise	raise DataError(f'line {n}: dates must be strictly ascending ({prev} then {d})')	pass	killed
+engine/data.py	123	237	cmp	d <= holdout.TUNING_END	d < holdout.TUNING_END	killed
+engine/data.py	124	258	cmp	self._known[i] >= self._known[i + 1]	self._known[i] > self._known[i + 1]	survived
+engine/data.py	125	274	cmp	b.known_at > _aware(now)	b.known_at >= _aware(now)	killed
+engine/data.py	126	275	raise	raise LookaheadError(f'bar {d} is known at {b.known_at}, after {now}')	pass	killed
+engine/data.py	127	93	arith	(last - first).days + 1	(last - first).days - 1	survived
+engine/data.py	128	94	const	5	6	survived
+engine/data.py	129	98	const	0	1	killed
+engine/data.py	130	98	const	0	1	killed
+engine/data.py	131	122	const	1	0	killed
+engine/data.py	132	124	const	1	0	killed
+engine/data.py	133	146	const	0	1	killed
+engine/data.py	134	172	cmp	[c.lower() for c in names] == list(COLUMNS)	[c.lower() for c in names] != list(COLUMNS)	killed
+engine/data.py	135	175	const	2	3	killed
+engine/data.py	136	180	raise	raise DataError(f'line {n}: unparseable row ({e})')	pass	killed
+engine/data.py	137	227	const	2	3	survived
+engine/data.py	138	231	raise	raise DataError(f'line {n}: unparseable row ({e})')	pass	survived
+engine/data.py	139	232	boolop	math.isfinite(x) and abs(x) < MAX_DAILY_RATE	math.isfinite(x) or abs(x) < MAX_DAILY_RATE	killed
+engine/data.py	140	234	cmp	d <= prev	d < prev	killed
+engine/data.py	141	76	boolop	first or date(2000, 1, 1)	first and date(2000, 1, 1)	survived
+engine/data.py	142	77	boolop	last or date.today()	last and date.today()	killed
+engine/data.py	143	89	arith	(last - first).days + 1	(last - first).days - 1	survived
+engine/data.py	144	93	const	1	0	survived
+engine/data.py	145	109	const	16	17	killed
+engine/data.py	146	109	const	0	1	killed
+engine/data.py	147	116	const	1	0	survived
+engine/data.py	148	232	cmp	abs(x) < MAX_DAILY_RATE	abs(x) <= MAX_DAILY_RATE	survived
+engine/data.py	149	258	arith	i + 1	i - 1	killed
+engine/data.py	150	258	arith	len(self._known) - 1	len(self._known) + 1	killed
+engine/data.py	151	76	const	7	8	survived
+engine/data.py	152	77	const	7	8	survived
+engine/data.py	153	89	const	1	0	survived
+engine/data.py	154	93	arith	last - first	last + first	survived
+engine/data.py	155	94	arith	first + timedelta(days=i)	first - timedelta(days=i)	survived
+engine/data.py	156	98	const	1	0	killed
+engine/data.py	157	258	const	1	0	killed
+engine/data.py	158	258	const	1	0	killed
+engine/data.py	159	76	const	2000	2001	survived
+engine/data.py	160	76	const	1	0	survived
+engine/data.py	161	76	const	1	0	survived
+engine/data.py	162	89	arith	last - first	last + first	killed
+engine/fetch.py	0	199	index	0	1	killed
+engine/fetch.py	1	199	index	0	1	killed
+engine/fetch.py	2	225	index	-4	-5	killed
+engine/fetch.py	3	279	index	0	1	killed
+engine/fetch.py	4	281	index	1	2	killed
+engine/fetch.py	5	321	index	1	2	killed
+engine/fetch.py	6	254	index	0	1	survived
+engine/fetch.py	7	254	index	-1	-2	survived
+engine/fetch.py	8	304	index	1	2	killed
+engine/fetch.py	9	80	guard	if isinstance(ts, date): return ts	if False: return ts	survived
+engine/fetch.py	10	82	raise	raise FetchError(f'bad bar timestamp: {type(ts).__name__}')	pass	survived
+engine/fetch.py	11	89	return	return StockBarsRequest(symbol_or_symbols=symbol, timeframe=TimeFrame.Day, start=datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc), end=datetime.combine(end, datetime.max.time(), tzinf	return None	survived
+engine/fetch.py	12	98	return	return CryptoBarsRequest(symbol_or_symbols=symbol, timeframe=TimeFrame.Day, start=datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc), end=datetime.combine(end, datetime.max.time(), tzin	return None	survived
+engine/fetch.py	13	106	return	return CryptoHistoricalDataClient(key, secret) if key and secret else CryptoHistoricalDataClient()	return None	survived
+engine/fetch.py	14	111	guard	if not key or not secret: raise FetchError(envkeys.MISSING)	if False: raise FetchError(envkeys.MISSING)	killed
+engine/fetch.py	15	114	return	return StockHistoricalDataClient(key, secret)	return None	survived
+engine/fetch.py	16	131	return	return rows	return None	killed
+engine/fetch.py	17	139	return	return fetch_daily_bars_report(symbol, start, end, client=client, feed=feed, adjustment=adjustment, env=env, request_builder=request_builder, asset_class=asset_class, now=now).rows	return None	killed
+engine/fetch.py	18	154	guard	if asset_class not in ('us_equity', 'crypto'): raise FetchError('asset_class must be us_equity or crypto')	if False: raise FetchError('asset_class must be us_equity or crypto')	survived
+engine/fetch.py	19	157	guard	if feed not in FEEDS: raise FetchError(f'feed must be one of {FEEDS}')	if False: raise FetchError(f'feed must be one of {FEEDS}')	killed
+engine/fetch.py	20	159	guard	if adjustment not in ADJUSTMENTS: raise FetchError(f'adjustment must be one of {ADJUSTMENTS}')	if False: raise FetchError(f'adjustment must be one of {ADJUSTMENTS}')	survived
+engine/fetch.py	21	161	guard	if not isinstance(start, date) or not isinstance(end, date) or start > end: raise FetchError('start and end must be dates with start <= end')	if False: raise FetchError('start and end must be dates with start <= end')	killed
+engine/fetch.py	22	178	guard	if not rows: raise FetchError(f'no bars returned for {symbol} {start}..{end}')	if False: raise FetchError(f'no bars returned for {symbol} {start}..{end}')	survived
+engine/fetch.py	23	194	guard	if not done: raise FetchError(f'no finished bars for {symbol} {start}..{end}')	if False: raise FetchError(f'no finished bars for {symbol} {start}..{end}')	survived
+engine/fetch.py	24	205	return	return FetchResult(done, notes, gaps, outside)	return None	killed
+engine/fetch.py	25	209	return	return ', '.join(items[:n]) + (f', ... ({len(items)} in all)' if len(items) > n else '')	return 0.0	killed
+engine/fetch.py	26	214	guard	if not isinstance(adjustment, str) or adjustment not in ADJUSTMENTS: return None	if False: return None	killed
+engine/fetch.py	27	216	return	return adjustment in DIVIDEND_ADJUSTMENTS	return False	killed
+engine/fetch.py	28	220	return	return str(int(x)) if float(x).is_integer() else f'{x:.10g}'	return None	killed
+engine/fetch.py	29	225	return	return (p[:-4] if p.endswith('.csv') else p) + '.meta.json'	return 0.0	killed
+engine/fetch.py	30	262	return	return meta	return None	killed
+engine/fetch.py	31	311	return	return out	return None	killed
+engine/fetch.py	32	332	return	return {'compared': len(set(a) & set(b)), 'only_in_a': [d.isoformat() for d in only_a], 'only_in_b': [d.isoformat() for d in only_b], 'mismatches': mism, 'ok': not (mism or only_a or only_b)}	return {}	killed
+engine/fetch.py	33	77	guard	if ts.tzinfo is None: raise FetchError('bar timestamp must be timezone-aware')	if False: raise FetchError('bar timestamp must be timezone-aware')	killed
+engine/fetch.py	34	79	return	return ts.astimezone(tz).date()	return None	killed
+engine/fetch.py	35	81	return	return ts	return None	survived
+engine/fetch.py	36	111	boolop	not key or not secret	not key and (not secret)	survived
+engine/fetch.py	37	112	raise	raise FetchError(envkeys.MISSING)	pass	killed
+engine/fetch.py	38	124	guard	if r.high < r.low: raise FetchError(f'{r.date}: high {r.high:g} is below low {r.low:g}')	if False: raise FetchError(f'{r.date}: high {r.high:g} is below low {r.low:g}')	killed
+engine/fetch.py	39	126	guard	if not (isinstance(r.volume, float) and math.isfinite(r.volume) and (r.volume >= 0)): raise FetchError(f'{r.date}: volume must be a non-negative finite number')	if False: raise FetchError(f'{r.date}: volume must be a non-negative finite number')	survived
+engine/fetch.py	40	128	guard	if prev is not None and r.date <= prev: raise FetchError(f'dates not strictly ascending at {r.date}')	if False: raise FetchError(f'dates not strictly ascending at {r.date}')	killed
+engine/fetch.py	41	146	return	return clock.close(d)	return None	killed
+engine/fetch.py	42	155	raise	raise FetchError('asset_class must be us_equity or crypto')	pass	survived
+engine/fetch.py	43	156	cmp	asset_class == 'crypto'	asset_class != 'crypto'	killed
+engine/fetch.py	44	158	raise	raise FetchError(f'feed must be one of {FEEDS}')	pass	killed
+engine/fetch.py	45	160	raise	raise FetchError(f'adjustment must be one of {ADJUSTMENTS}')	pass	survived
+engine/fetch.py	46	161	boolop	not isinstance(start, date) or not isinstance(end, date) or start > end	not isinstance(start, date) and (not isinstance(end, date)) and (start > end)	killed
+engine/fetch.py	47	162	raise	raise FetchError('start and end must be dates with start <= end')	pass	killed
+engine/fetch.py	48	166	boolop	request_builder or (_alpaca_crypto_request if crypto else _alpaca_request)	request_builder and (_alpaca_crypto_request if crypto else _alpaca_request)	killed
+engine/fetch.py	49	178	not	not rows	rows	killed
+engine/fetch.py	50	179	raise	raise FetchError(f'no bars returned for {symbol} {start}..{end}')	pass	survived
+engine/fetch.py	51	185	cmp	len(inside) != len(rows)	len(inside) == len(rows)	killed
+engine/fetch.py	52	191	cmp	len(done) != len(inside)	len(done) == len(inside)	killed
+engine/fetch.py	53	194	not	not done	done	killed
+engine/fetch.py	54	195	raise	raise FetchError(f'no finished bars for {symbol} {start}..{end}')	pass	survived
+engine/fetch.py	55	199	boolop	gaps and gaps[0] == expected[0]	gaps or gaps[0] == expected[0]	killed
+engine/fetch.py	56	208	const	10	11	survived
+engine/fetch.py	57	209	arith	', '.join(items[:n]) + (f', ... ({len(items)} in all)' if len(items) > n else '')	', '.join(items[:n]) - (f', ... ({len(items)} in all)' if len(items) > n else '')	killed
+engine/fetch.py	58	214	boolop	not isinstance(adjustment, str) or adjustment not in ADJUSTMENTS	not isinstance(adjustment, str) and adjustment not in ADJUSTMENTS	killed
+engine/fetch.py	59	228	const	False	True	killed
+engine/fetch.py	60	234	not	not overwrite	overwrite	killed
+engine/fetch.py	61	248	boolop	now or datetime.now(timezone.utc)	now and datetime.now(timezone.utc)	killed
+engine/fetch.py	62	299	guard	"if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS): raise FetchError(f""{path}: header must be exactly {','.join(COLUMNS)}"")"	"if False: raise FetchError(f""{path}: header must be exactly {','.join(COLUMNS)}"")"	survived
+engine/fetch.py	63	314	const	0.0051	1.0051	killed
+engine/fetch.py	64	314	const	0.0	1	killed
+engine/fetch.py	65	314	const	False	True	killed
+engine/fetch.py	66	57	const	True	False	survived
+engine/fetch.py	67	65	const	True	False	survived
+engine/fetch.py	68	78	raise	raise FetchError('bar timestamp must be timezone-aware')	pass	killed
+engine/fetch.py	69	106	boolop	key and secret	key or secret	survived
+engine/fetch.py	70	111	not	not key	key	survived
+engine/fetch.py	71	111	not	not secret	secret	survived
+engine/fetch.py	72	122	guard	if not (isinstance(v, float) and math.isfinite(v) and (v > 0)): raise FetchError(f'{r.date}: {name} must be a positive finite number')	if False: raise FetchError(f'{r.date}: {name} must be a positive finite number')	killed
+engine/fetch.py	73	124	cmp	r.high < r.low	r.high <= r.low	killed
+engine/fetch.py	74	125	raise	raise FetchError(f'{r.date}: high {r.high:g} is below low {r.low:g}')	pass	killed
+engine/fetch.py	75	126	not	not (isinstance(r.volume, float) and math.isfinite(r.volume) and (r.volume >= 0))	isinstance(r.volume, float) and math.isfinite(r.volume) and (r.volume >= 0)	killed
+engine/fetch.py	76	127	raise	raise FetchError(f'{r.date}: volume must be a non-negative finite number')	pass	survived
+engine/fetch.py	77	128	boolop	prev is not None and r.date <= prev	prev is not None or r.date <= prev	killed
+engine/fetch.py	78	129	raise	raise FetchError(f'dates not strictly ascending at {r.date}')	pass	killed
+engine/fetch.py	79	148	return	return datetime.combine(d, time(16, 0), tzinfo=NY).astimezone(timezone.utc)	return None	killed
+engine/fetch.py	80	161	not	not isinstance(start, date)	isinstance(start, date)	killed
+engine/fetch.py	81	161	not	not isinstance(end, date)	isinstance(end, date)	killed
+engine/fetch.py	82	161	cmp	start > end	start >= end	survived
+engine/fetch.py	83	175	raise	raise	pass	killed
+engine/fetch.py	84	177	raise	raise FetchError(f'fetch failed: {type(e).__name__}')	pass	killed
+engine/fetch.py	85	199	cmp	gaps[0] == expected[0]	gaps[0] != expected[0]	killed
+engine/fetch.py	86	203	boolop	asset_class != 'crypto' and (not clock.uses_calendar)	asset_class != 'crypto' or not clock.uses_calendar	survived
+engine/fetch.py	87	214	not	not isinstance(adjustment, str)	isinstance(adjustment, str)	killed
+engine/fetch.py	88	236	guard	if os.path.exists(p): raise FetchError(f'{p} already exists; refusing to overwrite')	if False: raise FetchError(f'{p} already exists; refusing to overwrite')	killed
+engine/fetch.py	89	249	cmp	asset_class == 'crypto'	asset_class != 'crypto'	killed
+engine/fetch.py	90	288	raise	raise	pass	killed
+engine/fetch.py	91	299	boolop	reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS)	reader.fieldnames is None and [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS)	survived
+engine/fetch.py	92	300	raise	"raise FetchError(f""{path}: header must be exactly {','.join(COLUMNS)}"")"	pass	survived
+engine/fetch.py	93	307	guard	if d in seen: raise FetchError(f'{path}: date {d} repeats on line {seen[d]} and line {n}')	if False: raise FetchError(f'{path}: date {d} repeats on line {seen[d]} and line {n}')	killed
+engine/fetch.py	94	334	not	not (mism or only_a or only_b)	mism or only_a or only_b	killed
+engine/fetch.py	95	122	not	not (isinstance(v, float) and math.isfinite(v) and (v > 0))	isinstance(v, float) and math.isfinite(v) and (v > 0)	killed
+engine/fetch.py	96	123	raise	raise FetchError(f'{r.date}: {name} must be a positive finite number')	pass	killed
+engine/fetch.py	97	126	boolop	isinstance(r.volume, float) and math.isfinite(r.volume) and (r.volume >= 0)	isinstance(r.volume, float) or math.isfinite(r.volume) or r.volume >= 0	survived
+engine/fetch.py	98	128	cmp	r.date <= prev	r.date < prev	killed
+engine/fetch.py	99	182	boolop	now or datetime.now(timezone.utc)	now and datetime.now(timezone.utc)	killed
+engine/fetch.py	100	184	cmp	start <= r.date <= end	start < r.date <= end	killed
+engine/fetch.py	101	184	cmp	start <= r.date <= end	start <= r.date < end	killed
+engine/fetch.py	102	190	cmp	_session_end(clock, r.date) <= now	_session_end(clock, r.date) < now	survived
+engine/fetch.py	103	197	cmp	_session_end(clock, d) <= now	_session_end(clock, d) < now	survived
+engine/fetch.py	104	203	cmp	asset_class != 'crypto'	asset_class == 'crypto'	survived
+engine/fetch.py	105	203	not	not clock.uses_calendar	clock.uses_calendar	survived
+engine/fetch.py	106	209	cmp	len(items) > n	len(items) >= n	survived
+engine/fetch.py	107	237	raise	raise FetchError(f'{p} already exists; refusing to overwrite')	pass	killed
+engine/fetch.py	108	299	cmp	[c.strip().lower() for c in reader.fieldnames] != list(COLUMNS)	[c.strip().lower() for c in reader.fieldnames] == list(COLUMNS)	killed
+engine/fetch.py	109	308	raise	raise FetchError(f'{path}: date {d} repeats on line {seen[d]} and line {n}')	pass	killed
+engine/fetch.py	110	323	cmp	name == 'volume'	name != 'volume'	killed
+engine/fetch.py	111	324	guard	if ignore_volume: continue	if False: continue	killed
+engine/fetch.py	112	331	arith	set(a) - set(b)	set(a) + set(b)	killed
+engine/fetch.py	113	331	arith	set(b) - set(a)	set(b) + set(a)	killed
+engine/fetch.py	114	334	boolop	mism or only_a or only_b	mism and only_a and only_b	killed
+engine/fetch.py	115	122	boolop	isinstance(v, float) and math.isfinite(v) and (v > 0)	isinstance(v, float) or math.isfinite(v) or v > 0	killed
+engine/fetch.py	116	126	cmp	r.volume >= 0	r.volume > 0	survived
+engine/fetch.py	117	192	cmp	_session_end(clock, r.date) > now	_session_end(clock, r.date) >= now	survived
+engine/fetch.py	118	240	const	True	False	killed
+engine/fetch.py	119	301	const	2	3	killed
+engine/fetch.py	120	306	raise	raise FetchError(f'{path} line {n}: unparseable row ({e})')	pass	survived
+engine/fetch.py	121	326	cmp	abs(x - y) > volume_tol * max(abs(x), abs(y))	abs(x - y) >= volume_tol * max(abs(x), abs(y))	killed
+engine/fetch.py	122	328	cmp	abs(x - y) > price_tol	abs(x - y) >= price_tol	survived
+engine/fetch.py	123	122	cmp	v > 0	v >= 0	killed
+engine/fetch.py	124	126	const	0	1	killed
+engine/fetch.py	125	186	not	not start <= r.date <= end	start <= r.date <= end	killed
+engine/fetch.py	126	326	arith	volume_tol * max(abs(x), abs(y))	volume_tol / max(abs(x), abs(y))	survived
+engine/fetch.py	127	122	const	0	1	killed
+engine/fetch.py	128	186	cmp	start <= r.date <= end	start < r.date <= end	survived
+engine/fetch.py	129	186	cmp	start <= r.date <= end	start <= r.date < end	killed
+engine/fetch.py	130	326	arith	x - y	x + y	killed
+engine/fetch.py	131	328	arith	x - y	x + y	killed
+engine/fetch.py	132	148	const	16	17	survived
+engine/fetch.py	133	148	const	0	1	survived
+engine/fetch.py	134	261	const	2	3	survived
+engine/fetch.py	135	261	const	True	False	survived
+engine/options.py	0	27	const	2	3	killed
+engine/options.py	1	28	const	100	101	killed
+engine/options.py	2	29	const	252	365	killed
+engine/options.py	3	43	guard	if isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x < 0): raise OptionsError(f'{name} must be a finite number, 0 or more')	if False: raise OptionsError(f'{name} must be a finite number, 0 or more')	killed
+engine/options.py	4	45	return	return float(x)	return None	killed
+engine/options.py	5	49	guard	if not isinstance(d, dict): raise OptionsError('options config must be a mapping')	if False: raise OptionsError('options config must be a mapping')	survived
+engine/options.py	6	54	guard	if d['fill_point'] not in FILL_POINTS: raise OptionsError(f'fill_point must be one of {FILL_POINTS}')	if False: raise OptionsError(f'fill_point must be one of {FILL_POINTS}')	killed
+engine/options.py	7	56	guard	if _fnn(d['half_spread'], 'half_spread') >= 1: raise OptionsError('half_spread is a fraction of the price and must be under 1')	if False: raise OptionsError('half_spread is a fraction of the price and must be under 1')	killed
+engine/options.py	8	59	guard	if isinstance(w, bool) or not isinstance(w, int) or w < 2: raise OptionsError('vol_window_days must be a whole number, 2 or more')	if False: raise OptionsError('vol_window_days must be a whole number, 2 or more')	killed
+engine/options.py	9	61	guard	if d['vol_premium_kind'] not in VOL_PREMIUM_KINDS: raise OptionsError(f'vol_premium_kind must be one of {VOL_PREMIUM_KINDS}')	if False: raise OptionsError(f'vol_premium_kind must be one of {VOL_PREMIUM_KINDS}')	killed
+engine/options.py	10	63	guard	if _fnn(d['vol_premium'], 'vol_premium') >= 10: raise OptionsError('vol_premium must be under 10')	if False: raise OptionsError('vol_premium must be under 10')	killed
+engine/options.py	11	66	guard	if not isinstance(fees, dict): raise OptionsError('fees must be a mapping')	if False: raise OptionsError('fees must be a mapping')	survived
+engine/options.py	12	72	guard	if fees['sec_fee_rate_sell'] >= 1: raise OptionsError('fees.sec_fee_rate_sell is a fraction of trade value and must be under 1')	if False: raise OptionsError('fees.sec_fee_rate_sell is a fraction of trade value and must be under 1')	killed
+engine/options.py	13	74	return	return d	return None	killed
+engine/options.py	14	85	return	return validate_options_config(data)	return None	killed
+engine/options.py	15	99	guard	if not isinstance(symbol, str): raise OptionsError('option symbol must be text')	if False: raise OptionsError('option symbol must be text')	killed
+engine/options.py	16	103	guard	if not _OCC.match(key) or not m: raise OptionsError(f'not an OCC option symbol: {symbol!r}')	if False: raise OptionsError(f'not an OCC option symbol: {symbol!r}')	killed
+engine/options.py	17	111	guard	if k <= 0: raise OptionsError(f'strike must be positive: {symbol!r}')	if False: raise OptionsError(f'strike must be positive: {symbol!r}')	killed
+engine/options.py	18	113	return	return Contract(root, expiry, right, k)	return None	killed
+engine/options.py	19	117	return	return 0.5 * math.erfc(-x / math.sqrt(2.0))	return 0.0	killed
+engine/options.py	20	121	return	return max(spot - strike, 0.0) if right == 'C' else max(strike - spot, 0.0)	return None	killed
+engine/options.py	21	126	guard	if right not in ('C', 'P'): raise OptionsError('right must be C or P')	if False: raise OptionsError('right must be C or P')	killed
+engine/options.py	22	134	guard	if vol < 0: raise OptionsError('vol must be 0 or more')	if False: raise OptionsError('vol must be 0 or more')	killed
+engine/options.py	23	136	guard	if years <= 0: return intrinsic(right, spot, strike)	if False: return intrinsic(right, spot, strike)	killed
+engine/options.py	24	139	guard	if vol == 0: return intrinsic(right, spot, strike * disc)	if False: return intrinsic(right, spot, strike * disc)	killed
+engine/options.py	25	144	guard	if right == 'C': return spot * _ncdf(d1) - strike * disc * _ncdf(d2)	if False: return spot * _ncdf(d1) - strike * disc * _ncdf(d2)	killed
+engine/options.py	26	146	return	return strike * disc * _ncdf(-d2) - spot * _ncdf(-d1)	return 0.0	killed
+engine/options.py	27	151	guard	if isinstance(window, bool) or not isinstance(window, int) or window < 2: raise OptionsError('window must be a whole number, 2 or more')	if False: raise OptionsError('window must be a whole number, 2 or more')	survived
+engine/options.py	28	154	guard	if len(closes) < window + 1: raise OptionsError(f'need {window + 1} closes for a {window}-day volatility, have {len(closes)}')	if False: raise OptionsError(f'need {window + 1} closes for a {window}-day volatility, have {len(closes)}')	killed
+engine/options.py	29	157	guard	if not all((isinstance(c, (int, float)) and (not isinstance(c, bool)) and math.isfinite(c) and (c > 0) for c in xs)): raise OptionsError('closes must be positive numbers')	if False: raise OptionsError('closes must be positive numbers')	killed
+engine/options.py	30	162	return	return math.sqrt(var * TRADING_DAYS)	return None	killed
+engine/options.py	31	167	guard	if daily is None: return 0.0	if False: return 0.0	killed
+engine/options.py	32	169	guard	if isinstance(daily, bool) or not isinstance(daily, (int, float)) or (not math.isfinite(daily)) or (daily <= -1): raise OptionsError('daily rate must be a finite number above -1')	if False: raise OptionsError('daily rate must be a finite number above -1')	survived
+engine/options.py	33	171	return	return TRADING_DAYS * math.log1p(daily)	return 0.0	killed
+engine/options.py	34	175	return	return max((expiry - today).days, 0) / 365.0	return 0.0	killed
+engine/options.py	35	180	guard	if kind not in VOL_PREMIUM_KINDS: raise OptionsError(f'vol premium kind must be one of {VOL_PREMIUM_KINDS}')	if False: raise OptionsError(f'vol premium kind must be one of {VOL_PREMIUM_KINDS}')	killed
+engine/options.py	36	185	return	return vol * (1.0 + premium) if kind == 'mult' else vol + premium	return None	killed
+engine/options.py	37	193	guard	if years <= 0: return intrinsic(contract.right, spot, contract.strike)	if False: return intrinsic(contract.right, spot, contract.strike)	killed
+engine/options.py	38	196	return	return bs_price(contract.right, spot, contract.strike, years, rate, vol)	return None	killed
+engine/options.py	39	202	return	return mid * (1 + move) if side == 'buy' else mid * (1 - move)	return None	killed
+engine/options.py	40	213	return	return total	return None	killed
+engine/options.py	41	220	return	return isinstance(meta, dict) and isinstance(meta.get('adjustment'), str) and (meta['adjustment'] == 'raw')	return False	killed
+engine/options.py	42	226	guard	if underlying_is_unadjusted(meta): return	if False: return	killed
+engine/options.py	43	230	raise	raise OptionsError(f'option runs need unadjusted underlying bars; this file is {what}')	pass	killed
+engine/options.py	44	43	boolop	isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x < 0)	isinstance(x, bool) and (not isinstance(x, (int, float))) and (not math.isfinite(x)) and (x < 0)	killed
+engine/options.py	45	44	raise	raise OptionsError(f'{name} must be a finite number, 0 or more')	pass	killed
+engine/options.py	46	49	not	not isinstance(d, dict)	isinstance(d, dict)	killed
+engine/options.py	47	50	raise	raise OptionsError('options config must be a mapping')	pass	survived
+engine/options.py	48	52	guard	if k not in d: raise OptionsError(f'missing options key: {k}')	if False: raise OptionsError(f'missing options key: {k}')	killed
+engine/options.py	49	55	raise	raise OptionsError(f'fill_point must be one of {FILL_POINTS}')	pass	killed
+engine/options.py	50	56	cmp	_fnn(d['half_spread'], 'half_spread') >= 1	_fnn(d['half_spread'], 'half_spread') > 1	killed
+engine/options.py	51	57	raise	raise OptionsError('half_spread is a fraction of the price and must be under 1')	pass	killed
+engine/options.py	52	59	boolop	isinstance(w, bool) or not isinstance(w, int) or w < 2	isinstance(w, bool) and (not isinstance(w, int)) and (w < 2)	killed
+engine/options.py	53	60	raise	raise OptionsError('vol_window_days must be a whole number, 2 or more')	pass	killed
+engine/options.py	54	62	raise	raise OptionsError(f'vol_premium_kind must be one of {VOL_PREMIUM_KINDS}')	pass	killed
+engine/options.py	55	63	cmp	_fnn(d['vol_premium'], 'vol_premium') >= 10	_fnn(d['vol_premium'], 'vol_premium') > 10	killed
+engine/options.py	56	64	raise	raise OptionsError('vol_premium must be under 10')	pass	killed
+engine/options.py	57	66	not	not isinstance(fees, dict)	isinstance(fees, dict)	killed
+engine/options.py	58	67	raise	raise OptionsError('fees must be a mapping')	pass	survived
+engine/options.py	59	69	guard	if k not in fees: raise OptionsError(f'missing fee key: {k}')	if False: raise OptionsError(f'missing fee key: {k}')	killed
+engine/options.py	60	72	cmp	fees['sec_fee_rate_sell'] >= 1	fees['sec_fee_rate_sell'] > 1	survived
+engine/options.py	61	73	raise	raise OptionsError('fees.sec_fee_rate_sell is a fraction of trade value and must be under 1')	pass	killed
+engine/options.py	62	99	not	not isinstance(symbol, str)	isinstance(symbol, str)	killed
+engine/options.py	63	100	raise	raise OptionsError('option symbol must be text')	pass	killed
+engine/options.py	64	103	boolop	not _OCC.match(key) or not m	not _OCC.match(key) and (not m)	survived
+engine/options.py	65	104	raise	raise OptionsError(f'not an OCC option symbol: {symbol!r}')	pass	killed
+engine/options.py	66	110	arith	int(strike) / 1000.0	int(strike) * 1000.0	killed
+engine/options.py	67	111	cmp	k <= 0	k < 0	killed
+engine/options.py	68	112	raise	raise OptionsError(f'strike must be positive: {symbol!r}')	pass	killed
+engine/options.py	69	117	arith	0.5 * math.erfc(-x / math.sqrt(2.0))	0.5 / math.erfc(-x / math.sqrt(2.0))	killed
+engine/options.py	70	127	raise	raise OptionsError('right must be C or P')	pass	killed
+engine/options.py	71	129	guard	if isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x <= 0): raise OptionsError(f'{name} must be a positive number')	if False: raise OptionsError(f'{name} must be a positive number')	killed
+engine/options.py	72	132	guard	if isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)): raise OptionsError(f'{name} must be a finite number')	if False: raise OptionsError(f'{name} must be a finite number')	killed
+engine/options.py	73	134	cmp	vol < 0	vol <= 0	killed
+engine/options.py	74	135	raise	raise OptionsError('vol must be 0 or more')	pass	killed
+engine/options.py	75	136	cmp	years <= 0	years < 0	killed
+engine/options.py	76	137	return	return intrinsic(right, spot, strike)	return None	killed
+engine/options.py	77	139	cmp	vol == 0	vol != 0	killed
+engine/options.py	78	140	return	return intrinsic(right, spot, strike * disc)	return None	killed
+engine/options.py	79	141	arith	vol * math.sqrt(years)	vol / math.sqrt(years)	killed
+engine/options.py	80	142	arith	(math.log(spot / strike) + (rate + 0.5 * vol * vol) * years) / sd	(math.log(spot / strike) + (rate + 0.5 * vol * vol) * years) * sd	killed
+engine/options.py	81	143	arith	d1 - sd	d1 + sd	killed
+engine/options.py	82	144	cmp	right == 'C'	right != 'C'	killed
+engine/options.py	83	145	return	return spot * _ncdf(d1) - strike * disc * _ncdf(d2)	return 0.0	killed
+engine/options.py	84	146	arith	strike * disc * _ncdf(-d2) - spot * _ncdf(-d1)	strike * disc * _ncdf(-d2) + spot * _ncdf(-d1)	killed
+engine/options.py	85	151	boolop	isinstance(window, bool) or not isinstance(window, int) or window < 2	isinstance(window, bool) and (not isinstance(window, int)) and (window < 2)	survived
+engine/options.py	86	152	raise	raise OptionsError('window must be a whole number, 2 or more')	pass	survived
+engine/options.py	87	154	cmp	len(closes) < window + 1	len(closes) <= window + 1	killed
+engine/options.py	88	155	raise	raise OptionsError(f'need {window + 1} closes for a {window}-day volatility, have {len(closes)}')	pass	killed
+engine/options.py	89	157	not	not all((isinstance(c, (int, float)) and (not isinstance(c, bool)) and math.isfinite(c) and (c > 0) for c in xs))	all((isinstance(c, (int, float)) and (not isinstance(c, bool)) and math.isfinite(c) and (c > 0) for c in xs))	killed
+engine/options.py	90	158	raise	raise OptionsError('closes must be positive numbers')	pass	killed
+engine/options.py	91	160	arith	sum(rets) / window	sum(rets) * window	killed
+engine/options.py	92	161	arith	sum(((r - mean) ** 2 for r in rets)) / (window - 1)	sum(((r - mean) ** 2 for r in rets)) * (window - 1)	killed
+engine/options.py	93	169	boolop	isinstance(daily, bool) or not isinstance(daily, (int, float)) or (not math.isfinite(daily)) or (daily <= -1)	isinstance(daily, bool) and (not isinstance(daily, (int, float))) and (not math.isfinite(daily)) and (daily <= -1)	survived
+engine/options.py	94	170	raise	raise OptionsError('daily rate must be a finite number above -1')	pass	survived
+engine/options.py	95	171	arith	TRADING_DAYS * math.log1p(daily)	TRADING_DAYS / math.log1p(daily)	killed
+engine/options.py	96	175	arith	max((expiry - today).days, 0) / 365.0	max((expiry - today).days, 0) * 365.0	killed
+engine/options.py	97	178	const	0.0	1	killed
+engine/options.py	98	181	raise	raise OptionsError(f'vol premium kind must be one of {VOL_PREMIUM_KINDS}')	pass	killed
+engine/options.py	99	183	guard	if isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x < 0): raise OptionsError(f'{name} must be a finite number, 0 or more')	if False: raise OptionsError(f'{name} must be a finite number, 0 or more')	killed
+engine/options.py	100	188	const	0.0	1	killed
+engine/options.py	101	193	cmp	years <= 0	years < 0	killed
+engine/options.py	102	194	return	return intrinsic(contract.right, spot, contract.strike)	return None	killed
+engine/options.py	103	207	arith	fee_cfg['commission_per_contract'] + fee_cfg['orf_per_contract'] + fee_cfg['occ_per_contract'] + fee_cfg['cat_per_contract']	fee_cfg['commission_per_contract'] + fee_cfg['orf_per_contract'] + fee_cfg['occ_per_contract'] - fee_cfg['cat_per_contract']	killed
+engine/options.py	104	209	arith	per * contracts	per / contracts	killed
+engine/options.py	105	210	cmp	side == 'sell'	side != 'sell'	killed
+engine/options.py	106	211	arith	total += fee_cfg['taf_per_contract_sell'] * contracts	total -= fee_cfg['taf_per_contract_sell'] * contracts	survived
+engine/options.py	107	212	arith	total += fee_cfg['sec_fee_rate_sell'] * contracts * MULTIPLIER * price	total -= fee_cfg['sec_fee_rate_sell'] * contracts * MULTIPLIER * price	killed
+engine/options.py	108	220	boolop	isinstance(meta, dict) and isinstance(meta.get('adjustment'), str) and (meta['adjustment'] == 'raw')	isinstance(meta, dict) or isinstance(meta.get('adjustment'), str) or meta['adjustment'] == 'raw'	killed
+engine/options.py	109	43	not	not isinstance(x, (int, float))	isinstance(x, (int, float))	killed
+engine/options.py	110	43	not	not math.isfinite(x)	math.isfinite(x)	killed
+engine/options.py	111	43	cmp	x < 0	x <= 0	killed
+engine/options.py	112	53	raise	raise OptionsError(f'missing options key: {k}')	pass	killed
+engine/options.py	113	56	const	1	0	killed
+engine/options.py	114	59	not	not isinstance(w, int)	isinstance(w, int)	killed
+engine/options.py	115	59	cmp	w < 2	w <= 2	survived
+engine/options.py	116	63	const	10	11	killed
+engine/options.py	117	70	raise	raise OptionsError(f'missing fee key: {k}')	pass	killed
+engine/options.py	118	72	const	1	0	killed
+engine/options.py	119	84	raise	raise OptionsError(f'cannot load options config: {e}')	pass	killed
+engine/options.py	120	89	const	True	False	survived
+engine/options.py	121	103	not	not _OCC.match(key)	_OCC.match(key)	killed
+engine/options.py	122	103	not	not m	m	killed
+engine/options.py	123	109	raise	raise OptionsError(f'bad expiry date in option symbol: {symbol!r}')	pass	killed
+engine/options.py	124	110	const	1000.0	1001.0	killed
+engine/options.py	125	111	const	0	1	survived
+engine/options.py	126	117	const	0.5	1.5	killed
+engine/options.py	127	121	cmp	right == 'C'	right != 'C'	killed
+engine/options.py	128	129	boolop	isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x <= 0)	isinstance(x, bool) and (not isinstance(x, (int, float))) and (not math.isfinite(x)) and (x <= 0)	killed
+engine/options.py	129	130	raise	raise OptionsError(f'{name} must be a positive number')	pass	killed
+engine/options.py	130	132	boolop	isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x))	isinstance(x, bool) and (not isinstance(x, (int, float))) and (not math.isfinite(x))	killed
+engine/options.py	131	133	raise	raise OptionsError(f'{name} must be a finite number')	pass	killed
+engine/options.py	132	134	const	0	1	killed
+engine/options.py	133	136	const	0	1	killed
+engine/options.py	134	138	arith	-rate * years	-rate / years	killed
+engine/options.py	135	139	const	0	1	killed
+engine/options.py	136	142	arith	math.log(spot / strike) + (rate + 0.5 * vol * vol) * years	math.log(spot / strike) - (rate + 0.5 * vol * vol) * years	killed
+engine/options.py	137	145	arith	spot * _ncdf(d1) - strike * disc * _ncdf(d2)	spot * _ncdf(d1) + strike * disc * _ncdf(d2)	killed
+engine/options.py	138	146	arith	strike * disc * _ncdf(-d2)	strike * disc / _ncdf(-d2)	killed
+engine/options.py	139	146	arith	spot * _ncdf(-d1)	spot / _ncdf(-d1)	killed
+engine/options.py	140	151	not	not isinstance(window, int)	isinstance(window, int)	killed
+engine/options.py	141	151	cmp	window < 2	window <= 2	survived
+engine/options.py	142	154	arith	window + 1	window - 1	killed
+engine/options.py	143	161	arith	window - 1	window + 1	killed
+engine/options.py	144	162	arith	var * TRADING_DAYS	var / TRADING_DAYS	killed
+engine/options.py	145	168	const	0.0	1	killed
+engine/options.py	146	169	not	not isinstance(daily, (int, float))	isinstance(daily, (int, float))	killed
+engine/options.py	147	169	not	not math.isfinite(daily)	math.isfinite(daily)	killed
+engine/options.py	148	169	cmp	daily <= -1	daily < -1	survived
+engine/options.py	149	175	const	365.0	366.0	killed
+engine/options.py	150	183	boolop	isinstance(x, bool) or not isinstance(x, (int, float)) or (not math.isfinite(x)) or (x < 0)	isinstance(x, bool) and (not isinstance(x, (int, float))) and (not math.isfinite(x)) and (x < 0)	killed
+engine/options.py	151	184	raise	raise OptionsError(f'{name} must be a finite number, 0 or more')	pass	killed
+engine/options.py	152	185	cmp	kind == 'mult'	kind != 'mult'	killed
+engine/options.py	153	185	arith	vol * (1.0 + premium)	vol / (1.0 + premium)	killed
+engine/options.py	154	185	arith	vol + premium	vol - premium	killed
+engine/options.py	155	193	const	0	1	killed
+engine/options.py	156	202	cmp	side == 'buy'	side != 'buy'	killed
+engine/options.py	157	202	arith	mid * (1 + move)	mid / (1 + move)	killed
+engine/options.py	158	202	arith	mid * (1 - move)	mid / (1 - move)	killed
+engine/options.py	159	207	arith	fee_cfg['commission_per_contract'] + fee_cfg['orf_per_contract'] + fee_cfg['occ_per_contract']	fee_cfg['commission_per_contract'] + fee_cfg['orf_per_contract'] - fee_cfg['occ_per_contract']	killed
+engine/options.py	160	211	arith	fee_cfg['taf_per_contract_sell'] * contracts	fee_cfg['taf_per_contract_sell'] / contracts	survived
+engine/options.py	161	212	arith	fee_cfg['sec_fee_rate_sell'] * contracts * MULTIPLIER * price	fee_cfg['sec_fee_rate_sell'] * contracts * MULTIPLIER / price	killed
+engine/options.py	162	220	cmp	meta['adjustment'] == 'raw'	meta['adjustment'] != 'raw'	killed
+engine/options.py	163	229	boolop	isinstance(adj, str) and adj and (adj != 'raw')	isinstance(adj, str) or adj or adj != 'raw'	survived
+engine/options.py	164	43	const	0	1	killed
+engine/options.py	165	59	const	2	3	survived
+engine/options.py	166	107	arith	2000 + int(yy)	2000 - int(yy)	killed
+engine/options.py	167	117	arith	-x / math.sqrt(2.0)	-x * math.sqrt(2.0)	killed
+engine/options.py	168	121	arith	spot - strike	spot + strike	killed
+engine/options.py	169	121	const	0.0	1	killed
+engine/options.py	170	121	arith	strike - spot	strike + spot	killed
+engine/options.py	171	121	const	0.0	1	killed
+engine/options.py	172	129	not	not isinstance(x, (int, float))	isinstance(x, (int, float))	killed
+engine/options.py	173	129	not	not math.isfinite(x)	math.isfinite(x)	killed
+engine/options.py	174	129	cmp	x <= 0	x < 0	killed
+engine/options.py	175	132	not	not isinstance(x, (int, float))	isinstance(x, (int, float))	killed
+engine/options.py	176	132	not	not math.isfinite(x)	math.isfinite(x)	killed
+engine/options.py	177	140	arith	strike * disc	strike / disc	killed
+engine/options.py	178	142	arith	(rate + 0.5 * vol * vol) * years	(rate + 0.5 * vol * vol) / years	killed
+engine/options.py	179	145	arith	spot * _ncdf(d1)	spot / _ncdf(d1)	killed
+engine/options.py	180	145	arith	strike * disc * _ncdf(d2)	strike * disc / _ncdf(d2)	killed
+engine/options.py	181	146	arith	strike * disc	strike / disc	killed
+engine/options.py	182	151	const	2	3	survived
+engine/options.py	183	154	const	1	0	killed
+engine/options.py	184	161	const	1	0	killed
+engine/options.py	185	175	const	0	1	killed
+engine/options.py	186	183	not	not isinstance(x, (int, float))	isinstance(x, (int, float))	killed
+engine/options.py	187	183	not	not math.isfinite(x)	math.isfinite(x)	killed
+engine/options.py	188	183	cmp	x < 0	x <= 0	killed
+engine/options.py	189	185	arith	1.0 + premium	1.0 - premium	killed
+engine/options.py	190	201	arith	half_spread / 2.0	half_spread * 2.0	killed
+engine/options.py	191	201	const	0.0	1	killed
+engine/options.py	192	202	arith	1 + move	1 - move	killed
+engine/options.py	193	202	arith	1 - move	1 + move	killed
+engine/options.py	194	207	arith	fee_cfg['commission_per_contract'] + fee_cfg['orf_per_contract']	fee_cfg['commission_per_contract'] - fee_cfg['orf_per_contract']	killed
+engine/options.py	195	212	arith	fee_cfg['sec_fee_rate_sell'] * contracts * MULTIPLIER	fee_cfg['sec_fee_rate_sell'] * contracts / MULTIPLIER	killed
+engine/options.py	196	229	cmp	adj != 'raw'	adj == 'raw'	killed
+engine/options.py	197	107	const	2000	2001	killed
+engine/options.py	198	129	const	0	1	survived
+engine/options.py	199	142	arith	rate + 0.5 * vol * vol	rate - 0.5 * vol * vol	killed
+engine/options.py	200	145	arith	strike * disc	strike / disc	killed
+engine/options.py	201	156	arith	window + 1	window - 1	killed
+engine/options.py	202	157	boolop	isinstance(c, (int, float)) and (not isinstance(c, bool)) and math.isfinite(c) and (c > 0)	isinstance(c, (int, float)) or not isinstance(c, bool) or math.isfinite(c) or (c > 0)	killed
+engine/options.py	203	169	const	1	0	survived
+engine/options.py	204	175	arith	expiry - today	expiry + today	killed
+engine/options.py	205	183	const	0	1	killed
+engine/options.py	206	185	const	1.0	0	killed
+engine/options.py	207	201	const	2.0	3.0	killed
+engine/options.py	208	202	const	1	0	killed
+engine/options.py	209	202	const	1	0	killed
+engine/options.py	210	212	arith	fee_cfg['sec_fee_rate_sell'] * contracts	fee_cfg['sec_fee_rate_sell'] / contracts	killed
+engine/options.py	211	117	const	2.0	3.0	killed
+engine/options.py	212	142	arith	0.5 * vol * vol	0.5 * vol / vol	killed
+engine/options.py	213	156	const	1	0	killed
+engine/options.py	214	157	not	not isinstance(c, bool)	isinstance(c, bool)	killed
+engine/options.py	215	157	cmp	c > 0	c >= 0	killed
+engine/options.py	216	161	arith	r - mean	r + mean	survived
+engine/options.py	217	161	const	2	3	killed
+engine/options.py	218	142	arith	0.5 * vol	0.5 / vol	killed
+engine/options.py	219	157	const	0	1	survived
+engine/options.py	220	142	const	0.5	1.5	killed
+engine/generator.py	0	203	index	2	3	survived
+engine/generator.py	1	204	index	2	3	survived
+engine/generator.py	2	230	index	-1	-2	survived
+engine/generator.py	3	235	index	0	1	killed
+engine/generator.py	4	235	index	-1	-2	killed
+engine/generator.py	5	48	const	3	4	killed
+engine/generator.py	6	52	const	0.15	1.15	killed
+engine/generator.py	7	53	const	0.05	1.05	killed
+engine/generator.py	8	58	const	2000.0	2001.0	survived
+engine/generator.py	9	59	const	252	365	killed
+engine/generator.py	10	76	return	return out	return None	killed
+engine/generator.py	11	86	return	return trading(rule)	return None	killed
+engine/generator.py	12	90	return	return trials.distinct_key(trading(rule))	return None	killed
+engine/generator.py	13	123	return	return _unique(base, out)	return None	killed
+engine/generator.py	14	129	return	return _unique(base, [{'symbol': base['symbol'], 'strategy': 'regime', 'regimes': list(s)} for s in REGIME_SETS])	return None	killed
+engine/generator.py	15	135	return	return _unique(base, neighbours(base) + regime_signals(base))	return None	killed
+engine/generator.py	16	146	return	return res	return None	killed
+engine/generator.py	17	158	return	return out	return None	killed
+engine/generator.py	18	163	return	return max(0, cap - sum((1 for d in log if d['date'] == day)))	return None	killed
+engine/generator.py	19	173	return	return bars	return None	survived
+engine/generator.py	20	192	guard	if len(rets) < 2: return None	if False: return None	survived
+engine/generator.py	21	196	return	return None if sd <= 0 else m / sd * math.sqrt(periods)	return None	killed
+engine/generator.py	22	206	return	return out	return None	killed
+engine/generator.py	23	217	guard	"if not bars: raise GeneratorError(f""{rule['symbol']}: no bars to score"")"	"if False: raise GeneratorError(f""{rule['symbol']}: no bars to score"")"	survived
+engine/generator.py	24	230	guard	if curve[-1].date > holdout.TUNING_END: raise holdout.HoldoutError(f'scored {curve[-1].date}, after {holdout.TUNING_END}')	if False: raise holdout.HoldoutError(f'scored {curve[-1].date}, after {holdout.TUNING_END}')	survived
+engine/generator.py	25	234	return	return {'rule': rule, 'key': key(rule), 'window': {'start': curve[0].date.isoformat(), 'end': curve[-1].date.isoformat()}, 'metrics': {'sharpe': sharpe([p.equity for p in curve]), 'total_return': m['t	return {}	killed
+engine/generator.py	26	247	return	return sorted(scores, key=k)	return None	killed
+engine/generator.py	27	252	return	return rank(scores)[:max(0, room)]	return None	killed
+engine/generator.py	28	259	return	return trials.line('loop', s['rule'], s['window'], run=RUN, returns=s['returns'], costs=costs, gate=g, recorded=day)	return None	killed
+engine/generator.py	29	266	return	return {'date': day, 'rule': s['rule'], 'key': s['key'], 'leader': key(leader), 'window': s['window'], 'sharpe': m['sharpe'], 'total_return': m['total_return'], 'max_drawdown': m['max_drawdown']}	return {}	killed
+engine/generator.py	30	50	const	1	0	killed
+engine/generator.py	31	50	const	3	4	killed
+engine/generator.py	32	51	const	4	5	killed
+engine/generator.py	33	51	const	13	14	killed
+engine/generator.py	34	62	const	2026	2027	survived
+engine/generator.py	35	62	const	1	0	killed
+engine/generator.py	36	62	const	1	0	killed
+engine/generator.py	37	73	boolop	isinstance(out.get('regimes'), (list, tuple)) and all((isinstance(t, str) for t in out['regimes']))	isinstance(out.get('regimes'), (list, tuple)) or all((isinstance(t, str) for t in out['regimes']))	killed
+engine/generator.py	38	79	const	True	False	survived
+engine/generator.py	39	117	cmp	base['strategy'] == 'regime'	base['strategy'] != 'regime'	killed
+engine/generator.py	40	192	cmp	len(rets) < 2	len(rets) <= 2	survived
+engine/generator.py	41	194	arith	math.fsum(rets) / len(rets)	math.fsum(rets) * len(rets)	survived
+engine/generator.py	42	217	not	not bars	bars	killed
+engine/generator.py	43	218	raise	"raise GeneratorError(f""{rule['symbol']}: no bars to score"")"	pass	survived
+engine/generator.py	44	230	cmp	curve[-1].date > holdout.TUNING_END	curve[-1].date >= holdout.TUNING_END	killed
+engine/generator.py	45	231	raise	raise holdout.HoldoutError(f'scored {curve[-1].date}, after {holdout.TUNING_END}')	pass	survived
+engine/generator.py	46	246	return	return (sh is None, -(sh or 0.0), -s['metrics']['total_return'], s['key'])	return None	killed
+engine/generator.py	47	50	const	3	4	killed
+engine/generator.py	48	50	const	1	0	killed
+engine/generator.py	49	51	const	13	14	killed
+engine/generator.py	50	51	const	4	5	killed
+engine/generator.py	51	56	const	10	11	survived
+engine/generator.py	52	56	const	12	13	killed
+engine/generator.py	53	56	const	40	41	survived
+engine/generator.py	54	57	const	1	0	killed
+engine/generator.py	55	57	const	24	25	killed
+engine/generator.py	56	57	const	1	0	survived
+engine/generator.py	57	57	const	104	105	survived
+engine/generator.py	58	85	raise	raise GeneratorError(f'rule {rule}: {e}') from None	pass	killed
+engine/generator.py	59	135	arith	neighbours(base) + regime_signals(base)	neighbours(base) - regime_signals(base)	killed
+engine/generator.py	60	163	const	0	1	killed
+engine/generator.py	61	163	arith	cap - sum((1 for d in log if d['date'] == day))	cap + sum((1 for d in log if d['date'] == day))	killed
+engine/generator.py	62	169	cmp	b.date > holdout.TUNING_END	b.date >= holdout.TUNING_END	killed
+engine/generator.py	63	171	raise	raise holdout.HoldoutError(f'{what}: a bar dated {b.date} is {where} (ADR-0039); the generator scores on or before {holdout.TUNING_END} only')	pass	killed
+engine/generator.py	64	180	const	0	1	survived
+engine/generator.py	65	183	cmp	kind == 'fill'	kind != 'fill'	survived
+engine/generator.py	66	184	arith	self.fills += 1	self.fills -= 1	killed
+engine/generator.py	67	191	arith	values[i + 1] / values[i] - 1	values[i + 1] / values[i] + 1	survived
+engine/generator.py	68	192	const	2	3	survived
+engine/generator.py	69	195	arith	math.fsum(((r - m) ** 2 for r in rets)) / (len(rets) - 1)	math.fsum(((r - m) ** 2 for r in rets)) * (len(rets) - 1)	survived
+engine/generator.py	70	196	cmp	sd <= 0	sd < 0	survived
+engine/generator.py	71	196	arith	m / sd * math.sqrt(periods)	m / sd / math.sqrt(periods)	survived
+engine/generator.py	72	204	cmp	nxt != p.date.isocalendar()[:2]	nxt == p.date.isocalendar()[:2]	survived
+engine/generator.py	73	229	raise	"raise GeneratorError(f""{rule['symbol']}: {e}"") from None"	pass	survived
+engine/generator.py	74	239	boolop	trials.returns_from_curve(week) or None	trials.returns_from_curve(week) and None	killed
+engine/generator.py	75	102	cmp	name == 'months'	name != 'months'	killed
+engine/generator.py	76	104	cmp	lo <= cur + s <= hi	lo < cur + s <= hi	killed
+engine/generator.py	77	104	cmp	lo <= cur + s <= hi	lo <= cur + s < hi	survived
+engine/generator.py	78	111	cmp	0 < nv <= 2	0 <= nv <= 2	killed
+engine/generator.py	79	111	cmp	0 < nv <= 2	0 < nv < 2	survived
+engine/generator.py	80	121	cmp	0 < len(nxt) < len(REGIMES)	0 <= len(nxt) < len(REGIMES)	killed
+engine/generator.py	81	121	cmp	0 < len(nxt) < len(REGIMES)	0 < len(nxt) <= len(REGIMES)	survived
+engine/generator.py	82	184	const	1	0	killed
+engine/generator.py	83	186	arith	self.refusals += 1	self.refusals -= 1	survived
+engine/generator.py	84	191	arith	values[i + 1] / values[i]	values[i + 1] * values[i]	survived
+engine/generator.py	85	191	const	1	0	survived
+engine/generator.py	86	195	arith	len(rets) - 1	len(rets) + 1	survived
+engine/generator.py	87	196	const	0	1	killed
+engine/generator.py	88	196	arith	m / sd	m * sd	survived
+engine/generator.py	89	203	cmp	i + 1 < len(curve)	i + 1 <= len(curve)	killed
+engine/generator.py	90	75	boolop	k not in out and k not in _META	k not in out or k not in _META	killed
+engine/generator.py	91	104	arith	cur + s	cur - s	killed
+engine/generator.py	92	110	arith	v + s	v - s	killed
+engine/generator.py	93	110	const	4	5	survived
+engine/generator.py	94	111	const	0	1	killed
+engine/generator.py	95	111	const	2	3	killed
+engine/generator.py	96	121	const	0	1	killed
+engine/generator.py	97	186	const	1	0	survived
+engine/generator.py	98	191	arith	len(values) - 1	len(values) + 1	killed
+engine/generator.py	99	195	const	1	0	survived
+engine/generator.py	100	203	arith	i + 1	i - 1	killed
+engine/generator.py	101	246	boolop	sh or 0.0	sh and 0.0	killed
+engine/generator.py	102	252	const	0	1	killed
+engine/generator.py	103	107	cmp	k != 'vol_target'	k == 'vol_target'	killed
+engine/generator.py	104	163	const	1	0	killed
+engine/generator.py	105	191	arith	i + 1	i - 1	survived
+engine/generator.py	106	191	const	1	0	killed
+engine/generator.py	107	203	const	1	0	killed
+engine/generator.py	108	246	const	0.0	1	survived
+engine/generator.py	109	105	arith	cur + s	cur - s	killed
+engine/generator.py	110	163	cmp	d['date'] == day	d['date'] != day	killed
+engine/generator.py	111	191	const	1	0	killed
+engine/generator.py	112	195	arith	r - m	r + m	survived
+engine/generator.py	113	195	const	2	3	killed
+engine/generator.py	114	203	arith	i + 1	i - 1	survived
+engine/generator.py	115	203	const	1	0	killed
+engine/loop_log.py	0	200	index	0	1	killed
+engine/loop_log.py	1	182	index	-1	-2	killed
+engine/loop_log.py	2	163	index	-1	-2	killed
+engine/loop_log.py	3	218	index	-1	-2	killed
+engine/loop_log.py	4	192	index	-1	-2	killed
+engine/loop_log.py	5	47	return	return LoopLogError(f'{field}: {why}', field=field)	return None	killed
+engine/loop_log.py	6	52	return	return {k: v for k, v in rule.items() if k not in RULE_META}	return {}	killed
+engine/loop_log.py	7	57	return	"return name + (f"" + vol target {round(float(rule['vol_target']), 6):g}"" if 'vol_target' in rule else '')"	return 0.0	killed
+engine/loop_log.py	8	61	guard	if not isinstance(rule, dict): raise _bad(field, 'must be a rule object')	if False: raise _bad(field, 'must be a rule object')	killed
+engine/loop_log.py	9	64	guard	if meta: raise _bad(field, f'holds trading keys only, not {meta}')	if False: raise _bad(field, f'holds trading keys only, not {meta}')	killed
+engine/loop_log.py	10	70	return	return _key(rule)	return None	killed
+engine/loop_log.py	11	81	return	return _check_rule('rule', trading_rule(rule) if isinstance(rule, dict) else rule)	return None	killed
+engine/loop_log.py	12	86	guard	if isinstance(v, bool) or not isinstance(v, int) or v < 0: raise _bad(field, 'must be an integer, 0 or more')	if False: raise _bad(field, 'must be an integer, 0 or more')	killed
+engine/loop_log.py	13	92	guard	if not isinstance(d, dict): raise LoopLogError('a decision line must be a JSON object')	if False: raise LoopLogError('a decision line must be a JSON object')	killed
+engine/loop_log.py	14	95	guard	if extra: raise LoopLogError(f'unknown fields: {extra}', field=str(extra[0]))	if False: raise LoopLogError(f'unknown fields: {extra}', field=str(extra[0]))	killed
+engine/loop_log.py	15	105	guard	if not ok: raise _bad('date', 'must be a date as a string, YYYY-MM-DD')	if False: raise _bad('date', 'must be a date as a string, YYYY-MM-DD')	killed
+engine/loop_log.py	16	107	guard	if not isinstance(d['action'], str) or d['action'] not in ACTIONS: raise _bad('action', f'must be one of {list(ACTIONS)}')	if False: raise _bad('action', f'must be one of {list(ACTIONS)}')	killed
+engine/loop_log.py	17	110	guard	if d['action'] == 'kept' and before != after: raise _bad('action', f'kept, but the rule went from {before!r} to {after!r}')	if False: raise _bad('action', f'kept, but the rule went from {before!r} to {after!r}')	killed
+engine/loop_log.py	18	112	guard	if d['action'] == 'changed' and before == after: raise _bad('action', f'changed, but rule_before and rule_after are the same rule, {before!r}')	if False: raise _bad('action', f'changed, but rule_before and rule_after are the same rule, {before!r}')	killed
+engine/loop_log.py	19	115	guard	if not isinstance(r, str) or not r.strip() or '\n' in r or ('\r' in r): raise _bad('reason', 'must be one line of text, not empty')	if False: raise _bad('reason', 'must be one line of text, not empty')	killed
+engine/loop_log.py	20	138	return	return d	return None	killed
+engine/loop_log.py	21	148	return	return now.astimezone(NY).date().isoformat()	return None	killed
+engine/loop_log.py	22	161	guard	if not got: raise _bad('date', f'no US session in the 14 days before {day}')	if False: raise _bad('date', f'no US session in the 14 days before {day}')	survived
+engine/loop_log.py	23	163	return	return got[-1].isoformat()	return None	killed
+engine/loop_log.py	24	172	return	return trials.counts(existing + trials.new_lines(existing, list(pending)))	return None	killed
+engine/loop_log.py	25	177	guard	if not os.path.exists(path): return ([], True)	if False: return ([], True)	killed
+engine/loop_log.py	26	195	return	return (out, complete)	return None	killed
+engine/loop_log.py	27	200	return	return _load(path)[0]	return None	killed
+engine/loop_log.py	28	219	guard	"if not complete: raise LoopLogError(""the file's last line does not end in a newline; fix the file first"")"	"if False: raise LoopLogError(""the file's last line does not end in a newline; fix the file first"")"	killed
+engine/loop_log.py	29	229	return	return rec	return None	killed
+engine/loop_log.py	30	57	arith	"name + (f"" + vol target {round(float(rule['vol_target']), 6):g}"" if 'vol_target' in rule else '')"	"name - (f"" + vol target {round(float(rule['vol_target']), 6):g}"" if 'vol_target' in rule else '')"	killed
+engine/loop_log.py	31	61	not	not isinstance(rule, dict)	isinstance(rule, dict)	killed
+engine/loop_log.py	32	62	raise	raise _bad(field, 'must be a rule object')	pass	killed
+engine/loop_log.py	33	65	raise	raise _bad(field, f'holds trading keys only, not {meta}')	pass	killed
+engine/loop_log.py	34	86	boolop	isinstance(v, bool) or not isinstance(v, int) or v < 0	isinstance(v, bool) and (not isinstance(v, int)) and (v < 0)	killed
+engine/loop_log.py	35	87	raise	raise _bad(field, 'must be an integer, 0 or more')	pass	killed
+engine/loop_log.py	36	92	not	not isinstance(d, dict)	isinstance(d, dict)	killed
+engine/loop_log.py	37	93	raise	raise LoopLogError('a decision line must be a JSON object')	pass	killed
+engine/loop_log.py	38	96	raise	raise LoopLogError(f'unknown fields: {extra}', field=str(extra[0]))	pass	killed
+engine/loop_log.py	39	98	guard	if f not in d: raise _bad(f, 'missing')	if False: raise _bad(f, 'missing')	killed
+engine/loop_log.py	40	105	not	not ok	ok	killed
+engine/loop_log.py	41	106	raise	raise _bad('date', 'must be a date as a string, YYYY-MM-DD')	pass	killed
+engine/loop_log.py	42	107	boolop	not isinstance(d['action'], str) or d['action'] not in ACTIONS	not isinstance(d['action'], str) and d['action'] not in ACTIONS	killed
+engine/loop_log.py	43	108	raise	raise _bad('action', f'must be one of {list(ACTIONS)}')	pass	killed
+engine/loop_log.py	44	110	boolop	d['action'] == 'kept' and before != after	d['action'] == 'kept' or before != after	killed
+engine/loop_log.py	45	111	raise	raise _bad('action', f'kept, but the rule went from {before!r} to {after!r}')	pass	killed
+engine/loop_log.py	46	112	boolop	d['action'] == 'changed' and before == after	d['action'] == 'changed' or before == after	killed
+engine/loop_log.py	47	113	raise	raise _bad('action', f'changed, but rule_before and rule_after are the same rule, {before!r}')	pass	killed
+engine/loop_log.py	48	115	boolop	not isinstance(r, str) or not r.strip() or '\n' in r or ('\r' in r)	not isinstance(r, str) and (not r.strip()) and ('\n' in r) and ('\r' in r)	killed
+engine/loop_log.py	49	116	raise	raise _bad('reason', 'must be one line of text, not empty')	pass	killed
+engine/loop_log.py	50	125	guard	if not isinstance(ev, dict) or not isinstance(ev.get('passed'), bool) or (not isinstance(ev.get('owner_override'), bool)) or (not isinstance(ev.get('limbs'), dict)): raise _bad('evidence', 'must be an	if False: raise _bad('evidence', 'must be an object with passed, owner_override and limbs')	survived
+engine/loop_log.py	51	127	guard	if d['action'] != 'changed': raise _bad('evidence', 'only a changed line carries the evidence bar')	if False: raise _bad('evidence', 'only a changed line carries the evidence bar')	killed
+engine/loop_log.py	52	129	guard	"if not ev['passed'] and (not ev['owner_override']): raise _bad('evidence', ""a change the bar refused is logged only with the owner's override"")"	"if False: raise _bad('evidence', ""a change the bar refused is logged only with the owner's override"")"	killed
+engine/loop_log.py	53	132	guard	if day == prev['date']: raise _bad('date', f'{day} already has a line; one line per loop day')	if False: raise _bad('date', f'{day} already has a line; one line per loop day')	killed
+engine/loop_log.py	54	134	guard	"if day < prev['date']: raise _bad('date', f""{day} is before the last line's date, {prev['date']}"")"	"if False: raise _bad('date', f""{day} is before the last line's date, {prev['date']}"")"	killed
+engine/loop_log.py	55	136	guard	"if d['attempt_count'] < prev['attempt_count']: raise _bad('attempt_count', f""{d['attempt_count']} is less than the last line's {prev['attempt_count']}"")"	"if False: raise _bad('attempt_count', f""{d['attempt_count']} is less than the last line's {prev['attempt_count']}"")"	killed
+engine/loop_log.py	56	161	not	not got	got	killed
+engine/loop_log.py	57	162	raise	raise _bad('date', f'no US session in the 14 days before {day}')	pass	survived
+engine/loop_log.py	58	177	not	not os.path.exists(path)	os.path.exists(path)	killed
+engine/loop_log.py	59	178	return	return ([], True)	return None	killed
+engine/loop_log.py	60	182	cmp	parts[-1] == b''	parts[-1] != b''	killed
+engine/loop_log.py	61	219	not	not complete	complete	killed
+engine/loop_log.py	62	220	raise	"raise LoopLogError(""the file's last line does not end in a newline; fix the file first"")"	pass	killed
+engine/loop_log.py	63	36	arith	paper_rules.KEYS - set(RULE_META)	paper_rules.KEYS + set(RULE_META)	killed
+engine/loop_log.py	64	69	raise	raise _bad(field, str(e)) from None	pass	killed
+engine/loop_log.py	65	86	not	not isinstance(v, int)	isinstance(v, int)	killed
+engine/loop_log.py	66	86	cmp	v < 0	v <= 0	killed
+engine/loop_log.py	67	94	arith	set(d) - set(FIELDS) - set(OPTIONAL)	set(d) - set(FIELDS) + set(OPTIONAL)	killed
+engine/loop_log.py	68	99	raise	raise _bad(f, 'missing')	pass	killed
+engine/loop_log.py	69	102	boolop	isinstance(day, str) and date.fromisoformat(day).isoformat() == day	isinstance(day, str) or date.fromisoformat(day).isoformat() == day	killed
+engine/loop_log.py	70	107	not	not isinstance(d['action'], str)	isinstance(d['action'], str)	killed
+engine/loop_log.py	71	110	cmp	d['action'] == 'kept'	d['action'] != 'kept'	killed
+engine/loop_log.py	72	110	cmp	before != after	before == after	killed
+engine/loop_log.py	73	112	cmp	d['action'] == 'changed'	d['action'] != 'changed'	killed
+engine/loop_log.py	74	112	cmp	before == after	before != after	killed
+engine/loop_log.py	75	115	not	not isinstance(r, str)	isinstance(r, str)	killed
+engine/loop_log.py	76	115	not	not r.strip()	r.strip()	killed
+engine/loop_log.py	77	120	raise	raise _bad('reason', 'must be text that UTF-8 can hold') from None	pass	killed
+engine/loop_log.py	78	125	boolop	not isinstance(ev, dict) or not isinstance(ev.get('passed'), bool) or (not isinstance(ev.get('owner_override'), bool)) or (not isinstance(ev.get('limbs'), dict))	not isinstance(ev, dict) and (not isinstance(ev.get('passed'), bool)) and (not isinstance(ev.get('owner_override'), bool)) and (not isinstance(ev.get('limbs'), dict))	survived
+engine/loop_log.py	79	126	raise	raise _bad('evidence', 'must be an object with passed, owner_override and limbs')	pass	survived
+engine/loop_log.py	80	127	cmp	d['action'] != 'changed'	d['action'] == 'changed'	killed
+engine/loop_log.py	81	128	raise	raise _bad('evidence', 'only a changed line carries the evidence bar')	pass	killed
+engine/loop_log.py	82	129	boolop	not ev['passed'] and (not ev['owner_override'])	not ev['passed'] or not ev['owner_override']	killed
+engine/loop_log.py	83	130	raise	"raise _bad('evidence', ""a change the bar refused is logged only with the owner's override"")"	pass	killed
+engine/loop_log.py	84	132	cmp	day == prev['date']	day != prev['date']	killed
+engine/loop_log.py	85	133	raise	raise _bad('date', f'{day} already has a line; one line per loop day')	pass	killed
+engine/loop_log.py	86	134	cmp	day < prev['date']	day <= prev['date']	survived
+engine/loop_log.py	87	135	raise	"raise _bad('date', f""{day} is before the last line's date, {prev['date']}"")"	pass	killed
+engine/loop_log.py	88	136	cmp	d['attempt_count'] < prev['attempt_count']	d['attempt_count'] <= prev['attempt_count']	killed
+engine/loop_log.py	89	137	raise	"raise _bad('attempt_count', f""{d['attempt_count']} is less than the last line's {prev['attempt_count']}"")"	pass	killed
+engine/loop_log.py	90	158	raise	raise _bad('date', 'must be a date, YYYY-MM-DD') from None	pass	killed
+engine/loop_log.py	91	159	arith	d - timedelta(days=21)	d + timedelta(days=21)	killed
+engine/loop_log.py	92	160	arith	d - timedelta(days=14)	d + timedelta(days=14)	killed
+engine/loop_log.py	93	160	arith	d - timedelta(days=1)	d + timedelta(days=1)	killed
+engine/loop_log.py	94	172	arith	existing + trials.new_lines(existing, list(pending))	existing - trials.new_lines(existing, list(pending))	killed
+engine/loop_log.py	95	186	const	1	0	killed
+engine/loop_log.py	96	212	boolop	isinstance(d.get('date'), date) and (not isinstance(d['date'], datetime))	isinstance(d.get('date'), date) or not isinstance(d['date'], datetime)	killed
+engine/loop_log.py	97	86	const	0	1	killed
+engine/loop_log.py	98	94	arith	set(d) - set(FIELDS)	set(d) + set(FIELDS)	killed
+engine/loop_log.py	99	102	cmp	date.fromisoformat(day).isoformat() == day	date.fromisoformat(day).isoformat() != day	killed
+engine/loop_log.py	100	104	const	False	True	killed
+engine/loop_log.py	101	125	not	not isinstance(ev, dict)	isinstance(ev, dict)	killed
+engine/loop_log.py	102	125	not	not isinstance(ev.get('passed'), bool)	isinstance(ev.get('passed'), bool)	killed
+engine/loop_log.py	103	125	not	not isinstance(ev.get('owner_override'), bool)	isinstance(ev.get('owner_override'), bool)	killed
+engine/loop_log.py	104	125	not	not isinstance(ev.get('limbs'), dict)	isinstance(ev.get('limbs'), dict)	killed
+engine/loop_log.py	105	129	not	not ev['passed']	ev['passed']	killed
+engine/loop_log.py	106	129	not	not ev['owner_override']	ev['owner_override']	killed
+engine/loop_log.py	107	178	const	True	False	killed
+engine/loop_log.py	108	194	raise	raise LoopLogError(f'line {n}: {e}', field=e.field, line=n) from None	pass	killed
+engine/loop_log.py	109	212	not	not isinstance(d['date'], datetime)	isinstance(d['date'], datetime)	killed
+engine/loop_log.py	110	221	arith	FIELDS + OPTIONAL	FIELDS - OPTIONAL	killed
+engine/loop_log.py	111	224	const	True	False	killed
+engine/loop_log.py	112	56	cmp	k != 'vol_target'	k == 'vol_target'	killed
+engine/loop_log.py	113	67	const	False	True	killed
+engine/loop_log.py	114	191	raise	raise LoopLogError(f'not a JSON line ({e})') from None	pass	killed
+engine/loop_log.py	115	222	const	False	True	killed
+engine/loop_log.py	116	222	const	False	True	survived
+engine/loop_log.py	117	159	const	21	22	survived
+engine/loop_log.py	118	160	const	14	15	survived
+engine/loop_log.py	119	160	const	1	0	killed
+engine/regime.py	0	48	index	1	2	killed
+engine/regime.py	1	15	const	20	21	killed
+engine/regime.py	2	16	const	20	21	killed
+engine/regime.py	3	17	const	0.2	1.2	killed
+engine/regime.py	4	18	const	5	6	survived
+engine/regime.py	5	19	const	0.01	1.01	killed
+engine/regime.py	6	38	return	return out	return None	killed
+engine/regime.py	7	51	return	return sorted(days, key=lambda x: (x['return'], x['date']))[:n]	return None	killed
+engine/regime.py	8	75	return	return out	return None	killed
+engine/regime.py	9	93	return	return {'regimes': regimes, 'worst_days': worst, 'episodes': eps, 'since_last': since}	return {}	killed
+engine/regime.py	10	29	boolop	i + 1 < TREND_DAYS or i < VOL_DAYS	i + 1 < TREND_DAYS and i < VOL_DAYS	killed
+engine/regime.py	11	35	arith	math.fsum(rets) / len(rets)	math.fsum(rets) * len(rets)	killed
+engine/regime.py	12	61	boolop	peak is not None and trough is not None and (1 - trough / peak >= minimum)	peak is not None or trough is not None or 1 - trough / peak >= minimum	killed
+engine/regime.py	13	67	boolop	peak is None or v >= peak	peak is None and v >= peak	killed
+engine/regime.py	14	29	cmp	i + 1 < TREND_DAYS	i + 1 <= TREND_DAYS	survived
+engine/regime.py	15	29	cmp	i < VOL_DAYS	i <= VOL_DAYS	killed
+engine/regime.py	16	33	cmp	v >= math.fsum(window) / len(window)	v > math.fsum(window) / len(window)	survived
+engine/regime.py	17	34	arith	vals[j] / vals[j - 1] - 1	vals[j] / vals[j - 1] + 1	survived
+engine/regime.py	18	36	arith	math.fsum(((r - m) ** 2 for r in rets)) / (len(rets) - 1)	math.fsum(((r - m) ** 2 for r in rets)) * (len(rets) - 1)	killed
+engine/regime.py	19	49	boolop	d0 not in bmap or d not in bmap	d0 not in bmap and d not in bmap	survived
+engine/regime.py	20	61	cmp	1 - trough / peak >= minimum	1 - trough / peak > minimum	survived
+engine/regime.py	21	67	cmp	v >= peak	v > peak	killed
+engine/regime.py	22	71	boolop	trough is None or v < trough	trough is None and v < trough	killed
+engine/regime.py	23	29	arith	i + 1	i - 1	killed
+engine/regime.py	24	32	arith	i + 1 - TREND_DAYS	i + 1 + TREND_DAYS	killed
+engine/regime.py	25	32	arith	i + 1	i - 1	survived
+engine/regime.py	26	33	arith	math.fsum(window) / len(window)	math.fsum(window) * len(window)	killed
+engine/regime.py	27	34	arith	vals[j] / vals[j - 1]	vals[j] * vals[j - 1]	killed
+engine/regime.py	28	34	const	1	0	survived
+engine/regime.py	29	36	arith	len(rets) - 1	len(rets) + 1	survived
+engine/regime.py	30	49	arith	bmap[d] / bmap[d0] - 1	bmap[d] / bmap[d0] + 1	killed
+engine/regime.py	31	49	const	6	7	survived
+engine/regime.py	32	61	arith	1 - trough / peak	1 + trough / peak	killed
+engine/regime.py	33	71	cmp	v < trough	v <= trough	survived
+engine/regime.py	34	85	const	0.0	1	survived
+engine/regime.py	35	87	boolop	previous.get('worst_days') or []	previous.get('worst_days') and []	survived
+engine/regime.py	36	88	boolop	previous.get('episodes') or []	previous.get('episodes') and []	survived
+engine/regime.py	37	89	const	0.0	1	survived
+engine/regime.py	38	92	cmp	since['deepest_now'] > before	since['deepest_now'] >= before	survived
+engine/regime.py	39	29	const	1	0	survived
+engine/regime.py	40	32	arith	i + 1	i - 1	killed
+engine/regime.py	41	32	const	1	0	survived
+engine/regime.py	42	34	arith	i + 1 - VOL_DAYS	i + 1 + VOL_DAYS	killed
+engine/regime.py	43	34	arith	i + 1	i - 1	killed
+engine/regime.py	44	36	const	1	0	survived
+engine/regime.py	45	49	arith	bmap[d] / bmap[d0]	bmap[d] * bmap[d0]	killed
+engine/regime.py	46	49	const	1	0	killed
+engine/regime.py	47	50	arith	b / a - 1	b / a + 1	killed
+engine/regime.py	48	50	const	6	7	survived
+engine/regime.py	49	61	const	1	0	killed
+engine/regime.py	50	61	arith	trough / peak	trough * peak	killed
+engine/regime.py	51	64	arith	ds.index(tr_d) - ds.index(pk_d)	ds.index(tr_d) + ds.index(pk_d)	killed
+engine/regime.py	52	89	boolop	previous.get('episodes') or []	previous.get('episodes') and []	survived
+engine/regime.py	53	32	const	1	0	survived
+engine/regime.py	54	34	arith	j - 1	j + 1	killed
+engine/regime.py	55	34	arith	i + 1	i - 1	killed
+engine/regime.py	56	34	const	1	0	killed
+engine/regime.py	57	50	arith	b / a	b * a	killed
+engine/regime.py	58	50	const	1	0	killed
+engine/regime.py	59	63	arith	1 - trough / peak	1 + trough / peak	killed
+engine/regime.py	60	63	const	6	7	killed
+engine/regime.py	61	34	const	1	0	killed
+engine/regime.py	62	34	const	1	0	killed
+engine/regime.py	63	36	arith	r - m	r + m	survived
+engine/regime.py	64	36	const	2	3	killed
+engine/regime.py	65	63	const	1	0	killed
+engine/regime.py	66	63	arith	trough / peak	trough * peak	killed
+engine/regime.py	67	64	arith	ds.index(tr_d) - 1	ds.index(tr_d) + 1	killed
+engine/regime.py	68	64	const	1	0	killed
+engine/sim_gap.py	0	73	index	0	1	killed
+engine/sim_gap.py	1	79	index	1	2	killed
+engine/sim_gap.py	2	81	index	0	1	killed
+engine/sim_gap.py	3	79	index	1	2	killed
+engine/sim_gap.py	4	81	index	-1	-2	killed
+engine/sim_gap.py	5	83	index	1	2	killed
+engine/sim_gap.py	6	26	const	1	0	killed
+engine/sim_gap.py	7	41	return	return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)	return False	killed
+engine/sim_gap.py	8	46	guard	if not isinstance(x, str) or len(x) != 10: return None	if False: return None	killed
+engine/sim_gap.py	9	52	return	return d if d.isoformat() == x else None	return None	killed
+engine/sim_gap.py	10	61	guard	if not isinstance(opens, dict): raise GapError('opens must be an object of symbol to [[date, open], ...]')	if False: raise GapError('opens must be an object of symbol to [[date, open], ...]')	killed
+engine/sim_gap.py	11	85	return	return out	return None	killed
+engine/sim_gap.py	12	105	return	return record['kind'] == kind and p.get('broker') == PAPER_BROKER	return False	killed
+engine/sim_gap.py	13	121	guard	if not isinstance(ledger_records, (list, tuple)): raise GapError('ledger records must be a list')	if False: raise GapError('ledger records must be a list')	killed
+engine/sim_gap.py	14	176	return	return {'schema': SCHEMA, 'what': WHAT, 'broker': PAPER_BROKER, 'rows': rows, 'left_out': left, 'total_gap_usd': round(sum((x['gap_usd'] for x in rows)), 6) if rows else None, 'fills_compared': len(ro	return {}	killed
+engine/sim_gap.py	15	28	const	2026	2027	killed
+engine/sim_gap.py	16	28	const	12	13	killed
+engine/sim_gap.py	17	28	const	3	4	killed
+engine/sim_gap.py	18	41	boolop	not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)	not isinstance(x, bool) or isinstance(x, (int, float)) or math.isfinite(x)	killed
+engine/sim_gap.py	19	46	boolop	not isinstance(x, str) or len(x) != 10	not isinstance(x, str) and len(x) != 10	killed
+engine/sim_gap.py	20	61	not	not isinstance(opens, dict)	isinstance(opens, dict)	killed
+engine/sim_gap.py	21	62	raise	raise GapError('opens must be an object of symbol to [[date, open], ...]')	pass	killed
+engine/sim_gap.py	22	65	guard	if not isinstance(sym, str) or not sym: raise GapError('opens: a symbol must be a non-empty string')	if False: raise GapError('opens: a symbol must be a non-empty string')	killed
+engine/sim_gap.py	23	67	guard	if not isinstance(rows, list): raise GapError(f'opens.{sym} must be a list of [date, open]')	if False: raise GapError(f'opens.{sym} must be a list of [date, open]')	survived
+engine/sim_gap.py	24	94	const	False	True	killed
+engine/sim_gap.py	25	105	boolop	record['kind'] == kind and p.get('broker') == PAPER_BROKER	record['kind'] == kind or p.get('broker') == PAPER_BROKER	killed
+engine/sim_gap.py	26	121	not	not isinstance(ledger_records, (list, tuple))	isinstance(ledger_records, (list, tuple))	killed
+engine/sim_gap.py	27	122	raise	raise GapError('ledger records must be a list')	pass	killed
+engine/sim_gap.py	28	124	guard	if not isinstance(r, dict) or not isinstance(r.get('kind'), str) or (not isinstance(r.get('payload'), dict)): raise GapError('ledger records must each hold a kind and a payload object')	if False: raise GapError('ledger records must each hold a kind and a payload object')	killed
+engine/sim_gap.py	29	135	guard	if not _paper(r, 'fill'): continue	if False: continue	killed
+engine/sim_gap.py	30	41	not	not isinstance(x, bool)	isinstance(x, bool)	killed
+engine/sim_gap.py	31	46	not	not isinstance(x, str)	isinstance(x, str)	killed
+engine/sim_gap.py	32	46	cmp	len(x) != 10	len(x) == 10	killed
+engine/sim_gap.py	33	52	cmp	d.isoformat() == x	d.isoformat() != x	killed
+engine/sim_gap.py	34	65	boolop	not isinstance(sym, str) or not sym	not isinstance(sym, str) and (not sym)	killed
+engine/sim_gap.py	35	66	raise	raise GapError('opens: a symbol must be a non-empty string')	pass	killed
+engine/sim_gap.py	36	67	not	not isinstance(rows, list)	isinstance(rows, list)	killed
+engine/sim_gap.py	37	68	raise	raise GapError(f'opens.{sym} must be a list of [date, open]')	pass	survived
+engine/sim_gap.py	38	71	guard	if not isinstance(row, (list, tuple)) or len(row) != 2: raise GapError(f'opens.{sym}: each entry must be [date, open]')	if False: raise GapError(f'opens.{sym}: each entry must be [date, open]')	killed
+engine/sim_gap.py	39	74	guard	if d is None: raise GapError(f'opens.{sym}: a date must be YYYY-MM-DD')	if False: raise GapError(f'opens.{sym}: a date must be YYYY-MM-DD')	killed
+engine/sim_gap.py	40	76	guard	if d < FIRST_FORWARD_DAY: raise GapError(f'opens.{sym}: {row[0]} is before the first forward day {FIRST_FORWARD_DAY.isoformat()}')	if False: raise GapError(f'opens.{sym}: {row[0]} is before the first forward day {FIRST_FORWARD_DAY.isoformat()}')	killed
+engine/sim_gap.py	41	79	guard	if not _number(row[1]) or row[1] <= 0: raise GapError(f'opens.{sym}: the open on {row[0]} must be a positive number')	if False: raise GapError(f'opens.{sym}: the open on {row[0]} must be a positive number')	killed
+engine/sim_gap.py	42	81	guard	if days and d <= days[-1][0]: raise GapError(f'opens.{sym}: dates must rise, one entry a day')	if False: raise GapError(f'opens.{sym}: dates must rise, one entry a day')	killed
+engine/sim_gap.py	43	96	cmp	d <= signal	d < signal	killed
+engine/sim_gap.py	44	99	return	return (d, o) if seen else None	return None	killed
+engine/sim_gap.py	45	105	cmp	record['kind'] == kind	record['kind'] != kind	killed
+engine/sim_gap.py	46	105	cmp	p.get('broker') == PAPER_BROKER	p.get('broker') != PAPER_BROKER	killed
+engine/sim_gap.py	47	120	raise	raise GapError(f'costs: {e}') from None	pass	killed
+engine/sim_gap.py	48	124	boolop	not isinstance(r, dict) or not isinstance(r.get('kind'), str) or (not isinstance(r.get('payload'), dict))	not isinstance(r, dict) and (not isinstance(r.get('kind'), str)) and (not isinstance(r.get('payload'), dict))	killed
+engine/sim_gap.py	49	125	raise	raise GapError('ledger records must each hold a kind and a payload object')	pass	killed
+engine/sim_gap.py	50	130	boolop	_paper(r, 'order') and isinstance(coid, str) and coid and isinstance(r['payload'].get('order'), dict)	_paper(r, 'order') or isinstance(coid, str) or coid or isinstance(r['payload'].get('order'), dict)	killed
+engine/sim_gap.py	51	135	not	not _paper(r, 'fill')	_paper(r, 'fill')	killed
+engine/sim_gap.py	52	152	boolop	order is None or order.get('symbol') != symbol or order.get('side') != side	order is None and order.get('symbol') != symbol and (order.get('side') != side)	killed
+engine/sim_gap.py	53	159	cmp	order.get('asset_class') == 'crypto'	order.get('asset_class') != 'crypto'	killed
+engine/sim_gap.py	54	169	arith	(c['half_spread_bps'] + c['slippage_bps']) / 10000.0	(c['half_spread_bps'] + c['slippage_bps']) * 10000.0	killed
+engine/sim_gap.py	55	170	arith	open_ * (1 + adj if side == 'buy' else 1 - adj)	open_ / (1 + adj if side == 'buy' else 1 - adj)	killed
+engine/sim_gap.py	56	46	const	10	11	killed
+engine/sim_gap.py	57	65	not	not isinstance(sym, str)	isinstance(sym, str)	killed
+engine/sim_gap.py	58	65	not	not sym	sym	killed
+engine/sim_gap.py	59	71	boolop	not isinstance(row, (list, tuple)) or len(row) != 2	not isinstance(row, (list, tuple)) and len(row) != 2	killed
+engine/sim_gap.py	60	72	raise	raise GapError(f'opens.{sym}: each entry must be [date, open]')	pass	killed
+engine/sim_gap.py	61	75	raise	raise GapError(f'opens.{sym}: a date must be YYYY-MM-DD')	pass	killed
+engine/sim_gap.py	62	76	cmp	d < FIRST_FORWARD_DAY	d <= FIRST_FORWARD_DAY	killed
+engine/sim_gap.py	63	77	raise	raise GapError(f'opens.{sym}: {row[0]} is before the first forward day {FIRST_FORWARD_DAY.isoformat()}')	pass	killed
+engine/sim_gap.py	64	79	boolop	not _number(row[1]) or row[1] <= 0	not _number(row[1]) and row[1] <= 0	killed
+engine/sim_gap.py	65	80	raise	raise GapError(f'opens.{sym}: the open on {row[0]} must be a positive number')	pass	killed
+engine/sim_gap.py	66	81	boolop	days and d <= days[-1][0]	days or d <= days[-1][0]	killed
+engine/sim_gap.py	67	82	raise	raise GapError(f'opens.{sym}: dates must rise, one entry a day')	pass	killed
+engine/sim_gap.py	68	97	const	True	False	killed
+engine/sim_gap.py	69	124	not	not isinstance(r, dict)	isinstance(r, dict)	killed
+engine/sim_gap.py	70	124	not	not isinstance(r.get('kind'), str)	isinstance(r.get('kind'), str)	killed
+engine/sim_gap.py	71	124	not	not isinstance(r.get('payload'), dict)	isinstance(r.get('payload'), dict)	killed
+engine/sim_gap.py	72	139	boolop	isinstance(p.get('symbol'), str) and p.get('symbol')	isinstance(p.get('symbol'), str) or p.get('symbol')	killed
+engine/sim_gap.py	73	141	boolop	_number(p.get('qty')) and p['qty'] > 0	_number(p.get('qty')) or p['qty'] > 0	killed
+engine/sim_gap.py	74	142	boolop	_number(p.get('price')) and p['price'] > 0	_number(p.get('price')) or p['price'] > 0	killed
+engine/sim_gap.py	75	152	cmp	order.get('symbol') != symbol	order.get('symbol') == symbol	killed
+engine/sim_gap.py	76	152	cmp	order.get('side') != side	order.get('side') == side	killed
+engine/sim_gap.py	77	169	arith	c['half_spread_bps'] + c['slippage_bps']	c['half_spread_bps'] - c['slippage_bps']	killed
+engine/sim_gap.py	78	169	const	10000.0	10001.0	killed
+engine/sim_gap.py	79	171	cmp	side == 'buy'	side != 'buy'	killed
+engine/sim_gap.py	80	171	const	1.0	0	killed
+engine/sim_gap.py	81	71	not	not isinstance(row, (list, tuple))	isinstance(row, (list, tuple))	killed
+engine/sim_gap.py	82	71	cmp	len(row) != 2	len(row) == 2	killed
+engine/sim_gap.py	83	79	not	not _number(row[1])	_number(row[1])	killed
+engine/sim_gap.py	84	79	cmp	row[1] <= 0	row[1] < 0	killed
+engine/sim_gap.py	85	81	cmp	d <= days[-1][0]	d < days[-1][0]	killed
+engine/sim_gap.py	86	141	cmp	p['qty'] > 0	p['qty'] >= 0	survived
+engine/sim_gap.py	87	142	cmp	p['price'] > 0	p['price'] >= 0	killed
+engine/sim_gap.py	88	170	cmp	side == 'buy'	side != 'buy'	killed
+engine/sim_gap.py	89	170	arith	1 + adj	1 - adj	killed
+engine/sim_gap.py	90	170	arith	1 - adj	1 + adj	killed
+engine/sim_gap.py	91	171	const	1.0	0	killed
+engine/sim_gap.py	92	177	const	6	7	survived
+engine/sim_gap.py	93	71	const	2	3	killed
+engine/sim_gap.py	94	79	const	0	1	survived
+engine/sim_gap.py	95	141	const	0	1	killed
+engine/sim_gap.py	96	142	const	0	1	survived
+engine/sim_gap.py	97	170	const	1	0	killed
+engine/sim_gap.py	98	170	const	1	0	killed
+engine/sim_gap.py	99	173	const	6	7	survived
+engine/sim_gap.py	100	174	arith	sign * (price - sim) / sim * 10000.0	sign * (price - sim) / sim / 10000.0	killed
+engine/sim_gap.py	101	174	const	4	5	survived
+engine/sim_gap.py	102	175	arith	sign * (price - sim) * qty	sign * (price - sim) / qty	killed
+engine/sim_gap.py	103	175	const	6	7	survived
+engine/sim_gap.py	104	174	arith	sign * (price - sim) / sim	sign * (price - sim) * sim	killed
+engine/sim_gap.py	105	174	const	10000.0	10001.0	killed
+engine/sim_gap.py	106	175	arith	sign * (price - sim)	sign / (price - sim)	killed
+engine/sim_gap.py	107	174	arith	sign * (price - sim)	sign / (price - sim)	killed
+engine/sim_gap.py	108	175	arith	price - sim	price + sim	killed
+engine/sim_gap.py	109	174	arith	price - sim	price + sim	killed
+engine/reconcile.py	0	38	return	return ledger.append('note', p)	return None	killed
+engine/reconcile.py	1	42	return	return type(v) in (int, float) and math.isfinite(v) and (v > 0)	return False	killed
+engine/reconcile.py	2	51	return	return x if math.isfinite(x) else None	return None	killed
+engine/reconcile.py	3	56	guard	if x is None or x < 0 or type(v) is bool: raise ValueError(f'{name} must be a finite number at or above 0, not {v!r}')	if False: raise ValueError(f'{name} must be a finite number at or above 0, not {v!r}')	killed
+engine/reconcile.py	4	132	return	return rep	return None	killed
+engine/reconcile.py	5	140	return	return reconcile(ledger, broker.positions(), broker.cash(), tolerance, starting_cash=starting_cash, **kw)	return None	killed
+engine/reconcile.py	6	27	return	return {'ok': self.ok, 'differences': self.differences, 'ledger_cash': self.ledger_cash, 'ledger_positions': self.ledger_positions}	return {}	killed
+engine/reconcile.py	7	42	boolop	type(v) in (int, float) and math.isfinite(v) and (v > 0)	type(v) in (int, float) or math.isfinite(v) or v > 0	killed
+engine/reconcile.py	8	56	boolop	x is None or x < 0 or type(v) is bool	x is None and x < 0 and (type(v) is bool)	killed
+engine/reconcile.py	9	57	raise	raise ValueError(f'{name} must be a finite number at or above 0, not {v!r}')	pass	killed
+engine/reconcile.py	10	61	const	1e-06	1.000001	killed
+engine/reconcile.py	11	61	const	True	False	killed
+engine/reconcile.py	12	82	guard	if broker is not None and p.get('broker') != broker: continue	if False: continue	survived
+engine/reconcile.py	13	42	cmp	v > 0	v >= 0	killed
+engine/reconcile.py	14	56	cmp	x < 0	x <= 0	killed
+engine/reconcile.py	15	71	const	False	True	killed
+engine/reconcile.py	16	74	boolop	r['kind'] == 'note' and p.get('msg') == 'starting_cash'	r['kind'] == 'note' or p.get('msg') == 'starting_cash'	survived
+engine/reconcile.py	17	82	boolop	broker is not None and p.get('broker') != broker	broker is not None or p.get('broker') != broker	killed
+engine/reconcile.py	18	84	cmp	r['kind'] == 'fill'	r['kind'] != 'fill'	killed
+engine/reconcile.py	19	100	arith	start + (cash or 0.0)	start - (cash or 0.0)	killed
+engine/reconcile.py	20	124	arith	(set(pos) | set(bp)) - set(bad_qty)	(set(pos) | set(bp)) + set(bad_qty)	killed
+engine/reconcile.py	21	125	arith	bp.get(s, 0.0) - pos.get(s, 0.0)	bp.get(s, 0.0) + pos.get(s, 0.0)	killed
+engine/reconcile.py	22	126	cmp	abs(d) > qty_tolerance	abs(d) >= qty_tolerance	killed
+engine/reconcile.py	23	129	not	not diffs	diffs	killed
+engine/reconcile.py	24	42	const	0	1	survived
+engine/reconcile.py	25	56	const	0	1	killed
+engine/reconcile.py	26	74	cmp	r['kind'] == 'note'	r['kind'] != 'note'	killed
+engine/reconcile.py	27	74	cmp	p.get('msg') == 'starting_cash'	p.get('msg') != 'starting_cash'	killed
+engine/reconcile.py	28	75	boolop	note_seen is False and p.get('broker') in (None, broker)	note_seen is False or p.get('broker') in (None, broker)	killed
+engine/reconcile.py	29	82	cmp	p.get('broker') != broker	p.get('broker') == broker	killed
+engine/reconcile.py	30	88	arith	pos.get(p['symbol'], 0.0) + sign * q	pos.get(p['symbol'], 0.0) - sign * q	killed
+engine/reconcile.py	31	89	arith	(cash or 0.0) - sign * q * mult * px - fee	(cash or 0.0) - sign * q * mult * px + fee	killed
+engine/reconcile.py	32	100	boolop	cash or 0.0	cash and 0.0	killed
+engine/reconcile.py	33	103	boolop	acct_set and (not _good_usd(acct))	acct_set or not _good_usd(acct)	killed
+engine/reconcile.py	34	113	cmp	abs(q) > qty_tolerance	abs(q) >= qty_tolerance	survived
+engine/reconcile.py	35	119	cmp	abs(n) > qty_tolerance	abs(n) >= qty_tolerance	survived
+engine/reconcile.py	36	76	const	True	False	survived
+engine/reconcile.py	37	79	boolop	not acct_set and 'account_usd' in p	not acct_set or 'account_usd' in p	killed
+engine/reconcile.py	38	86	boolop	p.get('multiplier', 1) or 1	p.get('multiplier', 1) and 1	killed
+engine/reconcile.py	39	87	cmp	p['side'] == 'buy'	p['side'] != 'buy'	killed
+engine/reconcile.py	40	87	const	1	0	killed
+engine/reconcile.py	41	88	arith	sign * q	sign / q	killed
+engine/reconcile.py	42	89	arith	(cash or 0.0) - sign * q * mult * px	(cash or 0.0) + sign * q * mult * px	killed
+engine/reconcile.py	43	100	const	0.0	1	killed
+engine/reconcile.py	44	103	not	not _good_usd(acct)	_good_usd(acct)	killed
+engine/reconcile.py	45	110	arith	broker_cash - led_cash	broker_cash + led_cash	killed
+engine/reconcile.py	46	111	cmp	abs(d) > tolerance	abs(d) >= tolerance	killed
+engine/reconcile.py	47	125	const	0.0	1	survived
+engine/reconcile.py	48	125	const	0.0	1	killed
+engine/reconcile.py	49	75	const	False	True	killed
+engine/reconcile.py	50	79	not	not acct_set	acct_set	killed
+engine/reconcile.py	51	85	boolop	p.get('fee', 0.0) or 0.0	p.get('fee', 0.0) and 0.0	killed
+engine/reconcile.py	52	86	const	1	0	survived
+engine/reconcile.py	53	87	const	1	0	killed
+engine/reconcile.py	54	88	const	0.0	1	killed
+engine/reconcile.py	55	89	boolop	cash or 0.0	cash and 0.0	killed
+engine/reconcile.py	56	89	arith	sign * q * mult * px	sign * q * mult / px	killed
+engine/reconcile.py	57	109	arith	broker_cash - float(acct) + start	broker_cash - float(acct) - start	killed
+engine/reconcile.py	58	123	const	0.0	1	survived
+engine/reconcile.py	59	80	const	True	False	killed
+engine/reconcile.py	60	85	const	0.0	1	killed
+engine/reconcile.py	61	86	const	1	0	survived
+engine/reconcile.py	62	89	const	0.0	1	killed
+engine/reconcile.py	63	89	arith	sign * q * mult	sign * q / mult	killed
+engine/reconcile.py	64	109	arith	broker_cash - float(acct)	broker_cash + float(acct)	killed
+engine/reconcile.py	65	127	const	0.0	1	survived
+engine/reconcile.py	66	128	const	0.0	1	survived
+engine/reconcile.py	67	85	const	0.0	1	killed
+engine/reconcile.py	68	89	arith	sign * q	sign / q	killed
+engine/envkeys.py	0	24	index	1	2	killed
+engine/envkeys.py	1	43	index	1	2	killed
+engine/envkeys.py	2	49	index	1	2	survived
+engine/envkeys.py	3	49	index	-1	-2	survived
+engine/envkeys.py	4	24	index	1	2	killed
+engine/envkeys.py	5	44	index	0	1	killed
+engine/envkeys.py	6	47	index	1	2	killed
+engine/envkeys.py	7	48	index	0	1	survived
+engine/envkeys.py	8	48	index	-1	-2	survived
+engine/envkeys.py	9	48	index	0	1	survived
+engine/envkeys.py	10	24	index	0	1	killed
+engine/envkeys.py	11	24	index	1	2	killed
+engine/envkeys.py	12	52	index	0	1	killed
+engine/envkeys.py	13	69	index	7	8	killed
+engine/envkeys.py	14	24	index	1	2	killed
+engine/envkeys.py	15	46	index	1	2	killed
+engine/envkeys.py	16	24	index	0	1	killed
+engine/envkeys.py	17	24	index	0	1	killed
+engine/envkeys.py	18	24	index	0	1	killed
+engine/envkeys.py	19	29	return	return isinstance(value, str) and value.strip() != ''	return False	killed
+engine/envkeys.py	20	38	return	return (None, None)	return None	killed
+engine/envkeys.py	21	48	guard	"if len(raw) >= 2 and raw[0] == raw[-1] and (raw[0] in '""\''): return raw[1:-1]"	if False: return raw[1:-1]	survived
+engine/envkeys.py	22	53	return	return raw	return None	killed
+engine/envkeys.py	23	74	return	return found	return None	killed
+engine/envkeys.py	24	81	guard	if resolve(env) != (None, None): return env	if False: return env	killed
+engine/envkeys.py	25	89	return	return env	return None	killed
+engine/envkeys.py	26	24	arith	PAIRS[0][0] + ' and ' + PAIRS[0][1] + ', or ' + PAIRS[1][0] + ' and ' + PAIRS[1][1]	PAIRS[0][0] + ' and ' + PAIRS[0][1] + ', or ' + PAIRS[1][0] + ' and ' - PAIRS[1][1]	killed
+engine/envkeys.py	27	29	boolop	isinstance(value, str) and value.strip() != ''	isinstance(value, str) or value.strip() != ''	killed
+engine/envkeys.py	28	36	guard	if _set(key) and _set(secret): return (key, secret)	if False: return (key, secret)	killed
+engine/envkeys.py	29	46	guard	if end > 0 and (not rest.strip() or (rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#'))): return raw[1:end]	if False: return raw[1:end]	killed
+engine/envkeys.py	30	48	boolop	"len(raw) >= 2 and raw[0] == raw[-1] and (raw[0] in '""\'')"	"len(raw) >= 2 or raw[0] == raw[-1] or raw[0] in '""\''"	killed
+engine/envkeys.py	31	49	return	return raw[1:-1]	return None	survived
+engine/envkeys.py	32	66	guard	if not line or line.startswith('#') or '=' not in line: continue	if False: continue	killed
+engine/envkeys.py	33	81	cmp	resolve(env) != (None, None)	resolve(env) == (None, None)	killed
+engine/envkeys.py	34	82	return	return env	return None	killed
+engine/envkeys.py	35	29	cmp	value.strip() != ''	value.strip() == ''	killed
+engine/envkeys.py	36	36	boolop	_set(key) and _set(secret)	_set(key) or _set(secret)	killed
+engine/envkeys.py	37	37	return	return (key, secret)	return None	killed
+engine/envkeys.py	38	46	boolop	end > 0 and (not rest.strip() or (rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#')))	end > 0 or (not rest.strip() or (rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#')))	survived
+engine/envkeys.py	39	47	return	return raw[1:end]	return None	killed
+engine/envkeys.py	40	48	cmp	len(raw) >= 2	len(raw) > 2	survived
+engine/envkeys.py	41	48	cmp	raw[0] == raw[-1]	raw[0] != raw[-1]	survived
+engine/envkeys.py	42	62	return	return {}	return {}	survived
+engine/envkeys.py	43	66	boolop	not line or line.startswith('#') or '=' not in line	not line and line.startswith('#') and ('=' not in line)	killed
+engine/envkeys.py	44	68	boolop	line.startswith('export ') or line.startswith('export\t')	line.startswith('export ') and line.startswith('export\t')	killed
+engine/envkeys.py	45	88	return	return merged	return None	killed
+engine/envkeys.py	46	24	arith	PAIRS[0][0] + ' and ' + PAIRS[0][1] + ', or ' + PAIRS[1][0]	PAIRS[0][0] + ' and ' + PAIRS[0][1] + ', or ' - PAIRS[1][0]	killed
+engine/envkeys.py	47	44	const	1	0	killed
+engine/envkeys.py	48	46	cmp	end > 0	end >= 0	survived
+engine/envkeys.py	49	46	boolop	not rest.strip() or (rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#'))	not rest.strip() and (rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#'))	killed
+engine/envkeys.py	50	48	const	2	3	survived
+engine/envkeys.py	51	66	not	not line	line	killed
+engine/envkeys.py	52	70	const	1	0	killed
+engine/envkeys.py	53	45	arith	end + 1	end - 1	killed
+engine/envkeys.py	54	46	const	0	1	survived
+engine/envkeys.py	55	46	not	not rest.strip()	rest.strip()	survived
+engine/envkeys.py	56	46	boolop	rest[:1] in (' ', '\t') and rest.lstrip(' \t').startswith('#')	rest[:1] in (' ', '\t') or rest.lstrip(' \t').startswith('#')	survived
+engine/envkeys.py	57	24	arith	PAIRS[0][0] + ' and ' + PAIRS[0][1]	PAIRS[0][0] + ' and ' - PAIRS[0][1]	killed
+engine/envkeys.py	58	45	const	1	0	killed
+engine/envkeys.py	59	52	const	1	0	killed
+scripts/build_dashboard.py	0	23	index	1	2	survived
+scripts/build_dashboard.py	1	238	index	0	1	killed
+scripts/build_dashboard.py	2	249	index	4	5	survived
+scripts/build_dashboard.py	3	249	index	4	5	survived
+scripts/build_dashboard.py	4	174	index	0	1	killed
+scripts/build_dashboard.py	5	179	index	0	1	killed
+scripts/build_dashboard.py	6	114	index	-1	-2	killed
+scripts/build_dashboard.py	7	210	index	0	1	killed
+scripts/build_dashboard.py	8	86	index	0	1	survived
+scripts/build_dashboard.py	9	87	index	1	2	survived
+scripts/build_dashboard.py	10	88	index	2	3	killed
+scripts/build_dashboard.py	11	89	index	2	3	killed
+scripts/build_dashboard.py	12	112	index	-1	-2	survived
+scripts/build_dashboard.py	13	143	index	1	2	killed
+scripts/build_dashboard.py	14	210	index	1	2	survived
+scripts/build_dashboard.py	15	142	index	0	1	killed
+scripts/build_dashboard.py	16	40	guard	if isinstance(v, float) and v == int(v): return int(v)	if False: return int(v)	killed
+scripts/build_dashboard.py	17	42	guard	if isinstance(v, list): return [_norm(x) for x in v]	if False: return [_norm(x) for x in v]	survived
+scripts/build_dashboard.py	18	44	return	return v	return None	killed
+scripts/build_dashboard.py	19	49	return	return json.dumps({k: _norm(v) for k, v in combo.items() if k != 'cost_multiplier'}, sort_keys=True, separators=(',', ':'), ensure_ascii=False)	return None	killed
+scripts/build_dashboard.py	20	55	return	return str(v)	return None	killed
+scripts/build_dashboard.py	21	60	guard	if k == 'vol_target': return (f'vt{_num(v)}', f'vol target {_num(round(v * 100, 6))}%', f'vol target {_num(round(v * 100, 6))}%')	if False: return (f'vt{_num(v)}', f'vol target {_num(round(v * 100, 6))}%', f'vol target {_num(round(v * 100, 6))}%')	killed
+scripts/build_dashboard.py	22	64	return	return (f'{k}={_num(v)}', f'{name} {_num(v)}{pct}', f'{name} {_num(v)}{pct}')	return None	killed
+scripts/build_dashboard.py	23	90	return	return (code, sh, ln, ll)	return None	killed
+scripts/build_dashboard.py	24	115	return	return out	return None	killed
+scripts/build_dashboard.py	25	123	return	return list(seen.values())	return None	survived
+scripts/build_dashboard.py	26	127	return	return None if v is None else round(v, n)	return None	survived
+scripts/build_dashboard.py	27	135	return	return {'cv': _r(s['cvar95']), 'bcv': _r(b['cvar95']), 'cvi': None if not ci.get('cvar95') else [_r(v) for v in ci['cvar95']], 'c21': _r(s['cvar95_21d']), 'ul': _r(s['ulcer']), 'w21': _r(s['worst_21d'	return {}	survived
+scripts/build_dashboard.py	28	145	return	"return f""{r['sym']} with {sig}{tail}"""	return None	killed
+scripts/build_dashboard.py	29	153	guard	if r.get('gp') is not None: return bool(r['gp'])	if False: return bool(r['gp'])	killed
+scripts/build_dashboard.py	30	155	guard	if 'cvr' in r and (r['cvr'] is None or r['cvr'] > 0.75): return False	if False: return False	survived
+scripts/build_dashboard.py	31	157	return	return r['ddr'] is not None and r['ret'] >= r['bret'] and (r['ddr'] <= 0.75)	return False	killed
+scripts/build_dashboard.py	32	164	return	return after_tax_return(r['se'], r['ee'], r['rp'], rate)	return None	killed
+scripts/build_dashboard.py	33	183	return	return (f'No setting beat SPY yet. Closest: {label(best)} ({gap:+d} points).', best)	return None	killed
+scripts/build_dashboard.py	34	193	return	return out	return None	killed
+scripts/build_dashboard.py	35	203	return	return s	return None	survived
+scripts/build_dashboard.py	36	212	return	return runs	return None	killed
+scripts/build_dashboard.py	37	220	guard	if not isinstance(curves, list) or not all((isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c) for c in curves)): raise ValueError(f'{path}: not a curves file (a list of {{exp, combo, curve}}	if False: raise ValueError(f'{path}: not a curves file (a list of {{exp, combo, curve}})')	survived
+scripts/build_dashboard.py	38	224	guard	"if other: raise ValueError(f""{path}: has curves of runs not named here: {', '.join(other)}"")"	"if False: raise ValueError(f""{path}: has curves of runs not named here: {', '.join(other)}"")"	survived
+scripts/build_dashboard.py	39	226	return	return curves	return None	survived
+scripts/build_dashboard.py	40	245	guard	if not rows: raise ValueError('no rows')	if False: raise ValueError('no rows')	survived
+scripts/build_dashboard.py	41	282	return	return (page, out_dir / curves_name, fill['__HEADLINE__'])	return None	survived
+scripts/build_dashboard.py	42	299	return	return ap	return None	killed
+scripts/build_dashboard.py	43	316	cmp	__name__ == '__main__'	__name__ != '__main__'	killed
+scripts/build_dashboard.py	44	24	const	0	1	survived
+scripts/build_dashboard.py	45	25	const	0	1	survived
+scripts/build_dashboard.py	46	40	boolop	isinstance(v, float) and v == int(v)	isinstance(v, float) or v == int(v)	killed
+scripts/build_dashboard.py	47	41	return	return int(v)	return None	killed
+scripts/build_dashboard.py	48	43	return	return [_norm(x) for x in v]	return []	killed
+scripts/build_dashboard.py	49	60	cmp	k == 'vol_target'	k != 'vol_target'	killed
+scripts/build_dashboard.py	50	61	return	return (f'vt{_num(v)}', f'vol target {_num(round(v * 100, 6))}%', f'vol target {_num(round(v * 100, 6))}%')	return None	killed
+scripts/build_dashboard.py	51	71	boolop	c.get('months') or c.get('weeks')	c.get('months') and c.get('weeks')	killed
+scripts/build_dashboard.py	52	72	cmp	st == 'buyhold'	st != 'buyhold'	killed
+scripts/build_dashboard.py	53	86	arith	code += '~' + '~'.join((e[0] for e in extra))	code -= '~' + '~'.join((e[0] for e in extra))	killed
+scripts/build_dashboard.py	54	87	arith	sh += ' ' + ' '.join((e[1] for e in extra))	sh -= ' ' + ' '.join((e[1] for e in extra))	killed
+scripts/build_dashboard.py	55	88	arith	ln += ', ' + ', '.join((e[2] for e in extra))	ln -= ', ' + ', '.join((e[2] for e in extra))	killed
+scripts/build_dashboard.py	56	89	arith	ll += ', ' + ', '.join((e[2] for e in extra))	ll -= ', ' + ', '.join((e[2] for e in extra))	killed
+scripts/build_dashboard.py	57	126	const	5	6	survived
+scripts/build_dashboard.py	58	142	boolop	r.get('ll') or ('buy and hold' if r['s'] == 'bh' else 'the ' + ('monthly ' if r['s'][0] == 'm' else 'weekly ') + r['s'][1:] + ' rule')	r.get('ll') and ('buy and hold' if r['s'] == 'bh' else 'the ' + ('monthly ' if r['s'][0] == 'm' else 'weekly ') + r['s'][1:] + ' rule')	killed
+scripts/build_dashboard.py	59	154	return	return bool(r['gp'])	return None	killed
+scripts/build_dashboard.py	60	155	boolop	'cvr' in r and (r['cvr'] is None or r['cvr'] > 0.75)	'cvr' in r or (r['cvr'] is None or r['cvr'] > 0.75)	killed
+scripts/build_dashboard.py	61	157	boolop	r['ddr'] is not None and r['ret'] >= r['bret'] and (r['ddr'] <= 0.75)	r['ddr'] is not None or r['ret'] >= r['bret'] or r['ddr'] <= 0.75	killed
+scripts/build_dashboard.py	62	174	return	"return (f""{n} setting{('s' if n > 1 else '')} beat SPY after tax. Best: {label(taxed[0])}."", taxed[0])"	return None	killed
+scripts/build_dashboard.py	63	178	return	return (f'{lead} beat SPY before tax: {label(gate[0])}. After tax it loses to SPY.' if n == 1 else f'{lead} beat SPY before tax; none after tax. Best: {label(gate[0])}.', gate[0])	return None	killed
+scripts/build_dashboard.py	64	206	const	True	False	survived
+scripts/build_dashboard.py	65	210	guard	"if not r[0] or (need_spec and (len(r) < 2 or not r[1])): raise ValueError(f""run {':'.join(r)!r} must be EXP:SPEC (EXP alone needs --curves-from)"")"	"if False: raise ValueError(f""run {':'.join(r)!r} must be EXP:SPEC (EXP alone needs --curves-from)"")"	survived
+scripts/build_dashboard.py	66	220	boolop	not isinstance(curves, list) or not all((isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c) for c in curves))	not isinstance(curves, list) and (not all((isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c) for c in curves)))	survived
+scripts/build_dashboard.py	67	222	raise	raise ValueError(f'{path}: not a curves file (a list of {{exp, combo, curve}})')	pass	survived
+scripts/build_dashboard.py	68	225	raise	"raise ValueError(f""{path}: has curves of runs not named here: {', '.join(other)}"")"	pass	survived
+scripts/build_dashboard.py	69	234	const	0.24	1.24	killed
+scripts/build_dashboard.py	70	241	guard	"if r['end'] > TUNING_END.isoformat(): raise ValueError(f""experiment {exp}: a row ends {r['end']}, after the tuning window's last day {TUNING_END.isoformat()}; the holdout is not shown"")"	"if False: raise ValueError(f""experiment {exp}: a row ends {r['end']}, after the tuning window's last day {TUNING_END.isoformat()}; the holdout is not shown"")"	killed
+scripts/build_dashboard.py	71	245	not	not rows	rows	survived
+scripts/build_dashboard.py	72	246	raise	raise ValueError('no rows')	pass	survived
+scripts/build_dashboard.py	73	265	guard	if html.count(k) != 1: raise ValueError(f'template must contain {k} exactly once')	if False: raise ValueError(f'template must contain {k} exactly once')	survived
+scripts/build_dashboard.py	74	272	guard	if any((len(r) < 2 for r in runs)): raise ValueError('a run without a spec needs curves_from')	if False: raise ValueError('a run without a spec needs curves_from')	survived
+scripts/build_dashboard.py	75	313	const	0	1	survived
+scripts/build_dashboard.py	76	40	cmp	v == int(v)	v != int(v)	killed
+scripts/build_dashboard.py	77	74	cmp	st == 'trend_weekly'	st != 'trend_weekly'	killed
+scripts/build_dashboard.py	78	113	boolop	m.get('cvar_ratio') is not None or 'cvar_ok' in m	m.get('cvar_ratio') is not None and 'cvar_ok' in m	survived
+scripts/build_dashboard.py	79	144	cmp	r['out'] != 'cash'	r['out'] == 'cash'	killed
+scripts/build_dashboard.py	80	155	boolop	r['cvr'] is None or r['cvr'] > 0.75	r['cvr'] is None and r['cvr'] > 0.75	survived
+scripts/build_dashboard.py	81	156	const	False	True	survived
+scripts/build_dashboard.py	82	157	cmp	r['ret'] >= r['bret']	r['ret'] > r['bret']	survived
+scripts/build_dashboard.py	83	157	cmp	r['ddr'] <= 0.75	r['ddr'] < 0.75	survived
+scripts/build_dashboard.py	84	182	arith	(best['ret'] - best['bret']) * 100	(best['ret'] - best['bret']) / 100	killed
+scripts/build_dashboard.py	85	210	boolop	not r[0] or (need_spec and (len(r) < 2 or not r[1]))	not r[0] and (need_spec and (len(r) < 2 or not r[1]))	survived
+scripts/build_dashboard.py	86	211	raise	"raise ValueError(f""run {':'.join(r)!r} must be EXP:SPEC (EXP alone needs --curves-from)"")"	pass	survived
+scripts/build_dashboard.py	87	220	not	not isinstance(curves, list)	isinstance(curves, list)	survived
+scripts/build_dashboard.py	88	220	not	not all((isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c) for c in curves))	all((isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c) for c in curves))	survived
+scripts/build_dashboard.py	89	223	arith	{str(c['exp']) for c in curves} - set(exps)	{str(c['exp']) for c in curves} + set(exps)	survived
+scripts/build_dashboard.py	90	241	cmp	r['end'] > TUNING_END.isoformat()	r['end'] >= TUNING_END.isoformat()	survived
+scripts/build_dashboard.py	91	242	raise	"raise ValueError(f""experiment {exp}: a row ends {r['end']}, after the tuning window's last day {TUNING_END.isoformat()}; the holdout is not shown"")"	pass	killed
+scripts/build_dashboard.py	92	259	boolop	headline_text or auto	headline_text and auto	survived
+scripts/build_dashboard.py	93	265	cmp	html.count(k) != 1	html.count(k) == 1	survived
+scripts/build_dashboard.py	94	266	raise	raise ValueError(f'template must contain {k} exactly once')	pass	survived
+scripts/build_dashboard.py	95	267	cmp	k != '__DATA__'	k == '__DATA__'	survived
+scripts/build_dashboard.py	96	273	raise	raise ValueError('a run without a spec needs curves_from')	pass	survived
+scripts/build_dashboard.py	97	282	arith	out_dir / curves_name	out_dir * curves_name	survived
+scripts/build_dashboard.py	98	49	const	True	False	survived
+scripts/build_dashboard.py	99	50	const	False	True	survived
+scripts/build_dashboard.py	100	76	cmp	st == 'tsmom'	st != 'tsmom'	killed
+scripts/build_dashboard.py	101	136	not	not ci.get('cvar95')	ci.get('cvar95')	survived
+scripts/build_dashboard.py	102	138	const	3	4	survived
+scripts/build_dashboard.py	103	138	const	2	3	survived
+scripts/build_dashboard.py	104	142	cmp	r['s'] == 'bh'	r['s'] != 'bh'	killed
+scripts/build_dashboard.py	105	155	cmp	r['cvr'] > 0.75	r['cvr'] >= 0.75	survived
+scripts/build_dashboard.py	106	157	const	0.75	1.75	survived
+scripts/build_dashboard.py	107	169	cmp	r['cm'] == 1	r['cm'] != 1	killed
+scripts/build_dashboard.py	108	171	cmp	after_tax(r, rate) >= r['bret']	after_tax(r, rate) > r['bret']	survived
+scripts/build_dashboard.py	109	177	cmp	n == 1	n != 1	killed
+scripts/build_dashboard.py	110	180	not	not (r['sym'] == 'SPY' and r['s'] == 'bh')	r['sym'] == 'SPY' and r['s'] == 'bh'	killed
+scripts/build_dashboard.py	111	182	arith	best['ret'] - best['bret']	best['ret'] + best['bret']	killed
+scripts/build_dashboard.py	112	182	const	100	101	killed
+scripts/build_dashboard.py	113	210	not	not r[0]	r[0]	killed
+scripts/build_dashboard.py	114	210	boolop	need_spec and (len(r) < 2 or not r[1])	need_spec or (len(r) < 2 or not r[1])	killed
+scripts/build_dashboard.py	115	265	const	1	0	survived
+scripts/build_dashboard.py	116	311	const	1	0	killed
+scripts/build_dashboard.py	117	49	cmp	k != 'cost_multiplier'	k == 'cost_multiplier'	killed
+scripts/build_dashboard.py	118	78	cmp	st == 'regime'	st != 'regime'	killed
+scripts/build_dashboard.py	119	142	arith	'the ' + ('monthly ' if r['s'][0] == 'm' else 'weekly ') + r['s'][1:]	'the ' + ('monthly ' if r['s'][0] == 'm' else 'weekly ') - r['s'][1:]	killed
+scripts/build_dashboard.py	120	155	const	0.75	1.75	survived
+scripts/build_dashboard.py	121	169	const	1	0	killed
+scripts/build_dashboard.py	122	177	const	1	0	killed
+scripts/build_dashboard.py	123	179	cmp	n == 1	n != 1	killed
+scripts/build_dashboard.py	124	180	boolop	r['sym'] == 'SPY' and r['s'] == 'bh'	r['sym'] == 'SPY' or r['s'] == 'bh'	survived
+scripts/build_dashboard.py	125	208	const	1	0	survived
+scripts/build_dashboard.py	126	210	boolop	len(r) < 2 or not r[1]	len(r) < 2 and (not r[1])	killed
+scripts/build_dashboard.py	127	272	cmp	len(r) < 2	len(r) <= 2	survived
+scripts/build_dashboard.py	128	280	const	True	False	survived
+scripts/build_dashboard.py	129	280	const	True	False	survived
+scripts/build_dashboard.py	130	101	const	1	0	survived
+scripts/build_dashboard.py	131	103	const	5	6	survived
+scripts/build_dashboard.py	132	103	const	5	6	survived
+scripts/build_dashboard.py	133	104	const	5	6	survived
+scripts/build_dashboard.py	134	105	const	2	3	survived
+scripts/build_dashboard.py	135	106	arith	m['realised_pnl'] + (m.get('cash_interest') or 0.0)	m['realised_pnl'] - (m.get('cash_interest') or 0.0)	killed
+scripts/build_dashboard.py	136	106	const	2	3	survived
+scripts/build_dashboard.py	137	107	const	5	6	survived
+scripts/build_dashboard.py	138	108	const	5	6	survived
+scripts/build_dashboard.py	139	109	not	not mc	mc	killed
+scripts/build_dashboard.py	140	114	const	4	5	survived
+scripts/build_dashboard.py	141	179	const	1	0	killed
+scripts/build_dashboard.py	142	180	cmp	r['sym'] == 'SPY'	r['sym'] != 'SPY'	killed
+scripts/build_dashboard.py	143	180	cmp	r['s'] == 'bh'	r['s'] != 'bh'	killed
+scripts/build_dashboard.py	144	181	arith	r['ret'] - r['bret']	r['ret'] + r['bret']	survived
+scripts/build_dashboard.py	145	210	cmp	len(r) < 2	len(r) <= 2	survived
+scripts/build_dashboard.py	146	210	not	not r[1]	r[1]	survived
+scripts/build_dashboard.py	147	220	boolop	isinstance(c, dict) and {'exp', 'combo', 'curve'} <= set(c)	isinstance(c, dict) or {'exp', 'combo', 'curve'} <= set(c)	survived
+scripts/build_dashboard.py	148	272	const	2	3	survived
+scripts/build_dashboard.py	149	306	not	not a.curves_from	a.curves_from	killed
+scripts/build_dashboard.py	150	104	const	4	5	survived
+scripts/build_dashboard.py	151	106	boolop	m.get('cash_interest') or 0.0	m.get('cash_interest') and 0.0	killed
+scripts/build_dashboard.py	152	109	const	3	4	survived
+scripts/build_dashboard.py	153	192	const	1	0	killed
+scripts/build_dashboard.py	154	210	const	2	3	survived
+scripts/build_dashboard.py	155	220	cmp	{'exp', 'combo', 'curve'} <= set(c)	{'exp', 'combo', 'curve'} < set(c)	survived
+scripts/build_dashboard.py	156	106	const	0.0	1	killed
+scripts/build_dashboard.py	157	142	cmp	r['s'][0] == 'm'	r['s'][0] != 'm'	killed
+scripts/loop_generate.py	0	97	index	-1	-2	killed
+scripts/loop_generate.py	1	106	index	-1	-2	killed
+scripts/loop_generate.py	2	264	index	-1	-2	survived
+scripts/loop_generate.py	3	57	const	10	11	survived
+scripts/loop_generate.py	4	92	guard	if not text: raise GenError('log: the file is empty; a log with no line yet is a file that does not exist')	if False: raise GenError('log: the file is empty; a log with no line yet is a file that does not exist')	survived
+scripts/loop_generate.py	5	94	guard	if not text.endswith('\n'): raise GenError('log: the last line does not end in a newline; fix the file first')	if False: raise GenError('log: the last line does not end in a newline; fix the file first')	survived
+scripts/loop_generate.py	6	109	return	return out	return None	killed
+scripts/loop_generate.py	7	128	guard	if doc is None: return (raw, [])	if False: return (raw, [])	survived
+scripts/loop_generate.py	8	130	guard	if not isinstance(doc, list) or not all((isinstance(e, dict) for e in doc)): raise GenError(f'{flag}: must be a YAML list of rules')	if False: raise GenError(f'{flag}: must be a YAML list of rules')	survived
+scripts/loop_generate.py	9	132	return	return (raw, doc)	return None	killed
+scripts/loop_generate.py	10	148	return	return (raw, out)	return None	killed
+scripts/loop_generate.py	11	160	guard	if yaml.safe_load(text) != [gen.trading(rule)]: raise GenError(f'generated: {rule} cannot be written as one line')	if False: raise GenError(f'generated: {rule} cannot be written as one line')	survived
+scripts/loop_generate.py	12	162	return	return text	return None	killed
+scripts/loop_generate.py	13	195	guard	if p == ROOT / 'config' or ROOT / 'config' in p.parents: raise GenError(f'{flag}: is under config/; this script never writes there')	if False: raise GenError(f'{flag}: is under config/; this script never writes there')	killed
+scripts/loop_generate.py	14	197	return	return p	return None	killed
+scripts/loop_generate.py	15	202	guard	if Path(a).resolve() == Path(b).resolve(): return True	if False: return True	survived
+scripts/loop_generate.py	16	217	return	return {s: p if Path(p).is_absolute() else str(ROOT / p) for s, p in out.items()}	return {}	killed
+scripts/loop_generate.py	17	225	return	return (max(start, first), last)	return None	killed
+scripts/loop_generate.py	18	242	return	return ap	return None	killed
+scripts/loop_generate.py	19	351	cmp	__name__ == '__main__'	__name__ != '__main__'	killed
+scripts/loop_generate.py	20	48	const	0	1	survived
+scripts/loop_generate.py	21	72	return	return date.fromisoformat(s) if isinstance(s, str) and date.fromisoformat(s).isoformat() == s else None	return None	killed
+scripts/loop_generate.py	22	92	not	not text	text	killed
+scripts/loop_generate.py	23	93	raise	raise GenError('log: the file is empty; a log with no line yet is a file that does not exist')	pass	survived
+scripts/loop_generate.py	24	94	not	not text.endswith('\n')	text.endswith('\n')	killed
+scripts/loop_generate.py	25	95	raise	raise GenError('log: the last line does not end in a newline; fix the file first')	pass	survived
+scripts/loop_generate.py	26	102	guard	"if not isinstance(d, dict) or set(d) != set(LOG_FIELDS): raise GenError(f""log: line {n}: must be one object with the fields {', '.join(LOG_FIELDS)}"")"	"if False: raise GenError(f""log: line {n}: must be one object with the fields {', '.join(LOG_FIELDS)}"")"	survived
+scripts/loop_generate.py	27	104	guard	if _iso(d['date']) is None: raise GenError(f'log: line {n}: date: must be a date as a string, YYYY-MM-DD')	if False: raise GenError(f'log: line {n}: date: must be a date as a string, YYYY-MM-DD')	survived
+scripts/loop_generate.py	28	106	guard	if out and d['date'] < out[-1]['date']: raise GenError(f'log: line {n}: date: is before the line above; the log is in date order')	if False: raise GenError(f'log: line {n}: date: is before the line above; the log is in date order')	survived
+scripts/loop_generate.py	29	129	return	return (raw, [])	return None	survived
+scripts/loop_generate.py	30	130	boolop	not isinstance(doc, list) or not all((isinstance(e, dict) for e in doc))	not isinstance(doc, list) and (not all((isinstance(e, dict) for e in doc)))	survived
+scripts/loop_generate.py	31	131	raise	raise GenError(f'{flag}: must be a YAML list of rules')	pass	survived
+scripts/loop_generate.py	32	135	const	False	True	survived
+scripts/loop_generate.py	33	135	const	False	True	survived
+scripts/loop_generate.py	34	135	const	True	False	killed
+scripts/loop_generate.py	35	160	cmp	yaml.safe_load(text) != [gen.trading(rule)]	yaml.safe_load(text) == [gen.trading(rule)]	killed
+scripts/loop_generate.py	36	161	raise	raise GenError(f'generated: {rule} cannot be written as one line')	pass	survived
+scripts/loop_generate.py	37	177	not	not existed	existed	killed
+scripts/loop_generate.py	38	195	boolop	p == ROOT / 'config' or ROOT / 'config' in p.parents	p == ROOT / 'config' and ROOT / 'config' in p.parents	killed
+scripts/loop_generate.py	39	196	raise	raise GenError(f'{flag}: is under config/; this script never writes there')	pass	killed
+scripts/loop_generate.py	40	202	cmp	Path(a).resolve() == Path(b).resolve()	Path(a).resolve() != Path(b).resolve()	killed
+scripts/loop_generate.py	41	205	return	return os.path.samefile(a, b)	return None	survived
+scripts/loop_generate.py	42	212	boolop	pairs or []	pairs and []	killed
+scripts/loop_generate.py	43	214	guard	if not sep or not sym or (not path): raise GenError(f'csv: {p!r} must be SYMBOL=PATH')	if False: raise GenError(f'csv: {p!r} must be SYMBOL=PATH')	survived
+scripts/loop_generate.py	44	248	guard	if _iso(a.date) is None: raise GenError('date: must be a date, YYYY-MM-DD')	if False: raise GenError('date: must be a date, YYYY-MM-DD')	survived
+scripts/loop_generate.py	45	251	guard	if start is None: raise GenError('start: must be a date, YYYY-MM-DD')	if False: raise GenError('start: must be a date, YYYY-MM-DD')	survived
+scripts/loop_generate.py	46	253	guard	if start > holdout.TUNING_END: raise GenError(f'start: is after {holdout.TUNING_END}; the generator scores the tuning window only')	if False: raise GenError(f'start: is after {holdout.TUNING_END}; the generator scores the tuning window only')	survived
+scripts/loop_generate.py	47	257	guard	if len(set(outs)) != len(outs): raise GenError('generated: the generated file, the log and the registry must be different files')	if False: raise GenError('generated: the generated file, the log and the registry must be different files')	killed
+scripts/loop_generate.py	48	264	guard	if log and log[-1]['date'] > a.date: raise GenError(f'log: line {len(log)}: date: is after --date {a.date}')	if False: raise GenError(f'log: line {len(log)}: date: is after --date {a.date}')	survived
+scripts/loop_generate.py	49	283	cmp	room == 0	room != 0	killed
+scripts/loop_generate.py	50	286	return	return NOTHING	return None	killed
+scripts/loop_generate.py	51	288	not	not todo	todo	killed
+scripts/loop_generate.py	52	291	return	return NOTHING	return None	killed
+scripts/loop_generate.py	53	304	guard	if sessions < gen.PERIODS: raise GenError(f'start: the common window {wstart}..{wend} holds {sessions} sessions; at least {gen.PERIODS} (one year) are needed')	if False: raise GenError(f'start: the common window {wstart}..{wend} holds {sessions} sessions; at least {gen.PERIODS} (one year) are needed')	killed
+scripts/loop_generate.py	54	329	boolop	graw and (not graw.endswith(b'\n'))	graw or not graw.endswith(b'\n')	killed
+scripts/loop_generate.py	55	348	const	0	1	killed
+scripts/loop_generate.py	56	85	return	return []	return []	survived
+scripts/loop_generate.py	57	87	raise	raise GenError(f'log: cannot read {path} ({type(e).__name__})') from None	pass	survived
+scripts/loop_generate.py	58	91	raise	raise GenError('log: not UTF-8 text') from None	pass	survived
+scripts/loop_generate.py	59	97	const	1	0	survived
+scripts/loop_generate.py	60	102	boolop	not isinstance(d, dict) or set(d) != set(LOG_FIELDS)	not isinstance(d, dict) and set(d) != set(LOG_FIELDS)	survived
+scripts/loop_generate.py	61	103	raise	"raise GenError(f""log: line {n}: must be one object with the fields {', '.join(LOG_FIELDS)}"")"	pass	survived
+scripts/loop_generate.py	62	105	raise	raise GenError(f'log: line {n}: date: must be a date as a string, YYYY-MM-DD')	pass	survived
+scripts/loop_generate.py	63	106	boolop	out and d['date'] < out[-1]['date']	out or d['date'] < out[-1]['date']	killed
+scripts/loop_generate.py	64	107	raise	raise GenError(f'log: line {n}: date: is before the line above; the log is in date order')	pass	survived
+scripts/loop_generate.py	65	117	guard	if missing_ok: return (b'', [])	if False: return (b'', [])	killed
+scripts/loop_generate.py	66	119	raise	raise GenError(f'{flag}: {path} does not exist') from None	pass	survived
+scripts/loop_generate.py	67	121	raise	raise GenError(f'{flag}: cannot read {path} ({type(e).__name__})') from None	pass	survived
+scripts/loop_generate.py	68	125	raise	raise GenError(f'{flag}: not a YAML file') from None	pass	survived
+scripts/loop_generate.py	69	127	raise	raise GenError(f'{flag}: {e}') from None	pass	killed
+scripts/loop_generate.py	70	130	not	not isinstance(doc, list)	isinstance(doc, list)	killed
+scripts/loop_generate.py	71	130	not	not all((isinstance(e, dict) for e in doc))	all((isinstance(e, dict) for e in doc))	killed
+scripts/loop_generate.py	72	141	const	1	0	killed
+scripts/loop_generate.py	73	195	cmp	p == ROOT / 'config'	p != ROOT / 'config'	killed
+scripts/loop_generate.py	74	203	const	True	False	killed
+scripts/loop_generate.py	75	214	boolop	not sep or not sym or (not path)	not sep and (not sym) and (not path)	survived
+scripts/loop_generate.py	76	215	raise	raise GenError(f'csv: {p!r} must be SYMBOL=PATH')	pass	survived
+scripts/loop_generate.py	77	249	raise	raise GenError('date: must be a date, YYYY-MM-DD')	pass	survived
+scripts/loop_generate.py	78	252	raise	raise GenError('start: must be a date, YYYY-MM-DD')	pass	survived
+scripts/loop_generate.py	79	253	cmp	start > holdout.TUNING_END	start >= holdout.TUNING_END	killed
+scripts/loop_generate.py	80	254	raise	raise GenError(f'start: is after {holdout.TUNING_END}; the generator scores the tuning window only')	pass	survived
+scripts/loop_generate.py	81	257	cmp	len(set(outs)) != len(outs)	len(set(outs)) == len(outs)	killed
+scripts/loop_generate.py	82	258	raise	raise GenError('generated: the generated file, the log and the registry must be different files')	pass	killed
+scripts/loop_generate.py	83	264	boolop	log and log[-1]['date'] > a.date	log or log[-1]['date'] > a.date	killed
+scripts/loop_generate.py	84	265	raise	raise GenError(f'log: line {len(log)}: date: is after --date {a.date}')	pass	survived
+scripts/loop_generate.py	85	283	const	0	1	killed
+scripts/loop_generate.py	86	299	guard	if sym not in csvs: raise GenError(f'csv: no bars for {sym}; give --csv {sym}=PATH')	if False: raise GenError(f'csv: no bars for {sym}; give --csv {sym}=PATH')	survived
+scripts/loop_generate.py	87	304	cmp	sessions < gen.PERIODS	sessions <= gen.PERIODS	survived
+scripts/loop_generate.py	88	305	raise	raise GenError(f'start: the common window {wstart}..{wend} holds {sessions} sessions; at least {gen.PERIODS} (one year) are needed')	pass	killed
+scripts/loop_generate.py	89	328	arith	HEADER + text	HEADER - text	killed
+scripts/loop_generate.py	90	329	not	not graw.endswith(b'\n')	graw.endswith(b'\n')	killed
+scripts/loop_generate.py	91	72	boolop	isinstance(s, str) and date.fromisoformat(s).isoformat() == s	isinstance(s, str) or date.fromisoformat(s).isoformat() == s	survived
+scripts/loop_generate.py	92	101	raise	raise GenError(f'log: line {n}: not JSON') from None	pass	killed
+scripts/loop_generate.py	93	102	not	not isinstance(d, dict)	isinstance(d, dict)	killed
+scripts/loop_generate.py	94	102	cmp	set(d) != set(LOG_FIELDS)	set(d) == set(LOG_FIELDS)	killed
+scripts/loop_generate.py	95	106	cmp	d['date'] < out[-1]['date']	d['date'] <= out[-1]['date']	killed
+scripts/loop_generate.py	96	118	return	return (b'', [])	return None	killed
+scripts/loop_generate.py	97	147	raise	raise GenError(f'{flag}: entry {i}: {err}') from None	pass	killed
+scripts/loop_generate.py	98	168	const	True	False	killed
+scripts/loop_generate.py	99	207	const	False	True	killed
+scripts/loop_generate.py	100	214	not	not sep	sep	killed
+scripts/loop_generate.py	101	214	not	not sym	sym	killed
+scripts/loop_generate.py	102	214	not	not path	path	killed
+scripts/loop_generate.py	103	261	guard	if _same_file(path, other): raise GenError(f'{flag}: --{flag} names the same file as --{name}; give an output file of its own')	if False: raise GenError(f'{flag}: --{flag} names the same file as --{name}; give an output file of its own')	killed
+scripts/loop_generate.py	104	264	cmp	log[-1]['date'] > a.date	log[-1]['date'] >= a.date	killed
+scripts/loop_generate.py	105	269	raise	raise GenError(f'rules: {e}') from None	pass	killed
+scripts/loop_generate.py	106	276	raise	raise GenError(f'trials: {e}') from None	pass	survived
+scripts/loop_generate.py	107	280	const	2	3	killed
+scripts/loop_generate.py	108	295	cmp	a.cash_rate.lower() == 'none'	a.cash_rate.lower() != 'none'	killed
+scripts/loop_generate.py	109	300	raise	raise GenError(f'csv: no bars for {sym}; give --csv {sym}=PATH')	pass	survived
+scripts/loop_generate.py	110	310	const	2	3	killed
+scripts/loop_generate.py	111	320	const	2	3	survived
+scripts/loop_generate.py	112	326	const	2	3	survived
+scripts/loop_generate.py	113	337	raise	raise	pass	killed
+scripts/loop_generate.py	114	341	const	2	3	killed
+scripts/loop_generate.py	115	72	cmp	date.fromisoformat(s).isoformat() == s	date.fromisoformat(s).isoformat() != s	killed
+scripts/loop_generate.py	116	217	arith	ROOT / p	ROOT * p	survived
+scripts/loop_generate.py	117	262	raise	raise GenError(f'{flag}: --{flag} names the same file as --{name}; give an output file of its own')	pass	killed
+scripts/loop_generate.py	118	271	const	True	False	killed
+scripts/loop_generate.py	119	271	const	False	True	killed
+scripts/loop_generate.py	120	272	const	True	False	killed
+scripts/loop_generate.py	121	272	const	True	False	killed
+scripts/loop_generate.py	122	272	const	False	True	killed
+scripts/loop_generate.py	123	296	arith	ROOT / a.cash_rate	ROOT * a.cash_rate	survived
+scripts/loop_generate.py	124	303	const	1	0	killed
+scripts/loop_generate.py	125	301	const	False	True	killed
+scripts/loop_generate.py	126	303	cmp	wstart <= b.date <= wend	wstart < b.date <= wend	survived
+scripts/loop_generate.py	127	303	cmp	wstart <= b.date <= wend	wstart <= b.date < wend	survived
+scripts/loop_generate.py	128	317	const	False	True	survived
+scripts/loop_generate.py	129	317	const	False	True	survived
