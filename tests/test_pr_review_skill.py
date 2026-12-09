@@ -120,6 +120,21 @@ def test_the_automatic_fails():
     assert "Automatic fail" in text
 
 
+def test_a35_pin_the_automatic_fail_list_word_for_word():
+    # 25.21 (P4-D, pins): today's list, exactly. 25.22 (held on question 7) widens it and flips this on purpose.
+    block = SKILL.split("   Automatic fail, whatever else is good:\n")[1].split("\n\n")[0]
+    assert block.splitlines() == [
+        "   - a change to `config/limits.yaml`;",
+        "   - a credential, key, token or account number in the diff;",
+        "   - a load of the holdout window, 2024-12-03 to 2026-12-02, by any code, test or config;",
+        "   - a real-money path: live trading, a live endpoint or key, a real order, moving money;",
+        "   - an edit to an Accepted ADR, or an ADR's status set to Accepted;",
+        "   - a trade in ANT, or code that lets one through.",
+    ]
+    for not_listed in ("CHARTER.md", "paper_rules.yaml", "settings.json", "governor.py", "paper-run.yml", "STOP"):
+        assert not_listed not in block, not_listed
+
+
 def test_a_pending_closes_edit_and_add_blocks_are_read_as_plan_changes():
     _, text = step("Review")
     assert "`## Edit`" in text and "`## Add`" in text and "plan changes" in text
