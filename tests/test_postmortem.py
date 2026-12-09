@@ -121,3 +121,58 @@ def test_the_skill_runs_it_reads_the_last_file_and_commits_it():
     assert "reads the last run's `<pc>/log/postmortem.json` first" in flat
     assert "no post-mortem today" in flat and "Commit the file with `log/` in step 7" in flat
     assert flat.index("loop_postmortem.py") < flat.index("6. **Decide.**")
+
+
+# Chunk 25.13 (acceptance A22, finding P1-E): the last file is compared with only when it is the same rule
+# and not newer; made-up curves.
+def _run(tmp_path, v, rule=None, n=None):
+    f = forward(v, [100 + i * 0.1 for i in range(len(v))])
+    if rule is not None:
+        f["results"][0]["rule"] = rule
+    (tmp_path / "f.json").write_text(json.dumps(f))
+    return lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(tmp_path / "pm.json")])
+
+
+def test_a_different_rule_in_the_last_file_is_not_compared(tmp_path):
+    v = [100 + (i % 7) - (5 if i == 12 else 0) for i in range(25)]
+    assert _run(tmp_path, v, {"symbol": "SPY", "strategy": "buyhold"}) == 0
+    assert _run(tmp_path, v + [80, 81]) == 0                            # the rule in use is now QQQ
+    s = json.loads((tmp_path / "pm.json").read_text())["since_last"]
+    assert s["previous_date"] is None and s["deeper"] is None and days(27)[25] in s["new_worst_days"]
+
+
+def test_a_same_day_rerun_keeps_the_earlier_since_last(tmp_path):
+    v = [100 + (i % 7) - (5 if i == 12 else 0) for i in range(25)]
+    assert _run(tmp_path, v) == 0
+    assert _run(tmp_path, v + [80, 81]) == 0
+    first = json.loads((tmp_path / "pm.json").read_text())
+    assert first["since_last"]["new_worst_days"]
+    assert _run(tmp_path, v + [80, 81]) == 0                            # the same forward file again
+    again = json.loads((tmp_path / "pm.json").read_text())
+    assert again["since_last"] == first["since_last"]
+
+
+def test_an_older_forward_file_is_exit_2_and_leaves_the_stored_file(tmp_path, capsys):
+    v = [100 + (i % 7) for i in range(30)]
+    assert _run(tmp_path, v) == 0
+    stored = (tmp_path / "pm.json").read_bytes()
+    capsys.readouterr()
+    assert _run(tmp_path, v[:20]) == 2
+    assert (tmp_path / "pm.json").read_bytes() == stored
+    assert "older" in capsys.readouterr().err
+
+
+def test_an_undated_forward_file_never_overwrites_a_dated_post_mortem(tmp_path, capsys):
+    v = [100 + (i % 7) for i in range(30)]
+    assert _run(tmp_path, v) == 0
+    stored = (tmp_path / "pm.json").read_bytes()
+    assert json.loads(stored)["date"]
+    f = forward([100.0], [100.0])                                        # forward_sim.py: 0 forward days
+    f.update(last_date=None, days=0, benchmark_curve=[])
+    for r in f["results"]:
+        r["curve"] = []
+    (tmp_path / "f.json").write_text(json.dumps(f))
+    capsys.readouterr()
+    assert lp.main(["--forward", str(tmp_path / "f.json"), "--out", str(tmp_path / "pm.json")]) == 2
+    assert (tmp_path / "pm.json").read_bytes() == stored
+    assert "last_date" in capsys.readouterr().err
