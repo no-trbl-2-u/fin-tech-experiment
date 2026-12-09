@@ -120,9 +120,37 @@ def test_second_line_for_a_day_is_exit_10_and_writes_nothing(box, capsys):
     assert run(box) == 0
     raw = (box / "log" / "decisions.jsonl").read_bytes()
     capsys.readouterr()
-    assert run(box, after="weekly.yaml", tried="5", first=None) == ld.ALREADY_LOGGED == 10
+    assert run(box, tried="5", first=None) == ld.ALREADY_LOGGED == 10
     assert (box / "log" / "decisions.jsonl").read_bytes() == raw
     assert "already logged" in capsys.readouterr().out
+
+
+def test_second_run_on_a_logged_day_with_a_different_rule_is_exit_2(box, capsys):
+    """A1 (P1-A, D38): a rule change cannot slip through as 'already logged'."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    raw = p.read_bytes()
+    capsys.readouterr()
+    assert run(box, after="weekly.yaml", tried="5", first=None) == 2
+    cap = capsys.readouterr()
+    err = cap.err.strip()
+    assert err.startswith("loop_decision: already logged today") and len(err.splitlines()) == 1
+    assert "buyhold" in err and "trend_weekly" in err or ("hold" in err and "weekly" in err)
+    assert cap.out == "" and p.read_bytes() == raw
+
+
+def test_second_run_on_a_logged_day_with_the_same_rule_written_differently_is_exit_10(box):
+    assert run(box) == 0
+    (box / "spelled.yaml").write_text("strategy: buyhold\nsymbol: QQQ\nvol_target: 0.150\nset_on: 2026-12-07\n"
+                                      "reason: \"new reason\"\n", encoding="utf-8")
+    assert run(box, after="spelled.yaml", first=None) == 10
+
+
+def test_second_run_compares_with_the_last_lines_rule_after_not_before(box, capsys):
+    assert run(box, after="weekly.yaml") == 0                        # logged: hold -> weekly
+    capsys.readouterr()
+    assert run(box, before="hold.yaml", after="weekly.yaml", first=None) == 10
+    assert run(box, before="weekly.yaml", after="hold.yaml", first=None) == 2
 
 
 # ---- exit 2: bad input, nothing written ---------------------------------------------------------
@@ -202,6 +230,28 @@ def test_log_without_a_final_newline_is_refused(box, capsys):
     p.write_bytes(p.read_bytes().rstrip(b"\n"))
     capsys.readouterr()
     bad(box, capsys, "newline", day="2026-12-08")
+
+
+def test_log_without_a_final_newline_writes_no_registry_line(box, capsys):
+    """A2 (P1-I): the registry is byte-identical after a refused run."""
+    assert run(box) == 0
+    p = box / "log" / "decisions.jsonl"
+    p.write_bytes(p.read_bytes().rstrip(b"\n"))
+    reg = box / "log" / "trials.jsonl"
+    (box / "f.json").write_text(json.dumps({"days": 7, "forward_start": "2026-12-03", "results": [
+        {"rule": WEEKLY_RULE, "kind": "rule", "curve": [["2026-12-03", 100.0], ["2026-12-04", 101.0]]}]}),
+        encoding="utf-8")
+    capsys.readouterr()
+    for day in ("2026-12-08", "2026-12-07"):                          # a new day, and the logged day
+        assert run(box, day=day, days=None, first=None,
+                   extra=["--forward", str(box / "f.json"), "--trials", str(reg),
+                          "--results-dir", str(box / "none")]) == 2
+        err = capsys.readouterr().err
+        assert "newline" in err and not reg.exists()
+    reg.write_text("", encoding="utf-8")
+    assert run(box, day="2026-12-08", days=None, first=None,
+               extra=["--forward", str(box / "f.json"), "--trials", str(reg), "--results-dir", str(box / "none")]) == 2
+    assert reg.read_bytes() == b""
 
 
 def test_command_line(box):

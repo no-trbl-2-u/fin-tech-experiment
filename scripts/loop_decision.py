@@ -5,9 +5,12 @@
       --forward results/forward/2026-12-07.json --trials log/trials.jsonl
 
 Exit 0: one line written; one line on stdout says what was logged.
-Exit 10: already logged today (the log's last line has this date); nothing written.
+Exit 10: already logged today (the log's last line has this date and --after is that line's rule_after
+        by rule_key); nothing written. With a different --after it is exit 2 ("already logged today",
+        naming both rules): a second run cannot change the rules file unseen (D38).
 Exit 2: bad input, or the log itself is corrupt; a message on stderr naming the flag, the field
-        or the log's line number; nothing written. Also exit 2 on a change the evidence bar refuses
+        or the log's line number; nothing written. A log whose last line has no newline is exit 2 before the
+        registry or the log is touched. Also exit 2 on a change the evidence bar refuses
         (ADR-0036, plan/18 chunk 18.7): the message starts "evidence bar refused" and names each limb
         that failed; nothing is written, neither the line nor the registry.
 
@@ -54,6 +57,10 @@ ALREADY_LOGGED = 10
 
 class RefusedError(ValueError):
     """A change the evidence bar refuses (ADR-0036)."""
+
+
+class AlreadyLoggedError(ValueError):
+    """A second run on a logged day whose --after is not the logged rule (D38)."""
 
 
 class DecisionError(ValueError):
@@ -263,13 +270,20 @@ def main(argv=None):
     counted = None
     try:
         try:
-            existing = loop_log.read(a.log)
+            existing, complete = loop_log._load(a.log)
         except (OSError, ValueError) as e:
             raise ValueError(f"decisions file: {e}") from None
+        if not complete:                                             # before anything is written (P1-I)
+            raise ValueError("decisions file: the last line does not end in a newline; fix the file first")
+        before, after = load_rule("before", a.before), load_rule("after", a.after)
         if existing and existing[-1]["date"] == a.date:
+            last = existing[-1]["rule_after"]
+            if loop_log.rule_key(after) != loop_log.rule_key(last):  # D38 (P1-A): not 'nothing to do'
+                raise AlreadyLoggedError(f"already logged today: {a.date} has a line in {a.log} whose rule_after is "
+                                 f"{paper_rules.label(last)}, but --after is {paper_rules.label(after)}; nothing "
+                                 f"written. Put the rules file back to the logged rule")
             print(f"loop_decision: already logged today: {a.date} has a line in {a.log}; nothing written")
             return ALREADY_LOGGED
-        before, after = load_rule("before", a.before), load_rule("after", a.after)
         fdoc = load_forward(a.forward) if a.forward else None
         days = forward_days(a.forward) if a.forward else a.forward_days
         pending = []
@@ -291,6 +305,9 @@ def main(argv=None):
         if a.trials:
             trials.append(a.trials, pending)
         rec = loop_log.append(a.log, d)
+    except AlreadyLoggedError as e:
+        print(f"loop_decision: {' '.join(str(e).split())}", file=sys.stderr)
+        return 2
     except RefusedError as e:
         print(f"loop_decision: evidence bar refused the change (ADR-0036); nothing written. Keep the rule in "
               f"force and log a kept line. Failing: {' '.join(str(e).split())}", file=sys.stderr)
