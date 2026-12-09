@@ -27,8 +27,13 @@ Rules (fail closed):
   account, docs/ACCOUNT-FACTS.md): a crypto sell must be <= the held qty. Alpaca reports
   crypto positions as "BTCUSD"; positions() maps them back to "BTC/USD" so the governor and
   the runner see the same symbol they order with.
-- A client exception becomes a Rejection naming only the exception type (no message,
-  in case it echoes request details).
+- A client exception names only the exception type (no message, in case it echoes request
+  details). A request that cannot be built is a Rejection (nothing was sent). A send call that
+  raises (S5-B, D27, chunk 24.9) is NOT a refusal: Alpaca may have taken the order. It writes a
+  "submit outcome unknown" note under the client_order_id, returns Pending(None, UNKNOWN), and the
+  order stays open to refresh_pending; see refresh_pending for "not received".
+- An order Alpaca ends at once (status rejected, canceled or expired, nothing filled) is a
+  Rejection with a "refusal" record (source alpaca, with order_id and status), not Pending (S5-H).
 - positions() = held positions plus the rest of every order still open at the broker (S5-C,
   chunk 24.2; see open_order_positions), so a repeat run sizes to zero. Fails closed.
 - Governor state: equity/cash/positions from the account; cumulative_loss =
@@ -45,8 +50,10 @@ Rules (fail closed):
   fetch its status and append a "fill" record for any NEW filled quantity (delta
   against what the ledger already holds for that order, price derived from the
   cumulative average) and, once the status is final, one "order_final" note.
-  Idempotent: re-running writes nothing new. max_age_minutes only decides which
-  still-open orders are reported as stale in the result; it never cancels.
+  Idempotent: re-running writes nothing new. max_age_minutes decides which still-open orders
+  are reported as stale in the result; it never cancels. An order whose send raised and that
+  Alpaca does not know (lookup 404) once older than max_age_minutes is closed with an
+  "order_final" note of status "not_received"; younger, or any other lookup error, it stays open.
 - cancel_stale(max_age_minutes): cancels open orders older than the age. CANCELS BYPASS
   THE GOVERNOR AND THE STOP FLAG: a cancel can only reduce risk. The request and its
   result are ledger notes; the order's final/partial outcome is then refreshed.
@@ -78,6 +85,10 @@ BROKER = "alpaca_paper"
 _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
 OPEN_ORDERS_PAGE = 50     # alpaca-py get_orders() returns at most 50 by default; a full page fails closed
+UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send call that raised (D27)
+ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
+ENDED_AT_ONCE = ("rejected", "canceled", "expired")   # a final status that, with nothing filled, is a rejection
+NOT_RECEIVED = "not_received"        # order_final status: a send that raised, and Alpaca has no such order
 
 
 class AdapterError(Exception):
@@ -353,13 +364,30 @@ class AlpacaPaperBroker:
         sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
         self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER,
                                       "client_order_id": coid, **sent})
-        try:
+        try:   # building the request sends nothing: a failure here is a plain refusal
             req = self._build(order, coid) if self._build_takes_coid else self._build(order)
+        except Exception as e:
+            return self._refuse("alpaca", [f"request could not be built: {type(e).__name__}"], order, coid)
+        try:
             res = self._client.submit_order(order_data=req)
         except Exception as e:
-            return self._refuse("alpaca", [f"submit failed: {type(e).__name__}"], order, coid)
+            # S5-B, D27: Alpaca may have taken the order before the call raised (a read timeout, say).
+            # Never a refusal: the order stays open to refresh_pending, which looks it up by client order id.
+            self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         "client_order_id": coid, "broker": BROKER})
+            return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
         filled = float(res.filled_qty or 0)
+        if filled <= 0 and _status(status) in ENDED_AT_ONCE:
+            # S5-H: Alpaca ended the order at once (rejected, canceled, expired) with nothing filled.
+            # It is a rejection, not pending; the refusal record closes it for refresh_pending.
+            # A zero-fill "filled" or "replaced" answer is not one: it falls through to Pending and
+            # refresh_pending looks it up again.
+            p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
+                 "order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+                 "order_id": oid, "status": _status(status)}
+            self._ledger.append("refusal", p)
+            return Rejection("alpaca", tuple(p["reasons"]))
         if filled > 0 and res.filled_avg_price is not None:
             price = float(res.filled_avg_price)
             self._ledger.append("fill", {"symbol": order.symbol, "side": order.side, "qty": filled,
@@ -383,7 +411,7 @@ class AlpacaPaperBroker:
             k = r["kind"]
             if k == "order":
                 t[coid] = {"ts": r["ts_utc"], "order": p["order"], "order_id": None, "qty": 0.0,
-                           "notional": 0.0, "final": False, "refused": False}
+                           "notional": 0.0, "final": False, "refused": False, "unknown": False}
             elif coid in t:
                 e = t[coid]
                 if k == "refusal":
@@ -398,6 +426,8 @@ class AlpacaPaperBroker:
                     e["order_id"] = e["order_id"] or p.get("order_id")
                     if p.get("msg") == "order_final":
                         e["final"] = True
+                    elif p.get("msg") == UNKNOWN:
+                        e["unknown"] = True
         return t
 
     @staticmethod
@@ -429,6 +459,11 @@ class AlpacaPaperBroker:
                 "filled_qty": cum, "avg_price": None if res.filled_avg_price is None
                 else float(res.filled_avg_price), "broker": BROKER})
             wrote = True
+        if not wrote and e.get("unknown") and not e["order_id"]:
+            # An outcome-unknown send that Alpaca now answers for, still open, nothing filled. Note its id so
+            # a later 404 cannot read it as never received (_tracked takes order_id from any note).
+            self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
+                                         "client_order_id": coid, "broker": BROKER})
         return wrote, status
 
     def refresh_pending(self, max_age_minutes, now=None):
@@ -439,7 +474,13 @@ class AlpacaPaperBroker:
             try:
                 wrote, status = self._refresh_one(coid, e)
             except Exception as ex:   # lookup failed: name the type only
-                out.errors.append((coid, type(ex).__name__))
+                if self._not_received(e, ex, now, max_age_minutes):
+                    self._ledger.append("note", {
+                        "msg": "order_final", "status": NOT_RECEIVED, "order_id": None,
+                        "client_order_id": coid, "filled_qty": 0.0, "avg_price": None, "broker": BROKER})
+                    out.updated.append(coid)
+                else:
+                    out.errors.append((coid, type(ex).__name__))
                 continue
             if wrote:
                 out.updated.append(coid)
@@ -448,6 +489,19 @@ class AlpacaPaperBroker:
                 if self._age_min(e["ts"], now) > max_age_minutes:
                     out.stale.append(coid)
         return out
+
+    def _not_received(self, e, ex, now, max_age_minutes):
+        """True only when all hold (D27, fail closed): the send call raised (an UNKNOWN note), Alpaca
+        never answered with an order id, the lookup said not found (HTTP 404, alpaca-py's
+        APIError.status_code), and the order is older than max_age_minutes, so a slow broker is not
+        read as an absent one. Any other failure leaves the order open and is reported."""
+        if not e.get("unknown") or e["order_id"]:
+            return False
+        try:
+            code = getattr(ex, "status_code", None)
+        except Exception:
+            return False
+        return code == 404 and self._age_min(e["ts"], now) > max_age_minutes
 
     def cancel_stale(self, max_age_minutes, now=None):
         """Cancel open orders older than the age. Bypasses governor and stop flag (risk-reducing)."""

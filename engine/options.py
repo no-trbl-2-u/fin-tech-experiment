@@ -211,3 +211,20 @@ def fees(side, contracts, price, fee_cfg):
         total += fee_cfg["taf_per_contract_sell"] * contracts
         total += fee_cfg["sec_fee_rate_sell"] * contracts * MULTIPLIER * price
     return total
+
+
+def underlying_is_unadjusted(meta):
+    """True only when a bars file's meta says its prices are unadjusted (`adjustment` is exactly "raw", as
+    engine.fetch writes it). Adjusted ("split", "dividend", "all"), missing, empty or malformed meta is False:
+    an unknown adjustment is never taken as raw. Pure: reads nothing but its argument (24.26, S6-H)."""
+    return isinstance(meta, dict) and isinstance(meta.get("adjustment"), str) and meta["adjustment"] == "raw"
+
+
+def require_unadjusted(meta):
+    """Raise OptionsError unless underlying_is_unadjusted(meta). An option run calls this on each underlying
+    file's meta: a strike is a real price, so it must meet real (unadjusted) bars."""
+    if underlying_is_unadjusted(meta):
+        return
+    adj = meta.get("adjustment") if isinstance(meta, dict) else None
+    what = f"adjusted ({adj!r})" if isinstance(adj, str) and adj and adj != "raw" else "of unknown adjustment"
+    raise OptionsError(f"option runs need unadjusted underlying bars; this file is {what}")

@@ -6,7 +6,13 @@ argument) plus every "fill" record (buys cost qty*price + fee, sells return qty*
 carries multiplier 100 and counts qty*multiplier*price).
 It compares them with the broker's and returns a Report. The report is appended to the
 ledger as kind "reconcile" unless record=False. Read-only against the broker.
+
+A slice (24.21, S5-E): the ledger holds the fills of a small slice (say $2,000) of a bigger account (say
+$100,000), so the broker's cash is the account's. With the account's cash at the start (the argument
+account_starting_cash, or "account_usd" on the starting_cash note) the broker's cash is read as the slice's:
+broker cash less account_starting_cash plus the slice's starting cash. Without it, cash is compared as it is.
 """
+import math
 from dataclasses import dataclass, field
 
 
@@ -22,26 +28,41 @@ class Report:
                 "ledger_positions": self.ledger_positions}
 
 
-def record_starting_cash(ledger, usd, broker=None):
+def record_starting_cash(ledger, usd, broker=None, account_usd=None):
+    """account_usd: the whole account's cash when a slice (usd) of it starts, so reconcile can compare the slice."""
     p = {"msg": "starting_cash", "usd": float(usd)}
     if broker:
         p["broker"] = broker
+    if account_usd is not None:
+        p["account_usd"] = float(account_usd)
     return ledger.append("note", p)
 
 
+def _good_usd(v):
+    return type(v) in (int, float) and math.isfinite(v) and v > 0
+
+
 def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=None,
-              qty_tolerance=1e-6, broker=None, record=True):
+              qty_tolerance=1e-6, broker=None, record=True, account_starting_cash=None):
     """tolerance is in USD (cash); qty_tolerance in shares. broker filters fills by their
-    "broker" field (SimBroker fills have none, so leave None for it)."""
+    "broker" field (SimBroker fills have none, so leave None for it). A starting_cash note counts when it
+    names no broker or the same one. account_starting_cash: see the module note (a slice of an account)."""
     diffs, pos, start = [], {}, starting_cash
-    cash = None
+    acct, acct_set = account_starting_cash, account_starting_cash is not None
+    cash, note_seen = None, False
     for r in ledger:
         p = r["payload"]
+        if r["kind"] == "note" and p.get("msg") == "starting_cash":
+            if note_seen is False and p.get("broker") in (None, broker):      # the first note that applies
+                note_seen = True
+                if start is None:
+                    start = float(p["usd"])
+                if not acct_set and "account_usd" in p:
+                    acct, acct_set = p["account_usd"], True
+            continue
         if broker is not None and p.get("broker") != broker:
             continue
-        if r["kind"] == "note" and p.get("msg") == "starting_cash" and start is None:
-            start = float(p["usd"])
-        elif r["kind"] == "fill":
+        if r["kind"] == "fill":
             q, px, fee = float(p["qty"]), float(p["price"]), float(p.get("fee", 0.0) or 0.0)
             mult = float(p.get("multiplier", 1) or 1)       # an option fill: 100 shares a contract
             sign = 1 if p["side"] == "buy" else -1
@@ -53,9 +74,16 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
         led_cash = None
     else:
         led_cash = start + (cash or 0.0)
-        d = float(broker_cash) - led_cash
-        if abs(d) > tolerance:
-            diffs.append({"item": "cash", "ledger": led_cash, "broker": float(broker_cash), "diff": d})
+        broker_cash = float(broker_cash)
+        if acct_set and not _good_usd(acct):
+            diffs.append({"item": "account_starting_cash", "ledger": None, "broker": None,
+                          "diff": "account starting cash is not a positive number: cannot compare the slice"})
+        else:
+            if acct_set:
+                broker_cash = broker_cash - float(acct) + start       # the account's cash read as the slice's
+            d = broker_cash - led_cash
+            if abs(d) > tolerance:
+                diffs.append({"item": "cash", "ledger": led_cash, "broker": broker_cash, "diff": d})
     pos = {s: q for s, q in pos.items() if abs(q) > qty_tolerance}
     bp = {s: float(q) for s, q in dict(broker_positions).items() if abs(float(q)) > qty_tolerance}
     for s in sorted(set(pos) | set(bp)):

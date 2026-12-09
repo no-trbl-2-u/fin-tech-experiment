@@ -167,7 +167,10 @@ def load_bars_csv(path, symbol="SPY", clock=None, asset_class="us_equity"):
     try:
         with open(path, newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
-            if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS):
+            names = None if reader.fieldnames is None else [c.strip() for c in reader.fieldnames]
+            if names != list(COLUMNS):
+                if names is not None and [c.lower() for c in names] == list(COLUMNS):
+                    raise DataError(f"header names must be lower case: {','.join(COLUMNS)}, not {','.join(names)}")
                 raise DataError(f"header must be exactly {','.join(COLUMNS)}")
             for n, r in enumerate(reader, start=2):
                 try:

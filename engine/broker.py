@@ -125,6 +125,7 @@ COST_MODEL = 1
 # scale_costs keeps whole numbers whole. scripts/forward_sim.py holds the same number under the same name.
 STRESS_MULTIPLIER = 2
 MIN_NOTIONAL_USD = 1.0
+OPTION_MIN_TICK = 0.01        # an option buy filled under one tick is refused (24.26)
 QTY_SCALE = 10 ** 6
 
 
@@ -444,11 +445,15 @@ class SimBroker:
         if option:
             if contract.expiry < bar.date:
                 return self._refuse("broker", [f"option expired on {contract.expiry}"], order)
+            if order.side == "buy" and contract.expiry <= bar.date:     # on its expiry day it prices at intrinsic: nothing to buy (D36)
+                return self._refuse("broker", [f"no buy on or after the option's expiry date {contract.expiry}"], order)
             try:
                 mid = self._option_mid(contract, bar.date)
             except BrokerError as e:
                 return self._refuse("broker", [str(e)], order)
             price = opt.fill_price(mid, order.side, self._opts["fill_point"], self._opts["half_spread"])
+            if order.side == "buy" and not price >= OPTION_MIN_TICK:        # never a free option, nor one under a tick (also refuses nan)
+                return self._refuse("broker", [f"option fill price is under one tick of {OPTION_MIN_TICK} ({price})"], order)
             fee = opt.fees(order.side, order.qty, price, self._opts["fees"])
         else:
             c = self._costs.get("crypto") if crypto else self._costs

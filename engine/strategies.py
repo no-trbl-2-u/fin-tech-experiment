@@ -18,9 +18,10 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   completed month-end, hold if that close is above the close `months` month-ends earlier
   (adjusted prices, so dividends count), else cash. A calendar month with no bar at all
   between the two closes is cash.
-- VolTarget(inner, target=0.15, lookback=21, step=0.25, periods=252): scales the inner rule's weight by
+- VolTarget(inner, target=0.15, lookback=21, step=0.25, periods=252, rebalance="weekly"): scales the inner rule's weight by
   min(1, target / realised volatility), volatility measured on daily closes over `lookback`
-  sessions ending at the last completed week-end (Moreira & Muir 2017, volatility-managed
+  sessions ending at the last completed week-end (rebalance="monthly": the last completed
+  month-end, so the scale changes only on a month's last session) (Moreira & Muir 2017, volatility-managed
   portfolios), annualised with `periods` bars a year (252 for a stock, 365 for a pair; see
   `periods_per_year`); a look-back of equal closes gives weight 0. Rounded DOWN to `step` so the weight changes rarely; long only, never above 1.
 - Rotate(inner, alt): wraps a one-symbol rule; when the rule says cash, hold `alt` instead
@@ -264,7 +265,7 @@ def periods_per_year(symbol):
 
 
 class VolTarget:
-    def __init__(self, inner, target=0.15, lookback=21, step=0.25, periods=252):
+    def __init__(self, inner, target=0.15, lookback=21, step=0.25, periods=252, rebalance="weekly"):
         if not (isinstance(target, (int, float)) and 0 < target <= 2):
             raise ValueError("target must be in (0, 2]")
         if not isinstance(lookback, int) or isinstance(lookback, bool) or lookback < 5:
@@ -273,6 +274,9 @@ class VolTarget:
             raise ValueError("step must be in (0, 1]")
         if not isinstance(periods, int) or isinstance(periods, bool) or periods < 1:
             raise ValueError("periods must be a positive integer")
+        if rebalance not in ("weekly", "monthly") or not isinstance(rebalance, str):
+            raise ValueError("rebalance must be 'weekly' or 'monthly'")
+        self.rebalance = rebalance
         self.inner, self.symbol, self.periods = inner, inner.symbol, periods
         self.target, self.lookback, self.step = float(target), lookback, float(step)
 
@@ -281,7 +285,12 @@ class VolTarget:
         if not mine:
             return 0.0
         end = len(mine)
-        if not ctx.is_week_end:                      # use the last COMPLETED week only
+        if self.rebalance == "monthly":
+            if not ctx.is_month_end:                 # use the last COMPLETED month only
+                ym = (mine[-1].date.year, mine[-1].date.month)
+                while end > 0 and (mine[end - 1].date.year, mine[end - 1].date.month) == ym:
+                    end -= 1
+        elif not ctx.is_week_end:                    # use the last COMPLETED week only
             wk = mine[-1].date.isocalendar()[:2]
             while end > 0 and mine[end - 1].date.isocalendar()[:2] == wk:
                 end -= 1

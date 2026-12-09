@@ -1,0 +1,23 @@
+# Experiment 0028 grid, window 2: the same four rows on the Nasdaq-100 long history, 1987-2015. Mirrors the
+# experiment 0027 spec (2026-12-08b-grid.yaml) except for the strategies list. Price-only benchmark (S&P 500
+# price index) and cash at the T-bill rate, as 0022 and 0027 ran. The first row has neither new key.
+# Owner decision: "Test only, decide later", round 6, 2026-12-08 (plan/22-turnover-dial.md).
+# "QQQ" labels data/long/nasdaq100_daily.csv (FRED, price only); "SPY" labels data/long/sp500_price_daily.csv.
+calendar: false
+symbols: [QQQ]
+csv: {QQQ: data/long/nasdaq100_daily.csv}
+benchmark: {symbol: SPY, csv: data/long/sp500_price_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 1987-01-02, end: 2017-12-31}     # tuning end 2015-12-31
+holdout_years: 2
+capital: 2000
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15}                                          # reference: weekly, step 0.25
+  - {name: buyhold, vol_target: 0.15, vol_rebalance: monthly}                  # V1
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.5}                           # V2
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.5, vol_rebalance: monthly}   # V3
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}
