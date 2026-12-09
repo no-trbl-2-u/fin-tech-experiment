@@ -13,3 +13,12 @@ Code: `engine/intraday/clock.py`. Tests: `tests/test_intraday_clock.py`.
 - `range_slots(minutes)` gives the opening-range bar starts for 5, 15 or 30 minutes; any other length is refused.
 - `day_clock(day, close=None)` bundles slots, window and flat time for one session; the close comes from the calendar when not given.
 - Calendar (D127): `session_close(day)`, `early_closes(first, last)` and `require_calendar()` use `exchange_calendars` (XNYS), imported only inside those functions. A non-session day is refused. Without the package they raise `ClockError`, and the run calls `require_calendar()` first, so it refuses to start without it. Slot arithmetic needs no calendar; the calendar tests use `pytest.importorskip`.
+
+## Attempt list (chunk 29.7, D124)
+
+Code: `engine/intraday/attempts.py`. Tests: `tests/test_intraday_attempts.py`.
+
+- One append-only file, `results/intraday/attempts.jsonl` (any other path is refused): one line per version per run, with the fields of `engine.trials.FIELDS` and `source: "intraday"`, `run: "I-0001"`, `key` the version's name, `rule` the version's dials and cost multiplier. `engine.trials.check` refuses that source (pinned by a test), so a line cannot enter `log/trials.jsonl`; `engine/trials.py` is not edited and nothing here reads or writes the daily registry.
+- `append_run(path, results)` takes results that each carry a bool `attempt` (no default). A result with `attempt: false` (the 0.25% risk runs) writes no line. A version already on the list for the run, or named twice, is refused with nothing written; the module has no function that rewrites or removes a line. A window ending after 2024-12-02 is refused.
+- `count(path)` is the number of lines: the N of the Deflated Sharpe. `read(path)` re-checks every line and refuses a last line with no newline.
+- The result files under `results/intraday/` sit in a folder `trials.from_results_dir` does not enter, so the daily registry, `trials.counts` and `loop_decision.registry_lines` do not change (tested byte for byte, A12).
