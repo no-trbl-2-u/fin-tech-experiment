@@ -206,8 +206,9 @@ def weekly(curve):
     return out
 
 
-def score(rule, bars, limits, costs, start, capital=CAPITAL, cash_rate=None):
-    """Score `rule` on its symbol's `bars` from `start` to the last bar on or before TUNING_END.
+def score(rule, bars, limits, costs, start, capital=CAPITAL, cash_rate=None, end=None):
+    """Score `rule` on its symbol's `bars` from `start` to `end` (default: the last bar on or before TUNING_END).
+    The caller of a run with several rules gives them all the same `start` and `end` (27.2).
 
     `bars` must hold no bar after TUNING_END (HoldoutError otherwise): load them with
     `engine.data.load_tuning_bars`. Returns {"rule", "key", "window", "metrics", "returns"}."""
@@ -215,7 +216,8 @@ def score(rule, bars, limits, costs, start, capital=CAPITAL, cash_rate=None):
     check_bars(bars, f"{rule['symbol']} bars")
     if not bars:
         raise GeneratorError(f"{rule['symbol']}: no bars to score")
-    end = max(b.date for b in bars)                      # on or before TUNING_END: check_bars says so
+    last = max(b.date for b in bars)                     # on or before TUNING_END: check_bars says so
+    end = last if end is None else min(end, last)
     if isinstance(start, str):
         start = date.fromisoformat(start)
     tally = _Tally()
