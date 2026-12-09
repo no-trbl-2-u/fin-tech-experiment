@@ -13,7 +13,9 @@ Exit 0: at least one rule kept: one entry appended to the generated file and one
         for each; one line on stdout for each.
 Exit 10: nothing kept and nothing written: the day's cap is reached (DAILY_CAP lines of the log
         carry `--date`), or every proposal is already in one of the three files.
-Exit 2: bad input or a failed run, nothing written; a message on stderr naming the flag or file.
+Exit 2: bad input or a failed run, nothing written; a message on stderr naming the flag or file. Bad input
+        includes no `--trials`, an output file (`--generated`, `--log`, `--trials`) that is the same file as
+        `--rules`, `--candidates` or `--archive`, and a common window under 252 sessions (27.3).
 
 Writing order: the trial registry first (`--trials`, `engine.trials.append`, the only writer): one
 line for every rule scored, kept or not, so N grows with every try (ADR-0036); a rule scored again
@@ -24,8 +26,9 @@ log: both or neither. If either of those fails the run exits 2, and the registry
 Bars (ADR-0039): each symbol's CSV (`--csv SYMBOL=PATH`; defaults SPY = data/long/sp500_price_daily.csv,
 QQQ = data/long/nasdaq100_daily.csv, both price only) is read through `engine.data.load_tuning_bars`,
 which returns no bar after 2024-12-02 and refuses the sealed file and data/forward/. The generator
-refuses any later bar again before it scores. The window runs from `--start` (default 1990-01-02, so
-four years of warm-up for a 24-month signal) to the last bar on or before 2024-12-02. Cash earns the
+refuses any later bar again before it scores. One window serves the whole run (27.2): from the later of
+`--start` (default 1990-01-02) and the latest first bar of the proposals' symbols, to the earliest last bar
+(all on or before 2024-12-02); it is printed as `common window`. Cash earns the
 1-month T-bill rate of `--cash-rate` (default data/long/rf_daily.csv; `none` for no interest).
 
 This script reads no git and no network, writes only the files it is given (never one under
@@ -194,6 +197,16 @@ def _not_config(flag, path):
     return p
 
 
+def _same_file(a, b):
+    """True if the two paths are one file: the same resolved path, or one inode (a link, a different spelling)."""
+    if Path(a).resolve() == Path(b).resolve():
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def _csv_map(pairs):
     out = dict(DEFAULT_CSV)
     for p in pairs or []:
@@ -219,7 +232,7 @@ def parser():
     ap.add_argument("--generated", required=True, help="generated.yaml; made if it does not exist, appended to")
     ap.add_argument("--archive", required=True, help="generated-archive.yaml, read only; a missing file is empty")
     ap.add_argument("--log", required=True, help="log/generated.jsonl; made if it does not exist")
-    ap.add_argument("--trials", help="the trial registry (log/trials.jsonl): one line per rule scored")
+    ap.add_argument("--trials", required=True, help="the trial registry (log/trials.jsonl): one line per rule scored")
     ap.add_argument("--date", required=True, help="the loop day, YYYY-MM-DD; the cap counts the log's lines of it")
     ap.add_argument("--start", default=DEFAULT_START, help=f"first day scored (default {DEFAULT_START})")
     ap.add_argument("--csv", action="append", metavar="SYMBOL=PATH", help="a symbol's daily bars (repeatable)")
@@ -240,10 +253,13 @@ def main(argv=None):
         if start > holdout.TUNING_END:
             raise GenError(f"start: is after {holdout.TUNING_END}; the generator scores the tuning window only")
         outs = [_not_config("generated", a.generated), _not_config("log", a.log)]
-        if a.trials:
-            outs.append(_not_config("trials", a.trials))
+        outs.append(_not_config("trials", a.trials))
         if len(set(outs)) != len(outs):
             raise GenError("generated: the generated file, the log and the registry must be different files")
+        for flag, path in (("generated", a.generated), ("log", a.log), ("trials", a.trials)):
+            for name, other in (("rules", a.rules), ("candidates", a.candidates), ("archive", a.archive)):
+                if _same_file(path, other):
+                    raise GenError(f"{flag}: --{flag} names the same file as --{name}; give an output file of its own")
         log = read_log(a.log)
         if log and log[-1]["date"] > a.date:
             raise GenError(f"log: line {len(log)}: date: is after --date {a.date}")
@@ -254,11 +270,10 @@ def main(argv=None):
         _, cands = read_rules("candidates", a.candidates)
         graw, generated = read_rules("generated", a.generated, missing_ok=True, strict=False)
         _, archived = read_rules("archive", a.archive, missing_ok=True, archive=True, strict=False)
-        if a.trials:
-            try:
-                trials.read(a.trials)
-            except trials.TrialsError as e:
-                raise GenError(f"trials: {e}") from None
+        try:
+            trials.read(a.trials)
+        except trials.TrialsError as e:
+            raise GenError(f"trials: {e}") from None
         csvs = _csv_map(a.csv)
     except GenError as e:
         print(f"loop_generate: bad input: {' '.join(str(e).split())}", file=sys.stderr)
@@ -285,6 +300,10 @@ def main(argv=None):
                 raise GenError(f"csv: no bars for {sym}; give --csv {sym}=PATH")
             feeds[sym] = load_tuning_bars(csvs[sym], symbol=sym, clock=SessionClock(use_calendar=False))
         wstart, wend = common_window(feeds, start)
+        sessions = min(sum(1 for b in bars if wstart <= b.date <= wend) for bars in feeds.values())
+        if sessions < gen.PERIODS:
+            raise GenError(f"start: the common window {wstart}..{wend} holds {sessions} sessions; "
+                           f"at least {gen.PERIODS} (one year) are needed")
         scores = [gen.score(r, feeds[r["symbol"]], limits, costs, wstart, cash_rate=rates, end=wend) for r in todo]
     except (GenError, gen.GeneratorError, holdout.HoldoutError, DataError, BrokerError, OSError, ValueError) as e:
         print(f"loop_generate: bad input: {' '.join(str(e).split())}; nothing written", file=sys.stderr)
@@ -300,13 +319,11 @@ def main(argv=None):
         print(f"loop_generate: bad input: {e}; nothing written", file=sys.stderr)
         return 2
 
-    added = []
-    if a.trials:
-        try:
-            added = trials.append(a.trials, [gen.trial_line(s, a.date, costs) for s in scores])
-        except (OSError, trials.TrialsError) as e:
-            print(f"loop_generate: cannot write the registry ({e}); nothing written", file=sys.stderr)
-            return 2
+    try:
+        added = trials.append(a.trials, [gen.trial_line(s, a.date, costs) for s in scores])
+    except (OSError, trials.TrialsError) as e:
+        print(f"loop_generate: cannot write the registry ({e}); nothing written", file=sys.stderr)
+        return 2
     existed = os.path.exists(a.generated)
     data = text if graw else HEADER + text
     if graw and not graw.endswith(b"\n"):
@@ -320,15 +337,14 @@ def main(argv=None):
             raise
     except OSError as e:
         print(f"loop_generate: cannot write ({type(e).__name__}); generated file and log unchanged"
-              + (f"; {len(added)} registry lines kept" if a.trials else ""), file=sys.stderr)
+              + f"; {len(added)} registry lines kept", file=sys.stderr)
         return 2
     for s in kept:
         sh = s["metrics"]["sharpe"]
         print(f"loop_generate: {a.date} proposed {s['key']} (Sharpe {'n/a' if sh is None else f'{sh:.2f}'}, "
               f"{s['window']['start']}..{s['window']['end']}) -> {a.generated}")
     print(f"loop_generate: scored {len(scores)}, kept {len(kept)} of {room} allowed today; "
-          + (f"registry: {len(added)} line{'' if len(added) == 1 else 's'} added -> {a.trials}" if a.trials
-             else "no registry given"))
+          + f"registry: {len(added)} line{'' if len(added) == 1 else 's'} added -> {a.trials}")
     return 0
 
 

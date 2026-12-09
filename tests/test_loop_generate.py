@@ -158,6 +158,54 @@ def test_27_2_a5_with_one_symbol_the_window_is_the_feeds_own(box, capsys):
     assert "common window 2023-06-01..2024-12-02" in capsys.readouterr().out
 
 
+# ---- 27.3: no registry, an output that is an input, a window too short -----------------------------------------
+
+def test_27_3_a6_without_trials_exits_2_and_writes_nothing(box, capsys):
+    a = args(box)
+    i = a.index("--trials")
+    del a[i:i + 2]
+    before = snapshot(box)
+    with pytest.raises(SystemExit) as e:
+        lg.main(a)
+    assert e.value.code == 2
+    assert snapshot(box) == before
+    assert "--trials" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["generated", "log", "trials"])
+@pytest.mark.parametrize("target", ["rules.yaml", "candidates.yaml", "generated-archive.yaml"])
+@pytest.mark.parametrize("spelling", ["plain", "dotted", "symlink"])
+def test_27_3_a7_an_output_that_is_an_input_exits_2_and_changes_nothing(box, capsys, flag, target, spelling):
+    (box / "generated-archive.yaml").write_text("- {symbol: SPY, strategy: tsmom, months: 7, archived_on: '2026-12-01', "
+                                                "reason: x}\n", encoding="utf-8")
+    real = box / target
+    if spelling == "plain":
+        name = str(real)
+    elif spelling == "dotted":
+        name = str(box / "log" / ".." / target)
+    else:
+        (box / "alias.yaml").symlink_to(real)
+        name = str(box / "alias.yaml")
+    a = args(box)
+    a[a.index(f"--{flag}") + 1] = name
+    before = snapshot(box)
+    assert lg.main(a) == 2
+    assert snapshot(box) == before
+    err = capsys.readouterr().err
+    assert "loop_generate:" in err and f"--{flag}" in err and "same file" in err
+
+
+@pytest.mark.parametrize("start", ["2024-12-02", "2024-11-29", "2024-01-02"])
+def test_27_3_a8_a_window_under_252_sessions_exits_2_with_a_message(box, capsys, start):
+    a = args(box)
+    a[a.index("--start") + 1] = start
+    before = snapshot(box)
+    assert lg.main(a) == 2
+    assert snapshot(box) == before                                    # no registry line either
+    err = capsys.readouterr().err
+    assert "252" in err and "Traceback" not in err and "loop_generate:" in err
+
+
 # ---- A4: at most 3 a day, counted from the log -----------------------------------------------------------
 
 def test_cap_three_a_day_and_a_rerun_adds_none(box, capsys):
