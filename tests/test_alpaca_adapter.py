@@ -660,3 +660,74 @@ def test_l1_zero_qty_filled_or_replaced_answer_is_pending_not_a_rejection(tmp_pa
     r = br.submit(order())
     assert isinstance(r, Pending) and r.order_id == "z1"
     assert not any(x["kind"] == "refusal" for x in led)
+
+
+# --- spec 28.3: today's loss from the account, and the age of a waiting order (MU-S, MU-Z) ---
+def _mu_limits(stop_pct=5):
+    lim = relaxed_limits()
+    lim.pop("daily_loss_stop_usd")
+    lim["daily_loss_stop_pct"] = stop_pct
+    return lim
+
+
+# A stop of 5% of equity 9,400 is $470. last_equity 10,000 is a fall of 600 (6%): refused.
+# last_equity 9,700 is a fall of 300 (3%): allowed.
+def test_mu_s_a_six_percent_fall_refuses_an_opening_buy(tmp_path):
+    c = FakeClient(equity=9_400.0, cash=9_400.0, last_equity=10_000.0)
+    br, led = build(tmp_path, client=c, limits=_mu_limits())
+    r = br.submit(order())
+    assert isinstance(r, Rejection) and r.source == "governor"
+    assert any("daily loss stop reached" in x for x in r.reasons)
+    assert c.submitted == []
+    assert br._account_state()["today_loss_usd"] == pytest.approx(600.0)
+
+
+def test_mu_s_a_three_percent_fall_allows_an_opening_buy(tmp_path):
+    c = FakeClient(equity=9_400.0, cash=9_400.0, last_equity=9_700.0)
+    br, led = build(tmp_path, client=c, limits=_mu_limits())
+    assert not isinstance(br.submit(order()), Rejection)
+    assert len(c.submitted) == 1
+    assert br._account_state()["today_loss_usd"] == pytest.approx(300.0)
+
+
+@pytest.mark.parametrize("last_equity", [9_400.0, 9_000.0, 9_399.0])
+def test_mu_s_no_fall_is_a_loss_of_exactly_zero(tmp_path, last_equity):
+    # last_equity equal to equity, far below it, or one dollar below it: never a loss
+    c = FakeClient(equity=9_400.0, cash=9_400.0, last_equity=last_equity)
+    br, _ = build(tmp_path, client=c, limits=_mu_limits())
+    loss = br._account_state()["today_loss_usd"]
+    assert loss == 0.0 and isinstance(loss, float)
+
+
+def _mu_z_pending(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)
+    c.orders[coid] = api_order(coid, "new")
+    t0 = datetime.fromisoformat(next(r for r in led if r["kind"] == "order")["ts_utc"])
+    return br, c, coid, t0
+
+
+def test_mu_z_an_order_two_minutes_old_is_not_stale(tmp_path):
+    br, c, coid, t0 = _mu_z_pending(tmp_path)
+    now = t0 + timedelta(minutes=2)
+    assert br.refresh_pending(30, now=now).stale == []
+    r = br.cancel_stale(30, now=now)
+    assert c.cancelled == [] and r.still_open == [coid]
+
+
+def test_mu_z_an_order_forty_five_minutes_old_is_stale_and_cancelled(tmp_path):
+    br, c, coid, t0 = _mu_z_pending(tmp_path)
+    now = t0 + timedelta(minutes=45)
+    assert br.refresh_pending(30, now=now).stale == [coid]
+    c.orders[coid] = api_order(coid, "canceled")
+    br.cancel_stale(30, now=now)
+    assert c.cancelled == ["abc-1"]
+
+
+def test_mu_z_the_age_is_in_minutes_at_the_edge(tmp_path):
+    # 30 minutes old with a 30-minute limit is not over it; 30.5 minutes is (30.5 * 60 / 61 = 30
+    # would hide it if the divisor were 61)
+    br, c, coid, t0 = _mu_z_pending(tmp_path)
+    assert br.refresh_pending(30, now=t0 + timedelta(minutes=30)).stale == []
+    assert br.refresh_pending(30, now=t0 + timedelta(minutes=30, seconds=30)).stale == [coid]
+    assert br.cancel_stale(30, now=t0 + timedelta(minutes=30)).still_open == [coid]
+    assert c.cancelled == []
