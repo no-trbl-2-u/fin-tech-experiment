@@ -282,7 +282,9 @@ class AlpacaPaperBroker:
         if side != "buy":
             for sym, q in sells.items():
                 pos[sym] = pos.get(sym, 0.0) - q
-        return pos
+        # Netting adds floats (1.1 - 1.0 = 0.10000000000000009); round to Alpaca's finest quantity (9
+        # decimals) so the run, its sell cap and the governor all compare the same number.
+        return {sym: round(q, 9) for sym, q in pos.items()}
 
     def cash(self):
         return float(self._client.get_account().cash)

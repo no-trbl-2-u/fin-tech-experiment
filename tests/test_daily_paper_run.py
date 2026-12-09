@@ -491,6 +491,17 @@ def test_a_sell_is_never_larger_than_held_minus_open_sells(env, monkeypatch, cap
     assert t.submitted == [("REQ", "SPY", "sell", 6.0)]
 
 
+@pytest.mark.parametrize("held,open_sell,want", [("1.1", 1.0, 0.1), ("10.123456", 3.1, 7.023456)])
+def test_a_netted_exit_sell_is_floored_to_six_decimals(env, monkeypatch, held, open_sell, want):
+    # Netted float arithmetic (1.1 - 1.0 = 0.10000000000000009) must not reach the broker.
+    t = Openable([_open("SPY", "sell", open_sell)], equity=100_000.0,
+                 positions=[NS(symbol="SPY", qty=held, current_price="500")])
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
+    assert rc == 0
+    assert t.submitted == [("REQ", "SPY", "sell", want)]
+    assert repr(t.submitted[0][3]) == repr(want)
+
+
 def test_an_open_order_in_a_symbol_the_run_does_not_trade_is_noted_not_sized(env, monkeypatch, capsys):
     t = Openable([_open("AAPL", "buy", 1)], equity=100_000.0)
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON))

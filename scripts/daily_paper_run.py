@@ -36,7 +36,7 @@ from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.safety import Safety  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
-from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, weights_to_orders  # noqa: E402
+from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
 from run_backtest import find_experiment  # noqa: E402
 
@@ -186,7 +186,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         if o.side == "sell":
             # Never sell more than held minus open sells; an earlier open buy must not turn the exit
             # into a refused short. Nothing is cancelled.
-            room = max(0.0, broker.positions({o.symbol: o.est_price}, "sell").get(o.symbol, 0.0))
+            # Netted positions are floats; floor both sides to 6 decimals so no float noise is sent.
+            o = replace(o, qty=floor_qty(o.qty))
+            room = floor_qty(max(0.0, broker.positions({o.symbol: o.est_price}, "sell").get(o.symbol, 0.0)))
             if o.qty > room + 1e-9:
                 out(f"  sell {o.qty:.6f} {o.symbol} capped at {room:.6f} (held minus open sells)")
                 if room <= 0:
