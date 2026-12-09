@@ -58,6 +58,17 @@ REPO = "repos/{owner}/{repo}"  # gh fills the placeholders in from the checkout 
 GH_TIMEOUT_SECONDS = 120
 
 
+NAME_CUT = 60  # a file name in an error line is cut to this many characters
+
+
+def _name(path):
+    """A file name as one safe piece of an error line: printable ASCII only (anything else, a newline or an
+    escape included, becomes `?`), cut to NAME_CUT characters."""
+    text = str(path)
+    safe = "".join(c if " " <= c <= "~" else "?" for c in text[:NAME_CUT])
+    return safe + ("..." if len(text) > NAME_CUT else "")
+
+
 class GhError(Exception):
     """A `gh` call that gave no usable reply."""
 
@@ -150,7 +161,7 @@ def hold_input(number, run=run_gh, expect_head=None):
     for i in items:
         key = pr_hold.normalise_path(i["path"]).lower()
         if key in seen:
-            raise ValueError(f"{i['path']} is listed twice")
+            raise ValueError(f"{_name(i['path'])} is listed twice")
         seen.add(key)
 
     texts = {}
@@ -162,7 +173,7 @@ def hold_input(number, run=run_gh, expect_head=None):
             try:
                 both.append(raw.decode("utf-8"))
             except UnicodeDecodeError as e:
-                raise ValueError(f"{path} at {sha} is not UTF-8") from e
+                raise ValueError(f"{_name(path)} at {sha} is not UTF-8") from e
         texts[path] = tuple(both)
     return build_items(pages, texts)
 
