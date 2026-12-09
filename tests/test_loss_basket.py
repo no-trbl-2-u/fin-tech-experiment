@@ -30,6 +30,14 @@ def test_cvar_is_the_mean_of_the_worst_five_percent_as_a_loss():
         m.cvar([])
 
 
+def test_a45_cvar_tail_is_the_ceiling_of_five_percent_of_the_days():
+    # 26.20 (PL-A, plant 4: int for ceil): the tail is ceil(5% of n) days, never fewer
+    assert m.cvar([-0.10, -0.04] + [0.01] * 19) == pytest.approx(0.07)     # 21 returns: 5% is 1.05, so 2 days
+    assert m.cvar([0.01] * 19 + [-0.04, -0.10] + [0.01] * 19) == pytest.approx(0.07)   # 39: 1.95, so 2 days
+    assert m.cvar([-0.10] + [0.01] * 19) == pytest.approx(0.10)            # exactly 20: 1.0, so 1 day
+    assert m.cvar([-0.03]) == pytest.approx(0.03)                          # one return: its own loss
+
+
 def test_ulcer_time_under_water_and_worst_window_by_hand():
     v = [100, 110, 99, 88, 110, 121]                    # drawdowns 0, 0, .1, .2, 0, 0
     assert m.ulcer_index(v) == pytest.approx(math.sqrt((0.01 + 0.04) / 6))
