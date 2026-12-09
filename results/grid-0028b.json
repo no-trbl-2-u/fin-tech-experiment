@@ -1,0 +1,765 @@
+{
+ "best": {
+  "by": "gate then return",
+  "combo": {
+   "cost_multiplier": 1,
+   "strategy": "buyhold",
+   "symbol": "QQQ",
+   "vol_target": 0.15
+  },
+  "metrics": {
+   "after_tax_total_return": 18.516293689576408,
+   "benchmark_cagr": 0.07569065811441744,
+   "benchmark_cvar95": 0.02736438473718408,
+   "benchmark_max_drawdown": 0.5677538775030553,
+   "benchmark_total_return": 7.293527960562322,
+   "cagr": 0.11783279705756189,
+   "cash_interest": 4148.7353006608955,
+   "cvar95": 0.018380115556996368,
+   "cvar_ok": true,
+   "cvar_ratio": 0.6716802052567459,
+   "dd_ratio": 0.44893272617356617,
+   "drawdown_ok": true,
+   "end": "2015-12-31",
+   "end_equity": 50542.94772686729,
+   "gate_pass": true,
+   "max_drawdown": 0.25488329602305954,
+   "realised_pnl": 43811.099481482765,
+   "refusals": 0,
+   "return_diff": 16.977945902871323,
+   "return_ok": true,
+   "shortfall": 0.0,
+   "start": "1987-01-02",
+   "start_equity": 2000.0,
+   "total_return": 24.271473863433645,
+   "trades": 339,
+   "verdict_label": "tuning-window only, not a pass"
+  },
+  "verdict_label": "tuning-window only, not a pass"
+ },
+ "data_sha256": {
+  "data/long/nasdaq100_daily.csv": "de7cd98d1f9e20c7da40f2920998cc8181d7a7d0b264ddb0702921407cd49854",
+  "data/long/rf_daily.csv": "29aba524672a72cb989ced5d902ab9aa0719120dd0e7e1226ca0c12cce799ae3",
+  "data/long/sp500_price_daily.csv": "74a237d966c8a6c0ded261c24f299d0efbcffc6584649ff0fcb52eb29ea0129b"
+ },
+ "dials": {
+  "cost_multiplier": [
+   1
+  ],
+  "strategy": [
+   "buyhold+vt15",
+   "buyhold+vt15+monthly",
+   "buyhold+vt15+step50",
+   "buyhold+vt15+step50+monthly"
+  ],
+  "symbol": [
+   "QQQ"
+  ]
+ },
+ "engine_commit": "f06461a66cd91dc423c7b663d21ad7cba02797e0",
+ "engine_dirty": false,
+ "limits_version": "sha256:98df67cc3399a5fbb0ed317a3d3efe8f28a4db367484a2ba47e632544d946d63",
+ "meta": {
+  "attempt_count": 4,
+  "capital": 2000.0,
+  "cash_rate": "data/long/rf_daily.csv",
+  "cost_model": 1,
+  "counts_as_result": true,
+  "experiment": "0028",
+  "experiment_status": "counts",
+  "gate": "return >= benchmark AND dd_ratio <= 0.75 AND cvar_ratio <= 0.75",
+  "grid_size": 4,
+  "holdout_starts_after": "2015-12-31",
+  "holdout_untouched": true,
+  "holdout_years": 2,
+  "loss_bootstrap": {
+   "block": 21,
+   "n": 200,
+   "seed": 0
+  },
+  "note": "Precomputed results for the check-in dashboard. Every combination is one attempt (ADR-0011). Verdicts are tuning-window only and are not a pass.",
+  "symbols": [
+   "QQQ"
+  ],
+  "tuning_end": {
+   "QQQ": "2015-12-31"
+  },
+  "verdict_label": "tuning-window only, not a pass",
+  "window_end_full": "2017-12-31",
+  "window_start": "1987-01-02"
+ },
+ "results": [
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ",
+    "vol_target": 0.15
+   },
+   "costs_used": {
+    "commission_usd": 0.0,
+    "crypto": {
+     "fee_maker_bps": 15,
+     "fee_taker_bps": 25,
+     "half_spread_bps": 5,
+     "slippage_bps": 5
+    },
+    "half_spread_bps": 0.5,
+    "short_term_tax_rate": 0.24,
+    "slippage_bps": 1.0
+   },
+   "fragile": false,
+   "loss_basket": {
+    "benchmark": {
+     "calmar": 0.13331596861530923,
+     "cvar95": 0.02736438473718408,
+     "cvar95_21d": 0.11029705691529668,
+     "time_under_water": 1801,
+     "ulcer": 0.17645002150158082,
+     "worst_21d": -0.3003041623001613
+    },
+    "bootstrap": {
+     "block": 21,
+     "level": 0.9,
+     "n": 200,
+     "seed": 0
+    },
+    "intervals": {
+     "benchmark": {
+      "calmar": [
+       0.03910806393580538,
+       0.38401435173462994
+      ],
+      "cvar95": [
+       0.024979419913793148,
+       0.030603150636330234
+      ],
+      "cvar95_21d": [
+       0.08876477258583712,
+       0.1312547787308563
+      ],
+      "time_under_water": [
+       769,
+       4256
+      ],
+      "ulcer": [
+       0.09404078724524634,
+       0.3119402636428081
+      ],
+      "worst_21d": [
+       -0.3381039188996784,
+       -0.20661136831300697
+      ]
+     },
+     "strategy": {
+      "calmar": [
+       0.1885170413130235,
+       0.7883850501613023
+      ],
+      "cvar95": [
+       0.01749024617087679,
+       0.019385216828173932
+      ],
+      "cvar95_21d": [
+       0.06052417429032325,
+       0.08405635487554937
+      ],
+      "time_under_water": [
+       423,
+       1801
+      ],
+      "ulcer": [
+       0.05314697330578866,
+       0.14016769966514184
+      ],
+      "worst_21d": [
+       -0.21734431500897378,
+       -0.11152497340108614
+      ]
+     }
+    },
+    "note": "ADR-0035: CVaR95 is gated in the grid (<= 0.75 x the benchmark's); the rest are reported only",
+    "rank": 2.6666666666666665,
+    "ratio_to_benchmark": {
+     "cvar95": 0.6716802052567459,
+     "cvar95_21d": 0.6654768650054586,
+     "ulcer": 0.4594212712724406
+    },
+    "strategy": {
+     "calmar": 0.4623009781186345,
+     "cvar95": 0.018380115556996368,
+     "cvar95_21d": 0.07340013965532026,
+     "time_under_water": 1342,
+     "ulcer": 0.08106489319430574,
+     "worst_21d": -0.19667835237576703
+    }
+   },
+   "metrics": {
+    "after_tax_total_return": 18.516293689576408,
+    "benchmark_cagr": 0.07569065811441744,
+    "benchmark_cvar95": 0.02736438473718408,
+    "benchmark_max_drawdown": 0.5677538775030553,
+    "benchmark_total_return": 7.293527960562322,
+    "cagr": 0.11783279705756189,
+    "cash_interest": 4148.7353006608955,
+    "cvar95": 0.018380115556996368,
+    "cvar_ok": true,
+    "cvar_ratio": 0.6716802052567459,
+    "dd_ratio": 0.44893272617356617,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 50542.94772686729,
+    "gate_pass": true,
+    "max_drawdown": 0.25488329602305954,
+    "realised_pnl": 43811.099481482765,
+    "refusals": 0,
+    "return_diff": 16.977945902871323,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1987-01-02",
+    "start_equity": 2000.0,
+    "total_return": 24.271473863433645,
+    "trades": 339,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.971,
+    "benchmark_return_pct": {
+     "p5": 1.0723723085767465,
+     "p50": 7.45579196365493,
+     "p95": 32.4403628813435
+    },
+    "block": 21,
+    "dd_ok_rate": 0.778,
+    "gate_pass_rate": 0.766,
+    "n": 1000,
+    "return_gap_p50": 14.83127257902697,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.1959413842858178,
+     "p50": 0.27626609828275644,
+     "p95": 0.4114086548408508
+    },
+    "strategy_return_pct": {
+     "p5": 6.638675050324057,
+     "p50": 23.691243522090016,
+     "p95": 78.0122350585186
+    }
+   },
+   "stressed": {
+    "beats_return": true,
+    "benchmark_return": 7.293527960562322,
+    "cost_multiplier": 2,
+    "max_drawdown": 0.255399636170629,
+    "total_return": 23.945140437052004
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ",
+    "vol_rebalance": "monthly",
+    "vol_target": 0.15
+   },
+   "costs_used": {
+    "commission_usd": 0.0,
+    "crypto": {
+     "fee_maker_bps": 15,
+     "fee_taker_bps": 25,
+     "half_spread_bps": 5,
+     "slippage_bps": 5
+    },
+    "half_spread_bps": 0.5,
+    "short_term_tax_rate": 0.24,
+    "slippage_bps": 1.0
+   },
+   "fragile": false,
+   "loss_basket": {
+    "benchmark": {
+     "calmar": 0.13331596861530923,
+     "cvar95": 0.02736438473718408,
+     "cvar95_21d": 0.11029705691529668,
+     "time_under_water": 1801,
+     "ulcer": 0.17645002150158082,
+     "worst_21d": -0.3003041623001613
+    },
+    "bootstrap": {
+     "block": 21,
+     "level": 0.9,
+     "n": 200,
+     "seed": 0
+    },
+    "intervals": {
+     "benchmark": {
+      "calmar": [
+       0.03910806393580538,
+       0.38401435173462994
+      ],
+      "cvar95": [
+       0.024979419913793148,
+       0.030603150636330234
+      ],
+      "cvar95_21d": [
+       0.08876477258583712,
+       0.1312547787308563
+      ],
+      "time_under_water": [
+       769,
+       4256
+      ],
+      "ulcer": [
+       0.09404078724524634,
+       0.3119402636428081
+      ],
+      "worst_21d": [
+       -0.3381039188996784,
+       -0.20661136831300697
+      ]
+     },
+     "strategy": {
+      "calmar": [
+       0.13662211235341115,
+       0.6565631339353594
+      ],
+      "cvar95": [
+       0.01847288566109391,
+       0.021449173738461703
+      ],
+      "cvar95_21d": [
+       0.06381230369332255,
+       0.09459176581033706
+      ],
+      "time_under_water": [
+       438,
+       2186
+      ],
+      "ulcer": [
+       0.056324552777124066,
+       0.17581010677794343
+      ],
+      "worst_21d": [
+       -0.3089259794200617,
+       -0.12290884306912508
+      ]
+     }
+    },
+    "note": "ADR-0035: CVaR95 is gated in the grid (<= 0.75 x the benchmark's); the rest are reported only",
+    "rank": 3.8333333333333335,
+    "ratio_to_benchmark": {
+     "cvar95": 0.7253354227515216,
+     "cvar95_21d": 0.7274705695633625,
+     "ulcer": 0.4922279142024768
+    },
+    "strategy": {
+     "calmar": 0.3742203927472749,
+     "cvar95": 0.0198483575716807,
+     "cvar95_21d": 0.08023786281533349,
+     "time_under_water": 1413,
+     "ulcer": 0.08685362604470531,
+     "worst_21d": -0.2772424363154369
+    }
+   },
+   "metrics": {
+    "after_tax_total_return": 16.085379655840175,
+    "benchmark_cagr": 0.07569065811441744,
+    "benchmark_cvar95": 0.02736438473718408,
+    "benchmark_max_drawdown": 0.5677538775030553,
+    "benchmark_total_return": 7.293527960562322,
+    "cagr": 0.11216582659337915,
+    "cash_interest": 3409.213916315084,
+    "cvar95": 0.0198483575716807,
+    "cvar_ok": true,
+    "cvar_ratio": 0.7253354227515216,
+    "dd_ratio": 0.527925940155307,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 43617.66674028197,
+    "gate_pass": true,
+    "max_drawdown": 0.2997319995576215,
+    "realised_pnl": 35952.90036952503,
+    "refusals": 0,
+    "return_diff": 13.515305409578666,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1987-01-02",
+    "start_equity": 2000.0,
+    "total_return": 20.808833370140988,
+    "trades": 172,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.95,
+    "benchmark_return_pct": {
+     "p5": 1.0723723085767465,
+     "p50": 7.45579196365493,
+     "p95": 32.4403628813435
+    },
+    "block": 21,
+    "dd_ok_rate": 0.548,
+    "gate_pass_rate": 0.538,
+    "n": 1000,
+    "return_gap_p50": 11.623539931660321,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.2175158523238698,
+     "p50": 0.3169551019184016,
+     "p95": 0.47787239892907785
+    },
+    "strategy_return_pct": {
+     "p5": 5.014483719956619,
+     "p50": 20.47460554821163,
+     "p95": 73.13934647636297
+    }
+   },
+   "stressed": {
+    "beats_return": true,
+    "benchmark_return": 7.293527960562322,
+    "cost_multiplier": 2,
+    "max_drawdown": 0.2996989213018832,
+    "total_return": 20.63984316181803
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ",
+    "vol_step": 0.5,
+    "vol_target": 0.15
+   },
+   "costs_used": {
+    "commission_usd": 0.0,
+    "crypto": {
+     "fee_maker_bps": 15,
+     "fee_taker_bps": 25,
+     "half_spread_bps": 5,
+     "slippage_bps": 5
+    },
+    "half_spread_bps": 0.5,
+    "short_term_tax_rate": 0.24,
+    "slippage_bps": 1.0
+   },
+   "fragile": false,
+   "loss_basket": {
+    "benchmark": {
+     "calmar": 0.13331596861530923,
+     "cvar95": 0.02736438473718408,
+     "cvar95_21d": 0.11029705691529668,
+     "time_under_water": 1801,
+     "ulcer": 0.17645002150158082,
+     "worst_21d": -0.3003041623001613
+    },
+    "bootstrap": {
+     "block": 21,
+     "level": 0.9,
+     "n": 200,
+     "seed": 0
+    },
+    "intervals": {
+     "benchmark": {
+      "calmar": [
+       0.03910806393580538,
+       0.38401435173462994
+      ],
+      "cvar95": [
+       0.024979419913793148,
+       0.030603150636330234
+      ],
+      "cvar95_21d": [
+       0.08876477258583712,
+       0.1312547787308563
+      ],
+      "time_under_water": [
+       769,
+       4256
+      ],
+      "ulcer": [
+       0.09404078724524634,
+       0.3119402636428081
+      ],
+      "worst_21d": [
+       -0.3381039188996784,
+       -0.20661136831300697
+      ]
+     },
+     "strategy": {
+      "calmar": [
+       0.19136697218206172,
+       0.7620851997913788
+      ],
+      "cvar95": [
+       0.01611475374443574,
+       0.017836622514069932
+      ],
+      "cvar95_21d": [
+       0.05270762189167744,
+       0.07336781557902756
+      ],
+      "time_under_water": [
+       393,
+       1988
+      ],
+      "ulcer": [
+       0.045095742139389015,
+       0.1196449063802972
+      ],
+      "worst_21d": [
+       -0.18066563756473786,
+       -0.10202629687905262
+      ]
+     }
+    },
+    "note": "ADR-0035: CVaR95 is gated in the grid (<= 0.75 x the benchmark's); the rest are reported only",
+    "rank": 1.0,
+    "ratio_to_benchmark": {
+     "cvar95": 0.6205533614517921,
+     "cvar95_21d": 0.5829563943775101,
+     "ulcer": 0.3189884981539506
+    },
+    "strategy": {
+     "calmar": 0.5070637137366276,
+     "cvar95": 0.016981060932719696,
+     "cvar95_21d": 0.06429837460979237,
+     "time_under_water": 540,
+     "ulcer": 0.05628552735802155,
+     "worst_21d": -0.15821169381220723
+    }
+   },
+   "metrics": {
+    "after_tax_total_return": 11.327788474267956,
+    "benchmark_cagr": 0.07569065811441744,
+    "benchmark_cvar95": 0.02736438473718408,
+    "benchmark_max_drawdown": 0.5677538775030553,
+    "benchmark_total_return": 7.293527960562322,
+    "cagr": 0.10008631468178364,
+    "cash_interest": 3793.593047955038,
+    "cvar95": 0.016981060932719696,
+    "cvar_ok": true,
+    "cvar_ratio": 0.6205533614517921,
+    "dd_ratio": 0.3476578630818381,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 31779.780835225138,
+    "gate_pass": true,
+    "max_drawdown": 0.19738409980913987,
+    "realised_pnl": 25890.589813250066,
+    "refusals": 0,
+    "return_diff": 7.5963624570502475,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1987-01-02",
+    "start_equity": 2000.0,
+    "total_return": 14.88989041761257,
+    "trades": 202,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.823,
+    "benchmark_return_pct": {
+     "p5": 1.0723723085767465,
+     "p50": 7.45579196365493,
+     "p95": 32.4403628813435
+    },
+    "block": 21,
+    "dd_ok_rate": 0.9,
+    "gate_pass_rate": 0.768,
+    "n": 1000,
+    "return_gap_p50": 6.278308772485538,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.17388790743824567,
+     "p50": 0.24081365011958905,
+     "p95": 0.35751191983491387
+    },
+    "strategy_return_pct": {
+     "p5": 4.680214510654956,
+     "p50": 14.584226687225435,
+     "p95": 41.87959848035984
+    }
+   },
+   "stressed": {
+    "beats_return": true,
+    "benchmark_return": 7.293527960562322,
+    "cost_multiplier": 2,
+    "max_drawdown": 0.1975427712822886,
+    "total_return": 14.650500725655453
+   }
+  },
+  {
+   "combo": {
+    "cost_multiplier": 1,
+    "strategy": "buyhold",
+    "symbol": "QQQ",
+    "vol_rebalance": "monthly",
+    "vol_step": 0.5,
+    "vol_target": 0.15
+   },
+   "costs_used": {
+    "commission_usd": 0.0,
+    "crypto": {
+     "fee_maker_bps": 15,
+     "fee_taker_bps": 25,
+     "half_spread_bps": 5,
+     "slippage_bps": 5
+    },
+    "half_spread_bps": 0.5,
+    "short_term_tax_rate": 0.24,
+    "slippage_bps": 1.0
+   },
+   "fragile": false,
+   "loss_basket": {
+    "benchmark": {
+     "calmar": 0.13331596861530923,
+     "cvar95": 0.02736438473718408,
+     "cvar95_21d": 0.11029705691529668,
+     "time_under_water": 1801,
+     "ulcer": 0.17645002150158082,
+     "worst_21d": -0.3003041623001613
+    },
+    "bootstrap": {
+     "block": 21,
+     "level": 0.9,
+     "n": 200,
+     "seed": 0
+    },
+    "intervals": {
+     "benchmark": {
+      "calmar": [
+       0.03910806393580538,
+       0.38401435173462994
+      ],
+      "cvar95": [
+       0.024979419913793148,
+       0.030603150636330234
+      ],
+      "cvar95_21d": [
+       0.08876477258583712,
+       0.1312547787308563
+      ],
+      "time_under_water": [
+       769,
+       4256
+      ],
+      "ulcer": [
+       0.09404078724524634,
+       0.3119402636428081
+      ],
+      "worst_21d": [
+       -0.3381039188996784,
+       -0.20661136831300697
+      ]
+     },
+     "strategy": {
+      "calmar": [
+       0.1467789477441803,
+       0.6591934654892685
+      ],
+      "cvar95": [
+       0.01702594205712129,
+       0.019391393710328678
+      ],
+      "cvar95_21d": [
+       0.05702855720714414,
+       0.08263075319329567
+      ],
+      "time_under_water": [
+       468,
+       2360
+      ],
+      "ulcer": [
+       0.052418145993665025,
+       0.1567271148752343
+      ],
+      "worst_21d": [
+       -0.22151375438627385,
+       -0.11939648796723412
+      ]
+     }
+    },
+    "note": "ADR-0035: CVaR95 is gated in the grid (<= 0.75 x the benchmark's); the rest are reported only",
+    "rank": 2.5,
+    "ratio_to_benchmark": {
+     "cvar95": 0.6637643331816195,
+     "cvar95_21d": 0.6575349836679667,
+     "ulcer": 0.37964904347168443
+    },
+    "strategy": {
+     "calmar": 0.3531125575021595,
+     "cvar95": 0.018163502588002277,
+     "cvar95_21d": 0.07252417351742439,
+     "time_under_water": 756,
+     "ulcer": 0.06698908188363331,
+     "worst_21d": -0.21954238207412458
+    }
+   },
+   "metrics": {
+    "after_tax_total_return": 10.491818135657052,
+    "benchmark_cagr": 0.07569065811441744,
+    "benchmark_cvar95": 0.02736438473718408,
+    "benchmark_max_drawdown": 0.5677538775030553,
+    "benchmark_total_return": 7.293527960562322,
+    "cagr": 0.09693542158578894,
+    "cash_interest": 3539.6640877999143,
+    "cvar95": 0.018163502588002277,
+    "cvar_ok": true,
+    "cvar_ratio": 0.6637643331816195,
+    "dd_ratio": 0.4835141989432652,
+    "drawdown_ok": true,
+    "end": "2015-12-31",
+    "end_equity": 29243.761524703325,
+    "gate_pass": true,
+    "max_drawdown": 0.2745170612778225,
+    "realised_pnl": 22544.19113465517,
+    "refusals": 0,
+    "return_diff": 6.32835280178934,
+    "return_ok": true,
+    "shortfall": 0.0,
+    "start": "1987-01-02",
+    "start_equity": 2000.0,
+    "total_return": 13.621880762351662,
+    "trades": 116,
+    "verdict_label": "tuning-window only, not a pass"
+   },
+   "montecarlo": {
+    "beat_return_rate": 0.782,
+    "benchmark_return_pct": {
+     "p5": 1.0723723085767465,
+     "p50": 7.45579196365493,
+     "p95": 32.4403628813435
+    },
+    "block": 21,
+    "dd_ok_rate": 0.767,
+    "gate_pass_rate": 0.644,
+    "n": 1000,
+    "return_gap_p50": 4.955549010529555,
+    "seed": 0,
+    "strategy_dd_pct": {
+     "p5": 0.1975045926968857,
+     "p50": 0.2769729183301434,
+     "p95": 0.414859495985157
+    },
+    "strategy_return_pct": {
+     "p5": 3.815274599851949,
+     "p50": 12.943827240657305,
+     "p95": 41.91448956598509
+    }
+   },
+   "stressed": {
+    "beats_return": true,
+    "benchmark_return": 7.293527960562322,
+    "cost_multiplier": 2,
+    "max_drawdown": 0.2745000857117611,
+    "total_return": 13.48849542082471
+   }
+  }
+ ],
+ "tax_dial": {
+  "default": 0.24,
+  "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",
+  "max": 0.5,
+  "min": 0.0,
+  "note": "ADR-0025: reports only. Gate verdicts are pre-tax. Open positions untaxed.",
+  "step": 0.01
+ }
+}
