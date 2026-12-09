@@ -826,10 +826,37 @@ def _change_overfit(section, rule):
             "n": section["n"], "effective": section["effective"], "pbo": section["pbo"]}
 
 
-def score(decisions, forward, backtest=None, tax=None, counted=None):
+def forward_age(forward, ds, as_of):
+    """(stale, note) for a forward file judged on the day `as_of` (A21, D41, P2-E). `stale` is true when `last_date` is
+    before the last US session before `as_of`; `note` is one string of plain sentences naming that, any weekday
+    session between the first and last curve dates that has no point, and a `forward_start` that is not the first
+    curve date; None when there is nothing to say."""
+    notes = []
+    prior = loop_log.last_session_before(as_of)
+    last = forward["last_date"]
+    stale = last is None or last < prior
+    if stale:
+        notes.append(f"forward file is stale: its last date is {last}, before {prior}, the last US session before {as_of}.")
+    if ds:
+        from engine.data import SessionClock
+        have = set(ds)
+        gone = [d.isoformat() for d in SessionClock(date.fromisoformat(ds[0]), date.fromisoformat(ds[-1]))
+                .sessions(date.fromisoformat(ds[0]), date.fromisoformat(ds[-1])) if d.isoformat() not in have]
+        if gone:
+            shown = ", ".join(gone[:5]) + (f" and {len(gone) - 5} more" if len(gone) > 5 else "")
+            notes.append(f"{len(gone)} session{'' if len(gone) == 1 else 's'} missing from the curve: {shown}.")
+        if forward["forward_start"] != ds[0]:
+            notes.append(f"forward_start {forward['forward_start']} is not the first curve date, {ds[0]}.")
+    return stale, " ".join(notes) or None
+
+
+def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None):
     """The scorecard as a dict. `decisions` is `loop_log.read`'s list; `forward` is a forward file, loaded;
     `backtest` is a scripts/run_grid.py output, loaded, or None (the luck panel's backtest figure);
     `tax` is `engine.tax.load_rate`'s answer, or None for no `after_tax` section (no --tax).
+    `as_of` is the loop's day (--date): with it the `forward` section also says whether the file is stale and
+    names a missing session or a forward_start that is not the first curve date (A21); without it the card
+    is byte for byte what it was.
 
     Raises ScorecardError on a bad forward or backtest file. Does not change its arguments.
     """
@@ -872,6 +899,8 @@ def score(decisions, forward, backtest=None, tax=None, counted=None):
         "baselines": baselines(decisions, forward, ds, curves),
         "ai_trader": ai_trader(forward, bench, bs),
     }
+    if as_of is not None:                            # only with --date (25.12): without it the card is what it was
+        card["forward"]["stale"], card["forward"]["note"] = forward_age(forward, ds, as_of)
     if "shadow" in forward:                          # 18.8: a forward file without it gives no section
         card["shadow"] = shadow_section(decisions, forward, ds, curves)
     if counted is not None:                          # only with --trials (18.2): without it the card is what it was
@@ -921,6 +950,9 @@ def main(argv=None):
     ap.add_argument("--trials", help="optional: the trial registry (log/trials.jsonl, plan/18); adds the overfit "
                                      "section (Deflated Sharpe at N and effective N, PBO) and the same beside every "
                                      "change. The registry is read, never written")
+    ap.add_argument("--date", help="optional: the loop day, YYYY-MM-DD; adds `forward.stale` and `forward.note` "
+                                   "(a forward file older than the last session before the day, a session missing "
+                                   "from the curve, a forward_start that is not the first curve date)")
     a = ap.parse_args(argv)
     try:
         try:
@@ -945,7 +977,7 @@ def main(argv=None):
                 counted = loop_log.trial_counts(a.trials, trials.from_forward(forward))
             except (OSError, ValueError, KeyError, TypeError) as e:
                 raise ValueError(f"trials file: {e}") from None
-        text = dumps(score(decisions, forward, backtest, load_rate(a.tax) if a.tax is not None else None, counted))
+        text = dumps(score(decisions, forward, backtest, load_rate(a.tax) if a.tax is not None else None, counted, a.date))
     except ValueError as e:
         print(f"loop_scorecard: bad input: {e}", file=sys.stderr)
         return 2
@@ -957,6 +989,8 @@ def main(argv=None):
           f"{t['changes_not_scored_yet']} not scored yet; {t['forward_days']} forward days"
           f"{' (too few to judge)' if t['too_few_days'] else ''} -> {a.out}")
     print(f"loop_scorecard: benchmark: {card['forward']['benchmark_note']}")
+    if card["forward"].get("note"):
+        print(f"loop_scorecard: forward file: {card['forward']['note']}")
     print(f"loop_scorecard: luck: {card['luck']['sentence']}")
     b = card["baselines"]
     few = f"; {b['forward_days']} forward days: too few to judge" if b["too_few_days"] else ""

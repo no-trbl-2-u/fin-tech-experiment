@@ -120,6 +120,7 @@ Exit codes (the convention of `scripts/alerts.py`):
 - **0**: one line written, by `loop_log.append`. One line on stdout says what was logged, for example `loop_decision: logged 2026-12-07 changed: QQQ hold + vol target 15% -> QQQ weekly 26; attempt count 156 (154 + 2); 3 forward days -> log/decisions.jsonl`.
 - **10**: already logged today. The record's last line has this date and `--after` is that line's `rule_after` by `rule_key`. Nothing is written and the line that is there is not altered. The loop treats this as fine.
 - **2, "already logged today"** (D38, P1-A): the record's last line has this date but `--after` differs by `rule_key` from that line's `rule_after`. The message on stderr is `loop_decision: already logged today: ...`, names both rules and says to put the rules file back. Nothing is written. A second run cannot change the rules file unseen.
+- **2, future date** (D42, P1-D): `--date` is after today's New York date (`engine.loop_log.today_ny`, the clock passed in by a test). `date: <day> is after today's New York date, <today>; nothing written`. One future line would stand as the last line, and every real day after it would be "a date before the last line"; so it is refused, and the next real day logs normally. A `--date` of today's New York date is allowed.
 - **2**: bad input, one line on stderr starting `loop_decision: bad input:`, nothing written and no folder made. The message names the flag or field at fault (`before:`, `after:`, `forward:`, `forward-days:`, `new-rules-tried:`, `first-count:`, `date:`, `reason:`). A corrupt record reads `decisions file: line N: ...`; this is checked first, so a corrupt record is exit 2 even on a day that has a line. A record whose last line has no newline is refused the same way, before the trial registry or the record is touched (P1-I): with `--trials`, the registry is byte-identical after the run. A missing flag, or both of `--forward` and `--forward-days`, is also exit 2 (the argument parser's).
 
 On a corrupt record the loop reports the line number, writes no decision line that day and leaves the file for the owner.
@@ -146,7 +147,7 @@ Made-up rules files and lines in a temporary folder; no network, no git. A kept 
 - The scorecard is described under "Scorecard" below, the benchmark's price series under "Price series", the luck panel and its formula under "Luck panel".
 - Git. Fetching `paper-config`, committing and pushing the file are the daily-loop skill's job (`.claude/skills/daily-loop/SKILL.md`).
 - Whether `rule_before` equals the previous line's `rule_after`. The rules can be changed between loop runs by hand, so a break in that chain is allowed.
-- Whether `date` is a trading day, is on or after the forward start (2026-12-03), or is today.
+- Whether `date` is a trading day or is on or after the forward start (2026-12-03). It may not be after today's New York date (D42, "Writing a line"); it may be before it.
 - Whether `forward_days` goes down, or whether `attempt_count` is the true count. They are recorded as given.
 - Tampering. The file is not hash-chained; its history is the branch's git history.
 - Two writers at once. The loop is one run a day.
@@ -160,7 +161,7 @@ Small made-up lines and files in a temporary folder; no network, no git, no mark
 Code: `scripts/loop_scorecard.py` (chunk 08.2, acceptance A2 and A3). It answers one question for each change the loop made: on the forward days since, did the new rule do better than the rule it replaced?
 
 ```
-python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json [--backtest results/grid-0014.json] [--tax <file>]
+python3 scripts/loop_scorecard.py --decisions log/decisions.jsonl --forward results/forward/2026-12-04.json --out results/scorecard.json [--backtest results/grid-0014.json] [--tax <file>] [--date YYYY-MM-DD]
 ```
 
 It is information only (ADR-0030). It never blocks a change, and it exits 0 on every valid run, including one where no change helped. It reads no network, no git and no market data.
@@ -330,6 +331,10 @@ Exit 2, one line on stderr starting `loop_scorecard: bad input:`, and the output
 A forward file with `days` 0 (no `benchmark_curve`, `last_date` null, empty `results`) is valid: every change is `not scored yet`.
 
 The scorecard is built in memory first. It is then written to a temporary file in the output folder and renamed over `--out`, so a run that fails leaves no half-written file.
+
+### Age of the forward file (25.12, A21, P2-E)
+
+With `--date` (the loop's ET date) the `forward` section gets two more keys after `benchmark_note`: `stale` and `note`. `stale` is true when `last_date` is before the last US session before `--date`. `note` is plain sentences, or null: `forward file is stale: its last date is 2026-12-09, before 2026-12-11, the last US session before 2026-12-14.`; `N sessions missing from the curve: <dates>.` for a session between the first and last curve date (holidays are not sessions) with no point; `forward_start <d> is not the first curve date, <d>.`. The command line prints the note on one more line. Without `--date` the card and the printed lines are byte for byte what they were, and no other section changes. A bad `--date` is exit 2.
 
 ### Not covered by the scorecard
 
@@ -1247,6 +1252,16 @@ A `changed` line is written only past the bar. The script checks six limbs; the 
 
 A limb that cannot be judged fails: no forward file, no curve for the challenger, no `--trials`, no shadow, no `fragile` key. "Not known" is never a pass.
 
+**A stale forward file cannot carry a change** (D41, P1-D). When the forward file's `last_date` is earlier than the last US session before `--date` (`engine.loop_log.last_session_before`: weekends and market holidays are skipped), or has none, every limb reads `forward file is stale: last_date <d> is before <s>, the last US session before <day>`, fails, and its value is null, so the bar refuses (exit 2, nothing written, as for any refusal). No limb's number moves: what cannot be judged fails, as the bar already says. A `kept` line is still written, and the script's second stdout line is `loop_decision: forward file is stale: ...` naming the date. The same change judged on the day's own file (its `last_date` on or after that session) gives the answer it always did.
+
+Three answers are pinned as they are today (25.7, D54), each by a test that names the owner question that would flip it:
+
+- Limb 1 counts curve dates, not returns: 60 dates (59 returns) pass (P1-K; plan/25 Q-count).
+- A rule added to the candidates is scored from the file's `forward_start`, so one first scored today already holds all its sessions and meets limb 1 at once (P1-B; Q-count).
+- A `fragile` of null (key present, value null) passes limb 6; only a missing key fails (P1-F; plan/25 question 8). The line above is therefore not yet true of a null.
+
+Limb 1's note names the date the challenger was first scored (the earliest `recorded` of its `forward` lines in the registry, with today's lines counted as written; `first scored: not known` when it has none) and its count of forward returns, so each day's line shows the gap between the curve and the scoring.
+
 - A refused change is exit 2. stderr reads `loop_decision: evidence bar refused the change (ADR-0036); nothing written.` and names each failing limb with its value and bar. Neither the decision line nor the registry is written. The loop then restores the rule in use and logs a kept line.
 - `--owner-override` is the owner's flag; the daily-loop skill never passes it. With it a refused change is logged, and the line's `evidence.owner_override` is true.
 - Every `changed` line the script writes carries `evidence`: `passed`, `owner_override` and `limbs` (each `ok`, `value`, `bar`, `note`). `loop_log.check` refuses `evidence` on a `kept` line and a line whose bar failed without the override. Lines written before 18.7 have no `evidence` and stay valid.
@@ -1254,7 +1269,18 @@ A limb that cannot be judged fails: no forward file, no curve for the challenger
 
 ### Tests (`tests/test_evidence_bar.py`)
 
-Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's.
+Made-up forward files. A strong challenger passes every limb; each limb fails on its own (59 sessions, 19 sessions of dwell, a second change in 20 sessions, no edge, a better shadow, no shadow, fragile, no fragile mark, no curve, no forward file, no registry); more trials lower the DSR; the command line refuses with exit 2 and writes neither file, logs a passed change with its evidence and the registry's count, logs a refused change with the override and says so; a kept day carries no evidence; `loop_log.check` refuses evidence on a kept line or a failed bar without the override; the thresholds are the ADR's. Pins of today's answers: a rule first scored on session 59 meets limb 1 at once, 60 curve dates meet it, a null `fragile` passes limb 6; limb 1's note names the first scored date and the returns. A stale forward file refuses a change on every limb and a future `--date` is exit 2 (25.12, `tests/test_evidence_bar.py` and `tests/test_loop_decision.py`).
+
+### The simulation harness (`scripts/bar_sim.py`, `tests/test_bar_sim.py`)
+
+Plan spec 25, chunk 25.4 (D50). It measures the bar as coded and changes nothing: no limb, no threshold, no rule, no ADR-0036 number.
+
+- A seeded generator of synthetic forward curves: Gaussian daily returns at 15% yearly volatility, every pair of rules correlated through one common factor, equity from $2,000 rounded to cents. One stream per cell name from the seed 20261208, drawn 250 paths at a time. Synthetic only: no file under `data/`, no network, nothing from the holdout.
+- `vec_pass`, a numpy copy of `evidence` for the first change (no change logged, the never-change shadow is the rule in force, no fragile mark). It gives the pass of every (path, candidate, session) point at once. A session is a curve point: session t means t curve points and t - 1 daily returns. The loop changes on session t when any candidate passes on it. The copy reads the bar's numbers from `loop_decision`, never its own.
+- `real_evidence` runs the real function on the same curves. `tests/test_bar_sim.py` shows the copy equal to it at every (path, candidate, session) point of seeded cases (no edge and edge, K of 1 and 5, N of K + 1 and 168), with 0 disagreements and the same first-pass session on each path. An edit to the bar's logic breaks that test, so the copy cannot drift silently. The copy reads the bar's numbers from the real module, so an edit to a number does not break it; the bounds test (A9) and the recorded-run test catch that.
+- Chunk 25.5 holds today's rates inside stated bounds (D51 to D53, `tests/test_bar_sim.py`). The cells (Gaussian returns at 15% yearly volatility, seed 20261208): no edge (every rule at Sharpe 0.7; K of 1 at correlation 0.5, K of 5 at 0.9), an edge (1.0 against 0.7), a worse rule (0.5 against 0.7), N of K + 1 and 168, daily looks to 60, 250 and 500 sessions. A bound is the recorded 20,000-path rate plus or minus the 99.9% binomial band at the 1,500 CI paths, at most 4 points each side: descriptive, not a target, since a target for luck or power would decide how hard the bar is, which is the owner's (ADR-0036). The copy with the 0.95 bar read as 0.90 lands outside the bounds at 250 and 500 sessions in every cell. The record is `docs/experiments/analysis-bar-sim-2026-12-09.md` and `results/analysis-bar-sim-2026-12-09/` (a folder, so `engine.trials.from_results_dir` does not count it into N).
+- SIM-F, a redundancy and no code change: `dwell` (20 forward sessions since the last change) and `change_budget` (at most 1 change in the last 20 sessions, this one included) flip on the same session, 20 whole sessions after a change's day, so one of them adds nothing. ADR-0036 lists them as two limbs and both stay. The test pins it.
+- Through the real function, two pins that pass on today's bar by design: limb 4 reads the rule in force only as one Sharpe in the spread (its returns scaled, same Sharpe: same value; another Sharpe: another value; no term compares the challenger's return with the rule in force's, SIM-C), and a near-clone (+1e-9 a day) passes on a seeded lucky path while an identical copy never does (SIM-E).
 
 ## Never-change shadow
 
@@ -1296,12 +1322,13 @@ The daily loop runs it at step 5. It reads the last run's file at `--out` first,
 - **Worst days**: the 5 lowest daily returns of the rule in use (the forward file's one `current` rule), worst first, each with the benchmark's return that day and the tag of the close before it, the regime the day began in (a day's own fall can change its own tag; chunk 24.14).
 - **Episodes**: each drawdown of the rule in use of at least 1%: `peak` (the last day at the high), `trough`, `recovered` (the first day back at the high, or null), `depth`, `sessions_down` and the tag of the close before the trough day (the regime it began in; chunk 24.14).
 - **`since_last`**: against the last file: its date, the worst days that are new, how many episodes are new (by peak), the deepest episode now and before, and `deeper`. With no last file every worst day and episode counts as new.
+  The last file counts only when its `rule` has the same `rule_key` as the rule in use and its `date` is not after the forward file's `last_date`; otherwise it is read as no last file. A same-day rerun (equal dates) keeps the earlier `since_last` unchanged (chunk 25.13).
 
-Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
+Exit 0: written, one line on stdout. Exit 2: the forward file cannot be read, it marks no single rule in use, the rule's curve is not on the benchmark's dates, or the last file is not a JSON object, or the forward file's `last_date` is older than the last file's `date`; a message on stderr and nothing written (the last file is left as it was). Information only: it changes no rule and no cost.
 
 ### Tests (`tests/test_postmortem.py`)
 
-Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
+Made-up curves. Tags unknown early, then trend and volatility; worst days with the benchmark and the tag; episodes from peak to trough to recovery, none under 1%; the script writes the file and the next run reads it and reports the new, deeper loss; a last file for another rule is not compared; a same-day rerun keeps the earlier `since_last`; an older forward file is exit 2 and the stored file is unchanged; bad input is exit 2 and writes nothing; the skill runs it before deciding, says it reads the last file and commits it.
 
 ## Generated rules
 

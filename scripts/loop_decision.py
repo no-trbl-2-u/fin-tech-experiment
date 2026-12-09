@@ -50,7 +50,7 @@ Spec: docs/specs/loop-log.md, "Writing a line".
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +73,21 @@ class AlreadyLoggedError(ValueError):
 
 class DecisionError(ValueError):
     """Bad input. The message starts with the flag at fault."""
+
+
+def _clock():
+    """The clock `--date` is held against: now, in UTC. A test replaces it, or passes `now` to `main`."""
+    return datetime.now(timezone.utc)
+
+
+def _stale(fdoc, day):
+    """None when the forward file's `last_date` is on or after the last US session before `day`; else the words
+    saying how far behind it is (D41, P1-D). A file with no usable `last_date` is stale: its age is not known."""
+    last = fdoc.get("last_date")
+    prior = loop_log.last_session_before(day)
+    if isinstance(last, str) and last >= prior:
+        return None
+    return f"last_date {last if isinstance(last, str) else 'not known'} is before {prior}, the last US session before {day}"
 
 
 def _count(flag, v):
@@ -171,11 +186,22 @@ def _rets(curve):
     return [b / a - 1 for (_, a), (_, b) in zip(curve, curve[1:])]
 
 
-def evidence(existing, before, after, fdoc, counted, override=False):
+def first_scored(lines, rule):
+    """The date `rule` was first scored: the earliest `recorded` of its forward lines in the registry `lines`,
+    or None when it has none. A rule added to the candidates is scored from the file's forward_start, so this
+    is later than its curve's first date (P1-B)."""
+    key = trials.distinct_key(rule)
+    days = [l["recorded"] for l in lines if l["source"] == "forward" and l["key"] == key]
+    return min(days) if days else None
+
+
+def evidence(existing, before, after, fdoc, counted, override=False, first_scored=None, stale=None):
     """The evidence bar for a change from `before` to `after` (ADR-0036): {passed, owner_override, limbs}.
 
     Each limb is {ok, value, bar, note}. `fdoc` is the forward file read today (None: no forward file);
-    `counted` the registry's counts (None: no --trials). A limb that cannot be judged is not ok: a missing
+    `counted` the registry's counts (None: no --trials); `stale` the words from `_stale` when the forward file is older
+    than the last session before the day (every limb is then not known and fails, D41); `first_scored` the date the challenger's first forward
+    line was recorded (None: not in the registry), shown in limb 1's note. A limb that cannot be judged is not ok: a missing
     curve, shadow, fragile mark or trial count never passes. Pure; reads no file.
     """
     limbs = {k: {"ok": False, "value": None, "bar": None, "note": None} for k in LIMBS}
@@ -188,6 +214,9 @@ def evidence(existing, before, after, fdoc, counted, override=False):
     if fdoc is None:
         for v in limbs.values():
             v["note"] = "no forward file"
+    elif stale:                                      # D41: what cannot be judged fails, as the bar already says
+        for v in limbs.values():
+            v["note"] = f"forward file is stale: {stale}"
     else:
         key = loop_log.rule_key(after)
         rules = [r for r in fdoc.get("results") or [] if isinstance(r, dict) and r.get("kind") != "ai_trader"]
@@ -200,6 +229,9 @@ def evidence(existing, before, after, fdoc, counted, override=False):
         L["ok"] = L["value"] >= MIN_CHALLENGER_SESSIONS
         if ch is None:
             L["note"] = "the forward file has no curve for the challenger"
+        else:                                                    # P1-B: its curve starts at forward_start, not here
+            L["note"] = (f"first scored {first_scored}" if first_scored else "first scored: not known (not in the "
+                         "registry)") + f"; {max(len(ch) - 1, 0)} forward returns"
         # 2. sessions the rule in force has been in place: forward sessions after the last change's day
         changes = [d["date"] for d in existing if d["action"] == "changed"]
         L = limbs["dwell"]
@@ -288,7 +320,7 @@ def check_rules(rules_path, log, day):
     return 0
 
 
-def main(argv=None):
+def main(argv=None, now=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--log", required=True, help="decisions.jsonl; made if it does not exist")
     ap.add_argument("--date", required=True, help="the loop day, YYYY-MM-DD")
@@ -319,8 +351,16 @@ def main(argv=None):
             ap.error(f"{flag} is required")
     if a.forward is None and a.forward_days is None:
         ap.error("one of --forward or --forward-days is required")
-    counted = None
+    counted, stale = None, None
     try:
+        try:                                                         # a date that is not a date is loop_log.check's
+            day_ok = date.fromisoformat(a.date).isoformat() == a.date
+        except ValueError:
+            day_ok = False
+        if day_ok:
+            today = loop_log.today_ny(now if now is not None else _clock())
+            if a.date > today:                                       # D42 (P1-D): one future line wedges every real day
+                raise DecisionError(f"date: {a.date} is after today's New York date, {today}; nothing written")
         try:
             existing, complete = loop_log._load(a.log)
         except (OSError, ValueError) as e:
@@ -337,18 +377,22 @@ def main(argv=None):
             print(f"loop_decision: already logged today: {a.date} has a line in {a.log}; nothing written")
             return ALREADY_LOGGED
         fdoc = load_forward(a.forward) if a.forward else None
+        if fdoc is not None and day_ok:
+            stale = _stale(fdoc, a.date)
         days = forward_days(a.forward) if a.forward else a.forward_days
-        pending = []
+        pending, scored = [], None
         if a.trials:
             try:
                 pending = registry_lines(fdoc, a.results_dir, a.date)
                 counted = loop_log.trial_counts(a.trials, pending)
+                stored = trials.read(a.trials)
+                scored = first_scored(stored + trials.new_lines(stored, pending), after)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 raise DecisionError(f"trials: {e}") from None
         d = decide(existing, a.date, before, after, a.reason, days, a.new_rules_tried, a.first_count,
                    None if counted is None else counted["n"])
         if d["action"] == "changed":                                 # the evidence bar (ADR-0036, 18.7)
-            d["evidence"] = evidence(existing, before, after, fdoc, counted, a.owner_override)
+            d["evidence"] = evidence(existing, before, after, fdoc, counted, a.owner_override, scored, stale)
             if not d["evidence"]["passed"] and not a.owner_override:
                 raise RefusedError("; ".join(
                     f"{k}: {v['value']!r} against {v['bar']!r}" + (f" ({v['note']})" if v["note"] else "")
@@ -380,6 +424,8 @@ def main(argv=None):
         note = " (--first-count ignored: the log already has lines)" if existing and a.first_count is not None else ""
     print(f"loop_decision: logged {rec['date']} {what}; attempt count {rec['attempt_count']} "
           f"({how}){note}; {rec['forward_days']} forward days -> {a.log}")
+    if stale:
+        print(f"loop_decision: forward file is stale: {stale}")
     if "evidence" in rec:
         ev = rec["evidence"]
         print("loop_decision: evidence bar " + ("met" if ev["passed"] else

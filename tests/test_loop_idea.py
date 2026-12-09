@@ -79,6 +79,12 @@ below the cap-3 cutoff; re-examined on next pass)
 """
 
 
+@pytest.fixture(autouse=True)
+def _clock_far_ahead(monkeypatch):
+    """The script refuses a --date after today's New York date (D42); the days below are made up."""
+    monkeypatch.setattr(li, "_clock", lambda: dt.datetime(2030, 1, 1, 12, tzinfo=dt.timezone.utc))
+
+
 @pytest.fixture
 def box(tmp_path):
     (tmp_path / "plan").mkdir()
@@ -94,7 +100,7 @@ def log(box):
     return box / "log" / "ideas.jsonl"
 
 
-def run(box, idea=IDEA, day=None, raw=None, extra=()):
+def run(box, idea=IDEA, day=None, raw=None, extra=(), now=None):
     """Write the idea file and run the script. `raw` is the idea file's bytes when it is not an idea."""
     p = box / "idea.json"
     if raw is not None:
@@ -104,7 +110,7 @@ def run(box, idea=IDEA, day=None, raw=None, extra=()):
     if day is None:
         day = idea["date"] if isinstance(idea, dict) and "date" in idea else DAY
     return li.main(["--idea", str(p), "--log", str(log(box)), "--candidates", str(cand(box)), "--date", day,
-                    *extra])
+                    *extra], now=now)
 
 
 def snap(box):
@@ -551,7 +557,8 @@ def test_the_script_reads_no_git_no_network_and_calls_no_model():
             names.add((node.module or "").split(".")[0])
             if node.module == "engine":
                 names |= {f"engine.{a.name}" for a in node.names}
-    assert names <= {"argparse", "datetime", "json", "os", "re", "sys", "pathlib", "engine", "engine.idea"}, names
+    assert names <= {"argparse", "datetime", "json", "os", "re", "sys", "pathlib", "engine", "engine.idea",
+                     "engine.loop_log"}, names
 
 
 def test_the_spec_names_every_flag_the_exit_codes_and_the_cap():
@@ -569,3 +576,29 @@ def test_the_flags_are_the_four_the_plan_names():
     flags = sorted(o for a in ap._actions for o in a.option_strings if o.startswith("--") and o != "--help")
     assert flags == ["--candidates", "--date", "--idea", "--log"]
     assert all(a.required for a in ap._actions if a.option_strings and "--help" not in a.option_strings)
+
+
+# ---- D42 (plan/25, chunk 25.12, A19; finding P1-D): a --date after today's New York date is refused -------
+# Port of p1-sonnet t_idea.py (5a, 5b): a typo'd future idea wedged the ideas log for a year.
+
+def at(y, mo, d, h=12):
+    return dt.datetime(y, mo, d, h, tzinfo=dt.timezone.utc)
+
+
+def test_a_future_date_is_exit_2_and_writes_nothing(box, capsys):
+    before = snap(box)
+    assert run(box, with_name("typo", "2027-12-07"), now=at(2026, 12, 9, 22)) == 2
+    err = capsys.readouterr().err
+    assert "after today" in err and "2027-12-07" in err and "2026-12-09" in err
+    assert snap(box) == before and not log(box).parent.exists()
+
+
+def test_the_next_real_idea_is_filed_after_a_refused_future_one(box):
+    assert run(box, with_name("typo", "2027-12-07"), now=at(2026, 12, 9, 22)) == 2
+    assert run(box, with_name("real", "2026-12-10"), now=at(2026, 12, 10, 22)) == 0
+    assert [d["strategy_name"] for d in log_lines(box)] == ["real"]
+
+
+def test_the_new_york_date_decides_for_an_idea_too(box):
+    assert run(box, with_name("early", "2026-12-10"), now=at(2026, 12, 10, 2)) == 2        # still the 9th in New York
+    assert run(box, with_name("today", "2026-12-09"), now=at(2026, 12, 10, 2)) == 0

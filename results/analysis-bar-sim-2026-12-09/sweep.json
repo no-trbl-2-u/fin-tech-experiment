@@ -1,0 +1,1034 @@
+[
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.109,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0186,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.1912,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0302,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.3096,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0474,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.4444,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.063,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.6036,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.078,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.7578,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0708,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.8576,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0778,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9346,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0644,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9912,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0496,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9988,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0404,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.1742,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0542,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.282,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0664,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.3856,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.08,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.523,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0768,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.6536,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0746,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.7672,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0568,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.846,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.05,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9174,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0338,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.98,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0186,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9978,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0118,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.2294,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0916,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.3422,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0878,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.4518,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.063,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.5626,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0376,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.6772,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.03,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.7592,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0108,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.843,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0072,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.902,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.003,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9692,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0016,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.9928,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.0,
+  "pass_by_252": 0.0,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.3108,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.085,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.458,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1258,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.619,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1534,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.7732,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.183,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.8734,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1816,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.94,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1668,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9766,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1526,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9918,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.135,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9992,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0942,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 1.0,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0674,
+  "paths": 5000,
+  "rho": 0.0
+ },
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.3732,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1454,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.5264,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1714,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.655,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1754,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.7794,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1724,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.8694,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1458,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.93,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1168,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9592,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0966,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9846,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0678,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9982,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.04,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 1.0,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0166,
+  "paths": 5000,
+  "rho": 0.5
+ },
+ {
+  "N": 2,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.4452,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 0.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.2202,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.5812,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 1.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1946,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.6944,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 1.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.1398,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.7884,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 2.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0872,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.8556,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 2.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.051,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9224,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 3.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0278,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9544,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 3.5,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0174,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9788,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 4.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.008,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.996,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 5.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0018,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.9998,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 168,
+  "advantage": 6.0,
+  "inc_sharpe": 0.7,
+  "pass_by_252": 0.0012,
+  "paths": 5000,
+  "rho": 0.9
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.0,
+  "rho": 0.0,
+  "smallest_advantage_with_80pct_power_by_252": 3.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.0,
+  "rho": 0.0,
+  "smallest_advantage_with_80pct_power_by_252": null
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.0,
+  "rho": 0.5,
+  "smallest_advantage_with_80pct_power_by_252": 3.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.0,
+  "rho": 0.5,
+  "smallest_advantage_with_80pct_power_by_252": null
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.0,
+  "rho": 0.9,
+  "smallest_advantage_with_80pct_power_by_252": 3.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.0,
+  "rho": 0.9,
+  "smallest_advantage_with_80pct_power_by_252": null
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.7,
+  "rho": 0.0,
+  "smallest_advantage_with_80pct_power_by_252": 2.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.7,
+  "rho": 0.0,
+  "smallest_advantage_with_80pct_power_by_252": null
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.7,
+  "rho": 0.5,
+  "smallest_advantage_with_80pct_power_by_252": 2.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.7,
+  "rho": 0.5,
+  "smallest_advantage_with_80pct_power_by_252": null
+ },
+ {
+  "N": 2,
+  "inc_sharpe": 0.7,
+  "rho": 0.9,
+  "smallest_advantage_with_80pct_power_by_252": 2.5
+ },
+ {
+  "N": 168,
+  "inc_sharpe": 0.7,
+  "rho": 0.9,
+  "smallest_advantage_with_80pct_power_by_252": null
+ }
+]

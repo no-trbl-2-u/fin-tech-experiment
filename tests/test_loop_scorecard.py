@@ -1137,6 +1137,141 @@ def test_20_7_the_crypto_mark_needs_a_pair_symbol():
         sc.benchmark_series(f)
 
 
+# ---- P2-A pins in the scorecard's overfit section (plan/25, chunk 25.10; ports of p2-opus t_dsr_mono.py and
+# t_dsr_sweep.py, made-up data). They pin TODAY's numbers, not a statement that they are right. Spec 24's
+# S3-A question (24.5) flips the lone-challenger pins under options (a), (b) or (c); the near-copy pin under
+# (a) or (b). tests/test_evidence_bar.py pins the same cases through loop_decision.evidence.
+
+import random  # noqa: E402
+
+P2A_CH = {"symbol": "SPY", "strategy": "buyhold"}
+P2A_CROWD = [{"symbol": s, "strategy": "buyhold"} for s in ("IWM", "DIA", "VTI", "TLT", "GLD", "EFA", "XLK")]
+P2A_COPIES = [{"symbol": s, "strategy": "buyhold"} for s in ("XLE", "XLF", "XLV", "XLY", "XLP", "XLU")]
+P2A_N200 = {"n": 200, "distinct": 200, "effective": 200, "cut": 0.7}
+
+
+def _p2a_equity(rets):
+    out, v = [2000.0], 2000.0
+    for r in rets:
+        v *= 1 + r
+        out.append(v)
+    return out
+
+
+def _p2a_scorecard_dsr(items, counted=P2A_N200):
+    """{rule symbol: dsr_at_n} of the overfit section for `items` [(rule, equity curve)], the first the rule in use."""
+    n = len(items[0][1])
+    bench = [2000.0 * 1.0002 ** i for i in range(n)]
+    card = sc.score([], forward(items, bench), counted=counted)
+    return {r["label"]: r["dsr_at_n"] for r in card["overfit"]["rules"]}
+
+
+def test_pin_p2a_scorecard_a_stronger_challenger_stays_below_0_6_among_8_rules():
+    # P2-A. The scorecard's DSR of the challenger among 7 other rules at N=200, 60 returns: its yearly Sharpe
+    # rises from 3 to 61 and the figure goes 0.0075 to 0.5563, never past 0.6. Flips under S3-A (a), (b) or (c).
+    crowd = []
+    for s in range(7):
+        r = random.Random(1000 + s)
+        crowd.append(_p2a_equity([r.gauss(0.0004, 0.01) for _ in range(60)]))
+    base = random.Random(5)
+    z = [base.gauss(0, 0.01) for _ in range(60)]
+    m0 = sum(z) / 60
+    got = []
+    for mu, want in ((0.002, 0.0075), (0.008, 0.2067), (0.04, 0.5563)):
+        ch = _p2a_equity([v - m0 + mu for v in z])
+        dsr = _p2a_scorecard_dsr([(P2A_CH, ch)] + list(zip(P2A_CROWD, crowd)))
+        got.append(dsr["SPY hold"])
+        assert dsr["SPY hold"] == pytest.approx(want, abs=2e-3)
+    assert got == sorted(got) and max(got) < 0.6
+
+
+def test_pin_p2a_scorecard_six_near_copies_of_the_challenger_raise_its_value_at_least_50_times():
+    # P2-A. 120 curve dates, N=200: 0.0023 beside two ordinary rules, 0.1249 once six noisy copies of the
+    # challenger are in the file, 54 times higher. Flips under S3-A (a) or (b).
+    def walk(mu, sig, seed, n=120):
+        r = random.Random(seed)
+        e = [2000.0]
+        for _ in range(n - 1):
+            e.append(round(e[-1] * (1 + r.gauss(mu, sig)), 2))
+        return e
+
+    def near(eq, seed, eps=0.0003):
+        r = random.Random(seed)
+        out = [eq[0]]
+        for i in range(1, len(eq)):
+            out.append(round(out[-1] * (eq[i] / eq[i - 1] + r.gauss(0, eps)), 2))
+        return out
+
+    a, b, c = walk(0.002, 0.01, 22), walk(0.0003, 0.012, 3), walk(0.0, 0.011, 4)
+    small = [(P2A_CH, a), (P2A_CROWD[0], b), (P2A_CROWD[1], c)]
+    big = small + [(r, near(a, 100 + k)) for k, r in enumerate(P2A_COPIES)]
+    lo, hi = _p2a_scorecard_dsr(small)["SPY hold"], _p2a_scorecard_dsr(big)["SPY hold"]
+    assert lo == pytest.approx(0.0023, abs=1e-4) and hi == pytest.approx(0.1249, abs=2e-3)
+    assert hi >= 50 * lo
+
+
+# ---- A21 (plan/25, chunk 25.12; finding P2-E): the scorecard says when its forward file is old ---------
+# Port of p2-sonnet t5.py and p2-opus t_luck_tax.py (the stale part): a forward file that stopped on
+# 2026-12-10 was scored beside decisions of 2027-01-20 with nothing said.
+
+def test_a21_with_a_date_a_file_older_than_the_last_session_before_it_is_stale():
+    # FIVE ends on Wed 2026-12-09. For --date Mon 2026-12-14 the last session before it is Fri 2026-12-11.
+    card = sc.score([], FIVE, as_of="2026-12-14")
+    assert card["forward"]["stale"] is True
+    assert "2026-12-09" in card["forward"]["note"] and "2026-12-11" in card["forward"]["note"]
+    assert "2026-12-14" in card["forward"]["note"] and "stale" in card["forward"]["note"]
+
+
+def test_a21_a_file_ending_on_the_last_session_before_the_date_is_not_stale():
+    for day in ("2026-12-10", "2026-12-09"):           # the day's own file (last session before is 12-09 or 12-08)
+        card = sc.score([], FIVE, as_of=day)
+        assert card["forward"]["stale"] is False and card["forward"]["note"] is None
+
+
+def test_a21_a_weekday_session_missing_from_the_curve_is_named():
+    ds = [d for d in days(6) if d != "2026-12-08"]     # 12-08 is a Tuesday session with no point
+    f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310])], [2000, 4000, 4000, 4000, 4200], ds=ds)
+    card = sc.score([], f, as_of="2026-12-10")
+    assert card["forward"]["stale"] is False
+    assert "2026-12-08" in card["forward"]["note"] and "missing" in card["forward"]["note"]
+
+
+def test_a21_a_forward_start_that_is_not_the_first_curve_date_is_named():
+    ds = days(5, start=date(2026, 12, 4))
+    f = forward([(QQQ, [2000, 2100, 2200, 2300, 2400])], [2000, 2000, 2000, 2000, 2000], ds=ds)
+    assert f["forward_start"] == "2026-12-03"
+    card = sc.score([], f, as_of="2026-12-11")
+    assert "forward_start 2026-12-03" in card["forward"]["note"] and "2026-12-04" in card["forward"]["note"]
+
+
+def test_a21_without_a_date_the_card_is_what_it_was(tmp_path):
+    decisions = [line("2026-12-04", QQQ, WEEKLY)]
+    old = sc.dumps(sc.score(decisions, FIVE))
+    assert list(sc.score(decisions, FIVE)["forward"]) == ["forward_start", "last_date", "days", "benchmark",
+                                                           "min_days", "benchmark_series", "benchmark_note"]
+    assert "stale" not in old
+    assert sc.dumps(sc.score(decisions, FIVE, as_of=None)) == old
+    dec = tmp_path / "d.jsonl"
+    dec.write_text(json.dumps(decisions[0]) + "\n", encoding="utf-8")
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps(FIVE), encoding="utf-8")
+    out = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == old
+
+
+def test_a21_the_command_line_takes_a_date_and_says_stale(tmp_path, capsys):
+    dec = tmp_path / "d.jsonl"
+    dec.write_text("", encoding="utf-8")
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps(FIVE), encoding="utf-8")
+    out = tmp_path / "card.json"
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--date", "2026-12-14"]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["forward"]["stale"] is True
+    assert "stale" in capsys.readouterr().out
+    assert sc.main(["--decisions", str(dec), "--forward", str(fwd), "--out", str(out), "--date", "nope"]) == 2
+
+
 # ---- plan/20, chunk 20.9 (A14): a crypto entry of the scorecard is marked costs assumed -------------------------
 
 def test_20_9_a14_every_crypto_entry_of_the_scorecard_is_marked_costs_assumed(tmp_path):

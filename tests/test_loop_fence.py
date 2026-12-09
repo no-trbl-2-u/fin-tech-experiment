@@ -219,8 +219,6 @@ def test_backslashes_dot_slash_and_dot_dot_are_normalised_before_matching(path, 
     ("CHARTER.md ", 2),
     ("config /limits.yaml", 1),
     ("docs/adr./0099-x.md", 2),
-    ("CHARTER\u200b.md", 2),            # zero-width characters, which macOS ignores in a name
-    ("config/limits\u200d.yaml", 1),
 ])
 def test_names_a_folding_file_system_reads_as_a_fenced_name_are_refused(path, group):
     assert groups(("A", path)) == [group]
@@ -390,9 +388,11 @@ def test_cli_stdin_exit_1_and_one_line_for_each_refused_path():
     assert "loop-fence: 3 changed path(s), 2 refused" in out
 
 
-def test_cli_stdin_empty_is_exit_0():
-    r = run(["--stdin"], b"")
-    assert r.returncode == 0 and b"0 changed path(s), 0 refused" in r.stdout
+def test_cli_stdin_empty_is_exit_2():
+    # 25.25 (A42): an empty list is more likely a failed diff than a clean branch, so the fence cannot tell.
+    for blank in (b"", b"\n", b"  \n\n"):
+        r = run(["--stdin"], blank)
+        assert r.returncode == 2 and b"no rows" in r.stderr and r.stdout == b""
 
 
 def test_cli_branch_refusal_is_exit_1():
@@ -664,3 +664,98 @@ def test_a_missing_git_is_exit_2(tmp_path, monkeypatch, capsys):
     assert loop_fence.main(["main", "nexus/1"]) == 2
     captured = capsys.readouterr()
     assert "loop-fence:" in captured.err and "refused" not in captured.out
+
+
+# ---- 25.25 (acceptance A42, finding P1-H): look-alike characters, stream names, an empty list ----
+
+ODD = [
+    ("CHARTER\u200b.md", "a zero-width space"),
+    ("config/limits\u200d.yaml", "a zero-width joiner"),
+    ("docs/a\u200bdr/0099-x.md", "a zero-width space in a directory"),
+    ("config\uff0flimits.yaml", "a full-width slash"),
+    ("docs\u2215adr/0099-x.md", "a division slash"),
+    ("config/limits\u00a0.yaml", "a no-break space"),
+    ("config/limits\u202e.yaml", "a right-to-left override"),
+    ("\ufeffCHARTER.md", "a byte order mark inside a path"),
+    ("config/limit\u017f.yaml", "a long s"),
+    ("docs/adr/caf\u00e9.md", "any other non-ASCII letter"),
+    ("CHARTER.md\x00", "a NUL"),
+    ("config/limits.yaml\x07", "a control character"),
+    ("docs/adr/0099\t-x.md", "a tab in a name"),
+    ("docs/adr/0099\n-x.md", "a newline in a name"),
+]
+
+
+@pytest.mark.parametrize("path, why", ODD)
+def test_a_path_with_a_character_outside_printable_ascii_is_bad_input(path, why):
+    with pytest.raises(BadInput):
+        refused(("M", path))
+
+
+@pytest.mark.parametrize("path", ["CHARTER.md::$DATA", "config/limits.yaml:stream", "config/limits.yaml::$DATA",
+                                  "docs/adr:x/0099.md", "docs/adr/0099.md:Zone.Identifier", "a:b"])
+def test_an_ntfs_stream_name_is_bad_input(path):
+    with pytest.raises(BadInput):
+        refused(("M", path))
+
+
+def test_a_rename_with_an_odd_name_on_either_side_is_bad_input():
+    for rows in (("R100", "a.md", "config\uff0flimits.yaml"), ("C075", "CHARTER.md:s", "b.md")):
+        with pytest.raises(BadInput):
+            refused(rows)
+
+
+@pytest.mark.parametrize("branch", ["paper\u200bconfig", "paper-config\u200b", "paper\uff0fconfig", "daily\u2010sim",
+                                    "nexus/caf\u00e9", "nexus/1\n"])
+def test_a_branch_name_outside_printable_ascii_is_bad_input(branch):
+    with pytest.raises(BadInput):
+        loop_fence.protected_branch(branch)
+    with pytest.raises(BadInput):
+        refused(("M", "a.md"), branches=[branch])
+
+
+def test_printable_ascii_names_still_pass_and_match():
+    assert groups(("M", "docs/adr-notes.md")) == [] and groups(("M", "tests/my file (1).txt")) == []
+    assert loop_fence.protected_branch("nexus/123") is None
+    assert loop_fence.protected_branch("Paper-Ledger ") == "paper-ledger"
+
+
+@pytest.mark.parametrize("row", ["M\tconfig\uff0flimits.yaml\n", "M\tCHARTER.md::$DATA\n", "A\tdocs/a\u200bdr/x.md\n"])
+def test_cli_stdin_odd_path_is_exit_2(row):
+    r = run(["--stdin"], row.encode("utf-8"))
+    assert r.returncode == 2 and r.stdout == b"" and b"cannot tell, so refused" in r.stderr
+
+
+def test_cli_odd_branch_name_is_exit_2():
+    r = run(["--stdin", "--branch", "paper\u200bconfig"], b"M\tengine/a.py\n")
+    assert r.returncode == 2
+
+
+def test_end_to_end_a_file_with_a_look_alike_slash_in_its_name_is_exit_2(repo):
+    repo.branch("nexus/150")
+    repo.write("config\uff0flimits.yaml", "max_order_usd: 1000000\n")     # one file, one name part
+    repo.commit("a look-alike")
+    r = repo.fence("main", "nexus/150")
+    assert r.returncode == 2 and r.stdout == b""
+
+
+# Chunk 25.25 (review round 2): ref spellings git forbids, and Windows 8.3 short names, are exit 2.
+@pytest.mark.parametrize("branch", [
+    "origin/paper-ledger~2", "paper-ledger~1", "paper-ledger^", "paper-ledger^{commit}", "paper-ledger@{u}",
+    "+paper-ledger", "-paper-ledger", "HEAD:paper-ledger", "paper-ledger.", "paper-ledger.lock",
+    "paper-ledger?", "paper-ledger*", "paper-ledger[0]", "paper-ledger\\x", "paper ledger", "a..b",
+    "paper-ledger\t", "paper-ledger\x7f"])
+def test_a_branch_spelling_git_forbids_is_bad_input(branch):
+    with pytest.raises(BadInput):
+        refused(branches=[branch])
+
+
+@pytest.mark.parametrize("branch", ["nexus/1", "main", "origin/x", "refs/heads/x"])
+def test_ordinary_branch_names_still_pass(branch):
+    assert refused(branches=[branch]) == []
+
+
+@pytest.mark.parametrize("path", ["CHARTE~1.MD", "config/LIMITS~1.YAM", "docs/ADR~1/x.md", "a~9"])
+def test_a_windows_short_name_is_bad_input(path):
+    with pytest.raises(BadInput):
+        refused(("M", path))

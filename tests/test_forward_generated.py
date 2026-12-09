@@ -4,7 +4,7 @@ Made-up bars in a temporary folder: no network, no git, no file of data/ and not
 """
 import json
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -20,6 +20,12 @@ import loop_generate as lg  # noqa: E402
 from engine import loop_log, paper_rules, trials  # noqa: E402
 from test_forward_sim import run, setup  # noqa: E402
 from test_loop_generate import CANDIDATES, LEADER, write_csv  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _clock_far_ahead(monkeypatch):
+    """loop_decision refuses a --date after today's New York date (25.12, D42); the days below are made up."""
+    monkeypatch.setattr(ld, "_clock", lambda: datetime(2030, 1, 1, 12, tzinfo=timezone.utc))
 
 REGIME = {"symbol": "QQQ", "strategy": "regime", "regimes": ["up-calm", "up-volatile"]}
 TREND = {"symbol": "SPY", "strategy": "trend", "months": 7}
