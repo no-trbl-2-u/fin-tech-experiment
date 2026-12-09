@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from engine.broker import Order, SimBroker
 from engine.data import Bar
 from engine.ledger import Ledger
@@ -219,3 +221,49 @@ def test_a19_finite_numbers_behave_as_before(tmp_path):
     assert reconcile(led, {"SPY": 1.0}, 1500.0, 0.01, record=False).ok
     rep = reconcile(led, {"SPY": 1.0}, 1100.0, 0.01, record=False)
     assert not rep.ok and math.isclose(_items(rep)["cash"]["diff"], -400.0)
+
+
+# -- 31.2 (A4, A5): the report counts the fills it was rebuilt from; a slice with a hand-worked cash -------
+
+def test_a4_the_report_counts_the_fills_after_the_broker_filter_and_the_record_carries_it(tmp_path):
+    led = slice_ledger(tmp_path)
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 700.0, "broker": "other"})
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 700.0})        # no broker field
+    rep = reconcile(led, {"SPY": 2.0}, 100_000 - 1_400, 0.5, broker="alpaca_paper")
+    assert rep.fills == 1 and rep.ok
+    assert [r["payload"]["fills"] for r in led if r["kind"] == "reconcile"] == [1]
+    # without a broker filter every fill counts
+    assert reconcile(led, {"SPY": 4.0}, 0.0, 0.5, record=False).fills == 3
+
+
+def test_a4_a_report_with_no_fill_says_zero(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    record_starting_cash(led, 2000, broker="alpaca_paper")
+    assert reconcile(led, {}, 2000.0, 1.0, broker="alpaca_paper", record=False).fills == 0
+
+
+def test_a5_hand_figures_the_cash_tolerance_reads_the_difference_in_the_slices_terms(tmp_path):
+    # Working: the slice starts at 2000 (the account at 100000); two SPY bought at 100 with no fee cost 200,
+    # so the slice's expected cash is 2000 - 200 = 1800, and the account's expected cash is
+    # 100000 - 200 = 99800 (24.21: broker cash less account start plus slice start). Tolerance 1.00.
+    led = Ledger(tmp_path / "l.jsonl")
+    record_starting_cash(led, 2000, broker="alpaca_paper", account_usd=100_000)
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 2.0, "price": 100.0, "fee": 0.0,
+                        "broker": "alpaca_paper"})
+    ok = reconcile(led, {"SPY": 2.0}, 99_800.50, 1.0, broker="alpaca_paper", record=False)
+    assert ok.ok and ok.ledger_cash == 1800.0
+    bad = reconcile(led, {"SPY": 2.0}, 99_801.50, 1.0, broker="alpaca_paper", record=False)
+    assert not bad.ok and [d["item"] for d in bad.differences] == ["cash"]
+    assert bad.differences[0]["diff"] == pytest.approx(1.5)
+    below = reconcile(led, {"SPY": 2.0}, 99_798.50, 1.0, broker="alpaca_paper", record=False)
+    assert below.differences[0]["diff"] == pytest.approx(-1.5)
+
+
+def test_a5_the_24_21_case_two_spy_fills_against_100k_and_one_share_less(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    record_starting_cash(led, 2000, broker="alpaca_paper", account_usd=100_000)
+    for _ in range(2):
+        led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0, "broker": "alpaca_paper"})
+    assert reconcile(led, {"SPY": 2.0}, 99_800.0, 1.0, broker="alpaca_paper", record=False).ok
+    rep = reconcile(led, {"SPY": 1.0}, 99_800.0, 1.0, broker="alpaca_paper", record=False)
+    assert [d["item"] for d in rep.differences] == ["position:SPY"]
