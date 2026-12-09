@@ -63,3 +63,14 @@ def test_a_baseline_key_is_refused_in_a_rule_and_in_a_rules_file(tmp_path, value
     with pytest.raises(pr.RulesError, match="baseline"):
         pr.load(f)
     assert "baseline" not in pr.KEYS
+
+
+@pytest.mark.parametrize("text, key", [
+    ("strategy: trend\nweeks: 26\n", "weeks"), ("strategy: trend_weekly\nmonths: 6\n", "months"),
+    ("strategy: buyhold\nmonths: 10\n", "months"), ("strategy: trend\nmonth: 6\n", "month"),
+    ("strategy: buyhold\nvol_target: 0.15\nmonths: 3\n", "months")])
+def test_a6_ported_proof_cases_s4_opus_t4_and_s4_sonnet_t3_are_refused_by_load(tmp_path, text, key):
+    p = tmp_path / "r.yaml"
+    p.write_text("set_on: 2026-12-04\nreason: x\nsymbol: QQQ\n" + text)
+    with pytest.raises(pr.RulesError, match=key):
+        pr.load(p)
