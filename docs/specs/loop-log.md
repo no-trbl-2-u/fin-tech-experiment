@@ -629,6 +629,18 @@ Made-up forward dicts and decision lines; no network, no market data, nothing da
 - `test_a3_score_leaves_a_baselines_list_alone`; `test_a_bad_baselines_list_is_refused_by_field_name`; `test_cli_writes_the_baselines_section_and_prints_one_line_for_each`; `test_cli_with_no_baselines_key_prints_no_baseline_line`; `test_reads_a_file_that_forward_sim_wrote` reads the real writer's list.
 - In `tests/test_daily_loop_skill.py`: `test_scorecard_step_says_what_the_baselines_section_holds`, `test_log_page_marks_each_baseline_and_says_ahead_behind_or_not_known`, `test_dashboard_marks_each_baseline_beside_the_candidates_and_says_ahead_behind_or_not_known`. These check the skill's words, not what an agent then does.
 
+## The benchmark must be the last completed session (chunk 26.3, D65)
+
+`scripts/forward_sim.py main` checks the benchmark's bar file (`--bars-dir/SPY.csv`) before it scores or writes anything (`check_benchmark`). It refuses, with exit 1, one line on stderr starting `REFUSED:` and no forward file, when:
+
+- **stale:** the benchmark's last completed bar (`known_at` at or before `now`) is not the last completed XNYS session at `now`. A session is complete from its own close, so at 23:43 UTC and at 00:10 UTC the day after it is the same session. The message names both dates.
+- **a hole:** a session between `FORWARD_START` and that last session has no bar; the message names the first one it misses.
+- **an extra date:** a date in the forward window that is not an XNYS session (a weekend or holiday bar; the loader's own error is carried in the message).
+
+Without `exchange_calendars` the sessions are not known and nothing is checked. A candidate's own bars are not checked here (chunk 26.4). `simulate()` itself is unchanged and still takes any `now`.
+
+Tests: `tests/test_forward_sim.py`, `test_a_benchmark_*`, at 23:43 and at 00:10 UTC; other tests that run `main` with made-up bars pass a `now` just after their last bar.
+
 ## Baselines in the forward file
 
 Code: `scripts/forward_sim.py` (`score_baselines`, `bars_file`) and `engine/baselines.py` (chunks 15.1 and 15.3, plan 15, acceptance A2). The forward file has a top-level `baselines` list beside `results`: the published simple rules every rule of the loop's is judged against. What each baseline is, its source and its fixed parameters are in `docs/specs/strategies.md`, "Baselines".

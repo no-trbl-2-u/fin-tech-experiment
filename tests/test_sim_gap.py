@@ -375,7 +375,7 @@ def test_the_script_runs_as_a_command(tmp_path):
 
 def test_the_runner_prices_fills_from_a_forward_file_forward_sim_wrote(tmp_path):
     """The two runners meet: forward_sim.py writes `opens`, sim_gap.py reads it."""
-    from datetime import date
+    from datetime import date, timedelta
 
     import forward_sim as fs
     from helpers import relaxed_limits
@@ -387,7 +387,7 @@ def test_the_runner_prices_fills_from_a_forward_file_forward_sim_wrote(tmp_path)
     (tmp_path / "c.yaml").write_text("[]\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     files(tmp_path, [order("a", "SPY", "buy", 1.0, ds[-3].isoformat()), fill("a", "SPY", "buy", 1.0, 150.0)])
-    assert fs.main(["--now", "2027-06-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "forward.json"),
+    assert fs.main(["--now", f"{ds[-1] + timedelta(days=1)}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "forward.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", "", "--limits", str(tmp_path / "lim.yaml"),
                     "--costs", str(tmp_path / "costs.yaml")]) == 0
     assert go(tmp_path) == 0

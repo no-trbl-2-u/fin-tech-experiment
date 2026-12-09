@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -198,7 +198,7 @@ def test_forward_sim_scores_no_day_before_forward_start_and_reads_holdout_days_a
     (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
     (tmp_path / "lim.yaml").write_text(yaml.safe_dump(relaxed_limits()))
     (tmp_path / "cost.yaml").write_text(yaml.safe_dump(costs()))
-    assert fs.main(["--now", "2028-01-01T00:00:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"),
+    assert fs.main(["--now", f"{(ds[-1] + timedelta(days=1)).isoformat()}T00:10:00", "--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"),
                     "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
                     "--limits", str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml")]) == 0
     r = json.loads((tmp_path / "o.json").read_text())
