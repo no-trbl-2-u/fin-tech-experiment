@@ -72,7 +72,7 @@ def go(env, *extra, trading=None, data=None, now=NOW):
 def records(env):
     """The run's ledger records, without the notes engine.safety keeps (peak and de-risk, ADR-0038)."""
     return [r for r in Ledger(env / "p" / "ledger.jsonl")
-            if not str(r["payload"].get("msg", "")).startswith("safety_")]
+            if not str(r["payload"].get("msg", "")).startswith(("safety_", "slice_state"))]
 
 
 def test_dry_run_is_default_and_sends_nothing(env, capsys):
@@ -574,3 +574,50 @@ def test_after_a_send_with_an_unknown_outcome_the_run_sends_nothing_more(env, mo
     out = capsys.readouterr().out
     assert len(t.submitted) == 1, "a second order was sent after a send whose outcome is unknown"
     assert "not sent 1" in out
+
+
+# --- 24.6 (S5-A, measurement): the run notes the $2,000 slice and changes nothing it sends ---
+
+def slice_notes(env):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl") if r["payload"].get("msg") == "slice_state"]
+
+
+def _held(symbol, qty, price):
+    return NS(symbol=symbol, qty=str(qty), current_price=str(price), asset_class=NS(value="us_equity"))
+
+
+def test_a13_each_run_writes_one_slice_note_and_an_empty_ledger_reads_two_thousand(env):
+    t = FakeTrading(equity=100_000.0)
+    assert go(env, trading=t) == 0                                  # a dry run notes it too
+    assert go(env, "--submit", trading=t) == 0
+    notes = slice_notes(env)
+    assert len(notes) == 2
+    first = notes[0]
+    assert first["slice"]["equity"] == 2000.0 and first["slice"]["cash"] == 2000.0
+    assert first["slice"]["total_loss_usd"] == 0.0 and first["slice"]["ok"] is True
+    assert first["account"] == {"equity": 100_000.0, "cash": 100_000.0}
+
+
+def test_a57_after_a_thousand_dollar_slice_loss_the_note_says_so_and_the_orders_are_unchanged(env):
+    # Port of s5-sonnet/t1_scale.py: a $100,000 account, the slice's 4 shares bought at 500 now at 250.
+    (env / "p").mkdir()
+    led = Ledger(env / "p" / "ledger.jsonl")
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 4.0, "price": 500.0, "broker": "alpaca_paper"})
+    t = FakeTrading(equity=100_000.0, positions=[_held("SPY", 4.0, 250.0)])
+    assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 0
+    n = slice_notes(env)[0]["slice"]
+    assert n["equity"] == pytest.approx(1000.0) and n["total_loss_usd"] == pytest.approx(1000.0)
+    # Sizing is still on min(account, 2000), hand-derived: target 2000 / (250 * 1.005) = 7.960199 shares,
+    # 4 held, so the run buys 3.960199 (the same as before 24.6, not sized on the slice's $1,000).
+    assert len(t.submitted) == 1 and t.submitted[0][2:] == ("buy", pytest.approx(3.960199, abs=1e-6))
+    assert [r["kind"] for r in records(env)].count("refusal") == 0
+
+
+def test_the_slice_note_does_not_stop_a_run_whose_ledger_and_broker_disagree(env):
+    t = FakeTrading(equity=100_000.0, positions=[_held("SPY", 3.0, 250.0)])
+    led = (env / "p"); led.mkdir()
+    Ledger(led / "ledger.jsonl").append("fill", {"symbol": "SPY", "side": "buy", "qty": 4.0, "price": 500.0,
+                                                "broker": "alpaca_paper"})
+    assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 0
+    n = slice_notes(env)[0]["slice"]
+    assert n["ok"] is False and n["equity"] is None and len(t.submitted) == 1

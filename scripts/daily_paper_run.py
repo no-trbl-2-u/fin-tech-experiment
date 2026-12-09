@@ -38,6 +38,7 @@ from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.safety import Safety  # noqa: E402
+from engine.slice import slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
@@ -84,6 +85,16 @@ def orders_logged_for_bar(ledger, signal_date):
     day = signal_date.isoformat()
     return sum(1 for r in ledger if r["kind"] == "order"
                and (r["payload"].get("order") or {}).get("signal_date") == day)
+
+
+def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
+    """One `slice_state` note per run (S5-A, D24, 24.6): the virtual $2,000 slice rebuilt from the ledger's
+    fills, beside the account's equity and cash. It is only written down. Nothing reads it yet: sizing,
+    the governor and the safety layer are unchanged (24.8 is held for ADR-0046)."""
+    s = slice_state(ledger, held, prices, symbols=(symbol,), virtual_usd=VIRTUAL_EQUITY_USD)
+    ledger.append("note", {"msg": "slice_state", "signal_date": last.date.isoformat(), "slice": s,
+                           "account": {"equity": account_equity, "cash": broker.cash()}})
+    return s
 
 
 def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
@@ -155,8 +166,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     # S5-C: orders still open at the broker count in the position, so a repeat run sizes to zero.
     prices = {a.symbol: last.close}
     pending = broker.open_order_positions(prices)
-    equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions(prices)
+    account_equity = broker.equity()
+    equity, positions = min(account_equity, VIRTUAL_EQUITY_USD), broker.positions(prices)
     held = broker.held_positions()
+    note_slice(ledger, broker, a.symbol, last, account_equity, held, prices)   # measurement only (S5-A, 24.6)
     for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
         if abs(pending[sym]) > 1e-9:
             out(f"open order in {sym}, not traded by this run: not counted in sizing")
