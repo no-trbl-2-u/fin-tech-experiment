@@ -16,3 +16,4 @@ node_modules/
 .announcements.md
 plan/messy/
 data/sealed/
+data/intraday/
