@@ -1,0 +1,28 @@
+{
+ "bar": 0.95,
+ "batch": 250,
+ "change_cost_usd": 2.0,
+ "change_window": 20,
+ "ci_horizon": 500,
+ "ci_paths": 1500,
+ "date": "2026-12-09",
+ "extra_paths": 5000,
+ "grow_every": 20,
+ "grow_up_to": 60,
+ "horizon": 1260,
+ "looks": [
+  500,
+  1260
+ ],
+ "max_changes": 1,
+ "min_dwell": 20,
+ "min_sessions": 60,
+ "numpy": "2.5.3",
+ "paths": 20000,
+ "python": "3.13.18",
+ "run": "process",
+ "seconds": 548,
+ "seed": 20261208,
+ "vol_yr": 0.15,
+ "workers": 2
+}
