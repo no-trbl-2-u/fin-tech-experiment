@@ -408,6 +408,15 @@ class SimBroker:
 
     def submit(self, order):
         try:
+            if order.asset_class == "us_option" and isinstance(order.symbol, str):
+                # D108: an option position is keyed by the compact OCC form, so the padded and compact spellings
+                # are one contract. A symbol that does not parse is left as written; the governor refuses it.
+                try:
+                    compact = opt.compact_occ(order.symbol)
+                except opt.OptionsError:
+                    compact = order.symbol
+                if compact != order.symbol:
+                    order = replace(order, symbol=compact)
             order, why = self._normalise(order)
             if why:
                 return self._refuse("broker", [why], order)

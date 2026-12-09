@@ -532,3 +532,32 @@ def test_a54_drawdown_pct_keeps_its_other_readings():
     assert drawdown_pct(5_000, None) == 0.0 and drawdown_pct(5_000, 0) == 0.0 and drawdown_pct(5_000, -1) == 0.0
     assert drawdown_pct(None, 10_000) == 0.0 and drawdown_pct(float("nan"), 10_000) == 0.0
     assert drawdown_pct(1, 3) == 66.666666667                                                 # worked to 9 decimals
+
+
+# -- 27.11 (A21): one option contract is one position, whatever its spelling --------------------
+def test_held_option_quantity_counts_every_spelling_of_the_contract():
+    padded, compact = "SPY   261218C00100000", "SPY261218C00100000"
+    big = limits(max_order_usd=1e9)
+    # a padded holding is what a compact sell reduces: no short
+    d = check(order(asset_class="us_option", symbol=compact, side="sell", qty=2),
+              state(positions={padded: 2}), big)
+    assert d.allowed, d.reasons
+    # and selling more than held across spellings is still a short
+    d = check(order(asset_class="us_option", symbol=compact, side="sell", qty=3),
+              state(positions={padded: 2}), big)
+    assert not d.allowed and any("short" in r for r in d.reasons)
+
+
+def test_position_cap_counts_every_spelling_of_the_contract():
+    padded, compact = "SPY   261218C00100000", "SPY261218C00100000"
+    eq = 10_000.0
+    lim = limits(max_order_usd=1e9)
+    cap = eq * lim["max_position_pct"] / 100
+    px = 1.0
+    n = int(cap / (px * 100))                      # contracts that just fit the cap
+    ok = check(order(asset_class="us_option", symbol=compact, qty=n, est_price=px), state(equity=eq), lim)
+    assert ok.allowed, ok.reasons
+    # the same contract already held under another spelling counts toward the cap
+    d = check(order(asset_class="us_option", symbol=compact, qty=n, est_price=px),
+              state(equity=eq, positions={padded: n}), lim)
+    assert not d.allowed and "resulting position exceeds max_position_pct of equity" in d.reasons

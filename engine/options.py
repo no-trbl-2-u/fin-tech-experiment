@@ -113,6 +113,13 @@ def parse_occ(symbol):
     return Contract(root, expiry, right, k)
 
 
+def compact_occ(symbol):
+    """The one key of an option contract: its compact OCC form, whitespace removed and in capitals (D108).
+    Raises OptionsError when `symbol` is not an OCC symbol."""
+    parse_occ(symbol)
+    return _key(symbol)
+
+
 def _ncdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2.0))
 
