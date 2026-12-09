@@ -2,6 +2,7 @@ import json
 import os
 import sys
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 import yaml
@@ -203,7 +204,7 @@ IDLE_KEYS = ["id", "label", "symbols", "parameters", "status", "reason"]
 
 def keys(b):
     """A baseline row's keys without 20.9's `costs_assumed`, which only the crypto baseline has, last."""
-    return [k for k in b if k != "costs_assumed"]
+    return [k for k in b if k not in ("costs_assumed", "max_drawdown_all_days")]
 
 
 def wavy(tmp_path, ds, syms=(("SPY", 1.0), ("QQQ", 1.5))):
@@ -1505,3 +1506,66 @@ def test_26_4_a12_two_days_are_scored_as_before(tmp_path):
     assert run(tmp_path) == 0
     r = out(tmp_path)
     assert r["days"] == 2 and "not_run" not in r and len(r["results"]) == 3
+
+
+# ---- plan/27, chunk 27.9 (A17, A18): a crypto entry also reports its drawdown over every calendar day -------------
+
+def weekend_dip_setup(tmp_path):
+    """crypto_setup with a BTC buy-and-hold candidate, and BTC/USD closes that fall 10% on a forward Saturday and
+    are back on Sunday: the benchmark's dates (weekdays) never see the fall. Returns (fwd, days, saturday)."""
+    from datetime import timedelta
+    fwd, days = crypto_setup(tmp_path, rules=[{"symbol": "BTC/USD", "strategy": "buyhold"}])
+    sat = next(d for d in fwd[5:] if (d + timedelta(days=1)).weekday() == 5)    # a Friday of the window
+    sat = sat + timedelta(days=1)
+    closes = [50000.0 + 100 * i for i in range(len(days))]
+    i = days.index(sat)
+    closes[i] = closes[i - 1] * 0.90
+    closes[i + 1] = closes[i - 1] * 1.01
+    write_csv(tmp_path / BTC_FILE, days, closes)
+    return fwd, days, sat
+
+
+def test_27_9_a17_a_crypto_entry_reports_the_drawdown_over_every_calendar_day(tmp_path):
+    from engine.metrics import max_drawdown
+    from engine.strategies import TrendSMADaily
+    fwd, days, sat = weekend_dip_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    cost = yaml.safe_load((tmp_path / "cost.yaml").read_text())
+    for row, strat in ((entry(r, "BTC/USD hold"), None), (by_id(r)["btc-trend"], TrendSMADaily("BTC/USD", 200))):
+        if strat is None:
+            from engine.strategies import BuyAndHold as BuyHold
+            strat = BuyHold("BTC/USD")
+        curve, _, _ = engine_run(tmp_path, strat, ["BTC/USD"], fwd[-1], relaxed_limits(), cost, asset_class="crypto")
+        assert any(p.date == sat for p in curve)
+        every_day = max_drawdown([float(p.equity) for p in curve])
+        assert row["max_drawdown_all_days"] == pytest.approx(every_day)
+        assert row["max_drawdown"] == pytest.approx(max_drawdown([e for d, e in row["curve"]]), abs=1e-4)
+        assert row["max_drawdown_all_days"] > row["max_drawdown"] + 0.02     # the weekend fall is only in the new one
+    assert entry(r, "BTC/USD hold")["max_drawdown_all_days"] > 0.08
+
+
+def test_27_9_a17_a_stock_entry_and_a_stock_baseline_have_no_such_field(tmp_path):
+    crypto_setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert "max_drawdown_all_days" not in entry(r, "SPY hold")
+    assert [b["id"] for b in r["baselines"] if "max_drawdown_all_days" in b] == ["btc-trend"]
+
+
+def test_27_9_a18_the_scorecard_and_the_bar_read_the_file_as_before_with_or_without_the_new_field(tmp_path):
+    import copy
+    import loop_decision as ld
+    import loop_scorecard as sc
+    weekend_dip_setup(tmp_path)
+    assert run(tmp_path) == 0
+    with_field = out(tmp_path)
+    assert any("max_drawdown_all_days" in x for x in with_field["results"] + with_field["baselines"])
+    without = copy.deepcopy(with_field)
+    for x in without["results"] + without["baselines"]:
+        x.pop("max_drawdown_all_days", None)
+    assert sc.dumps(sc.score([], with_field)) == sc.dumps(sc.score([], without))
+    rule = {"symbol": "BTC/USD", "strategy": "buyhold"}
+    old = {"symbol": "SPY", "strategy": "buyhold"}
+    n = {"n": 1, "effective": 1}
+    assert ld.evidence([], old, rule, with_field, n) == ld.evidence([], old, rule, without, n)
