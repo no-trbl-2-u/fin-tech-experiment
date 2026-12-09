@@ -183,15 +183,38 @@ def test_dollar_buy_that_ends_unfilled_leaves_no_fill_and_no_position(tmp_path, 
 
 
 def test_dollar_buy_rejected_at_submit_is_a_refusal_and_is_not_followed_up(tmp_path):
-    c = FakeClient(boom=RuntimeError("asset is not fractionable"))
+    # Alpaca answers with status rejected (chunk 24.9, S5-H): a refusal, closed, never looked up.
+    c = FakeClient(result=NS(id="n1", status=NS(value="rejected"), filled_qty="0", filled_avg_price=None))
     br, led = build(tmp_path, client=c)
     record_starting_cash(led, START)
     r = br.submit(dollar_buy())
     assert isinstance(r, Rejection) and r.source == "alpaca"
     f = br.refresh_pending(30)                              # would raise KeyError in the fake if looked up
     assert f.updated == [] and f.still_open == [] and f.errors == []
+    assert fills(led) == []
+    assert reconcile(led, {}, START, tolerance=0.01).ok
+
+
+def test_dollar_buy_whose_send_raised_and_never_arrived_closes_as_not_received(tmp_path):
+    # Chunk 24.9 (S5-B, D27): a send that raises is followed up; not found once old, it is not received.
+    from engine.alpaca_adapter import NOT_RECEIVED, UNKNOWN
+
+    class NotFound(Exception):
+        status_code = 404
+
+    c = FakeClient(boom=RuntimeError("asset is not fractionable"))
+    c.get_order_by_client_id = lambda coid: (_ for _ in ()).throw(NotFound())
+    br, led = build(tmp_path, client=c)
+    record_starting_cash(led, START)
+    r = br.submit(dollar_buy())
+    assert isinstance(r, Pending) and r.status == UNKNOWN
+    f = br.refresh_pending(30, now=datetime.now(timezone.utc) + timedelta(minutes=45))
+    assert f.errors == [] and len(f.updated) == 1
+    (fin,) = finals(led)
+    assert fin["status"] == NOT_RECEIVED and fin["filled_qty"] == 0
     assert fills(led) == [] and "not fractionable" not in open(led.path).read()
     assert reconcile(led, {}, START, tolerance=0.01).ok
+    assert Ledger(led.path).verify() == (True, None)
 
 
 def test_dollar_buy_cancelled_as_stale_keeps_its_partial_fill(tmp_path):

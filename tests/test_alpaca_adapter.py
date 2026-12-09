@@ -152,12 +152,14 @@ def test_only_us_equity_and_crypto_market_orders(tmp_path):
     assert isinstance(br.submit(order(order_type="limit")), Rejection)
 
 
-def test_client_error_becomes_rejection_without_message(tmp_path):
+def test_client_error_on_send_is_outcome_unknown_without_message(tmp_path):
+    # Was a Rejection before chunk 24.9; a send that raises may have reached Alpaca (S5-B, D27).
+    from engine.alpaca_adapter import UNKNOWN
     c = FakeClient(boom=RuntimeError("secret detail dummy-secret-for-tests"))
     br, led = build(tmp_path, client=c)
     r = br.submit(order())
-    assert isinstance(r, Rejection) and r.source == "alpaca"
-    assert "dummy-secret" not in json.dumps(list(led))
+    assert isinstance(r, Pending) and r.status == UNKNOWN
+    assert "dummy-secret" not in json.dumps(list(led)) and "secret detail" not in json.dumps(list(led))
 
 
 def test_keys_never_reach_the_ledger(tmp_path):
@@ -506,3 +508,124 @@ def test_steady_positions_across_the_reads_are_not_an_error(tmp_path):
     c.open_orders = [open_order(side="buy", qty="5")]
     br, _ = build(tmp_path, client=c)
     assert br.positions({"SPY": 100.0}) == {"SPY": 15.0}
+
+
+# -- 24.9: a send that raised is looked up again (S5-B, D27); a rejection at once is a rejection (S5-H) --
+class NotFound(Exception):
+    """Stands in for alpaca-py's APIError on a 404: carries status_code, as APIError does."""
+    status_code = 404
+
+
+class TakesThenTimesOut(FakeClient):
+    """Port of s5-opus/s2_ambiguous_submit.py and s5-sonnet/t2_timeout.py: Alpaca takes the order,
+    then the client's send call raises (a read timeout)."""
+    def __init__(self, taken=True, **kw):
+        super().__init__(**kw)
+        self.taken = taken
+
+    def submit_order(self, order_data):
+        coid = order_data[4]
+        self.submitted.append(order_data)
+        if self.taken:
+            self.orders[coid] = api_order(coid, "accepted")
+        raise TimeoutError("read timed out dummy-secret-for-tests")
+
+    def get_order_by_client_id(self, coid):
+        if coid not in self.orders:
+            raise NotFound("order not found")
+        return self.orders[coid]
+
+
+def _sent_coid(led):
+    return next(r for r in led if r["kind"] == "order")["payload"]["client_order_id"]
+
+
+def test_a17_send_that_raised_after_alpaca_took_it_is_followed_and_its_fill_reaches_the_ledger(tmp_path):
+    c = TakesThenTimesOut()
+    br, led = build(tmp_path, client=c)
+    record_starting_cash(led, 10_000.0, broker="alpaca_paper")
+    r = br.submit(order(qty=2, est_price=500.0))
+    assert not isinstance(r, (Rejection, Fill)), "a send that raised is not a refusal"
+    coid = _sent_coid(led)
+    assert not any(x["kind"] == "refusal" for x in led)
+    note = [x["payload"] for x in led if x["payload"].get("msg") == "submit outcome unknown"]
+    assert len(note) == 1 and note[0]["client_order_id"] == coid and note[0]["error"] == "TimeoutError"
+    assert "dummy-secret" not in open(led.path).read() and "timed out" not in open(led.path).read()
+    # the next run: Alpaca filled it
+    c.orders[coid] = api_order(coid, "filled", "2", "501", oid="oid-1")
+    c.pos = [NS(symbol="SPY", qty="2")]
+    c.acct = NS(equity="10000", cash=str(10_000 - 1002), last_equity="10000")
+    assert br.refresh_pending(60).updated == [coid]
+    fills = [x["payload"] for x in led if x["kind"] == "fill"]
+    assert len(fills) == 1 and fills[0]["qty"] == 2 and fills[0]["price"] == 501.0
+    assert br.refresh_pending(60).updated == []                      # idempotent
+    assert reconcile(led, br.positions(), br.cash(), 0.01, broker="alpaca_paper", record=False).ok
+    assert Ledger(led.path).verify() == (True, None)
+
+
+def test_a17_send_that_raised_and_alpaca_never_got_is_closed_as_not_received(tmp_path):
+    c = TakesThenTimesOut(taken=False)
+    br, led = build(tmp_path, client=c)
+    br.submit(order())
+    coid = _sent_coid(led)
+    # too young to conclude: the lookup is reported and the order stays open
+    f = br.refresh_pending(60)
+    assert f.errors == [(coid, "NotFound")] and f.updated == []
+    assert not any(x["payload"].get("msg") == "order_final" for x in led)
+    later = datetime.now(timezone.utc) + timedelta(minutes=90)
+    f = br.refresh_pending(60, now=later)
+    assert f.updated == [coid] and f.errors == []
+    (fin,) = [x["payload"] for x in led if x["payload"].get("msg") == "order_final"]
+    assert fin["status"] == "not_received" and fin["filled_qty"] == 0 and fin["client_order_id"] == coid
+    assert br.refresh_pending(60, now=later).updated == []           # closed: not looked up again
+    assert not any(x["kind"] == "fill" for x in led)
+
+
+@pytest.mark.parametrize("boom", [RuntimeError("connection reset"), type("E500", (Exception,), {"status_code": 500})()])
+def test_a17_a_lookup_that_fails_other_than_not_found_leaves_the_order_open(tmp_path, boom):
+    c = TakesThenTimesOut(taken=False)
+    br, led = build(tmp_path, client=c)
+    br.submit(order())
+    coid = _sent_coid(led)
+
+    def fails(_):
+        raise boom
+    c.get_order_by_client_id = fails
+    n = len(list(led))
+    f = br.refresh_pending(60, now=datetime.now(timezone.utc) + timedelta(days=1))
+    assert f.errors == [(coid, type(boom).__name__)] and len(list(led)) == n
+
+
+def test_a17_not_found_for_an_order_alpaca_acknowledged_is_not_closed(tmp_path):
+    br, led, c, coid = submit_pending(tmp_path)              # Alpaca answered with an id
+    c.get_order_by_client_id = lambda _: (_ for _ in ()).throw(NotFound("gone"))
+    n = len(list(led))
+    f = br.refresh_pending(60, now=datetime.now(timezone.utc) + timedelta(days=1))
+    assert f.errors == [(coid, "NotFound")] and len(list(led)) == n
+
+
+def test_a17_a_request_that_cannot_be_built_is_a_refusal_and_nothing_is_sent(tmp_path):
+    c = FakeClient()
+    led = Ledger(tmp_path / "l.jsonl")
+
+    def bad(o, coid):
+        raise AdapterError("cannot build")
+    br = AlpacaPaperBroker(led, relaxed_limits(), 10_000, client=c, env=ENV, request_builder=bad)
+    r = br.submit(order())
+    assert isinstance(r, Rejection) and r.source == "alpaca" and c.submitted == []
+    assert not any(x["payload"].get("msg") == "submit outcome unknown" for x in led)
+
+
+@pytest.mark.parametrize("status", ["rejected", "canceled", "expired"])
+def test_a18_order_alpaca_ends_at_once_is_a_rejection_not_pending(tmp_path, status):
+    # Port of s5-sonnet/t9_rej.py.
+    c = FakeClient(result=NS(id="r1", status=NS(value=status), filled_qty="0", filled_avg_price=None))
+    br, led = build(tmp_path, client=c)
+    r = br.submit(order())
+    assert isinstance(r, Rejection) and r.source == "alpaca" and status in r.reasons[0]
+    coid = _sent_coid(led)
+    (ref,) = [x["payload"] for x in led if x["kind"] == "refusal"]
+    assert ref["client_order_id"] == coid and ref["order_id"] == "r1" and ref["status"] == status
+    assert not any(x["payload"].get("msg") == "order submitted, not yet filled" for x in led)
+    f = br.refresh_pending(30)                    # closed: not looked up (the fake would KeyError)
+    assert f.updated == [] and f.still_open == [] and f.errors == []

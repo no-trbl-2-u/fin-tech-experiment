@@ -526,3 +526,51 @@ def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, 
              positions=[NS(symbol="SPY", qty="10", current_price="500")])
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON))
     assert rc == 2 and t.submitted == []
+
+
+# -- 24.9: the summary line counts a rejection at once as rejected (S5-H) and a send that raised as
+# outcome unknown (S5-B, D27); after an unknown send the run sends nothing more ---------------------
+class EndsAtOnce(FakeTrading):
+    def __init__(self, status, **kw):
+        super().__init__(**kw)
+        self.status = status
+
+    def submit_order(self, order_data):
+        self.submitted.append(order_data)
+        return NS(id="r1", status=NS(value=self.status), filled_qty="0", filled_avg_price=None)
+
+
+class SendRaises(FakeTrading):
+    def submit_order(self, order_data):
+        self.submitted.append(order_data)
+        raise TimeoutError("read timed out")
+
+
+def test_a18_rejected_at_once_is_counted_rejected_in_the_summary_and_the_ledger(env, capsys):
+    t = EndsAtOnce("rejected")
+    assert go(env, "--submit", trading=t) == 0
+    out = capsys.readouterr().out
+    assert len(t.submitted) == 1
+    assert "pending 0" in out and "rejected 1" in out
+    assert [r["payload"]["source"] for r in records(env) if r["kind"] == "refusal"] == ["alpaca"]
+
+
+def test_a17_a_send_that_raised_is_counted_outcome_unknown_not_rejected(env, capsys):
+    t = SendRaises()
+    assert go(env, "--submit", trading=t) == 0
+    out = capsys.readouterr().out
+    assert len(t.submitted) == 1
+    assert "rejected 0" in out and "pending 0" in out and "outcome unknown 1" in out
+    assert not any(r["kind"] == "refusal" for r in records(env))
+
+
+def test_after_a_send_with_an_unknown_outcome_the_run_sends_nothing_more(env, monkeypatch, capsys):
+    from engine.broker import Order
+    two = [Order("SPY", "buy", 1.0, 500.0, signal_date=date(2026, 12, 2)),
+           Order("SPY", "buy", 1.0, 500.0, signal_date=date(2026, 12, 2))]
+    monkeypatch.setattr(cli, "weights_to_orders", lambda *a, **k: list(two))
+    t = SendRaises()
+    assert go(env, "--submit", trading=t) == 0
+    out = capsys.readouterr().out
+    assert len(t.submitted) == 1, "a second order was sent after a send whose outcome is unknown"
+    assert "not sent 1" in out
