@@ -193,15 +193,19 @@ def test_a3_ai_trader_decides_from_what_the_loop_has_already_read_and_no_news():
     assert re.search(r"No news \(ADR-0012\)", text)
 
 
-def test_a3_ai_trader_command_passes_every_required_flag_the_script_has_and_never_now():
+def test_a3_ai_trader_command_passes_every_required_flag_the_script_has():
     src = (ROOT / "scripts" / "ai_decision.py").read_text(encoding="utf-8")
     args = re.findall(r'add_argument\("(--[a-z-]+)"(, required=True)?', src)
     has = {flag for flag, _ in args}
     required = {flag for flag, req in args if req}
-    assert has == {"--dir", "--session", "--targets", "--reason", "--rules", "--candidates", "--now"}
-    assert required == has - {"--now"}
+    assert has == {"--dir", "--session", "--targets", "--reason", "--rules", "--candidates"}
+    assert required == has                                  # all six are required; there is no --now
+    assert "--now" not in src
     passed = set(re.findall(r"--[a-z-]+", ai_command()))
     assert passed == required, passed ^ required
+
+
+def test_a3_ai_trader_step_says_never_pass_now():
     assert re.search(r"Never pass `--now`", step("AI trader")[1])
 
 
