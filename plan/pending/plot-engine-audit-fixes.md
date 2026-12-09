@@ -79,11 +79,12 @@ needs are done):
 - options: (a) yes: the reader, when it is built, must call 24.17's guard; (b) no: the rule stays written down only.
 - default taken: 24.17 builds the guard; arming a reader stays yours. No favourite: the holdout is yours to open.
 
-### [ ] [needs-user-call] Question 5: should `--now` be removed from `scripts/ai_decision.py`? (24)
+### [x] [needs-user-call] Question 5: should `--now` be removed from `scripts/ai_decision.py`? (24)
 - category: engineering
 - context: audit row S6-A (tier 1, known); `docs/specs/ai-trader.md:51`; `plan/AUDIT.md` row 12.1; plan spec 24, Open questions. Spec 26's 26.15 adds a "first session after now" check, which `--now` still gets round.
 - options: (a) remove it; (b) keep it, for a use you name.
-- default taken: none; no chunk. Recommendation (a), unless you have a use: with `--now` a decision can be dated after the fact and still be scored.
+- default taken: none; no chunk (superseded by the owner's answer below: chunk 31.1). Recommendation (a), unless you have a use: with `--now` a decision can be dated after the fact and still be scored.
+- owner: answered on 2026-12-09, "Remove it (Recommended)": (a). Built as chunk 31.1 (spec 31).
 
 ### [ ] [needs-user-call] D?paper-run-order: spec 24's flag and repeat-guard chunks land before chunk 20.4 (24)
 - category: engineering
