@@ -24,7 +24,7 @@ import hashlib
 import json
 import math
 import os
-from datetime import date
+from datetime import date, datetime, timezone
 
 from engine import holdout, loop_log, paper_rules
 
@@ -236,21 +236,51 @@ def check_tuning_window(d):
                           f"{holdout.TUNING_END.isoformat()}; nothing written")
 
 
+def lock_path(path):
+    return os.fspath(path) + ".lock"
+
+
+def _take_lock(path):
+    """Make the registry's lock file by exclusive create. A lock already there is never waited on, never
+    taken over and never removed: the error names it, says when it was made and that the owner may delete it
+    if no writer is running."""
+    lock = lock_path(path)
+    try:
+        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        try:
+            with open(lock, encoding="utf-8", errors="replace") as f:
+                note = f.read().strip()[:200] or "empty"
+        except OSError:
+            note = "unreadable"
+        raise TrialsError(f"lock: {lock} exists ({note}); another writer is running, or the lock is stale. "
+                          f"Nothing written. If no writer is running, delete the lock file yourself") from None
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(f"pid {os.getpid()} at {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n")
+    return lock
+
+
 def append(path, lines):
-    """Add each line not already in the file. Returns the lines written (possibly none)."""
-    existing = read(path)
-    fresh = new_lines(existing, lines)
-    for d in fresh:                                  # only a line that would be written: one already stored stays
-        check_tuning_window(d)
-    if not fresh:
-        return []
-    text = "".join(json.dumps(d, ensure_ascii=False, allow_nan=False) + "\n" for d in fresh)
+    """Add each line not already in the file. Returns the lines written (possibly none).
+
+    One writer at a time: the registry is read and appended while holding `<path>.lock` (24.24, D33)."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "ab") as f:
-        f.write(text.encode("utf-8"))
-        f.flush()
-        os.fsync(f.fileno())
-    return fresh
+    lock = _take_lock(path)
+    try:
+        existing = read(path)
+        fresh = new_lines(existing, lines)
+        for d in fresh:                              # only a line that would be written: one already stored stays
+            check_tuning_window(d)
+        if not fresh:
+            return []
+        text = "".join(json.dumps(d, ensure_ascii=False, allow_nan=False) + "\n" for d in fresh)
+        with open(path, "ab") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fsync(f.fileno())
+        return fresh
+    finally:
+        os.unlink(lock)
 
 
 # ---------- counting ----------

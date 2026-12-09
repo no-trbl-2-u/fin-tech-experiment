@@ -235,6 +235,53 @@ def test_a_forward_line_may_end_past_the_edge_and_a_stored_file_is_never_checked
     assert trials.counts(trials.read(p))["n"] == 2
 
 
+def test_a_lock_file_stops_an_append_and_names_itself(tmp_path):
+    """A46: while the lock exists, append refuses naming it and writes nothing; after release the same lines
+    appended twice stay once; a stale lock is reported and never removed."""
+    p = tmp_path / "log" / "trials.jsonl"
+    lock = tmp_path / "log" / "trials.jsonl.lock"
+    d = trials.line("forward", SPY, ("2026-12-03", "2026-12-04"), recorded="2026-12-08")
+    p.parent.mkdir()
+    lock.write_text("pid 1 at 2026-12-01T00:00:00Z\n")                  # left by a writer that died long ago
+    with pytest.raises(trials.TrialsError, match=r"trials\.jsonl\.lock.*stale"):
+        trials.append(p, [d])
+    assert lock.exists() and not p.exists()                               # reported, never removed, nothing written
+    assert "pid 1" in lock.read_text()
+    lock.unlink()                                                         # the owner removes it
+    assert trials.append(p, [d]) == [d]
+    assert trials.append(p, [d]) == []
+    assert len(trials.read(p)) == 1 and not lock.exists()                 # the lock is released after each append
+
+
+def test_two_writers_at_once_never_double_a_line(tmp_path):
+    import threading
+    p = tmp_path / "trials.jsonl"
+    d = trials.line("grid", QQQ_VT, ("2016-01-04", "2024-12-02"), run="0099", recorded="2026-12-08")
+    in_read, go = threading.Event(), threading.Event()
+    orig = trials.read
+
+    def slow_read(path):
+        r = orig(path)
+        in_read.set()
+        go.wait(5)
+        return r
+
+    trials.read = slow_read
+    out = {}
+    try:
+        t = threading.Thread(target=lambda: out.update(first=trials.append(p, [d])))
+        t.start()
+        assert in_read.wait(5)                                            # the first writer holds the lock
+        with pytest.raises(trials.TrialsError, match=r"\.lock"):
+            trials.append(p, [d])                                         # the second is refused, not raced
+        go.set()
+        t.join(5)
+    finally:
+        trials.read = orig
+    assert out["first"] == [d] and trials.read(p) == [d]
+    assert trials.append(p, [d]) == [] and len(trials.read(p)) == 1
+
+
 # ---- the file -------------------------------------------------------------------------------------
 
 def test_append_is_append_only_and_skips_the_same_evaluation(tmp_path):
