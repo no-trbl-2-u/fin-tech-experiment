@@ -508,3 +508,86 @@ def test_vol_target_of_equal_closes_is_zero_weight():
     v = VolTarget(BuyAndHold("SPY"))
     assert v.scale(flat, Context(NOW, False, True)) == 0.0
     assert v.target_weights(flat, Context(NOW, False, True)) == {"SPY": 0.0}
+
+
+# --- VolTarget rebalance frequency (22.1) ---
+def _vt_series(n=90):
+    # alternating returns whose size grows, so the vol (and the scale) moves from day to day
+    out, c = [], 100.0
+    for i in range(n):
+        c *= 1 + (0.002 + 0.0006 * i) * (1 if i % 2 else -1)
+        out.append(c)
+    return out
+
+
+def _vt_scales(v, bars, monthly_ctx):
+    """Scale seen at each bar, the context built the way the engine builds it."""
+    res = []
+    for i in range(len(bars)):
+        seen = bars[: i + 1]
+        d = seen[-1].date
+        nxt = bars[i + 1].date if i + 1 < len(bars) else None
+        week_end = nxt is None or nxt.isocalendar()[:2] != d.isocalendar()[:2]
+        month_end = nxt is None or (nxt.year, nxt.month) != (d.year, d.month)
+        res.append(v.scale(seen, Context(NOW, month_end, week_end)))
+    return res
+
+
+def test_vol_target_monthly_changes_scale_only_on_a_months_last_session():
+    bars = daily(_vt_series())
+    v = VolTarget(BuyAndHold("SPY"), step=0.01, rebalance="monthly")
+    sc = _vt_scales(v, bars, True)
+    month_end_idx = [i for i in range(len(bars))
+                     if i + 1 == len(bars) or (bars[i + 1].date.year, bars[i + 1].date.month) != (bars[i].date.year, bars[i].date.month)]
+    changes = [i for i in range(1, len(bars)) if sc[i] != sc[i - 1]]
+    assert changes, "made-up bars must move the scale"
+    # the scale changes only ON a month's last session, and is constant from there until the next one
+    assert set(changes) <= set(month_end_idx)
+    for a, b in zip(month_end_idx, month_end_idx[1:]):
+        assert len({sc[j] for j in range(a, b)}) == 1
+    # on a month's last session the scale reads that month's closes too
+    wk = VolTarget(BuyAndHold("SPY"), step=0.01)
+    assert len(set(_vt_scales(wk, bars, False))) > len(set(sc))
+
+
+def test_vol_target_monthly_drops_the_unfinished_months_closes():
+    bars = daily(_vt_series())
+    v = VolTarget(BuyAndHold("SPY"), step=0.01, rebalance="monthly")
+    last = bars[-1].date
+    cut = [b for b in bars if (b.date.year, b.date.month) != (last.year, last.month)]
+    assert v.scale(bars, Context(NOW, False, False)) == v.scale(cut, Context(NOW, True, True))
+
+
+def test_vol_target_weekly_default_is_unchanged():
+    bars = daily(_vt_series())
+    explicit = VolTarget(BuyAndHold("SPY"), step=0.01, rebalance="weekly")
+    default = VolTarget(BuyAndHold("SPY"), step=0.01)
+    a, b = _vt_scales(explicit, bars, False), _vt_scales(default, bars, False)
+    assert a == b
+    # pinned to the pre-change formula: last completed week only, then the volatility rule
+    import math
+    ref = []
+    for i in range(len(bars)):
+        seen, d = bars[: i + 1], bars[i].date
+        nxt = bars[i + 1].date if i + 1 < len(bars) else None
+        we = nxt is None or nxt.isocalendar()[:2] != d.isocalendar()[:2]
+        end = len(seen)
+        if not we:
+            wk = d.isocalendar()[:2]
+            while end > 0 and seen[end - 1].date.isocalendar()[:2] == wk:
+                end -= 1
+        cl = [x.close for x in seen[max(0, end - 22):end]]
+        if len(cl) < 22:
+            ref.append(0.0)
+            continue
+        r = [cl[j] / cl[j - 1] - 1 for j in range(1, len(cl))]
+        m = sum(r) / len(r)
+        vol = math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1) * 252)
+        ref.append(math.floor(min(1.0, 0.15 / vol) / 0.01 + 1e-9) * 0.01)
+    assert a == ref
+
+
+def test_vol_target_rejects_bad_rebalance():
+    for bad in ("daily", "Monthly", None, True, 1):
+        with pytest.raises(ValueError, match="rebalance"):
+            VolTarget(BuyAndHold("SPY"), rebalance=bad)
