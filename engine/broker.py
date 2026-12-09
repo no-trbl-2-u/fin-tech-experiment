@@ -444,11 +444,15 @@ class SimBroker:
         if option:
             if contract.expiry < bar.date:
                 return self._refuse("broker", [f"option expired on {contract.expiry}"], order)
+            if order.side == "buy" and contract.expiry <= bar.date:     # on its expiry day it prices at intrinsic: nothing to buy (D36)
+                return self._refuse("broker", [f"no buy on or after the option's expiry date {contract.expiry}"], order)
             try:
                 mid = self._option_mid(contract, bar.date)
             except BrokerError as e:
                 return self._refuse("broker", [str(e)], order)
             price = opt.fill_price(mid, order.side, self._opts["fill_point"], self._opts["half_spread"])
+            if order.side == "buy" and not price > 0:        # never a free option (also refuses nan)
+                return self._refuse("broker", [f"option fill price is not above zero ({price})"], order)
             fee = opt.fees(order.side, order.qty, price, self._opts["fees"])
         else:
             c = self._costs.get("crypto") if crypto else self._costs
