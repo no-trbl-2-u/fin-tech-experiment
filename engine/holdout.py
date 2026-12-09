@@ -100,9 +100,12 @@ def append_sealed(sealed_path, source, moved):
     sealed_path.parent.mkdir(parents=True, exist_ok=True)
     new = not sealed_path.exists() or sealed_path.stat().st_size == 0
     have = set()
+    open_line = False
     if not new:
         with open(sealed_path, encoding="utf-8", newline="") as f:
-            have = set(f.read().splitlines())
+            text = f.read()
+        have = set(text.splitlines())
+        open_line = not text.endswith("\n")
     fresh = []
     for line in moved:
         row = f"{source},{line}"
@@ -113,6 +116,8 @@ def append_sealed(sealed_path, source, moved):
         with open(sealed_path, "a", encoding="utf-8", newline="") as f:
             if new:
                 f.write(SEALED_HEADER + "\n")
+            elif open_line:
+                f.write("\n")
             for row in fresh:
                 f.write(row + "\n")
     return len(fresh)

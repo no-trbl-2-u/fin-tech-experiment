@@ -292,3 +292,12 @@ def test_nothing_calls_the_used_once_guard_yet():
         if p.name != "holdout.py":
             assert "use_once" not in p.read_text(encoding="utf-8"), p.name
     assert holdout.USED_FILE.name == "holdout-used.json" and not holdout.is_sealed_path(holdout.USED_FILE)
+
+
+def test_an_append_after_a_cut_last_line_starts_on_a_new_line(tmp_path):
+    sealed = tmp_path / "data" / "sealed" / "holdout.csv"
+    sealed.parent.mkdir(parents=True)
+    sealed.write_text(holdout.SEALED_HEADER + "\nz,2025-01-02,3,3,3,3,3")   # no newline: a write cut short
+    assert holdout.append_sealed(sealed, "z", ["2025-01-03,4,4,4,4,4"]) == 1
+    assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "z,2025-01-02,3,3,3,3,3",
+                                               "z,2025-01-03,4,4,4,4,4"]
