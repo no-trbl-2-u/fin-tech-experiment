@@ -18,6 +18,15 @@ Code: `engine/grid.py`, `scripts/run_grid.py`. Tests: `tests/test_grid.py`. Spec
 - `strategies` also takes `{name: regime, regimes: [[tag, ..], ..]}` (plan/19, chunk 19.3): one combination per set of regime tags (`engine.regime.REGIMES`), the rule holding its symbol only while the tag of its own closes is in the set (`engine.strategies.RegimeFilter`, the `regime` type of `engine/paper_rules.py`). `vol_target` is taken; `out` is not. The combo's `regimes` is the sorted list. Dashboard label `regime<tag>+<tag>`. So the daily loop can backtest a generated regime rule that became the rule in use.
 - Optional top-level `montecarlo: {n, block, seed}` (defaults 1000, 21, 0; `n` 1..20000 and `block` >= 1, else the spec is refused at load, as the replay would refuse it) adds a `montecarlo` block to each result: a seeded, paired circular block-bootstrap (a block starts on any day and wraps to the first, so every day is drawn equally often) of the tuning-window strategy and benchmark curves (`engine/montecarlo.py`). It reports how often the gate would still pass if the same daily returns came in another order. It is a dashboard view only, never a gate, and never sees the holdout.
 
+## Vol-target step and rebalance (plan spec 22, chunk 22.2)
+
+- A strategy item with `vol_target` may also set `vol_step` and `vol_rebalance`:
+  - `vol_step`: a number in (0, 1] (a boolean is refused), the step the vol target rounds its scale down to. Absent means 0.25 (the `VolTarget` default).
+  - `vol_rebalance`: `weekly` or `monthly`. Absent means `weekly`, which is what `VolTarget` does without the key. `monthly` changes the scale only on a calendar month's last session; the unfinished month's closes are left out of the volatility window, as `weekly` leaves out the unfinished week's (`engine.strategies.VolTarget`).
+- Refused at load, each message naming the key: a bad value (zero, negative, above 1, a boolean, a string for `vol_step`, anything but `weekly` or `monthly` for `vol_rebalance`), and either key without `vol_target` on the same item.
+- A combination carries `vol_step` / `vol_rebalance` only when the item sets them, so a spec that names neither expands to the same combinations in the same order, with the same result rows (`results/grid-0014.json` results[3] reproduces exactly, `tests/test_grid.py`). The `dials.strategy` label gains `+step<N>` (step x 100) and `+weekly`/`+monthly` only when set.
+- An inner trend rule keeps its own cadence; the keys change only the vol target's resize.
+
 ## Bonds when out and crypto (ADR-0028)
 
 - A trend entry may add `out: <symbol>` (e.g. `{name: trend, months: [6], out: IEF}`): when the rule says cash, the strategy holds that symbol instead (`engine.strategies.Rotate`, run by `engine.backtest.run_multi`). The out symbol needs a `csv` entry, the same asset class, and a bar on every session of the main symbol. Dashboard label `trend6>IEF`.
