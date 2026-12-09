@@ -188,6 +188,16 @@ def test_backtest_sizing_buffer_covers_modelled_costs(tmp_path):
     assert b.n_fills == 1 and b.n_refusals == 0
 
 
+def test_a26_crypto_buy_and_hold_is_long_after_a_gap_up_at_the_open(tmp_path):
+    # 26.11: the all-in buy was refused once the open sat about 0.5% over the signal close, and never sent again
+    real = load_costs(COSTS_PATH)
+    for gap in (0.003, 0.005, 0.012):
+        bars = crypto_bars([100.0] * 5, opens=[100.0] + [100.0 * (1 + gap)] * 4)
+        b, led = mk(tmp_path, cost=real)
+        run(BuyAndHold("BTC/USD"), bars, b, led, bars[0].date, bars[-1].date, asset_class="crypto")
+        assert b.positions().get("BTC/USD", 0) > 0 and b.n_fills == 1 and b.n_refusals == 0, gap
+
+
 def test_backtest_skipped_orders_are_noted_in_ledger(tmp_path):
     bars = crypto_bars([100.0] * 4)
     b, led = mk(tmp_path, cash=0.5)               # $0.50 can never reach the $1 minimum

@@ -38,6 +38,22 @@ def forward(values, bench):
                         {"rule": {"symbol": "SPY", "strategy": "buyhold"}, "current": False, "curve": path(bench)}]}
 
 
+def test_a23_a_20_close_curve_tags_its_last_day_unknown_and_a_21_close_curve_does_not():
+    # VOL_DAYS returns need VOL_DAYS + 1 closes (27.13, U3-D): the 21st close is the first tagged.
+    assert regime.VOL_DAYS == 20 and regime.TREND_DAYS == 20
+    vals = [100 * 1.001 ** i for i in range(21)]
+    assert regime.tags(path(vals[:20]))[-1][1] == regime.UNKNOWN
+    assert all(x[1] == regime.UNKNOWN for x in regime.tags(path(vals[:20])))
+    t21 = regime.tags(path(vals))
+    assert t21[-1][1] == "up-calm" and all(x[1] == regime.UNKNOWN for x in t21[:-1])
+
+
+def test_a23_the_module_docstring_says_21_closes_not_20():
+    doc = " ".join(regime.__doc__.split())
+    assert "until there are 21 closes" in doc and "VOL_DAYS + 1" in doc
+    assert "before there are TREND_DAYS closes" not in doc
+
+
 def test_tags_are_unknown_early_then_trend_and_volatility():
     calm_up = [100 * 1.001 ** i for i in range(30)]
     t = regime.tags(path(calm_up))

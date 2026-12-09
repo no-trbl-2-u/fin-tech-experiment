@@ -193,6 +193,25 @@ def test_vol_target_scales_down_in_volatile_markets_and_rounds_down():
     assert v.target_weights(daily(calm[:10]), Context(NOW, False, True)) == {"SPY": 0.0}   # not enough history
 
 
+def _vol_target_series_and_vol():
+    """30 daily closes with returns of about +-1.2% and the annualised sample sd of the last 21, by hand."""
+    import math
+    import statistics
+    closes = [100.0]
+    for i in range(29):
+        closes.append(closes[-1] * (1 + (0.012 if i % 3 else -0.012) + 0.0002 * (i % 5)))
+    rets = [closes[i] / closes[i - 1] - 1 for i in range(len(closes) - 21, len(closes))]
+    return closes, statistics.stdev(rets) * math.sqrt(252)
+
+
+@pytest.mark.parametrize("times,weight", [(0.7, 0.5), (0.99, 0.75), (0.75, 0.75), (1.5, 1.0)])
+def test_a47_vol_target_rounds_down_to_its_step(times, weight):
+    # 26.20 (PL-B, plant 8: round to nearest): raw weight 0.7 -> 0.5, 0.99 -> 0.75, exactly 0.75 -> 0.75, over 1 -> 1.0
+    closes, vol = _vol_target_series_and_vol()
+    v = VolTarget(BuyAndHold("SPY"), target=vol * times, lookback=21, step=0.25)
+    assert v.scale(daily(closes), Context(NOW, False, True)) == pytest.approx(weight)
+
+
 def test_vol_target_uses_last_completed_week_only():
     calm = [100 * (1.0005 ** i) for i in range(60)]
     bars = daily(calm)
