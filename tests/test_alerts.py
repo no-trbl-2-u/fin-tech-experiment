@@ -233,3 +233,15 @@ def test_workflow_permissions_and_gate():
     assert hb["permissions"] == {"contents": "read", "issues": "write"}
     assert "PAPER_RUN_ACTIVE" in json.dumps(hb)
     assert "workflow_dispatch" in hb[True]  # PyYAML parses bare `on` as True
+
+
+def test_outcome_unknown_send_and_not_received_close_alert():
+    recs = [rec(1, "note", {"msg": "submit outcome unknown", "error": "TimeoutError", "client_order_id": "c-1"}),
+            rec(2, "note", {"msg": "order_final", "status": "not_received", "client_order_id": "c-1"}),
+            rec(3, "note", {"msg": "order_final", "status": "filled", "client_order_id": "c-2"})]
+    s = alerts.summarize_ledger(recs)
+    assert alerts.alert_kinds(s) == ["outcome-unknown", "not-received"]
+    title, body, key = alerts.build(s)
+    assert "outcome-unknown" in title and "not-received" in title
+    assert "c-1" in body and "c-2" not in body
+    assert alerts.build(alerts.summarize_ledger([recs[2]])) is None

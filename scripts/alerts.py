@@ -72,15 +72,20 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
     """Summary dict from ledger records new since baseline_records (by seq)."""
     last = max((r.get("seq", 0) for r in baseline_records), default=0)
     new = [r for r in records if r.get("seq", 0) > last]
-    refusals, recs = [], []
+    refusals, recs, unknown, notrec = [], [], [], []
     for r in new:
         p = r.get("payload") or {}
         if r.get("kind") == "refusal":
             refusals.append({"source": p.get("source"), "reasons": list(p.get("reasons") or [])})
+        elif r.get("kind") == "note" and p.get("msg") == "submit outcome unknown":
+            unknown.append({"client_order_id": p.get("client_order_id"), "error": p.get("error")})
+        elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") == "not_received":
+            notrec.append({"client_order_id": p.get("client_order_id")})
         elif r.get("kind") == "reconcile" and p.get("ok") is False:
             recs.extend({k: d.get(k) for k in ("item", "ledger", "broker", "diff")}
                         for d in (p.get("differences") or []))
     return {"failed": bool(failed), "failures": [], "refusals": refusals, "reconcile": recs,
+            "unknown_sends": unknown, "not_received": notrec,
             "stop_flag": bool(stop_flag), "experiment": experiment, "run_url": run_url,
             "new_records": len(new)}
 
@@ -93,6 +98,10 @@ def alert_kinds(s):
         kinds.append("refusal")
     if s.get("reconcile"):
         kinds.append("reconcile-mismatch")
+    if s.get("unknown_sends"):
+        kinds.append("outcome-unknown")
+    if s.get("not_received"):
+        kinds.append("not-received")
     if s.get("stop_flag"):
         kinds.append("stop-flag")
     return kinds
@@ -141,6 +150,19 @@ def build(summary):
         for d in diffs[:MAX_ITEMS]:
             lines.append(f"- {scrub(d.get('item'), 60)}: ledger {scrub(d.get('ledger'), 40)}, "
                          f"broker {scrub(d.get('broker'), 40)}, diff {scrub(d.get('diff'), 80)}")
+        lines.append("")
+    if "outcome-unknown" in kinds:
+        items = summary["unknown_sends"]
+        lines.append(f"## Order sends with unknown outcome ({len(items)})")
+        for d in items[:MAX_ITEMS]:
+            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: send raised {scrub(d.get('error'), 40)}; "
+                         "Alpaca may hold it")
+        lines.append("")
+    if "not-received" in kinds:
+        items = summary["not_received"]
+        lines.append(f"## Orders closed as not received ({len(items)})")
+        for d in items[:MAX_ITEMS]:
+            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: Alpaca has no such order")
         lines.append("")
     if "stop-flag" in kinds:
         lines.append("## STOP flag is present")

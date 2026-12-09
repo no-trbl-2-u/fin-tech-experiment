@@ -86,6 +86,8 @@ _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
 OPEN_ORDERS_PAGE = 50     # alpaca-py get_orders() returns at most 50 by default; a full page fails closed
 UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send call that raised (D27)
+ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
+ENDED_AT_ONCE = ("rejected", "canceled", "expired")   # a final status that, with nothing filled, is a rejection
 NOT_RECEIVED = "not_received"        # order_final status: a send that raised, and Alpaca has no such order
 
 
@@ -376,9 +378,11 @@ class AlpacaPaperBroker:
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
         filled = float(res.filled_qty or 0)
-        if filled <= 0 and _status(status) in FINAL_STATUSES:
+        if filled <= 0 and _status(status) in ENDED_AT_ONCE:
             # S5-H: Alpaca ended the order at once (rejected, canceled, expired) with nothing filled.
             # It is a rejection, not pending; the refusal record closes it for refresh_pending.
+            # A zero-fill "filled" or "replaced" answer is not one: it falls through to Pending and
+            # refresh_pending looks it up again.
             p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
                  "order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
                  "order_id": oid, "status": _status(status)}
@@ -455,6 +459,11 @@ class AlpacaPaperBroker:
                 "filled_qty": cum, "avg_price": None if res.filled_avg_price is None
                 else float(res.filled_avg_price), "broker": BROKER})
             wrote = True
+        if not wrote and e.get("unknown") and not e["order_id"]:
+            # An outcome-unknown send that Alpaca now answers for, still open, nothing filled. Note its id so
+            # a later 404 cannot read it as never received (_tracked takes order_id from any note).
+            self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
+                                         "client_order_id": coid, "broker": BROKER})
         return wrote, status
 
     def refresh_pending(self, max_age_minutes, now=None):

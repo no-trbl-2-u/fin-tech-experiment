@@ -629,3 +629,34 @@ def test_a18_order_alpaca_ends_at_once_is_a_rejection_not_pending(tmp_path, stat
     assert not any(x["payload"].get("msg") == "order submitted, not yet filled" for x in led)
     f = br.refresh_pending(30)                    # closed: not looked up (the fake would KeyError)
     assert f.updated == [] and f.still_open == [] and f.errors == []
+
+
+def test_m1_unknown_send_found_open_is_noted_so_a_later_404_cannot_close_it(tmp_path):
+    c = TakesThenTimesOut()
+    br, led = build(tmp_path, client=c)
+    br.submit(order(qty=2, est_price=500.0))
+    coid = _sent_coid(led)
+    assert br.refresh_pending(60).still_open == [coid]        # found open, nothing filled
+    (found,) = [x["payload"] for x in led if x["payload"].get("msg") == "order found"]
+    assert found["client_order_id"] == coid and found["order_id"]
+    assert br.refresh_pending(60).updated == []               # idempotent: no second note
+    # Alpaca now answers 404 well past max age: it had answered with an id, so it stays open
+    del c.orders[coid]
+    later = datetime.now(timezone.utc) + timedelta(minutes=500)
+    f = br.refresh_pending(60, now=later)
+    assert f.errors == [(coid, "NotFound")]
+    assert not any(x["payload"].get("msg") == "order_final" for x in led)
+    # a later lookup reports it filled: the fill is recorded
+    c.orders[coid] = api_order(coid, "filled", "2", "501", oid="oid-1")
+    assert br.refresh_pending(60, now=later).updated == [coid]
+    fills = [x["payload"] for x in led if x["kind"] == "fill"]
+    assert len(fills) == 1 and fills[0]["qty"] == 2
+
+
+@pytest.mark.parametrize("status", ["filled", "replaced"])
+def test_l1_zero_qty_filled_or_replaced_answer_is_pending_not_a_rejection(tmp_path, status):
+    c = FakeClient(result=NS(id="z1", status=NS(value=status), filled_qty="0", filled_avg_price=None))
+    br, led = build(tmp_path, client=c)
+    r = br.submit(order())
+    assert isinstance(r, Pending) and r.order_id == "z1"
+    assert not any(x["kind"] == "refusal" for x in led)
