@@ -917,3 +917,8 @@ def test_20_3_step_2_counts_pending_runs_and_rechecks_before_dispatching():
 
 def test_20_3_step_7_says_an_edt_rule_can_be_traded_that_night():
     assert "In EDT the loop (about 7:30 pm EDT) can come before the 7:43 pm EDT run" in step("Write the log")[1]
+
+
+def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
+    step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
+    assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6

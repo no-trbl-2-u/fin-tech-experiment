@@ -535,3 +535,32 @@ def test_a_lock_taken_over_by_another_writer_is_left_alone(tmp_path, monkeypatch
     monkeypatch.setattr(trials, "new_lines", swap)
     assert trials.append(p, [d]) == [d]
     assert "token other" in lock.read_text()
+
+
+# ---- plan/20, chunk 20.9 (A13): a crypto rule is a trial ------------------------------------------
+
+BTC_WEEKLY = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+
+
+def test_20_9_a13_an_evaluated_crypto_rule_is_a_line_and_counts_in_n(tmp_path):
+    p = tmp_path / "log" / "trials.jsonl"
+    doc = forward([QQQ_VT, BTC_WEEKLY])
+    doc["results"][1]["costs_assumed"] = True                         # the mark of 20.9 does not change the line
+    lines = trials.from_forward(doc, recorded="2026-12-09")
+    assert [d["rule"] for d in lines] == [QQQ_VT, BTC_WEEKLY]
+    assert lines[1]["key"] == "BTC/USD weekly 26"
+    assert len(trials.append(p, lines)) == 2
+    assert trials.counts(trials.read(p))["n"] == 2
+    assert trials.counts(trials.read(p))["distinct"] == 2
+    assert trials.append(p, trials.from_forward(forward([QQQ_VT, BTC_WEEKLY], n=6), recorded="2026-12-10")) == []
+
+
+def test_20_9_a13_a_crypto_line_says_its_costs_are_assumed(tmp_path):
+    """A line for a crypto rule carries `costs_assumed` in its gate; a stock rule's line has no such key."""
+    doc = forward([QQQ_VT, BTC_WEEKLY])
+    for r in doc["results"]:
+        if r["rule"]["symbol"] == "BTC/USD":
+            r["costs_assumed"] = True
+    stock, crypto = trials.from_forward(doc, recorded="2026-12-09")
+    assert crypto["gate"]["costs_assumed"] is True
+    assert "costs_assumed" not in stock["gate"]

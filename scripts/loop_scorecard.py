@@ -321,10 +321,19 @@ def _ret(eq, i):
     return round(eq[-1] / eq[i] - 1, PLACES)
 
 
+COSTS_ASSUMED_NOTE = ("Every entry marked costs_assumed is a crypto entry whose spread and slippage are guesses "
+                      "(config/costs.yaml): it is not cited as evidence until the costs are measured.")
+
+
+def _assumed(rule):
+    """`{"costs_assumed": True}` for a crypto pair's entry (20.9), else nothing: an equity entry keeps its keys."""
+    return {"costs_assumed": True} if isinstance(rule, dict) and paper_rules.is_crypto(rule.get("symbol")) else {}
+
+
 def _rule(rule, curves, i):
     eq = curves.get(loop_log.rule_key(rule))
     return {"rule": rule, "label": paper_rules.label(rule), "status": NOT_TRACKED if eq is None else TRACKED,
-            "return": None if eq is None or i is None else _ret(eq, i)}
+            "return": None if eq is None or i is None else _ret(eq, i), **_assumed(rule)}
 
 
 def _beat(a, b):
@@ -482,7 +491,7 @@ def luck(decisions, forward, ds, bench, curves, bs, backtest=None):
            "lead_days": None, "mean_daily_lead": None, "daily_lead_stdev": None,
            "alpha": ALPHA, "power": POWER, "critical_value": None, "t_statistic": None,
            "verdict": None, "days_needed": None, "months_needed": None,
-           "days_needed_floor": None, "months_needed_floor": None, "sentence": why}
+           "days_needed_floor": None, "months_needed_floor": None, "sentence": why, **_assumed(rule)}
     if rule is None:
         return out
     eq = curves.get(loop_log.rule_key(rule))
@@ -621,6 +630,7 @@ def baselines(decisions, forward, ds, curves):
     else:
         note = None
     mine = None if n < 2 or eq is None else _ret(eq, 0)
+    assumed = {x["id"] for x in forward.get("baselines", []) if x.get("costs_assumed") is True}
     entries = []
     for bid, blabel, status, reason, beq in rows:
         theirs = None if n < 2 or beq is None else _ret(beq, 0)
@@ -630,7 +640,8 @@ def baselines(decisions, forward, ds, curves):
                    f"not known whether the rule in use is ahead of it.")
         entries.append({"id": bid, "label": blabel, "status": status, "reason": reason, "return": theirs,
                         "rule_return": mine, "ahead": _beat(mine, theirs),
-                        "note": None if mine is not None and theirs is not None else why})
+                        "note": None if mine is not None and theirs is not None else why,
+                        **({"costs_assumed": True} if bid in assumed else {})})
     return {"rule": rule, "label": label, "rule_note": rule_note, "forward_days": n, "too_few_days": n < MIN_DAYS,
             "from_date": ds[0] if n >= 2 else None, "to_date": ds[-1] if n >= 2 else None, "note": note,
             "entries": entries}
@@ -715,7 +726,7 @@ def after_tax(forward, tax):
         before, after, note = _taxed(r, rate, n)
         out["entries"].append({"rule": r["rule"], "label": paper_rules.label(r["rule"]),
                                "current": r.get("current") is True, "return_before_tax": before,
-                               "return_after_tax": after, "note": note})
+                               "return_after_tax": after, "note": note, **_assumed(r["rule"])})
     return out
 
 
@@ -788,7 +799,7 @@ def overfit_section(forward, ds, curves, counted):
             continue
         rets = series[k]
         rd = {"key": k, "rule": r["rule"], "label": paper_rules.label(r["rule"]), "current": k in marked,
-              "sharpe_ann": None, "dsr_at_n": None, "dsr_at_n_effective": None}
+              "sharpe_ann": None, "dsr_at_n": None, "dsr_at_n_effective": None, **_assumed(r["rule"])}
         if not few and len(rets) >= 2 and statistics.stdev(rets) > 0:
             rd["sharpe_ann"] = round(overfit.sharpe(rets, 252), STAT_PLACES)
             allr = [series[x] for x in keys]
@@ -869,6 +880,9 @@ def score(decisions, forward, backtest=None, tax=None, counted=None):
             c["overfit"] = _change_overfit(card["overfit"], c["new_rule"]["rule"])
     if tax is not None:                              # only with --tax: without it the scorecard is what it was
         card["after_tax"] = after_tax(forward, tax)
+    if any(_assumed(r.get("rule")) for r in forward["results"]) or any(
+            x.get("costs_assumed") is True for x in forward.get("baselines", [])):
+        card["costs_assumed_note"] = COSTS_ASSUMED_NOTE      # only with a crypto entry: other cards are as they were
     return card
 
 
