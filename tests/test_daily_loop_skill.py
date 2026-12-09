@@ -947,3 +947,54 @@ def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
 def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
     step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
     assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6
+
+
+# ---- 26.21: the scripts run from a fresh worktree of origin/main, and the day says which commit (A49, A50)
+
+
+def test_26_21_a49_step_1_fetches_origin_main_and_adds_a_worktree_of_it():
+    n, text = step("Check the rule exists")
+    assert n == 1
+    assert "git fetch origin main" in text
+    assert "git worktree add --detach <main> origin/main" in text
+    assert text.index("git fetch origin main") < text.index("git worktree add --detach <main> origin/main")
+
+
+def test_26_21_a49_every_py_line_runs_from_that_worktree():
+    py_def = re.search(r"^`PY` below is (.*)$", SKILL, re.M).group(1)
+    assert "`cd <main> && python`" in py_def
+    assert "`cd <main> && uv run --no-project --with-requirements requirements.txt python`" in py_def
+    # the PY lines are all spelled `PY scripts/...` or `PY -c`, so the definition is what carries the cd
+    assert re.findall(r"`PY scripts/", SKILL), "no PY line"
+    for m in re.finditer(r"`([^`]*\bpython3? (?:scripts/|-c)[^`]*)`", SKILL):
+        raise AssertionError(f"a bare python line outside PY: {m.group(1)[:60]}")
+
+
+def test_26_21_a49_the_worktree_is_removed_at_the_end_and_step_4_reuses_it():
+    text = step("Check the rule exists")[1]
+    assert "git worktree remove --force <main>" in text
+    assert "last point of step 11" in text or "when the run is over" in text
+    assert "step 4" in text and "does not add it again" in text
+
+
+def test_26_21_a49_a_failed_fetch_carries_on_from_the_checkout_and_says_so():
+    text = step("Check the rule exists")[1]
+    assert "If the fetch fails" in text
+    assert "scripts from the checkout, not main" in text
+    assert "no worktree" in text and "`<main>` is this checkout" in text
+    assert "day's page" in text
+
+
+def test_26_21_a50_the_page_and_the_decision_line_name_the_commit():
+    text = step("Check the rule exists")[1]
+    assert "git -C <main> rev-parse --short HEAD" in text
+    assert "`<sha>`" in text
+    assert "day's page" in text and "ends with `scripts from <sha>`" in text
+    assert "--reason" in text
+
+
+def test_26_21_the_other_steps_keep_their_text():
+    # step 4's own sub-point on <main> is untouched (25.2), so 26.7 and 26.13 can edit step 5 without a clash
+    s4 = step("Current rules")[1]
+    assert "git worktree add --detach <main> origin/main" in s4
+    assert "never from this checkout's `results/`" in s4
