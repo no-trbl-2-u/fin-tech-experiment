@@ -1407,7 +1407,7 @@ A generated entry is archived when its result in the forward file (found by `eng
 
 ### Move, never delete
 
-The entry leaves `generated.yaml` (its one line is taken out; comments and the other lines stay byte for byte), so the daily simulation stops scoring it from its next run. It is appended to `generated-archive.yaml`. Both files are written or neither: the archive is appended first, then `generated.yaml` is replaced; if that fails the archive is put back. The trial registry is never read or written: the rule's registry lines stay counted (ADR-0036). `scripts/loop_generate.py` reads the archive and never proposes an archived rule again.
+The entry leaves `generated.yaml` (its one line is taken out; comments and the other lines stay byte for byte), so the daily simulation stops scoring it from its next run. The archive gains it as new entries after the old ones. Both files are written whole, each through a temporary file and a rename (27.7, D103), never appended: a failed or partial write leaves the archive byte for byte as it was, the message says both files are unchanged, and the next run reads it. Both files are written or neither: the archive first, then `generated.yaml`; if that fails the archive is put back. A generated rule whose key is already in the archive (a run that failed between the two writes) is taken out of `generated.yaml` with no second archive entry, and the output says it was already archived (D104); a generated entry with a key that is not a trading key (such as `set_on`) is exit 2 naming the key. The trial registry is never read or written: the rule's registry lines stay counted (ADR-0036). `scripts/loop_generate.py` reads the archive and never proposes an archived rule again.
 
 ### `generated-archive.yaml`
 
