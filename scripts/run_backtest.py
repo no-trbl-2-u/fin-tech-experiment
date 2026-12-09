@@ -17,6 +17,8 @@ costs it used: `costs_used` (the costs file as loaded) and `cost_model` (engine.
 older field is as it was. Contract: docs/specs/backtest-metrics.md.
 Pins (18.9): `engine_commit`, `engine_dirty`, `limits_version` and `data_sha256` (engine/provenance.py).
 Loss basket (ADR-0035, 18.3): `loss_basket` (engine.metrics.basket_report), reported, never a gate here.
+Trial registry (26.9): --trials <log/trials.jsonl> adds one line for the run (engine.trials.from_backtest), before
+the result file is written; a failed append is exit 2 with no result file and no ledger. Without it nothing is written.
 Sealed holdout (ADR-0039): --end after 2024-12-02 is refused, and the bars are read through
 engine.data.load_tuning_bars, which never returns a later bar and refuses the sealed file.
 """
@@ -39,10 +41,11 @@ from engine.broker import (COST_MODEL, STRESS_MULTIPLIER, SimBroker, load_costs,
 from engine.data import load_tuning_bars  # noqa: E402
 from engine.holdout import TUNING_END  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
-from engine.ledger import Ledger  # noqa: E402
+from engine.ledger import HEAD_SUFFIX, Ledger  # noqa: E402
 from engine.provenance import pins  # noqa: E402
 from engine.metrics import basket_report, benchmark_curve, compare  # noqa: E402
 from engine.strategies import BuyAndHold, TrendSMA  # noqa: E402
+from engine import trials  # noqa: E402
 
 STATUS = re.compile(r"^\s*[-*]?\s*\**status\**\s*:\**\s*`?(\w+)`?", re.I | re.M)
 
@@ -95,6 +98,8 @@ def main(argv=None):
     ap.add_argument("--experiments-dir", default=str(ROOT / "docs" / "experiments"))
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
     ap.add_argument("--costs", default=str(ROOT / "config" / "costs.yaml"))
+    ap.add_argument("--trials", help="optional: the trial registry (log/trials.jsonl, plan/18); one line for this "
+                                     "run is added to it before the result file is written (26.9)")
     a = ap.parse_args(argv)
     a.symbol = a.symbol or ("BTC/USD" if a.asset_class == "crypto" else "SPY")
     if a.asset_class == "crypto" and a.whole_shares:
@@ -113,6 +118,12 @@ def main(argv=None):
     for p in (out, ledger_path):
         if p.exists():
             print(f"REFUSED: {p} already exists; choose a new name", file=sys.stderr)
+            return 2
+    if a.trials:
+        try:
+            trials.read(a.trials)                       # a registry that cannot be read stops the run before it starts
+        except (ValueError, OSError) as e:
+            print(f"REFUSED: trial registry: {e}", file=sys.stderr)
             return 2
     if a.start > a.end:
         print("REFUSED: start is after end", file=sys.stderr)
@@ -167,6 +178,18 @@ def main(argv=None):
               **pins([a.csv], a.limits)}                      # new with 18.9: engine_commit, limits_version, ...
     if a.strategy == "trend":
         result["months"] = a.months                     # 24.23: the look-back is part of the rule the registry keys on
+    if a.trials:
+        # 26.9 (D78): the try is counted first. If the append fails there is no result file and no ledger of this run,
+        # so the same --out works again; if the write fails after it, the rerun adds 0 (identity).
+        try:
+            added = trials.append(a.trials, trials.from_backtest(result))
+        except (ValueError, OSError) as e:
+            for p in (ledger_path, Path(str(ledger_path) + HEAD_SUFFIX)):
+                if p.exists():
+                    p.unlink()
+            print(f"REFUSED: trial registry not written, so no result file: {e}", file=sys.stderr)
+            return 2
+        print(f"trial registry: {len(added)} line{'' if len(added) == 1 else 's'} added -> {a.trials}")
     out.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
     label = f"experiment {a.experiment} ({status})" if exp else "UNREGISTERED: counts for nothing"
