@@ -56,17 +56,18 @@ def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder
                                 for r in rows]))
 
 
-def month_end_flag(visible, now):
-    """Last visible bar is a month-end iff its own month is over at `now`. Never true for a bar
-    from the current month, because the next session is unknown at run time."""
+def month_end_flag(visible, clock):
+    """Last visible bar is a month-end iff the next session after it falls in another month, as in
+    engine.backtest.run. Decided by the calendar, not by `now` (S1-H)."""
     last = visible[-1].date
-    today = now.date()
-    return (last.year, last.month) != (today.year, today.month)
+    n = clock.next_session(last)
+    return (n.year, n.month) != (last.year, last.month)
 
 
-def week_end_flag(visible, now):
-    """Last visible bar is a week-end iff its ISO week is over at `now` (same idea as month_end_flag)."""
-    return visible[-1].date.isocalendar()[:2] != now.date().isocalendar()[:2]
+def week_end_flag(visible, clock):
+    """Last visible bar is a week-end iff the next session after it is in another ISO week."""
+    last = visible[-1].date
+    return clock.next_session(last).isocalendar()[:2] != last.isocalendar()[:2]
 
 
 def orders_logged_today(ledger, now):
@@ -109,8 +110,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         strat = TrendSMAWeekly(a.symbol, a.weeks)
     else:
         strat = TrendSMA(a.symbol, a.months)
-    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, now),
-                                                    week_end_flag(visible, now)))
+    flag_clock = SessionClock(last.date, last.date)
+    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, flag_clock),
+                                                    week_end_flag(visible, flag_clock)))
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)

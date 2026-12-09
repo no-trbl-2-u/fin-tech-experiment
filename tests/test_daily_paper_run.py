@@ -190,18 +190,76 @@ def test_virtual_equity_caps_sizing_at_2000(env, capsys):
     assert "equity 2000.00" in out
 
 
-def test_month_end_flag_uses_run_time_not_wall_clock():
-    from daily_paper_run import month_end_flag
-    bars = [NS(date=date(2026, 11, 30))]
-    assert month_end_flag(bars, datetime(2026, 12, 3, 15, tzinfo=UTC))
-    assert not month_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))
+class _Next:
+    """A clock whose next session is given by a table (stands in for a calendar with a holiday)."""
+    def __init__(self, table):
+        self.table = table
+
+    def next_session(self, d):
+        return self.table[d]
 
 
-def test_week_end_flag_uses_run_time():
-    week_end_flag = cli.week_end_flag
-    bars = [type("B", (), {"date": date(2026, 11, 27)})()]       # a Friday
-    assert week_end_flag(bars, datetime(2026, 11, 30, 22, tzinfo=UTC))     # next Monday
-    assert not week_end_flag(bars, datetime(2026, 11, 27, 22, tzinfo=UTC))  # same day
+def _flags(d, clock=None):
+    from engine.data import SessionClock
+    clock = clock or SessionClock(d, d, use_calendar=False)
+    bars = [NS(date=d)]
+    return cli.month_end_flag(bars, clock), cli.week_end_flag(bars, clock)
+
+
+def test_friday_after_the_close_is_a_week_end():
+    assert _flags(date(2026, 11, 27))[1]                       # Friday evening, same day
+
+
+def test_last_session_of_a_month_is_a_month_end_on_that_day():
+    assert _flags(date(2026, 11, 30))[0]                       # Monday, month's last weekday
+    assert not _flags(date(2026, 11, 27))[0]
+
+
+def test_wednesday_is_neither():
+    assert _flags(date(2026, 12, 2)) == (False, False)
+
+
+def test_thursday_holiday_does_not_make_wednesday_a_week_end():
+    # Thanksgiving 2026-11-26 is a Thursday: Wednesday's next session is Friday, same ISO week.
+    clock = _Next({date(2026, 11, 25): date(2026, 11, 27)})
+    assert _flags(date(2026, 11, 25), clock) == (False, False)
+
+
+def test_next_session_skips_weekend_and_holiday_with_the_calendar():
+    pytest.importorskip("exchange_calendars")
+    from engine.data import SessionClock
+    c = SessionClock(date(2026, 11, 20), date(2026, 11, 30))
+    assert c.next_session(date(2026, 11, 25)) == date(2026, 11, 27)
+    assert c.next_session(date(2026, 11, 27)) == date(2026, 11, 30)
+
+
+def test_paper_flags_equal_the_simulators_over_a_made_up_year():
+    from engine.backtest import run as bt_run
+    from engine.data import SessionClock, build_bar
+    from engine.broker import SimBroker
+    from engine.ledger import Ledger
+    ds = weekdays(date(2025, 1, 2), 260)
+    clock = SessionClock(ds[0], ds[-1], use_calendar=False)
+    bars = [build_bar("SPY", d, 100, 101, 99, 100 + i * 0.01, 1000, clock) for i, d in enumerate(ds)]
+    seen = {}
+
+    class Rec:
+        def target_weights(self, visible, ctx):
+            seen[visible[-1].date] = (ctx.is_month_end, ctx.is_week_end)
+            return {"SPY": 1.0}
+
+    import tempfile
+    from helpers import costs
+    led = Ledger(os.path.join(tempfile.mkdtemp(), "l.jsonl"))
+    bt_run(Rec(), bars, SimBroker(10000.0, relaxed_limits(), costs(), led), led, ds[0], ds[-1])
+    assert len(seen) >= 250
+    for i, d in enumerate(ds):
+        if d not in seen:
+            continue
+        got = (cli.month_end_flag(bars[:i + 1], clock), cli.week_end_flag(bars[:i + 1], clock))
+        if d == ds[-1]:
+            continue                                            # the simulator has no next bar to look at
+        assert got == seen[d], d
 
 
 # --- The head record beside the ledger (spec 03, complete; plan/bearings.md, chunk 03.2) ---
@@ -238,3 +296,11 @@ def test_ledger_deleted_beside_its_head_stops_the_run_before_any_order(env):
     with pytest.raises(LedgerError):
         go(env, "--submit", trading=t)
     assert t.submitted == [] and not (env / "p" / "ledger.jsonl").exists()
+
+
+def test_without_a_calendar_a_holiday_on_the_last_weekday_is_missed():
+    # The one case the weekday stand-in misses: Thursday is a holiday, so Wednesday is the
+    # week's last session, but the stand-in says Thursday follows it (D22).
+    from engine.data import SessionClock
+    c = SessionClock(date(2026, 11, 25), date(2026, 11, 25), use_calendar=False)
+    assert c.next_session(date(2026, 11, 25)) == date(2026, 11, 26)
