@@ -25,6 +25,21 @@ def halted(tmp_path):
     return led.path
 
 
+class _Tty:
+    def __init__(self, tty=True):
+        self._tty = tty
+
+    def isatty(self):
+        return self._tty
+
+
+@pytest.fixture(autouse=True)
+def operator(monkeypatch):
+    """An operator at a terminal who types the latch name; tests override this where they need to."""
+    monkeypatch.setattr(sys, "stdin", _Tty(True))
+    monkeypatch.setattr("builtins.input", lambda prompt="": HALT)
+
+
 def owner_root(tmp_path):
     root = tmp_path / "repo"
     root.mkdir(exist_ok=True)
@@ -91,3 +106,29 @@ def test_clearing_a_latch_that_is_not_set_is_refused(tmp_path):
     led = Ledger(tmp_path / "l.jsonl")
     led.append("note", {"msg": "x"})
     assert run(["--ledger", led.path, "--latch", HALT, "--reason", "r"], owner_root(tmp_path)) == 2
+
+
+def _refused(halted, root, env=None):
+    assert run(["--ledger", halted, "--latch", HALT, "--reason", "r"], root, env) == 2
+    assert Safety(Ledger(halted), relaxed_limits()).is_latched(HALT)
+
+
+def test_it_refuses_for_a_contributor(halted, tmp_path):
+    _refused(halted, owner_root(tmp_path), {"NEXUS_CONTRIBUTOR": "1"})
+
+
+def test_it_refuses_when_owner_mode_is_off_in_local_settings(halted, tmp_path):
+    root = owner_root(tmp_path)
+    (root / ".nexus").mkdir()
+    (root / ".nexus" / "local.json").write_text('{"ownerMode": false}', encoding="utf-8")
+    _refused(halted, root)
+
+
+def test_it_refuses_without_a_tty(halted, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", _Tty(False))
+    _refused(halted, owner_root(tmp_path))
+
+
+def test_it_refuses_when_the_typed_name_is_wrong(halted, tmp_path, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "yes")
+    _refused(halted, owner_root(tmp_path))

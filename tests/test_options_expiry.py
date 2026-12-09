@@ -152,8 +152,18 @@ def test_a_far_out_of_the_money_buy_that_prices_at_zero_is_refused(tmp_path):
     s = sym("C", 20000.0, expiry=DAYS[EXP_I + 3])              # strike far above spot: the model price underflows to 0
     b, led = warmed(tmp_path, 22)
     b.begin_session(BARS[22])
-    r = b.submit(Order(s, "buy", 1, asset_class="us_option", signal_date=DAYS[21]))
+    r = b.submit(Order(s, "buy", 1, asset_class="us_option", signal_date=DAYS[21], est_price=1.0))   # a valid est_price: the governor passes
     assert isinstance(r, Rejection) and fills(led) == []
+    assert r.source == "broker" and any("price" in x for x in r.reasons)
+
+
+def test_a_far_out_of_the_money_buy_the_day_before_expiry_is_refused_under_one_tick(tmp_path):
+    s = sym("C", 560.0)                                        # far out of the money, one session before it expires
+    b, led = warmed(tmp_path, EXP_I - 1)
+    b.begin_session(BARS[EXP_I - 1])
+    r = b.submit(Order(s, "buy", 10, asset_class="us_option", signal_date=DAYS[EXP_I - 2], est_price=1.0))
+    assert isinstance(r, Rejection) and fills(led) == []
+    assert r.source == "broker" and any("tick" in x for x in r.reasons)
 
 
 @pytest.mark.parametrize("px", [0.0, -0.01, float("nan")])
