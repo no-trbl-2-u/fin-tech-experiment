@@ -90,11 +90,45 @@ def split_rows(lines):
     return kept, moved
 
 
+def append_sealed(sealed_path, source, moved):
+    """Append `moved` rows as `<source>,<row>` to `sealed_path`, skipping any line already in it.
+
+    Returns the rows written. A row is the same row when its whole sealed line matches, so sealing a file
+    twice, or again after a failure between the two writes of `seal_file`, leaves each sealed row once.
+    The sealed file is only read to compare lines, and only the path given is touched."""
+    sealed_path = Path(sealed_path)
+    sealed_path.parent.mkdir(parents=True, exist_ok=True)
+    new = not sealed_path.exists() or sealed_path.stat().st_size == 0
+    have = set()
+    open_line = False
+    if not new:
+        with open(sealed_path, encoding="utf-8", newline="") as f:
+            text = f.read()
+        have = set(text.splitlines())
+        open_line = not text.endswith("\n")
+    fresh = []
+    for line in moved:
+        row = f"{source},{line}"
+        if row not in have:
+            have.add(row)
+            fresh.append(row)
+    if new or fresh:
+        with open(sealed_path, "a", encoding="utf-8", newline="") as f:
+            if new:
+                f.write(SEALED_HEADER + "\n")
+            elif open_line:
+                f.write("\n")
+            for row in fresh:
+                f.write(row + "\n")
+    return len(fresh)
+
+
 def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
     """Move the rows of `csv_path` dated after TUNING_END into `sealed_path`. Returns rows moved.
 
-    Each moved row is written as `<source>,<row>` under SEALED_HEADER, appended, so one sealed file holds
-    every series. The tuning CSV is rewritten with the rows it keeps. Nothing is printed."""
+    Each moved row is written as `<source>,<row>` under SEALED_HEADER, appended unless already there, so one
+    sealed file holds every series once. The tuning CSV is then rewritten with the rows it keeps, through a
+    temporary file and a rename, so a failure leaves it whole and a re-run finishes the move."""
     csv_path, sealed_path = Path(csv_path), Path(sealed_path)
     with open(csv_path, encoding="utf-8", newline="") as f:
         lines = f.read().splitlines()
@@ -102,15 +136,15 @@ def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
     if not moved:
         return 0
     source = source or csv_path.as_posix()
-    sealed_path.parent.mkdir(parents=True, exist_ok=True)
-    new = not sealed_path.exists() or sealed_path.stat().st_size == 0
-    with open(sealed_path, "a", encoding="utf-8", newline="") as f:
-        if new:
-            f.write(SEALED_HEADER + "\n")
-        for line in moved:
-            f.write(f"{source},{line}\n")
-    with open(csv_path, "w", encoding="utf-8", newline="") as f:      # "\n" line endings, as committed
-        f.write("\n".join(kept) + "\n")
+    append_sealed(sealed_path, source, moved)
+    tmp = csv_path.with_name(csv_path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:      # "\n" line endings, as committed
+            f.write("\n".join(kept) + "\n")
+        os.replace(tmp, csv_path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return len(moved)
 
 
