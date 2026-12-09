@@ -1477,6 +1477,56 @@ Any other key is bad input, to this script and to `loop_generate.py`.
 
 Made-up forward files. Archived at 40 sessions when trailing, not at 39, not when level or ahead, not on a null figure, no result or other dates; the rule in force and a changed line's rules never archived; moved with its fields, comments kept, the archive append-only across runs; the forward simulation no longer scores it; both files or neither; every bad input exit 2 with nothing written; the generator never proposes an archived rule and refuses another archive shape; the floor and the empty archive; the skill's wording.
 
+## The bar watch (`log/bar-watch.jsonl`)
+
+Code: `scripts/bar_watch.py`. Plan spec 26, chunk 26.12 (acceptance A29 to A31; finding TW-1; D90). It reports only: it changes no rule, no limit, no threshold and not the evidence bar, and it writes nothing but its own log.
+
+### What it does
+
+Each loop day, after the scorecard and before the decision, `bar_watch.py` takes the newest forward file and the trial registry and runs the bar of `scripts/loop_decision.py` (`evidence`, ADR-0036) for every forward rule as if that rule were the challenger. It appends one line per rule per day to `<pc>/log/bar-watch.jsonl` on `paper-config`. The AI trader's entry is not a rule and gets no line. The flags tell the owner, a day before a change could rest on it, that the bar's numbers for a rule are moving for a reason other than the rule's own forward days. They are not evidence of anything.
+
+`--forward`, `--trials`, `--log` and `--date` are required. `--decisions` (read only) makes limbs 2 and 3 count the logged changes, as `loop_decision.py` does; without it none is counted. `--results-dir` adds the stored result files to N, as `loop_decision.py --results-dir` does. The registry is read, never written: the day's own forward lines are counted as if written (so N and a rule's first scored date are the ones the decision step will see), and the registry file is not touched. A `--date` that is not a date, or is after today's New York date, is exit 2.
+
+### The line
+
+One JSON object per line, UTF-8, LF.
+
+| Field | Meaning |
+|---|---|
+| `date` | the `--date` (the loop's ET date). |
+| `rule` | `engine.loop_log.rule_key` of the rule. |
+| `limbs` | each of the bar's six limbs' `value`, under the bar's own names (`challenger_sessions`, `dwell`, `change_budget`, `deflated_sharpe`, `beats_shadow`, `not_fragile`); `null` where the bar has none. |
+| `limb4_with` | limb 4, the Deflated Sharpe, with the rule in the spread of Sharpes (the bar's own working; equal to `limbs.deflated_sharpe`). |
+| `limb4_without` | the same with the rule left out of the spread. `null` when it cannot be worked out (under 2 other rules, too few returns). |
+| `first_scored` | the earliest `recorded` of the rule's `forward` lines in the registry, with the day's lines counted as written; so a rule the registry has not seen is first scored on `--date`. |
+| `sessions_from_first_scored` | the dates of the rule's curve on or after `first_scored`. |
+| `stale` | the words when the forward file is older than the last US session before `--date` (as `loop_decision.py`), else `null`. A stale file's limbs, limb 4 and sessions are all `null` and no flag is raised. |
+| `flags` | a list; empty when none. |
+
+### The flags (D90)
+
+- `limb1_from_before_added`: limb 1's value is 60 or more (the curve meets the 60-session limb) and `sessions_from_first_scored` is under 60. The rule passes limb 1 on sessions from before it was first scored (P1-B; plan/25 Q-count). A rule whose first scored date is not known is not flagged.
+- `dsr_moves`: `limb4_with` and `limb4_without` differ by more than 0.2, either way. Neither is `null`.
+
+Seeded cases (`tests/test_bar_watch.py`): a rule first scored on session 20 of 70 flags the first and no other rule is flagged; one strong rule among seven like rules flags the second (N 50); eight like rules flag neither.
+
+### Once a day
+
+A line is keyed by `(date, rule)`. A second run on a day adds none and leaves the file byte for byte as it was; a run on a later day appends. A corrupt line, or a last line with no newline, is exit 2 and nothing is written.
+
+### Exit codes
+
+Exit 0: written, or already there; stdout says how many, and names each flag as "not evidence". Exit 2: bad input; a message on stderr beginning `bar_watch: bad input:`; nothing written.
+
+### The skill
+
+`.claude/skills/daily-loop/SKILL.md`, step 5 ("Bar watch"): the command after the scorecard; the day's page names every flag it prints as "not evidence", or says "no bar-watch flags"; exit 2 is "no bar watch today"; `log/bar-watch.jsonl` is committed to `paper-config` with the other files of `log/`; never written by hand. Pinned in `tests/test_daily_loop_skill.py` (`test_26_12_*`).
+
+### Not covered
+
+- No flag changes what the bar decides, and no flag is read by `loop_decision.py`.
+- A rule's own history before the log began is not filled in.
+
 ## The kept digest
 
 Code: `scripts/loop_digest.py` (chunk 31.5 of plan 31, acceptance A12 and A13; D148). The loop deletes its scorecard at the end of each run (step 11 of the skill), so nothing of it was kept. It keeps one line a day, in `log/scorecard.jsonl` on `paper-config`, with numbers the scorecard already computed. Reports only: it gates nothing and changes no rule.
