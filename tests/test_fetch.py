@@ -265,3 +265,50 @@ def test_a20_cli_refuses_high_below_low(tmp_path, capsys):
     assert cli.main(["--symbol", "SPY", "--start", "2024-03-01", "--end", "2024-03-31", "--out", str(out)],
                     client=c, request_builder=rb) == 2
     assert "2024-03-08" in capsys.readouterr().err and not out.exists()
+
+
+def test_a23_a_repeated_date_in_a_stored_file_raises_naming_the_date_and_both_lines(tmp_path):
+    from engine.fetch import read_csv_rows
+    head = "date,open,high,low,close,volume\n"
+    x = tmp_path / "x.csv"
+    x.write_text(head + "2024-01-02,10,11,9,10.5,100\n2024-01-03,10.5,11,9,10,100\n")
+    y = tmp_path / "y.csv"
+    y.write_text(head + "2024-01-02,10,11,9,10.5,100\n2024-01-03,99,99,99,99,1\n2024-01-03,10.5,11,9,10,100\n")
+    with pytest.raises(FetchError) as e:
+        read_csv_rows(y)
+    msg = str(e.value)
+    assert "2024-01-03" in msg and "line 3" in msg and "line 4" in msg
+    with pytest.raises(FetchError):          # the comparison can no longer report a match
+        compare_csv(x, y)
+    with pytest.raises(FetchError):
+        compare_csv(y, x)
+
+
+def test_a24_meta_carries_the_sha256_of_the_data_file(tmp_path):
+    import hashlib
+    p = tmp_path / "x.csv"
+    meta = write_bars(fetch(FakeData(SAMPLE)), p, "SPY", "iex", "all")
+    assert meta["csv_sha256"] == hashlib.sha256(p.read_bytes()).hexdigest()
+    assert json.loads((tmp_path / "x.meta.json").read_text())["csv_sha256"] == meta["csv_sha256"]
+    assert sorted(os.listdir(tmp_path)) == ["x.csv", "x.meta.json"]      # no temporary file left
+
+
+def test_a24_a_meta_failure_leaves_neither_file(tmp_path):
+    rows = fetch(FakeData(SAMPLE))
+    p = tmp_path / "z.csv"
+    (tmp_path / "z.meta.json").mkdir()             # a directory where the meta file goes: the meta step fails
+    with pytest.raises(Exception):
+        write_bars(rows, p, "SPY", "iex", "all", overwrite=True)
+    assert not p.exists()
+    assert os.listdir(tmp_path) == ["z.meta.json"]   # only the pre-existing blocker, no temporary files
+
+
+def test_a24_a_failed_overwrite_keeps_the_old_pair(tmp_path):
+    rows = fetch(FakeData(SAMPLE))
+    p = tmp_path / "z.csv"
+    write_bars(rows, p, "SPY", "iex", "raw")
+    old_csv, old_meta = p.read_bytes(), (tmp_path / "z.meta.json").read_bytes()
+    bad = rows[:1] + [rows[0]]                       # not strictly ascending: refused before any write
+    with pytest.raises(FetchError):
+        write_bars(bad, p, "SPY", "iex", "all", overwrite=True)
+    assert (p.read_bytes(), (tmp_path / "z.meta.json").read_bytes()) == (old_csv, old_meta)

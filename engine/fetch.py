@@ -15,7 +15,10 @@ Rules:
 - Rows dated outside [start, end] are dropped, and so is a bar whose session has not ended yet; both
   are said in FetchResult.notes. Sessions with no bar (and a first bar later than start) are listed in
   FetchResult.gaps and in the meta file; they are warnings, never a refusal.
-- write_bars refuses to overwrite an existing file unless overwrite=True.
+- write_bars refuses to overwrite an existing file unless overwrite=True. The data and meta files are written
+  as a pair (temporary files, then renames; a failure leaves neither new file) and the meta file carries
+  csv_sha256, the sha256 of the data file's bytes.
+- read_csv_rows refuses a repeated date, naming the date and both line numbers.
 - Crypto (asset_class="crypto"): alpaca-py CryptoHistoricalDataClient.get_crypto_bars, symbol
   like BTC/USD, 1Day bars. A bar's date is its timestamp in UTC (24/7 market, daily bars
   are taken to cover a UTC day; see engine.data). feed and adjustment do not apply and are
@@ -26,9 +29,12 @@ Rules:
   will report volume mismatches by design; prices are within tolerance only roughly.
 """
 import csv
+import hashlib
+import io
 import json
 import math
 import os
+import shutil
 from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from zoneinfo import ZoneInfo
@@ -232,12 +238,13 @@ def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=Fal
     d = os.path.dirname(str(csv_path))
     if d:
         os.makedirs(d, exist_ok=True)
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f, lineterminator="\n")
-        w.writerow(COLUMNS)
-        for r in rows:
-            w.writerow([r.date.isoformat(), _num(r.open), _num(r.high), _num(r.low),
-                        _num(r.close), _num(r.volume)])
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(COLUMNS)
+    for r in rows:
+        w.writerow([r.date.isoformat(), _num(r.open), _num(r.high), _num(r.low),
+                    _num(r.close), _num(r.volume)])
+    data = buf.getvalue().encode("utf-8")
     now = now or datetime.now(timezone.utc)
     src = ("alpaca-py CryptoHistoricalDataClient.get_crypto_bars" if asset_class == "crypto"
            else "alpaca-py StockHistoricalDataClient.get_stock_bars")
@@ -249,23 +256,58 @@ def write_bars(rows, csv_path, symbol, feed, adjustment, now=None, overwrite=Fal
     if report is not None:
         meta["gaps"] = [d.isoformat() for d in report.gaps]
         meta["notes"] = list(report.notes)
-    with open(mp, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, sort_keys=True)
-        f.write("\n")
+    meta["csv_sha256"] = hashlib.sha256(data).hexdigest()
+    _write_pair(str(csv_path), data, mp,
+                (json.dumps(meta, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return meta
 
 
+def _write_pair(csv_path, data, mp, meta_bytes):
+    """Write both files through temporary files and renames; a failure leaves neither new file
+    (an overwritten pair is put back as it was)."""
+    tmps, backup, renamed = [], None, []
+    try:
+        for target, blob in ((csv_path, data), (mp, meta_bytes)):
+            tmp = f"{target}.tmp{os.getpid()}"
+            tmps.append(tmp)
+            with open(tmp, "wb") as f:
+                f.write(blob)
+        if os.path.exists(csv_path):
+            backup = f"{csv_path}.bak{os.getpid()}"
+            tmps.append(backup)
+            shutil.copy2(csv_path, backup)
+        os.replace(tmps[0], csv_path)
+        renamed.append(csv_path)
+        os.replace(tmps[1], mp)
+    except BaseException:
+        if csv_path in renamed:
+            if backup is not None:
+                os.replace(backup, csv_path)
+            else:
+                os.remove(csv_path)
+        raise
+    finally:
+        for t in tmps:
+            if os.path.exists(t):
+                os.remove(t)
+
+
 def read_csv_rows(path):
-    out = {}
+    out, seen = {}, {}
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames is None or [c.strip().lower() for c in reader.fieldnames] != list(COLUMNS):
             raise FetchError(f"{path}: header must be exactly {','.join(COLUMNS)}")
         for n, r in enumerate(reader, start=2):
             try:
-                out[date.fromisoformat(r["date"].strip())] = tuple(float(r[k]) for k in COLUMNS[1:])
+                d = date.fromisoformat(r["date"].strip())
+                vals = tuple(float(r[k]) for k in COLUMNS[1:])
             except (ValueError, TypeError, KeyError) as e:
                 raise FetchError(f"{path} line {n}: unparseable row ({e})")
+            if d in seen:
+                raise FetchError(f"{path}: date {d} repeats on line {seen[d]} and line {n}")
+            seen[d] = n
+            out[d] = vals
     return out
 
 
