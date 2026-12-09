@@ -20,7 +20,7 @@ from typing import Callable, NamedTuple
 import yaml
 
 from engine.regime import REGIMES
-from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, TrendSMA, TrendSMAWeekly, VolTarget
+from engine.strategies import TSMOM, BuyAndHold, RegimeFilter, TrendSMA, TrendSMAWeekly, VolTarget, periods_per_year
 
 
 class StrategyType(NamedTuple):
@@ -172,7 +172,7 @@ def _type(r):
 def build(r):
     strat = _type(r).build(r)
     if "vol_target" in r:
-        strat = VolTarget(strat, target=float(r["vol_target"]))
+        strat = VolTarget(strat, target=float(r["vol_target"]), periods=periods_per_year(strat.symbol))
     return strat
 
 

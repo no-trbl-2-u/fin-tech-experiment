@@ -448,3 +448,63 @@ def test_daily_trend_is_not_a_rule_the_daily_loop_can_select():
     from engine import paper_rules
     assert "TrendSMADaily" not in inspect.getsource(paper_rules)
     assert not {"trend_daily", "btc-trend", "daily"} & set(paper_rules.STRATEGIES)
+
+
+# --- 24.15: a missing month, a 365-day year, a flat series (A29, A30, A31) ---
+def _month_end_bars(closes_by_month, skip=()):
+    """One bar on the 28th of consecutive months from 2020-01, leaving out the months in `skip` (index)."""
+    dates, closes = [], []
+    for i, c in enumerate(closes_by_month):
+        if i in skip:
+            continue
+        dates.append(date(2020 + i // 12, i % 12 + 1, 28))
+        closes.append(c)
+    return make_bars(dates, closes)
+
+
+def test_tsmom_holds_cash_when_a_month_in_the_lookback_has_no_bar():
+    closes = [200.0, 130.0] + [100.0] * 13 + [120.0]            # 16 months; latest 120 beats 100
+    full = _month_end_bars(closes)
+    assert TSMOM("SPY", 12).target_weights(full, ctx(True)) == {"SPY": 1.0}      # no gap: unchanged
+    gap = _month_end_bars(closes, skip={5})                                       # June 2020 has no bar
+    assert TSMOM("SPY", 12).target_weights(gap, ctx(True)) == {"SPY": 0.0}
+
+
+def test_trend_holds_cash_when_a_month_in_the_window_has_no_bar():
+    closes = [10, 10, 10, 10, 10, 30]
+    s = TrendSMA("SPY", months=3)
+    assert s.target_weights(_month_end_bars(closes), ctx(True)) == {"SPY": 1.0}
+    assert s.target_weights(_month_end_bars(closes, skip={4}), ctx(True)) == {"SPY": 0.0}
+    # a gap older than the window does not matter
+    assert s.target_weights(_month_end_bars(closes, skip={0}), ctx(True)) == {"SPY": 1.0}
+
+
+def test_vol_target_periods_per_year_for_a_365_day_series():
+    from synth import make_bars as mb
+    from datetime import timedelta
+    ds = [date(2021, 1, 4) + timedelta(days=i) for i in range(40)]
+    c = [100.0]
+    for i in range(39):
+        c.append(c[-1] * (1 + (0.02 if i % 2 else -0.02)))
+    bs = mb(ds, c, symbol="BTC/USD")
+    cx = Context(NOW, False, True)
+    k252 = VolTarget(BuyAndHold("BTC/USD"), target=0.30, step=0.01).scale(bs, cx)
+    k365 = VolTarget(BuyAndHold("BTC/USD"), target=0.30, step=0.01, periods=365).scale(bs, cx)
+    assert k252 == pytest.approx(0.92)
+    assert k365 == pytest.approx(0.76)
+    for bad in (0, -1, 1.5, True):
+        with pytest.raises(ValueError):
+            VolTarget(BuyAndHold("BTC/USD"), periods=bad)
+
+
+def test_periods_per_year_by_symbol():
+    from engine.strategies import periods_per_year
+    assert periods_per_year("SPY") == 252
+    assert periods_per_year("BTC/USD") == 365
+
+
+def test_vol_target_of_equal_closes_is_zero_weight():
+    flat = daily([100.0] * 40)
+    v = VolTarget(BuyAndHold("SPY"))
+    assert v.scale(flat, Context(NOW, False, True)) == 0.0
+    assert v.target_weights(flat, Context(NOW, False, True)) == {"SPY": 0.0}

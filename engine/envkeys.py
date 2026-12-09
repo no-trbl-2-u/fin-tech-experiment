@@ -40,6 +40,11 @@ def resolve(env):
 
 def _value(raw):
     raw = raw.strip()
+    if raw[:1] in ("\"", "'"):                       # a quoted value, alone or then a trailing comment
+        end = raw.find(raw[0], 1)
+        rest = raw[end + 1:]
+        if end > 0 and (not rest.strip() or (rest[:1] in (" ", "\t") and rest.lstrip(" \t").startswith("#"))):
+            return raw[1:end]
     if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
         return raw[1:-1]
     for mark in (" #", "\t#"):                       # an unquoted value ends at a trailing comment
