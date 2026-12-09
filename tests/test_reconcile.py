@@ -124,3 +124,98 @@ def test_a_bad_account_baseline_is_refused_not_ignored(tmp_path):
 def test_the_sim_broker_still_reconciles_without_a_baseline(tmp_path):
     sb, led = sim_trades(tmp_path)
     assert reconcile_broker(led, sb, tolerance=0.001).ok
+
+
+# --- 27.10 (A19, D107, finding U3-C): a number that is not a number is never a match ---
+
+import math
+
+import pytest
+
+
+def _plain(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    record_starting_cash(led, 2000)
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 500.0, "fee": 0.0})
+    return led        # ledger cash 1500, SPY 1
+
+
+def _items(rep):
+    return {d["item"]: d for d in rep.differences}
+
+
+@pytest.mark.parametrize("record", [True, False])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a19_a_broker_cash_that_is_not_finite_is_a_difference(tmp_path, bad, record):
+    led = _plain(tmp_path)
+    rep = reconcile(led, {"SPY": 1.0}, bad, 0.01, record=record)
+    assert rep.ok is False
+    (d,) = rep.differences
+    assert "not a finite number" in d["item"] and "cash" in d["item"]
+    assert d["broker"] is None and d["diff"] is None
+    assert [r["kind"] for r in led].count("reconcile") == (1 if record else 0)
+
+
+@pytest.mark.parametrize("record", [True, False])
+def test_a19_a_broker_quantity_of_nan_is_a_difference(tmp_path, record):
+    led = _plain(tmp_path)
+    rep = reconcile(led, {"SPY": float("nan")}, 1500.0, 0.01, record=record)
+    assert rep.ok is False
+    (d,) = rep.differences
+    assert "not a finite number" in d["item"] and "SPY" in d["item"]
+    assert d["broker"] is None and d["diff"] is None
+    assert [r["kind"] for r in led].count("reconcile") == (1 if record else 0)
+
+
+def test_a19_a_nan_quantity_of_a_symbol_the_ledger_does_not_hold_is_a_difference_too(tmp_path):
+    rep = reconcile(_plain(tmp_path), {"SPY": 1.0, "QQQ": float("nan")}, 1500.0, 0.01, record=False)
+    assert not rep.ok and "QQQ" in rep.differences[0]["item"]
+
+
+def test_a19_an_infinite_quantity_is_a_difference(tmp_path):
+    rep = reconcile(_plain(tmp_path), {"SPY": float("inf")}, 1500.0, 0.01, record=False)
+    assert not rep.ok and "not a finite number" in rep.differences[0]["item"]
+
+
+def test_a19_the_other_differences_are_still_listed_beside_a_nan(tmp_path):
+    rep = reconcile(_plain(tmp_path), {"SPY": 3.0}, float("nan"), 0.01, record=False)
+    assert [d["item"] for d in rep.differences if "not a finite number" in d["item"]] != []
+    assert _items(rep)["position:SPY"]["diff"] == 2.0
+
+
+def test_a19_a_nan_broker_cash_beside_no_starting_cash_is_still_not_ok(tmp_path):
+    rep = reconcile(Ledger(tmp_path / "l.jsonl"), {}, float("nan"), 0.01, record=False)
+    assert not rep.ok and any("not a finite number" in d["item"] for d in rep.differences)
+
+
+def test_a19_a_recorded_report_holds_no_nan(tmp_path):
+    led = _plain(tmp_path)
+    reconcile(led, {"SPY": float("nan")}, float("nan"), 0.01)
+    (rec,) = [r for r in led if r["kind"] == "reconcile"]
+    assert rec["payload"]["ok"] is False
+    assert all(d["broker"] is None and d["diff"] is None for d in rec["payload"]["differences"])
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -0.01, -1, float("inf")])
+@pytest.mark.parametrize("record", [True, False])
+def test_a19_a_tolerance_that_is_not_a_finite_number_at_or_above_zero_raises(tmp_path, bad, record):
+    led = _plain(tmp_path)
+    n = len(list(led))
+    with pytest.raises(ValueError, match="tolerance"):
+        reconcile(led, {"SPY": 1.0}, 1100.0, bad, record=record)
+    with pytest.raises(ValueError, match="qty_tolerance"):
+        reconcile(led, {"SPY": 1.0}, 1500.0, 0.01, qty_tolerance=bad, record=record)
+    assert len(list(led)) == n          # nothing was written
+
+
+def test_a19_a_zero_tolerance_is_allowed_and_exact(tmp_path):
+    led = _plain(tmp_path)
+    assert reconcile(led, {"SPY": 1.0}, 1500.0, 0, qty_tolerance=0, record=False).ok
+    assert not reconcile(led, {"SPY": 1.0}, 1499.99, 0, record=False).ok
+
+
+def test_a19_finite_numbers_behave_as_before(tmp_path):
+    led = _plain(tmp_path)
+    assert reconcile(led, {"SPY": 1.0}, 1500.0, 0.01, record=False).ok
+    rep = reconcile(led, {"SPY": 1.0}, 1100.0, 0.01, record=False)
+    assert not rep.ok and math.isclose(_items(rep)["cash"]["diff"], -400.0)
