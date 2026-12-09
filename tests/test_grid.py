@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import run_grid as cli  # noqa: E402
 
 from engine import grid
+from engine.data import DataError
 from helpers import COSTS_PATH, relaxed_limits
 from synth import weekdays, write_csv
 
@@ -697,3 +698,43 @@ def test_a_spec_without_a_repeat_expands_to_the_same_combinations_in_the_same_or
     assert len({json.dumps(c, sort_keys=True) for c in combos}) == 12
     again = grid.expand(grid.load_spec(_dup_raw(t)))
     assert again == combos
+
+
+# ---- 26.19: a grid that mixes two known, different bar adjustments is refused (A43) -------------------
+
+def adjusted_spec(env, adjustments):
+    """The env's SPY file plus QQQ, IEF and a benchmark file, each given an adjustment (None: no meta)."""
+    t, dates = env
+    raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["symbols"] = ["SPY", "QQQ"]
+    write_csv(t / "qqq.csv", dates, [200 + (i % 50) * 0.2 for i in range(len(dates))])
+    write_csv(t / "ief.csv", dates, [50 + (i % 7) * 0.1 for i in range(len(dates))])
+    write_csv(t / "bench.csv", dates, [100 + i * 0.02 for i in range(len(dates))])
+    raw["csv"] = {"SPY": str(t / "spy.csv"), "QQQ": str(t / "qqq.csv"), "IEF": str(t / "ief.csv")}
+    raw["benchmark"] = {"symbol": "SPY", "csv": str(t / "bench.csv")}
+    raw["strategies"] = [{"name": "trend", "months": [3], "out": "IEF"}]
+    raw["dials"] = {}
+    for name, adj in adjustments.items():
+        if adj is not None:
+            (t / f"{name}.meta.json").write_text(json.dumps({"adjustment": adj}))
+    return grid.load_spec(raw)
+
+
+@pytest.mark.parametrize("who", [("spy", "qqq"), ("spy", "bench"), ("qqq", "ief")])
+def test_a43_a_grid_mixing_all_and_raw_is_refused_naming_the_files(env, who):
+    spec = adjusted_spec(env, {who[0]: "all", who[1]: "raw"})
+    t, _ = env
+    with pytest.raises(DataError) as e:
+        grid.run_grid(spec)
+    msg = str(e.value)
+    assert str(t / f"{who[0]}.csv") in msg and str(t / f"{who[1]}.csv") in msg
+
+
+def test_a43_one_adjustment_and_files_with_no_meta_run(env):
+    spec = adjusted_spec(env, {"spy": "all", "qqq": "all", "ief": None, "bench": None})
+    assert grid.run_grid(spec)["results"]
+    t, _ = env
+    for name in ("qqq", "spy"):
+        (t / f"{name}.meta.json").unlink()
+    spec = adjusted_spec(env, {"spy": "raw"})                               # one known, the rest unknown
+    assert grid.run_grid(spec)["results"]
