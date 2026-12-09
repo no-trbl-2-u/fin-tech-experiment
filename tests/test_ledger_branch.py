@@ -80,6 +80,25 @@ def test_missing_or_empty_new_refused(tmp_path):
     assert prepare_update(None, tmp_path / "e.jsonl") == (False, NO_NEW)
 
 
+def test_27_8_a16_empty_incoming_with_a_stored_ledger_is_refused_exit_1(tmp_path, capsys):
+    old = make(tmp_path / "old.jsonl", 3)
+    new = tmp_path / "new.jsonl"
+    new.write_bytes(b"")
+    ok, why = prepare_update(old, new)
+    assert not ok and why != NO_NEW and "empty" in why
+    assert main([str(old), str(new)]) == 1
+
+
+def test_27_8_a16_empty_incoming_with_no_stored_ledger_is_still_no_new_exit_3(tmp_path):
+    new = tmp_path / "new.jsonl"
+    new.write_bytes(b"")
+    assert prepare_update(tmp_path / "absent.jsonl", new) == (False, NO_NEW)
+    assert main([str(tmp_path / "absent.jsonl"), str(new)]) == 3
+    empty_old = tmp_path / "old.jsonl"
+    empty_old.write_bytes(b"")
+    assert prepare_update(empty_old, new) == (False, NO_NEW)             # an empty stored ledger is no ledger
+
+
 def test_garbage_remote_refused(tmp_path):
     old = tmp_path / "old.jsonl"
     old.write_text("not json\n")
