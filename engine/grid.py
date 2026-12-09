@@ -139,8 +139,13 @@ def load_spec(path_or_dict, root=None):
         vt = s.get("vol_target")
         if vt is not None and (isinstance(vt, bool) or not isinstance(vt, (int, float)) or not 0 < vt <= 2):
             raise GridError(f"{s['name']}: vol_target must be a number in (0, 2] (annualised, e.g. 0.15)")
+        vs, vr = s.get("vol_step"), s.get("vol_rebalance")
+        if "vol_step" in s and (vt is None or isinstance(vs, bool) or not isinstance(vs, (int, float)) or not 0 < vs <= 1):
+            raise GridError(f"{s['name']}: vol_step must be a number in (0, 1] and needs vol_target (e.g. 0.5)")
+        if "vol_rebalance" in s and (vt is None or vr not in ("weekly", "monthly")):
+            raise GridError(f"{s['name']}: vol_rebalance must be 'weekly' or 'monthly' and needs vol_target")
         if s["name"] == "buyhold":
-            strategies.append(("buyhold", None, None, vt))
+            strategies.append(("buyhold", None, None, vt, vs, vr))
         elif s["name"] == "regime":                   # plan/19, 19.3: each item one set of regime tags
             sets = s.get("regimes")
             if not isinstance(sets, list) or not sets or any(
@@ -150,7 +155,7 @@ def load_spec(path_or_dict, root=None):
                                 f"from {list(REGIMES)}")
             if s.get("out") is not None:
                 raise GridError("regime: out is not taken")
-            strategies += [("regime", tuple(sorted(g)), None, vt) for g in sets]
+            strategies += [("regime", tuple(sorted(g)), None, vt, vs, vr) for g in sets]
         else:
             key = "weeks" if s["name"] == "trend_weekly" else "months"
             ms = s.get(key)
@@ -159,7 +164,7 @@ def load_spec(path_or_dict, root=None):
             out = s.get("out")
             if out is not None and (not isinstance(out, str) or out not in csv):
                 raise GridError(f"{s['name']}: out must be a symbol in the csv mapping")
-            strategies += [(s["name"], m, out, vt) for m in ms]
+            strategies += [(s["name"], m, out, vt, vs, vr) for m in ms]
     if not strategies:
         raise GridError("strategies: at least one")
     dials = raw.get("dials") or {}
@@ -211,7 +216,7 @@ def expand(spec):
     """All combinations as dicts, in a stable order. Length is the attempt count."""
     names = sorted(spec["dials"])
     combos = []
-    for sym, (strat, months, out, vt), vals in itertools.product(
+    for sym, (strat, months, out, vt, vs, vr), vals in itertools.product(
             spec["symbols"], spec["strategies"], itertools.product(*[spec["dials"][n] for n in names])):
         if out == sym:
             continue                                  # rotating into itself is not a strategy
@@ -224,6 +229,10 @@ def expand(spec):
             c["out"] = out
         if vt is not None:
             c["vol_target"] = vt
+        if vs is not None:
+            c["vol_step"] = vs
+        if vr is not None:
+            c["vol_rebalance"] = vr
         c.update(dict(zip(names, vals)))
         combos.append(c)
     return combos
@@ -348,7 +357,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                          else RegimeFilter(combo["symbol"], combo["regimes"]) if combo["strategy"] == "regime"
                          else TrendSMA(combo["symbol"], combo["months"]))
                 if "vol_target" in combo:
-                    strat = VolTarget(strat, combo["vol_target"], periods=periods_per_year(combo["symbol"]))
+                    extra = {k: combo[c] for k, c in (("step", "vol_step"), ("rebalance", "vol_rebalance")) if c in combo}
+                    strat = VolTarget(strat, combo["vol_target"], periods=periods_per_year(combo["symbol"]), **extra)
                 if "out" in combo:
                     strat = Rotate(strat, combo["out"])
                     out_bars = tuple(b for b in bars_by[combo["out"]] if b.date <= te)   # holdout dropped
@@ -446,7 +456,8 @@ def run_grid(spec, experiment=None, progress=None, keep_curves=False):
                                     else f"trendw{m}" if n == "trend_weekly"
                                     else f"tsmom{m}" if n == "tsmom" else f"trend{m}")
                                    + (f">{o}" if o else "") + (f"+vt{round(v * 100)}" if v else "")
-                                   for n, m, o, v in spec["strategies"]],
+                                   + (f"+step{vs * 100:g}" if vs is not None else "") + (f"+{vr}" if vr is not None else "")
+                                   for n, m, o, v, vs, vr in spec["strategies"]],
                       **spec["dials"]},
             "tax_dial": {"default": tax_rate, "min": 0.0, "max": 0.5, "step": 0.01,
                          "formula": "(end_equity - rate * max(0, realised_pnl)) / start_equity - 1",

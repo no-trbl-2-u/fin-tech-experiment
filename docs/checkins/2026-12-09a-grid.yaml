@@ -1,0 +1,20 @@
+# Experiment 0028 grid, window 1: QQQ hold with a 15% vol target, resized weekly or monthly, in steps of 0.25 or 0.5,
+# on the 2016-2024 ETF window. Mirrors the experiment 0026 spec (2026-12-08a-grid.yaml) except for the strategies list.
+# Cash at zero, as 0014 and 0026 ran. The first row has neither new key: it is the stored 0014 rule, rerun on this code.
+# Owner decision: "Test only, decide later", round 6, 2026-12-08 (plan/22-turnover-dial.md).
+symbols: [QQQ]
+csv: {QQQ: data/verified/qqq_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15}                                          # reference: weekly, step 0.25
+  - {name: buyhold, vol_target: 0.15, vol_rebalance: monthly}                  # V1
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.5}                           # V2
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.5, vol_rebalance: monthly}   # V3
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}         # dashboard view only, not a gate (ADR-0028)
