@@ -816,6 +816,10 @@ Code: `scripts/forward_sim.py` (`forward_opens`), chunk 14.1 of plan 14. The for
 
 Tests (`tests/test_forward_sim.py`): `test_opens_lists_date_and_open_for_each_forward_day_of_each_symbol_loaded`, `test_opens_sits_before_baselines_and_every_existing_field_is_byte_for_byte_the_same`, `test_opens_has_no_bar_that_is_not_complete_and_is_there_with_no_forward_days`, `test_opens_takes_in_a_symbol_loaded_for_a_baseline_only`; the pinned key lists in `test_series_fields_are_added_and_nothing_else_changes`, `test_every_existing_field_is_byte_for_byte_the_same_with_and_without_baselines` and `test_no_forward_days_lists_the_baselines_with_nothing_scored` gained the one key.
 
+## Weights in the forward file
+
+Code: `scripts/forward_sim.py` (`decision_weights`). Plan spec 26, chunk 26.13 (A32, finding TW-2, D91). Each rule row of `results` ends with `weights`: `[[date, {symbol: weight}], ...]`, one entry for each date of the row's `curve`, the target weights after that session's decision. They are read from the simulator's own `decision` records, not recomputed: a session with no new decision keeps the targets before it, and one before any decision holds `{}`. A crypto pair's list is cut to the benchmark's dates as its curve is. The AI trader's row and the baselines have no `weights`. The key sits right after the row's tax fields (`end_equity`), before `costs_assumed` and `generated`, which stays last; every other field of the file is byte for byte what it was. A forward file from before this chunk has none. The paper watch (`scripts/paper_watch.py`, `docs/specs/sim-gap.md`) compares it with the paper run's decisions; the scorecard does not read it. Tests: `test_a32_*` in `tests/test_forward_sim.py`.
+
 ## Cost sweep in the forward file
 
 Code: `scripts/forward_sim.py` (`simulate`, `STRESS_MULTIPLIER`) and `engine/broker.py` (`scale_costs`, `COST_MODEL`; `docs/specs/sim-broker.md`). Chunk 14.3 of plan 14, part of acceptance A2. Each rule is shown at the costs as loaded and again at twice those costs, and a rule that leads SPY only at the first is marked fragile. The scorecard does not read any of these keys.

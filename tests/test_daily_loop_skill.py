@@ -1052,3 +1052,43 @@ def test_31_5_the_skill_uses_only_flags_the_digest_script_has():
     cmd = re.search(r"`[^`]*scripts/loop_digest\.py([^`]*)`", SKILL)
     for flag in re.findall(r"--[a-z-]+", cmd.group(1)):
         assert f'"{flag}"' in src, flag
+
+
+# ---- 26.13: the paper watch (A33) -----------------------------------------------------------------------
+
+def paper_watch_point():
+    return point(5, "Paper watch")
+
+
+def test_26_13_step_5_runs_paper_watch_after_the_bar_watch_and_before_deciding():
+    text = step_text(5)
+    assert text.index("PY scripts/bar_watch.py") < text.index("PY scripts/paper_watch.py")
+    assert text.index("PY scripts/paper_watch.py") < text.index("PY scripts/loop_generate.py")
+    assert "after the bar watch and before you decide" in paper_watch_point()
+
+
+def test_26_13_the_command_passes_only_flags_the_script_has_and_every_required_one():
+    import paper_watch
+    src = Path(paper_watch.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`PY scripts/paper_watch\.py ([^`]*)`", SKILL).group(1)
+    flags = re.findall(r"--[a-z-]+", cmd)
+    for flag in flags:
+        assert f'"{flag}"' in src, flag
+    for required in re.findall(r'add_argument\("(--[a-z-]+)", required=True', src):
+        assert required in flags, required
+    assert "--ledger <tmp>/ledger.jsonl" in cmd and "--forward <tmp>/forward.json" in cmd
+    assert "--out <tmp>/watch.json" in cmd
+
+
+def test_26_13_the_page_names_every_flag_as_not_evidence_and_the_exits_are_said():
+    text = paper_watch_point()
+    assert "name every row of `watch.json` with `flags`" in text and '"not evidence"' in text
+    assert "`gap_over_limit`" in text and "`ordered_without_change`" in text
+    assert '"no paper-watch flags"' in text and "never read as no gap" in text
+    assert "Exit 2: nothing was written" in text and '"no paper watch today"' in text
+
+
+def test_26_13_the_paper_watch_only_reports_and_writes_only_the_temp_file():
+    text = paper_watch_point()
+    assert "It only reports: it sends nothing, changes no rule, no limit and no threshold" in text
+    assert "writes only `<tmp>/watch.json` (never commit it)" in text

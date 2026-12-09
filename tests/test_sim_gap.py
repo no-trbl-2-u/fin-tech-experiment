@@ -528,3 +528,169 @@ def test_the_runner_refuses_an_empty_folder_or_one_with_no_usable_file(tmp_path,
     assert go(tmp_path, forward=folder) == 2 and "forward" in capsys.readouterr().err
     (folder / "x.json").write_text("{not json")
     assert go(tmp_path, forward=folder) == 2
+
+
+# ---- 26.13: the paper watch (A33, A34; finding TW-2; D90, D91) -----------------------------------
+# Made-up files only. Contract: docs/specs/sim-gap.md, "The paper watch".
+
+import sizing_drift as sd  # noqa: E402  (25.3's seeded bars and its $2,000 slice: the sizing case reuses them)
+
+from engine.strategies import weights_to_orders  # noqa: E402
+
+WEEK = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]      # Monday to Friday
+LABEL = "SPY weekly 4"
+
+
+def fwd_weights(days_weights, label=LABEL):
+    """A forward file with one rule row: `days_weights` is [(date, {symbol: weight})]."""
+    return {"results": [{"rule": {"symbol": "SPY", "strategy": "trend_weekly", "weeks": 4}, "label": label,
+                         "weights": [[d, w] for d, w in days_weights]}]}
+
+
+def decision(day, targets, orders=(), label=LABEL, dry_run=False):
+    return ("decision", {"source": "daily_paper_run", "experiment": "x", "strategy": "TrendSMAWeekly",
+                         "symbol": "SPY", "targets": targets, "rules": label, "signal_date": day,
+                         "dry_run": dry_run,
+                         "intended_orders": [{"symbol": "SPY", "side": s, "qty": q, "signal_date": day}
+                                             for s, q in orders]})
+
+
+FLAT_THEN_LONG = [(d, {"SPY": 0.0}) for d in WEEK[:4]] + [(WEEK[4], {"SPY": 1.0})]    # the Friday is the week-end
+
+
+def week_ledger(friday_target):
+    """Paper's week: flat Monday to Thursday, the Friday decision's target as given (1.0 with the week-end flag,
+    0.0 without it, the old behaviour), and its order only when it went long."""
+    items = [decision(d, {"SPY": 0.0}) for d in WEEK[:4]]
+    items.append(decision(WEEK[4], {"SPY": friday_target}, orders=[("buy", 10.0)] if friday_target else ()))
+    return records(*items)
+
+
+def watch(ledger, fwd):
+    return sim_gap.paper_watch(ledger, fwd)
+
+
+def flagged(report):
+    return [(r["signal_date"], r["flags"]) for r in report["rows"] if r["flags"]]
+
+
+def test_a34_a_decision_with_the_old_flags_is_flagged_on_that_friday_only():
+    rep = watch(week_ledger(0.0), fwd_weights(FLAT_THEN_LONG))      # no week-end on the Friday: paper stays flat
+    assert flagged(rep) == [("2026-12-11", ["gap_over_limit"])]
+    friday = rep["rows"][-1]
+    assert friday["gap_usd"] == 2000.0 and friday["sim_weights"] == {"SPY": 1.0} and friday["paper_targets"] == {"SPY": 0.0}
+
+
+def test_a34_the_same_week_with_the_week_end_flag_is_clean():
+    rep = watch(week_ledger(1.0), fwd_weights(FLAT_THEN_LONG))
+    assert flagged(rep) == [] and rep["flagged"] == 0 and len(rep["rows"]) == 5
+    assert all(r["gap_usd"] == 0.0 for r in rep["rows"])
+
+
+def sizing_week():
+    """25.3's seeded bars: a buy-and-hold slice bought on the first day, then the paper run's fixed $2,000 sizing on the
+    day the stock stands highest (a gain). The simulator holds still; paper sells the gain back."""
+    bars = sd.make_path(7, 0, 30, 0)
+    best = max(range(1, len(bars)), key=lambda i: bars[i].close)
+    first = weights_to_orders({"SPY": 1.0}, {}, sd.SLICE, {"SPY": bars[0].close}, bars[0].date)
+    held = sum(o.qty for o in first)
+    again = weights_to_orders({"SPY": 1.0}, {"SPY": held}, sd.SLICE, {"SPY": bars[best].close}, bars[best].date)
+    assert again and again[0].side == "sell"                       # a gain is sold back to $2,000
+    return bars[0].date.isoformat(), bars[best].date.isoformat(), first, again
+
+
+def test_a34_a_fixed_2000_rebalance_after_a_gain_is_flagged_though_the_weights_did_not_change():
+    day0, day1, first, again = sizing_week()
+    hold = fwd_weights([(day0, {"SPY": 1.0}), (day1, {"SPY": 1.0})], label="SPY hold")
+    led = records(decision(day0, {"SPY": 1.0}, [(o.side, o.qty) for o in first], label="SPY hold"),
+                  decision(day1, {"SPY": 1.0}, [(o.side, o.qty) for o in again], label="SPY hold"))
+    rep = watch(led, hold)
+    assert flagged(rep) == [(day1, ["ordered_without_change"])]    # the first day's order is a change, not a flag
+    assert rep["rows"][1]["gap_usd"] == 0.0 and rep["rows"][1]["ordered"] is True
+
+
+def test_a33_a_dry_run_decision_is_compared_but_ordered_nothing():
+    day0, day1, _, again = sizing_week()
+    hold = fwd_weights([(day0, {"SPY": 1.0}), (day1, {"SPY": 1.0})], label="SPY hold")
+    led = records(decision(day1, {"SPY": 1.0}, [(o.side, o.qty) for o in again], label="SPY hold", dry_run=True))
+    rep = watch(led, hold)
+    assert rep["rows"][0]["ordered"] is False and flagged(rep) == []
+
+
+def test_a33_the_gap_is_dollars_of_the_sizing_equity_and_forty_is_not_over():
+    fwd = fwd_weights([(WEEK[0], {"SPY": 1.0})])
+    edge = watch(records(decision(WEEK[0], {"SPY": 0.98})), fwd)            # 2% of $2,000 is $40 exactly
+    over = watch(records(decision(WEEK[0], {"SPY": 0.979})), fwd)
+    assert edge["rows"][0]["gap_usd"] == 40.0 and edge["rows"][0]["flags"] == []
+    assert over["rows"][0]["gap_usd"] == 42.0 and over["rows"][0]["flags"] == ["gap_over_limit"]
+    assert edge["slice_usd"] == 2000.0 and edge["limit_usd"] == 40.0
+
+
+def test_a33_a_symbol_on_one_side_only_counts_whole():
+    fwd = fwd_weights([(WEEK[0], {"SPY": 0.5, "QQQ": 0.5})])
+    rep = watch(records(decision(WEEK[0], {"SPY": 1.0})), fwd)
+    assert rep["rows"][0]["gap_usd"] == 2000.0                              # 1000 on SPY and 1000 on QQQ
+
+
+def test_a33_a_decision_that_cannot_be_compared_is_left_out_with_its_reason_never_zero():
+    fwd = fwd_weights([(WEEK[0], {"SPY": 1.0})])
+    led = records(decision(WEEK[0], {"SPY": 1.0}, label="QQQ hold"),         # no such rule in the forward file
+                  decision(WEEK[1], {"SPY": 1.0}),                          # a date the rule has no weights for
+                  decision(WEEK[0], {"SPY": 1.0}, label=None))              # a decision of no named rules file
+    rep = watch(led, fwd)
+    assert rep["rows"] == [] and [x["reason"] for x in rep["left_out"]] == ["no rule", "no session", "no rule"]
+    old = {"results": [{"rule": {}, "label": LABEL}]}                       # a forward file before `weights`
+    assert watch(records(decision(WEEK[0], {"SPY": 1.0})), old)["left_out"][0]["reason"] == "no weights"
+
+
+def test_a33_only_paper_decisions_are_read():
+    other = ("decision", {"source": "something_else", "targets": {"SPY": 0.0}, "rules": LABEL, "signal_date": WEEK[0]})
+    rep = watch(records(other, ("note", {"msg": "x"})), fwd_weights([(WEEK[0], {"SPY": 1.0})]))
+    assert rep["rows"] == [] and rep["left_out"] == []
+
+
+def test_a33_the_watch_does_not_change_its_inputs():
+    import copy
+    led, fwd = week_ledger(0.0), fwd_weights(FLAT_THEN_LONG)
+    before = copy.deepcopy((led, fwd))
+    watch(led, fwd)
+    assert (led, fwd) == before
+
+
+@pytest.fixture
+def paper_files(tmp_path):
+    ledger = Ledger(str(tmp_path / "ledger.jsonl"))
+    for day in WEEK:                                          # paper stays flat all week: the old flags
+        ledger.append(*decision(day, {"SPY": 0.0}))
+    fp = tmp_path / "forward.json"
+    fp.write_text(json.dumps(fwd_weights(FLAT_THEN_LONG)))
+    return tmp_path, fp
+
+
+def test_a33_the_runner_writes_watch_json_only(paper_files):
+    import paper_watch
+    tmp, fp = paper_files
+    before = sorted(os.listdir(tmp))
+    assert paper_watch.main(["--ledger", str(tmp / "ledger.jsonl"), "--forward", str(fp),
+                             "--out", str(tmp / "watch.json")]) == 0
+    assert sorted(os.listdir(tmp)) == sorted(before + ["watch.json"])       # nothing else is written
+    rep = json.loads((tmp / "watch.json").read_text())
+    assert [r["signal_date"] for r in rep["rows"] if r["flags"]] == ["2026-12-11"]
+
+
+def test_a33_the_runner_exit_2_on_bad_input_and_writes_nothing(paper_files):
+    import paper_watch
+    tmp, fp = paper_files
+    assert paper_watch.main(["--ledger", str(tmp / "none.jsonl"), "--forward", str(fp),
+                             "--out", str(tmp / "watch.json")]) == 2
+    (tmp / "bad.json").write_text("[]")
+    assert paper_watch.main(["--ledger", str(tmp / "ledger.jsonl"), "--forward", str(tmp / "bad.json"),
+                             "--out", str(tmp / "watch.json")]) == 2
+    assert not (tmp / "watch.json").exists()
+
+
+def test_a33_the_watch_imports_no_broker_client_and_sends_nothing():
+    for path in (os.path.join(ROOT, "scripts", "paper_watch.py"), os.path.join(ROOT, "engine", "sim_gap.py")):
+        text = open(path, encoding="utf-8").read()
+        for word in ("import alpaca", "from engine.alpaca_adapter", "TradingClient", "requests", "urllib", "submit_order"):
+            assert word not in text

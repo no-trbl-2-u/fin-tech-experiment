@@ -614,7 +614,8 @@ def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tm
         assert list(full) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
         for x in full["results"]:
             assert list(x) == RESULT_KEYS + ["stressed", "fragile",      # the two new keys come last,
-                                             "realised_pnl", "start_equity", "end_equity"]   # then 14.5's three
+                                             "realised_pnl", "start_equity", "end_equity",   # then 14.5's three
+                                             "weights"]                                     # then 26.13's
         old = {k: v for k, v in full.items() if k not in COST_KEYS}
         old["results"] = [{k: x[k] for k in RESULT_KEYS} for x in full["results"]]
         return json.dumps(old, indent=1), full
@@ -1569,3 +1570,43 @@ def test_27_9_a18_the_scorecard_and_the_bar_read_the_file_as_before_with_or_with
     old = {"symbol": "SPY", "strategy": "buyhold"}
     n = {"n": 1, "effective": 1}
     assert ld.evidence([], old, rule, with_field, n) == ld.evidence([], old, rule, without, n)
+
+
+# ---- 26.13: each rule row carries `weights` (A32, TW-2, D91) ------------------------------------
+
+def test_a32_each_rule_row_has_weights_one_entry_per_curve_date_and_every_other_field_is_as_before(tmp_path, monkeypatch):
+    setup(tmp_path, last_n_forward=12)
+    assert run(tmp_path) == 0
+    text = (tmp_path / "o.json").read_text()
+    r = json.loads(text)
+    assert r["results"]
+    for row in r["results"]:
+        assert list(row)[list(row).index("end_equity") + 1] == "weights"      # additive, right after the tax fields
+        assert [d for d, _ in row["weights"]] == [d for d, _ in row["curve"]]
+        assert all(isinstance(w, dict) for _, w in row["weights"])
+    hold = next(x for x in r["results"] if x["label"] == "QQQ hold")
+    assert all(w == {"QQQ": 1.0} for _, w in hold["weights"])     # held every session
+    monkeypatch.setattr(fs, "decision_weights", lambda led, curve: None)   # the file as it was before the field
+    assert run(tmp_path) == 0
+    old = (tmp_path / "o.json").read_text()
+    assert all("weights" not in x for x in json.loads(old)["results"])
+    stripped = json.loads(text)
+    for row in stripped["results"]:
+        del row["weights"]
+    assert json.dumps(stripped, indent=1) == json.dumps(json.loads(old), indent=1)   # nothing else moved
+
+
+def test_a32_a_weekly_rule_changes_its_weights_on_a_week_end_only(tmp_path):
+    ds = setup(tmp_path, last_n_forward=12)
+    assert run(tmp_path) == 0
+    row = next(x for x in out(tmp_path)["results"] if x["label"] == "QQQ weekly 4")
+    changed = [d for (d, w), (_, prev) in zip(row["weights"][1:], row["weights"]) if w != prev]
+    weekends = [d.isoformat() for d, n in zip(ds, ds[1:]) if n.isocalendar()[:2] != d.isocalendar()[:2]]
+    assert all(d in weekends for d in changed)
+
+
+def test_a32_the_ai_trader_row_and_baselines_carry_no_weights(tmp_path):
+    setup(tmp_path)
+    assert run(tmp_path) == 0
+    r = out(tmp_path)
+    assert all("weights" not in b for b in r["baselines"])
