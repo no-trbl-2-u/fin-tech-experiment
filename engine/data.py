@@ -108,6 +108,22 @@ class SessionClock:
                 raise DataError(f"calendar lookup failed for {d}: {e}")
         return datetime.combine(d, time(16, 0), tzinfo=NY).astimezone(timezone.utc)
 
+    def next_session(self, d):
+        """The next trading session after d. With the calendar, the next XNYS session (skips weekends
+        and holidays). Without it, the next weekday (misses a holiday on the last weekday of a week or
+        month). Crypto: the next day."""
+        if self.asset_class == "crypto":
+            return d + timedelta(days=1)
+        if self._cal is not None:
+            try:
+                return self._cal.next_session(self._pd.Timestamp(d)).date()
+            except Exception as e:  # date outside calendar range: fail closed
+                raise DataError(f"calendar lookup failed for {d}: {e}")
+        n = d + timedelta(days=1)
+        while n.weekday() >= 5:
+            n += timedelta(days=1)
+        return n
+
 
 def build_bar(symbol, d, o, h, l, c, v, clock):
     return Bar(symbol, d, float(o), float(h), float(l), float(c), float(v), clock.close(d))

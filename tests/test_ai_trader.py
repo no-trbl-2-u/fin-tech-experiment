@@ -424,3 +424,16 @@ def test_the_code_names_no_broker_network_model_or_git():
         src = p.read_text(encoding="utf-8")
         for word in ("alpaca", "requests", "urllib", "socket", "subprocess", "anthropic", "http"):
             assert word not in src.lower(), f"{p.name} names {word}"
+
+
+# ---- 24.4: --rules and --candidates go through the strict reader (A10) ------------------------------
+@pytest.mark.parametrize("bad,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, capsys, bad, word):
+    (box / "paper_rules.yaml").write_text(RULES + bad, encoding="utf-8")
+    assert_refused(box, capsys, "rules", says=word)
+
+
+@pytest.mark.parametrize("bad,word", [("months: 6, months: 7", "months"), ("months: 010", "010")])
+def test_a_candidates_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, capsys, bad, word):
+    (box / "candidates.yaml").write_text("- {symbol: SPY, strategy: trend, " + bad + "}\n", encoding="utf-8")
+    assert_refused(box, capsys, "candidates", says=word)

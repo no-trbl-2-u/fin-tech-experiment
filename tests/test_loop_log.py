@@ -274,3 +274,21 @@ def test_append_does_not_change_its_argument(tmp_path):
     d = {**KEPT, "date": dt.date(2026, 12, 4), "rule_before": full, "rule_after": full}
     ll.append(tmp_path / "d.jsonl", d)
     assert d["date"] == dt.date(2026, 12, 4) and d["rule_before"] is full and "set_on" in full
+
+
+def test_a7_a_stored_rule_with_an_unread_key_still_reads_and_keys_as_before():
+    for rule, plain in (({**HOLD, "months": 10}, HOLD), ({"symbol": "QQQ", "strategy": "trend", "weeks": 26},
+                                                        {"symbol": "QQQ", "strategy": "trend"}),
+                        ({"symbol": "QQQ", "strategy": "trend_weekly", "months": 6, "regimes": ["up-calm"]},
+                         {"symbol": "QQQ", "strategy": "trend_weekly"})):
+        assert ll.rule_key(rule) == ll.rule_key(plain)
+        assert ll.rule_key({**rule, "set_on": dt.date(2026, 12, 4), "reason": "x"}) == ll.rule_key(plain)
+    assert ll.rule_key({**HOLD, "months": 10}) == "QQQ hold"
+    with pytest.raises(ll.LoopLogError):
+        ll.rule_key({**HOLD, "bogus": 1})                      # a key no strategy has is still refused
+
+
+def test_a7_a_decision_line_with_an_unread_key_still_checks():
+    d = {"date": "2026-12-05", "action": "kept", "rule_before": {**HOLD, "weeks": 26}, "rule_after": HOLD,
+         "reason": "r", "forward_days": 1, "attempt_count": 0}
+    assert ll.check(d) is d

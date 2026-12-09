@@ -76,10 +76,11 @@ def trading(rule):
     return out
 
 
-def checked(rule):
-    """`rule` (trading keys) if `engine.paper_rules.check` takes it; else GeneratorError."""
+def checked(rule, strict=True):
+    """`rule` (trading keys) if `engine.paper_rules.check` takes it; else GeneratorError. `strict=False` is for
+    stored history (A7): a key the strategy does not read is allowed, the rest is still checked."""
     try:
-        paper_rules.check({**trading(rule), "set_on": _ANY_DAY, "reason": "-"})
+        paper_rules.check({**trading(rule), "set_on": _ANY_DAY, "reason": "-"}, strict=strict)
     except paper_rules.RulesError as e:
         raise GeneratorError(f"rule {rule}: {e}") from None
     return trading(rule)
