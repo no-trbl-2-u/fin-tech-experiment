@@ -17,6 +17,9 @@ or the broker's open orders cannot be listed (they count in the position used fo
 The summary line counts each order as filled, pending, rejected (an order Alpaca ends at once included,
 S5-H) or outcome unknown (the send call raised; the next run looks it up, S5-B). After an unknown
 outcome the run sends none of its remaining orders.
+Every run with a starting-cash note (or a fill) in its ledger compares the ledger with the broker after the follow-up
+of earlier orders and records one `reconcile` line (31.2): a report only, a mismatch changes no order and not the
+exit code. The first submit run writes the slice's starting-cash note (2,000 USD) before it sends anything.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).

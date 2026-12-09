@@ -947,3 +947,14 @@ def test_25_12_step_7_names_the_future_date_and_the_stale_file_refusals():
 def test_20_9_a14_the_skill_says_a_crypto_entry_is_costs_assumed_and_never_evidence():
     step6 = re.search(r"^6\. \*\*Decide\.\*\*.*?(?=^7\. )", SKILL, re.M | re.S).group(0)
     assert "costs_assumed" in step6 and "Never cite" in step6 and "crypto" in step6
+
+
+def test_31_2_step_3_shows_the_paper_fill_counts_and_the_last_reconcile_and_gates_nothing():
+    said = point(3, "Paper fills against the 30")
+    for words in ("`fill` lines whose `broker` is `alpaca_paper`", "the distinct `client_order_id`", "ADR-0037",
+                  "N of 30 paper fills", "M of 30 paper orders", "never say which one the stage 3 gate reads",
+                  "open question 1", "gates nothing", "newest `reconcile` record", "reconcile ok",
+                  "reconcile MISMATCH", "each item of `differences`", "no reconcile yet", "`fills`",
+                  "not yet reconciled", "never acted on", "never call the broker", "no paper fills yet"):
+        assert words in said, words
+    assert "reconcile" in step("Paper results")[1].lower()

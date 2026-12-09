@@ -963,7 +963,7 @@ def _seed(env, note=True, fills=2, price=100.0):
                             "account_usd": 100_000.0})
     for _ in range(fills):
         led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": price, "broker": "alpaca_paper",
-                            "order_id": f"o{_}"})
+                            "client_order_id": f"o{_}"})
 
 
 def test_a5_a_clean_slice_ledger_against_a_100k_account_is_ok_and_prints_the_line(env, capsys):
