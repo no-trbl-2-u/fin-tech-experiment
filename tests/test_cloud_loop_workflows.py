@@ -607,11 +607,15 @@ def test_group_4_no_loop_workflow_can_run_on_or_target_a_protected_branch():
     spec.loader.exec_module(fence)
     assert tuple(fence.PROTECTED_BRANCHES) == PROTECTED_BRANCHES
     loop_branch = re.compile(r"^nexus/[\w.-]+$")  # tick.mjs LOOP_BRANCH, pinned by the test above
+    # One harmless row: an empty --stdin list is exit 2 since 25.25 (plan 25, A42), so the rows
+    # here must be non-empty for the branch names to be what decides.
+    row = b"M\tREADME.md\n"
+    assert fence.main(["--stdin", "--branch", "nexus/1"], stdin=io.BytesIO(b"")) == 2
     for branch in PROTECTED_BRANCHES:
         assert not loop_branch.match(branch)
-        assert fence.main(["--stdin", "--branch", branch], stdin=io.BytesIO(b"")) == 1
-        assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", f"origin/{branch}"], stdin=io.BytesIO(b"")) == 1
-    assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", "main"], stdin=io.BytesIO(b"")) == 0
+        assert fence.main(["--stdin", "--branch", branch], stdin=io.BytesIO(row)) == 1
+        assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", f"origin/{branch}"], stdin=io.BytesIO(row)) == 1
+    assert fence.main(["--stdin", "--branch", "nexus/1", "--branch", "main"], stdin=io.BytesIO(row)) == 0
     # Each workflow that pushes hands the fence its head and its base.
     for name in ("march.yml", "pr-resolve.yml"):
         step = next(s for _, _, s in steps_of(load(name)) if ADR_FENCE in s.get("run", ""))

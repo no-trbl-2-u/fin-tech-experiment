@@ -245,3 +245,92 @@ def test_outcome_unknown_send_and_not_received_close_alert():
     assert "outcome-unknown" in title and "not-received" in title
     assert "c-1" in body and "c-2" not in body
     assert alerts.build(alerts.summarize_ledger([recs[2]])) is None
+
+
+# Chunk 25.18 (acceptance A30, finding P4-C): an order that ends rejected, expired or canceled alerts.
+def _ended(seq, coid, status):
+    return rec(seq, "note", {"msg": "order_final", "status": status, "client_order_id": coid,
+                             "filled_qty": 0.0, "broker": "alpaca_paper"})
+
+
+def _order(seq, coid, symbol):
+    return rec(seq, "order", {"order": {"symbol": symbol, "side": "buy"}, "client_order_id": coid,
+                              "broker": "alpaca_paper"})
+
+
+@pytest.mark.parametrize("status", ["rejected", "expired", "canceled"])
+def test_an_order_that_ends_badly_raises_order_ended_with_status_and_symbol(status):
+    base = [_order(1, "c1", "QQQ")]
+    s = alerts.summarize_ledger(base + [_ended(2, "c1", status)], base)
+    assert alerts.alert_kinds(s) == ["order-ended"]
+    title, body, _ = alerts.build(s)
+    assert "order-ended" in title and status in body and "QQQ" in body
+
+
+def test_a_filled_or_partial_order_raises_no_order_ended():
+    base = [_order(1, "c1", "QQQ")]
+    filled = alerts.summarize_ledger(base + [_ended(2, "c1", "filled")], base)
+    assert alerts.build(filled) is None
+    partial = alerts.summarize_ledger(base + [rec(2, "fill", {"symbol": "QQQ", "qty": 1, "price": 1.0,
+                                                              "client_order_id": "c1", "status": "partially_filled"})],
+                                      base)
+    assert alerts.build(partial) is None
+
+
+def test_an_ended_order_from_an_earlier_run_is_not_new():
+    base = [_order(1, "c1", "QQQ"), _ended(2, "c1", "rejected")]
+    assert alerts.build(alerts.summarize_ledger(base, base)) is None
+
+
+def test_the_order_ended_key_is_the_same_on_two_runs_with_the_same_statuses():
+    a = alerts.summarize_ledger([_order(1, "c1", "QQQ"), _ended(2, "c1", "rejected")])
+    b = alerts.summarize_ledger([_order(1, "c9", "SPY"), _ended(2, "c9", "rejected"),
+                                 _order(3, "c8", "SPY"), _ended(4, "c8", "rejected")])
+    c = alerts.summarize_ledger([_order(1, "c1", "QQQ"), _ended(2, "c1", "expired")])
+    assert alerts.alert_key(a) == alerts.alert_key(b) != alerts.alert_key(c)
+
+
+def test_an_ended_order_with_no_order_record_still_alerts_with_an_unknown_symbol():
+    s = alerts.summarize_ledger([_ended(1, "gone", "canceled")])
+    assert alerts.alert_kinds(s) == ["order-ended"] and "unknown" in alerts.build(s)[1]
+
+
+# Chunk 25.27 (acceptance A44, finding P4-L): an account number with letters and a token ending in == are scrubbed.
+def _body_for(reason):
+    return alerts.build({"refusals": [{"source": "adapter", "reasons": [reason]}]})[1]
+
+
+@pytest.mark.parametrize("secret", ["PA3ABCD12345", "PA3X7Y8Z9W1Q", "ZZ9FAKE0000AB"])
+def test_an_account_number_with_letters_and_digits_is_scrubbed(secret):
+    body = _body_for(f"acct {secret} refused")
+    assert secret not in body and "[redacted]" in body and "refused" in body
+
+
+def test_a_token_ending_in_equals_signs_is_scrubbed():
+    for tok in ("abcDEFghi-jkl_mnoPQRstuvWXYZ0123456789ab==", "x" * 40 + "=", "y" * 33 + "=="):
+        body = _body_for(f"tok {tok} end")
+        assert tok not in body and tok.rstrip("=") not in body and "=" not in body and "end" in body
+
+
+def test_an_eight_digit_run_is_still_scrubbed_and_plain_words_survive():          # the pin
+    body = _body_for("id 12345678 max_order_usd exceeded for QQQ on 2026-12-09")
+    assert "12345678" not in body
+    assert "max_order_usd exceeded for QQQ on 2026-12-09" in body
+
+
+def test_all_three_secrets_in_one_refusal_show_none():
+    body = _body_for("PA3ABCD12345 abcDEFghi-jkl_mnoPQRstuvWXYZ0123456789ab== 12345678")
+    for bad in ("PA3ABCD12345", "WXYZ0123456789ab==", "12345678"):
+        assert bad not in body
+
+
+@pytest.mark.parametrize("text", ["account acct_PA3ABCD12345 refused", "acct_12345678", "xéPA3ABCD12345"])
+def test_scrub_finds_ids_glued_to_underscores_or_non_ascii_letters(text):
+    out = alerts.scrub(text)
+    assert "PA3ABCD12345" not in out and "12345678" not in out
+
+
+def test_the_order_ended_key_is_one_for_both_cancel_spellings():
+    def s(status):
+        return {"order_ended": [{"client_order_id": "c1", "status": status, "symbol": "SPY"}]}
+    assert alerts.alert_key(s("cancelled")) == alerts.alert_key(s("canceled"))
