@@ -36,3 +36,8 @@ def test_env_example_is_not_ignored():
 @pytest.mark.parametrize("path", ["data/forward/SPY.csv", "results/forward/x.json"])
 def test_local_simulation_output_is_ignored(path):
     assert _is_ignored(path)
+
+
+def test_intraday_bars_are_ignored():
+    assert _is_ignored("data/intraday/SPY_5min.csv")
+    assert _is_ignored("data/intraday/manifest.json")
