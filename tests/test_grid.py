@@ -633,3 +633,22 @@ def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly():
         assert x["metrics"][k] == stored["metrics"][k], k
     assert (x["metrics"]["total_return"], x["metrics"]["max_drawdown"], x["metrics"]["trades"],
             x["metrics"]["after_tax_total_return"]) == (2.2121466016380404, 0.1788737863145502, 116, 1.7317999537241713)
+
+
+def test_experiment_0028_specs_and_entry_agree():
+    """plan 22.3: the two registered spec files expand to the four stated rows, and the entry names them."""
+    import re
+    rows = [{}, {"vol_rebalance": "monthly"}, {"vol_step": 0.5}, {"vol_step": 0.5, "vol_rebalance": "monthly"}]
+    base = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15, "cost_multiplier": 1}
+    entry = open(os.path.join(ROOT, "docs", "experiments", "0028-turnover-dial-vol-target.md"), encoding="utf-8").read()
+    for name, start in (("2026-12-09a-grid.yaml", date(2016, 1, 4)),
+                                    ("2026-12-09b-grid.yaml", date(1987, 1, 2))):
+        spec = grid.load_spec(os.path.join(ROOT, "docs", "checkins", name), root=ROOT)
+        assert spec["start"] == start and spec["holdout_years"] == 2
+        assert grid.expand(spec) == [{**base, **r} for r in rows]
+        assert f"docs/checkins/{name}" in entry
+    m = re.search(r"grid size:\s*(\d+)", entry)
+    assert m and int(m.group(1)) == 4
+    for needle in ("V1", "V2", "V3", "attempt count so far: 171", "Kill line", "confidence 50", "ADR-0025"):
+        assert needle in entry
+    assert re.search(r"^- status: (shakedown|counts)\b", entry, re.M)
