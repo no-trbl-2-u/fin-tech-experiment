@@ -96,7 +96,8 @@ def test_submit_sends_through_adapter_and_ledger(env, capsys):
     assert go(env, "--submit", trading=t) == 0
     assert len(t.submitted) == 1 and t.submitted[0][:3] == ("REQ", "SPY", "buy")
     kinds = [r["kind"] for r in records(env)]
-    assert kinds[:2] == ["decision", "order"] and "note" in kinds
+    # 31.2: the first submit run writes the starting-cash note and one reconcile record before the day's orders
+    assert kinds[:4] == ["note", "reconcile", "decision", "order"] and "note" in kinds
     assert "pending 1" in capsys.readouterr().out
     assert Ledger(env / "p" / "ledger.jsonl").verify()[0]
 
@@ -931,7 +932,140 @@ def test_a40_the_dry_runs_derisk_answer_is_the_one_a_submit_run_gets(env, monkey
     dry = capsys.readouterr().out
     assert "de-risk (ADR-0038)" in dry
     assert "safety_derisk_on" not in _note_msgs(env)
-    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before + 2         # a slice note and a decision
+    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before + 3         # a slice note, a reconcile record (31.2) and a decision
     assert go(env, "--submit", trading=FakeTrading(equity=84_000.0), data=BarsTo(date(2026, 12, 3)),
               now=datetime(2026, 12, 4, 23, 43, tzinfo=UTC)) == 0
     assert "safety_derisk_on" in _note_msgs(env)
+
+
+# --- 31.2 (S5-D, TW-4; A5, A6): the run compares its ledger with the broker and records it -----------------
+
+class Strict(FakeTrading):
+    """The reconcile caller may call only what refresh_pending, positions, cash and equity already use."""
+    def __getattr__(self, name):
+        raise AssertionError(f"the run called {name} on the trading client")
+
+
+def _notes(env, msg):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl")
+            if r["kind"] == "note" and r["payload"].get("msg") == msg]
+
+
+def _recs(env):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "reconcile"]
+
+
+def _seed(env, note=True, fills=2, price=100.0):
+    (env / "p").mkdir(exist_ok=True)
+    led = Ledger(env / "p" / "ledger.jsonl")
+    if note:
+        led.append("note", {"msg": "starting_cash", "usd": 2000.0, "broker": "alpaca_paper",
+                            "account_usd": 100_000.0})
+    for _ in range(fills):
+        led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": price, "broker": "alpaca_paper",
+                            "order_id": f"o{_}"})
+
+
+def test_a5_a_clean_slice_ledger_against_a_100k_account_is_ok_and_prints_the_line(env, capsys):
+    # The slice's cash: 2000 - 2 * 100 = 1800, so the account's is 100000 - 200 = 99800.
+    _seed(env)
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 2.0, 100.0)])
+    t.acct.cash = "99800.00"
+    assert go(env, "--submit", trading=t, data=FlatData(100.0)) == 0
+    (rec,) = _recs(env)
+    assert rec["ok"] is True and rec["fills"] == 2
+    assert "reconcile: ok, 2 paper fills" in capsys.readouterr().out
+
+
+def test_a5_one_share_less_at_the_broker_is_a_mismatch_naming_the_position(env, capsys):
+    _seed(env)
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 1.0, 100.0)])
+    t.acct.cash = "99800.00"
+    assert go(env, trading=t, data=FlatData(100.0)) == 0                    # exit code unchanged
+    (rec,) = _recs(env)
+    assert rec["ok"] is False and [d["item"] for d in rec["differences"]] == ["position:SPY"]
+    assert "reconcile: MISMATCH position:SPY" in capsys.readouterr().out
+
+
+def test_a5_a_mismatch_changes_no_order(env, monkeypatch):
+    # The same run with the comparison switched off intends the same orders as the one that reports a mismatch.
+    def intended(tag):
+        e = env / tag
+        (e / "p").mkdir(parents=True)
+        _seed(e)
+        t = Strict(equity=100_000.0, positions=[_held("SPY", 1.0, 100.0)])
+        t.acct.cash = "99800.00"
+        (e / "exp").mkdir(); (e / "exp" / "0001-x.md").write_text("- status: shakedown\n")
+        (e / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+        assert go(e, "--submit", trading=t, data=FlatData(100.0)) == 0
+        return [r for r in records(e) if r["kind"] == "decision"][-1]["payload"]["intended_orders"], t.submitted
+    with_it = intended("a")
+    monkeypatch.setattr(cli, "reconcile_with_broker", lambda *a, **k: None)
+    assert with_it == intended("b") and with_it[1]
+
+
+@pytest.mark.parametrize("away, ok", [(0.5, True), (-0.5, True), (1.5, False), (-1.5, False)])
+def test_a5_the_cash_tolerance_is_one_dollar(env, away, ok):
+    _seed(env)
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 2.0, 100.0)])
+    t.acct.cash = f"{99_800.0 + away:.2f}"
+    assert go(env, trading=t, data=FlatData(100.0)) == 0
+    (rec,) = _recs(env)
+    assert rec["ok"] is ok
+    if not ok:
+        (d,) = rec["differences"]
+        assert d["item"] == "cash" and abs(abs(d["diff"]) - 1.5) < 1e-6
+
+
+def test_a6_the_first_submit_run_writes_one_starting_cash_note_and_a_later_run_none(env, capsys):
+    t = Strict(equity=100_000.0)
+    assert go(env, "--submit", trading=t, data=FlatData(100.0)) == 0
+    (n,) = _notes(env, "starting_cash")
+    assert n["usd"] == 2000.0 and n["broker"] == "alpaca_paper" and n["account_usd"] == 100_000.0
+    kinds = [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")]
+    assert kinds.index("note") < kinds.index("reconcile")
+    assert "reconcile: ok, 0 paper fills" in capsys.readouterr().out
+    go(env, "--submit", trading=t, data=FlatData(100.0))
+    assert len(_notes(env, "starting_cash")) == 1
+
+
+def test_a6_the_note_is_written_before_anything_is_sent(env):
+    seen = []
+
+    class Watch(Strict):
+        def submit_order(self, order_data):
+            seen.append(len(_notes(env, "starting_cash")))
+            return super().submit_order(order_data)
+    assert go(env, "--submit", trading=Watch(equity=100_000.0)) == 0
+    assert seen == [1]
+
+
+def test_a6_a_ledger_with_a_fill_and_no_note_is_a_mismatch_and_no_note_is_written(env, capsys):
+    _seed(env, note=False, fills=1)
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 1.0, 100.0)])
+    assert go(env, "--submit", trading=t, data=FlatData(100.0)) == 0
+    assert _notes(env, "starting_cash") == []
+    (rec,) = _recs(env)
+    assert rec["ok"] is False and rec["differences"][0]["item"] == "starting_cash"
+    assert "reconcile: MISMATCH starting_cash" in capsys.readouterr().out
+
+
+def test_a6_a_dry_run_with_no_note_writes_no_note_and_no_record_and_says_so(env, capsys):
+    assert go(env, trading=Strict(equity=100_000.0), data=FlatData(100.0)) == 0
+    assert _notes(env, "starting_cash") == [] and _recs(env) == []
+    assert "reconcile: not run, no starting cash yet" in capsys.readouterr().out
+
+
+def test_a6_a_dry_run_with_a_note_writes_a_reconcile_record_but_no_second_note(env, capsys):
+    _seed(env, fills=0)
+    assert go(env, trading=Strict(equity=100_000.0), data=FlatData(100.0)) == 0
+    assert len(_notes(env, "starting_cash")) == 1 and len(_recs(env)) == 1
+    assert "reconcile: ok, 0 paper fills" in capsys.readouterr().out
+
+
+def test_a5_the_record_comes_after_the_follow_up_of_earlier_orders(env):
+    _seed(env, fills=0)
+    t = Strict(equity=100_000.0)
+    go(env, trading=t, data=FlatData(100.0))
+    kinds = [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")]
+    assert kinds.index("reconcile") < kinds.index("decision")
