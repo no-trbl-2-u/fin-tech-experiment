@@ -403,7 +403,7 @@ def from_backtest(doc, recorded=None):
 
 
 FORWARD_GATE = ("total_return", "max_drawdown", "benchmark_return", "benchmark_max_drawdown", "beats_return",
-                "drawdown_ok", "fragile")
+                "drawdown_ok", "fragile", "costs_assumed")      # costs_assumed: 20.9, a crypto entry only
 
 
 def from_forward(doc, recorded=None):
