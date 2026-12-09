@@ -172,3 +172,49 @@ def test_repo_tuning_files_hold_no_bar_after_the_cut():
 def test_sealed_folder_is_ignored_by_git():
     r = subprocess.run(["git", "check-ignore", "-q", "data/sealed/holdout.csv"], cwd=ROOT, capture_output=True)
     assert r.returncode == 0
+
+
+# ---- the "used once" guard (chunk 24.17, A33): made-up record files in tmp_path, never the sealed file ----------
+
+def test_the_used_once_guard_records_the_first_use_and_refuses_the_second(tmp_path):
+    rec = tmp_path / "used.json"
+    assert holdout.first_use(rec) is None
+    first = holdout.use_once(rec, by="owner", when="2026-12-10T09:00:00", note="first look")
+    assert first == {"by": "owner", "when": "2026-12-10T09:00:00", "note": "first look"}
+    assert holdout.first_use(rec) == first
+    with pytest.raises(holdout.HoldoutError) as e:
+        holdout.use_once(rec, by="someone-else", when="2026-12-11T09:00:00")
+    assert "owner" in str(e.value) and "2026-12-10T09:00:00" in str(e.value)
+    assert holdout.first_use(rec) == first                    # the record is untouched by the refusal
+
+
+def test_the_used_once_guard_fails_closed_on_an_unreadable_record(tmp_path):
+    rec = tmp_path / "used.json"
+    rec.write_text("", encoding="utf-8")                      # a record cut short is still a record
+    with pytest.raises(holdout.HoldoutError):
+        holdout.use_once(rec, by="owner", when="2026-12-10")
+    rec.write_text("{not json", encoding="utf-8")
+    with pytest.raises(holdout.HoldoutError):
+        holdout.first_use(rec)
+
+
+def test_the_used_once_guard_needs_who_and_when(tmp_path):
+    for by, when in [("", "2026-12-10"), ("owner", "")]:
+        with pytest.raises(holdout.HoldoutError):
+            holdout.use_once(tmp_path / "u.json", by=by, when=when)
+    assert not (tmp_path / "u.json").exists()
+
+
+def test_the_used_once_guard_makes_its_folder_and_keeps_to_one_record(tmp_path):
+    rec = tmp_path / "deep" / "er" / "used.json"
+    holdout.use_once(rec, by="owner", when="2026-12-10")
+    assert rec.exists() and not list(rec.parent.glob("*.tmp"))
+    assert not rec.read_bytes().endswith(b"\r\n")
+
+
+def test_nothing_calls_the_used_once_guard_yet():
+    """Arming the holdout stays the owner's (Question 4): no module but the guard's own refers to it."""
+    for p in list((ROOT / "engine").glob("*.py")) + list((ROOT / "scripts").glob("*.py")):
+        if p.name != "holdout.py":
+            assert "use_once" not in p.read_text(encoding="utf-8"), p.name
+    assert holdout.USED_FILE.name == "holdout-used.json" and not holdout.is_sealed_path(holdout.USED_FILE)

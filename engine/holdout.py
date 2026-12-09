@@ -13,6 +13,8 @@ The holdout is 2024-12-03 to 2026-12-02. Its bars live in ONE sealed file, `data
 - `split_rows` / `seal_file` move bar rows from a tuning CSV to the sealed file by comparing the date text
   only: no price is parsed, nothing is scored (`scripts/seal_holdout.py`).
 """
+import json
+import os
 from datetime import date
 from pathlib import Path
 
@@ -26,6 +28,7 @@ SEALED_DIR = ROOT / "data" / "sealed"
 SEALED_FILE = SEALED_DIR / "holdout.csv"
 SEALED_READER = "scripts/run_holdout.py"   # the one reader (owner-armed; not written yet)
 FORWARD_DIR = ROOT / "data" / "forward"
+USED_FILE = ROOT / "data" / "holdout-used.json"   # the record of the one use (chunk 24.17; not read or written yet)
 SEALED_HEADER = "source,date,open,high,low,close,volume"
 
 
@@ -109,6 +112,48 @@ def seal_file(csv_path, sealed_path=SEALED_FILE, source=None):
     with open(csv_path, "w", encoding="utf-8", newline="") as f:      # "\n" line endings, as committed
         f.write("\n".join(kept) + "\n")
     return len(moved)
+
+
+# ---- "used once" guard (chunk 24.17, A33) -------------------------------------------------------------------
+# Pure: it touches only the record file it is given, never the sealed file. Nothing calls it yet; the owner
+# arms the reader, and the reader would call `use_once` before it opens the sealed file (ADR-0039).
+
+def first_use(record_path=USED_FILE):
+    """The record of the first use as a dict, or None when the holdout has not been used.
+
+    A record that exists but cannot be read counts as a use that cannot be named: it raises, never None."""
+    try:
+        text = Path(record_path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    try:
+        rec = json.loads(text)
+    except ValueError:
+        rec = None
+    if not isinstance(rec, dict):
+        raise HoldoutError(f"{record_path} exists but is not a readable record: the holdout counts as used")
+    return rec
+
+
+def use_once(record_path=USED_FILE, *, by, when, note=""):
+    """Write the record of the first use and return it; refuse a second use, naming the first.
+
+    The record is created exclusively (`x`), so two callers cannot both win. `by` and `when` are required
+    text (who opened it, an ISO time the caller reads from its own clock)."""
+    if not str(by).strip() or not str(when).strip():
+        raise HoldoutError("a use of the holdout records who and when")
+    record_path = Path(record_path)
+    rec = {"by": str(by), "when": str(when), "note": str(note)}
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(record_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        first = first_use(record_path)
+        raise HoldoutError(f"the holdout was already used once: by {first.get('by')} at {first.get('when')} "
+                           f"({first.get('note') or 'no note'}); it is used once, never twice") from None
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        f.write(json.dumps(rec, sort_keys=True) + "\n")
+    return rec
 
 
 # ---- result files (chunk 18.6, acceptance A6) ---------------------------------------------------------------
