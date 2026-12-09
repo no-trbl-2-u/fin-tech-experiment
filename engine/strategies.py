@@ -13,14 +13,16 @@ the runner, not price data). Weights are fractions of equity, 0 <= w, sum <= 1
   month-ends it is unchanged and the trade happens at the next session's open. With
   fewer than `months` completed month-ends the answer is cash.
   Limit: a month whose true last session is missing from the data uses its last
-  available bar.
+  available bar. A calendar month with no bar at all inside the `months` window is cash.
 - TSMOM(symbol, months=12): time-series momentum (Moskowitz, Ooi, Pedersen 2012): at each
   completed month-end, hold if that close is above the close `months` month-ends earlier
-  (adjusted prices, so dividends count), else cash.
-- VolTarget(inner, target=0.15, lookback=21, step=0.25): scales the inner rule's weight by
+  (adjusted prices, so dividends count), else cash. A calendar month with no bar at all
+  between the two closes is cash.
+- VolTarget(inner, target=0.15, lookback=21, step=0.25, periods=252): scales the inner rule's weight by
   min(1, target / realised volatility), volatility measured on daily closes over `lookback`
   sessions ending at the last completed week-end (Moreira & Muir 2017, volatility-managed
-  portfolios). Rounded DOWN to `step` so the weight changes rarely; long only, never above 1.
+  portfolios), annualised with `periods` bars a year (252 for a stock, 365 for a pair; see
+  `periods_per_year`); a look-back of equal closes gives weight 0. Rounded DOWN to `step` so the weight changes rarely; long only, never above 1.
 - Rotate(inner, alt): wraps a one-symbol rule; when the rule says cash, hold `alt` instead
   (ADR-0028 "bonds when out", e.g. alt=IEF). Weights always sum to 1.
 - TrendSMAWeekly(symbol, weeks=40): same rule on completed ISO-week closes (ADR-0028,
@@ -98,22 +100,36 @@ class TrendSMA:
             raise ValueError("months must be a positive integer")
         self.symbol, self.months = symbol, months
 
-    def month_end_closes(self, bars, ctx):
-        """Closes of completed month-ends among the visible bars, oldest first."""
+    def month_ends(self, bars, ctx):
+        """(year, month, close) of completed month-ends among the visible bars, oldest first."""
         mine = [b for b in bars if b.symbol == self.symbol]
         last_of = {}
         for b in mine:
             last_of[(b.date.year, b.date.month)] = b
-        ends = [last_of[k] for k in sorted(last_of)]
-        if ends and not ctx.is_month_end:
-            ends = ends[:-1]            # latest month is still running
-        return [b.close for b in ends]
+        keys = sorted(last_of)
+        if keys and not ctx.is_month_end:
+            keys = keys[:-1]            # latest month is still running
+        return [(y, m, last_of[(y, m)].close) for y, m in keys]
+
+    def month_end_closes(self, bars, ctx):
+        """Closes of completed month-ends among the visible bars, oldest first."""
+        return [c for _, _, c in self.month_ends(bars, ctx)]
+
+    def window(self, bars, ctx, n):
+        """The last `n` month-end closes, or None when fewer than `n` exist or a calendar month
+        between the first and the last has no bar (a missing month is cash, D30)."""
+        ends = self.month_ends(bars, ctx)
+        if len(ends) < n:
+            return None
+        tail = ends[-n:]
+        if (tail[-1][0] * 12 + tail[-1][1]) - (tail[0][0] * 12 + tail[0][1]) != n - 1:
+            return None
+        return [c for _, _, c in tail]
 
     def target_weights(self, bars, ctx):
-        closes = self.month_end_closes(bars, ctx)
-        if len(closes) < self.months:
+        window = self.window(bars, ctx, self.months)
+        if window is None:
             return {self.symbol: 0.0}
-        window = closes[-self.months:]
         return {self.symbol: 1.0 if window[-1] > sum(window) / self.months else 0.0}
 
 
@@ -187,10 +203,10 @@ class RegimeFilter:
 
 class TSMOM(TrendSMA):
     def target_weights(self, bars, ctx):
-        closes = self.month_end_closes(bars, ctx)
-        if len(closes) < self.months + 1:
+        closes = self.window(bars, ctx, self.months + 1)
+        if closes is None:
             return {self.symbol: 0.0}
-        return {self.symbol: 1.0 if closes[-1] > closes[-1 - self.months] else 0.0}
+        return {self.symbol: 1.0 if closes[-1] > closes[0] else 0.0}
 
 
 class DualMomentum:
@@ -242,15 +258,22 @@ class DualMomentum:
         return w
 
 
+def periods_per_year(symbol):
+    """Bars per year for volatility: 365 for a pair such as BTC/USD (every calendar day), else 252."""
+    return 365 if "/" in symbol else 252
+
+
 class VolTarget:
-    def __init__(self, inner, target=0.15, lookback=21, step=0.25):
+    def __init__(self, inner, target=0.15, lookback=21, step=0.25, periods=252):
         if not (isinstance(target, (int, float)) and 0 < target <= 2):
             raise ValueError("target must be in (0, 2]")
         if not isinstance(lookback, int) or isinstance(lookback, bool) or lookback < 5:
             raise ValueError("lookback must be an integer >= 5")
         if not (0 < step <= 1):
             raise ValueError("step must be in (0, 1]")
-        self.inner, self.symbol = inner, inner.symbol
+        if not isinstance(periods, int) or isinstance(periods, bool) or periods < 1:
+            raise ValueError("periods must be a positive integer")
+        self.inner, self.symbol, self.periods = inner, inner.symbol, periods
         self.target, self.lookback, self.step = float(target), lookback, float(step)
 
     def scale(self, bars, ctx):
@@ -267,8 +290,8 @@ class VolTarget:
             return 0.0
         rets = [closes[i] / closes[i - 1] - 1 for i in range(1, len(closes))]
         mean = sum(rets) / len(rets)
-        vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / (len(rets) - 1) * 252)
-        raw = 1.0 if vol <= 0 else min(1.0, self.target / vol)
+        vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / (len(rets) - 1) * self.periods)
+        raw = 0.0 if vol <= 0 else min(1.0, self.target / vol)   # equal closes: no signal, cash (D30)
         return math.floor(raw / self.step + 1e-9) * self.step
 
     def target_weights(self, bars, ctx):

@@ -25,7 +25,7 @@ Paper simulation only. No baseline sends an order to a broker.
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from engine.strategies import BuyAndHold, DualMomentum, TrendSMA, TrendSMADaily, VolTarget
+from engine.strategies import BuyAndHold, DualMomentum, TrendSMA, TrendSMADaily, VolTarget, periods_per_year
 
 
 class NotBuilt(LookupError):
@@ -77,7 +77,8 @@ def build(id):
     if b.id == "spy-vol-target":
         if p["max_weight"] != 1.0:      # VolTarget never holds above full weight; the entry must say the same
             raise ValueError("spy-vol-target: max_weight must be 1.0 (no leverage)")
-        return VolTarget(BuyAndHold(b.symbols[0]), target=p["target"], lookback=p["lookback"], step=p["step"])
+        return VolTarget(BuyAndHold(b.symbols[0]), target=p["target"], lookback=p["lookback"], step=p["step"],
+                         periods=periods_per_year(b.symbols[0]))
     if b.id == "dual-momentum":
         return DualMomentum(b.symbols[:-1], b.symbols[-1], months=p["months"])
     if b.id == "btc-trend":
