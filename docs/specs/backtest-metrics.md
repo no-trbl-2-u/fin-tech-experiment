@@ -12,6 +12,10 @@ Per session D: begin D (open is the fill price) -> submit orders decided at the 
 
 Total return, CAGR (calendar days / 365.25), max drawdown (positive fraction, peak to trough), volatility (sample sd of daily returns x sqrt(252); sqrt(365) for crypto runs, which have a bar every calendar day). `compare` needs identical dates and returns strategy, benchmark and differences. It does not judge pass or fail: ADR-0007 leaves "about equal" and "clearly smaller" to the charter. The benchmark is a frictionless buy and hold of the same CSV's closes, so the strategy's costs and its first-day lag are the only differences. Metrics are before tax; the tax estimate is reported beside them. `quantstats` is not used.
 
+## Sharpe ratio (26.25, D85; CR-F)
+
+Written from the code; no number moves. The Sharpe ratio is the mean of the daily returns over their sample standard deviation, times the square root of the periods a year (252 in the generator's ranking metric), with no risk-free rate taken off. The returns are the simple returns of the net-of-cost equity curve, one per point (`engine/generator.py`, `sharpe`; a curve with no spread has none, `None`). Written with `compute`'s volatility (the sample sd of the same returns times the square root of the periods a year) it is the mean return times the periods a year, over that volatility. `engine/overfit.py` has its own per-period Sharpe (`sharpe(r, ann)`, the same ratio times the square root of `ann`, 1 by default), which the Deflated Sharpe works on. `docs/specs/loop-log.md` ("Scoring and ranking") ranks by the ratio defined here. Test: `tests/test_spec_readings.py::test_a46_the_generators_sharpe_is_the_mean_over_the_sd_times_root_periods_from_the_metrics_volatility`.
+
 ## Loss basket (ADR-0035; plan spec 18, chunk 18.3)
 
 `engine/metrics.py`. Six figures of one equity curve, from its per-point (daily) returns; losses are positive numbers:

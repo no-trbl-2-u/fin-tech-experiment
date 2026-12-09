@@ -1378,7 +1378,7 @@ Each remaining proposal is run through `engine.backtest.run` and `engine.broker.
 
 A run refuses, with exit 2, a message on stderr and nothing written (27.3): no `--trials` (the registry is required, so N counts every try, D98); a `--generated`, `--log` or `--trials` that is the same file as `--rules`, `--candidates` or `--archive` in any spelling (resolved path, a link, or one inode, D98); and a common window under 252 sessions (`engine.generator.PERIODS`, one year), `--start` on the last tuning bar included (D97), counted on the shortest of the feeds before anything is scored, so no registry line is written.
 
-The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
+The ranking metric is the Sharpe ratio of the daily returns of the net-of-cost equity curve, annualised by the square root of 252, no risk-free rate taken off. The Sharpe ratio it ranks by is the one `docs/specs/backtest-metrics.md` defines ("Sharpe ratio"). Highest first; a rule with no spread is last; ties go to the higher total return, then to the key.
 
 ### The holdout (A3)
 
