@@ -214,3 +214,13 @@ def test_command_line(box):
     assert r.returncode == 0 and r.stdout.startswith("loop_decision: logged")
     assert subprocess.run(argv, capture_output=True, text=True).returncode == 10
     assert len((box / "d.jsonl").read_text(encoding="utf-8").splitlines()) == 1
+
+
+# ---- 24.4: --before and --after go through the strict reader (A10) ----------------------------------
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+@pytest.mark.parametrize("flag", ["before", "after"])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(box, capsys, flag, text, word):
+    (box / "bad.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                  encoding="utf-8")
+    bad(box, capsys, word, **{flag: "bad.yaml"})
+    assert lines(box) is None

@@ -117,9 +117,11 @@ def _yaml_list(flag, path, missing_ok):
     except OSError as e:
         raise GenError(f"{flag}: cannot read {path} ({type(e).__name__})") from None
     try:
-        doc = yaml.safe_load(raw.decode("utf-8"))
+        doc = paper_rules.parse(raw.decode("utf-8"), path)
     except (UnicodeDecodeError, yaml.YAMLError):
         raise GenError(f"{flag}: not a YAML file") from None
+    except paper_rules.RulesError as e:
+        raise GenError(f"{flag}: {e}") from None
     if doc is None:
         return raw, []
     if not isinstance(doc, list) or not all(isinstance(e, dict) for e in doc):

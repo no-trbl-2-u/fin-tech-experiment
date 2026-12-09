@@ -96,13 +96,13 @@ def candidates(path, rules_path, generated_path=None):
     cur = paper_rules.load(rules_path) if rules_path else None
     if cur:
         out.append(({k: v for k, v in cur.items() if k not in ("set_on", "set_by", "reason")}, True))
-    for c in yaml.safe_load(Path(path).read_text()) or []:
+    for c in paper_rules.read(path) or []:
         paper_rules.check({**c, "set_on": FORWARD_START, "reason": "candidate"})
         if not any(c == o[0] for o in out):
             out.append((c, False))
     if generated_path is not None and Path(generated_path).exists():
         seen = {loop_log.rule_key(o[0]) for o in out}
-        for c in yaml.safe_load(Path(generated_path).read_text(encoding="utf-8")) or []:
+        for c in paper_rules.read(generated_path) or []:
             paper_rules.check({**c, "set_on": FORWARD_START, "reason": "generated"})
             k = loop_log.rule_key(c)
             if k not in seen:

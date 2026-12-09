@@ -283,3 +283,26 @@ def test_reads_no_git_and_no_network():
     assert not names & {"subprocess", "socket", "urllib", "requests", "http", "git"}
     gtree = ast.parse((ROOT / "engine" / "generator.py").read_text(encoding="utf-8"))
     assert not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == "open" for n in ast.walk(gtree))
+
+
+# ---- 24.4: the candidates, generated and archive files and the rules go through the strict reader (A10) ----
+@pytest.mark.parametrize("name", ["candidates.yaml", "generated.yaml", "generated-archive.yaml"])
+@pytest.mark.parametrize("entry,word", [("- {symbol: QQQ, strategy: trend, months: 6, months: 7}\n", "months"),
+                                        ("- {symbol: QQQ, strategy: trend, months: 010}\n", "010")])
+def test_a_list_file_with_a_repeated_key_or_a_leading_zero_exits_2(box, capsys, name, entry, word):
+    (box / name).write_text(entry, encoding="utf-8")
+    before = snapshot(box)
+    assert lg.main(args(box)) == 2
+    assert snapshot(box) == before
+    err = capsys.readouterr().err
+    assert "loop_generate:" in err and word in err and name in err
+
+
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_exits_2(box, capsys, text, word):
+    (box / "rules.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                    encoding="utf-8")
+    before = snapshot(box)
+    assert lg.main(args(box)) == 2
+    assert snapshot(box) == before
+    assert word in capsys.readouterr().err

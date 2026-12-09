@@ -69,9 +69,8 @@ def _count(flag, v):
 def load_rule(flag, path):
     """The trading keys of the rules file at `path`, checked. `flag` names it in an error."""
     try:
-        with open(path, encoding="utf-8") as f:
-            r = yaml.safe_load(f)
-    except (OSError, ValueError, yaml.YAMLError) as e:
+        r = paper_rules.read(path)
+    except (OSError, ValueError, yaml.YAMLError, paper_rules.RulesError) as e:
         raise DecisionError(f"{flag}: cannot read {path} ({e})") from None
     if not isinstance(r, dict):
         raise DecisionError(f"{flag}: {path} must hold one rule, as config/paper_rules.yaml")

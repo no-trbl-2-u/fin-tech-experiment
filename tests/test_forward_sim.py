@@ -1024,3 +1024,34 @@ def test_a_btc_baseline_with_no_fills_is_a_run_not_a_gap(tmp_path):
     row = by_id(out(tmp_path))["btc-trend"]
     assert row["status"] == "ran" and row["fills"] <= 1 and row["refusals"] == 0
     assert row["curve"][-1][0] == fwd[-1].isoformat()
+
+
+# ---- 24.4: candidates, generated and rules files go through the strict reader (A10) --------------
+
+BAD_TEXT = {"repeat": "- {symbol: SPY, strategy: trend, months: 6, months: 7}\n",
+            "zero": "- {symbol: SPY, strategy: trend, months: 010}\n"}
+
+
+@pytest.mark.parametrize("kind,word", [("repeat", "months"), ("zero", "010")])
+def test_a_candidates_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, kind, word):
+    setup(tmp_path)
+    (tmp_path / "c.yaml").write_text(BAD_TEXT[kind], encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=rf"c\.yaml:1: .*{word}"):
+        fs.candidates(str(tmp_path / "c.yaml"), None)
+
+
+@pytest.mark.parametrize("kind,word", [("repeat", "months"), ("zero", "010")])
+def test_a_generated_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, kind, word):
+    setup(tmp_path)
+    (tmp_path / "g.yaml").write_text(BAD_TEXT[kind], encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=rf"g\.yaml:1: .*{word}"):
+        fs.candidates(str(tmp_path / "c.yaml"), None, str(tmp_path / "g.yaml"))
+
+
+@pytest.mark.parametrize("text,word", [("months: 6\nmonths: 7\n", "months"), ("months: 010\n", "010")])
+def test_a_rules_file_with_a_repeated_key_or_a_leading_zero_is_refused(tmp_path, text, word):
+    setup(tmp_path)
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: trend\nset_on: 2026-12-04\nreason: x\n" + text,
+                                     encoding="utf-8")
+    with pytest.raises(paper_rules.RulesError, match=word):
+        fs.candidates(str(tmp_path / "c.yaml"), str(tmp_path / "r.yaml"))
