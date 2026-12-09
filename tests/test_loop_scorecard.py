@@ -1071,3 +1071,67 @@ def test_a3_ai_score_leaves_the_entry_alone_and_the_file_is_the_same_bytes_twice
     assert cli(dec, fwd, out) == 0 and out.read_bytes() == first
     card = json.loads(first)
     assert list(card)[-1] == "ai_trader" and card["ai_trader"] == ai([line("2026-12-03", QQQ, QQQ)], f)
+
+
+def test_20_5_the_scorecard_accepts_a_crypto_pair_as_a_rule():
+    pair = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+    f = forward([(QQQ, [2000, 2000, 2100, 2200, 2310]), (pair, [2000, 2000, 2000, 2100, 2100])],
+                [2000, 4000, 4000, 4000, 4200])
+    out = sc.score([line("2026-12-04", QQQ, pair)], f)
+    (c,) = out["changes"]
+    assert c["new_rule"]["label"] == "BTC/USD weekly 26" and c["new_rule"]["status"] == "tracked"
+
+
+# ---- plan/20, chunk 20.7 (A11): a crypto series is not held to the benchmark's adjustment -----------------------
+
+BTC = {"symbol": "BTC/USD", "strategy": "trend_weekly", "weeks": 26}
+BTC_SERIES = {"symbol": "BTC/USD", "feed": "unknown", "adjustment": "unknown", "dividends": None,
+              "asset_class": "crypto"}
+
+
+def with_crypto(f):
+    f["series"]["BTC/USD"] = dict(BTC_SERIES)
+    return f
+
+
+def crypto_file():
+    return with_crypto(forward([(QQQ, [2000, 2000, 2100, 2200, 2310]), (BTC, [2000, 2000, 2000, 2100, 2100])],
+                               [2000, 4000, 4000, 4000, 4200]))
+
+
+def test_20_7_a11_a_crypto_series_raises_no_adjustment_mismatch(tmp_path):
+    f = crypto_file()
+    assert sc.benchmark_series(f)["adjustment"] == "all"
+    dec, fwd, out = files(tmp_path, [line("2026-12-04", QQQ, BTC)], f)
+    assert cli(dec, fwd, out) == 0
+    got = json.loads(out.read_text(encoding="utf-8"))
+    assert got["changes"][0]["new_rule"]["label"] == "BTC/USD weekly 26"
+    assert got["forward"]["benchmark_series"]["symbol"] == "SPY"
+
+
+def test_20_7_an_equity_symbol_with_another_adjustment_is_still_refused():
+    f = crypto_file()
+    f["series"]["QQQ"] = series("QQQ", "raw")
+    with pytest.raises(sc.ScorecardError, match="adjustment"):
+        sc.benchmark_series(f)
+
+
+def test_20_7_a_pair_without_the_crypto_mark_is_still_held_to_the_adjustment():
+    f = crypto_file()
+    del f["series"]["BTC/USD"]["asset_class"]
+    with pytest.raises(sc.ScorecardError, match="adjustment"):
+        sc.benchmark_series(f)
+
+
+def test_20_7_a_bad_asset_class_is_refused():
+    f = crypto_file()
+    f["series"]["BTC/USD"]["asset_class"] = "stock"
+    with pytest.raises(sc.ScorecardError, match="asset_class"):
+        sc.benchmark_series(f)
+
+
+def test_20_7_the_crypto_mark_needs_a_pair_symbol():
+    f = crypto_file()
+    f["series"]["QQQ"] = {**series("QQQ", "raw"), "asset_class": "crypto"}
+    with pytest.raises(sc.ScorecardError, match="asset_class"):
+        sc.benchmark_series(f)

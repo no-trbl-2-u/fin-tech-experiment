@@ -81,8 +81,10 @@ def _count(flag, v):
     return v
 
 
-def load_rule(flag, path):
-    """The trading keys of the rules file at `path`, checked. `flag` names it in an error."""
+def load_rule(flag, path, refuse_pair=False):
+    """The trading keys of the rules file at `path`, checked. `flag` names it in an error. With `refuse_pair` a
+    crypto pair is refused (crypto is simulate only): `--after` and `--check-rules` set it, since they name the file
+    the paper bot reads; `--before` only reads what was there, so a pair in it does not stop the log being fixed."""
     try:
         r = paper_rules.read(path)
     except (OSError, ValueError, yaml.YAMLError, paper_rules.RulesError) as e:
@@ -94,6 +96,8 @@ def load_rule(flag, path):
         # mapping has no set_on or reason; they are not part of the trading rule, so they are filled for the check only.
         paper_rules.check({"set_on": date.min, "reason": "-", **r})
         loop_log.rule_key(r)
+        if refuse_pair:
+            paper_rules.refuse_crypto(r["symbol"])
     except paper_rules.RulesError as e:
         raise DecisionError(f"{flag}: {path}: {e}") from None
     except loop_log.LoopLogError as e:
@@ -267,7 +271,7 @@ def check_rules(rules_path, log, day):
             raise ValueError(f"decisions file: {e}") from None
         if not complete:
             raise ValueError("decisions file: the last line does not end in a newline; fix the file first")
-        rule = load_rule("check-rules", rules_path)
+        rule = load_rule("check-rules", rules_path, refuse_pair=True)
         if not existing:
             raise ValueError(f"check-rules: no logged day: {log} has no line, so {paper_rules.label(rule)} in "
                              f"{rules_path} has no decision behind it; push no rule change")
@@ -322,7 +326,7 @@ def main(argv=None):
             raise ValueError(f"decisions file: {e}") from None
         if not complete:                                             # before anything is written (P1-I)
             raise ValueError("decisions file: the last line does not end in a newline; fix the file first")
-        before, after = load_rule("before", a.before), load_rule("after", a.after)
+        before, after = load_rule("before", a.before), load_rule("after", a.after, refuse_pair=True)
         if existing and existing[-1]["date"] == a.date:
             last = existing[-1]["rule_after"]
             if loop_log.rule_key(after) != loop_log.rule_key(last):  # D38 (P1-A): not 'nothing to do'

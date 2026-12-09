@@ -17,6 +17,8 @@ Workflow: `workflow_dispatch` only; the cron line is commented out until the own
 
 `--deposited-usd` defaults to 2000 (ADR-0005 budget), used only for the cumulative-loss stop; a $100k paper account never trips it. With the placeholder `limits.yaml` (10% position, $200 per order) a buy-and-hold SPY order is refused by the governor; that is the governor working, not a bug. Dry runs also write a ledger record, so the branch shows every dispatch.
 
+Sizing is a fixed $2,000 every day, not a slice that compounds (ADR-0024, finding P4-A, plan 25 chunk 25.3). The sizing equity is `min(account equity, 2000)`: exactly $2,000 at or above that, the account's equity below it. Orders are sized to `2000 / (close * 1.005)` shares each run, so a gain is sold back (19.9 shares at $110 on a $100,000 account: sell 1.808639) and a loss is topped up from the account (19.9 shares at $60: buy 13.267495, about $796, back to $1,990). This is not what the simulator scores, which starts a slice at $2,000, lets it compound and orders only when the target changes. Whether it should be changed is the owner's question 6 and is open; nothing here is a decision. `tests/test_daily_paper_run.py` pins today's behaviour (`test_pin_sizing_*`), `scripts/sizing_drift.py` measures the drift on seeded synthetic bars (experiment 0029: buy-and-hold orders on about 239 of 250 days fixed against 1 compounding, drawdown gap about -0.1 points on ordinary paths and +20 points with three 30% falls), and a change of sizing will flip the pins on purpose.
+
 ## Not covered
 
 Scheduling, cancel/replace logic beyond the adapter's, notification on failure, intraday, assets other than one US equity, `trend` month-end handling on non-session edge cases, a live (non-paper) mode.

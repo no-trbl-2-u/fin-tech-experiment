@@ -539,7 +539,7 @@ def test_a2_idea_command_writes_the_log_on_paper_config_and_the_row_on_the_idea_
     cmd, text = idea_command(), step("idea")[1]
     assert "--log <pc>/log/ideas.jsonl" in cmd and "--candidates <idea>/plan/CANDIDATES.md" in cmd
     assert "--idea <tmp>/idea.json" in cmd and "--date YYYY-MM-DD" in cmd
-    assert "must be today, the same day as `--date`" in text
+    assert "must be the ET date, the same day as `--date`" in text
     assert "git worktree add -b idea/YYYY-MM-DD <idea> origin/main" in text
     assert re.search(r"Never create[^.]*ideas\.jsonl[^.]*not even an empty", text)
 
@@ -832,3 +832,88 @@ def test_a5_results_dir_comes_from_a_checkout_of_origin_main_fetched_in_the_same
     assert "--results-dir <main>/results" in s7
     assert "--results-dir" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
     assert "never from this checkout's `results/`" in s4
+
+
+# plan/20, chunk 20.3 (A4, A5): the loop reads the 00:10 UTC clock and uses the ET date.
+
+def test_20_3_a4_step_2_compares_last_date_with_the_last_session_completed_by_new_york_time():
+    text = step("forward simulation")[1]
+    assert "last US session that completed by New York time" in text
+    assert "`last_date`" in text
+    # a file named for the UTC day after the session is the session's own run
+    assert "UTC date after that session" in text
+    assert "do not dispatch a second run" in text.lower()
+    assert "4 pm New York time" in text
+
+
+def test_20_3_a5_the_loops_date_is_the_et_date_and_says_why():
+    text = section("Steps")
+    assert "The loop's date is today's calendar date in New York (ET)" in text
+    for use in ("`--date`", "the log page", "the idea's `date`"):
+        assert use in text, use
+    assert "Monday" in text and "00:00 UTC" in text
+    assert "UTC date" in text and "never" in text.lower()
+
+
+def test_20_3_a5_steps_7_and_11_use_the_et_date_not_the_utc_date():
+    n7, s7 = step("log")
+    assert "ET date" in s7 and "--date YYYY-MM-DD" in s7
+    n11, s11 = step("File an idea")
+    assert "ET date" in s11 and "`date` must be" in s11
+
+
+def test_20_3_step_8_session_is_still_set_by_new_york_time():
+    s8 = step("AI trader")[1]
+    assert "9:30 am New York time" in s8 and "ET date" in s8
+
+
+def test_20_3_hard_limits_hold_word_for_word():
+    limits = section("Hard limits")
+    assert "- Paper only. Never place, cancel or modify orders yourself; the `paper-run` workflow does that through the governor. Never touch live trading or money." in SKILL
+    assert "Push only to the `paper-config` branch, and to one `idea/<date>` branch that changes `plan/CANDIDATES.md` and nothing else. Never to `main`." in limits
+
+
+# ---- plan/20 review fixes: no early or doubled dispatch, the loop's date, when a rule is first traded ----------
+
+def test_20_3_step_2_waits_for_a_queued_or_running_daily_sim_instead_of_dispatching():
+    s2 = step("forward simulation")[1]
+    assert "gh run list --workflow daily-sim.yml --status queued" in s2
+    assert "gh run list --workflow daily-sim.yml --status in_progress" in s2
+    assert "wait for it" in s2 and "instead of dispatching a second" in s2
+
+
+def test_20_3_step_2_never_dispatches_before_0015_utc():
+    s2 = step("forward simulation")[1]
+    assert "Never dispatch before 00:15 UTC" in s2 and "23:30 UTC" in s2
+
+
+def test_20_3_the_loops_date_is_the_new_york_calendar_date_and_a_no_session_day_logs_no_decision():
+    m = re.search(r"The loop's date is.*?\n", SKILL)
+    para = " ".join(m.group(0).split())
+    assert "today's calendar date in New York" in para
+    assert "no-session day" in para and "no decision is logged" in para
+    assert "no-session day" in step("AI trader")[1] and "today's New York calendar date" in step("AI trader")[1]
+
+
+def test_20_3_a_rule_changed_tonight_is_first_traded_at_the_next_evenings_paper_run():
+    s7 = step("Write the log")[1]
+    assert "comes before this loop" in s7
+    assert "first traded at the next evening's run" in s7
+    assert "picks the rules up at its 6:43 pm" not in s7
+
+
+def test_20_3_a_catch_up_run_before_4_pm_decides_the_previous_session():
+    m = re.search(r"The loop's date is.*?\n", SKILL)
+    para = " ".join(m.group(0).split())
+    assert "A run before 4 pm New York time on a session day" in para
+    assert "decides the previous session and uses that session's date" in para
+
+
+def test_20_3_step_2_counts_pending_runs_and_rechecks_before_dispatching():
+    s2 = step("forward simulation")[1]
+    assert "`pending`, `waiting` or `requested`" in s2
+    assert "re-check `last_date` before dispatching" in s2
+
+
+def test_20_3_step_7_says_an_edt_rule_can_be_traded_that_night():
+    assert "In EDT the loop (about 7:30 pm EDT) can come before the 7:43 pm EDT run" in step("Write the log")[1]

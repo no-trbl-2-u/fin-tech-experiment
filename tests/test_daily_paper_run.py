@@ -528,6 +528,21 @@ def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, 
     assert rc == 2 and t.submitted == []
 
 
+def test_20_5_a_crypto_symbol_is_refused_as_simulate_only(env, capsys):
+    rules = env / "rules.yaml"
+    rules.write_text("symbol: BTC/USD\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    assert go(env, "--rules", str(rules)) == 2
+    assert "crypto is simulate only" in capsys.readouterr().err
+    assert go(env, "--symbol", "BTC/USD", "--strategy", "buyhold") == 2
+    assert "crypto is simulate only" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("sym", ["BTC/USDT", "BTC/USDC", "ETH/BTC", "btc/usd", "BTC-USD"])
+def test_20_5_other_pair_shapes_are_refused_by_the_paper_run(env, capsys, sym):
+    assert go(env, "--symbol", sym, "--strategy", "buyhold") == 2
+    assert capsys.readouterr().err
+
+
 # -- 24.9: the summary line counts a rejection at once as rejected (S5-H) and a send that raised as
 # outcome unknown (S5-B, D27); after an unknown send the run sends nothing more ---------------------
 class EndsAtOnce(FakeTrading):
@@ -621,3 +636,56 @@ def test_the_slice_note_does_not_stop_a_run_whose_ledger_and_broker_disagree(env
     assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 0
     n = slice_notes(env)[0]["slice"]
     assert n["ok"] is False and n["equity"] is None and len(t.submitted) == 1
+
+
+# --- Pins: today's sizing of the paper run (25.3, finding P4-A, D54). They pass on today's code by design:
+# ADR-0024 sizes every day to a fixed $2,000 whatever the strategy has earned. They are not a statement that
+# this is right (the owner's question 6). If the sizing is changed on purpose, these are the tests that change.
+
+class FlatData(FakeData):
+    """Made-up SPY bars, every close at `close`, so the sized quantity is a plain sum."""
+
+    def __init__(self, close, days=300, last=date(2026, 12, 2)):
+        super().__init__(days=days, last=last, price=close)
+        for b in self.bars[:-1]:
+            b.close = close
+
+
+def intended(env):
+    return records(env)[0]["payload"]["intended_orders"]
+
+
+def test_pin_sizing_after_a_gain_sells_back_to_two_thousand(env, capsys):
+    # A6: 19.9 shares bought near $100 are worth $2,189 at $110, on a $100,000 account. Buy-and-hold still
+    # sells 1.808639 shares, back to $2,000 less the 0.5% sizing buffer: 2000 / (110 * 1.005) = 18.091361.
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    assert go(env, trading=t, data=FlatData(110.0)) == 0
+    orders = intended(env)
+    assert len(orders) == 1 and orders[0]["side"] == "sell" and orders[0]["symbol"] == "SPY"
+    assert orders[0]["qty"] == pytest.approx(1.808639, abs=1e-9)
+    assert "equity 2000.00" in capsys.readouterr().out
+
+
+def test_pin_sizing_after_a_loss_buys_back_up_to_two_thousand(env):
+    # A41: the same 19.9 shares fall to $60 and are worth $1,194. Buy-and-hold buys 13.267495 shares (about
+    # $796) to be back at 2000 / (60 * 1.005) = 33.167495 shares, $1,990: the loss is topped up from the account.
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
+    assert go(env, trading=t, data=FlatData(60.0)) == 0
+    orders = intended(env)
+    assert len(orders) == 1 and orders[0]["side"] == "buy"
+    assert orders[0]["qty"] == pytest.approx(13.267495, abs=1e-9)
+    assert orders[0]["qty"] * 60.0 == pytest.approx(796.05, abs=0.01)
+    assert (19.9 + orders[0]["qty"]) * 60.0 == pytest.approx(1990.05, abs=0.01)
+
+
+@pytest.mark.parametrize("account, sized", [(100_000.0, 2000.0), (2000.0, 2000.0), (2000.01, 2000.0),
+                                            (1999.99, 1999.99), (1500.0, 1500.0), (500.0, 500.0)])
+def test_pin_sizing_equity_is_the_lower_of_account_and_two_thousand(env, capsys, account, sized):
+    # A48: at or above $2,000 the sizing equity is exactly $2,000; below it, the account's equity.
+    t = FakeTrading(equity=account)
+    assert go(env, trading=t, data=FlatData(100.0)) == 0
+    assert f"equity {sized:.2f}," in capsys.readouterr().out
+    orders = intended(env)
+    assert len(orders) == 1 and orders[0]["side"] == "buy"
+    want = int(sized / (100.0 * 1.005) * 1e6) / 1e6
+    assert orders[0]["qty"] == pytest.approx(want, abs=1e-6)

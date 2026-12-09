@@ -262,7 +262,14 @@ def _one_series(field, s, symbol):
     if s["dividends"] is not includes_dividends(s["adjustment"]):
         raise _bad(field, f"dividends is {s['dividends']!r}, but adjustment {s['adjustment']!r} means "
                           f"{includes_dividends(s['adjustment'])!r} (true, false, or null for unknown)")
-    return {k: s[k] for k in ("symbol", "feed", "adjustment", "dividends")}
+    out = {k: s[k] for k in ("symbol", "feed", "adjustment", "dividends")}
+    if "asset_class" in s:          # 20.7: a crypto pair's entry says so; no other value is known
+        if s["asset_class"] != "crypto":
+            raise _bad(field, f"asset_class must be 'crypto' when it is there, not {s['asset_class']!r}")
+        if not paper_rules.is_crypto(symbol):
+            raise _bad(field, f"asset_class 'crypto' is for a pair such as BTC/USD, not {symbol!r}")
+        out["asset_class"] = "crypto"
+    return out
 
 
 def benchmark_series(f):
@@ -294,7 +301,7 @@ def benchmark_series(f):
             raise _bad("series", f"has no entry for {r['rule']['symbol']}, a rule's symbol")
     for sym in sorted(series):
         s = _one_series(f"series.{sym}", series[sym], sym)
-        if s["adjustment"] != bs["adjustment"]:
+        if s.get("asset_class") != "crypto" and s["adjustment"] != bs["adjustment"]:   # no adjustment applies to crypto
             raise _bad(f"series.{sym}", f"adjustment is {s['adjustment']!r} but the benchmark's ({bench}) is "
                                         f"{bs['adjustment']!r}: fetch every symbol with the same adjustment")
     return bs
