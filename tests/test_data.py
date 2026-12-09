@@ -101,3 +101,22 @@ def test_early_close_with_exchange_calendars():
     assert clock.close(date(2020, 11, 25)) == datetime(2020, 11, 25, 21, 0, tzinfo=UTC)
     with pytest.raises(DataError):
         clock.close(date(2020, 11, 26))         # Thanksgiving, not a session
+
+
+def test_a20_loader_refuses_high_below_low_naming_date_and_line(tmp_path):
+    p = tmp_path / "hl.csv"
+    p.write_text("date,open,high,low,close,volume\n2020-01-06,100,101,99,100,5\n"
+                 "2020-01-07,100,90,110,100,5\n")
+    with pytest.raises(DataError) as ei:
+        load_bars_csv(p, clock=CLOCK)
+    assert "2020-01-07" in str(ei.value) and "high" in str(ei.value) and "line 3" in str(ei.value)
+
+
+def test_a20_validate_bars_refuses_high_below_low_but_allows_flat():
+    bars = make_bars(D, [10, 11, 12, 13, 14])
+    flat = Bar(bars[0].symbol, bars[0].date, 10.0, 10.0, 10.0, 10.0, 1.0, bars[0].known_at)
+    assert validate_bars([flat])
+    bad = Bar(bars[0].symbol, bars[0].date, 10.0, 9.0, 11.0, 10.0, 1.0, bars[0].known_at)
+    with pytest.raises(DataError) as ei:
+        validate_bars([bad])
+    assert str(bars[0].date) in str(ei.value)
