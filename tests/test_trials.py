@@ -614,16 +614,19 @@ def _mu_u_series(values):
 
 def test_mu_u_correlation_of_a_rising_and_an_alternating_series_is_the_hand_value():
     # x = 1..20, y = +1, -1, +1, ... over 20 dates (trials.MIN_OVERLAP).
-    # mean x 10.5, sum (x - 10.5)^2 = 20 * 399 / 12 = 665; mean y 0, sum y^2 = 20.
-    # sum (x - 10.5) y = ten pairs of (2k - 1 - 10.5) - (2k - 10.5) = ten times -1 = -10.
-    # r = -10 / sqrt(665 * 20) = -10 / 115.3256 = -0.086711
+    # y is 1.5, 0.5, 1.5, ... (1.0 + 0.5 * (+1, -1, ...)), a series of non-zero mean.
+    # mean x 10.5, sum (x - 10.5)^2 = 20 * 399 / 12 = 665; mean y 1.0, sum (y - 1)^2 = 20 * 0.25 = 5.
+    # sum (x - 10.5)(y - 1) = 0.5 * (ten pairs of -1) = -5.
+    # r = -5 / sqrt(665 * 5) = -5 / 57.6628 = -0.086711
     x = _mu_u_series([float(i) for i in range(1, 21)])
-    y = _mu_u_series([1.0 if i % 2 == 0 else -1.0 for i in range(20)])
+    y = _mu_u_series([1.0 + 0.5 * (1.0 if i % 2 == 0 else -1.0) for i in range(20)])
     assert len(x) == trials.MIN_OVERLAP
     r = trials.correlation(x, y)
     assert r == pytest.approx(-0.086711, abs=1e-5)
     assert r != pytest.approx(1.0)
     assert trials.correlation(y, x) == pytest.approx(r)
+    # 19 common dates is under MIN_OVERLAP: not known, however clear the pattern
+    assert trials.correlation(x[:19], y[:19]) is None
 
 
 # Period-4 patterns over 20 dates, each of mean 0 and sum of squares 20 (so a correlation is a cosine):

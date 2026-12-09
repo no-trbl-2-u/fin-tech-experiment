@@ -391,7 +391,7 @@ def _mu_r_trade(b, bars, i, side, qty):
     return f
 
 
-def test_mu_r_buy_10_sell_4_sell_6_books_each_sell_on_the_average_cost(tmp_path):
+def test_mu_r_partial_sells_book_on_the_average_cost_and_a_buy_blends_it(tmp_path):
     b, bars = _mu_r_broker(tmp_path, [100, 100, 110, 120, 100, 110])
     _mu_r_trade(b, bars, 1, "buy", 10)
     s1 = _mu_r_trade(b, bars, 2, "sell", 4)
@@ -408,12 +408,15 @@ def test_mu_r_buy_10_sell_4_sell_6_books_each_sell_on_the_average_cost(tmp_path)
     s3 = _mu_r_trade(b, bars, 5, "sell", 5)
     assert s3.realised_pnl == pytest.approx(37.5)
     assert b.realised_pnl == pytest.approx(172.9)
+    # second walk, see the figures below
+    (tmp_path / "blend").mkdir()
+    _mu_r_blend(tmp_path / "blend")
 
 
 # buy 10 (average 101.1), sell 4 (pnl 30.2, 6 left), buy 2 at open 100 (cost 2 * 101 + 1 = 203),
 # new average (6 * 101.1 + 203) / 8 = 809.6 / 8 = 101.2; sell 8 at open 120: proceeds
 # 8 * 118.8 - 1 = 949.4, pnl 949.4 - 8 * 101.2 = 139.8; in all 170.0; cash 10,170.0
-def test_mu_r_buy_10_sell_4_buy_2_sell_8_blends_the_average_cost(tmp_path):
+def _mu_r_blend(tmp_path):
     b, bars = _mu_r_broker(tmp_path, [100, 100, 110, 100, 120])
     _mu_r_trade(b, bars, 1, "buy", 10)
     assert _mu_r_trade(b, bars, 2, "sell", 4).realised_pnl == pytest.approx(30.2)

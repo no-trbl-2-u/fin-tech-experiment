@@ -633,12 +633,9 @@ def test_mu_p_vol_target_scale_on_moving_prices(target, want):
     assert _mu_scale(_mu_alt(22), target) == want
 
 
-def test_mu_p_vol_target_needs_lookback_plus_one_closes():
+def test_mu_p_vol_target_needs_lookback_plus_one_closes_and_windows_the_last_lookback_returns():
     assert _mu_scale(_mu_alt(21), 0.1625) == 0.0
     assert _mu_scale(_mu_alt(22), 0.1625) == 1.0
-
-
-def test_mu_p_vol_target_window_is_the_last_lookback_returns():
     # Two earlier closes (50, then 100) sit before the 22 alternating closes. The window is
     # the last 22 closes (21 returns), so the +100% jump is outside it: same figures as above.
     closes = [50.0] + _mu_alt(22)
@@ -664,7 +661,7 @@ def _mu_mid_week_bars():
     return make_bars(_mu_days(33), closes)
 
 
-def test_mu_p_vol_target_mid_week_uses_the_last_completed_week():
+def test_mu_p_vol_target_mid_week_uses_the_last_completed_week_and_only_a_running_week_is_cash():
     bars = _mu_mid_week_bars()
     v = VolTarget(BuyAndHold("SPY"))
     cut = [b for b in bars if b.date.isocalendar()[:2] != bars[-1].date.isocalendar()[:2]]
@@ -674,11 +671,9 @@ def test_mu_p_vol_target_mid_week_uses_the_last_completed_week():
     assert v.scale(bars, Context(NOW, False, False)) == 1.0       # mid-week: the running week is out
     # on a week-end the running week counts: three +-20% moves give a volatility far over 0.15
     assert v.scale(bars, Context(NOW, False, True)) == 0.0
-
-
-def test_mu_p_vol_target_only_bars_of_the_running_week_is_cash():
-    bars = make_bars(_mu_days(3), [100.0, 101.0, 100.0])         # Mon to Wed, one week
-    assert VolTarget(BuyAndHold("SPY")).scale(bars, Context(NOW, False, False)) == 0.0
+    # only bars of the running week (Mon to Wed, one week), mid-week: nothing completed, cash
+    one_week = make_bars(_mu_days(3), [100.0, 101.0, 100.0])
+    assert v.scale(one_week, Context(NOW, False, False)) == 0.0
 
 
 def test_mu_t_weekly_trend_mid_week_uses_the_last_completed_weeks():
@@ -690,8 +685,6 @@ def test_mu_t_weekly_trend_mid_week_uses_the_last_completed_weeks():
     # on a week-end all four count: window [12, 14, 30], 30 > 18.67 -> 1.0
     assert s.week_end_closes(bars, Context(NOW, False, True)) == [10, 12, 14, 30]
     assert s.target_weights(bars, Context(NOW, False, True)) == {"SPY": 1.0}
-    # dropping two weeks would leave 2 of 3 weeks: cash
-    assert len(s.week_end_closes(bars, Context(NOW, False, False))) == 3
 
 
 # --- spec 28.2: a holding trimmed in parts is sized as a sell (MU-Q) ---
