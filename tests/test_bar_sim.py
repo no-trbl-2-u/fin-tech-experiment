@@ -4,7 +4,9 @@ The vectorised copy of `loop_decision.evidence` must give the same answer as the
 (path, session) point of seeded synthetic cases. Made-up returns only: no file, no market data, no network,
 nothing in the holdout. The bar is measured, not changed (D50).
 """
+import json
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -123,3 +125,154 @@ def test_near_clone_passes_on_a_seeded_path_and_an_identical_copy_never_does():
     same = ld.evidence([], bs.INCUMBENT, bs.cand_rule(0), _doc_returns(inc, inc.copy(), inc),
                        {"n": 2, "effective": 2})
     assert same["limbs"]["beats_shadow"]["ok"] is False and same["passed"] is False
+
+
+# --- SIM-F: limbs 2 and 3 flip on the same session (plan/25, chunk 25.5, acceptance A10) ----------------------------
+
+def _limb_oks(change_date, n):
+    """limbs 2 and 3 of the real evidence() with one change logged on `change_date` and `n` forward sessions."""
+    rng = np.random.default_rng(3)
+    doc = bs.forward_doc_from_returns([0.0004 + 0.01 * rng.standard_normal(n - 1),
+                                       0.0006 + 0.01 * rng.standard_normal(n - 1)])
+    ev = ld.evidence([{"date": change_date, "action": "changed"}], bs.INCUMBENT, bs.cand_rule(0), doc,
+                     {"n": 2, "effective": 2})
+    return ev["limbs"]["dwell"]["ok"], ev["limbs"]["change_budget"]["ok"]
+
+
+def test_dwell_and_change_budget_flip_on_the_same_session():
+    """SIM-F: both need the last change 20 or more sessions back, so one adds nothing. For every change on a
+    session day or on the day after it (a weekend or a plain day), at 20 or more forward sessions, the two limbs
+    agree; each first passes at the same session. (Under 20 sessions limb 3 reads from the first session, but
+    limb 1 needs 60 then, so the cases cannot matter.)"""
+    days = bs.sessions(100)
+    flips = set()
+    for i in range(0, 45, 3):
+        for change in (days[i], (date.fromisoformat(days[i]) + timedelta(days=1)).isoformat()):
+            first = {"dwell": None, "change_budget": None}
+            for n in range(20, i + 30):
+                if n <= i:
+                    continue                                         # the change must lie inside the forward file
+                d, c = _limb_oks(change, n)
+                assert d == c, (change, n)
+                for name, v in (("dwell", d), ("change_budget", c)):
+                    if v and first[name] is None:
+                        first[name] = n
+            assert first["dwell"] == first["change_budget"] is not None, (change, first)
+            flips.add(first["dwell"] - i)
+    assert flips <= {21, 22}, flips                  # 20 whole sessions after the change's day
+
+
+# --- the bar's false-change rate and power, held inside stated bounds (plan/25, chunk 25.5, A9; D51, D52) ---------------
+# Reference rates: the recorded full run, 20,000 paths a cell, seed 20261208 (results/analysis-bar-sim-2026-12-09/
+# ci_cells_full.json). The CI run is the first 1,500 of the same stream. A bound is the reference rate plus or minus
+# the 99.9% binomial band at the CI path count, at most 4 points each side (bs.band): descriptive of today's bar,
+# not a target. Rates are the share of paths on which the loop would have changed by 60, 250 and 500 sessions (any
+# candidate passed, a look every session) and, "edge", the share on which the last candidate passed.
+# Values are (by 60, by 250, by 500). "edge" of a null cell is the last of its identical candidates.
+REF = {
+    "null_K1_r05": {
+        2: {"change": (0.0395, 0.2294, 0.3481), "edge": (0.0395, 0.2294, 0.3481)},
+        168: {"change": (0.006, 0.1001, 0.1787), "edge": (0.006, 0.1001, 0.1787)},
+    },
+    "null_K5_r09": {
+        6: {"change": (0.0712, 0.3389, 0.476), "edge": (0.0292, 0.1853, 0.2834)},
+        168: {"change": (0.0299, 0.195, 0.3025), "edge": (0.0127, 0.1023, 0.1714)},
+    },
+    "edge_K1_r05": {
+        2: {"change": (0.0498, 0.3116, 0.4744), "edge": (0.0498, 0.3116, 0.4744)},
+        168: {"change": (0.0057, 0.1274, 0.2273), "edge": (0.0057, 0.1274, 0.2273)},
+    },
+    "edge_K5_r05": {
+        6: {"change": (0.0428, 0.2887, 0.4472), "edge": (0.014, 0.1357, 0.252)},
+        168: {"change": (0.0019, 0.0444, 0.0965), "edge": (0.0005, 0.0184, 0.0491)},
+    },
+    "worse_K1_r05": {
+        2: {"change": (0.0345, 0.1951, 0.2791), "edge": (0.0345, 0.1951, 0.2791)},
+        168: {"change": (0.0059, 0.0838, 0.1452), "edge": (0.0059, 0.0838, 0.1452)},
+    },
+}
+RECORD = ROOT / "results" / "analysis-bar-sim-2026-12-09"
+
+
+@pytest.fixture(scope="module")
+def ci_rows():
+    return [r for name, (i, c, rho) in bs.CI_CELLS.items() for r in bs.run_cell(name, i, c, rho, bs.CI_PATHS)]
+
+
+@pytest.fixture(scope="module")
+def bar090_rows():
+    return [r for name, (i, c, rho) in bs.CI_CELLS.items() for r in bs.run_cell(name, i, c, rho, bs.CI_PATHS, bar=0.90)]
+
+
+def _outside(row, kinds=("change", "edge"), looks=bs.LOOKS):
+    """The (kind, look) pairs of `row` whose rate lies outside the stated bounds."""
+    out = []
+    for kind in kinds:
+        for L, ref in zip(bs.LOOKS, REF[row["cell"]][row["N"]][kind]):
+            if L in looks:
+                b = bs.band(ref, bs.CI_PATHS)
+                if not ref - b <= row[f"{kind}_by_{L}"]["rate"] <= ref + b:
+                    out.append((kind, L))
+    return out
+
+
+def test_false_change_rate_and_power_are_inside_the_stated_bounds(ci_rows):
+    """A9 (SIM-A, SIM-B): cell by cell, the bar as coded, at the CI seed. The no-edge cells give the false-change
+    rate, the edge cell the power (the last candidate at Sharpe 1.0 against 0.7), the worse cell a worse rule."""
+    assert {r["cell"] for r in ci_rows} == set(REF) and len(ci_rows) == 10
+    for row in ci_rows:
+        assert row["paths"] == bs.CI_PATHS and row["bar"] == ld.DSR_BAR
+        assert _outside(row) == [], (row["cell"], row["N"], _outside(row))
+
+
+def test_the_rate_rises_with_the_number_of_daily_looks(ci_rows):
+    """A9 (SIM-D): 60, 250 and 500 sessions of daily looks. And the daily looks are the cause: one look on session
+    250 passes under half as often as looking every session up to it."""
+    for row in ci_rows:
+        a, b, c = (row[f"change_by_{L}"]["rate"] for L in bs.LOOKS)
+        assert a < b < c, (row["cell"], row["N"])
+        if b >= 0.05:
+            assert row["single_by_250"]["rate"] * 2 <= b, (row["cell"], row["N"])
+
+
+def test_the_copy_with_the_bar_at_090_lands_outside_the_bounds(bar090_rows):
+    """A9: the bounds are a real test of the bar. Set 0.95 to 0.90 and every cell leaves them at 250 and 500 sessions."""
+    assert {r["bar"] for r in bar090_rows} == {0.90} and ld.DSR_BAR == 0.95
+    for row in bar090_rows:
+        assert set(_outside(row, looks=(250, 500))) == {(k, L) for k in ("change", "edge") for L in (250, 500)}, \
+            (row["cell"], row["N"], _outside(row))
+
+
+def test_the_reference_is_the_recorded_run():
+    """The table above is the recorded full run, and the record is where engine.trials does not count it (D53)."""
+    run = json.loads((RECORD / "run.json").read_text())
+    assert run["seed"] == bs.SEED and run["bar"] == ld.DSR_BAR and run["run"] == "full" and run["ci_paths"] >= 20000
+    rows = json.loads((RECORD / "ci_cells_full.json").read_text())
+    assert len(rows) == 10
+    for r in rows:
+        for kind in ("change", "edge"):
+            got = tuple(round(r[f"{kind}_by_{L}"]["rate"], 4) for L in bs.LOOKS)
+            assert got == REF[r["cell"]][r["N"]][kind], (r["cell"], r["N"], kind)
+    assert RECORD.is_dir() and not list((ROOT / "results").glob("analysis-bar-sim*.json"))
+
+
+# --- through the real evidence() (A10): SIM-B and SIM-E -------------------------------------------------------------
+
+def test_a_near_clone_and_a_worse_rule_pass_about_as_often_as_a_clone():
+    """A10 (SIM-E, SIM-B), on 150 seeded paths asked on every 10th session from 60 to 250, through the real function
+    (the copy gives the same answer on every path). A near-clone (+1e-9 a day) passes within the 99.9% band of the
+    20,000-path reference; a worse challenger (yearly Sharpe 0.5 against 0.7) passes between half and all of a
+    clone's rate, as often in kind as a clone (reference ratio 0.81)."""
+    ref = json.loads((RECORD / "a10_reference.json").read_text())
+    cells = bs.a10_cells(bs.A10_PATHS)
+    got = {}
+    for label, eq in cells.items():
+        real = bs.strided_pass(eq, 2, real=True)
+        assert np.array_equal(real, bs.strided_pass(eq, 2)), label
+        got[label] = real
+    for label in ("near_clone", "clone", "worse"):
+        r = float(got[label].mean())
+        b = bs.band(ref["rates"][label]["2"], bs.A10_PATHS, cap=1.0)
+        assert abs(r - ref["rates"][label]["2"]) <= b, (label, r, ref["rates"][label]["2"], b)
+    assert got["near_clone"].sum() >= 15                              # the near-clone does pass: not a vacuous bound
+    assert 0.5 * got["clone"].sum() <= got["worse"].sum() <= got["clone"].sum()

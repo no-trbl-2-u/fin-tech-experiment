@@ -1,0 +1,20 @@
+{
+ "bar": 0.95,
+ "batch": 250,
+ "ci_paths": 20000,
+ "date": "2026-12-09",
+ "grid_paths": 5000,
+ "horizon": 500,
+ "looks": [
+  60,
+  250,
+  500
+ ],
+ "min_dwell": 20,
+ "min_sessions": 60,
+ "numpy": "2.5.3",
+ "python": "3.13.18",
+ "run": "full",
+ "seed": 20261208,
+ "vol_yr": 0.15
+}

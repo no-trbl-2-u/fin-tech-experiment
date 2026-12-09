@@ -75,12 +75,13 @@ def rng_for(name, extra=0, seed=SEED):
     return np.random.default_rng([seed, extra, zlib.crc32(name.encode())])
 
 
-def gen_equity(rng, paths, sharpes, rho, points):
+def gen_equity(rng, paths, sharpes, rho, points, cents=True):
     """(paths, M, points) equity curves, M = len(sharpes); series 0 is the rule in force.
 
     Daily return of series i = Sharpe_i / 252 * sd_d + sd_d * (sqrt(rho) * common + sqrt(1 - rho) * own), with
     sd_d = 15% / sqrt(252): every pair has correlation rho. Curves start at $2,000 and are rounded to cents.
-    Drawn in batches of BATCH paths, so the stream does not depend on the memory available."""
+    Drawn in batches of BATCH paths, so the stream does not depend on the memory available. `cents=False`
+    keeps the curves unrounded (a lead of 1e-9 a day does not survive rounding to cents)."""
     m, n = len(sharpes), points - 1
     sd_d = VOL_YR / math.sqrt(DAYS)
     mu = np.asarray(sharpes, float)[None, :, None] * sd_d / math.sqrt(DAYS)
@@ -94,7 +95,7 @@ def gen_equity(rng, paths, sharpes, rho, points):
         eq = np.empty((b, m, points))
         eq[:, :, 0] = CAPITAL
         eq[:, :, 1:] = CAPITAL * np.cumprod(1 + r, axis=2)
-        out.append(np.round(eq, 2))
+        out.append(np.round(eq, 2) if cents else eq)
         left -= b
     return np.concatenate(out)
 
@@ -213,3 +214,221 @@ def real_evidence(path_eq, t, j, n_trials, _cache={}):
     _, curves = _cache["built"]
     return ld.evidence([], INCUMBENT, cand_rule(j - 1), forward_doc(curves, t),
                        {"n": n_trials, "effective": n_trials})
+
+
+# --- the cells, rates and bounds of chunk 25.5 (D51, D52) ----------------------------------------------------------
+
+LOOKS = (60, 250, 500)           # sessions: the daily looks the rate is read at
+HORIZON = 500                    # curve points simulated
+Z999 = ND.inv_cdf(1 - 0.0005)    # two-sided 99.9% band
+MAX_BAND = 0.04                  # a bound is at most 4 points each side of the reference rate (D52)
+
+# name: (rule in force's yearly Sharpe, [candidates' yearly Sharpes], correlation). The edge candidate is last.
+CI_PATHS = 1500                  # paths a CI cell runs; the recorded full run uses more
+CI_CELLS = {
+    "null_K1_r05": (0.7, [0.7], 0.5),
+    "null_K5_r09": (0.7, [0.7] * 5, 0.9),
+    "edge_K1_r05": (0.7, [1.0], 0.5),
+    "edge_K5_r05": (0.7, [0.7] * 4 + [1.0], 0.5),
+    "worse_K1_r05": (0.7, [0.5], 0.5),
+}
+
+
+def ns_for(k):
+    """N as coded for an empty registry (K + 1) and the registry's today (168)."""
+    return [k + 1, 168]
+
+
+def band(ref, paths, cap=MAX_BAND):
+    """Half-width of the bound around a reference rate: the 99.9% binomial band at `paths`, at most `cap`
+    (4 points, D52)."""
+    return min(Z999 * math.sqrt(ref * (1 - ref) / paths), cap)
+
+
+def wilson(k, n, z=1.96):
+    """Wilson 95% interval of k in n, as fractions."""
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return max(0.0, c - h), min(1.0, c + h)
+
+
+def run_cell(name, inc, cands, rho, paths, bar=None, ns=None, seed=SEED, horizon=HORIZON, looks=LOOKS):
+    """Rates of one cell through the vectorised copy. Rows are per N: for each look L, `change` (the loop
+    changes by session L: any candidate has passed), `single` (the loop would change if it looked only on session
+    L) and, with an edge candidate, `edge` (the edge candidate, the last, has passed by session L)."""
+    k = len(cands)
+    ns = ns or ns_for(k)
+    eq = gen_equity(rng_for(name, seed=seed), paths, [inc] + cands, rho, horizon)
+    counts = {n_: {L: {"change": 0, "single": 0, "edge": 0} for L in looks} for n_ in ns}
+    for lo in range(0, paths, BATCH):
+        oks = vec_pass(eq[lo:lo + BATCH], ns, bar)
+        for big_n, ok in oks.items():
+            anyp = ok.any(axis=1)                                   # (b, points + 1)
+            first = np.where(anyp.any(axis=1), anyp.argmax(axis=1), NEVER)
+            edge_first = np.where(ok[:, -1, :].any(axis=1), ok[:, -1, :].argmax(axis=1), NEVER)
+            for L in looks:
+                counts[big_n][L]["change"] += int((first <= L).sum())
+                counts[big_n][L]["single"] += int(anyp[:, L].sum())
+                counts[big_n][L]["edge"] += int((edge_first <= L).sum())
+    rows = []
+    for big_n in ns:
+        row = {"cell": name, "inc_sharpe": inc, "cand_sharpes": cands, "rho": rho, "K": k, "N": big_n,
+               "paths": paths, "bar": DSR_BAR if bar is None else bar}
+        for L in looks:
+            for kind, c in counts[big_n][L].items():
+                lo_, hi_ = wilson(c, paths)
+                row[f"{kind}_by_{L}"] = {"count": c, "rate": c / paths, "ci95": [round(lo_, 5), round(hi_, 5)]}
+        rows.append(row)
+    return rows
+
+
+def gen_near_clone(rng, paths, sharpe, points, lead=0.0, noise=0.0, cents=False):
+    """(paths, 2, points): the rule in force and a near-clone of it: the same daily returns plus `lead` a day
+    plus own noise of sd `noise` a day. Unrounded by default: a lead of 1e-9 a day is lost to cents."""
+    n = points - 1
+    sd_d = VOL_YR / math.sqrt(DAYS)
+    r0 = sharpe * sd_d / math.sqrt(DAYS) + sd_d * rng.standard_normal((paths, 1, n))
+    r1 = r0 + lead + noise * rng.standard_normal((paths, 1, n))
+    r = np.concatenate([r0, r1], axis=1)
+    eq = np.empty((paths, 2, points))
+    eq[:, :, 0] = CAPITAL
+    eq[:, :, 1:] = CAPITAL * np.cumprod(1 + r, axis=2)
+    return np.round(eq, 2) if cents else eq
+
+
+def rates_of(eq, big_n, bar=None, looks=LOOKS):
+    """{"change": {L: rate}, "single": {L: rate}} of an equity array through the copy, for one N."""
+    paths = eq.shape[0]
+    ch = {L: 0 for L in looks}
+    one = {L: 0 for L in looks}
+    for lo in range(0, paths, BATCH):
+        ok = vec_pass(eq[lo:lo + BATCH], [big_n], bar)[big_n]
+        anyp = ok.any(axis=1)
+        first = np.where(anyp.any(axis=1), anyp.argmax(axis=1), NEVER)
+        for L in looks:
+            ch[L] += int((first <= L).sum())
+            one[L] += int(anyp[:, L].sum())
+    return {"change": {L: ch[L] / paths for L in looks}, "single": {L: one[L] / paths for L in looks}}
+
+
+# --- the pins through the real evidence() (A10): a stride of looks keeps the real calls few --------------------------
+
+A10_LOOKS = tuple(range(60, 251, 10))      # sessions the real function is asked on: every 10 from 60 to 250
+A10_PATHS = 150                            # paths the test runs through the real function
+A10_NS = (2, 168)
+
+
+def a10_cells(paths):
+    """Equity arrays (paths, 2, 251) of the SIM-B and SIM-E cells, K = 1, correlation 0.5. A clone, a worse and a
+    better candidate share one stream (common random numbers), so they differ only in their yearly Sharpe
+    (0.7, 0.5 and 1.0 against the rule in force at 0.7). `near` is the rule in force plus 1e-9 a day, unrounded."""
+    pair = lambda cand: gen_equity(rng_for("a10_pair"), paths, [0.7, cand], 0.5, 251)
+    return {"clone": pair(0.7), "worse": pair(0.5), "better": pair(1.0),
+            "near_clone": gen_near_clone(rng_for("a10_near"), paths, 0.7, 251, lead=1e-9)}
+
+
+def strided_pass(eq, big_n, looks=A10_LOOKS, real=False):
+    """(paths,) True where candidate 1 passes on any of `looks`: by the copy, or with real=True by the real function."""
+    if not real:
+        return vec_pass(eq, [big_n])[big_n][:, 0, :][:, list(looks)].any(axis=1)
+    return np.array([any(real_evidence(eq[p], t, 1, big_n)["passed"] for t in looks) for p in range(eq.shape[0])])
+
+
+def grid_cells():
+    """The overnight grid (SIM-A): every rule at yearly Sharpe 0 or 0.7, K of 1, 5 and 20, five correlations."""
+    return {f"grid_S{s}_K{k}_r{str(r).replace('.', '')}": (s, [s] * k, r)
+            for s in (0.0, 0.7) for k in (1, 5, 20) for r in (0.0, 0.5, 0.9, 0.99)}
+
+
+SWEEP_ADVANTAGES = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0)
+
+
+def sweep(paths, seed=SEED):
+    """Power by 252 sessions of one edge candidate (K = 1) as the yearly Sharpe advantage grows (SIM-B)."""
+    rows = []
+    for inc in (0.0, 0.7):
+        for rho in (0.0, 0.5, 0.9):
+            for adv in SWEEP_ADVANTAGES:
+                name = f"sweep_S{inc}_r{rho}_a{adv}"
+                eq = gen_equity(rng_for(name, seed=seed), paths, [inc, inc + adv], rho, 252)
+                for big_n in (2, 168):
+                    ok = np.concatenate([vec_pass(eq[lo:lo + BATCH], [big_n])[big_n][:, 0, :].any(axis=1)
+                                         for lo in range(0, paths, BATCH)])
+                    rows.append({"inc_sharpe": inc, "rho": rho, "advantage": adv, "N": big_n, "paths": paths,
+                                 "pass_by_252": round(float(ok.mean()), 5)})
+    for inc in (0.0, 0.7):
+        for rho in (0.0, 0.5, 0.9):
+            for big_n in (2, 168):
+                hit = [r["advantage"] for r in rows if r["inc_sharpe"] == inc and r["rho"] == rho
+                       and r["N"] == big_n and r["pass_by_252"] >= 0.8]
+                rows.append({"inc_sharpe": inc, "rho": rho, "N": big_n,
+                             "smallest_advantage_with_80pct_power_by_252": min(hit) if hit else None})
+    return rows
+
+
+def _dump(path, obj):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(obj, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", required=True, help="folder for the raw output, results/analysis-bar-sim-<date>/")
+    ap.add_argument("--date", required=True, help="the run's date, YYYY-MM-DD (recorded in run.json)")
+    ap.add_argument("--run", choices=("ci", "full", "a10"), default="ci",
+                    help="ci: the CI cells; full: everything recorded; a10: the strided reference for the real-function pins")
+    ap.add_argument("--paths", type=int, default=CI_PATHS, help="paths per CI cell")
+    ap.add_argument("--grid-paths", type=int, default=10000, help="full run: paths per cell of the overnight grid")
+    ap.add_argument("--seed", type=int, default=SEED)
+    a = ap.parse_args(argv)
+    out = Path(a.out)
+    if out.parent.name != "results" or not out.name.startswith("analysis-bar-sim-"):
+        ap.error("--out must be results/analysis-bar-sim-<date>/ so engine.trials does not count it (D53)")
+    out.mkdir(parents=True, exist_ok=True)
+    meta = {"date": a.date, "seed": a.seed, "run": a.run, "ci_paths": a.paths, "grid_paths": a.grid_paths,
+            "bar": DSR_BAR, "min_sessions": MIN_SESSIONS, "min_dwell": MIN_DWELL, "horizon": HORIZON,
+            "looks": list(LOOKS), "batch": BATCH, "vol_yr": VOL_YR, "numpy": np.__version__,
+            "python": sys.version.split()[0]}
+    _dump(out / "run.json" if a.run != "a10" else out / "run_a10.json", meta)
+    if a.run == "a10":
+        ref = {"looks": list(A10_LOOKS), "paths": a.paths, "rates": {}}
+        for label, eq in a10_cells(a.paths).items():
+            ref["rates"][label] = {str(n): float(strided_pass(eq, n).mean()) for n in A10_NS}
+        _dump(out / "a10_reference.json", ref)
+        print(f"bar_sim: strided reference at {a.paths} paths -> {out}")
+        return 0
+    rows = [r for name, (i, c, rho) in CI_CELLS.items() for r in run_cell(name, i, c, rho, a.paths, seed=a.seed)]
+    _dump(out / ("ci_cells.json" if a.run == "ci" else "ci_cells_full.json"), rows)
+    print(f"bar_sim: {len(rows)} CI rows at {a.paths} paths -> {out}")
+    if a.run == "ci":
+        return 0
+    bar90 = [r for name, (i, c, rho) in CI_CELLS.items()
+             for r in run_cell(name, i, c, rho, a.paths, bar=0.90, seed=a.seed)]
+    _dump(out / "ci_cells_bar090.json", bar90)
+    print("bar_sim: the copy with the bar at 0.90 done")
+    grid = [r for name, (i, c, rho) in grid_cells().items()
+            for r in run_cell(name, i, c, rho, a.grid_paths, seed=a.seed)]
+    _dump(out / "grid.json", grid)
+    print(f"bar_sim: grid {len(grid)} rows at {a.grid_paths} paths")
+    _dump(out / "sweep.json", sweep(max(2000, a.paths // 4), a.seed))
+    print("bar_sim: power sweep done")
+    near = []
+    for label, kw in (("lead_1e-9_unrounded", {"lead": 1e-9}),
+                      ("noise_1e-4_cents", {"noise": 1e-4, "cents": True})):
+        for inc in (0.0, 0.7):
+            eq = gen_near_clone(rng_for(f"nearclone_{label}_{inc}", seed=a.seed), a.paths, inc, HORIZON, **kw)
+            for big_n in (2, 168):
+                rt = rates_of(eq, big_n)
+                near.append({"kind": label, "inc_sharpe": inc, "N": big_n, "paths": a.paths,
+                             **{f"change_by_{L}": round(rt["change"][L], 5) for L in LOOKS},
+                             **{f"single_by_{L}": round(rt["single"][L], 5) for L in LOOKS}})
+    _dump(out / "nearclone.json", near)
+    print("bar_sim: near-clones done")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
