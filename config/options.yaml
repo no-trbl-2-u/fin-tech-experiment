@@ -19,8 +19,11 @@ half_spread: 0.063            # ASSUMPTION: half of the 12.6% average retail opt
 # results/option-vol-premium-fit-2024.json). Fitted on 170 contract-days of one underlying: re-fit when more data
 # comes. The plan's first value was a 20-day window and no premium.
 vol_window_days: 60           # ASSUMPTION: fitted (plan 05.6, experiment 0025): of 10/20/30/40/60 days, the window
-                              # with the smallest Feb-Jun median absolute gap. 60 is the most the fetched SPY history
-                              # allows for the first contract.
+                              # with the smallest Feb-Jun median absolute gap. 60 is the most the SPY history allows:
+                              # a 60-day window needs 61 closes before a day. The check set's SPY history began 2023-10-02
+                              # (54 closes before the first contract's first day, 2023-12-18), so the 60-day window priced 13
+                              # of that contract's 20 days. The fetch now starts 2023-09-21 (61 closes; plan 27.6), which
+                              # prices all 20. No value here changed and no refit was run: that is a new experiment.
 vol_premium_kind: add         # ASSUMPTION: fitted (plan 05.6, experiment 0025): add = realised + points, mult =
                               # realised x (1 + premium). add fitted Feb-Jun slightly better than mult at 60 days.
 vol_premium: 0.01425          # ASSUMPTION: fitted (plan 05.6, experiment 0025): +1.425 volatility points (0.01 = one

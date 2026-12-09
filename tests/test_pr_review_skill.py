@@ -162,6 +162,15 @@ def test_the_hold_rule_is_fed_by_the_script_and_fails_toward_hold():
     assert "gh pr view --json files" in text  # named as the list not to use
 
 
+def test_27_5_the_old_text_is_read_at_the_merge_base_and_the_head():
+    # D100, D101: not at `base.sha`; the pull request is read again at the end.
+    _, text = step("Hold rule")
+    assert "full text at the merge base and at the head commit" in text
+    assert "base and head commits" not in text
+    assert "compare" in text and "merge_base_commit" in text
+    assert "head moved" in text
+
+
 def test_a_pull_request_already_labelled_plot_is_hold():
     _, text = step("Hold rule")
     assert "already carries the `plot` label is `hold` whatever the script says" in text

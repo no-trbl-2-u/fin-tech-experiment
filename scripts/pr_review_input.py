@@ -7,12 +7,15 @@ checkout of `main`. It only reads GitHub, through `gh api`: it writes nothing, c
 and runs none of the pull request's code. Spec: docs/specs/pr-review.md.
 
 What it reads (plan/10-review-and-auto-merge.md, "Calling the hold rule"):
-  1. gh api repos/{owner}/{repo}/pulls/N            the head and base commits, the file count
+  1. gh api repos/{owner}/{repo}/pulls/N            the head commit, the base branch, the file count
   2. gh api --paginate --slurp repos/{owner}/{repo}/pulls/N/files?per_page=100
                                                      every page of changed files
-  3. gh api repos/{owner}/{repo}/contents/PATH?ref=SHA -H "Accept: application/vnd.github.raw"
-                                                     for each modified `plan/NN-*.md`, its full
-                                                     text on the base commit and on the head commit
+  3. only when a `plan/NN-*.md` is modified:
+     gh api repos/{owner}/{repo}/compare/BASE_BRANCH...HEAD   its `merge_base_commit`
+     gh api repos/{owner}/{repo}/contents/PATH?ref=SHA -H "Accept: application/vnd.github.raw"
+                                                     for each modified spec, its full text at the
+                                                     merge base and at the head commit
+  4. gh api repos/{owner}/{repo}/pulls/N again      the head must be the one read first
 Then it joins the pages into the one flat list `scripts/pr_hold.py` reads and asks `pr_hold.decide`.
 
 The contract. Stdout is always exactly one word and a newline.
@@ -26,8 +29,9 @@ reads a failure as `auto`.
 It fails toward `hold`. Every one of these is `hold`: `gh` missing, slow or failing on any call; a
 reply that is not JSON, not UTF-8 or not the expected shape; fewer or more files than the pull
 request says it changed (a page went missing; GitHub lists 3000 files at most); a file listed
-twice; a spec's text that cannot be fetched or is not UTF-8; `--expect-head` naming a commit that
-is no longer the newest (someone pushed after the review); bad input to the hold rule; any error
+twice; a spec's text that cannot be fetched or is not UTF-8; a compare reply with no merge base;
+`--expect-head` naming a commit that is no longer the newest (someone pushed after the review); a
+head that moved between the first read of the pull request and the last (the reason names both); bad input to the hold rule; any error
 nobody foresaw.
 
 `--print-input` prints the hold rule's input as JSON in place of the word, to look at or to pipe:
@@ -39,8 +43,11 @@ Pages. `gh api --paginate` on gh 2.106 already joins the pages of a list into on
 `--slurp` wraps them as a list of pages. `--slurp` is asked for because its shape cannot be
 mistaken; `build_items` takes both.
 
-The base commit is `base.sha` of the pull request. It can be older than the tip of `main`. That can
-only add a hold: `auto` is given only when the spec's text outside `## Chunks` is the same on both.
+The old text of a spec is read at the merge base, not at `base.sha`. `base.sha` can be older than
+the merge base of the branch and the head, and the file list is a diff from the merge base: a pull
+request that reverts a design change made on `main` since `base.sha` would look unchanged against
+`base.sha`. `auto` is given only when the spec's text outside `## Chunks` is the same on the merge
+base and the head.
 """
 import argparse
 import json
@@ -139,12 +146,45 @@ def _json(raw, what):
         raise ValueError(f"{what} is not JSON: {e}") from e
 
 
-def hold_input(number, run=run_gh, expect_head=None):
-    """Make the gh calls for pull request `number` and return the hold rule's input.
-    GhError or ValueError when anything is missing or wrong."""
+def _pull_head(number, run):
+    """(head sha, parsed reply) from one read of the pull request."""
     pull = _json(run(["api", f"{REPO}/pulls/{number}"]), "the pull request")
     try:
-        head, base, count = pull["head"]["sha"], pull["base"]["sha"], pull["changed_files"]
+        head = pull["head"]["sha"]
+    except (KeyError, TypeError) as e:
+        raise ValueError("the pull request reply has no head, base or file count") from e
+    return head, pull
+
+
+def _merge_base(pull, head, run):
+    """The commit the file list is a diff from: `merge_base_commit` of the compare call for the base
+    branch and the head (D100). Never `base.sha`, which can be older than the merge base."""
+    try:
+        ref = pull["base"]["ref"]
+    except (KeyError, TypeError) as e:
+        raise ValueError("the pull request reply has no base branch") from e
+    if not (isinstance(ref, str) and ref):
+        raise ValueError("the pull request reply has no base branch")
+    url = f"{REPO}/compare/{urllib.parse.quote(ref, safe='/')}...{head}"
+    reply = _json(run(["api", url]), "the compare reply")
+    try:
+        sha = reply["merge_base_commit"]["sha"]
+    except (KeyError, TypeError) as e:
+        raise ValueError("the compare reply has no merge base") from e
+    if not (isinstance(sha, str) and sha):
+        raise ValueError("the compare reply has no merge base")
+    return sha
+
+
+def hold_input(number, run=run_gh, expect_head=None):
+    """Make the gh calls for pull request `number` and return the hold rule's input.
+    GhError or ValueError when anything is missing or wrong.
+
+    Every file is read at one head: the pull request is read first, the file list and the texts
+    after it, and the pull request again at the end. A head that moved is an error naming both."""
+    head, pull = _pull_head(number, run)
+    try:
+        base, count = pull["base"]["sha"], pull["changed_files"]
     except (KeyError, TypeError) as e:
         raise ValueError("the pull request reply has no head, base or file count") from e
     if not (isinstance(head, str) and head and isinstance(base, str) and base and type(count) is int):
@@ -165,9 +205,12 @@ def hold_input(number, run=run_gh, expect_head=None):
         seen.add(key)
 
     texts = {}
-    for path in specs_needing_text(items):
+    specs = specs_needing_text(items)
+    if specs:
+        merge_base = _merge_base(pull, head, run)  # only a modified spec needs the compare
+    for path in specs:
         both = []
-        for sha in (base, head):
+        for sha in (merge_base, head):
             url = f"{REPO}/contents/{urllib.parse.quote(path, safe='/')}?ref={sha}"
             raw = run(["api", url, "-H", "Accept: application/vnd.github.raw"])
             try:
@@ -175,6 +218,9 @@ def hold_input(number, run=run_gh, expect_head=None):
             except UnicodeDecodeError as e:
                 raise ValueError(f"{_name(path)} at {sha} is not UTF-8") from e
         texts[path] = tuple(both)
+    again, _ = _pull_head(number, run)
+    if again != head:
+        raise ValueError(f"the head moved while the pull request was read: {head}, then {again}")
     return build_items(pages, texts)
 
 
