@@ -142,3 +142,11 @@ def test_model_price_prices_at_the_raised_volatility(kind, premium):
         got = model_price(c, 471.0, today, hist, 0.05, 20, premium, kind)
         assert got == pytest.approx(bs_price(right, 471, 470, t, 0.05, vol))
         assert got > model_price(c, 471.0, today, hist, 0.05, 20)     # more volatility, dearer option
+
+
+def test_compact_occ_is_the_one_key_of_a_contract():
+    from engine.options import OptionsError, compact_occ
+    for s in ("SPY240315C00500000", "SPY   240315C00500000", "spy 240315c00500000"):
+        assert compact_occ(s) == "SPY240315C00500000"
+    with pytest.raises(OptionsError):
+        compact_occ("SPY")
