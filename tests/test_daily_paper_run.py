@@ -445,3 +445,73 @@ def test_guard_counts_orders_by_signal_bar_not_by_utc_date(tmp_path, monkeypatch
     assert cli.orders_logged_for_bar(led, date(2026, 12, 8)) == 0
     led.append("order", {"order": {"symbol": "SPY"}, "broker": "alpaca_paper"})   # an old record, no date
     assert cli.orders_logged_for_bar(led, MON) == 1
+
+
+class Falling(BarsTo):
+    """Bars that fall: the trend strategy wants no position."""
+    def __init__(self, last=MON):
+        super().__init__(last)
+        for i, b in enumerate(self.bars):
+            b.close = 600.0 - i * 0.5
+
+
+def _open(symbol, side, qty):
+    return NS(symbol=symbol, side=NS(value=side), qty=str(qty), notional=None, filled_qty="0",
+              filled_avg_price=None, status=NS(value="new"), asset_class=NS(value="us_equity"),
+              client_order_id="by-hand")
+
+
+class Openable(FakeTrading):
+    def __init__(self, open_orders, **kw):
+        super().__init__(**kw)
+        self.open = open_orders
+
+    def get_orders(self, filter=None):
+        return list(self.open)
+
+
+def test_exit_sells_what_is_held_while_an_earlier_buy_is_open(env, monkeypatch, capsys):
+    # Held 10, an open buy of 5, the strategy wants 0: netted sizing says sell 15; the sell is capped
+    # at held minus open sells (10), sent, and the cap is printed. No order is cancelled.
+    t = Openable([_open("SPY", "buy", 5)], equity=100_000.0,
+                 positions=[NS(symbol="SPY", qty="10", current_price="500")])
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert t.submitted == [("REQ", "SPY", "sell", 10.0)]
+    assert "capped" in out.out and "rejected by" not in out.out
+
+
+def test_a_sell_is_never_larger_than_held_minus_open_sells(env, monkeypatch, capsys):
+    # Held 10, an open sell of 4, an open buy of 5: netted 11 -> sell 11; held minus open sells is 6.
+    t = Openable([_open("SPY", "sell", 4), _open("SPY", "buy", 5)], equity=100_000.0,
+                 positions=[NS(symbol="SPY", qty="10", current_price="500")])
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
+    assert rc == 0
+    assert t.submitted == [("REQ", "SPY", "sell", 6.0)]
+
+
+def test_an_open_order_in_a_symbol_the_run_does_not_trade_is_noted_not_sized(env, monkeypatch, capsys):
+    t = Openable([_open("AAPL", "buy", 1)], equity=100_000.0)
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON))
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert "AAPL" in out.out and "not traded" in out.out
+    assert [s[1] for s in t.submitted] == ["SPY"]
+
+
+def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, capsys):
+    class Racy(Openable):
+        calls = 0
+
+        def get_orders(self, filter=None):
+            out = list(self.open)
+            self.calls += 1
+            if self.calls == 2:          # the listing inside positions()
+                self.open = []
+                self.pos = []
+            return out
+    t = Racy([_open("SPY", "sell", 10)], equity=100_000.0,
+             positions=[NS(symbol="SPY", qty="10", current_price="500")])
+    rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, BarsTo(MON))
+    assert rc == 2 and t.submitted == []

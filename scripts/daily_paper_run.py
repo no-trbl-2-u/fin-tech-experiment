@@ -20,6 +20,7 @@ a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.
 """
 import argparse
 import sys
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -151,6 +152,14 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     prices = {a.symbol: last.close}
     pending = broker.open_order_positions(prices)
     equity, positions = min(broker.equity(), VIRTUAL_EQUITY_USD), broker.positions(prices)
+    held = broker.held_positions()
+    for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
+        if abs(pending[sym]) > 1e-9:
+            out(f"open order in {sym}, not traded by this run: not counted in sizing")
+        if sym in held:
+            positions[sym] = held[sym]
+        else:
+            positions.pop(sym, None)
     orders = weights_to_orders(targets, positions, equity, {a.symbol: last.close}, last.date)
     submit = bool(a.submit)
     ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
@@ -174,6 +183,15 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
                       "(a second run that sees the same last bar sends nothing)")
     n = {"fill": 0, "pending": 0, "rejected": 0}
     for o in orders:
+        if o.side == "sell":
+            # Never sell more than held minus open sells; an earlier open buy must not turn the exit
+            # into a refused short. Nothing is cancelled.
+            room = max(0.0, broker.positions({o.symbol: o.est_price}, "sell").get(o.symbol, 0.0))
+            if o.qty > room + 1e-9:
+                out(f"  sell {o.qty:.6f} {o.symbol} capped at {room:.6f} (held minus open sells)")
+                if room <= 0:
+                    continue
+                o = replace(o, qty=room)
         res = broker.submit(o)
         if isinstance(res, Fill):
             n["fill"] += 1

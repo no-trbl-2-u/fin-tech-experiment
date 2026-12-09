@@ -264,11 +264,17 @@ class AlpacaPaperBroker:
         order again what is already on its way (S5-C). side=None nets open buys and open sells (for
         sizing). side="sell" is held minus open sells, ignoring open buys, for the no-short checks;
         side="buy" is held plus open buys, ignoring open sells, for the position cap: never looser than
-        held. Open orders are listed before positions are read, so a fill between the two reads is
-        counted twice (the safe side), not nowhere."""
+        held. Positions are read, then open orders listed, then positions read again; if the two position
+        reads differ an order filled in between and could be counted twice (a netted figure would then
+        be wrong in the unsafe direction), so this fails closed with AdapterError and the run sends
+        nothing; a later run retries."""
+        before = {_norm_symbol(p): float(p.qty) for p in self._client.get_all_positions()}
         orders = self._list_open_orders()
         raw = list(self._client.get_all_positions())
         pos = {_norm_symbol(p): float(p.qty) for p in raw}
+        if pos != before:
+            raise AdapterError("positions changed while open orders were being listed (an order filled); "
+                               "not sizing from a mixed view")
         buys, sells = self._open_order_sides(orders, prices, raw)
         if side != "sell":
             for sym, q in buys.items():

@@ -452,14 +452,14 @@ def test_open_sell_still_counts_against_a_second_sell(tmp_path):
     assert br.positions() == {"XYZ": 0.0}                                  # sizing still sees the net
 
 
-def test_open_orders_are_listed_before_positions_are_read(tmp_path):
+def test_positions_are_read_then_orders_listed_then_positions_read_again(tmp_path):
     calls = []
     c = FakeClient()
     c.get_orders = lambda filter=None: calls.append("orders") or []
     c.get_all_positions = lambda: calls.append("positions") or []
     br, _ = build(tmp_path, client=c)
     br.positions()
-    assert calls == ["orders", "positions"]
+    assert calls == ["positions", "orders", "positions"]
 
 
 def test_open_order_with_neither_qty_nor_notional_is_an_adapter_error(tmp_path):
@@ -468,3 +468,41 @@ def test_open_order_with_neither_qty_nor_notional_is_an_adapter_error(tmp_path):
     br, _ = build(tmp_path, client=c)
     with pytest.raises(AdapterError):
         br.positions()
+
+
+class FillsBetweenReads(FakeClient):
+    """An open order fills right after get_orders(): gone from the open list and (for a buy) in the
+    positions, or (for a sell) out of them. The positions read after the orders read sees it."""
+    def __init__(self, held, open_o, held_after):
+        super().__init__(equity=100_000.0, cash=100_000.0, last_equity=100_000.0, positions=held)
+        self.open_orders = [open_o]
+        self.held_after = held_after
+        self.armed = True
+
+    def get_orders(self, filter=None):
+        out = list(self.open_orders)
+        if self.armed:
+            self.armed = False
+            self.open_orders = []
+            self.pos = self.held_after
+        return out
+
+
+@pytest.mark.parametrize("held,o,after", [
+    ([NS(symbol="SPY", qty="10", current_price="100")], open_order(side="sell", qty="10"), []),
+    ([], open_order(side="buy", qty="19"), [NS(symbol="SPY", qty="19", current_price="100")]),
+])
+@pytest.mark.parametrize("side", [None, "buy", "sell"])
+def test_a_fill_between_the_orders_read_and_the_positions_read_fails_closed(tmp_path, held, o, after, side):
+    c = FillsBetweenReads(held, o, after)
+    br, _ = build(tmp_path, client=c)
+    with pytest.raises(AdapterError):
+        br.positions({"SPY": 100.0}, side)
+    assert c.submitted == []
+
+
+def test_steady_positions_across_the_reads_are_not_an_error(tmp_path):
+    c = FakeClient(positions=[NS(symbol="SPY", qty="10", current_price="100")])
+    c.open_orders = [open_order(side="buy", qty="5")]
+    br, _ = build(tmp_path, client=c)
+    assert br.positions({"SPY": 100.0}) == {"SPY": 15.0}
