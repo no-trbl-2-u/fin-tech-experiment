@@ -315,3 +315,18 @@ def test_main_in_process(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", Stdin())
     assert pr_hold.main([]) == 0
     assert capsys.readouterr().out == "hold\n"
+
+
+# --- 25.21 (P4-D, D54): pins. Today these files are `auto`; 25.22 (held on question 7) may flip them. ---
+
+@pytest.mark.parametrize("path", ["config/limits.yaml", "CHARTER.md", "docs/adr/0033-review-on-pc-and-auto-merge.md",
+                                  "docs/adr/0099-new.md", ".github/workflows/paper-run.yml",
+                                  "config/paper_rules.yaml", ".claude/settings.json", "engine/governor.py"])
+@pytest.mark.parametrize("status", ["modified", "added"])
+def test_a35_pin_a_change_to_a_rule_or_limit_file_is_auto_today(path, status):
+    assert pr_hold.decide([item(path, status)]) == "auto"
+
+
+def test_a35_pin_removing_the_stop_flag_is_auto_today():
+    assert pr_hold.decide([item("config/STOP", "removed")]) == "auto"
+    assert pr_hold.decide([item("config/STOP", "modified")]) == "auto"

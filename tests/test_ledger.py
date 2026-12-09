@@ -721,3 +721,41 @@ def test_copy_of_ledger_and_head_together_is_checked_and_half_copy_fails(tmp_pat
     shutil.copy(p, alone)
     assert _state(alone) == ((True, None), "unchecked")
     _assert_reopen_and_append_ok(alone, 5)
+
+
+# --- 25.26 (P4-K, A43): a ledger copied to a fresh runner without its .head file ---
+
+def test_a43_a_ledger_copied_without_its_head_verifies_as_documented_and_grows_a_head(tmp_path):
+    # Port of p4-opus t4_latch_ci.py, as a test of the head file: the CI runner gets ledger.jsonl alone.
+    src, dst = tmp_path / "a" / "ledger.jsonl", tmp_path / "b" / "ledger.jsonl"
+    src.parent.mkdir(), dst.parent.mkdir()
+    _make(src, 4)
+    shutil.copy(src, dst)
+    assert os.listdir(dst.parent) == ["ledger.jsonl"]
+    led = Ledger(dst)
+    assert led.verify() == (True, None) and led.tail_state() == "unchecked"
+    r5 = led.append("note", {"i": 4})
+    assert Ledger(dst).tail_state() == "checked" and r5["seq"] == 5
+    with open(_head_path(dst), "rb") as f:
+        assert f.read() == _head_bytes(r5)
+
+
+def test_a43_without_a_head_the_chain_is_checked_and_the_tail_is_not(tmp_path):
+    src, dst = tmp_path / "a" / "ledger.jsonl", tmp_path / "b" / "ledger.jsonl"
+    src.parent.mkdir(), dst.parent.mkdir()
+    _make(src, 4)
+    shutil.copy(src, dst)
+    lines = dst.read_bytes().splitlines(keepends=True)
+    dst.write_bytes(b"".join(lines[:3]))                                # the tail cut: not seen, as documented
+    assert Ledger(dst).verify() == (True, None) and Ledger(dst).tail_state() == "unchecked"
+    shutil.copy(src, dst)
+    edited = lines[0].replace(b'"i":0', b'"i":9')
+    assert edited != lines[0]
+    dst.write_bytes(edited + b"".join(lines[1:]))                       # an edit in the chain: seen
+    ok, bad = Ledger(dst).verify()
+    assert ok is False and bad == 1 and Ledger(dst).tail_state() == "failed"
+    shutil.copy(src, dst)
+    assert Ledger(src).tail_state() == "checked"
+    dst.write_bytes(b"".join(lines[:3]))
+    shutil.copy(_head_path(src), _head_path(dst))                       # with its head the same cut is seen
+    assert Ledger(dst).verify()[0] is False
