@@ -21,7 +21,7 @@ it does. This script does not repeat that rule and has no flag that opens either
 
 Exit codes. 0: nothing fenced is touched. 1: refused; one line on stdout for each refused path or
 branch, with its group and the ADR point. 2: the fence could not tell (bad arguments, input it
-cannot read, a path outside the repository, any git failure); the reason is on stderr and no
+cannot read, an empty `--stdin` list, a path outside the repository, any git failure); the reason is on stderr and no
 verdict is printed. A caller treats every exit code but 0 as refused.
 
 What is compared. With <base> <head>, the changes from the merge base of the two commits to
@@ -36,8 +36,9 @@ as branch names (group 4), and so is each --branch.
 Matching. A path is compared after these steps, in this order:
   - backslashes become `/`; empty parts and `.` parts are dropped; a `..` part removes the part
     before it (a path that leaves the repository, or an absolute one, is exit 2);
-  - in each part, characters a file system ignores are removed (Unicode format characters such as
-    the zero-width space; trailing dots and spaces, which Windows drops);
+  - a character outside printable ASCII anywhere in the path, or a `:` in any part, is exit 2 (a
+    look-alike slash, a zero-width character, an NTFS stream name: the fence cannot place it);
+  - in each part, trailing dots and spaces are removed (Windows drops them);
   - letter case is folded, because a Windows or macOS checkout writes `Config/Limits.yaml` and
     `charter.md` onto the fenced files.
 A path is refused when it then equals a fenced path, lies under one (docs/adr/ at any depth; a
@@ -51,8 +52,7 @@ A symbolic link elsewhere that points at a fenced file is not refused: git store
 target as text, and committing the link changes nothing in the fenced file.
 
 A branch name is refused when its last part, case folded, is one of the three in group 4
-(`paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`). An empty branch name is exit
-2: an unset variable must not read as "nothing to check".
+(`paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`). A branch name with a character outside printable ASCII is exit 2, and so is an empty one: an unset variable must not read as "nothing to check".
 
 Standard library only, so it runs on a bare runner with no install step.
 """
@@ -60,7 +60,6 @@ import argparse
 import re
 import subprocess
 import sys
-import unicodedata
 from typing import NamedTuple
 
 ADR = "ADR-0032 point 4"
@@ -114,10 +113,20 @@ class Refusal(NamedTuple):
     what: str       # "deleted", "renamed to x", "branch", ...
 
 
+def _printable_ascii(text):
+    return all(" " <= ch <= "~" for ch in text)
+
+
 def fold(path):
-    """The path as a case-folding file system would resolve it, with `/` between its parts."""
+    """The path as a case-folding file system would resolve it, with `/` between its parts.
+
+    A character outside printable ASCII (a full-width slash, a zero-width character, any look-alike) or a
+    `:` in a part (an NTFS stream name) is BadInput: the fence cannot say what file system name that is.
+    """
     if not isinstance(path, str) or not path:
         raise BadInput("a row has no path")
+    if not _printable_ascii(path):
+        raise BadInput(f"{path!r} has a character outside printable ASCII")
     p = path.replace("\\", "/")
     if p.startswith("/") or _DRIVE.match(p):
         raise BadInput(f"{path!r} is an absolute path")
@@ -130,8 +139,9 @@ def fold(path):
                 raise BadInput(f"{path!r} leaves the repository")
             parts.pop()
             continue
-        part = "".join(ch for ch in raw if unicodedata.category(ch) != "Cf")
-        part = unicodedata.normalize("NFC", part).rstrip(" .").casefold()
+        if ":" in raw:
+            raise BadInput(f"{path!r} has a ':' in a part (a stream name or a drive)")
+        part = raw.rstrip(" .").casefold()
         if part in ("", ".", ".."):
             raise BadInput(f"{path!r} has a part with no name")
         parts.append(part)
@@ -156,6 +166,8 @@ def protected_branch(name):
     """The protected branch `name` is, or None. Raises BadInput for an empty name."""
     if not isinstance(name, str) or not name.strip():
         raise BadInput("a branch name is empty")
+    if not _printable_ascii(name):
+        raise BadInput(f"branch name {name!r} has a character outside printable ASCII")
     last = name.strip().replace("\\", "/").rstrip("/").split("/")[-1].casefold()
     for branch in PROTECTED_BRANCHES:
         if last == branch:
@@ -304,6 +316,8 @@ def main(argv=None, stdin=None, cwd=None):
                 except UnicodeDecodeError as e:
                     raise BadInput("stdin is not UTF-8") from e
             changes = parse_lines(raw)
+            if not changes:
+                raise BadInput("--stdin has no rows: an empty list is more likely a failed diff than a clean branch")
         else:
             if len(args.revs) != 2:
                 raise BadInput("usage: loop_fence.py <base> <head> [--branch <name>]... | --stdin [--branch <name>]...")

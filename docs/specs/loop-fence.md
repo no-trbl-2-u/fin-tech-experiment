@@ -30,7 +30,7 @@ python3 scripts/loop_fence.py --stdin [--branch <name>]...  < name-status.txt
 | 1 | refused | stdout: one `loop-fence: refused: ...` line for each path or branch, with its group and the ADR point, then the count line |
 | 2 | the fence cannot tell | stderr: `loop-fence: cannot tell, so refused: <reason>`. No count line. |
 
-A caller treats every exit code but 0 as refused. Exit 2 covers: bad arguments, a status it does not know, a row with the wrong number of paths, a path git quoted (`--stdin` only), input that is not UTF-8, an absolute path, a path that leaves the repository, an empty branch name, a commit git cannot find, two commits with no common history, git missing, any other git failure, and any error the script did not foresee.
+A caller treats every exit code but 0 as refused. Exit 2 covers: bad arguments, a status it does not know, a row with the wrong number of paths, a path git quoted (`--stdin` only), a path or branch name with a character outside printable ASCII or a path part holding `:`, an empty `--stdin` list (no rows), input that is not UTF-8, an absolute path, a path that leaves the repository, an empty branch name, a commit git cannot find, two commits with no common history, git missing, any other git failure, and any error the script did not foresee.
 
 ## The fenced list
 
@@ -50,7 +50,7 @@ Any status counts: added, changed, deleted, type changed (a symbolic link put in
 A path is compared after these steps:
 
 1. Backslashes become `/`. Empty parts and `.` parts are dropped. A `..` part removes the part before it.
-2. In each part, Unicode format characters (the zero-width space and its kin) are removed, and so are trailing dots and spaces. macOS ignores the first in a file name and Windows drops the second.
+2. A character outside printable ASCII anywhere in the path (a full-width slash, the zero-width space and its kin, any look-alike) or a `:` in any part (an NTFS stream name such as `CHARTER.md::$DATA`) is exit 2: the fence cannot place the name, so it refuses to guess (chunk 25.25, D44). In each part, trailing dots and spaces are removed, as Windows drops them. The fenced list itself is not touched.
 3. Letter case is folded. The owner's PC writes `Config/Limits.yaml` and `charter.md` onto the fenced files.
 
 The path is then refused when it:
@@ -61,7 +61,7 @@ The path is then refused when it:
 
 A path that only contains a fenced name is not fenced: `docs/adr-notes.md`, `docs/adrs/x.md`, `config/limits.yaml.example`, `tests/config/limits.yaml`, `docs/CHARTER.md`.
 
-A branch name is refused when its last part, case folded, is one of the three: `paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`. `nexus/123` and `paper-ledger-notes` pass.
+A branch name with a character outside printable ASCII is exit 2, as is an empty one. A branch name is refused when its last part, case folded, is one of the three: `paper-ledger`, `origin/paper-ledger`, `refs/heads/paper-ledger`. `nexus/123` and `paper-ledger-notes` pass.
 
 ## What is compared
 
@@ -94,6 +94,6 @@ The runner's own `python3` runs it. The script uses the standard library only.
 
 ## Tests
 
-`tests/test_loop_fence.py`. One block for each group, named `test_group_1_...` to `test_group_4_...`: every fenced file with every status, renames and copies from and to, `docs/adr/` at any depth and a new ADR file, each branch in five spellings. Then the matching rules: case, backslashes, `./`, `..`, trailing dots and spaces, zero-width characters, paths above and below a fenced path, and the near misses that pass. Bad input raises, also after a refusal. The command on stdin: exit 0, 1 and 2. End to end, in a throwaway git repository in a temp directory: an unfenced change passes; a change in each of groups 1, 2 and 3 is refused; each protected branch is refused as head and as base; a rename, a copy, a case variant and a symbolic link are refused; a fenced change undone on the branch passes; `main`'s own fenced changes pass before and after a merge into the branch; a missing commit, unrelated histories, no repository and no git are exit 2. The list is also checked against ADR-0032's text and against the files that exist.
+`tests/test_loop_fence.py`. Since chunk 25.25: look-alike and invisible characters, stream names, odd branch names and an empty `--stdin` are exit 2, also through the command and on a real branch. One block for each group, named `test_group_1_...` to `test_group_4_...`: every fenced file with every status, renames and copies from and to, `docs/adr/` at any depth and a new ADR file, each branch in five spellings. Then the matching rules: case, backslashes, `./`, `..`, trailing dots and spaces, zero-width characters, paths above and below a fenced path, and the near misses that pass. Bad input raises, also after a refusal. The command on stdin: exit 0, 1 and 2. End to end, in a throwaway git repository in a temp directory: an unfenced change passes; a change in each of groups 1, 2 and 3 is refused; each protected branch is refused as head and as base; a rename, a copy, a case variant and a symbolic link are refused; a fenced change undone on the branch passes; `main`'s own fenced changes pass before and after a merge into the branch; a missing commit, unrelated histories, no repository and no git are exit 2. The list is also checked against ADR-0032's text and against the files that exist.
 
 `tests/test_cloud_loop_workflows.py` holds the steps in place: the fence runs in `land` after the kit's fence and before any token, in `pr-resolve` before the app token and the model, no loop file has `continue-on-error`, the kit's fence is called with no flag, and both workflows hand the fence the head and the base branch.
