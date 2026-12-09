@@ -48,7 +48,7 @@ footguns: guard-test-noop
 - `## Decisions` (`D?<slug>`, numbered at settle) for a lasting
   choice; `## Footguns` for a new trap (≤ 500 bytes: one
   sentence of trap, one of rule).
-- Defaults taken under a loop: one line each in the close's body.
+- Defaults taken under a loop: one `## Decisions` line each (`- **D?<slug>** · …`); never text before the first `## `.
 
 The format: `plan/pending/README.md`. Every reader counts the
 pending close as closed from the moment it is on main (or on
