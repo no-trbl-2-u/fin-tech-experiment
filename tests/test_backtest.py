@@ -256,3 +256,105 @@ def test_dual_momentum_missing_bar_for_one_symbol_stops_the_run(tmp_path):
     b, led = setup(tmp_path)
     with pytest.raises(DataError):
         run_multi(DualMomentum(DM_SYMS, "IEF", months=3), feeds, b, led, MD[0], MD[-1])
+
+
+# -- 24.18: whole-share backtests buy after a gap up and after a switch (A34, A35) ------------------
+
+def _setup_whole(tmp_path, cash=10_000):
+    led = Ledger(tmp_path / "w.jsonl")
+    return SimBroker(cash, relaxed_limits(), costs(), led, fractional=False), led
+
+
+def _setup_frac(tmp_path, cash=10_000):
+    led = Ledger(tmp_path / "f.jsonl")
+    return SimBroker(cash, relaxed_limits(), costs(), led, fractional=True), led
+
+
+def test_whole_share_buy_and_hold_buys_after_gap_up_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 10)
+    closes = [100.0 + i for i in range(10)]
+    opens = list(closes)
+    opens[1] = 102.0                                  # +2% over the signal close, past the 0.5% allowance
+    bars = make_bars(ds, closes, opens=opens)
+    b, led = _setup_whole(tmp_path)
+    curve = run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1], fractional=False)
+    f = fills(led)
+    assert len(f) == 1 and f[0]["date"] == ds[1].isoformat() and f[0]["qty"] == int(f[0]["qty"])
+    assert f[0]["qty"] == 98 and f[0]["qty"] * f[0]["price"] <= 10_000   # floor(10000 / 102 after costs)
+    assert not [r for r in led if r["kind"] == "refusal"]
+    assert curve[-1].equity > 10_000 * 0.98 * 109 / 102
+
+
+def test_fractional_backtest_unchanged_by_gap_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 10)
+    closes = [100.0 + i for i in range(10)]
+    opens = list(closes)
+    opens[1] = 102.0
+    bars = make_bars(ds, closes, opens=opens)
+    b, led = _setup_frac(tmp_path)
+    curve = run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1])
+    f = fills(led)
+    assert len(f) == 1
+    # the pre-existing fractional path: one clipped buy, no whole-share note
+    assert not [r for r in led if r["kind"] == "note" and r["payload"].get("msg") == "whole-share buy cut to cash at the open"]
+    assert f[0]["qty"] * f[0]["price"] <= 10_000
+    assert curve[-1].equity == pytest.approx(b.cash() + f[0]["qty"] * closes[-1])
+
+
+class _Switch:
+    def target_weights(self, bars, ctx):
+        n = len({x.date for x in bars})
+        return {"A": 1.0, "B": 0.0} if n < 3 else {"A": 0.0, "B": 1.0}
+
+
+def test_whole_share_switch_buy_cut_to_whole_shares_a34(tmp_path):
+    from engine.backtest import run_multi
+    ds = weekdays(date(2021, 1, 4), 6)
+    a = make_bars(ds, [100, 100, 100, 90, 90, 90], opens=[100, 100, 100, 90, 90, 90], symbol="A")
+    bb = make_bars(ds, [33] * 6, symbol="B")
+    b, led = _setup_whole(tmp_path)
+    run_multi(_Switch(), {"A": a, "B": bb}, b, led, ds[0], ds[-1], fractional=False)
+    assert not [r for r in led if r["kind"] == "refusal"]
+    fl = fills(led)
+    buys_b = [x for x in fl if x["symbol"] == "B" and x["side"] == "buy"]
+    assert len(buys_b) == 1 and buys_b[0]["qty"] == int(buys_b[0]["qty"]) and buys_b[0]["qty"] > 0
+    assert buys_b[0]["qty"] == 273                    # cash 9010 after the sells, 33 a share
+    assert b.positions() == {"B": 273}
+    notes = [r["payload"] for r in led if r["kind"] == "note"]
+    assert any(n.get("msg") == "whole-share buy cut to cash at the open" for n in notes)
+
+
+def test_whole_share_buy_subtracts_flat_commission_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 6)
+    closes = [100.0] * 6
+    opens = list(closes)
+    opens[1] = 101.00999897979901
+    bars = make_bars(ds, closes, opens=opens)
+    led = Ledger(tmp_path / "c.jsonl")
+    b = SimBroker(10_000, relaxed_limits(), costs(commission_usd=1.0), led, fractional=False)
+    run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1], fractional=False)
+    f = fills(led)
+    assert len(f) == 1 and f[0]["side"] == "buy" and f[0]["qty"] == 98
+    assert b.cash() >= 0
+    assert not [r for r in led if r["kind"] == "refusal"]
+
+
+def test_whole_share_buy_with_costs_and_gap_up_keeps_cash_non_negative_a35(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 6)
+    closes = [100.0] * 6
+    opens = list(closes)
+    opens[1] = 103.0                                  # gap up past the allowance
+    bars = make_bars(ds, closes, opens=opens)
+    led = Ledger(tmp_path / "k.jsonl")
+    cost = costs(half_spread_bps=5.0, slippage_bps=5.0, commission_usd=2.0)
+    b = SimBroker(10_000, relaxed_limits(), cost, led, fractional=False)
+    run(BuyAndHold("SPY"), bars, b, led, ds[0], ds[-1], fractional=False)
+    f = fills(led)
+    assert len(f) == 1 and f[0]["side"] == "buy" and f[0]["qty"] > 0
+    assert b.cash() >= 0
+    assert not [r for r in led if r["kind"] == "refusal"]
+
+
+def test_broker_commission_accessor():
+    b = SimBroker(1000, relaxed_limits(), costs(commission_usd=1.5), None)
+    assert b.commission() == 1.5 and b.commission("crypto") == 0.0

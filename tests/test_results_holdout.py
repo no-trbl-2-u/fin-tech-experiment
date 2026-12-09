@@ -63,3 +63,29 @@ def test_a_file_touching_the_holdout_is_caught(obj):
 ])
 def test_a_file_clear_of_the_holdout_passes(obj):
     assert holdout.holdout_hits(obj) == []
+
+
+@pytest.mark.parametrize("obj", [
+    {"start": "2025-03-03", "end": "2027-01-05"},                                  # starts inside, ends after
+    {"window": ["2025-03-03", "2027-01-05"]},                                      # the same, as a window list
+    {"start": "2025-03-03"},                                                       # only a start inside
+    {"first_date": "2025-03-03"},
+    {"curve": [["2024-11-29", 1.0], ["2025-06-02", 1.2]]},                         # a date held in a curve
+    {"results": [{"returns": [["2025-06-02", 0.01]]}]},                            # ... or a return list, nested
+    {"curve": [{"date": "2025-06-02", "equity": 1.2}]},
+    {"dates": ["2024-11-29", "2025-06-02"]},
+    {"returns": {"2025-06-02": 0.01}},                                             # a return keyed by date
+])
+def test_every_span_or_date_inside_the_holdout_is_caught(obj):
+    assert holdout.holdout_hits(obj)
+
+
+@pytest.mark.parametrize("obj", [
+    {"start": "2026-12-03", "end": "2026-12-20"},                                  # a forward record
+    {"start": "2026-12-03"},
+    {"curve": [["2024-11-29", 1.0], ["2024-12-02", 1.1]]},                         # tuning dates only
+    {"curve": [["2026-12-03", 1.0], ["2026-12-04", 1.1]], "returns": {"2026-12-04": 0.01}},
+    {"start": "2016-01-04", "end": "2024-12-02", "curve": [["2024-12-02", 1.0]]},
+])
+def test_forward_and_tuning_records_are_not_flagged(obj):
+    assert holdout.holdout_hits(obj) == []
