@@ -58,6 +58,8 @@ def main(argv=None):
         out = Path(a.out)
         if out.exists():
             raise ValueError(f"{out} already exists; choose a new name")
+        if a.trials:
+            trials.read(a.trials)                       # a registry that cannot be read stops the run before it starts
     except (ValueError, GridError) as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2
@@ -73,11 +75,21 @@ def main(argv=None):
     # 18.9: what the file was made from. Top-level keys added; every older key is as it was.
     csvs = [spec["csv"][s] for s in sorted(spec["csv"])] + [spec["benchmark"]["csv"]] + ([spec["cash_rate"]] if spec.get("cash_rate") else [])
     res.update(pins(csvs, spec["limits"]))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(res, indent=1, sort_keys=True), encoding="utf-8")
+    # 26.9 (D78): the tries are counted first. If the append fails nothing is written; if the write fails
+    # after it, the rerun adds 0 (a line already in the registry is skipped by its identity).
     if a.trials:
-        added = trials.append(a.trials, trials.from_grid(res, returns=series))
+        try:
+            added = trials.append(a.trials, trials.from_grid(res, returns=series))
+        except (ValueError, OSError) as e:             # TrialsError is a ValueError
+            print(f"\nREFUSED: trial registry not written, so no result file: {e}", file=sys.stderr)
+            return 2
         print(f"\ntrial registry: {len(added)} line{'' if len(added) == 1 else 's'} added -> {a.trials}")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(res, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError as e:
+        print(f"\nREFUSED: could not write {out}: {e}; a rerun counts each combination once", file=sys.stderr)
+        return 2
     b = res["best"]
     print(f"\nexperiment {a.experiment} ({status}): {res['meta']['attempt_count']} attempts, tuning window "
           f"to {res['meta']['tuning_end']}; holdout untouched.")

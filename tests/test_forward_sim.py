@@ -32,7 +32,15 @@ def setup(tmp_path, last_n_forward=10):
     return ds
 
 
-def run(tmp_path, *extra, now="2027-06-01T00:00:00"):
+def default_now(tmp_path):
+    """00:10 UTC the day after the benchmark file's last day: that session is complete, the file is not stale, and
+    a crypto bar of the last day is already known (26.3)."""
+    last = (tmp_path / "SPY.csv").read_text().strip().split("\n")[-1].split(",")[0]
+    return f"{(date.fromisoformat(last) + timedelta(days=1)).isoformat()}T00:10:00"
+
+
+def run(tmp_path, *extra, now=None):
+    now = now or default_now(tmp_path)
     return fs.main(["--now", now, "--bars-dir", str(tmp_path), "--out", str(tmp_path / "o.json"), "--candidates",
                     str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"), "--limits",
                     str(tmp_path / "lim.yaml"), "--costs", str(tmp_path / "cost.yaml"), *extra])
@@ -930,10 +938,11 @@ def test_baseline_symbols_add_to_opens_only_and_every_other_field_is_byte_for_by
         rest = json.dumps({k: v for k, v in full.items() if k not in ("opens", "baselines", "last_bars", "shadow")}, indent=1)
         return rest, full
 
-    assert run(tmp_path) == 0
+    later = f"{(days[-1] + timedelta(days=1)).isoformat()}T00:10:00"     # the last weekend bar is known
+    assert run(tmp_path, now=later) == 0
     with_text, full = parts()
     monkeypatch.setattr(bl, "BASELINES", ())
-    assert run(tmp_path) == 0
+    assert run(tmp_path, now=later) == 0
     without_text, bare = parts()
     assert with_text == without_text                              # results, curves, series, costs: untouched
     assert (tmp_path / "o.json").read_text().startswith(without_text[:-2])
@@ -1276,3 +1285,62 @@ def test_mu_w_drawdown_ok_is_at_most_075_of_the_benchmarks_and_none_without_one(
     r = fs._result({"symbol": "SPY", "strategy": "buyhold"}, "x", False, (mine, 0, 0, 0.0), mine, flat, flat)
     assert r["benchmark_max_drawdown"] == 0.0 and r["drawdown_ok"] is None
     assert fs.GATE_DD == 0.75
+
+
+# ---- 26.3: the benchmark is the last completed session, with no hole and no extra (A7, A8) --------------------
+
+def rewrite(tmp_path, sym, dates):
+    write_csv(tmp_path / f"{sym}.csv", dates, [100 + i * 0.1 for i in range(len(dates))])
+
+
+def refused(tmp_path, capsys, now):
+    """main() on the bars in tmp_path as of `now`: its exit code and stderr, and whether a file was written."""
+    code = run(tmp_path, now=now)
+    return code, capsys.readouterr().err, (tmp_path / "o.json").exists()
+
+
+@pytest.mark.parametrize("clock", ["T23:43:00", "T00:10:00"])
+def test_a_benchmark_that_is_the_last_completed_session_runs_at_23_43_and_at_00_10(tmp_path, capsys, clock):   # A7
+    ds = setup(tmp_path)
+    last = ds[-1]
+    now = f"{(last if clock.startswith('T23') else last + timedelta(days=1)).isoformat()}{clock}"
+    assert run(tmp_path, now=now) == 0 and (tmp_path / "o.json").exists()
+
+
+@pytest.mark.parametrize("clock", ["T23:43:00", "T00:10:00"])
+def test_a_benchmark_one_day_early_stops_the_run_and_names_both_dates(tmp_path, capsys, clock):                # A7
+    ds = setup(tmp_path)
+    rewrite(tmp_path, "SPY", ds[:-1])                         # the benchmark ends a session early; QQQ has it
+    last = ds[-1]
+    now = f"{(last if clock.startswith('T23') else last + timedelta(days=1)).isoformat()}{clock}"
+    code, err, wrote = refused(tmp_path, capsys, now)
+    assert code != 0 and not wrote
+    assert ds[-2].isoformat() in err and last.isoformat() in err, err
+    assert not (tmp_path / "o.json").exists()
+
+
+def test_a_late_run_whose_last_session_is_not_complete_asks_for_the_session_before(tmp_path, capsys):          # A7
+    ds = setup(tmp_path)
+    code, err, wrote = refused(tmp_path, capsys, f"{ds[-1].isoformat()}T15:00:00")      # mid-session on the last day
+    assert code == 0 and wrote                                  # the day's bar is dropped; the one before is last
+
+
+def test_a_benchmark_that_misses_a_session_inside_the_window_stops_the_run_naming_the_date(tmp_path, capsys):  # A8
+    ds = setup(tmp_path)
+    hole = ds[-4]
+    rewrite(tmp_path, "SPY", [d for d in ds if d != hole])
+    code, err, wrote = refused(tmp_path, capsys, default_now(tmp_path))
+    assert code != 0 and not wrote and hole.isoformat() in err and "misses" in err, err
+
+
+def test_a_benchmark_with_an_extra_date_stops_the_run_naming_the_date(tmp_path, capsys):                       # A8
+    ds = setup(tmp_path)
+    sat = next(d for d in (ds[-5] + timedelta(days=i) for i in range(1, 8)) if d.weekday() == 5)
+    rewrite(tmp_path, "SPY", sorted(ds + [sat]))
+    code, err, wrote = refused(tmp_path, capsys, default_now(tmp_path))
+    assert code != 0 and not wrote and sat.isoformat() in err, err
+
+
+def test_a_benchmark_the_calendar_agrees_with_is_not_refused(tmp_path, capsys):
+    setup(tmp_path)
+    assert refused(tmp_path, capsys, default_now(tmp_path))[::2] == (0, True)

@@ -442,3 +442,115 @@ def test_a_page_rebuilt_without_the_other_is_caught(tmp_path):
     # a check-in page built again from today's template still matches: the one known line is allowed either way
     assert PREFIX in s and differences(p.replace("\nfetch(D.curves)", "\n" + PREFIX + "fetch(D.curves)", 1), s, c) == []
     assert [f.read_bytes() for f in src] == before
+
+
+# ---------- 26.1: a row is keyed and labelled by its whole setting; its pass mark is the grid's (A1, A2, A3) ----------
+import shutil as _sh  # noqa: E402
+import subprocess  # noqa: E402
+
+
+def stored(combo, ret=0.6, ddr=0.7, gate=True, cvr=0.5):
+    m = result(combo["symbol"], combo["strategy"], ret)["metrics"]
+    m.update(dd_ratio=ddr, cvar_ratio=cvr, cvar_ok=cvr <= 0.75, gate_pass=gate)
+    return {"combo": {**combo, "cost_multiplier": 1}, "metrics": m}
+
+
+def made(tmp_path, combos, exp="9100"):
+    (tmp_path / f"grid-{exp}.json").write_text(json.dumps({"results": combos}), encoding="utf-8")
+    return bd.rows_for(exp, tmp_path)
+
+
+SETTINGS = [
+    {"symbol": "QQQ", "strategy": "buyhold"},
+    {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15},
+    {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.2},
+    {"symbol": "QQQ", "strategy": "tsmom", "months": 12},
+    {"symbol": "QQQ", "strategy": "trend", "months": 12},
+    {"symbol": "QQQ", "strategy": "regime", "regimes": ["bull", "calm"]},
+    {"symbol": "QQQ", "strategy": "regime", "regimes": ["bull"]},
+    {"symbol": "SPY", "strategy": "trend", "months": 10, "max_position_pct": 25},
+    {"symbol": "SPY", "strategy": "trend", "months": 10, "max_position_pct": 50},
+    {"symbol": "SPY", "strategy": "trend", "months": 10},
+]
+
+
+def test_rows_that_differ_in_one_dial_are_separate_rows_with_own_key_and_label(tmp_path):
+    rows = made(tmp_path, [stored(c, ret=0.5 + i / 100) for i, c in enumerate(SETTINGS)])
+    assert len({r["k"] for r in rows}) == len(rows)                                     # A1: two keys
+    assert len({bd.label(r) for r in rows}) == len(rows)                                # A1: two labels
+    assert len({(r["sym"], r["s"], r["out"], r["cm"]) for r in rows}) == len(rows)      # the page's knobs tell them apart
+    assert "cost_multiplier" not in rows[0]["k"] and json.loads(rows[0]["k"])["symbol"] == "QQQ"
+
+
+def test_labels_name_the_whole_setting(tmp_path):
+    rows = {(r["sym"], r["k"]): bd.label(r) for r in made(tmp_path, [stored(c) for c in SETTINGS])}
+    lab = [bd.label(r) for r in made(tmp_path, [stored(c) for c in SETTINGS])]
+    assert lab[0] == "QQQ with buy and hold"
+    assert lab[1] != "QQQ with buy and hold" and "15%" in lab[1] and "vol target" in lab[1]       # A2
+    assert "tsmom" in lab[3] and "monthly 12 rule" not in lab[3] and lab[3] != lab[4]
+    assert lab[4] == "QQQ with the monthly 12 rule"
+    assert "bull" in lab[6] and "calm" in lab[5] and "regime" in lab[5]                          # A2: tags
+    assert "25" in lab[7] and "50" in lab[8] and lab[9] == "SPY with the monthly 10 rule"
+    assert rows
+
+
+def test_the_pass_mark_is_the_stored_gate_pass_even_at_a_rounded_ratio(tmp_path):
+    c = {"symbol": "SPY", "strategy": "trend", "months": 6}
+    rows = made(tmp_path, [stored(c, ddr=0.750033, gate=False), stored({**c, "months": 7}, ddr=0.75, gate=True),
+                           stored({**c, "months": 8}, ret=0.2, ddr=0.5, gate=True)])
+    assert [r["gp"] for r in rows] == [False, True, True]
+    assert [bd.passes(r) for r in rows] == [False, True, True]                           # A3, though ret 0.2 < bret 0.5
+    # a result with no stored gate_pass is read under the gate formula as before
+    old = stored(c)
+    del old["metrics"]["gate_pass"]
+    r = made(tmp_path, [old], exp="9101")[0]
+    assert r["gp"] is None and bd.passes(r) is True
+
+
+def test_the_headline_names_a_row_the_page_shows(tmp_path):
+    a = stored({"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}, ret=0.9)
+    b = stored({"symbol": "QQQ", "strategy": "buyhold"}, ret=0.7)
+    rows = made(tmp_path, [a, b])
+    head, sel = bd.headline(rows, 0.24)
+    assert bd.label(sel) in head and "vol target" in head and sel["k"] in {r["k"] for r in rows}
+
+
+def js_canon():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    m = re.search(r"^const canon=.*$", t, re.M)
+    assert m, "the template has one canon() for the curve key"
+    return m.group(0)
+
+
+@pytest.mark.skipif(_sh.which("node") is None, reason="node is not installed")
+def test_the_page_finds_each_rows_own_curve_by_the_same_key(tmp_path):
+    combos = [{**c, "cost_multiplier": 1.0} for c in SETTINGS]
+    rows = made(tmp_path, [stored(c) for c in SETTINGS])
+    prog = js_canon() + "\nconst cs=JSON.parse(process.argv[1]);console.log(JSON.stringify(cs.map(c=>canon(c))))"
+    out = subprocess.run(["node", "-e", prog, json.dumps(combos)], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [r["k"] for r in rows]
+
+
+def test_the_template_keys_rows_and_curves_by_k_and_trusts_the_stored_pass_mark():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    assert "r.k" in t and "canon(c.combo)===r.k" in t and "r.gp" in t
+    assert "M.set([r.sym,r.s,r.out,r.cm].join" not in t
+
+
+def test_two_runs_holding_the_same_setting_give_one_row(tmp_path, no_grid):
+    spy = {"symbol": "SPY", "strategy": "buyhold"}
+    res = {"9001": [result("SPY", "buyhold", 0.5), result("SPY", "buyhold", 0.4, cm=2.0)],
+           "9002": [result("SPY", "buyhold", 0.7), result("QQQ", "trend_weekly", 0.8, weeks=26)]}
+    args = setup(tmp_path, results=res)
+    assert bd.main(args + ["--curves-from", str(tmp_path / "stored-curves.json"), "9001", "9002"]) == 0
+    page, _, static, _ = paths(tmp_path)
+    for f in (page, static):
+        rows = data_of(f.read_text(encoding="utf-8"))["rows"]
+        spy1 = [r for r in rows if r["k"] == bd.canon(spy) and r["cm"] == 1]
+        assert len(spy1) == 1 and spy1[0]["exp"] == "9002" and spy1[0]["ret"] == 0.7      # the last run wins
+        assert len({(r["k"], r["cm"]) for r in rows}) == len(rows) == 3                   # one per setting and cost
+
+
+def test_the_template_keys_the_row_map_by_setting_and_cost_alone():
+    t = bd.TEMPLATE.read_text(encoding="utf-8")
+    assert 'M.set([r.k,r.cm].join("|"),r)' in t and "r.exp,r.k,r.cm" not in t
