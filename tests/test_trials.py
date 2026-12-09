@@ -592,3 +592,70 @@ def test_25_6_a12_registry_lines_pass_the_day_to_every_line_and_the_default_is_s
     doc = forward([QQQ_VT, SPY])
     assert {d["recorded"] for d in ld.registry_lines(doc, ROOT / "results", "2026-12-07")} == {"2026-12-07"}
     assert {d["recorded"] for d in ld.registry_lines(doc, None)} == {"2026-12-08"}         # no day given: the clock
+
+
+# ---- spec 28.5: the registry's return series, correlation and clusters on hand figures (MU-U) ----
+
+def test_mu_u_returns_from_curve_is_the_return_after_the_first_point():
+    # 110 / 100 - 1 = 0.1 on the second date; the first point has no return
+    assert trials.returns_from_curve([["2026-01-02", 100], ["2026-01-05", 110]]) == [["2026-01-05", 0.1]]
+    # 100 -> 110 -> 99: +0.1, then 99 / 110 - 1 = -0.1
+    assert trials.returns_from_curve([["2026-01-02", 100], ["2026-01-05", 110], ["2026-01-06", 99]]) == \
+        [["2026-01-05", 0.1], ["2026-01-06", -0.1]]
+
+
+def _mu_u_dates(n=20):
+    return [f"2026-02-{d:02d}" for d in range(1, n + 1)]
+
+
+def _mu_u_series(values):
+    return [[d, v] for d, v in zip(_mu_u_dates(len(values)), values)]
+
+
+def test_mu_u_correlation_of_a_rising_and_an_alternating_series_is_the_hand_value():
+    # x = 1..20, y = +1, -1, +1, ... over 20 dates (trials.MIN_OVERLAP).
+    # y is 1.5, 0.5, 1.5, ... (1.0 + 0.5 * (+1, -1, ...)), a series of non-zero mean.
+    # mean x 10.5, sum (x - 10.5)^2 = 20 * 399 / 12 = 665; mean y 1.0, sum (y - 1)^2 = 20 * 0.25 = 5.
+    # sum (x - 10.5)(y - 1) = 0.5 * (ten pairs of -1) = -5.
+    # r = -5 / sqrt(665 * 5) = -5 / 57.6628 = -0.086711
+    x = _mu_u_series([float(i) for i in range(1, 21)])
+    y = _mu_u_series([1.0 + 0.5 * (1.0 if i % 2 == 0 else -1.0) for i in range(20)])
+    assert len(x) == trials.MIN_OVERLAP
+    r = trials.correlation(x, y)
+    assert r == pytest.approx(-0.086711, abs=1e-5)
+    assert r != pytest.approx(1.0)
+    assert trials.correlation(y, x) == pytest.approx(r)
+    # 19 common dates is under MIN_OVERLAP: not known, however clear the pattern
+    assert trials.correlation(x[:19], y[:19]) is None
+
+
+# Period-4 patterns over 20 dates, each of mean 0 and sum of squares 20 (so a correlation is a cosine):
+#   s = 1,1,-1,-1   t = 1,-1,-1,1   p = 1,-1,1,-1   (pairwise orthogonal)
+#   A = s + p = 2,0,0,-2   B = t + p = 2,-2,0,0   sum A^2 = sum B^2 = 8 a period, sum A B = 4 a period
+#   so corr(A, B) = 0.5, corr(A, 2A) = 1. The cut is 0.7.
+def _mu_u_ab():
+    a = [v * 0.01 for v in [2, 0, 0, -2] * 5]
+    b = [v * 0.01 for v in [2, -2, 0, 0] * 5]
+    return a, b
+
+
+def test_mu_u_correlation_of_the_two_patterns_is_one_half():
+    a, b = _mu_u_ab()
+    assert trials.correlation(_mu_u_series(a), _mu_u_series(b)) == pytest.approx(0.5)
+    assert trials.correlation(_mu_u_series(a), _mu_u_series([2 * v for v in a])) == pytest.approx(1.0)
+
+
+def test_mu_u_clusters_of_two_near_identical_pairs_are_the_two_pairs():
+    # average link between the pairs: four correlations of 0.5 over 2 * 2 members = 0.5, under 0.7.
+    # `*` for `/` in the sum, or `/` for `*` in the member product, would read it as 2.0 or 8.0.
+    a, b = _mu_u_ab()
+    series = [_mu_u_series(a), _mu_u_series([2 * v for v in a]), _mu_u_series(b), _mu_u_series([2 * v for v in b])]
+    got = trials.clusters(series)
+    assert sorted(sorted(g) for g in got) == [[0, 1], [2, 3]]
+
+
+def test_mu_u_clusters_of_a_pair_and_a_third_correlated_at_one_half():
+    a, b = _mu_u_ab()
+    series = [_mu_u_series(a), _mu_u_series([2 * v for v in a]), _mu_u_series(b)]
+    assert sorted(sorted(g) for g in trials.clusters(series)) == [[0, 1], [2]]          # 0.5 < 0.7
+    assert sorted(sorted(g) for g in trials.clusters(series, cut=0.4)) == [[0, 1, 2]]   # 0.5 >= 0.4

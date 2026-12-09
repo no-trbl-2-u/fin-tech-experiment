@@ -591,3 +591,108 @@ def test_vol_target_rejects_bad_rebalance():
     for bad in ("daily", "Monthly", None, True, 1):
         with pytest.raises(ValueError, match="rebalance"):
             VolTarget(BuyAndHold("SPY"), rebalance=bad)
+
+
+# --- spec 28.1: vol target arithmetic and last-completed-week rule (MU-P, MU-T) ---
+def _mu_days(n, start=date(2024, 1, 1)):
+    """n consecutive weekdays from a Monday; no exchange calendar (bare containers)."""
+    from datetime import timedelta
+    out, d = [], start
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def _mu_alt(n, start=100.0):
+    """n closes: start, then alternately x1.01 and x0.99 (n - 1 returns, +1% first)."""
+    out = [start]
+    for i in range(n - 1):
+        out.append(out[-1] * (1.01 if i % 2 == 0 else 0.99))
+    return out
+
+
+def _mu_scale(closes, target, week_end=True, **kw):
+    v = VolTarget(BuyAndHold("SPY"), target=target, **kw)
+    return v.scale(make_bars(_mu_days(len(closes)), closes), Context(NOW, False, week_end))
+
+
+# Hand working for A1. 22 closes, 21 returns: 11 of +0.01 and 10 of -0.01.
+#   sum = 0.01, mean = 0.01/21 = 0.00047619
+#   sum of squared deviations = 21 * 0.0001 - 21 * mean^2 = 0.0021 - 0.00000476 = 0.00209524
+#   sample variance = 0.00209524 / 20 = 0.000104762, sd = 0.0102353
+#   volatility = sd * sqrt(252) = 0.0102353 * 15.8745 = 0.162481
+#   raw weight = min(1, target / 0.162481): 0.1625 -> 1.00012 -> 1.0; 0.162 -> 0.99704 and
+#   0.16 -> 0.98474, both floor to 0.75 on the 0.25 step.
+# Mutant figures: 365 days gives 0.19555 (0.1625 -> 0.83 -> 0.75); divisor n gives 0.158566 and
+#   n + 1 less (0.16 -> 1.0); r + mean gives 0.16322 (0.1625 -> 0.75); a shorter or longer window
+#   moves the sd (see the prefix test).
+@pytest.mark.parametrize("target, want", [(0.1625, 1.0), (0.162, 0.75), (0.16, 0.75)])
+def test_mu_p_vol_target_scale_on_moving_prices(target, want):
+    assert _mu_scale(_mu_alt(22), target) == want
+
+
+def test_mu_p_vol_target_needs_lookback_plus_one_closes_and_windows_the_last_lookback_returns():
+    assert _mu_scale(_mu_alt(21), 0.1625) == 0.0
+    assert _mu_scale(_mu_alt(22), 0.1625) == 1.0
+    # Two earlier closes (50, then 100) sit before the 22 alternating closes. The window is
+    # the last 22 closes (21 returns), so the +100% jump is outside it: same figures as above.
+    closes = [50.0] + _mu_alt(22)
+    assert _mu_scale(closes, 0.1625) == 1.0
+    # one return fewer (20 returns, 10 up 10 down, mean 0): sd = sqrt(0.002 / 19) = 0.010260,
+    # vol 0.162875, 0.1625 / 0.162875 = 0.9977 -> 0.75. A window one bar short gives that.
+    assert _mu_scale(_mu_alt(21), 0.1625, lookback=20) == 0.75
+
+
+def test_mu_p_vol_target_365_periods_is_a_different_scale():
+    # vol at 365 days = 0.0102353 * sqrt(365) = 0.19555; 0.1625 / 0.19555 = 0.831 -> 0.75
+    assert _mu_scale(_mu_alt(22), 0.1625, periods=365) == 0.75
+
+
+def _mu_mid_week_bars():
+    """33 weekdays (Mon 2024-01-01 to Wed of week 7): calm +-0.1% for 30 bars, then a running
+    week of big moves on every one of its three days."""
+    calm = [100.0]
+    for i in range(29):
+        calm.append(calm[-1] * (1.001 if i % 2 == 0 else 0.999))
+    last = calm[-1]
+    closes = calm + [last * 1.2, last * 1.2 * 0.8, last * 1.2 * 0.8 * 1.25]
+    return make_bars(_mu_days(33), closes)
+
+
+def test_mu_p_vol_target_mid_week_uses_the_last_completed_week_and_only_a_running_week_is_cash():
+    bars = _mu_mid_week_bars()
+    v = VolTarget(BuyAndHold("SPY"))
+    cut = [b for b in bars if b.date.isocalendar()[:2] != bars[-1].date.isocalendar()[:2]]
+    assert len(cut) == 30
+    # calm bars only: vol ~ 0.001 * sqrt(252) = 0.016, target 0.15 -> full weight
+    assert v.scale(cut, Context(NOW, False, True)) == 1.0
+    assert v.scale(bars, Context(NOW, False, False)) == 1.0       # mid-week: the running week is out
+    # on a week-end the running week counts: three +-20% moves give a volatility far over 0.15
+    assert v.scale(bars, Context(NOW, False, True)) == 0.0
+    # only bars of the running week (Mon to Wed, one week), mid-week: nothing completed, cash
+    one_week = make_bars(_mu_days(3), [100.0, 101.0, 100.0])
+    assert v.scale(one_week, Context(NOW, False, False)) == 0.0
+
+
+def test_mu_t_weekly_trend_mid_week_uses_the_last_completed_weeks():
+    s = TrendSMAWeekly("SPY", weeks=3)
+    bars = weekly_bars([10, 12, 14, 30])
+    # mid-week: the fourth week (30) is still running; [10, 12, 14] -> 14 > 12 -> 1.0
+    assert s.week_end_closes(bars, Context(NOW, False, False)) == [10, 12, 14]
+    assert s.target_weights(bars, Context(NOW, False, False)) == {"SPY": 1.0}
+    # on a week-end all four count: window [12, 14, 30], 30 > 18.67 -> 1.0
+    assert s.week_end_closes(bars, Context(NOW, False, True)) == [10, 12, 14, 30]
+    assert s.target_weights(bars, Context(NOW, False, True)) == {"SPY": 1.0}
+
+
+# --- spec 28.2: a holding trimmed in parts is sized as a sell (MU-Q) ---
+def test_mu_q_a_partial_trim_is_one_sell_of_exact_size():
+    d = date(2024, 1, 2)
+    # target 0.5 * 1000 / 100 = 5 shares wanted, 9 held: sell exactly 4
+    orders = weights_to_orders({"SPY": 0.5}, {"SPY": 9}, 1000.0, {"SPY": 100.0}, d, buffer=0)
+    assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "sell", 4)]
+    # the same distance the other way is still one buy of 4: 5 wanted, 1 held
+    orders = weights_to_orders({"SPY": 0.5}, {"SPY": 1}, 1000.0, {"SPY": 100.0}, d, buffer=0)
+    assert [(o.symbol, o.side, o.qty) for o in orders] == [("SPY", "buy", 4)]
