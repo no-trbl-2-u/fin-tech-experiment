@@ -462,3 +462,25 @@ def test_mu3_loop_decision_55_an_unreadable_forward_file_stops_the_decision_sayi
         err = capsys.readouterr().err
         assert err.startswith("loop_decision: bad input: forward: cannot read ") and "cannot take days" not in err
         assert lines(box) is None
+
+
+# ---- 26.21 (A50): the line names the commit the scripts ran from --------------------------------
+
+def test_26_21_scripts_commit_is_stored_in_the_line(box):
+    assert run(box, extra=["--scripts-commit", "ba97809"]) == 0
+    assert lines(box)[0]["scripts_commit"] == "ba97809"
+    assert loop_log.read(str(box / "log" / "decisions.jsonl"))[0]["scripts_commit"] == "ba97809"
+
+
+def test_26_21_checkout_is_accepted_and_no_flag_leaves_the_line_as_before(box):
+    assert run(box, extra=["--scripts-commit", "checkout"]) == 0
+    assert lines(box)[0]["scripts_commit"] == "checkout"
+    assert run(box, day="2026-12-08") == 0
+    assert "scripts_commit" not in lines(box)[1]
+
+
+@pytest.mark.parametrize("bad", ["main", "BA97809", "abc12", "", "ba97809 ", "g" * 8, "a" * 41])
+def test_26_21_a_bad_scripts_commit_is_exit_2_and_writes_nothing(box, capsys, bad):
+    assert run(box, extra=["--scripts-commit", bad]) == 2
+    assert "scripts_commit" in capsys.readouterr().err
+    assert lines(box) is None

@@ -340,6 +340,9 @@ def main(argv=None, now=None):
                                      "the forward file's rules and the stored result files are added to it first")
     ap.add_argument("--results-dir", default=str(ROOT / "results"),
                     help="with --trials: stored result files to count (default: results/ of this checkout)")
+    ap.add_argument("--scripts-commit", metavar="SHA",
+                    help='the commit of origin/main the loop ran its scripts from (26.21, A50), or "checkout" when '
+                         'it ran them from the checkout; stored in the line')
     ap.add_argument("--owner-override", action="store_true",
                     help="the owner's alone: log a change the evidence bar refuses; the line records it. "
                          "The daily-loop skill never passes it")
@@ -397,6 +400,8 @@ def main(argv=None, now=None):
                 raise RefusedError("; ".join(
                     f"{k}: {v['value']!r} against {v['bar']!r}" + (f" ({v['note']})" if v["note"] else "")
                     for k, v in d["evidence"]["limbs"].items() if not v["ok"]))
+        if a.scripts_commit is not None:
+            d["scripts_commit"] = a.scripts_commit
         loop_log.check(d, existing[-1] if existing else None)       # nothing is written before the line passes
         if a.trials:
             trials.append(a.trials, pending)
