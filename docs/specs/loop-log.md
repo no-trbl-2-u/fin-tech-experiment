@@ -120,6 +120,7 @@ python3 scripts/loop_decision.py --log log/decisions.jsonl --date 2026-12-07 --b
 | `--forward` or `--forward-days` | Exactly one of the two. `--forward` is the forward file read that day, and its `days` is logged; `--forward-days N` is for a day with no forward file. |
 | `--new-rules-tried` | How many rules were tried that day that had never been tried before. 0 or more. |
 | `--scripts-commit` | Optional (26.21). The commit the scripts ran from (`git -C <main> rev-parse --short HEAD`), or `checkout`. Stored in the line as `scripts_commit`; a value that is neither is exit 2. |
+| `--expect`, `--expect-sessions`, `--expect-confidence` | Optional (31.6, A14), all three or none (one or two is exit 2, nothing written). The loop's prediction: the claim (`beats_before` on a changed line, or `beats_benchmark`), the horizon in sessions (1 to 252) and the confidence (0 to 100). Stored in the line as `expected`, after the other fields; a value out of range is exit 2 naming `expected`. It gates nothing. |
 | `--first-count` | The attempt count before the record's first line: the number in `docs/experiments/README.md`, 154 on 2026-12-04. |
 
 A rules file is `config/paper_rules.yaml`'s shape; `set_on`, `set_by` and `reason` are dropped, so the line stores the trading keys only. One candidate-style mapping without them is accepted too. Each is checked with `rule_key`.
