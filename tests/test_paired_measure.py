@@ -40,7 +40,7 @@ def _small_inputs(tmp_path, n_before=300, n_after=0):
 
 def _small(tmp_path, out, seed=7, **kw):
     args = dict(_small_inputs(tmp_path), seed=seed, paths=2, paths_noedge=2, horizons=(65,), edges=(0.10,),
-                recipes=("grw",), out_path=out, size_walks=0)
+                recipes=("grw",), out_path=out, size_walks=0, leads=(), worse=0)
     args.update(kw)
     return pm.run_measure(**args)
 
@@ -404,3 +404,117 @@ def test_the_default_is_picked_from_the_corrected_k_columns_and_written_out(tmp_
     want = pm.pick_default({n: {("grw", 65): r["grw/65"]} for n, r in d["rates"].items()}, cells=[("grw", 65)])
     assert d["picked"] == want
     assert doc["size_check"] == []
+
+
+# =========================================================================================================
+# plan/30, chunk 30.3: the lead sweep, H = 504, the smallest lead with 80% power and the worse-rule ratio (A5).
+# =========================================================================================================
+
+def test_one_look_floor_gives_bds_two_figures():
+    assert pm.one_look_floor(504, 0.5, 1, 0.0) == pytest.approx(1.765, abs=0.001)
+    assert pm.one_look_floor(504, 0.5, 168, 0.0) == pytest.approx(3.054, abs=0.001)
+
+
+def test_one_look_floor_solves_its_own_equation_and_moves_the_right_way():
+    n, rho, m, b = 252, 0.9, 7, 0.05
+    f = pm.one_look_floor(n, rho, m, b) / math.sqrt(252)
+    a = b + f
+    v = 2 * (1 - rho) + 0.5 * (a * a + b * b - 2 * a * b * rho * rho)
+    nd = pm.overfit.ND
+    assert f == pytest.approx((-nd.inv_cdf(0.05 / m) + nd.inv_cdf(0.8)) * math.sqrt(v / (n - 1)), rel=1e-9)
+    assert pm.one_look_floor(n, 0.9, 1, 0) < pm.one_look_floor(n, 0.5, 1, 0) < pm.one_look_floor(n, 0.0, 1, 0)
+    assert pm.one_look_floor(500, 0.5, 1, 0) < pm.one_look_floor(250, 0.5, 1, 0)
+    assert pm.one_look_floor(250, 0.5, 1, 0) < pm.one_look_floor(250, 0.5, 168, 0)
+    assert pm.one_look_floor(2, 0.5, 1, 0) is None or pm.one_look_floor(2, 0.5, 1, 0) > 0
+
+
+def test_smallest_lead_interpolates_between_the_bracketing_sweep_points():
+    pts = [(0.25, 0.1), (0.5, 0.5), (0.75, 0.7), (1.0, 0.9), (1.5, 1.0)]
+    assert pm.smallest_lead(pts) == pytest.approx(0.75 + 0.25 * (0.8 - 0.7) / (0.9 - 0.7))
+    assert pm.smallest_lead([(0.25, 0.8), (0.5, 0.9)]) == "at most 0.25"
+    assert pm.smallest_lead([(0.25, 0.95)]) == "at most 0.25"
+    assert pm.smallest_lead([(0.25, 0.1), (3.0, 0.79)]) == "none up to 3.0"
+    assert pm.smallest_lead([(0.25, 0.1), (0.5, 0.8)]) == pytest.approx(0.5)
+    assert pm.smallest_lead([(0.25, 0.1), (0.5, 0.9), (1.0, 0.2), (2.0, 1.0)]) == pytest.approx(0.25 + 0.25 * 0.7 / 0.8)
+    assert pm.smallest_lead([]) == "none up to 3.0"
+
+
+def test_the_sweep_and_the_worse_rule_are_the_specs_numbers():
+    assert pm.LEAD_SWEEP == (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+    assert pm.HORIZONS == (60, 126, 252, 504)
+    assert pm.WORSE_LEAD == 0.2
+
+
+def test_inject_lead_adds_lead_times_the_challengers_daily_sd_over_sqrt_252():
+    rng = random.Random(4)
+    rets = [[rng.gauss(0.0004, 0.01) for _ in range(200)] for _ in range(3)]
+    out = pm.inject_lead(rets, 1, 1.5)
+    sd1 = pm.overfit.sd(rets[1])
+    assert out[1] == pytest.approx([x + 1.5 * sd1 / math.sqrt(252) for x in rets[1]], abs=1e-15)
+    assert out[0] is rets[0] and out[2] is rets[2]
+    worse = pm.inject_lead(rets, 1, -0.2)
+    assert pm.overfit.mean(worse[1]) < pm.overfit.mean(rets[1])
+    assert pm.inject_lead(rets, 1, 0.0) == rets
+
+
+def _sweep_small(tmp_path, out=None, **kw):
+    args = dict(horizons=(90,), edges=(0.10,), leads=(0.25, 3.0), worse=0.2, paths=24, paths_noedge=24, seed=SEED30)
+    args.update(kw)
+    return _small(tmp_path, out or tmp_path / "s.json", **args)
+
+
+def test_small_cell_has_the_sweep_the_worse_rule_the_clone_and_smallest_lead_80(tmp_path):
+    out = tmp_path / "s.json"
+    doc = _sweep_small(tmp_path, out, ms=(1,))
+    kinds = {c["kind"] for c in doc["cells"]}
+    assert kinds == {"noedge", "edge", "lead", "worse", "clone"}
+    leads = sorted(c["sharpe_lead"] for c in doc["cells"] if c["kind"] == "lead")
+    assert leads == [0.25, 3.0]
+    assert [c["sharpe_lead"] for c in doc["cells"] if c["kind"] == "worse"] == [-0.2]
+    assert doc["leads"] == [0.25, 3.0] and doc["worse_lead"] == 0.2
+    names = set(pm.bar_names(doc["ms"]))
+    rows = doc["sweep"]
+    assert {r["bar"] for r in rows} == names
+    for r in rows:
+        assert r["horizon"] == 90 and r["recipe"] == "grw"
+        assert [p[0] for p in r["powers"]] == [0.25, 3.0]
+        assert "smallest_lead_80" in r and "smallest_lead_80_text" in r
+        if r["bar"] == "today":
+            assert r["one_look_floor"] is None
+        else:
+            assert r["one_look_floor"]["floor_ann"] > 0 and 0 < r["one_look_floor"]["n"] <= 90
+            assert r["m"] in doc["ms"] and r["correction"] in ("corrected", "uncorrected")
+    ws = doc["worse_rule"]
+    assert {(w["bar"]) for w in ws} == names
+    for w in ws:
+        assert w["ratio"] is None if not w["clone_rate"] else w["ratio"] == pytest.approx(w["worse_rate"] / w["clone_rate"])
+    assert "edge_reach" in doc and isinstance(doc["edge_reach_note"], str)
+    assert json.loads(out.read_text(encoding="utf-8")) == doc
+
+
+def test_power_at_lead_3_is_above_power_at_lead_0_25_and_at_no_edge(tmp_path):
+    doc = _sweep_small(tmp_path, ms=(1,))
+    def power(kind, lead=None, bar="paired_m1"):
+        c = next(c for c in doc["cells"] if c["kind"] == kind and c.get("sharpe_lead") == lead)
+        x = next(b for b in c["bars"] if b["bar"] == bar)
+        return (x.get("power") or x["chosen_adopted"])["rate"]
+    hi, lo, none = power("lead", 3.0), power("lead", 0.25), power("noedge")
+    assert hi > lo and hi > none, (hi, lo, none)
+
+
+def test_a_horizon_of_504_runs_and_is_reported(tmp_path):
+    doc = _small(tmp_path, tmp_path / "o.json", seed=SEED30, horizons=(504,), paths=2, paths_noedge=2, edges=(),
+                 leads=(3.0,), worse=0, ms=(1,), size_walks=500)
+    assert {c["horizon"] for c in doc["cells"]} == {504}
+    assert {r["horizon"] for r in doc["size_check"]} == {504}
+    lk = pm.look_bounds(1, 504)
+    assert len(lk) == 445 and min(lk) == 59 and max(lk) == 503
+
+
+def test_edges_below_the_smallest_lead_are_named(tmp_path):
+    doc = _sweep_small(tmp_path, ms=(1,), leads=(0.25, 3.0), edges=(0.02, 0.10))
+    for e in doc["edge_reach"]:
+        assert set(e) >= {"recipe", "horizon", "bar", "edge_ann", "edge_sharpe", "smallest_lead_80", "below"}
+        assert e["below"] in (True, False, None) and e["edge_sharpe"] > 0
+    assert any(e["below"] for e in doc["edge_reach"])           # 2% a year is a small Sharpe: below a lead of 0.25 to 3
+    assert "2% a year" in doc["edge_reach_note"] and "10% a year" in doc["edge_reach_note"]

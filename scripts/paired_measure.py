@@ -17,6 +17,13 @@ difference's t read as a z through engine.paired.t_to_z against the same boundar
 challengers (D131), a size check of the boundary on Gaussian walks, and `pick_default`, the absolute check that
 picks the default statistic (D132).
 
+Plan/30 (chunk 30.3) adds H = 504, a sweep of yearly Sharpe leads (LEAD_SWEEP, a constant daily return of lead times
+the challenger's daily sd on that path over sqrt(252) added to one randomly chosen challenger), the smallest lead
+with 80% power per recipe, horizon and bar by linear interpolation between the bracketing sweep points ("at most
+0.25", "none up to 3.0"), the one-look floor beside it (`one_look_floor`, BD's "A's form"), a worse-rule cell (one
+challenger 0.2 of Sharpe below its no-edge self) with its adoption rate against a clone's (the same challenger on the
+same paths with no edge), and a list of where spec 21's 2%, 5% and 10% edges fall below the smallest lead seen.
+
 Bars, all through the same change loop (limbs 1 to 3 applied to every one, limbs 5 and 6 not simulated, so a
 false-pass rate here is an upper bound on the full bar's):
   today        limb 4 alone: overfit.dsr_of of the challenger at N = 168 over the eight candidates' returns, bar 0.95
@@ -60,9 +67,12 @@ from engine.paired_bounds import spending_bounds  # noqa: E402
 
 SEED = 20261208
 PATHS, PATHS_NOEDGE = 1000, 4000
-HORIZONS = (60, 126, 252)
+HORIZONS = (60, 126, 252, 504)
 EDGES = (0.02, 0.05, 0.10)
 MS = (1, 39, 168)              # K, the challengers in the cell, is added at the run (D131)
+LEAD_SWEEP = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0)   # yearly Sharpe leads of the sweep (D136)
+WORSE_LEAD = 0.2               # the worse rule is this far below its no-edge Sharpe (D136)
+TARGET_POWER = 0.8
 LEADS = (0.0, 0.2)             # the lead floors d the paired test is scored at (D135)
 SIZE_WALKS = 200_000           # Gaussian walks per (H, m) in the boundary's size check (A3)
 MAX_NOEDGE_RATE = 0.075        # D132: 1.5 times 0.05, read at m = K with the look boundary, on the point estimate
@@ -284,6 +294,58 @@ def inject_edge(rets, idx, edge_ann):
     return out
 
 
+def inject_lead(rets, idx, lead):
+    """A copy of `rets` with a yearly Sharpe lead added to candidate `idx` as a constant daily return of lead times
+    the candidate's daily sd on this path over sqrt(252) (D136); a negative lead makes it worse. Others are shared."""
+    if not lead:
+        return list(rets)
+    out = list(rets)
+    add = lead * overfit.sd(rets[idx]) / math.sqrt(TRADING_DAYS)
+    out[idx] = [x + add for x in rets[idx]]
+    return out
+
+
+def one_look_floor(n, rho, m, b=0.0):
+    """BD's "A's form" of the smallest yearly Sharpe lead a single look at n returns sees with 80% power at level
+    0.05 / m: the per-day delta solving delta = (z_{1 - 0.05/m} + z_{0.8}) sqrt(V / (n - 1)), V = 2 (1 - rho) +
+    0.5 (a^2 + b^2 - 2 a b rho^2), a = b + delta, b the incumbent's daily Sharpe; returns delta sqrt(252), or None
+    when n is too small for a solution."""
+    if n < 3:
+        return None
+    nd = overfit.ND
+    c = -nd.inv_cdf(ALPHA / m) + nd.inv_cdf(TARGET_POWER)
+
+    def gap(delta):
+        a = b + delta
+        v = 2 * (1 - rho) + 0.5 * (a * a + b * b - 2 * a * b * rho * rho)
+        return delta - c * math.sqrt(max(v, 0.0) / (n - 1))
+
+    lo, hi = 0.0, 1.0
+    while gap(hi) <= 0:
+        hi *= 2
+        if hi > 1e6:
+            return None
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if gap(mid) <= 0 else (lo, mid)
+    return hi * math.sqrt(TRADING_DAYS)
+
+
+def smallest_lead(points, target=TARGET_POWER):
+    """The smallest sweep lead with at least `target` power, by linear interpolation between the two sweep points
+    whose power brackets it: a float, "at most <first lead>" when the first point already reaches it, or "none up
+    to <last lead>" when none does. `points` is [(lead, power), ...] rising in lead."""
+    pts = sorted(points)
+    if not pts:
+        return f"none up to {float(LEAD_SWEEP[-1])}"
+    if pts[0][1] >= target:
+        return f"at most {float(pts[0][0])}"
+    for (l0, p0), (l1, p1) in zip(pts, pts[1:]):
+        if p1 >= target:
+            return l0 + (target - p0) * (l1 - l0) / (p1 - p0)
+    return f"none up to {float(pts[-1][0])}"
+
+
 def bar_names(ms=MS, ds=LEADS):
     """today, then per m: the paired test at each lead floor uncorrected and corrected, the scaled difference
     uncorrected and corrected (at d = 0 only: a Sharpe floor has no meaning for it, D133)."""
@@ -348,6 +410,7 @@ class Tally:
         self.first = []
 
     def add(self, changes, edge_idx):
+        """`edge_idx`: the randomly chosen challenger (the one that holds the edge in an edge cell)."""
         self.paths += 1
         if changes:
             self.any += 1
@@ -356,17 +419,28 @@ class Tally:
             self.edge_any += edge_idx is not None and any(i == edge_idx for _, i in changes)
         self.changes += len(changes)
 
-    def report(self, horizon, edge):
+    def report(self, horizon, chosen_key=None):
+        """`chosen_key` names how often the chosen challenger was adopted: "power" in an edge or lead cell,
+        "worse_adopted" in the worse-rule cell, "chosen_adopted" in the cells with no edge."""
         def rate(k):
             lo, hi = wilson(k, self.paths)
             return {"k": k, "n": self.paths, "rate": k / self.paths if self.paths else None, "wilson95": [lo, hi]}
         out = {"any_change": rate(self.any),
                "median_first_pass": statistics.median(self.first) if self.first else None,
                "changes_per_year": self.changes / self.paths * TRADING_DAYS / horizon if self.paths else None}
-        if edge:
-            out["power"] = rate(self.edge_any)             # the edge challenger was adopted at some change
-            out["power_first"] = rate(self.edge_first)     # the first change on the path went to it
+        if chosen_key:
+            out[chosen_key] = rate(self.edge_any)          # the chosen challenger was adopted at some change
+            if chosen_key == "power":
+                out["power_first"] = rate(self.edge_first)     # the first change on the path went to it
         return out
+
+
+def _corr(x, y):
+    mx, my = overfit.mean(x), overfit.mean(y)
+    sx, sy = overfit.sd(x), overfit.sd(y)
+    if sx <= 0 or sy <= 0:
+        return 0.0
+    return sum((a - mx) * (b - my) for a, b in zip(x, y)) / (len(x) - 1) / (sx * sy)
 
 
 def incumbent_index(rules, incumbent_path):
@@ -377,13 +451,83 @@ def incumbent_index(rules, incumbent_path):
     raise ValueError(f"the incumbent in {incumbent_path} is not among the candidates")
 
 
+CHOSEN_KEY = {"noedge": "chosen_adopted", "clone": "chosen_adopted", "edge": "power", "lead": "power",
+              "worse": "worse_adopted"}
+
+
+def _median(xs):
+    return statistics.median(xs) if xs else None
+
+
+def sweep_rows(tallies, recipes, horizons, names, leads, floors, ms):
+    """One row per (recipe, horizon, bar): the sweep's powers, the smallest lead with 80% power and the one-look
+    floor beside it (not for today's bar, which has no m)."""
+    rows = []
+    for recipe in recipes:
+        for h in horizons:
+            for nm in names:
+                kind, m, corr, d = parse_bar(nm)
+                pts = [(l, tallies[(recipe, h, "lead", l, nm)].report(h, "power")["power"]["rate"]) for l in leads
+                       if (recipe, h, "lead", l, nm) in tallies]
+                sm = smallest_lead(pts)
+                fl = floors.get((recipe, h, m)) if m else None
+                rows.append({"recipe": recipe, "horizon": h, "bar": nm, "m": m,
+                             "correction": None if kind == "today" else ("corrected" if corr else "uncorrected"),
+                             "d": d, "powers": [list(p) for p in pts],
+                             "smallest_lead_80": sm if isinstance(sm, float) else None,
+                             "smallest_lead_80_text": sm if isinstance(sm, str) else f"{sm:.4f}",
+                             "one_look_floor": fl})
+    return rows
+
+
+def edge_reach(rows, edge_sharpe, recipes, horizons, edges):
+    """For each spec 21 edge (a yearly return edge, taken to Sharpe by the challenger's yearly sd on the cell's
+    paths, median), whether it is below the smallest lead with 80% power: True, False, or None when the sweep only
+    says "at most <first lead>" and the edge is under it."""
+    out = []
+    for r in rows:
+        for e in edges:
+            es = edge_sharpe.get((r["recipe"], e))
+            if es is None:
+                continue
+            if r["smallest_lead_80"] is not None:
+                below = es < r["smallest_lead_80"]
+            elif r["smallest_lead_80_text"].startswith("none"):
+                below = True
+            else:
+                first = float(r["smallest_lead_80_text"].split()[-1])
+                below = False if es >= first else None
+            out.append({"recipe": r["recipe"], "horizon": r["horizon"], "bar": r["bar"], "edge_ann": e,
+                        "edge_sharpe": es, "smallest_lead_80": r["smallest_lead_80"],
+                        "smallest_lead_80_text": r["smallest_lead_80_text"], "below": below})
+    return out
+
+
+def edge_reach_note(reach, edges):
+    if not reach:
+        return "no lead sweep or no edge cell was run, so no edge is compared with the smallest lead seen"
+    parts = []
+    for e in edges:
+        rs = [x for x in reach if x["edge_ann"] == e]
+        if not rs:
+            continue
+        below = sum(x["below"] is True for x in rs)
+        med = _median([x["edge_sharpe"] for x in rs])
+        parts.append(f"{e * 100:g}% a year (median Sharpe lead {med:.2f}) is below the smallest lead with 80% power "
+                     f"in {below} of {len(rs)} readings")
+    return "; ".join(parts) + ". A reading is a recipe, horizon and bar; the edge's Sharpe is its return over the " \
+        "challenger's yearly sd."
+
+
 def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.CANDIDATES, incumbent_path=INCUMBENT,
                 limits_path=LIMITS, costs_path=COSTS, seed=SEED, paths=PATHS, paths_noedge=PATHS_NOEDGE,
-                horizons=HORIZONS, edges=EDGES, recipes=pp.RECIPES, ms=MS, size_walks=SIZE_WALKS, out_path=None):
+                horizons=HORIZONS, edges=EDGES, recipes=pp.RECIPES, ms=MS, size_walks=SIZE_WALKS,
+                leads=LEAD_SWEEP, worse=WORSE_LEAD, out_path=None):
     """Run the measurement; write the JSON to `out_path` (sorted keys, no timestamp: the same seed gives the same
-    bytes) and return it. `paths_noedge` paths a no-edge cell, the first `paths` of them also run with each edge.
-    K, the challengers in the cell, is always among the `ms`. `size_walks` Gaussian walks a (horizon, m) check the
-    boundary's size (0 skips it)."""
+    bytes) and return it. `paths_noedge` paths a no-edge cell, the first `paths` of them also run with each edge,
+    each lead of the sweep `leads`, and (when `worse` is above 0) the worse rule at `worse` below its Sharpe and a
+    clone (no edge, the same chosen challenger) on those paths. K, the challengers in the cell, is always among
+    the `ms`. `size_walks` Gaussian walks a (horizon, m) check the boundary's size (0 skips it)."""
     if not horizons or min(horizons) < MIN_SESSIONS:
         raise ValueError(f"every horizon must be at least {MIN_SESSIONS} sessions")
     params = pp.tuning_params(spy_path, qqq_path)           # the only way a bar enters: the clamped loader
@@ -392,14 +536,27 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
     inc = incumbent_index(rules, incumbent_path)
     K = len(rules) - 1
     ms = tuple(sorted(set(ms) | {K}))
+    leads = tuple(sorted(leads))
     hmax, names = max(horizons), bar_names(ms)
-    tallies = {}
+    tallies, rho_b, edge_sh = {}, {}, {}
     for recipe in recipes:
         for p in range(paths_noedge):
             rets = pp.simulate_path(recipe, params, hmax, random.Random(f"{seed}/{recipe}/{p}"), rules, limits, costs)
             edge_idx = random.Random(f"{seed}/{recipe}/{p}/edge").choice([i for i in range(len(rules)) if i != inc])
-            for edge in (0.0,) + (tuple(edges) if p < paths else ()):
-                bars = PathBars(inject_edge(rets, edge_idx, edge))
+            variants = [("noedge", 0.0, rets)]
+            if p < paths:
+                sd_ann = overfit.sd(rets[edge_idx]) * math.sqrt(TRADING_DAYS)
+                variants += [("edge", e, inject_edge(rets, edge_idx, e)) for e in edges]
+                variants += [("lead", l, inject_lead(rets, edge_idx, l)) for l in leads]
+                if worse:
+                    variants += [("worse", -worse, inject_lead(rets, edge_idx, -worse)), ("clone", 0.0, rets)]
+                for e in edges:
+                    edge_sh.setdefault((recipe, e), []).append(e / sd_ann if sd_ann > 0 else 0.0)
+                for h in horizons:
+                    rho_b.setdefault((recipe, h), []).append(
+                        (_corr(rets[edge_idx][:h], rets[inc][:h]), overfit.mean(rets[inc][:h]) / overfit.sd(rets[inc][:h])))
+            for kind, value, vr in variants:
+                bars = PathBars(vr)
                 for name in names:
                     corrected = parse_bar(name)[2]
                     full = None if corrected else run_peeks(len(rules), inc, hmax, bars.bar(name))
@@ -408,31 +565,58 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                         # read a horizon off the longest run (the run is causal)
                         ch = run_peeks(len(rules), inc, h, bars.bar(name, h)) if corrected else \
                             [c for c in full if c[0] <= h]
-                        t = tallies.setdefault((recipe, h, edge, name), Tally())
-                        t.add(ch, edge_idx if edge else None)
+                        t = tallies.setdefault((recipe, h, kind, value, name), Tally())
+                        t.add(ch, edge_idx)
     cells = []
     for recipe in recipes:
         for h in horizons:
-            for edge in (0.0,) + tuple(edges):
-                if (recipe, h, edge, names[0]) not in tallies:
-                    continue
-                n = tallies[(recipe, h, edge, names[0])].paths
-                cells.append({"recipe": recipe, "horizon": h, "edge_ann": edge, "paths": n,
-                              "bars": [{"bar": nm, **tallies[(recipe, h, edge, nm)].report(h, edge)} for nm in names]})
+            for kind, vals in (("noedge", (0.0,)), ("edge", tuple(edges)), ("lead", leads),
+                               ("worse", (-worse,) if worse else ()), ("clone", (0.0,) if worse else ())):
+                for v in vals:
+                    if (recipe, h, kind, v, names[0]) not in tallies:
+                        continue
+                    n = tallies[(recipe, h, kind, v, names[0])].paths
+                    cells.append({"recipe": recipe, "horizon": h, "kind": kind, "paths": n,
+                                  "edge_ann": v if kind in ("noedge", "edge") else None,
+                                  "sharpe_lead": v if kind in ("lead", "worse") else None,
+                                  "bars": [{"bar": nm, **tallies[(recipe, h, kind, v, nm)].report(h, CHOSEN_KEY[kind])}
+                                           for nm in names]})
     size = [r for h in horizons for r in boundary_size(h, ms, walks=size_walks, seed=seed)] if size_walks else []
     cell_keys = [(r, h) for r in recipes for h in horizons]
     rates = {MEMMEL: {}, SCALED: {}}
     for c in cells:
-        if c["edge_ann"] == 0.0:
+        if c["kind"] == "noedge":
             by = {x["bar"]: x["any_change"]["rate"] for x in c["bars"]}
             rates[MEMMEL][(c["recipe"], c["horizon"])] = by[f"paired_m{K}_corr"]
             rates[SCALED][(c["recipe"], c["horizon"])] = by[f"scaled_m{K}_corr"]
-    todays = {(c["recipe"], c["horizon"]): x["any_change"]["rate"] for c in cells if c["edge_ann"] == 0.0
+    todays = {(c["recipe"], c["horizon"]): x["any_change"]["rate"] for c in cells if c["kind"] == "noedge"
               for x in c["bars"] if x["bar"] == "today"}
     picked = pick_default(rates, todays=todays, cells=cell_keys)
+    floors = {}
+    for (recipe, h), rb in rho_b.items():
+        rho, b = _median([x[0] for x in rb]), _median([x[1] for x in rb])
+        for m in ms:
+            f = one_look_floor(h, rho, m, b)
+            floors[(recipe, h, m)] = {"n": h, "rho": rho, "incumbent_daily_sharpe": b, "m": m, "floor_ann": f}
+    rows = sweep_rows(tallies, recipes, horizons, names, leads, floors, ms) if leads else []
+    wr = []
+    if worse:
+        for recipe in recipes:
+            for h in horizons:
+                for nm in names:
+                    w = tallies.get((recipe, h, "worse", -worse, nm))
+                    c = tallies.get((recipe, h, "clone", 0.0, nm))
+                    if w is None or c is None:
+                        continue
+                    wrate = w.report(h, "worse_adopted")["worse_adopted"]["rate"]
+                    crate = c.report(h, "chosen_adopted")["chosen_adopted"]["rate"]
+                    wr.append({"recipe": recipe, "horizon": h, "bar": nm, "worse_rate": wrate, "clone_rate": crate,
+                               "ratio": wrate / crate if crate else None})
+    sh = {k: _median(v) for k, v in edge_sh.items()}
+    reach = edge_reach(rows, sh, recipes, horizons, edges) if rows else []
     doc = {"seed": seed, "paths": paths, "paths_noedge": paths_noedge, "horizons": list(horizons),
-           "edges": list(edges), "recipes": list(recipes), "ms": list(ms), "K": K, "ds": list(LEADS),
-           "n_trials": N_TRIALS,
+           "edges": list(edges), "leads": list(leads), "worse_lead": worse, "recipes": list(recipes),
+           "ms": list(ms), "K": K, "ds": list(LEADS), "n_trials": N_TRIALS,
            "candidates": [paper_rules.label(r) for r in rules], "incumbent": inc,
            "tuning_returns": len(params["rs"]), "tuning_last_date": params["dates"][-1].isoformat(),
            "path_seeds": "random.Random(f'{seed}/{recipe}/{path}'), edge pick '/edge'",
@@ -441,6 +625,7 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                        "rule": "first of memmel, scaled_difference with a no-edge any-change rate at most the limit "
                                "in every recipe and horizon (corrected, m = K, d = 0, point estimate), else none",
                        "rates": {nm: {f"{r}/{h}": v for (r, h), v in sorted(rt.items())} for nm, rt in rates.items()}},
+           "sweep": rows, "worse_rule": wr, "edge_reach": reach, "edge_reach_note": edge_reach_note(reach, edges),
            "cells": cells}
     if out_path is not None:
         out = Path(out_path)
@@ -462,12 +647,14 @@ def main(argv=None):
     ap.add_argument("--edges", type=_csv(float), default=EDGES)
     ap.add_argument("--recipes", type=_csv(str), default=pp.RECIPES)
     ap.add_argument("--size-walks", type=int, default=SIZE_WALKS, help="Gaussian walks a (horizon, m) in the size check")
+    ap.add_argument("--leads", type=_csv(float), default=LEAD_SWEEP, help="yearly Sharpe leads of the sweep")
+    ap.add_argument("--worse", type=float, default=WORSE_LEAD, help="the worse rule's Sharpe deficit (0 skips)")
     ap.add_argument("--out", type=Path, default=None, help="default results/paired-measure-seed<seed>.json")
     a = ap.parse_args(argv)
     out = a.out or ROOT / "results" / f"paired-measure-seed{a.seed}.json"
     try:
         doc = run_measure(seed=a.seed, paths=a.paths, paths_noedge=a.paths_noedge, horizons=a.horizons,
-                          edges=a.edges, recipes=a.recipes, size_walks=a.size_walks, out_path=out)
+                          edges=a.edges, recipes=a.recipes, size_walks=a.size_walks, leads=a.leads, worse=a.worse, out_path=out)
     except (DataError, ValueError) as e:
         print(f"paired_measure: {e}", file=sys.stderr)
         return 2
