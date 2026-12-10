@@ -39,7 +39,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AdapterError, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
-from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
+from engine.data import NY, ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
 from engine.dt_filter import exclude_daytrade  # noqa: E402
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
@@ -62,6 +62,13 @@ class Refused(Exception):
 VIRTUAL_EQUITY_USD = 2000.0   # ADR-0024
 PAPER_BROKER = "alpaca_paper"
 RECONCILE_CASH_TOLERANCE_USD = 1.00   # D143: Alpaca's cash is to the cent; a missed fill is hundreds of dollars
+
+
+def et_date(now):
+    """The New York date of the run's clock: the session day the run belongs to. The run follows the daily
+    loop (plan/20, A6) and may start after 00:00 UTC; the UTC date would then be a day ahead of the session
+    it trades. At 23:43 UTC and at 01:15 UTC the next day the New York date is the same."""
+    return now.astimezone(NY).date()
 
 
 def recent_bars(symbol, today, lookback_days, feed, data_client, request_builder, env, now=None):
@@ -148,7 +155,7 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
             raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
         if not vis:
             raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
-        if (now.date() - vis[-1].date).days > MAX_STALE_DAYS:
+        if (et_date(now) - vis[-1].date).days > MAX_STALE_DAYS:
             raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
                           f"{MAX_STALE_DAYS} days")
         prices[sym] = vis[-1].close
@@ -225,7 +232,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     if not visible:
         raise Refused("no completed bars visible at the current time")
     last = visible[-1]
-    if (now.date() - last.date).days > MAX_STALE_DAYS:
+    if (et_date(now) - last.date).days > MAX_STALE_DAYS:
         raise Refused(f"newest completed bar {last.date} is older than {MAX_STALE_DAYS} days")
 
     if rules is not None:

@@ -17,7 +17,7 @@ on:
         default: false
         type: boolean
   schedule:
-    - cron: "43 23 * * 1-5"     # 6:43 pm EST / 7:43 pm EDT, after the 5:40 pm ET daily loop (ADR-0030); gated by vars.PAPER_RUN_ACTIVE
+    - cron: "15 1 * * 2-6"      # 01:15 UTC Tuesday to Saturday = the Monday to Friday session, after the daily loop (ADR-0030, plan/20); gated by vars.PAPER_RUN_ACTIVE
 
 # One run at a time: two jobs must never append to the same ledger.
 concurrency:
