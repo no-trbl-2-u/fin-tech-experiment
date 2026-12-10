@@ -289,3 +289,47 @@ def test_tally_counts_every_skip_reason_with_zeros():
     c = sim.tally(results)
     assert set(c) == set(sim.SKIPS) | {"trades"}
     assert c["trades"] == 2 and c[sim.ENTRY_AT_OR_BELOW_STOP] == 1 and c[sim.NO_TRIGGER] == 1
+
+
+# ---- the stop is the exact midpoint floored to the cent (no float drift) ----
+
+def _exact_stop(high_cents, low_cents):
+    return ((high_cents + low_cents) // 2) / 100       # floor of the exact midpoint, in integer cents
+
+
+def _stop_for(high, low):
+    """The stop the replay picks for a 5-minute range (09:30 bar) with this high and low."""
+    from engine.intraday import clock
+    bars = {s: flat_bar(high) for s in clock.slots(REGULAR)}
+    bars[t(9, 30)] = Bar(low, high, low, high)
+    bars[t(9, 35)] = Bar(high, high, high, high)
+    bars[t(9, 45)] = Bar(high, high + 1, high, high + 1)         # trigger: closes above the range high
+    bars[t(9, 50)] = Bar(high + 1, high + 1, high + 1, high + 1)  # entry far above the stop
+    r = sim.simulate_day(bars, REGULAR, 5, 1)
+    assert r.trade is not None, r.skip
+    return r.trade.stop
+
+
+@pytest.mark.parametrize("high,low,stop", [(10.99, 10.95, 10.97), (10.08, 10.04, 10.06),
+                                           (10.12, 10.00, 10.06), (10.12, 10.04, 10.08)])
+def test_stop_on_a_cent_midpoint_is_not_floored_below_it(high, low, stop):
+    assert (high + low) / 2 < stop                      # the float midpoint really is below the cent
+    assert _stop_for(high, low) == stop
+
+
+def test_stop_matches_exact_cent_arithmetic_for_every_cent_pair():
+    for h in range(1000, 1100):
+        for l in range(1000, h + 1):
+            assert _stop_for(h / 100, l / 100) == _exact_stop(h, l), (h, l)
+
+
+def test_a_gap_of_exactly_005_percent_is_traded():
+    # range high 100.00, low 99.90: stop 99.95; entry 100.00: gap 0.05 = exactly 0.05% of the price
+    bars = day(fill=100.0)
+    bars[t(9, 30)] = Bar(99.95, 100.00, 99.90, 99.95)
+    bars[t(9, 35)] = Bar(99.95, 100.00, 99.95, 99.95)
+    bars[t(9, 40)] = Bar(99.95, 100.00, 99.95, 99.95)
+    bars[t(9, 45)] = Bar(100.00, 100.10, 100.00, 100.05)
+    bars[t(9, 50)] = Bar(100.00, 100.02, 100.00, 100.00)
+    r = sim.simulate_day(bars, REGULAR, 15, 1)
+    assert r.skip is None and r.trade.stop == 99.95 and r.trade.entry == 100.00

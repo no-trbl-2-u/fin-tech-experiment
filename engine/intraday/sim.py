@@ -23,7 +23,7 @@ Trade = namedtuple("Trade", "entry_time entry stop target exit_time exit outcome
 DayResult = namedtuple("DayResult", "trade skip")
 
 TARGET_RS = (1, 2)
-MIN_STOP_FRACTION = 0.0005          # a stop closer than 0.05% of the entry price is not traded
+MIN_STOP_FRACTION = Decimal("0.0005")         # a stop closer than 0.05% of the entry price is not traded
 
 # outcomes
 STOP, TARGET, GAP_STOP, FLAT, FLAT_MISSING_BAR = "stop", "target", "gap_stop", "flat", "flat_missing_bar"
@@ -55,8 +55,12 @@ def _check_bars(bars, close):
             raise SimError(f"bar {slot}: high and low do not hold the open and close")
 
 
+def _dec(x):
+    return Decimal(repr(x))                              # the price as written, not its binary expansion
+
+
 def _floor_cent(x):
-    return float(Decimal(repr(x)).quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
+    return float(x.quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
 
 
 def simulate_day(bars, close, range_minutes, target_r):
@@ -76,7 +80,7 @@ def simulate_day(bars, close, range_minutes, target_r):
         return DayResult(None, RANGE_BAR_MISSING)
     high = max(bars[s].high for s in range_slots)
     low = min(bars[s].low for s in range_slots)
-    stop = _floor_cent((high + low) / 2)
+    stop = _floor_cent((_dec(high) + _dec(low)) / 2)      # exact midpoint, then floor
 
     after = slots[len(range_slots):]
     for i, slot in enumerate(after):
@@ -91,9 +95,9 @@ def simulate_day(bars, close, range_minutes, target_r):
         if eb is None:
             return DayResult(None, ENTRY_BAR_MISSING)
         entry = eb.open
-        if entry <= stop:
+        if _dec(entry) <= _dec(stop):
             return DayResult(None, ENTRY_AT_OR_BELOW_STOP)
-        if entry - stop < MIN_STOP_FRACTION * entry:
+        if _dec(entry) - _dec(stop) < MIN_STOP_FRACTION * _dec(entry):
             return DayResult(None, STOP_TOO_TIGHT)
         target = entry + target_r * (entry - stop)
         return DayResult(_exit(bars, slots, close, entry_slot, entry, stop, target), None)
