@@ -181,7 +181,8 @@ daily rule, no charter limit and no threshold of the evidence bar.
 - **A12** `scripts/daytrade_report.py` writes the day's record
   under `results/daytrade/`: each decision, order, fill and
   refusal, the pot's profit and loss, SPY's return the same day,
-  the running count of fills, and a reconcile of the pot's
+  the running count of fills, the count of decisions, orders and
+  fills by half hour of the session, and a reconcile of the pot's
   ledger against the account's `dt-` orders that names any order
   in the account held by neither track's ledger.
 - **A13** Tests prove the daily loop, the evidence bar, the
@@ -207,10 +208,12 @@ daily rule, no charter limit and no threshold of the evidence bar.
 
 Each has a default the build takes; the owner may change it.
 
-1. **How long may the session run, and what may it cost?**
-   Default: entries from 09:35 to 11:30 ET, one check near
-   15:30 ET, and the measured allowance of A15 reported before
-   A17 is armed. ADR-0009's half-allowance line applies.
+1. **What may the session cost?** The owner chose the whole
+   regular session, "and collect data on frequency of trades"
+   (`docs/interview/round-9.md`): entries from 09:35 ET until
+   30 minutes before the flat-by time. Default for the cost: the
+   measured allowance of A15 is reported before A17 is armed,
+   and ADR-0009's half-allowance line applies.
 2. **What happens when the session dies with a position open?**
    Default: the bracket's stop and target stand, and the flatten
    job closes what is left. Nothing restarts the session.
