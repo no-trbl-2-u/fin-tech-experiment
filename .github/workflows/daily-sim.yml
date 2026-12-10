@@ -72,9 +72,12 @@ jobs:
             python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
               --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
           }
+          # A symbol is a ticker (SPY) or a pair (BTC/USD). A pair is fetched as crypto into BTC_USD.csv.
           for S in $SYMS; do
-            case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac
-            fetch "$S" us_equity "$S"
+            printf '%s\n' "$S" | grep -Eq '^[A-Z]+(/[A-Z]+)?$' || { echo "bad symbol $S"; exit 1; }
+            F=$(printf '%s' "$S" | tr / _)
+            [ -e "data/forward/$F.csv" ] && continue
+            case "$S" in */*) fetch "$S" crypto "$F" ;; *) fetch "$S" us_equity "$F" ;; esac
           done
           # Bars for the fixed baselines (engine/baselines.py) that the rules did not already bring.
           # A failed fetch here fails nothing: that baseline reads "no bars" and the rules are scored.
@@ -82,7 +85,7 @@ jobs:
           for S in SPY QQQ IWM IEF; do
             [ -e "data/forward/$S.csv" ] || fetch "$S" us_equity "$S" || echo "NOTICE: no bars for $S; a baseline will read no bars."
           done
-          fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
+          [ -e "data/forward/BTC_USD.csv" ] || fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
           python scripts/forward_sim.py --bars-dir data/forward --ai-decisions ai_trader \
             --generated config/generated.yaml --out "results/forward/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4

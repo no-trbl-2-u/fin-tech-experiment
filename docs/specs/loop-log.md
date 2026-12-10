@@ -737,7 +737,7 @@ For the same inputs, `forward_start`, `last_date`, `days`, `benchmark`, `benchma
 
 ### The daily simulation fetches the baselines' bars
 
-Since chunk 12.6 (the owner allowed the one edit to `.github/workflows/daily-sim.yml` on 2026-12-05), the workflow fetches SPY, QQQ, IWM and IEF as US equities and BTC/USD as crypto into `data/forward/BTC_USD.csv`, after the rules' own symbols. A failed fetch of a baseline's bars prints a notice and fails nothing; a failed fetch of a rule's bars still stops the run.
+Since chunk 12.6 (the owner allowed the one edit to `.github/workflows/daily-sim.yml` on 2026-12-05), the workflow fetches SPY, QQQ, IWM and IEF as US equities and BTC/USD as crypto into `data/forward/BTC_USD.csv`, after the rules' own symbols. A failed fetch of a baseline's bars prints a notice and fails nothing; a failed fetch of a rule's bars still stops the run. Since chunk 20.8 the loop over the rules' symbols also takes a pair (`BTC/USD`): it fetches it as `crypto` into `BTC_USD.csv`, skips a file already there (so the baseline step does not fetch it twice), and stops the run on a symbol that is neither a ticker nor a pair.
 
 - `dual-momentum` runs. It still reads `no bars` if IWM or IEF lacks a bar on one of SPY's forward days.
 - `btc-trend` still reads `no completed bar on` the last session: the workflow ran at 21:23 UTC on weekdays (until plan/20, chunk 20.2) and the day's BTC/USD bar is complete at 00:00 UTC. Since 20.2 it runs at 00:10 UTC, Tuesday to Saturday, and the entry reads `ran`.
