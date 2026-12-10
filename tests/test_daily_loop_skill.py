@@ -1202,3 +1202,11 @@ def test_26_26_a61_the_readback_changes_no_rule_and_is_never_written_by_hand():
     text = readback_point()
     assert "changes no rule, no limit, no threshold and not the bar" in text and "nothing in it is evidence" in text
     assert "Never write `<tmp>/readback.json` by hand" in text
+
+
+def test_31_7_a16_a17_the_weekly_step_passes_forward_and_digest_and_names_the_three_sections():
+    text = readback_point()
+    assert "--forward <tmp>/forward.json" in text and "--digest <pc>/log/scorecard.jsonl" in text
+    for word in ("`expected`", "`postmortem`", "`digest`", "met, missed, not yet or not known", "regime tag",
+                 "they name the predictions, the post-mortem and the digest"):
+        assert word in text, word
