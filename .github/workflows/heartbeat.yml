@@ -1,11 +1,11 @@
 name: heartbeat
 
-# ADR-0023 T12: weekly check that an expected paper run happened.
+# ADR-0023 T12, 25.23 (D60): weekday check that an expected paper run happened.
 # Gated by the repository variable PAPER_RUN_ACTIVE == 'true' (the owner sets it when paper-run is
 # scheduled). paper-run is manual-only today, so by default this exits 0 with a notice.
 on:
   schedule:
-    - cron: "17 14 * * 1"   # Mondays 14:17 UTC
+    - cron: "17 14 * * 1-5"   # Monday to Friday 14:17 UTC
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
     env:
       PAPER_RUN_ACTIVE: ${{ vars.PAPER_RUN_ACTIVE }}
-      MAX_AGE_DAYS: "8"
+      MAX_AGE_DAYS: "4"
     steps:
       - name: Gate on PAPER_RUN_ACTIVE
         id: gate
@@ -46,14 +46,17 @@ jobs:
           if [ -f ledger.jsonl ]; then
             TS=$(tail -n 1 ledger.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["ts_utc"])')
             LAST=$(date -u -d "$TS" +%s)
-            DAYS=$(( (NOW - LAST) / 86400 ))
+            AGE=$(( NOW - LAST ))
+            DAYS=$(( AGE / 86400 ))
             DETAIL="Last ledger record on the paper-ledger branch: $TS."
           else
+            AGE=-1
             DAYS=-1
             DETAIL="The paper-ledger branch has no ledger.jsonl yet."
           fi
-          if [ "$DAYS" -ge 0 ] && [ "$DAYS" -le "$MAX_AGE_DAYS" ]; then
-            echo "Last record is $DAYS day(s) old; fine."
+          # Stale only when strictly older than MAX_AGE_DAYS, compared in seconds (a record 4.5 days old is stale).
+          if [ "$AGE" -ge 0 ] && [ "$AGE" -le $(( MAX_AGE_DAYS * 86400 )) ]; then
+            echo "Last record is $AGE second(s) old; fine."
             exit 0
           fi
           if [ "$DAYS" -ge 0 ]; then WHAT="$DAYS days"; else WHAT="$MAX_AGE_DAYS+ days (no ledger)"; fi
@@ -67,3 +70,76 @@ jobs:
           else
             gh issue create --title "$TITLE" --body "$BODY"
           fi
+
+  watch:
+    # Spec 31 chunk 31.4 (A11, D145, D146): a day the daily simulation or the PC loop did not run raises an issue within
+    # a week. Not gated by PAPER_RUN_ACTIVE: both loops run without the paper run. Reads two records, writes to neither.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAX_AGE_DAYS: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # every branch, so origin/daily-sim and origin/paper-config are there
+
+      - name: Read the newest commit time of the daily-sim branch
+        id: sim
+        run: |
+          set -e
+          LAST=""
+          RC=0
+          git rev-parse --verify --quiet origin/daily-sim >/dev/null || RC=$?
+          if [ "$RC" = "0" ]; then
+            LAST="$(git log -1 --format=%cI origin/daily-sim)"
+          elif [ "$RC" != "1" ]; then
+            echo "::error::git rev-parse failed with $RC (not 'no such branch'); not reading this as no record"
+            exit 1
+          fi
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+
+      - name: Read the date of the last decision on paper-config
+        id: loop
+        run: |
+          set -eo pipefail
+          LAST=""
+          RC=0
+          git rev-parse --verify --quiet origin/paper-config >/dev/null || RC=$?
+          if [ "$RC" = "0" ]; then
+            LISTED="$(git ls-tree --name-only origin/paper-config -- log/decisions.jsonl)"
+            if [ -n "$LISTED" ]; then
+              LAST="$(git show origin/paper-config:log/decisions.jsonl | python3 -c 'import json,sys; L=[l for l in sys.stdin.read().splitlines() if l.strip()]; print(json.loads(L[-1])["date"] if L else "")')"
+            fi
+          elif [ "$RC" != "1" ]; then
+            echo "::error::git rev-parse failed with $RC (not 'no such branch'); not reading this as no record"
+            exit 1
+          fi
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue, or comment on the open one, for each record that is stale
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LAST_SIM: ${{ steps.sim.outputs.last }}
+          LAST_LOOP: ${{ steps.loop.outputs.last }}
+        run: |
+          set -e
+          NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          check() {
+            WHAT="$1"; LAST="$2"
+            RC=0
+            python3 scripts/run_alarm.py stale --what "$WHAT" --last "$LAST" --now "$NOW" --max-days "$MAX_AGE_DAYS" \
+              --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt" || RC=$?
+            if [ "$RC" = "10" ]; then echo "$WHAT: fresh"; return 0; fi
+            if [ "$RC" != "0" ]; then exit "$RC"; fi
+            TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+            KEY="$(printf '%s' "$TITLE" | grep -o 'ak-[0-9a-f]\{8\}' | head -n 1)"
+            N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                   --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+            if [ -n "$N" ]; then
+              gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+            else
+              gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+            fi
+          }
+          check "daily-sim run" "$LAST_SIM"
+          check "PC loop decision" "$LAST_LOOP"
