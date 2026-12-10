@@ -199,8 +199,14 @@ def test_a_bar_opening_above_the_target_fills_at_the_target_even_when_its_low_re
 
 
 def test_a_bar_opening_exactly_at_the_target_fills_at_the_target_even_when_its_low_reaches_the_stop():
-    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(ENTRY_OPEN + 2 * (ENTRY_OPEN - 10.20), 11.60, 10.00, 11.45)})   # the target as the code computes it
-    assert (r.trade.outcome, r.trade.exit) == (sim.TARGET, pytest.approx(11.10))
+    # literal cent prices: entry 10.50, stop 10.20, 2R target 11.10 (the float sum is 11.100000000000001)
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(11.10, 11.60, 10.00, 11.45)})
+    assert (r.trade.outcome, r.trade.exit) == (sim.TARGET, 11.10)
+
+
+def test_a_bar_whose_high_touches_exactly_the_target_fills_at_the_target():
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(10.60, 11.10, 10.40, 11.00)})
+    assert (r.trade.outcome, r.trade.exit, r.trade.exit_time) == (sim.TARGET, 11.10, t(9, 55))
 
 
 def test_a_bar_opening_below_the_stop_fills_at_its_open_even_when_its_high_reaches_the_target():
