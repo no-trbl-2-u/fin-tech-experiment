@@ -531,6 +531,8 @@ def test_a_fill_between_reads_stops_the_run_and_sends_nothing(env, monkeypatch, 
 
         def get_orders(self, filter=None):
             out = list(self.open)
+            if getattr(filter, "status", None) is not None:      # 35.3: the all-orders reads of engine.dt_filter
+                return out                                       # are not the open listing this test counts
             self.calls += 1
             if self.calls == 2:          # the listing inside positions()
                 self.open = []

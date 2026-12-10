@@ -1,0 +1,519 @@
+"""The ONE way a day-trading paper order is sent (spec 35, chunk 35.5, A6 to A8; ADR-0049, ADR-0013).
+
+  python3 scripts/daytrade_order.py [--ledger PATH] status
+  python3 scripts/daytrade_order.py [--ledger PATH] buy --decision decision.json [--dry]
+  python3 scripts/daytrade_order.py [--ledger PATH] refresh
+
+Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
+decision record and sends one bracket (entry, stop, target) to the Alpaca PAPER endpoint, and it fails closed:
+anything it cannot read or check is a refusal. Long only, whole shares. The AI session is told to place an order
+by no other means.
+
+  status   the pot's state as JSON (cash, equity, positions, trades left, latches, the entry window, the market
+           clock), so the session can look before it decides. Writes nothing.
+  buy      refuses, sends nothing, writes a `refusal` record, prints the reasons and exits 1 when: the decision
+           record is missing or invalid; the market is closed or it is outside the entry window; the day's trades
+           are taken; the stop is at or above the entry or the target at or below it; the quote is stale, crossed
+           or has moved away from the decision; the sized quantity is zero; the position would pass the cap; the
+           pot's cash is short; a latch is set; the governor refuses; the config, limits or ledger cannot be read.
+           Otherwise: the decision record goes into the ledger FIRST (kind `decision`, carrying the client order id
+           `dt-<date>-<n>-<uuid>` and the whole decision), then submit_bracket judges the POT's state (not the
+           account's) and sends. A failure to write the decision stops the order. --dry does all of it but the
+           send: it writes a `dry_run` note, no order record, so it counts as no trade.
+  refresh  asks Alpaca about the orders still open in the ledger and writes their fills (the entry, and the stop or
+           target leg when one fills); prints what changed. Run it before `buy` and after a position may have
+           exited.
+
+Exit codes: 0 an order was sent, a dry run completed, or a read command worked; 1 a refusal or a failure that sent
+nothing (or may have sent: see `send_failed`); 2 a usage error or an unexpected error.
+Output is one JSON object on stdout. A client exception is named by its type only; keys are never read here, put
+in a record or printed. There is no option for an account, an endpoint or real-money trading: the broker is built with
+paper=True, and the ledger path is the one argument. The default ledger is git-ignored; it travels on its own
+branch, `daytrade-ledger`, moved by a later chunk.
+"""
+import argparse
+import json
+import os
+import sys
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from engine import governor  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, BracketOrder  # noqa: E402
+from engine.broker import Fill, Pending, Rejection  # noqa: E402
+from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade import decision as dec  # noqa: E402
+from engine.daytrade import pot  # noqa: E402
+from engine.ledger import Ledger  # noqa: E402
+
+UTC = timezone.utc
+NY = ZoneInfo("America/New_York")
+DEFAULT_LEDGER = ROOT / "data" / "daytrade" / "ledger.jsonl"      # data/daytrade/ is git-ignored
+SOURCE = "daytrade_order"
+ASK_TOLERANCE_OF_RISK = Decimal("0.10")    # D?daytrade-ask-tolerance: the ask may sit this share of the risk above the entry
+MIN_TOLERANCE = Decimal("0.01")
+QUOTE_MAX_AGE_SECONDS = 60                 # the same line engine.daytrade.data draws for a stale quote
+STALE_MINUTES = 30                         # refresh reports an order open this long as stale (it never cancels)
+
+
+class UsageError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise UsageError(f"usage: {message}")
+
+
+def _parser():
+    ap = _Parser(prog="daytrade_order.py", description=__doc__.split("\n")[0])
+    ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file")
+    sub = ap.add_subparsers(dest="command", required=True, parser_class=_Parser)
+    sub.add_parser("status")
+    b = sub.add_parser("buy")
+    b.add_argument("--decision", required=True, help="the decision record: a JSON file")
+    b.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
+    sub.add_parser("refresh")
+    return ap
+
+
+# ---- what is injected in tests, and what is real ---------------------------------------------------------------------
+
+def default_broker(ledger, limits, cfg, stop_path):
+    """The paper broker for the pot: paper=True always, the config's broker name in every record. Keys come from
+    the environment inside the adapter, which refuses without a pair and never stores or prints them."""
+    return AlpacaPaperBroker(ledger, limits, cfg.pot_usd, paper=True, stop_path=stop_path, broker_name=cfg.broker)
+
+
+@dataclass
+class Deps:
+    now: object = None            # () -> aware datetime
+    clock: object = None          # () -> engine.daytrade.data.clock's dict
+    quote: object = None          # (symbol) -> engine.daytrade.data.quote's dict
+    make_broker: object = None    # (ledger, limits, cfg, stop_path) -> a broker
+    config_path: object = dtconfig.CONFIG_PATH
+    limits_path: object = dtconfig.LIMITS_PATH
+    stop_path: object = DEFAULT_STOP_PATH
+
+
+def _fill_deps(d, env):
+    """Real defaults for what a caller did not inject. The data context (alpaca-py) is built only when asked for."""
+    holder = {}
+
+    def ctx():
+        if "ctx" not in holder:
+            from engine.daytrade import data
+            holder["ctx"] = data.build_context(env)
+        return holder["ctx"]
+
+    def real_clock():
+        from engine.daytrade import data
+        return data.clock(ctx())
+
+    def real_quote(symbol):
+        from engine.daytrade import data
+        return data.quote(ctx(), symbol)
+    return Deps(now=d.now or (lambda: datetime.now(UTC)), clock=d.clock or real_clock, quote=d.quote or real_quote,
+                make_broker=d.make_broker or default_broker, config_path=d.config_path, limits_path=d.limits_path,
+                stop_path=d.stop_path)
+
+
+# ---- small helpers -----------------------------------------------------------------------------------------------------
+
+def _stamp(t):
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _f(x):
+    return None if x is None else float(x)
+
+
+def _finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf")
+
+
+def _ensure_dir(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+
+
+class Reasons:
+    """The refusal's reasons, each a stable code and a sentence."""
+
+    def __init__(self):
+        self.items = []
+
+    def add(self, code, message):
+        self.items.append((code, message))
+
+    def __bool__(self):
+        return bool(self.items)
+
+    @property
+    def codes(self):
+        out = []
+        for c, _ in self.items:
+            if c not in out:
+                out.append(c)
+        return out
+
+    @property
+    def messages(self):
+        return [f"{c}: {m}" for c, m in self.items]
+
+
+def _write(ledger, kind, payload, ledger_path):
+    """Append one record. True when it is on disk. Never raises: a ledger that cannot be written is reported."""
+    try:
+        _ensure_dir(ledger_path)
+        ledger.append(kind, payload)
+        return True
+    except Exception:
+        return False
+
+
+def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
+    """Write the refusal record (best effort) and return (result, 1). Sends nothing."""
+    payload = {"source": SOURCE, "broker": broker, "command": a.command, "dry": bool(getattr(a, "dry", False)),
+               "reasons": reasons.messages, "codes": reasons.codes,
+               "decision": decision.record() if decision is not None else (getattr(err, "obj", None))}
+    if decision is None and getattr(err, "text", None) is not None:
+        payload["decision_text"] = err.text
+    written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
+    res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
+           "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
+           "fetched_at": _stamp(now), **extra}
+    return res, 1
+
+
+def _pot_summary(s):
+    return {"ok": s.ok, "reason": s.reason, "as_of": _stamp(s.as_of), "session_date": s.session_date,
+            "broker": s.broker, "pot_usd": s.pot_usd, "cash": s.cash, "equity": s.equity,
+            "equity_basis": s.equity_basis,
+            "positions": [{"symbol": p.symbol, "qty": p.qty, "avg_entry": p.avg_entry, "stop": p.stop,
+                           "target": p.target} for p in s.positions],
+            "realized_today": s.realized_today, "realized_total": s.realized_total, "unrealized": s.unrealized,
+            "trades_today": s.trades_today, "trades_remaining": s.trades_remaining, "orders_today": s.orders_today,
+            "loss_today_usd": s.loss_today_usd, "daily_loss_limit_usd": s.daily_loss_limit_usd,
+            "peak_equity": s.peak_equity, "drawdown_pct": s.drawdown_pct,
+            "latches": {"halt": s.halt_latched, "daily_loss_stop": s.daily_loss_stop, "derisk": s.derisk},
+            "entries_blocked": s.entries_blocked, "block_reasons": list(s.block_reasons),
+            "effective_max_position_usd": s.effective_max_position_usd, "effective_risk_usd": s.effective_risk_usd,
+            "latch_note_pending": bool(s.latch_notes()), "warnings": list(s.warnings)}
+
+
+def _write_latch_notes(ledger, state, ledger_path):
+    """Put a latch the pot has tripped into the ledger (engine.safety's own note shape)."""
+    if state is None or not state.ok:
+        return
+    for kind, payload in state.latch_notes():
+        _write(ledger, kind, payload, ledger_path)
+
+
+def _load_config(d):
+    try:
+        cfg = dtconfig.load(d.config_path, d.limits_path)
+        limits = governor.load_limits(d.limits_path)
+    except (dtconfig.DayTradeConfigError, governor.LimitsError, OSError) as e:
+        return None, None, f"{type(e).__name__}: {e}"[:300]
+    return cfg, limits, None
+
+
+def _market(d, now):
+    """(info or None, error type or None): the market clock, as engine.daytrade.data.clock gives it."""
+    try:
+        info = d.clock()
+        if not isinstance(info, dict):
+            raise TypeError("clock")
+        return info, None
+    except Exception as e:     # a client's message may echo request details: the type only
+        return None, type(e).__name__
+
+
+def _close_of(info):
+    c = info.get("close")
+    if c == "16:00":
+        return dtconfig.REGULAR_CLOSE
+    if c == "13:00":
+        return dtconfig.EARLY_CLOSE
+    return None
+
+
+# ---- status ----------------------------------------------------------------------------------------------------------------
+
+def _status(a, d):
+    now = d.now()
+    cfg, _limits, err = _load_config(d)
+    if cfg is None:
+        return {"command": "status", "ok": False, "entries_blocked": True, "error": "config_unreadable",
+                "reason": err, "fetched_at": _stamp(now)}, 1
+    state = pot.from_ledger(a.ledger, cfg, now)
+    out = _pot_summary(state)
+    out.update(command="status", max_trades_per_day=cfg.max_trades_per_day, fetched_at=_stamp(now))
+    info, err_type = _market(d, now)
+    out["market"] = {"error_type": err_type} if info is None else {
+        k: info.get(k) for k in ("is_open", "market_day", "date", "open", "close", "early_close", "now_ny")}
+    out["entry_window"] = None
+    close = _close_of(info) if info is not None else None
+    if close is not None:
+        first, last = cfg.entry_window(close)
+        t = now.astimezone(NY).time()
+        out["entry_window"] = {"first": f"{first:%H:%M}", "last": f"{last:%H:%M}",
+                               "flat_by": f"{cfg.flat_by_for(close):%H:%M}", "close": f"{close:%H:%M}",
+                               "early_close": close == dtconfig.EARLY_CLOSE,
+                               "open_now": bool(info.get("is_open") and info.get("market_day")
+                                                and info.get("date") == now.astimezone(NY).date().isoformat()
+                                                and first <= t < last)}
+    return out, 0 if state.ok else 1
+
+
+# ---- buy -------------------------------------------------------------------------------------------------------------------
+
+def _check_market(info, err_type, now, cfg, reasons):
+    """The market is open today and `now` is inside the entry window of today's close."""
+    if info is None:
+        reasons.add("market_closed", f"the market clock could not be read ({err_type}); no order without it")
+        return
+    ny = now.astimezone(NY)
+    if info.get("date") != ny.date().isoformat():
+        reasons.add("market_closed", "the market clock answered for another day")
+        return
+    if not info.get("market_day") or not info.get("is_open"):
+        reasons.add("market_closed", "the market is closed")
+        return
+    close = _close_of(info)
+    if close is None:
+        reasons.add("market_closed", f"today's close is {info.get('close')!r}, not 16:00 or 13:00")
+        return
+    first, last = cfg.entry_window(close)
+    if not first <= ny.time() < last:
+        reasons.add("outside_entry_window",
+                    f"it is {ny:%H:%M:%S} New York time; entries run from {first:%H:%M} until {last:%H:%M} "
+                    f"(flat by {cfg.flat_by_for(close):%H:%M})")
+
+
+def _check_pot(state, cfg, reasons):
+    if "max_trades_per_day" in state.block_reasons:
+        reasons.add("max_trades", f"{state.trades_today} of {cfg.max_trades_per_day} trades are taken today")
+    if state.halt_latched:
+        reasons.add("latch", "the drawdown halt is latched: no new entry until the owner clears it")
+    if state.daily_loss_stop:
+        reasons.add("latch", f"daily_loss_stop: today's loss of ${state.loss_today_usd:.2f} is at the limit "
+                             f"(${state.daily_loss_limit_usd:.2f}); no new entry today")
+
+
+def _check_quote(q, dd, reasons):
+    """Refuse a quote that is missing, stale, crossed, or has moved away from the decision. Returns the ask as a
+    Decimal when it is usable, else None."""
+    bid, ask = q.get("bid"), q.get("ask")
+    if not (_finite(bid) and _finite(ask)) or bid <= 0 or ask <= 0:
+        reasons.add("quote_unavailable", "the quote has no usable bid and ask")
+        return None
+    if q.get("crossed") or ask < bid:
+        reasons.add("quote_crossed", f"the book is crossed (bid {bid}, ask {ask})")
+        return None
+    age = q.get("quote_age_seconds")
+    if q.get("stale") or not _finite(age) or age > QUOTE_MAX_AGE_SECONDS:
+        reasons.add("quote_stale", f"the quote is {age} s old (the limit is {QUOTE_MAX_AGE_SECONDS} s)")
+        return None
+    bid_d, ask_d = Decimal(repr(float(bid))), Decimal(repr(float(ask)))
+    tol = max(MIN_TOLERANCE, (dd.entry - dd.stop) * ASK_TOLERANCE_OF_RISK)
+    if ask_d > dd.entry + tol:
+        reasons.add("price_moved", f"the ask {ask_d} is more than {tol} above the decision's entry {dd.entry}")
+    if ask_d >= dd.target:
+        reasons.add("price_moved", f"the ask {ask_d} is at or above the target {dd.target}")
+    if bid_d <= dd.stop:
+        reasons.add("price_moved", f"the bid {bid_d} is at or below the stop {dd.stop}")
+    return ask_d
+
+
+def _decision_code(err):
+    return "bad_levels" if any(p.startswith("levels:") for p in err.problems) else "decision_invalid"
+
+
+def _buy(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r = Reasons()
+        r.add("config_unreadable", cfg_err)
+        ledger = Ledger(a.ledger) if Path(a.ledger).exists() else None
+        return _refusal(a, ledger, dtconfig.FIXED["broker"], r, now)
+    ledger = Ledger(a.ledger)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r = Reasons()
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no order")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    try:
+        return _buy_checked(a, d, now, cfg, limits, ledger, state)
+    finally:
+        _write_latch_notes(ledger, state, a.ledger)
+
+
+def _buy_checked(a, d, now, cfg, limits, ledger, state):
+    r = Reasons()
+    dd, derr = None, None
+    try:
+        dd = dec.load(a.decision, now)
+    except dec.DecisionMissing as e:
+        derr = e
+        r.add("decision_missing", "there is no decision record at that path: write it first")
+    except dec.DecisionError as e:
+        derr = e
+        for p in e.problems:
+            r.add(_decision_code(e) if p.startswith("levels:") else "decision_invalid", p)
+    info, err_type = _market(d, now)
+    _check_market(info, err_type, now, cfg, r)
+    _check_pot(state, cfg, r)
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd, err=derr)
+
+    try:
+        q = d.quote(dd.symbol)
+        if not isinstance(q, dict):
+            raise TypeError("quote")
+    except Exception as e:
+        r.add("quote_unavailable", f"no quote for {dd.symbol} ({type(e).__name__}); no order without one")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    ask = _check_quote(q, dd, r)
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    gs = state.governor_state()
+    held = float(gs["positions"].get(dd.symbol, 0.0))
+    sz = dec.size_order(entry=dd.entry, stop=dd.stop, ask=ask, equity=gs["equity"], cash=gs["cash"],
+                        effective_risk_usd=state.effective_risk_usd,
+                        effective_max_position_usd=state.effective_max_position_usd, held_qty=held,
+                        derisk=state.derisk, cfg=cfg, limits=limits)
+    sized = {"qty": sz.qty, "basis": float(sz.basis), "risk_usd": float(sz.risk_usd), "cap_usd": float(sz.cap_usd),
+             "risk_qty": sz.risk_qty, "cap_qty": sz.cap_qty, "cash_qty": sz.cash_qty,
+             "float_backoff": sz.float_backoff, "notional_usd": float(sz.notional)}
+    say = {"zero_qty": f"${sz.risk_usd:.2f} at risk allows no whole share at ${sz.basis - dd.stop} from the stop",
+           "position_cap": f"no room for a share under the ${sz.cap_usd:.2f} position cap "
+                           f"({held:g} already held in {dd.symbol})",
+           "cash_short": f"the pot's cash (${gs['cash']:.2f}) buys no share at ${sz.basis}"}
+    for code in sz.reasons:
+        r.add(code, say[code])
+    if sz.qty < 1 and not r:
+        r.add("zero_qty", "the sized quantity is zero")
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    order = {"symbol": dd.symbol, "asset_class": "us_equity", "side": "buy", "qty": sz.qty,
+             "est_price": float(dd.entry), "order_type": "market", "stop_price": float(dd.stop)}
+    verdict = governor.check(order, gs, limits)
+    if not verdict.allowed:
+        for why in verdict.reasons:
+            r.add("governor", why)
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    coid = f"{cfg.client_order_id_prefix}{state.session_date}-{state.trades_today + 1}-{uuid.uuid4()}"
+    shown = {"command": "buy", "dry": bool(a.dry), "symbol": dd.symbol, "client_order_id": coid, "qty": sz.qty,
+             "entry": float(dd.entry), "stop": float(dd.stop), "target": float(dd.target),
+             "basis": float(sz.basis), "risk_usd": float(sz.risk_usd), "notional_usd": float(sz.notional),
+             "fetched_at": _stamp(now)}
+    body = {"broker": cfg.broker, "client_order_id": coid, "decision": dd.record(), **sized,
+            "quote": {k: q.get(k) for k in ("bid", "ask", "quote_time", "quote_age_seconds")},
+            "pot": {"session_date": state.session_date, "cash": state.cash, "equity": state.equity,
+                    "trades_today": state.trades_today}}
+
+    if a.dry:
+        if not _write(ledger, "note", {"msg": "dry_run", **body}, a.ledger):
+            r.add("ledger_write_failed", "the dry_run note could not be written")
+            return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+        return {**shown, "outcome": "dry_run", "sent": False, "record_written": True, "reasons": [], "codes": []}, 0
+
+    try:
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    if not _write(ledger, "decision", body, a.ledger):         # A8: the decision first; no record, no order
+        r.add("ledger_write_failed", "the decision record could not be written to the ledger; no order sent")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    try:
+        res = broker.submit_bracket(BracketOrder(dd.symbol, sz.qty, float(dd.entry), float(dd.stop), float(dd.target),
+                                                 coid), cfg.client_order_id_prefix, gov_state=gs)
+    except Exception as e:
+        # Something raised after the order may have been sent. Do not retry: look it up with `refresh`.
+        r.add("send_failed", f"the send raised {type(e).__name__}; the order may have been sent: run refresh, "
+                             "do not send again")
+        res_out, _ = _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+        res_out.update(shown, outcome="unknown", sent=None)
+        return res_out, 1
+    if isinstance(res, Rejection):
+        for why in res.reasons:
+            r.add("adapter_refused", f"{res.source}: {why}")
+        return {**shown, "outcome": "refused", "sent": False, "reasons": r.messages, "codes": r.codes,
+                "record_written": True}, 1
+    if isinstance(res, Fill):
+        return {**shown, "outcome": "filled", "sent": True, "price": res.price, "order_id": res.order_id,
+                "record_written": True, "reasons": [], "codes": []}, 0
+    unknown = isinstance(res, Pending) and res.status == UNKNOWN
+    out = {**shown, "outcome": "pending", "sent": True, "order_id": res.order_id, "status": res.status,
+           "record_written": True, "reasons": [], "codes": []}
+    if unknown:
+        out.update(outcome_unknown=True, note="the send call raised: Alpaca may have the order. Run refresh; "
+                                              "do not send it again.")
+    return out, 0
+
+
+# ---- refresh ---------------------------------------------------------------------------------------------------------------
+
+def _refresh(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        return {"command": "refresh", "outcome": "failed", "error": "config_unreadable", "reason": cfg_err,
+                "fetched_at": _stamp(now)}, 1
+    ledger = Ledger(a.ledger)
+    try:
+        _ensure_dir(a.ledger)
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+        before = sum(1 for _ in ledger)
+        fu = broker.refresh_pending(STALE_MINUTES, now=now)
+    except Exception as e:
+        return {"command": "refresh", "outcome": "failed", "error_type": type(e).__name__,
+                "fetched_at": _stamp(now)}, 1
+    new = [rec for rec in ledger if rec["seq"] > before]
+    state = pot.from_ledger(a.ledger, cfg, now if not new else datetime.fromisoformat(new[-1]["ts_utc"]))
+    _write_latch_notes(ledger, state, a.ledger)
+    fills = [{"seq": rec["seq"], "symbol": rec["payload"].get("symbol"), "side": rec["payload"].get("side"),
+              "qty": rec["payload"].get("qty"), "price": rec["payload"].get("price"),
+              "leg": rec["payload"].get("leg"), "client_order_id": rec["payload"].get("client_order_id")}
+             for rec in new if rec["kind"] == "fill"]
+    brief = [{"seq": rec["seq"], "kind": rec["kind"], "msg": rec["payload"].get("msg"),
+              "client_order_id": rec["payload"].get("client_order_id")} for rec in ledger if rec["seq"] > before]
+    return {"command": "refresh", "outcome": "refreshed", "updated": list(fu.updated),
+            "still_open": list(fu.still_open), "stale": list(fu.stale),
+            "errors": [{"client_order_id": c, "error_type": t} for c, t in fu.errors], "fills": fills,
+            "new_records": brief, "pot": _pot_summary(state), "fetched_at": _stamp(now)}, 0
+
+
+# ---- main ------------------------------------------------------------------------------------------------------------------
+
+def main(argv=None, env=None, out=None, deps=None):
+    out = sys.stdout if out is None else out
+    try:
+        a = _parser().parse_args(argv)
+        env = os.environ if env is None else env
+        d = _fill_deps(deps or Deps(), env)
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh}[a.command]
+        result, code = handler(a, d)
+    except UsageError as e:
+        result, code = {"error": str(e)}, 2
+    except Exception as e:     # a client's message may echo request details: the type only
+        result, code = {"error": "unexpected error", "error_type": type(e).__name__}, 2
+    print(json.dumps(result, allow_nan=False, default=str), file=out)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

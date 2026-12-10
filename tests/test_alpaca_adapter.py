@@ -799,3 +799,679 @@ def test_mu3_alpaca_adapter_63_93_follow_up_reads_only_this_brokers_labelled_ord
     f = br.refresh_pending(60, now=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc))
     assert looked_up == ["ours-1"]
     assert f.still_open == ["ours-1"] and f.errors == [] and f.updated == [] and f.stale == []
+
+
+# ---------------------------------------------------------------------------
+# Chunk 35.4 (plan 35, A4 and A5): bracket order, cancel by id, lists by id prefix.
+# Fake client only; nothing here needs alpaca-py except the two tests that importorskip it.
+# ---------------------------------------------------------------------------
+from engine import alpaca_adapter as aa                       # noqa: E402
+from engine.alpaca_adapter import BracketOrder, CancelResult   # noqa: E402
+
+NOW = datetime(2026, 12, 10, 15, 0, tzinfo=timezone.utc)
+DT = "dt-"
+
+
+def ao(coid, oid, status="new", side="buy", qty="10", filled="0", avg=None, symbol="SPY", legs=None,
+       group=None, role=None, typ="market", stop=None, limit=None, order_class="simple"):
+    """One order as the broker reports it (the fields the adapter reads)."""
+    return NS(id=oid, client_order_id=coid, status=NS(value=status), side=NS(value=side), qty=qty,
+              filled_qty=filled, filled_avg_price=avg, symbol=symbol, legs=legs, group_id=group,
+              group_role=role, type=typ, stop_price=stop, limit_price=limit, order_class=order_class)
+
+
+class BracketClient(FakeClient):
+    """FakeClient that also answers get_orders(filter) from `all_orders`, honouring the status asked for."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.all_orders = []
+        self.filters = []
+        self.by_id = {}
+
+    def get_orders(self, filter=None):
+        if filter is None:
+            return list(self.open_orders)
+        self.filters.append(filter)
+        if self.orders_boom:
+            raise self.orders_boom
+        return list(self.all_orders)
+
+    def get_order_by_id(self, order_id, filter=None):
+        return self.by_id[order_id]
+
+
+def bbuild(tmp_path, client=None, **kw):
+    br, led = build(tmp_path, client=client or BracketClient(), **kw)
+    br._bracket_builder = lambda b, c: ("BRACKET", aa.bracket_request_fields(b, c))
+    br._filter_builder = lambda **k: NS(**k)
+    br._nested_builder = lambda: None
+    return br, led
+
+
+def bracket(**kw):
+    d = dict(symbol="SPY", qty=10, est_price=100.0, stop_price=99.5, target_price=101.0,
+             client_order_id="dt-2026-12-10-1-aaaa")
+    d.update(kw)
+    return BracketOrder(**d)
+
+
+def bracket_kinds(led):
+    return [r["kind"] for r in led]
+
+
+def fills(led):
+    return [r["payload"] for r in led if r["kind"] == "fill"]
+
+
+def test_bracket_is_sent_as_one_request_and_ledgered(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Pending) and r.order_id == "abc-1"
+    assert len(c.submitted) == 1
+    tag, f = c.submitted[0]
+    assert tag == "BRACKET"
+    assert f == {"symbol": "SPY", "side": "buy", "qty": 10, "time_in_force": "day",
+                 "client_order_id": "dt-2026-12-10-1-aaaa", "order_class": "bracket",
+                 "take_profit": {"limit_price": 101.0}, "stop_loss": {"stop_price": 99.5}}
+    recs = list(led)
+    assert bracket_kinds(led) == ["order", "note"]
+    p = recs[0]["payload"]
+    assert p["sent_as"] == "bracket" and p["broker"] == "alpaca_paper"
+    assert p["client_order_id"] == "dt-2026-12-10-1-aaaa"
+    assert p["stop_price"] == 99.5 and p["target_price"] == 101.0
+    assert p["order"]["symbol"] == "SPY" and p["order"]["side"] == "buy" and p["order"]["qty"] == 10
+    assert p["order"]["est_price"] == 100.0 and p["order"]["order_type"] == "market"
+
+
+@pytest.mark.parametrize("kw,needle", [
+    (dict(asset_class="crypto", symbol="BTC/USD"), "us_equity"),
+    (dict(asset_class="us_option"), "us_equity"),
+    (dict(side="sell"), "buy"),
+    (dict(qty=0), "whole"),
+    (dict(qty=-1), "whole"),
+    (dict(qty=1.5), "whole"),
+    (dict(qty=True), "whole"),
+    (dict(qty="10"), "whole"),
+    (dict(qty=float("nan")), "whole"),
+    (dict(stop_price=100.0), "stop"),
+    (dict(stop_price=101.5), "stop"),
+    (dict(target_price=100.0), "target"),
+    (dict(target_price=99.0), "target"),
+    (dict(est_price=100.123), "cents"),
+    (dict(stop_price=99.555), "cents"),
+    (dict(target_price=101.005), "cents"),
+    (dict(est_price=float("inf")), "price"),
+    (dict(stop_price=float("nan")), "price"),
+    (dict(stop_price=0), "price"),
+    (dict(stop_price=True), "price"),
+    (dict(target_price="101"), "price"),
+    (dict(est_price=None), "price"),
+    (dict(client_order_id="xx-2026-1"), "prefix"),
+    (dict(client_order_id=""), "prefix"),
+    (dict(client_order_id=None), "prefix"),
+    (dict(client_order_id="dt-" + "x" * 130), "client_order_id"),
+    (dict(symbol=""), "symbol"),
+    (dict(symbol=None), "symbol"),
+])
+def test_bracket_that_cannot_be_built_is_refused_and_nothing_is_sent(tmp_path, kw, needle):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(**kw), DT)
+    assert isinstance(r, Rejection) and r.source == "broker"
+    assert needle in " ".join(r.reasons)
+    assert c.submitted == [] and c.cancelled == []
+    recs = list(led)
+    assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
+    assert recs[0]["payload"]["order"]["symbol"] in ("SPY", "", None, "BTC/USD")   # JSON-safe, whatever came in
+
+
+@pytest.mark.parametrize("prefix", ["", "d", "dt", None, 5, "  "])
+def test_bracket_refuses_a_missing_or_too_short_prefix(tmp_path, prefix):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(client_order_id="d"), prefix)
+    assert isinstance(r, Rejection) and "prefix" in " ".join(r.reasons)
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
+
+
+def test_bracket_refused_by_the_governor_risk_limb(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    # 100 shares x $5 at risk = $500 against 0.5% of $10,000 = $50
+    r = br.submit_bracket(bracket(qty=100, est_price=100.0, stop_price=95.0, target_price=110.0), DT)
+    assert isinstance(r, Rejection) and r.source == "governor"
+    assert any("risk_per_trade_pct" in x for x in r.reasons)
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
+
+
+def test_bracket_refused_by_the_governor_for_a_blocked_symbol(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c, limits=relaxed_limits(blocked_symbols=["SPY"]))
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+
+
+def test_bracket_refused_when_limits_have_no_risk_per_trade(tmp_path):
+    limits = relaxed_limits()
+    limits.pop("risk_per_trade_pct")
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c, limits=limits)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Rejection) and "risk_per_trade_pct" in " ".join(r.reasons)
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
+
+
+def test_bracket_refused_while_the_stop_flag_is_set(tmp_path):
+    flag = tmp_path / "STOP"
+    flag.write_text("stop")
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c, stop_path=flag)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Rejection) and r.source == "stop" and c.submitted == []
+
+
+def test_bracket_that_fails_to_build_after_the_order_record_is_a_refusal_with_its_id(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+
+    def boom(b, coid):
+        raise ValueError("secret detail")
+    br._bracket_builder = boom
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Rejection) and r.source == "alpaca" and "secret detail" not in str(r)
+    assert c.submitted == []
+    recs = list(led)
+    assert bracket_kinds(led) == ["order", "refusal"]
+    assert recs[1]["payload"]["client_order_id"] == "dt-2026-12-10-1-aaaa"
+
+
+def test_bracket_send_that_raises_is_outcome_unknown_not_a_refusal(tmp_path):
+    c = BracketClient()
+    c.boom = TimeoutError("read timed out")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Pending) and r.order_id is None and r.status == "submit outcome unknown"
+    recs = list(led)
+    assert bracket_kinds(led) == ["order", "note"]
+    assert recs[1]["payload"]["msg"] == "submit outcome unknown" and recs[1]["payload"]["error"] == "TimeoutError"
+    assert recs[1]["payload"]["client_order_id"] == "dt-2026-12-10-1-aaaa"
+
+
+def test_bracket_that_alpaca_rejects_at_once_is_a_rejection(tmp_path):
+    c = BracketClient(result=NS(id="r-1", status=NS(value="rejected"), filled_qty="0", filled_avg_price=None))
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Rejection) and r.source == "alpaca"
+    assert bracket_kinds(led) == ["order", "refusal"] and list(led)[1]["payload"]["status"] == "rejected"
+
+
+def test_bracket_entry_that_fills_at_once_is_a_fill(tmp_path):
+    c = BracketClient(result=NS(id="f-1", status=NS(value="filled"), filled_qty="10", filled_avg_price="100.02"))
+    br, led = bbuild(tmp_path, client=c)
+    r = br.submit_bracket(bracket(), DT)
+    assert isinstance(r, Fill) and r.qty == 10 and r.price == 100.02 and r.side == "buy"
+    f = fills(led)
+    assert len(f) == 1 and f[0]["client_order_id"] == "dt-2026-12-10-1-aaaa" and f[0]["side"] == "buy"
+    assert bracket_kinds(led) == ["order", "fill"]
+
+
+def _sent_bracket(tmp_path, **ckw):
+    c = BracketClient(**ckw)
+    br, led = bbuild(tmp_path, client=c)
+    assert isinstance(br.submit_bracket(bracket(), DT), Pending)
+    return br, led, c
+
+
+COID = "dt-2026-12-10-1-aaaa"
+
+
+def parent(status="filled", filled="10", avg="100.02", legs=None, **kw):
+    return ao(COID, "p-1", status=status, qty="10", filled=filled, avg=avg, legs=legs,
+              order_class="bracket", group="g-1", role="entry", **kw)
+
+
+def stop_leg(status="held", filled="0", avg=None, oid="l-stop"):
+    return ao("leg-uuid-1", oid, status=status, side="sell", qty="10", filled=filled, avg=avg, typ="stop",
+              stop="99.5", group="g-1", role="stop_loss")
+
+
+def target_leg(status="held", filled="0", avg=None, oid="l-tp"):
+    return ao("leg-uuid-2", oid, status=status, side="sell", qty="10", filled=filled, avg=avg, typ="limit",
+              limit="101.0", group="g-1", role="take_profit")
+
+
+def test_refresh_learns_the_entry_fill_then_the_stop_leg_fill_once(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(legs=[stop_leg("new"), target_leg("held")])
+    f = br.refresh_pending(60, now=NOW)
+    assert f.updated == [COID] and f.still_open == [COID] and f.errors == []
+    assert [x["qty"] for x in fills(led)] == [10] and fills(led)[0]["side"] == "buy"
+    assert fills(led)[0]["price"] == pytest.approx(100.02)
+    assert not [r for r in led if r["kind"] == "note" and r["payload"].get("msg") == "order_final"]
+    n = len(list(led))
+    f = br.refresh_pending(60, now=NOW)                       # nothing new: nothing written
+    assert len(list(led)) == n and f.updated == [] and f.still_open == [COID]
+    # the stop leg fills, the target is cancelled
+    c.orders[COID] = parent(legs=[stop_leg("filled", "10", "99.48"), target_leg("canceled")])
+    f = br.refresh_pending(60, now=NOW)
+    assert f.updated == [COID] and f.still_open == []
+    fl = fills(led)
+    assert len(fl) == 2
+    x = fl[1]
+    assert x["side"] == "sell" and x["qty"] == 10 and x["price"] == pytest.approx(99.48)
+    assert x["leg"] == "stop_loss" and x["client_order_id"] == COID and x["order_id"] == "l-stop"
+    assert x["symbol"] == "SPY" and x["broker"] == "alpaca_paper"
+    finals = [r["payload"] for r in led if r["kind"] == "note" and r["payload"].get("msg") == "order_final"]
+    assert len(finals) == 1 and finals[0]["client_order_id"] == COID
+    n = len(list(led))
+    f = br.refresh_pending(60, now=NOW)                       # the group is final: not looked at again
+    assert len(list(led)) == n and f.updated == [] and f.still_open == []
+
+
+def test_refresh_learns_the_target_leg_fill_with_partial_then_rest(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(legs=[stop_leg("new"), target_leg("partially_filled", "4", "101.0")])
+    br.refresh_pending(60, now=NOW)
+    c.orders[COID] = parent(legs=[stop_leg("canceled"), target_leg("filled", "10", "101.1")])
+    br.refresh_pending(60, now=NOW)
+    sells = [x for x in fills(led) if x["side"] == "sell"]
+    assert [x["qty"] for x in sells] == [4, 6] and all(x["leg"] == "take_profit" for x in sells)
+    assert sells[1]["price"] == pytest.approx((10 * 101.1 - 4 * 101.0) / 6)
+    assert sum(x["qty"] * x["price"] for x in sells) == pytest.approx(10 * 101.1)
+
+
+def test_refresh_keeps_a_bracket_open_while_its_legs_are_open_even_when_entry_is_final(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(legs=[stop_leg("new"), target_leg("new")])
+    for _ in range(3):
+        f = br.refresh_pending(60, now=NOW)
+    assert f.still_open == [COID]
+    assert len(fills(led)) == 1
+
+
+def test_refresh_closes_a_bracket_whose_entry_was_cancelled_with_its_legs(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(status="canceled", filled="0", avg=None,
+                            legs=[stop_leg("canceled"), target_leg("canceled")])
+    f = br.refresh_pending(60, now=NOW)
+    assert f.updated == [COID] and f.still_open == [] and fills(led) == []
+    finals = [r["payload"] for r in led if r["kind"] == "note" and r["payload"].get("msg") == "order_final"]
+    assert len(finals) == 1 and finals[0]["status"] == "canceled"
+
+
+def test_refresh_reads_legs_through_the_nested_lookup_when_the_order_has_none(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(legs=None)
+    c.by_id["p-1"] = parent(legs=[stop_leg("filled", "10", "99.5"), target_leg("canceled")])
+    f = br.refresh_pending(60, now=NOW)
+    assert f.errors == [] and f.still_open == []
+    assert [x["side"] for x in fills(led)] == ["buy", "sell"]
+
+
+def test_refresh_keeps_a_filled_bracket_open_when_its_legs_cannot_be_read(tmp_path):
+    br, led, c = _sent_bracket(tmp_path)
+    c.orders[COID] = parent(legs=None)
+    c.by_id["p-1"] = parent(legs=None)
+    f = br.refresh_pending(60, now=NOW)
+    assert f.still_open == [COID] and len(fills(led)) == 1
+
+
+def test_refresh_of_a_bracket_whose_send_raised_finds_it_later(tmp_path):
+    c = BracketClient()
+    c.boom = TimeoutError()
+    br, led = bbuild(tmp_path, client=c)
+    br.submit_bracket(bracket(), DT)
+    c.boom = None
+    c.orders[COID] = parent(status="new", filled="0", avg=None, legs=[stop_leg(), target_leg()])
+    f = br.refresh_pending(60, now=NOW)
+    assert f.still_open == [COID] and f.errors == []
+    assert [r["payload"].get("msg") for r in led if r["kind"] == "note"] == ["submit outcome unknown", "order found"]
+
+
+def test_market_buy_and_sell_are_unchanged_by_the_bracket_work(tmp_path):
+    """Pins request fields and ledger records of plain market orders (chunk 35.4)."""
+    ns = lambda v, **k: NS(id="m-1", status=NS(value=v), **k)       # noqa: E731
+    c = FakeClient(positions=[NS(symbol="SPY", qty="5")], result=ns("accepted", filled_qty="0", filled_avg_price=None))
+    led = Ledger(tmp_path / "pin.jsonl")
+    br = AlpacaPaperBroker(led, relaxed_limits(), 10_000, client=c, env=ENV, request_builder=aa.request_fields)
+    assert isinstance(br.submit(order(qty=2)), Pending)
+    c.result = ns("filled", filled_qty="2", filled_avg_price="101.5")
+    assert isinstance(br.submit(order(side="sell", qty=2)), Fill)
+    buy, sell = c.submitted
+    assert buy == {"symbol": "SPY", "side": "buy", "time_in_force": "day", "client_order_id": buy["client_order_id"], "qty": 2}
+    assert sell == {"symbol": "SPY", "side": "sell", "time_in_force": "day", "client_order_id": sell["client_order_id"], "qty": 2}
+    assert len(buy["client_order_id"]) == 36 and buy["client_order_id"] != sell["client_order_id"]
+    recs = list(led)
+    assert bracket_kinds(led) == ["order", "note", "order", "fill"]
+    o = {"symbol": "SPY", "qty": 2, "est_price": 100.0, "asset_class": "us_equity",
+         "order_type": "market", "signal_date": None}
+    assert recs[0]["payload"] == {"order": {**o, "side": "buy"}, "broker": "alpaca_paper",
+                                  "client_order_id": buy["client_order_id"], "sent_as": "qty"}
+    assert recs[1]["payload"] == {"msg": "order submitted, not yet filled", "order_id": "m-1", "status": "accepted",
+                                  "client_order_id": buy["client_order_id"], "broker": "alpaca_paper"}
+    assert recs[2]["payload"]["sent_as"] == "qty" and recs[2]["payload"]["order"]["side"] == "sell"
+    assert recs[3]["payload"] == {"symbol": "SPY", "side": "sell", "qty": 2.0, "price": 101.5, "order_id": "m-1",
+                                  "client_order_id": sell["client_order_id"], "status": "filled",
+                                  "broker": "alpaca_paper"}
+
+
+def test_submit_with_a_given_client_order_id_uses_it_and_default_still_makes_a_uuid(tmp_path):
+    c = FakeClient()
+    br, led = build(tmp_path, client=c)
+    br.submit(order(), client_order_id="dt-x-1")
+    br.submit(order())
+    assert c.submitted[0][4] == "dt-x-1" and len(c.submitted[1][4]) == 36
+    assert list(led)[0]["payload"]["client_order_id"] == "dt-x-1"
+
+
+def test_constructing_still_refuses_unless_paper_is_exactly_true_and_stores_no_key(tmp_path):
+    for bad in (False, None, "true", 1, 0):
+        with pytest.raises(AdapterError):
+            build(tmp_path, paper=bad)
+    br, led = build(tmp_path)
+    assert "dummy-secret-for-tests" not in repr(vars(br)) and "dummy-id-for-tests" not in repr(vars(br))
+
+
+# -- cancel by id, lists by prefix ------------------------------------------------------------------------------
+
+def book(c):
+    """An account shared by two tracks. Ours: a bracket with a filled entry and live legs, plus a plain open
+    limit-less order. Theirs (daily track): a uuid-id order for the same symbol."""
+    c.all_orders = [
+        parent(legs=[stop_leg("new"), target_leg("new")]),
+        ao("dt-2026-12-10-2-bbbb", "p-2", status="new", symbol="QQQ", qty="3", order_class="bracket", group="g-2",
+           role="entry", legs=[ao("leg-uuid-3", "l-2s", status="held", side="sell", qty="3", typ="stop",
+                                  stop="49", group="g-2", role="stop_loss")]),
+        ao("6f1c0000-0000-4000-8000-000000000001", "o-9", status="new", qty="7"),
+        ao("6f1c0000-0000-4000-8000-000000000002", "o-8", status="filled", qty="100", filled="100", avg="99.0"),
+    ]
+    return c
+
+
+def test_open_orders_by_prefix_returns_ours_with_legs_and_nothing_else(tmp_path):
+    c = book(BracketClient())
+    br, led = bbuild(tmp_path, client=c)
+    out = br.open_orders_by_prefix(DT, now=NOW)
+    ids = [o["order_id"] for o in out]
+    assert ids == ["l-stop", "l-tp", "p-2", "l-2s"]      # filled entry p-1 is not open; its two legs are
+    first = out[0]
+    assert first == {"order_id": "l-stop", "client_order_id": "leg-uuid-1", "parent_client_order_id": COID,
+                     "symbol": "SPY", "side": "sell", "qty": 10.0, "filled_qty": 0.0, "status": "new",
+                     "type": "stop", "role": "stop_loss", "is_leg": True, "stop_price": 99.5, "limit_price": None}
+    assert out[2]["is_leg"] is False and out[2]["parent_client_order_id"] == "dt-2026-12-10-2-bbbb"
+    assert c.submitted == [] and c.cancelled == []
+    f = c.filters[0]
+    assert f.status == "all" and f.nested is True and f.limit == 500
+    assert f.after == NOW - timedelta(days=aa.LOOKBACK_DAYS)
+
+
+def test_open_orders_by_prefix_attributes_a_leg_listed_on_its_own_through_its_group(tmp_path):
+    c = BracketClient()
+    c.all_orders = [parent(legs=None), stop_leg("new"), target_leg("new"),
+                    ao("leg-x", "z-1", side="sell", group="g-other", role="stop_loss", typ="stop")]
+    br, _ = bbuild(tmp_path, client=c)
+    assert [o["order_id"] for o in br.open_orders_by_prefix(DT, now=NOW)] == ["l-stop", "l-tp"]
+
+
+def test_lists_fail_closed_on_a_full_page_or_a_read_error(tmp_path):
+    c = BracketClient()
+    c.all_orders = [ao(f"6f-{i}", f"o-{i}") for i in range(500)]
+    br, _ = bbuild(tmp_path, client=c)
+    for fn in (br.open_orders_by_prefix, br.positions_by_prefix):
+        with pytest.raises(AdapterError, match="page"):
+            fn(DT, now=NOW)
+    c.all_orders, c.orders_boom = [], RuntimeError("secret")
+    for fn in (br.open_orders_by_prefix, br.positions_by_prefix):
+        with pytest.raises(AdapterError) as e:
+            fn(DT, now=NOW)
+        assert "secret" not in str(e.value)
+
+
+@pytest.mark.parametrize("prefix", ["", "d", "dt", None, 3, " "])
+def test_lists_refuse_a_missing_or_short_prefix(tmp_path, prefix):
+    br, _ = bbuild(tmp_path)
+    for fn in (br.open_orders_by_prefix, br.positions_by_prefix):
+        with pytest.raises(AdapterError, match="prefix"):
+            fn(prefix, now=NOW)
+
+
+def test_positions_by_prefix_nets_our_fills_and_ignores_the_account_position_list(tmp_path):
+    c = book(BracketClient(positions=[NS(symbol="SPY", qty="110"), NS(symbol="QQQ", qty="3")]))
+    c.all_orders[0] = parent(legs=[stop_leg("filled", "4", "99.0"), target_leg("new")])   # 4 of our 10 sold
+    c.all_orders.append(ao("dt-2026-12-10-3-cccc", "p-3", status="filled", qty="5", filled="5", avg="102.0"))
+    c.all_orders.append(ao("dt-2026-12-09-1-dddd", "p-4", status="canceled", qty="5", filled="2", avg="50.0",
+                           symbol="IWM"))
+    br, _ = bbuild(tmp_path, client=c)
+    pos = br.positions_by_prefix(DT, now=NOW)
+    assert set(pos) == {"SPY", "IWM"}                          # QQQ: p-2 never filled; 6f1c... orders are not ours
+    assert pos["SPY"]["qty"] == 11 and pos["IWM"]["qty"] == 2
+    assert pos["SPY"]["avg_entry_price"] == pytest.approx((10 * 100.02 + 5 * 102.0) / 15)
+    assert pos["IWM"]["avg_entry_price"] == 50.0
+
+
+def test_positions_by_prefix_drops_a_flat_symbol_and_fails_closed_on_a_net_short(tmp_path):
+    c = BracketClient()
+    c.all_orders = [parent(legs=[stop_leg("filled", "10", "99.0"), target_leg("canceled")])]
+    br, _ = bbuild(tmp_path, client=c)
+    assert br.positions_by_prefix(DT, now=NOW) == {}
+    c.all_orders = [parent(filled="4", legs=[stop_leg("filled", "10", "99.0"), target_leg("canceled")])]
+    with pytest.raises(AdapterError, match="short"):
+        br.positions_by_prefix(DT, now=NOW)
+
+
+def test_cancel_by_id_cancels_an_open_prefixed_order_and_notes_it(tmp_path):
+    c = book(BracketClient())
+    c.orders["dt-2026-12-10-2-bbbb"] = ao("dt-2026-12-10-2-bbbb", "p-2", status="canceled", qty="3", symbol="QQQ")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("p-2", DT, now=NOW)
+    assert isinstance(r, CancelResult) and r.ok and r.order_id == "p-2" and r.client_order_id == "dt-2026-12-10-2-bbbb"
+    assert c.cancelled == ["p-2"]
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert [n["msg"] for n in notes] == ["cancel_requested", "cancel_result"]
+    assert notes[0]["order_id"] == "p-2" and notes[0]["client_order_id"] == "dt-2026-12-10-2-bbbb"
+    assert notes[1]["result"] == "cancel accepted" and notes[1]["broker"] == "alpaca_paper"
+
+
+def test_cancel_by_id_of_a_leg_is_allowed_through_its_parent(tmp_path):
+    c = book(BracketClient())
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert r.ok and c.cancelled == ["l-tp"] and r.client_order_id == COID
+
+
+@pytest.mark.parametrize("oid", ["o-9", "nope", "o-8", "p-1", "", None, 5])
+def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tmp_path, oid):
+    c = book(BracketClient())
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id(oid, DT, now=NOW)
+    assert isinstance(r, CancelResult) and not r.ok and r.reasons
+    assert c.cancelled == []                                     # nothing was sent
+    recs = list(led)
+    assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
+    assert recs[0]["payload"]["action"] == "cancel"
+
+
+def test_cancel_by_id_refuses_a_bad_prefix_and_reads_nothing(tmp_path):
+    c = book(BracketClient())
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("p-2", "", now=NOW)
+    assert not r.ok and c.cancelled == [] and c.filters == []
+
+
+def test_cancel_by_id_fails_closed_when_orders_cannot_be_listed(tmp_path):
+    c = book(BracketClient())
+    c.orders_boom = RuntimeError("x")
+    br, led = bbuild(tmp_path, client=c)
+    with pytest.raises(AdapterError):
+        br.cancel_by_id("p-2", DT, now=NOW)
+    assert c.cancelled == []
+
+
+def test_cancel_by_id_records_a_failed_cancel(tmp_path):
+    c = book(BracketClient())
+    c.cancel_boom = ConnectionError("net")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("p-2", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: ConnectionError"
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert notes[-1]["result"] == "cancel failed: ConnectionError"
+
+
+def sell_book(c):
+    c.all_orders = [parent(legs=[stop_leg("new"), target_leg("new")]),
+                    ao("6f1c-other", "o-8", status="filled", qty="100", filled="100", avg="99.0")]
+    return c
+
+
+def test_sell_by_prefix_sends_a_plain_market_sell_with_the_given_id(tmp_path):
+    c = sell_book(BracketClient(positions=[NS(symbol="SPY", qty="110")]))
+    br, led = bbuild(tmp_path, client=c)
+    r = br.sell_by_prefix("SPY", 10, 100.0, "dt-flat-2026-12-10-SPY", DT, now=NOW)
+    assert isinstance(r, Pending)
+    assert c.submitted == [("REQ", "SPY", "sell", 10, "dt-flat-2026-12-10-SPY")]
+    recs = list(led)
+    assert recs[0]["kind"] == "order" and recs[0]["payload"]["sent_as"] == "qty"
+    assert recs[0]["payload"]["client_order_id"] == "dt-flat-2026-12-10-SPY"
+
+
+@pytest.mark.parametrize("kw,needle", [
+    (dict(qty=11), "net position"),
+    (dict(symbol="QQQ"), "net position"),
+    (dict(qty=0), "whole"),
+    (dict(qty=2.5), "whole"),
+    (dict(qty=True), "whole"),
+    (dict(client_order_id="flat-1"), "prefix"),
+    (dict(client_order_id=None), "prefix"),
+    (dict(est_price=None), "price"),
+    (dict(est_price=-1.0), "price"),
+    (dict(symbol=""), "symbol"),
+])
+def test_sell_by_prefix_refuses_and_sends_nothing(tmp_path, kw, needle):
+    c = sell_book(BracketClient(positions=[NS(symbol="SPY", qty="110")]))
+    br, led = bbuild(tmp_path, client=c)
+    a = dict(symbol="SPY", qty=10, est_price=100.0, client_order_id="dt-flat-1")
+    a.update(kw)
+    r = br.sell_by_prefix(a["symbol"], a["qty"], a["est_price"], a["client_order_id"], DT, now=NOW)
+    assert isinstance(r, Rejection) and needle in " ".join(r.reasons)
+    assert c.submitted == []
+    assert bracket_kinds(led) == ["refusal"]
+
+
+def test_sell_by_prefix_cannot_sell_what_the_account_holds_for_the_other_track(tmp_path):
+    c = BracketClient(positions=[NS(symbol="SPY", qty="100")])        # all of it is the other track's
+    c.all_orders = [ao("6f1c-other", "o-8", status="filled", qty="100", filled="100", avg="99.0")]
+    br, led = bbuild(tmp_path, client=c)
+    r = br.sell_by_prefix("SPY", 1, 100.0, "dt-flat-1", DT, now=NOW)
+    assert isinstance(r, Rejection) and c.submitted == []
+
+
+def test_real_alpaca_py_requests_for_the_bracket_and_the_order_list():
+    before = set(sys.modules)
+    try:
+        pytest.importorskip("alpaca")
+        from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce, QueryOrderStatus
+        req = aa._alpaca_bracket_request(bracket(), COID)
+        assert req.order_class == OrderClass.BRACKET and req.side == OrderSide.BUY
+        assert req.time_in_force == TimeInForce.DAY and req.qty == 10 and req.symbol == "SPY"
+        assert req.client_order_id == COID and req.type.value == "market"
+        assert req.take_profit.limit_price == 101.0 and req.stop_loss.stop_price == 99.5
+        assert req.stop_loss.limit_price is None and req.notional is None
+        f = aa._orders_filter(status="all", limit=500, after=NOW)
+        assert f.status == QueryOrderStatus.ALL and f.nested is True and f.limit == 500 and f.after == NOW
+        assert aa._nested_filter().nested is True
+    finally:   # other tests assert that alpaca-py is not imported unless a client needs it
+        for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
+            if m == "alpaca" or m.startswith("alpaca."):
+                del sys.modules[m]
+
+
+# ---------------------------------------------------------------------------
+# Chunk 35.5 (Part 1): the broker name is a constructor argument; submit_bracket can be given the pot's state.
+# ---------------------------------------------------------------------------
+
+def _drive(tmp_path, **kw):
+    """A plain market buy, a bracket, and a fill follow-up, on a fresh ledger; returns (broker, ledger, client)."""
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c, **kw)
+    br.submit(order(), client_order_id="plain-1")
+    br.submit_bracket(bracket(), DT)
+    c.orders = {"plain-1": ao("plain-1", "p1", status="filled", filled="1", avg="100.0", qty="1"),
+                "dt-2026-12-10-1-aaaa": ao("dt-2026-12-10-1-aaaa", "b1", status="filled", filled="10", avg="100.0",
+                                           legs=[])}
+    br.refresh_pending(30)
+    return br, led, c
+
+
+def test_the_default_broker_name_is_the_existing_constant_and_the_records_are_unchanged(tmp_path):
+    assert aa.BROKER == "alpaca_paper"
+    br, led, _ = _drive(tmp_path)
+    recs = [(r["kind"], r["payload"]) for r in led]
+    assert recs[0] == ("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 1, "est_price": 100.0,
+                                           "asset_class": "us_equity", "order_type": "market", "signal_date": None},
+                                 "broker": "alpaca_paper", "client_order_id": "plain-1", "sent_as": "qty"})
+    assert recs and all(p.get("broker") == "alpaca_paper" for _k, p in recs)
+    assert br._account_state()["orders_today"] == 2          # the plain order and the bracket
+
+
+def test_a_broker_name_is_written_into_every_record_and_filters_the_adapters_own_ledger(tmp_path):
+    br, led, _ = _drive(tmp_path, broker_name="alpaca_paper_dt")
+    recs = list(led)
+    assert recs and {r["payload"].get("broker") for r in recs} == {"alpaca_paper_dt"}
+    assert {"order", "fill", "note"} <= {r["kind"] for r in recs}
+    assert br._account_state()["orders_today"] == 2
+    # a record of another broker in the same file is neither counted nor followed up
+    led.append("order", {"order": order().to_payload(), "broker": "alpaca_paper", "client_order_id": "x-1",
+                         "sent_as": "qty"})
+    assert br._account_state()["orders_today"] == 2 and "x-1" not in br._open_orders()
+
+
+def test_the_default_adapter_ignores_records_of_another_broker_name(tmp_path):
+    br, led = bbuild(tmp_path)
+    led.append("order", {"order": order().to_payload(), "broker": "alpaca_paper_dt", "client_order_id": "dt-x",
+                         "sent_as": "qty"})
+    assert br._account_state()["orders_today"] == 0 and br._open_orders() == {}
+
+
+@pytest.mark.parametrize("bad", ["", " ", " x", "x ", None, 5, b"x"])
+def test_a_bad_broker_name_is_refused(tmp_path, bad):
+    with pytest.raises(AdapterError):
+        build(tmp_path, broker_name=bad)
+
+
+def test_submit_bracket_takes_the_governor_state_it_is_given_and_reads_no_account(tmp_path):
+    class NoAccount(BracketClient):
+        def get_account(self):
+            raise AssertionError("the account must not be read")
+
+        def get_all_positions(self):
+            raise AssertionError("the account must not be read")
+    c = NoAccount()
+    br, led = bbuild(tmp_path, client=c)
+    st = {"equity": 2000.0, "cash": 2000.0, "positions": {}, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
+          "orders_today": 0}
+    r = br.submit_bracket(bracket(), DT, gov_state=st)
+    assert isinstance(r, Pending) and len(c.submitted) == 1
+    assert st["positions"] == {} and st["orders_today"] == 0          # the caller's dict is not changed
+
+
+def test_the_state_given_to_submit_bracket_is_the_one_the_governor_judges(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    st = {"equity": 2000.0, "cash": 2000.0, "positions": {}, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
+          "orders_today": 0, "halt_latched": True}
+    r = br.submit_bracket(bracket(), DT, gov_state=st)
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+    assert any("halt" in x for x in r.reasons)
+    st = dict(st, halt_latched=False, equity=-1.0)                      # malformed for the governor: refused, not sent
+    assert isinstance(br.submit_bracket(bracket(), DT, gov_state=st), Rejection) and c.submitted == []
+    assert isinstance(br.submit_bracket(bracket(), DT, gov_state="nope"), Rejection) and c.submitted == []
+
+
+def test_without_a_state_submit_bracket_still_reads_the_account(tmp_path):
+    c = BracketClient()
+    reads = []
+    c.get_account = lambda: (reads.append(1), c.acct)[1]
+    br, _ = bbuild(tmp_path, client=c)
+    assert isinstance(br.submit_bracket(bracket(), DT), Pending) and reads
