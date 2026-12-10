@@ -850,9 +850,10 @@ def test_a4_the_exit_10_and_corrupt_log_steps_say_to_put_the_rule_back():
 
 
 def test_a5_results_dir_comes_from_a_checkout_of_origin_main_fetched_in_the_same_run():
+    n1, s1 = step("Check the rule exists")      # 26.21: the one worktree of origin/main is made in step 1
     n4, s4 = step("Current rules")
     n7, s7 = step("log")
-    assert "git fetch origin main" in s4 and "git worktree add --detach <main> origin/main" in s4
+    assert "git fetch origin main" in s1 and "git worktree add --detach <main> origin/main" in s1
     assert "--results-dir <main>/results" in s7
     assert "--results-dir" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
     assert "never from this checkout's `results/`" in s4
@@ -1114,3 +1115,98 @@ def test_33_3_the_log_step_says_forward_numbers_before_cost_model_2_are_on_cost_
     assert "no SEC or TAF fee on a stock or ETF sell" in text and "whose `cost_model` is 2" in text
     assert 'a file with no `cost_model` is "not known"' in text
     assert "not comparable" in text
+
+
+# ---- plan 26, chunk 26.21 (A49, A50): the scripts run from a fresh origin/main -----------------------
+
+def test_a49_first_step_fetches_main_and_makes_one_worktree_of_it():
+    n, text = step("Check the rule exists")
+    assert n == 1
+    assert "git fetch origin main" in text
+    assert "git worktree add --detach <main> origin/main" in text
+    assert "git -C <main> rev-parse --short HEAD" in text and "<sha>" in text
+    assert "never make a second" in text
+
+
+def test_a49_every_py_line_runs_from_the_worktree():
+    intro = FLAT.split("1. **Check the rule exists")[0]
+    assert "cd <main> && PY scripts/" in intro and "never run a script from this checkout" in intro.lower()
+    assert "absolute paths" in intro
+    # no step makes another worktree of origin/main for the scripts or the result files
+    assert len(re.findall(r"git worktree add --detach <main> origin/main", SKILL)) == 1
+    assert "<main>/results" in step("Write the log")[1]
+
+
+def test_a49_worktree_is_removed_at_the_end():
+    n, text = step("File an idea")
+    assert "git worktree remove --force <main>" in text
+    assert n == max(int(m) for m in re.findall(r"^(\d+)\. \*\*", SKILL, re.M))
+
+
+def test_a49_failed_fetch_carries_on_from_the_checkout_and_says_so():
+    text = step("Check the rule exists")[1]
+    assert "fetch or the worktree fails" in text and "this checkout" in text
+    assert "scripts from the checkout, not main" in text and "`checkout`" in text
+
+
+def test_a50_page_and_decision_line_name_the_commit():
+    first = step("Check the rule exists")[1]
+    assert "scripts ran from commit `<sha>`" in first
+    log = step("Write the log")[1]
+    assert "--scripts-commit <sha>" in log
+    assert "--scripts-commit" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
+
+
+# ---- 26.26: the weekly readback (A61) ---------------------------------------------------------------------
+
+def readback_point():
+    return point(5, "Weekly readback")
+
+
+def test_26_26_a61_step_5_has_one_weekly_readback_after_the_paper_watch_and_before_deciding():
+    text = step_text(5)
+    assert text.count("Weekly readback") == 1 and text.count("PY scripts/loop_readback.py") == 1
+    assert text.index("Paper watch") < text.index("PY scripts/loop_readback.py") < text.index("PY scripts/loop_generate.py")
+    assert "on a Friday only" in readback_point() and "before you decide" in readback_point()
+
+
+def test_26_26_a61_the_command_passes_only_flags_the_script_has_and_every_required_one():
+    import loop_readback
+    src = Path(loop_readback.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`PY scripts/loop_readback\.py ([^`]*)`", SKILL).group(1)
+    flags = re.findall(r"--[a-z-]+", cmd)
+    for flag in flags:
+        assert f'"{flag}"' in src, flag
+    for required in re.findall(r'add_argument\("(--[a-z-]+)", required=True', src):
+        assert required in flags, required
+    assert "--out <tmp>/readback.json" in cmd and "--bar-watch <pc>/log/bar-watch.jsonl" in cmd
+    assert "--decisions <pc>/log/decisions.jsonl" in cmd and "--date YYYY-MM-DD" in cmd
+
+
+def test_26_26_a61_the_page_gets_three_lines_a_wrong_number_is_filed_as_an_idea_and_the_exits_are_said():
+    text = readback_point()
+    assert "three stdout lines on the day's page" in text and "file it as an idea by step 11" in text
+    assert "Exit 2" in text and '"no readback today"' in text
+
+
+def test_26_26_a61_the_readback_changes_no_rule_and_is_never_written_by_hand():
+    text = readback_point()
+    assert "changes no rule, no limit, no threshold and not the bar" in text and "nothing in it is evidence" in text
+    assert "Never write `<tmp>/readback.json` by hand" in text
+
+
+def test_31_7_a16_a17_the_weekly_step_passes_forward_and_digest_and_names_the_three_sections():
+    text = readback_point()
+    assert "--forward <tmp>/forward.json" in text and "--digest <pc>/log/scorecard.jsonl" in text
+    for word in ("`expected`", "`postmortem`", "`digest`", "met, missed, not yet or not known", "regime tag",
+                 "they name the predictions, the post-mortem and the digest"):
+        assert word in text, word
+
+
+def test_31_6_a15_step_7_passes_the_three_prediction_flags_on_every_line_and_says_it_gates_nothing():
+    text = step("Write the log")[1]
+    cmd = re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
+    assert "--expect <claim> --expect-sessions N --expect-confidence P" in cmd
+    assert "on every line" in text and "before the result exists" in text and "never edited" in text
+    assert "`beats_before`" in text and "`beats_benchmark`" in text and "all three or none" in text
+    assert "gates nothing" in text and "evidence bar alone decides a change" in text

@@ -108,6 +108,47 @@ jobs:
           path: results/forward/
           retention-days: 30
 
+  alert:
+    # Spec 31 chunk 31.3, ADR-0022 T7: a failed or cancelled run opens one issue; the same failure on a later run adds a comment.
+    needs: [sim, persist]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # this job only: opens or comments on alert issues
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the alert (nothing is posted when no job failed)
+        id: build
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          python3 scripts/run_alarm.py failed --workflow daily-sim \
+            --jobs "sim=${{ needs.sim.result }},persist=${{ needs.persist.result }}" --run-url "$RUN_URL" \
+            --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
+          RC=$?
+          set -e
+          if [ "$RC" != "0" ] && [ "$RC" != "10" ]; then exit "$RC"; fi
+
+      - name: Open an issue, or comment on the open one with the same key
+        if: steps.build.outputs.has_alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.build.outputs.alert_key }}
+        run: |
+          set -e
+          TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+          N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                 --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+          fi
+
   persist:
     needs: sim
     if: needs.sim.outputs.ran == 'true'

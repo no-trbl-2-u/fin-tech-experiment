@@ -10,6 +10,7 @@ A question stays here until an ADR or the charter settles it.
 | Q11 | Tooling for live trading: where live keys live (T2), live runtime (T10), SMS alert service, stronger kill switch. T4, T6, T7, T11 settled for paper (ADR-0022). | Engine map | Live trading | Before the first real stake. |
 | Q-R6-1 | Does a paired test replace limb 4 of the ADR-0036 evidence bar? | Round 6 | Any rule change inside about three years | The paired test's false-pass rate and power on no-edge data, measured beside today's bar. Then a new ADR. |
 | Q-R6-2 | May a rule's turnover be tuned to cut tax? ADR-0025 says tax never affects trades. | Round 6 | Acting on the turnover test | The turnover test's numbers, the live venue (Alpaca individual accounts are taxable only), then a new ADR. |
+| Q-R8-1 | Does the day-trading AI do better with news and filings than with prices and volume only? The owner asked for "a sim with each". | Round 8 | Keeping news in the day-trading paper stage (ADR-0049 item 5) | A forward paper comparison of the two; a past-data run is not valid for an AI on dates it has seen (`CHARTER.md` s5 stage 2). A design for running two arms, and its allowance cost. |
 
 ## Closed
 

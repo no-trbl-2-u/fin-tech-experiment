@@ -42,13 +42,19 @@ ACTIONS = ROOT / ".github" / "actions"
 # tests under "26.17" below say what it holds.
 # daily-sim.yml is the other exception: on 2026-12-05 the owner allowed one pull request that edits it
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
+# 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
+# edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
+# reached 6-10 min on CI and runs were cancelled at the limit).
+
+
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
 # fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "305a94e771b7ff280e0a90b80a3334a0d4e252ab",
-    "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
-    "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
-    "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
+    "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
+    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
+    "paper-run.yml": "5ef57a091c4ca7ae1b9a757567a1512e9f2328eb",
+    "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
@@ -311,10 +317,19 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
 def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     text = read(WORKFLOWS / "daily-sim.yml")
     wf = load("daily-sim.yml")
-    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET"}
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET", "GITHUB_TOKEN"}
     assert wf["permissions"] == {"contents": "read"}
-    assert set(wf["jobs"]) == {"sim", "persist"}
+    # 31.3 (A9): one added job `alert`, the only one with issues: write; it names no secret but GITHUB_TOKEN.
+    assert set(wf["jobs"]) == {"sim", "persist", "alert"}
     assert "permissions" not in wf["jobs"]["sim"]
+    alert = wf["jobs"]["alert"]
+    assert alert["permissions"] == {"contents": "read", "issues": "write"}
+    assert [j for j, v in wf["jobs"].items() if "issues" in v.get("permissions", {})] == ["alert"]
+    assert set(alert["needs"]) == {"sim", "persist"}
+    assert alert["if"].startswith("always()") and "failure" in alert["if"] and "cancelled" in alert["if"]
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", json.dumps(alert))) == {"GITHUB_TOKEN"}
+    assert "scripts/run_alarm.py" in json.dumps(alert) and "gh issue create" in json.dumps(alert)
+    assert text.index("\n  alert:\n") < text.index("\n  persist:\n")   # written between sim and persist
     assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
@@ -1133,6 +1148,68 @@ def test_daily_sim_fetch_loop_sends_a_pair_as_crypto_once_and_rejects_a_bad_symb
     for bad in ("btc", "BTC/", "/USD", "BTC/USD/X", "BTC_USD", "SP1"):
         r = run(bad)
         assert r.returncode == 1 and f"bad symbol {bad}" in r.stdout, bad
+
+
+# ---- 24.10 (S5-F, A19): a paper run that fails after sending still saves its ledger records -------------
+#
+# `run` outputs ran=true once the keys are present, whatever happens after. persist-ledger must start on a
+# failed `run` (a bare `if` is `success() && ...`, which skips it), and must do nothing when the run left no
+# ledger behind: the artifact download may miss and the update step is then skipped.
+
+def test_a19_persist_ledger_starts_when_run_failed_after_it_began():
+    job = load("paper-run.yml")["jobs"]["persist-ledger"]
+    cond = " ".join(str(job["if"]).split())
+    assert cond.startswith("always()") and "needs.run.outputs.ran == 'true'" in cond
+    assert job["needs"] == "run"
+    assert "cancelled()" not in cond
+
+
+def test_a19_a_run_that_left_no_ledger_makes_persist_do_nothing():
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    download = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
+    assert len(download) == 1 and download[0].get("continue-on-error") is True
+    check = [s for s in steps if "Check the run left a ledger" in s.get("name", "")]
+    assert len(check) == 1 and check[0].get("id") == "have"
+    assert "incoming/ledger.jsonl" in check[0]["run"] and "GITHUB_OUTPUT" in check[0]["run"]
+    update = [s for s in steps if "Update the paper-ledger branch" in s.get("name", "")]
+    assert len(update) == 1 and update[0]["if"] == "steps.have.outputs.present == 'true'"
+    assert steps.index(check[0]) < steps.index(update[0])
+
+
+def test_a19_the_have_step_reports_present_only_for_a_nonempty_ledger_file(tmp_path):
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    script = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]["run"]
+
+    def outcome(content):
+        (tmp_path / "incoming").mkdir(exist_ok=True)
+        f = tmp_path / "incoming" / "ledger.jsonl"
+        f.unlink(missing_ok=True)
+        if content is not None:
+            f.write_text(content)
+        out = tmp_path / "out"
+        out.write_text("")
+        env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+        r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return out.read_text().strip()
+
+    assert outcome(None) == "present=false"
+    assert outcome("") == "present=false"
+    assert outcome('{"n": 1}\n') == "present=true"
+
+
+def test_a19_a_green_run_whose_ledger_download_missed_fails_loudly(tmp_path):
+    # continue-on-error on the download must not turn a transient miss after a SUCCESSFUL run into a green no-op.
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    step = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]
+    assert "needs.run.result" in str(step.get("env", {}))
+    env = {**os.environ, "GITHUB_OUTPUT": str(tmp_path / "out"), "RUN_RESULT": "success"}
+    (tmp_path / "out").write_text("")
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode != 0, "a successful run with no downloaded ledger must fail the job"
+    env["RUN_RESULT"] = "failure"
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0
 
 
 # ---- 26.5 (P3-C, P3-D, P4-E; A13, A14, A15; D68, D69, D59): daily-sim's rules fetch and branch update --------

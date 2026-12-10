@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from engine.data import (Bar, ClockGate, DataError, LookaheadError, SessionClock, bars_adjustment,
-                         check_one_adjustment, load_bars_csv, validate_bars)
+                         check_one_adjustment, load_bars_csv, load_rate_csv, validate_bars)
 from synth import CLOCK, make_bars, weekdays, write_csv
 
 D = weekdays(date(2020, 1, 6), 5)           # Mon..Fri
@@ -198,3 +198,58 @@ def test_the_two_lists_of_adjustments_are_one():
     from engine.data import BAR_ADJUSTMENTS
     from engine.fetch import ADJUSTMENTS
     assert ADJUSTMENTS == BAR_ADJUSTMENTS == ("raw", "split", "dividend", "all")
+
+
+# ---- 32.7 (A8): the severity 3 survivors of 32.6's run in engine/data.py ------------------------------------
+# Rows are those of docs/experiments/analysis-mutation-new-modules-2026-12-09/classify.tsv; #44, #76 and #124
+# are taken at severity 3 on the review of PR 180 (plot-review-priority). Each test is red under its row's change.
+
+def test_mu3_data_24_53_105_143_153_a_crypto_clock_expects_every_calendar_day():
+    # Fri 2024-01-05 to Mon 2024-01-08: four days, the weekend included. #24 (branch removed) gives the weekday
+    # fallback [Jan 5, Jan 8]; #53 gives []; #105 walks back from Jan 5; #143 and #153 drop the last day.
+    clock = SessionClock(asset_class="crypto")
+    assert clock.sessions(date(2024, 1, 5), date(2024, 1, 8)) == [
+        date(2024, 1, 5), date(2024, 1, 6), date(2024, 1, 7), date(2024, 1, 8)]
+    # one day in, one day out (#143 gives [], #153 gives [])
+    assert clock.sessions(date(2024, 1, 6), date(2024, 1, 6)) == [date(2024, 1, 6)]
+
+
+def test_mu3_data_47_the_gate_refuses_a_date_with_no_bar():
+    # D is Mon 2020-01-06 to Fri 2020-01-10; Sat 2020-01-11 has no bar. #47 (raise -> pass) returns None.
+    bars = make_bars(D, [10, 11, 12, 13, 14])
+    gate = ClockGate(bars)
+    with pytest.raises(DataError, match="no bar for 2020-01-11"):
+        gate.bar_on(date(2020, 1, 11), bars[-1].known_at)
+
+
+def _bar_known(d, known_at):
+    return Bar("SPY", d, 10.0, 11.0, 9.0, 10.0, 1000.0, known_at)
+
+
+@pytest.mark.parametrize("second_known", [
+    datetime(2020, 1, 6, 21, 0, tzinfo=UTC),            # the same instant as the first bar's (#124: > for >=)
+    datetime(2020, 1, 6, 20, 0, tzinfo=UTC),            # an hour before the first bar's (#44, #76)
+])
+def test_mu3_data_44_76_124_the_gate_refuses_known_at_that_is_not_strictly_ascending(second_known):
+    # Dates ascend (validate_bars passes); only known_at is out of order. Under #44 or #76 the gate is built and
+    # a bar becomes visible before the bar dated earlier, a look-ahead door; #124 lets an equal instant through.
+    bars = [_bar_known(date(2020, 1, 6), datetime(2020, 1, 6, 21, 0, tzinfo=UTC)),
+            _bar_known(date(2020, 1, 7), second_known)]
+    validate_bars(bars)
+    with pytest.raises(DataError, match="known_at must be strictly ascending"):
+        ClockGate(bars)
+
+
+def test_mu3_data_72_the_rate_loader_refuses_the_sealed_holdout_even_when_the_file_reads(tmp_path):
+    # A well-formed rate file (made-up rates, dates before the tuning end) placed in a data/sealed folder. #72
+    # swallows the HoldoutError and the file is read: {2024-01-02: 0.0001, 2024-01-03: 0.0001} comes back.
+    sealed = tmp_path / "data" / "sealed"
+    sealed.mkdir(parents=True)
+    p = sealed / "rf_daily.csv"
+    p.write_text("date,rf\n2024-01-02,0.0001\n2024-01-03,0.0001\n")
+    with pytest.raises(DataError, match="sealed holdout"):
+        load_rate_csv(p)
+    # the same file outside the sealed folder loads, so the refusal is the folder's
+    q = tmp_path / "rf_daily.csv"
+    q.write_text(p.read_text())
+    assert load_rate_csv(q) == {date(2024, 1, 2): 0.0001, date(2024, 1, 3): 0.0001}

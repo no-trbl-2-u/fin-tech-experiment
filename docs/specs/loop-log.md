@@ -8,7 +8,7 @@ Each loop day ends in one decision: the paper rules were kept, or they were chan
 
 ## The line
 
-One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). Any other field is refused.
+One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). A second optional field, `scripts_commit` (chunk 26.21, A50), may follow on any line: the commit of `origin/main` the loop ran its scripts from, 7 to 40 lowercase hex characters, or the word `checkout` when the fetch failed and the scripts ran from the checkout. A third optional field, `expected` (chunk 31.6, A14), may follow on any line: the loop's prediction, written before the result exists (see "The prediction" below). Any other field is refused.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -52,17 +52,30 @@ The names and defaults come from `paper_rules.label`; they are not copied into t
 
 To find a decision's curve in a forward file: `{rule_key(r["rule"]): r for r in forward["results"]}`, then look up `rule_key(decision["rule_after"])`.
 
+## The prediction (chunk 31.6, A14, D149)
+
+`expected` is an object with exactly three keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `claim` | `"beats_before"` or `"beats_benchmark"` | `beats_before`: the new rule does better than the old one over the horizon (a `changed` line only: a `kept` line has no old rule to beat). `beats_benchmark`: the rule in use does better than the benchmark. |
+| `horizon_sessions` | integer, 1 to 252 | How many sessions after the base point the claim is about. |
+| `confidence` | integer, 0 to 100 | The loop's own percent chance that the claim holds. |
+
+It is written before the result exists and never edited (the record is append-only). It gates nothing: the evidence bar alone decides a change (ADR-0036), and a line without it is as valid as ever. The weekly readback checks it once the horizon is reached (chunk 31.7, with the scorecard's own return rule and rounding). `true` and `false` are not integers here, and neither is `20.0`.
+
 ## Rules for one line
 
 `check(line, prev=None)` returns the line or raises `LoopLogError`. The message starts with the name of the field at fault, and the error's `field` attribute holds it.
 
-1. The line is a JSON object with exactly the seven fields. A missing field is `<field>: missing`. Extra fields are `unknown fields: [...]`.
+1. The line is a JSON object with exactly the seven fields (and, at most, the optional ones above). A missing field is `<field>: missing`. Extra fields are `unknown fields: [...]`.
 2. `date` is a real calendar date written `YYYY-MM-DD`.
 3. `action` is `kept` or `changed`.
 4. `rule_before` and `rule_after` are rule objects as above.
 5. `kept` needs the two rules to have the same `rule_key`. `changed` needs them to differ. A rule rewritten with the same meaning (a default spelled out) is not a change. The error is on `action`.
 6. `reason` is one non-empty line.
 7. `forward_days` and `attempt_count` are integers, 0 or more.
+8. `expected`, when there, is an object with exactly `claim` (`beats_before` on a `changed` line, or `beats_benchmark`), `horizon_sessions` (integer, 1 to 252) and `confidence` (integer, 0 to 100). A missing or extra key, a wrong type or range, a boolean for a number, or `beats_before` on a `kept` line is `expected: <why>`.
 
 ## Rules between lines
 
@@ -106,6 +119,8 @@ python3 scripts/loop_decision.py --log log/decisions.jsonl --date 2026-12-07 --b
 | `--reason` | One line. |
 | `--forward` or `--forward-days` | Exactly one of the two. `--forward` is the forward file read that day, and its `days` is logged; `--forward-days N` is for a day with no forward file. |
 | `--new-rules-tried` | How many rules were tried that day that had never been tried before. 0 or more. |
+| `--scripts-commit` | Optional (26.21). The commit the scripts ran from (`git -C <main> rev-parse --short HEAD`), or `checkout`. Stored in the line as `scripts_commit`; a value that is neither is exit 2. |
+| `--expect`, `--expect-sessions`, `--expect-confidence` | Optional (31.6, A14), all three or none (one or two is exit 2, nothing written). The loop's prediction: the claim (`beats_before` on a changed line, or `beats_benchmark`), the horizon in sessions (1 to 252) and the confidence (0 to 100). Stored in the line as `expected`, after the other fields; a value out of range is exit 2 naming `expected`. It gates nothing. |
 | `--first-count` | The attempt count before the record's first line: the number in `docs/experiments/README.md`, 154 on 2026-12-04. |
 
 A rules file is `config/paper_rules.yaml`'s shape; `set_on`, `set_by` and `reason` are dropped, so the line stores the trading keys only. One candidate-style mapping without them is accepted too. Each is checked with `rule_key`.
@@ -141,6 +156,8 @@ Made-up rules files and lines in a temporary folder; no network, no git. A kept 
 `tests/test_daily_loop_skill.py` reads the skill's text and checks that it still holds every hard limit and valid front matter; that the scorecard step comes before the deciding step, names the exit code, "no scorecard today" and never reading an older file; that it says the scorecard is information, not a gate; that a replaced rule stays in `candidates.yaml`; that the decision line is written by the script, never by hand, with exit 10 and the corrupt-record rule; that every flag the skill passes exists in the two scripts; and that the dashboard step shows the scorecard. It checks words, not what an agent then does.
 
 25.2 adds four tests to it: `test_a4_the_rules_check_runs_before_paper_rules_is_committed_with_every_flag`, `test_a4_exit_2_of_the_check_puts_before_yaml_back_pushes_no_rule_change_and_reports`, `test_a4_the_exit_10_and_corrupt_log_steps_say_to_put_the_rule_back` and `test_a5_results_dir_comes_from_a_checkout_of_origin_main_fetched_in_the_same_run` (step 4's detached `<main>` checkout of `origin/main`, step 7's `--results-dir <main>/results`).
+
+31.6 (A14, A15) adds: `test_31_6_a14_*` in `tests/test_loop_log.py` (the shape, each refusal by field name) and `tests/test_loop_decision.py` (the three flags, all three or none, read back); `test_31_6_a15_step_7_passes_the_three_prediction_flags_on_every_line_and_says_it_gates_nothing` in `tests/test_daily_loop_skill.py` (step 7 passes the flags on every line, says the prediction is written before the result exists, never edited, and gates nothing).
 
 ## Not covered
 
@@ -1578,3 +1595,42 @@ A day with "no scorecard today" leaves no line, and an older scorecard is never 
 
 - A12: the made-up scorecard gives the hand-written line byte for byte; a second run with the same date exits 10 with the file unchanged; a new date appends; no `schema`, not JSON, not an object, a missing file or a bad date exit 2 with nothing made; a corrupt or newline-less last line exits 2 with the file unchanged; missing sections read `null`; other keys are not copied.
 - A13: the skill's step 7 says the command, that it runs once a day after the scorecard's second run (with the first run's file when the second exited 2), that `log/scorecard.jsonl` is committed with `log/`, and that "no scorecard today" leaves no line and an older file is never kept as today's. These check the skill's words, not what an agent then does.
+
+## The weekly readback
+
+Code: `scripts/loop_readback.py`. Plan spec 26, chunk 26.26 (acceptance A60, A61; finding TW-6; D93). It reports only: it changes no rule, no limit, no threshold and not the evidence bar, and it writes nothing but its own output file.
+
+Once a week the loop reads its own logs back, so a number that drifted shows before it decides anything. The readback is a script and one weekly step of the daily-loop skill, not a new skill.
+
+```
+python3 scripts/loop_readback.py --decisions <pc>/log/decisions.jsonl --trials <pc>/log/trials.jsonl --postmortem <pc>/log/postmortem.json --bar-watch <pc>/log/bar-watch.jsonl --date YYYY-MM-DD [--forward <tmp>/forward.json] [--digest <pc>/log/scorecard.jsonl] --out <tmp>/readback.json
+```
+
+The six flags above (without the brackets) are required. `--forward` and `--digest` (chunk 31.7, plan spec 31, acceptance A16 and A17, D151) are optional: without one, its section is `null` and `notes` says no flag was given; a flag whose file is missing gives the same `null` with the note "file missing". The four inputs are read only. A `--date` that is not `YYYY-MM-DD`, or is after today's New York date, is exit 2.
+
+### `readback.json`
+
+| Key | Meaning |
+|---|---|
+| `schema`, `date` | `1`, and the `--date`. |
+| `decisions` | `days`, `kept`, `changed`, `first_date`, `last_date` and `changes` (`date`, `from`, `to` as `rule_key`s) of the decision log. |
+| `not_run` | `count` and `days`: the US sessions from the first logged day to the day before `--date` that have no decision line (`engine.data.SessionClock`'s calendar; weekends and market holidays are not days the loop missed), and `from`. |
+| `limbs` | Over the bar watch's lines (a rule on a day): `lines`, `stale_lines` (left out: a stale line has no values) and, for each of the bar's six limbs, `failed` (the line's value did not meet the bar) and `only_failure` (it was the only limb that failed on that line, the one standing between that rule and the bar). A value of null fails, as in the bar. The thresholds are `scripts/loop_decision.py`'s, imported. |
+| `limb4` | Limb 4 against `bar` 0.95 over the last 20 sessions that have a bar-watch value: each session's best value among the rules and its `gap` below 0.95 (negative: past it), then `last_gap`, `mean_gap` and `smallest_gap`. Null values when there are none. |
+| `rules_tried` | `attempt_count` of the decision log's last line, and `registry`: the trial registry's `n`, `distinct`, `effective`, `cut`. |
+| `postmortem` | The stored post-mortem's `date`, `label`, `episodes`, `deepest` depth, `new_episodes` and `deeper`; and (31.7) over the rule in use's `worst_days` and `episodes` as the file lists them: `worst_days_by_regime` and `episodes_by_regime` (counts for the four tags, `up-calm`, `up-volatile`, `down-calm`, `down-volatile`, and `unknown` only when one is there; an episode's tag is its `regime_at_trough`), `deepest_episode` (`peak`, `trough`, `depth`, `sessions_down`, `regime_at_trough`; `null` with no episode) and `regime_today` (the tag of the file's last `regimes` entry; `null` when it has none). |
+| `expected` | (31.7, A16) Needs `--forward` and a decision log. For each decision with an `expected` (kept or changed), a row of `date`, `claim`, `horizon_sessions`, `confidence`, `verdict`, `from_date`, `to_date`, `new_return`, `other_return` (and `why` when not known), then the counts `checked`, `met`, `missed`, `not_yet`, `not_known`, `missed_list` (`date`, `claim`, `confidence` of each miss), `calibration` and `calibration_note`. The base point and the return are the scorecard's own: `loop_scorecard.base_index` (the last curve day on or before the decision's date) and its return rule and rounding on the curve cut at the horizon; `met` is its strict `>` (`beats_before`: the new rule's return over the old rule's, as `helped`; `beats_benchmark`: the rule in use's over the benchmark's, as `beat_benchmark`). `not yet`: fewer than `horizon_sessions` curve days after the base (a decision before the curve starts too). `not known`: a rule without a curve in the forward file, or `beats_benchmark` when the benchmark is not known to hold dividends (read before `not yet`: waiting does not cure it). `calibration` is `null` under 10 decisions with a verdict (`met` or `missed`); from 10, `verdicts`, `met_rate` and `mean_confidence` (as a fraction). It gates nothing. |
+| `digest` | (31.7, A17) Needs `--digest`, the kept digest of the scorecard (chunk 31.5). `lines`, `window` (up to the last 20), `first` and `last` of the window (`date`, `forward_days`, `rules_tried`, `months_needed`, `gap_per_year`) and `missing`: the decision log's dates from the first digest line's date on that have no digest line (`count`, `days`, `from`); `null` with no digest line or no decision log. Dates before the digest began are not counted. An empty file gives `null` first and last and a note. |
+| `notes` | One line for each missing input file (`decisions`, `trials`, `postmortem`, `bar-watch`, and `forward` and `digest`, also when the flag was not given), and for an empty bar watch or digest. |
+
+A file that is missing gives null for its sections and a line in `notes`; the others are still read. A file that exists but cannot be read (a corrupt line, a forward file the scorecard refuses, a last line with no newline, a postmortem that is not a JSON object) is exit 2.
+
+Exit 0: written; three lines on stdout (`loop_readback: decisions: ...` (with the predictions checked: counts and each miss), `bar watch: ...`, `post-mortem: ...` (with the regime counts and the digest's first-to-last figures)). Exit 2: bad input, `loop_readback: bad input: <file>: ...` on stderr, nothing written.
+
+### The skill
+
+`.claude/skills/daily-loop/SKILL.md`, step 5 ("Weekly readback"): on a Friday (ET) run the script, put its three lines on the day's page, and file a number that looks wrong as an idea by step 11 (`scripts/loop_idea.py`). Nothing in it changes a rule. Pinned in `tests/test_daily_loop_skill.py` (`test_26_26_*`).
+
+### Tests (`tests/test_loop_readback.py`)
+
+Made-up logs only: kept and changed counts, a missed Wednesday and not a weekend, each limb's failures and sole failures, limb 4's gap over the last 20 sessions (negative past the bar, a stale line left out), the registry's counts and the post-mortem summary, a missing file as a null with a note, the predictions (31.7, `tests/test_loop_readback.py`, `test_a16_*`: the hand case of a decision on 2026-12-04, 3 sessions: new rule +0.03, old -0.02, benchmark +0.01 is `met` for both claims, 4 sessions is `not yet`, no old curve is `not known`; a `met` agrees with the scorecard's `helped` and `beat_benchmark`), the post-mortem by regime and the digest (`test_a17_*`), a corrupt file or a bad or future date as exit 2 with nothing written, inputs byte for byte unchanged, no network or git.
