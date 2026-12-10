@@ -38,6 +38,16 @@ date: 2026-12-10
   without such an order trade as before. A test with a client whose order
   lookup raises and a ledger with an unsettled sell: no order is placed in
   that symbol and the output names it.
+- **A?window-shared** `common_window` in `scripts/loop_generate.py` scores
+  every rule on the dates all the feeds have in common: the first and last day
+  are taken from the intersection of the feeds' date sets, not from each
+  feed's own first and last bar. A test with two feeds whose first or last
+  bars differ and whose days in between differ: the window starts and ends
+  on a date both have.
+- **A?adj-check** `scripts/loop_generate.py` (and the forward and paired
+  paths that read the same files) call `check_one_adjustment` on the files
+  they read, so a raw and an adjusted file in one run are refused with the
+  grid's message (exit 2), as `engine/grid.py` does. A test with one of each.
 ~~~
 ~~~ chunks
 - [ ] **25.?sell-lookup** The paper run leaves a symbol alone when the lookup of its earlier order failed · M · closes A?sell-lookup · needs —
@@ -51,6 +61,20 @@ date: 2026-12-10
   - Do it before any chunk that reads `scripts/daily_paper_run.py` for the
     reconcile note (the review's bundle B2 waits on an owner call).
   - Fails first: the unsettled-sell test places a sell today.
+- [ ] **25.?window-shared** The generator scores on dates the feeds share and refuses a mix of raw and adjusted files · M · closes A?window-shared, A?adj-check · needs —
+  - Review findings on PR 159 (M, KEEP; L1), on 26gap-a and PR 169 (L2),
+    NICE. Confirmed on main: `common_window` takes `min`/`max` per feed
+    (`scripts/loop_generate.py`), and only `engine/grid.py` calls
+    `check_one_adjustment`.
+  - `scripts/loop_generate.py`, `scripts/paired_paths.py`,
+    `scripts/forward_sim.py`, `tests/test_loop_generate.py`. The four
+    check mutants the 27.12 tests let survive (PR 159 L1) get a test each.
+  - The default CSVs ending in 2015 and the skill's `--csv` step stay
+    the owner's call (D96); this chunk does not touch
+    `.claude/skills/daily-loop/SKILL.md`.
+  - Fails first: two feeds with different first bars give the later
+    first bar today and a day one feed lacks; a raw-plus-adjusted pair
+    is read without a refusal.
 ~~~
 
 ## Add plan/31-loop-plumbing.md
@@ -76,36 +100,6 @@ date: 2026-12-10
     same edit.
   - Fails first: a digest of a scorecard whose `last_date` is a week
     old is written today.
-~~~
-
-## Add plan/27-unchecked-code-and-bar-process.md
-~~~ acceptance
-- **A?window-shared** `common_window` in `scripts/loop_generate.py` scores
-  every rule on the dates all the feeds have in common: the first and last day
-  are taken from the intersection of the feeds' date sets, not from each
-  feed's own first and last bar. A test with two feeds whose first or last
-  bars differ and whose days in between differ: the window starts and ends
-  on a date both have.
-- **A?adj-check** `scripts/loop_generate.py` (and the forward and paired
-  paths that read the same files) call `check_one_adjustment` on the files
-  they read, so a raw and an adjusted file in one run are refused with the
-  grid's message (exit 2), as `engine/grid.py` does. A test with one of each.
-~~~
-~~~ chunks
-- [ ] **27.?window-shared** The generator scores on dates the feeds share and refuses a mix of raw and adjusted files · M · closes A?window-shared, A?adj-check · needs —
-  - Review findings on PR 159 (M, KEEP; L1), on 26gap-a and PR 169 (L2),
-    NICE. Confirmed on main: `common_window` takes `min`/`max` per feed
-    (`scripts/loop_generate.py`), and only `engine/grid.py` calls
-    `check_one_adjustment`.
-  - `scripts/loop_generate.py`, `scripts/paired_paths.py`,
-    `scripts/forward_sim.py`, `tests/test_loop_generate.py`. The four
-    check mutants the 27.12 tests let survive (PR 159 L1) get a test each.
-  - The default CSVs ending in 2015 and the skill's `--csv` step stay
-    the owner's call (D96); this chunk does not touch
-    `.claude/skills/daily-loop/SKILL.md`.
-  - Fails first: two feeds with different first bars give the later
-    first bar today and a day one feed lacks; a raw-plus-adjusted pair
-    is read without a refusal.
 ~~~
 
 ## Add plan/26-forward-sim-runners-and-tripwires.md
@@ -156,7 +150,7 @@ date: 2026-12-10
     docs tests stay green.
 ~~~
 
-## Add plan/28-sizing-and-limit-pins.md
+## Add plan/32-severity-3-mutation-gaps.md
 ~~~ acceptance
 - **A?pin-open-mark** The tests that pin the simulator's reading of the spec
   can fail on the reading they pin: the A55 open-mark test uses a day whose
@@ -169,7 +163,7 @@ date: 2026-12-10
   when the ledger branch's size check `> 0` becomes `> 1`.
 ~~~
 ~~~ chunks
-- [ ] **28.?pin-open-mark** The A55 open-mark test fails on a close mark, and the spec text and size check it reads are pinned · S · closes A?pin-open-mark · needs —
+- [ ] **32.?pin-open-mark** The A55 open-mark test fails on a close mark, and the spec text and size check it reads are pinned · S · closes A?pin-open-mark · needs —
   - Review findings on PR 171 (M1, KEEP; M2, L1), 27.11 and PR 159 (L3),
     NICE. Confirmed on main: `tests/test_spec_readings.py`
     `_gap_broker` builds day 1 with `closes=[open_px]`, so marking at
@@ -184,10 +178,10 @@ date: 2026-12-10
 
 ## Edit plan/README.md
 ~~~ old
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 ~~~
 ~~~ new
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 - **24.?gov-exact** · plot finding on 29.6: the governor's money limits compare exact amounts
 ~~~
 
