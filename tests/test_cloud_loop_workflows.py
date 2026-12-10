@@ -53,7 +53,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
-    "paper-run.yml": "f5de45298166ed1dba5e0a40e2906a7abe8844b7",
+    "paper-run.yml": "230b8874e73284abe349634d3e6a620752b9b53c",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1486,3 +1486,12 @@ def test_a34_a_scheduled_and_a_manual_run_that_fail_alike_share_one_key(tmp_path
     r1, t1 = run_alert_build(tmp_path / "m", "failure", "skipped", "true", with_ledger=False)
     r2, t2 = run_alert_build(tmp_path / "s", "failure", "skipped", "true", with_ledger=False)
     assert t1 and t1 == t2
+
+
+# ---- 20.4 (plan/20, A6): the paper run follows the daily loop ----------------------------------------
+
+def test_a6_paper_run_is_scheduled_after_the_daily_sim_and_the_loop_tuesday_to_saturday_utc():
+    sched = triggers(load("paper-run.yml"))["schedule"]
+    assert sched == [{"cron": "15 1 * * 2-6"}]
+    sim = triggers(load("daily-sim.yml"))["schedule"][0]["cron"]
+    assert sim == "10 0 * * 2-6"          # the simulation, then the loop (~00:30 UTC), then the paper run
