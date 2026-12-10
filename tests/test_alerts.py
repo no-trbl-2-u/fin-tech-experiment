@@ -464,7 +464,10 @@ def _watch_read(r, step_id, tmp_path, fake_git=False):
 def test_watch_reads_the_newest_daily_sim_commit_time(tmp_path):
     r = _watch_repo(tmp_path, sim="2026-12-04T21:30:00+00:00")
     rc, out = _watch_read(r, "sim", tmp_path)
-    assert rc == 0 and out == "last=2026-12-04T21:30:00+00:00"
+    # git 2.47 and later print UTC as Z, older git as +00:00: compare the instant, and run_alarm reads both
+    assert rc == 0 and out.startswith("last=")
+    from datetime import datetime
+    assert datetime.fromisoformat(out[5:].replace("Z", "+00:00")) == datetime.fromisoformat("2026-12-04T21:30:00+00:00")
 
 
 def test_watch_reads_the_date_of_the_last_decision_line_even_when_an_older_line_is_corrupt(tmp_path):
