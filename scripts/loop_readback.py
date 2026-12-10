@@ -1,14 +1,18 @@
-"""The weekly readback (plan/26, chunk 26.26, finding TW-6, D93): what the loop's own logs show.
+"""The weekly readback (plan/26, chunk 26.26, finding TW-6, D93; 31.7 adds `expected`, `digest` and a fuller
+`postmortem`): what the loop's own logs show.
 
   python3 scripts/loop_readback.py --decisions <pc>/log/decisions.jsonl --trials <pc>/log/trials.jsonl \
       --postmortem <pc>/log/postmortem.json --bar-watch <pc>/log/bar-watch.jsonl --date 2026-12-11 \
-      --out <tmp>/readback.json
+      [--forward <tmp>/forward.json] [--digest <pc>/log/scorecard.jsonl] --out <tmp>/readback.json
 
 Reads the decision log, the trial registry, the post-mortem and the bar watch (all read only) and writes one
 JSON file, --out: kept and changed days; how often each limb of the evidence bar was the one that failed (and
 how often it failed at all) in the bar watch; how far limb 4 (the Deflated Sharpe) was from 0.95 over the last
 20 sessions of the bar watch; the rules tried; and the US sessions since the first logged day on which the loop
-left no line. A file that is missing gives a null for its sections and a line in `notes`; a file that is there
+left no line. With --forward: each prediction (`expected`) of the decision log checked once its horizon is
+reached (the scorecard's own base point and return rule), `met`, `missed`, `not yet` or `not known`. With
+--digest: the first and last of the last 20 lines of the kept digest and how many lines are missing. The
+post-mortem's worst days and episodes are counted by regime tag. A file that is missing gives a null for its sections and a line in `notes`; a file that is there
 but cannot be read is exit 2 and nothing is written. Three lines on stdout say what it shows.
 
 Reports only: it changes no rule, no limit and no threshold, reads no git and no network, and writes nothing
@@ -31,11 +35,14 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import loop_decision as ld  # noqa: E402
+import loop_scorecard as sc  # noqa: E402
 
-from engine import loop_log, trials  # noqa: E402
+from engine import loop_log, regime, trials  # noqa: E402
 
 SCHEMA = 1
 WINDOW = 20                    # sessions of the bar watch read for limb 4 (the bar's own change window)
+DIGEST_WINDOW = 20             # lines of the kept digest read (31.7)
+MIN_VERDICTS = 10              # decisions with a verdict before any calibration figure is given (31.7, A16)
 
 
 class ReadbackError(ValueError):
@@ -151,17 +158,120 @@ def not_run_section(decisions, day):
     return {"count": len(missing), "days": missing, "from": first.isoformat()}
 
 
+def _by_tag(items, key):
+    """Counts by regime tag: the four tags always, `unknown` only when one is there."""
+    out = {t: 0 for t in regime.REGIMES}
+    for it in items:
+        t = it.get(key) if isinstance(it, dict) else None
+        t = t if isinstance(t, str) and t else regime.UNKNOWN
+        out[t] = out.get(t, 0) + 1
+    return out
+
+
 def postmortem_section(pm):
+    """The stored post-mortem's summary, and (31.7, A17) the rule in use's worst days and drawdown episodes
+    counted by regime tag, the deepest episode and today's tag. Counts are over what the file lists."""
     if not isinstance(pm, dict):
         raise ReadbackError("postmortem: not a JSON object")
     eps = pm.get("episodes") or []
     since = pm.get("since_last") or {}
+    worst = pm.get("worst_days") or []
+    regimes = pm.get("regimes") or []
+    deep = max(eps, key=lambda e: e.get("depth", 0.0), default=None)
     return {"date": pm.get("date"), "label": pm.get("label"), "episodes": len(eps),
             "deepest": max((e.get("depth", 0.0) for e in eps), default=0.0),
-            "new_episodes": since.get("new_episodes"), "deeper": since.get("deeper")}
+            "new_episodes": since.get("new_episodes"), "deeper": since.get("deeper"),
+            "worst_days_by_regime": _by_tag(worst, "regime"),
+            "episodes_by_regime": _by_tag(eps, "regime_at_trough"),
+            "deepest_episode": None if deep is None else {k: deep.get(k) for k in
+                                                        ("peak", "trough", "depth", "sessions_down", "regime_at_trough")},
+            "regime_today": regimes[-1][1] if regimes and isinstance(regimes[-1], list) and len(regimes[-1]) == 2 else None}
 
 
-def build(decisions=None, registry=None, postmortem=None, watch=None, day=None):
+def expected_section(decisions, forward):
+    """Each prediction (`expected`) of the decision log checked against the forward file (31.7, A16, D151).
+
+    The base point and the return are the scorecard's own: `base_index` (the last curve day on or before the
+    decision's date) and `_ret`, cut at the horizon, so the rounding and the strict `>` of `_beat` are the
+    scorecard's. Working: a decision of 2026-12-04 with 3 sessions has its base on 12-04 and its end 3 curve
+    days after it; fewer than 3 curve days after the base is `not yet`.
+    Verdicts: `met` / `missed`; `not yet`; `not known` (a rule with no curve, or `beats_benchmark` against a
+    benchmark not known to hold dividends: the scorecard claims no beat then). `not known` is read first, since
+    waiting does not cure it."""
+    try:
+        ds, bench, curves = sc.load_forward(forward)
+        bs = sc.benchmark_series(forward)
+    except sc.ScorecardError as e:
+        raise ReadbackError(f"forward: {e}") from None
+    rows = []
+    for d in decisions:
+        ex = d.get("expected")
+        if ex is None:
+            continue
+        h, claim = ex["horizon_sessions"], ex["claim"]
+        new = curves.get(loop_log.rule_key(d["rule_after"]))
+        if claim == "beats_before":
+            other = curves.get(loop_log.rule_key(d["rule_before"]))
+            why = ("the new rule has no curve in the forward file" if new is None else
+                   "the old rule has no curve in the forward file" if other is None else None)
+        else:
+            other = bench
+            why = ("the rule has no curve in the forward file" if new is None else
+                   "the benchmark is not known to include dividends" if bs["dividends"] is not True else None)
+        i = sc.base_index(ds, d["date"])
+        row = {"date": d["date"], "claim": claim, "horizon_sessions": h, "confidence": ex["confidence"],
+               "verdict": None, "from_date": None, "to_date": None, "new_return": None, "other_return": None}
+        if why is not None:
+            row["verdict"], row["why"] = "not known", why
+        elif i < 0 or i + h >= len(ds):
+            row["verdict"] = "not yet"
+        else:
+            j = i + h
+            a, b = sc._ret(new[:j + 1], i), sc._ret(other[:j + 1], i)
+            row.update(verdict="met" if sc._beat(a, b) is True else "missed", from_date=ds[i], to_date=ds[j],
+                       new_return=a, other_return=b)
+        rows.append(row)
+    counts = {v: sum(r["verdict"] == v for r in rows) for v in ("met", "missed", "not yet", "not known")}
+    done = counts["met"] + counts["missed"]
+    cal = None
+    if done >= MIN_VERDICTS:
+        w = [r for r in rows if r["verdict"] in ("met", "missed")]
+        cal = {"verdicts": done, "met_rate": round(counts["met"] / done, 4),
+               "mean_confidence": round(sum(r["confidence"] for r in w) / done / 100, 4)}
+    return {"checked": len(rows), **{k.replace(" ", "_"): v for k, v in counts.items()},
+            "missed_list": [{"date": r["date"], "claim": r["claim"], "confidence": r["confidence"]}
+                            for r in rows if r["verdict"] == "missed"],
+            "calibration": cal,
+            "calibration_note": None if cal else f"no calibration figure under {MIN_VERDICTS} decisions with a verdict",
+            "rows": rows}
+
+
+def digest_section(lines, decisions):
+    """The first and last of the last DIGEST_WINDOW lines of the kept digest (log/scorecard.jsonl), and how many
+    lines are missing: decision dates from the first digest line's date on that have no line (31.7, A17).
+    Decision dates before the digest began (31.5) are not missing lines. Null `missing` with no digest line
+    or no decision log."""
+    for n, l in enumerate(lines, 1):
+        if not isinstance(l.get("date"), str):
+            raise ReadbackError(f"digest: line {n}: no date")
+
+    def pick(l):
+        luck = l.get("luck") if isinstance(l.get("luck"), dict) else {}
+        return {"date": l["date"], "forward_days": l.get("forward_days"), "rules_tried": luck.get("rules_tried"),
+                "months_needed": luck.get("months_needed"), "gap_per_year": luck.get("gap_per_year")}
+
+    window = lines[-DIGEST_WINDOW:]
+    missing = None
+    if lines and decisions is not None:
+        have, start = {l["date"] for l in lines}, min(l["date"] for l in lines)
+        days = [d["date"] for d in decisions if d["date"] >= start and d["date"] not in have]
+        missing = {"count": len(days), "days": days, "from": start}
+    return {"lines": len(lines), "window": len(window), "first": pick(window[0]) if window else None,
+            "last": pick(window[-1]) if window else None, "missing": missing}
+
+
+def build(decisions=None, registry=None, postmortem=None, watch=None, day=None, forward=None, digest=None,
+          given=("forward", "digest")):
     """The readback as a dict. Each input is None when its file is missing: its sections are null and `notes`
     says so. `registry` is the trial registry's counts, `postmortem` the stored post-mortem."""
     notes = {}
@@ -178,9 +288,18 @@ def build(decisions=None, registry=None, postmortem=None, watch=None, day=None):
         out["rules_tried"] = {"attempt_count": decisions[-1]["attempt_count"] if decisions else None,
                               "registry": registry}
     out["postmortem"] = None if postmortem is None else postmortem_section(postmortem)
+    out["expected"] = None if decisions is None or forward is None else expected_section(decisions, forward)
+    out["digest"] = None if digest is None else digest_section(digest, decisions)
     for name, gone in missing.items():
         if gone:
             notes[name] = "file missing: its sections are null"
+    for name, val, sect in (("forward", forward, "expected"), ("digest", digest, "digest")):
+        if val is None:
+            notes[name] = (f"file missing: {sect} is null" if name in given else f"no --{name} given: {sect} is null")
+    if decisions is None and forward is not None:
+        notes["expected"] = "no decision log: no prediction to check"
+    if digest is not None and not digest:
+        notes["digest"] = "file is empty: no kept digest line yet"
     if watch is not None and not watch:
         notes["bar-watch"] = "file is empty: no limb counts and no limb 4 distance yet"
     out["notes"] = notes
@@ -189,13 +308,19 @@ def build(decisions=None, registry=None, postmortem=None, watch=None, day=None):
 
 
 def summary(rb):
-    """Three lines for the day's page."""
+    """Three lines for the day's page: the decisions with the predictions checked, the bar watch, and the
+    post-mortem with the kept digest."""
     d, n, w, p = rb["decisions"], rb["not_run"], rb["limbs"], rb["limb4"]
     a = ("decisions: not known (no decision log)" if d is None else
          f"decisions: {d['days']} logged days, {d['kept']} kept, {d['changed']} changed; "
          f"{'not known' if n is None else n['count']} sessions with no line"
          + ("" if rb["rules_tried"] is None or rb["rules_tried"]["attempt_count"] is None
             else f"; {rb['rules_tried']['attempt_count']} rules tried"))
+    x = rb["expected"]
+    a += ("; predictions: not known" if x is None else
+          f"; predictions: {x['checked']} checked, {x['met']} met, {x['missed']} missed, {x['not_yet']} not yet, "
+          f"{x['not_known']} not known"
+          + "".join(f"; missed {m['date']} {m['claim']} at {m['confidence']}%" for m in x["missed_list"]))
     if w is None or not w["lines"]:
         b = "bar watch: not known (no bar-watch lines)"
     else:
@@ -207,7 +332,23 @@ def summary(rb):
                 f"{p['last_gap']:+.2f} from {p['bar']} now, {p['mean_gap']:+.2f} on average over {len(p['sessions'])} sessions"))
     pm = rb["postmortem"]
     c = ("post-mortem: not known (no post-mortem)" if pm is None else
-         f"post-mortem: {pm['label']} on {pm['date']}: {pm['episodes']} drawdown episode(s), deepest {pm['deepest']:.1%}")
+         f"post-mortem: {pm['label']} on {pm['date']}: {pm['episodes']} drawdown episode(s), deepest {pm['deepest']:.1%}"
+         + f", regime today {pm['regime_today'] or 'not known'}"
+         + "; worst days by regime: "
+         + (", ".join(f"{t} {k}" for t, k in pm["worst_days_by_regime"].items() if k) or "none")
+         + "; episodes by regime: "
+         + (", ".join(f"{t} {k}" for t, k in pm["episodes_by_regime"].items() if k) or "none"))
+    g = rb["digest"]
+    if g is None:
+        c += "; digest: not known (no digest file)"
+    elif g["last"] is None:
+        c += "; digest: no lines yet"
+    else:
+        f, l = g["first"], g["last"]
+        c += (f"; digest: {g['window']} lines {f['date']} to {l['date']}, forward days {f['forward_days']} to "
+              f"{l['forward_days']}, rules tried {f['rules_tried']} to {l['rules_tried']}, months needed "
+              f"{f['months_needed']} to {l['months_needed']}, gap per year {f['gap_per_year']} to {l['gap_per_year']}; "
+              + ("lines missing: not known" if g["missing"] is None else f"{g['missing']['count']} lines missing"))
     return [a, b, c]
 
 
@@ -221,6 +362,8 @@ def main(argv=None, now=None):
     ap.add_argument("--trials", required=True, help="log/trials.jsonl")
     ap.add_argument("--postmortem", required=True, help="log/postmortem.json")
     ap.add_argument("--bar-watch", required=True, help="log/bar-watch.jsonl")
+    ap.add_argument("--forward", help="the newest forward JSON: the predictions are checked against it (31.7)")
+    ap.add_argument("--digest", help="log/scorecard.jsonl, the kept digest (31.7)")
     ap.add_argument("--date", required=True, help="the loop day, YYYY-MM-DD")
     ap.add_argument("--out", required=True, help="the readback file, <tmp>/readback.json")
     a = ap.parse_args(argv)
@@ -247,7 +390,18 @@ def main(argv=None, now=None):
             except (OSError, ValueError) as e:
                 raise ReadbackError(f"postmortem: {e}") from None
         watch = _lines(_arg(a, "bar-watch"), "bar-watch")
-        rb = build(decisions, registry, pm, watch, day)
+        forward = None
+        if a.forward and os.path.exists(a.forward):
+            try:
+                with open(a.forward, encoding="utf-8") as f:
+                    forward = json.load(f)
+            except (OSError, ValueError) as e:
+                raise ReadbackError(f"forward: {e}") from None
+            if not isinstance(forward, dict):
+                raise ReadbackError("forward: not a JSON object")
+        digest = _lines(a.digest, "digest") if a.digest else None
+        given = tuple(n for n, v in (("forward", a.forward), ("digest", a.digest)) if v)
+        rb = build(decisions, registry, pm, watch, day, forward, digest, given)
     except (ReadbackError, KeyError, TypeError) as e:
         print(f"loop_readback: bad input: {e}", file=sys.stderr)
         return 2
