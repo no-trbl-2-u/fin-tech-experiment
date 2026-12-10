@@ -111,3 +111,24 @@ def test_mu_k_volatility_is_the_sample_sd_of_daily_returns_when_their_mean_is_no
     assert compute(curve(falling))["volatility"] == pytest.approx(statistics.stdev(r2) * math.sqrt(252), abs=1e-12)
     # two points make one return: no spread to measure, so exactly 0.0 (not 1)
     assert compute(curve([100.0, 110.0]))["volatility"] == 0.0
+
+
+# ---- 32.1 (table 32.1, rows metrics#137 and metrics#62) --------------------------------------------------------
+
+def test_mu3_metrics_137_two_points_on_one_date_are_refused():
+    d = date(2020, 1, 1)
+    with pytest.raises(MetricsError, match="strictly ascending"):
+        compute([(d, 100.0), (d, 110.0)])
+    with pytest.raises(MetricsError, match="strictly ascending"):
+        compute([(d, 100.0), (d + timedelta(days=1), 105.0), (d + timedelta(days=1), 110.0)])
+    with pytest.raises(MetricsError, match="strictly ascending"):      # and going back is refused as before
+        compute([(d + timedelta(days=1), 100.0), (d, 110.0)])
+
+
+def test_mu3_metrics_62_the_mean_of_the_returns_is_their_sum_over_their_count_on_a_drifting_curve():
+    # 100 -> 110 -> 126.5: returns 0.10 and 0.15 (126.5 / 110 = 1.15), mean 0.125.
+    # Sample variance = ((0.10 - 0.125)^2 + (0.15 - 0.125)^2) / (2 - 1) = 2 * 0.000625 = 0.00125.
+    # Volatility = sqrt(0.00125) * sqrt(252). Under sum * n the mean is 0.5 and the variance 0.2.
+    got = compute(curve([100.0, 110.0, 126.5]))["volatility"]
+    assert got == pytest.approx(0.0353553390593274 * math.sqrt(252), abs=1e-12)     # sqrt(0.00125) = 0.0353553390593274
+    assert got == pytest.approx(0.5612486080160912, abs=1e-12)

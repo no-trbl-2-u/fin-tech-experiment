@@ -205,3 +205,12 @@ def test_a_non_ascii_look_alike_ticker_is_not_a_ticker(sym):
     assert not pr.is_equity_ticker(sym)
     with pytest.raises(pr.RulesError):
         pr.refuse_crypto(sym)
+
+
+# ---- 32.2 (table 32.2: paper_rules#57) -------------------------------------------------------------------------
+
+def test_mu3_paper_rules_57_a_trend_rule_with_no_months_builds_and_labels_ten_months():
+    rule = {"symbol": "SPY", "strategy": "trend"}                  # docs/specs/strategies.md: months 10 when not given
+    assert pr.build(rule).months == 10
+    assert pr.label(rule) == "SPY trend 10m"
+    assert pr.build({**rule, "months": 3}).months == 3             # and a given months is read
