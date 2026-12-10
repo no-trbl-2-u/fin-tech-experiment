@@ -25,7 +25,7 @@ Sizing is a fixed $2,000 every day, not a slice that compounds (ADR-0024, findin
 
 ## Not covered
 
-Scheduling, cancel/replace logic beyond the adapter's, notification on failure, intraday, assets other than one US equity, `trend` month-end handling on non-session edge cases, a live (non-paper) mode.
+Scheduling, cancel/replace logic beyond the adapter's, notification on failure of the paper run itself (a failed or cancelled `daily-sim` run is covered by its `alert` job, `docs/specs/alerts.md` "Other scheduled runs"), intraday, assets other than one US equity, `trend` month-end handling on non-session edge cases, a live (non-paper) mode.
 
 ## Tests that prove it (`tests/test_daily_paper_run.py`, fake clients only)
 
