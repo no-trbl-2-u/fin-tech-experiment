@@ -20,6 +20,9 @@ outcome the run sends none of its remaining orders.
 Every run with a starting-cash note (or a fill) in its ledger compares the ledger with the broker after the follow-up
 of earlier orders and records one `reconcile` line (31.2): a report only, a mismatch changes no order and not the
 exit code. The first submit run writes the slice's starting-cash note (2,000 USD) before it sends anything.
+Orders whose client order id starts with "dt-" (the day-trading track's, ADR-0048, 35.3) are taken out of every
+account read the run makes (engine.dt_filter): the run never counts, sells or cancels one, and with none in the
+account it reads exactly what it always read.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -37,6 +40,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AdapterError, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.data import ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
+from engine.dt_filter import exclude_daytrade  # noqa: E402
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -246,6 +250,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         broker = AlpacaPaperBroker(ledger, limits, a.deposited_usd, **kw)
     except AdapterError as e:
         raise Refused(str(e))
+    # 35.3 (A3, ADR-0048): the account is shared with the day-trading track, whose orders carry a dt- client order
+    # id. Everything this run reads from the account (reconcile, slice, sizing, the governor's and the safety
+    # layer's numbers, the sell room, the open orders) is read with that track taken out; see engine.dt_filter.
+    broker._client = exclude_daytrade(broker._client, today=now.date())
 
     stopped = is_stopped(a.stop_path)
     if stopped and a.submit:
