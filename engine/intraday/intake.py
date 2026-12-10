@@ -56,7 +56,7 @@ FOLDER = ("data", "intraday")
 MANIFEST = "manifest.json"
 HEADER_5MIN = ("datetime", "open", "high", "low", "close", "volume")
 HEADER_DAILY = ("date", "open", "high", "low", "close", "volume")
-_SYMBOL = re.compile(r"^[A-Z]{1,5}$")
+_SYMBOL = re.compile(r"[A-Z]{1,5}")           # used with fullmatch: "SPY\n" does not pass
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -92,7 +92,7 @@ def _inside(out_dir, root):
 def check_request(symbol, start, end, timeframe, feed, out_dir, root=None, allow_feed=None):
     """Raise IntakeError for anything this intake refuses. Pure: no client, no file touched."""
     root = REPO_ROOT if root is None else root
-    if not isinstance(symbol, str) or not _SYMBOL.match(symbol):
+    if not isinstance(symbol, str) or not _SYMBOL.fullmatch(symbol):
         raise IntakeError("symbol: must be 1 to 5 capital letters")
     if not isinstance(start, date) or not isinstance(end, date) or isinstance(start, datetime) \
             or isinstance(end, datetime):
@@ -140,6 +140,27 @@ def _ny(ts):
     if not isinstance(ts, datetime) or ts.tzinfo is None:
         raise IntakeError("bar timestamp must be timezone-aware")
     return ts.astimezone(NY).replace(tzinfo=None)
+
+
+# ---- early closes -------------------------------------------------------------------------------------
+
+def early_close_days(first, last):
+    """The set of sessions in [first, last] that close at 1:00 pm, from the XNYS calendar (D127), read once.
+    Raises IntakeError when the calendar is not available: the intake fails closed without it."""
+    try:
+        cal, pd = clock._calendar(first, last)
+        out = set()
+        for ts in cal.sessions_in_range(pd.Timestamp(first), pd.Timestamp(last)):
+            c = cal.session_close(ts).tz_convert("America/New_York")
+            if time(c.hour, c.minute) == clock.EARLY_CLOSE:
+                out.add(ts.date())
+        return out
+    except clock.ClockError as e:
+        raise IntakeError(str(e))
+
+
+def _close_of(day, early):
+    return clock.EARLY_CLOSE if day in early else clock.REGULAR_CLOSE
 
 
 # ---- the probe ----------------------------------------------------------------------------------------
@@ -204,16 +225,22 @@ def _write_manifest(folder, m):
 
 def validate_5min(rows, label="5-minute bars"):
     """Raise IntakeError unless every rule of the data contract holds. Returns rows."""
-    prev = None
     for r in rows:
         if not isinstance(r.dt, datetime) or r.dt.tzinfo is not None:
             raise IntakeError(f"{label}: a bar time must be New York wall-clock with no zone")
+    early = early_close_days(min(r.dt.date() for r in rows), max(r.dt.date() for r in rows)) if rows else set()
+    prev = None
+    for r in rows:
         at = r.dt.strftime("%Y-%m-%d %H:%M")
         if r.dt.date() > CUTOFF:
             raise IntakeError(f"{label}: {at} is after {CUTOFF}")
+        close = _close_of(r.dt.date(), early)
         try:
-            clock.slot_index(r.dt.time(), clock.REGULAR_CLOSE)
+            clock.slot_index(r.dt.time(), close)
         except clock.ClockError:
+            if close == clock.EARLY_CLOSE:
+                raise IntakeError(f"{label}: {at} is at or after the 1:00 pm close of an early-close day "
+                                  f"(a bar start from 09:30 to 12:55)")
             raise IntakeError(f"{label}: {at} is not on the 5-minute grid inside 09:30 to 16:00 "
                               f"(a bar start from 09:30 to 15:55)")
         for name in ("open", "high", "low", "close"):
@@ -328,15 +355,22 @@ def _fetch_5min(client, build, symbol, start, end, feed):
     inside = [r for r in rows if start <= r.dt.date() <= end]
     if len(inside) != len(rows):
         notes.append(f"dropped {len(rows) - len(inside)} bar(s) dated outside {start}..{end}")
-    regular = []
+    early = early_close_days(start, end)
+    regular, off_hours, after_early = [], 0, 0
     for r in inside:
         try:
             clock.slot_index(r.dt.time(), clock.REGULAR_CLOSE)
-            regular.append(r)
         except clock.ClockError:
-            pass
-    if len(regular) != len(inside):
-        notes.append(f"dropped {len(inside) - len(regular)} bar(s) outside regular hours (09:30 to 16:00)")
+            off_hours += 1
+            continue
+        if r.dt.date() in early and r.dt.time() >= clock.EARLY_CLOSE:
+            after_early += 1
+            continue
+        regular.append(r)
+    if off_hours:
+        notes.append(f"dropped {off_hours} bar(s) outside regular hours (09:30 to 16:00)")
+    if after_early:
+        notes.append(f"dropped {after_early} bar(s) at or after the 1:00 pm close of an early-close day")
     if not regular:
         raise IntakeError(f"no regular-hours bars returned for {symbol} 5Min {start}..{end}")
     regular.sort(key=lambda r: r.dt)

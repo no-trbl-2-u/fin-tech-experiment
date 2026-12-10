@@ -200,3 +200,126 @@ def test_cli_can_run_the_delisted_check_and_records_it(tmp_path):
                     root=tmp_path, today=DRAWN, assets_request_builder=lambda: None) == 0
     d = json.loads((tmp_path / "results" / "intraday" / "universe-2026-12-09.json").read_text(encoding="utf-8"))
     assert d["delisted_check"]["listed_count"] == 1 and d["delisted_check"]["bars_served_count"] == 1
+
+
+# ---- hd-data: a reused ticker is order-free (A?hd-dup), refusals come before any key (A?hd-refuse) ------
+
+def _with_reused():
+    base = twelve()                                   # AAPL active appears twice already; make the twin inactive
+    base[-1] = asset("AAPL", "NYSE", "inactive")
+    return base
+
+
+def test_a_reused_ticker_gives_the_same_universe_in_every_order():
+    import random
+    base = _with_reused()
+    first = universe.build_universe(base, DRAWN)
+    rng = random.Random(7)
+    for _ in range(30):
+        shuffled = base[:]
+        rng.shuffle(shuffled)
+        assert universe.build_universe(shuffled, DRAWN) == first
+    assert universe.build_universe(list(reversed(base)), DRAWN)["sha256"] == first["sha256"]
+
+
+def test_the_kept_row_of_a_reused_ticker_is_the_active_one_and_the_rule_says_so():
+    base = _with_reused()
+    for order in (base, list(reversed(base))):
+        u = universe.build_universe(order, DRAWN)
+        assert u["counts"]["dropped"]["duplicate"] == 1 and u["counts"]["kept"] == 5
+        assert u["counts"]["kept_active"] == 3 and u["counts"]["kept_inactive"] == 2
+    assert "active" in u["rule"]["duplicate_rule"] and "inactive" in u["rule"]["duplicate_rule"]
+    assert "duplicate_rule" in json.dumps(u["rule"])
+
+
+def test_a_reused_ticker_that_is_inactive_twice_stays_inactive():
+    a = [asset("OLD", "NYSE", "inactive"), asset("OLD", "AMEX", "inactive"), asset("AAPL")]
+    u = universe.build_universe(a, DRAWN)
+    assert u["counts"]["kept_inactive"] == 1 and u["counts"]["dropped"]["duplicate"] == 1
+
+
+def test_a_symbol_with_a_trailing_newline_is_not_a_plain_ticker():
+    u = universe.build_universe([asset("AAPL"), asset("MSFT\n")], DRAWN)
+    assert u["symbols"] == ["AAPL"] and u["counts"]["dropped"]["plain_ticker"] == 1
+
+
+class NoKeys:
+    """Everything a refusal must not touch: the .env reader, the key resolver and both client builders."""
+    def __init__(self, monkeypatch):
+        self.touched = []
+        from engine import envkeys
+        def boom(name):
+            def f(*a, **k):
+                self.touched.append(name)
+                raise AssertionError(f"a refusal reached {name}")
+            return f
+        monkeypatch.setattr(envkeys, "with_env_file", boom("with_env_file"))
+        monkeypatch.setattr(envkeys, "resolve", boom("resolve"))
+        monkeypatch.setattr(universe, "_alpaca_trading_client", boom("trading client"))
+        from engine.intraday import intake
+        monkeypatch.setattr(intake, "_alpaca_client", boom("bars client"))
+
+
+def _factory(touched):
+    def f(env):
+        touched.append("factory")
+        raise AssertionError("the client factory was called")
+    return f
+
+
+def test_cli_second_draw_is_refused_before_a_key_is_read_or_a_client_built(tmp_path, monkeypatch, capsys):
+    universe.write_universe(universe.build_universe(twelve(), DRAWN), root=tmp_path)
+    guard, touched = NoKeys(monkeypatch), []
+    (tmp_path / ".env").write_text("APCA_API_KEY_ID=x\nAPCA_API_SECRET_KEY=y\n")
+    code = cli.main(["--check-delisted"], root=tmp_path, today=date(2026, 12, 10),
+                    client_factory=_factory(touched), bars_factory=_factory(touched))
+    assert code == 2 and touched == [] and guard.touched == []
+    assert "drawn once" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("sub", ["elsewhere", "data/intraday", "..", "results/intraday/../raw"])
+def test_cli_out_outside_results_intraday_is_refused_before_a_key_is_read_or_a_client_built(
+        tmp_path, monkeypatch, capsys, sub):
+    guard, touched = NoKeys(monkeypatch), []
+    code = cli.main(["--out", str(tmp_path / sub)], root=tmp_path, today=DRAWN,
+                    client_factory=_factory(touched), bars_factory=_factory(touched))
+    assert code == 2 and touched == [] and guard.touched == []
+    assert "results" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_cli_builds_the_clients_through_the_factories_once_the_checks_pass(tmp_path, monkeypatch):
+    from engine import envkeys
+    monkeypatch.setattr(envkeys, "with_env_file", lambda env, f: {"APCA_API_KEY_ID": "k", "APCA_API_SECRET_KEY": "s"})
+    seen = []
+    def fac(env):
+        seen.append(env)
+        return Strict(twelve())
+    assert cli.main([], root=tmp_path, today=DRAWN, client_factory=fac,
+                    assets_request_builder=lambda: None) == 0
+    assert len(seen) == 1
+
+
+def test_a_delisted_name_listed_twice_gives_the_same_check_and_hash_in_every_order():
+    import random
+    name = universe.DELISTED[0]["symbol"]
+    base = [asset(name, "NYSE", "inactive"), asset(name, "OTC", "active"), asset(name, "NASDAQ", "inactive"),
+            asset(name, "NYSE", "active", "crypto"), asset("AAPL")]
+    orders = [base, list(reversed(base))]
+    rng = random.Random(11)
+    for _ in range(10):
+        s = base[:]
+        rng.shuffle(s)
+        orders.append(s)
+    seen = set()
+    for order in orders:
+        check = universe.check_delisted(order, Bars(), request_builder=rb)
+        u = universe.build_universe(order, DRAWN, delisted=check)
+        rec = {r["symbol"]: r for r in check["names"]}[name]
+        seen.add((u["sha256"], rec["exchange"], rec["status"], rec["in_universe"]))
+    assert len(seen) == 1
+    # the entry agrees with the row build_universe keeps for that ticker (the active NASDAQ-listed rule row)
+    kept = universe.build_universe([a for a in base if a.symbol == name], DRAWN)
+    assert kept["counts"]["kept"] == 1
+    _, exch, status, in_universe = seen.pop()
+    assert (exch, status, in_universe) == ("NASDAQ", "inactive", True)
