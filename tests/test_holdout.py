@@ -301,3 +301,31 @@ def test_an_append_after_a_cut_last_line_starts_on_a_new_line(tmp_path):
     assert holdout.append_sealed(sealed, "z", ["2025-01-03,4,4,4,4,4"]) == 1
     assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "z,2025-01-02,3,3,3,3,3",
                                                "z,2025-01-03,4,4,4,4,4"]
+
+
+# ---- 32.2 (table 32.2: holdout#56, holdout#8) -----------------------------------------------------------------
+
+def test_mu3_holdout_56_the_seal_writes_one_header_once_into_a_new_empty_or_filled_file(tmp_path):
+    sealed = tmp_path / "sealed" / "holdout.csv"
+    assert holdout.append_sealed(sealed, "a.csv", ["2024-12-03,1", "2024-12-04,2"]) == 2        # no file: header first
+    assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "a.csv,2024-12-03,1", "a.csv,2024-12-04,2"]
+    assert holdout.append_sealed(sealed, "b.csv", ["2024-12-03,9"]) == 1                      # a filled file: no 2nd header
+    assert sealed.read_text().splitlines() == [holdout.SEALED_HEADER, "a.csv,2024-12-03,1", "a.csv,2024-12-04,2",
+                                               "b.csv,2024-12-03,9"]
+    assert holdout.append_sealed(sealed, "b.csv", ["2024-12-03,9"]) == 0                      # the same row again: nothing
+    assert sealed.read_text().count(holdout.SEALED_HEADER) == 1
+    empty = tmp_path / "sealed" / "empty.csv"
+    empty.write_text("")                                                                       # an empty file gets the header
+    assert holdout.append_sealed(empty, "a.csv", ["2024-12-03,1"]) == 1
+    assert empty.read_text().splitlines() == [holdout.SEALED_HEADER, "a.csv,2024-12-03,1"]
+    assert holdout.append_sealed(empty, "a.csv", []) == 0 and empty.read_text().count(holdout.SEALED_HEADER) == 1
+
+
+def test_mu3_holdout_8_the_window_list_starts_at_its_first_item():
+    # the list's items are also read one by one as dates ("window[i]: dated ..."); only the start and span lines matter here
+    first = holdout.holdout_hits({"window": ["2025-01-01", "2020-01-01", "2020-06-01"]})
+    assert "/: starts 2025-01-01" in first                 # the first item is the start; the second (2020) is not
+    span = holdout.holdout_hits({"window": ["2020-01-01", "2027-01-05"]})     # from before the holdout to after it
+    assert "/: spans 2020-01-01..2027-01-05" in span
+    third = holdout.holdout_hits({"window": ["2020-01-01", "2025-01-01", "2020-06-01"]})   # first and last before the cut
+    assert not [h for h in third if "starts" in h or "ends" in h or "spans" in h]
