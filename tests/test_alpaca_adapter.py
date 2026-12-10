@@ -759,3 +759,43 @@ def test_mu_h_when_the_governor_check_raises_the_submit_is_a_logged_refusal(tmp_
     assert c.submitted == []
     rows = list(led)
     assert [x["kind"] for x in rows] == ["refusal"] and "error before check" in rows[0]["payload"]["reasons"][0]
+
+
+# --- 32.5 (severity 3 pins; green on today's code) ---
+
+def test_mu3_alpaca_adapter_16_crypto_symbol_is_normalised_only_for_crypto_without_a_slash(tmp_path):
+    # Original: "crypto" in ac and "/" not in sym. Under `or`, a slashed crypto symbol becomes
+    # "BTC//USD" and an equity whose name ends in a quote currency gets a slash.
+    c = FakeClient(positions=[NS(symbol="BTCUSD", qty="1", asset_class=NS(value="crypto")),
+                              NS(symbol="ETH/USD", qty="2", asset_class=NS(value="crypto")),
+                              NS(symbol="ABUSD", qty="3", asset_class=NS(value="us_equity"))])
+    br, _ = build(tmp_path, client=c)
+    assert br.positions() == {"BTC/USD": 1.0, "ETH/USD": 2.0, "ABUSD": 3.0}
+
+
+def _seed_order(led, coid, broker, ts="2026-01-01T00:00:00+00:00"):
+    p = {"order": {"symbol": "SPY", "side": "buy", "qty": 1}}
+    if broker is not None:
+        p["broker"] = broker
+    if coid is not None:
+        p["client_order_id"] = coid
+    led.append("order", p)
+
+
+def test_mu3_alpaca_adapter_63_93_follow_up_reads_only_this_brokers_labelled_orders(tmp_path):
+    # Three orders sit in the ledger: another broker's with a client id, ours with no client id,
+    # and ours with a client id. Only the last is looked up and followed.
+    c = FakeClient()
+    br, led = build(tmp_path, client=c)
+    _seed_order(led, "other-1", "some_other_broker")
+    _seed_order(led, None, "alpaca_paper")
+    _seed_order(led, "ours-1", "alpaca_paper")
+    looked_up = []
+
+    def lookup(coid):
+        looked_up.append(coid)
+        return api_order(coid, "new")
+    c.get_order_by_client_id = lookup
+    f = br.refresh_pending(60, now=datetime(2026, 1, 1, 0, 5, tzinfo=timezone.utc))
+    assert looked_up == ["ours-1"]
+    assert f.still_open == ["ours-1"] and f.errors == [] and f.updated == [] and f.stale == []

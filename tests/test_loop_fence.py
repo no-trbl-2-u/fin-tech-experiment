@@ -784,3 +784,62 @@ def test_mu_y_a_protected_branch_with_a_suffix_is_refused_as_group_4(rev, tmp_pa
         assert loop_fence.main(argv) == 1
         out = capsys.readouterr().out
         assert "1 refused" in out and "group 4" in out
+
+
+# ---- 32.5 (severity 3 pins; green on today's code) ----------------------------------------------------
+
+@pytest.mark.parametrize("row", [
+    Change("M", ["config/limits.yaml"]),        # the paths are a list, not a tuple: not read as a row
+    Change(5, ("a.txt",)),                      # the status is not text
+    Change(None, ("a.txt",)),
+    Change(("M",), ("a.txt",)),
+])
+def test_mu3_loop_fence_15_a_row_that_is_not_text_and_a_tuple_of_paths_is_bad_input(row):
+    with pytest.raises(BadInput, match=r"a row is not \(status, paths\)"):
+        loop_fence.problems([row])
+
+
+def test_mu3_loop_fence_51_parse_z_keeps_the_last_token_when_the_output_has_no_final_nul():
+    # git ends every record with NUL; a cut-off output does not. Only an empty last token is dropped.
+    assert loop_fence.parse_z("M\0a.py") == [Change("M", ("a.py",))]
+    assert loop_fence.parse_z("M\0a.py\0D\0b.py") == [Change("M", ("a.py",)), Change("D", ("b.py",))]
+    assert loop_fence.parse_z("M\0a.py\0") == [Change("M", ("a.py",))]
+
+
+@pytest.mark.parametrize("base, head", [("--output=x", "HEAD"), ("HEAD", "-x"), ("", "HEAD"), ("HEAD", ""), ("-", "HEAD")])
+def test_mu3_loop_fence_102_branch_changes_refuses_an_option_looking_or_empty_revision_before_git_runs(
+        monkeypatch, base, head):
+    ran = []
+    monkeypatch.setattr(loop_fence, "_git", lambda *a, **k: ran.append(a) or "")
+    with pytest.raises(BadInput, match="is not a commit"):
+        loop_fence.branch_changes(base, head)
+    # Today's code checks the revisions in turn, so a good base may be looked up before a bad head is refused;
+    # git never sees the bad one.
+    asked = [call[0][-1] for call in ran]
+    assert asked in ([], ["HEAD^{commit}"])                      # only the good revision, if any
+
+
+def test_mu3_loop_fence_63_an_argument_error_is_bad_input_and_exit_2_naming_it(monkeypatch, capsys):
+    parser = loop_fence._Parser(prog="x")
+    parser.add_argument("--known", action="store_true")
+    with pytest.raises(BadInput, match="unrecognized arguments: --bogus"):
+        parser.parse_args(["--bogus"])
+    ran = []
+    monkeypatch.setattr(loop_fence, "_git", lambda *a, **k: ran.append(a) or "")
+    assert loop_fence.main(["main", "x", "--bogus"]) == 2
+    assert "cannot tell, so refused: unrecognized arguments: --bogus" in capsys.readouterr().err
+    assert loop_fence.main(["--branch"]) == 2                    # an option with no value
+    assert "expected one argument" in capsys.readouterr().err
+    assert ran == []
+
+
+@pytest.mark.parametrize("argv, bad", [(["--", "-x", "HEAD"], "-x"), (["--", "HEAD", "--output=x"], "--output=x"),
+                                       (["", "HEAD"], ""), (["HEAD", ""], "")])
+def test_mu3_loop_fence_133_main_refuses_an_option_looking_or_empty_revision_before_git_runs(
+        monkeypatch, capsys, argv, bad):
+    ran = []
+    monkeypatch.setattr(loop_fence, "_git", lambda *a, **k: ran.append(a) or "")
+    monkeypatch.setattr(loop_fence, "branch_changes", lambda *a, **k: ran.append(a) or [])
+    assert loop_fence.main(argv) == 2
+    assert f"cannot tell, so refused: {bad!r} is not a commit" in capsys.readouterr().err
+    assert ran == []

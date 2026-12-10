@@ -276,6 +276,16 @@ def old_fields(r):
     return json.dumps(r, indent=1, sort_keys=True)
 
 
+def _costs_without_sell_fees(folder):
+    """The repo's costs file less its `sell_fees` section (33.2), written to `folder`: the stored rows and the old
+    three-key loop were made without it. Returns the path."""
+    from engine.broker import load_costs
+    c = {k: v for k, v in load_costs(COSTS_PATH).items() if k != "sell_fees"}
+    p = folder / "costs-no-sell-fees.yaml"
+    p.write_text(yaml.safe_dump(c), encoding="utf-8")
+    return str(p)
+
+
 def write_variants_before_14_4(tmp, combo, spec, base_limits, base_costs):
     """engine.grid._write_variants as it was before chunk 14.4, word for word: its own three-key loop."""
     import copy
@@ -304,7 +314,7 @@ def test_each_result_has_the_doubled_run_and_the_output_names_its_costs(env):
     raw = yaml.safe_load((t / "spec.yaml").read_text())
     raw["dials"] = {"cost_multiplier": [1, 2]}
     r = grid.run_grid(grid.load_spec(raw))
-    assert r["meta"]["cost_model"] == COST_MODEL == 1
+    assert r["meta"]["cost_model"] == COST_MODEL == 2
     base = load_costs(COSTS_PATH)
     by = {(x["combo"]["strategy"], x["combo"].get("months"), x["combo"]["cost_multiplier"]): x for x in r["results"]}
     assert len(by) == 6
@@ -373,6 +383,7 @@ def test_no_bar_after_the_tuning_end_reaches_either_run(env, monkeypatch):
 def test_existing_fields_are_byte_for_byte_what_the_three_key_loop_gave(env, monkeypatch):
     t, _ = env
     raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["costs"] = _costs_without_sell_fees(t)       # the old three-key loop knew no sell_fees section (plan 33)
     specs = [raw,                                                        # whole multipliers 1 and 3
              {**raw, "dials": {}},                                       # no dial: the default multiplier
              {**raw, "dials": {"cost_multiplier": [1.0, 2.5]}, "montecarlo": {"n": 20, "block": 21, "seed": 3}}]
@@ -489,7 +500,7 @@ def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, cap
     assert cli.main(argv(t)) == 0
     r = json.loads((t / "g.json").read_text())
     assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # no other new top-level key
-    assert r["meta"]["cost_model"] == 1
+    assert r["meta"]["cost_model"] == 2
     assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]
     n = sum(1 for x in r["results"] if x["fragile"])
@@ -619,14 +630,14 @@ def test_vol_step_and_rebalance_reach_the_strategy(env, monkeypatch):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly():
+def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly(tmp_path):
     """A2: a spec with neither new key gives the stored row, over the stored data."""
     stored = json.load(open(os.path.join(ROOT, "results", "grid-0014.json")))["results"][3]
     spec = grid.load_spec({
         "symbols": ["QQQ"], "csv": {"QQQ": "data/verified/qqq_daily.csv"},
         "benchmark": {"symbol": "SPY", "csv": "data/verified/spy_daily.csv"},
         "window": {"start": "2016-01-04", "end": "2026-12-02"}, "holdout_years": 2, "capital": 2000,
-        "limits": "config/limits.yaml", "costs": "config/costs.yaml",
+        "limits": "config/limits.yaml", "costs": _costs_without_sell_fees(tmp_path),   # row made before cost model 2
         "strategies": [{"name": "buyhold", "vol_target": 0.15}], "dials": {"cost_multiplier": [1]}}, root=ROOT)
     (x,) = grid.run_grid(spec)["results"]
     assert x["combo"] == stored["combo"] == {"cost_multiplier": 1, "strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}
@@ -738,3 +749,189 @@ def test_a43_one_adjustment_and_files_with_no_meta_run(env):
         (t / f"{name}.meta.json").unlink()
     spec = adjusted_spec(env, {"spy": "raw"})                               # one known, the rest unknown
     assert grid.run_grid(spec)["results"]
+
+
+# ---- 32.3 (table 32.3, rows grid#231 ... #228): made-up bars, a small window, no real file ---------------------
+
+MU3_START = date(2018, 1, 2)
+
+
+@pytest.fixture
+def mu3(tmp_path):
+    """Three made-up symbols over the same 90 sessions: SPY (the benchmark), UP (it rises twice as fast) and DOWN (it
+    falls), a limits file and a spec builder. The window ends in 2020, so the tuning window runs to 2018-12-31 and
+    holds all 90 sessions."""
+    ds = weekdays(MU3_START, 90)
+    write_csv(tmp_path / "spy.csv", ds, [100 + i * 0.5 for i in range(90)])
+    write_csv(tmp_path / "up.csv", ds, [100 + i * 1.0 for i in range(90)])
+    write_csv(tmp_path / "down.csv", ds, [100 - i * 0.4 for i in range(90)])
+    lim = relaxed_limits()
+    lim.pop("daily_loss_stop_usd")
+    lim["daily_loss_stop_pct"] = 50
+    (tmp_path / "limits.yaml").write_text(yaml.safe_dump(lim))
+
+    def raw(**kw):
+        base = {"symbols": ["UP"], "csv": {"UP": str(tmp_path / "up.csv"), "DOWN": str(tmp_path / "down.csv")},
+                "benchmark": {"symbol": "SPY", "csv": str(tmp_path / "spy.csv")},
+                "window": {"start": "2018-01-02", "end": "2020-12-31"}, "strategies": [{"name": "buyhold"}],
+                "limits": str(tmp_path / "limits.yaml"), "costs": COSTS_PATH}
+        base.update(kw)
+        return base
+    return tmp_path, ds, raw
+
+
+def test_mu3_grid_231_a_window_ending_on_a_leap_day_stops_two_years_earlier(mu3):
+    _, _, raw = mu3
+    bars = weekdays(date(2020, 1, 2), 1300)                                  # to about the end of 2024
+    spec = grid.load_spec(raw(window={"start": "2020-01-02", "end": "2024-02-29"}))
+    # 2024-02-29 minus two years has no 02-29, so the 28th: 2022-02-28, a Monday and a session. The mutant
+    # adds the years (2026-02-28), and the cut is then the last tuning day, 2024-12-02.
+    assert grid.tuning_end_for(spec, bars) == date(2022, 2, 28)
+    spec = grid.load_spec(raw(window={"start": "2020-01-02", "end": "2024-03-01"}))
+    assert grid.tuning_end_for(spec, bars) == date(2022, 3, 1)               # an ordinary date: the same day, two years back
+    spec = grid.load_spec(raw(window={"start": "2020-01-02", "end": "2024-02-29"}, holdout_years=3))
+    assert grid.tuning_end_for(spec, bars) == date(2021, 2, 26)              # three years back is 2021-02-28, a Sunday: Friday
+
+
+def test_mu3_grid_51_a_date_object_in_a_spec_is_kept_as_the_date(mu3):
+    _, _, raw = mu3
+    spec = grid.load_spec(raw(window={"start": date(2018, 1, 2), "end": date(2020, 12, 31)}))
+    assert spec["start"] == date(2018, 1, 2) and spec["end"] == date(2020, 12, 31)
+    spec = grid.load_spec(raw(window={"start": "2018-01-02", "end": "2020-12-31"}))
+    assert spec["start"] == date(2018, 1, 2) and spec["end"] == date(2020, 12, 31)
+    with pytest.raises(grid.GridError, match="not an ISO date"):
+        grid.load_spec(raw(window={"start": "2018-13-02", "end": "2020-12-31"}))
+
+
+@pytest.mark.parametrize("bad", [-1, -0.5, float("nan"), True, False, "25", None, [25]])
+def test_mu3_grid_55_105_106_a_bad_dial_value_is_refused_naming_the_dial(mu3, bad):
+    _, _, raw = mu3
+    with pytest.raises(grid.GridError, match="dial max_position_pct: bad value"):
+        grid.load_spec(raw(dials={"max_position_pct": [50, bad]}))
+    grid.load_spec(raw(dials={"max_position_pct": [0, 50, 100.0]}))          # zero, an int and a float are fine
+
+
+def test_mu3_grid_27_57_a_repeated_dial_value_is_refused_and_not_counted_as_two_attempts(mu3):
+    _, _, raw = mu3
+    for vals in ([25, 25], [1, 1.0], [10, 20, 10]):
+        with pytest.raises(grid.GridError, match="dial max_position_pct: duplicate values"):
+            grid.load_spec(raw(dials={"max_position_pct": vals}))
+    spec = grid.load_spec(raw(dials={"max_position_pct": [25, 50]}))
+    assert len(grid.expand(spec)) == 2                                       # one attempt per value
+
+
+def test_mu3_grid_30_61_an_unknown_spec_key_is_refused_and_named(mu3):
+    _, _, raw = mu3
+    with pytest.raises(grid.GridError, match=r"unknown spec keys: \['holdout_year'\]"):
+        grid.load_spec(raw(holdout_year=3))
+    with pytest.raises(grid.GridError, match=r"unknown spec keys: \['dail', 'extra'\]"):
+        grid.load_spec(raw(extra=1, dail={}))
+
+
+@pytest.mark.parametrize("entry", [{"name": "tsmon", "months": [3]}, {"name": "Trend", "months": [3]}, {"months": [3]},
+                                   {"name": None}, "buyhold", ["buyhold"], 3])
+def test_mu3_grid_75_119_120_an_unknown_strategy_name_or_a_non_mapping_entry_is_refused(mu3, entry):
+    _, _, raw = mu3
+    with pytest.raises(grid.GridError, match="strategies: entries are"):
+        grid.load_spec(raw(strategies=[entry]))
+    grid.load_spec(raw(strategies=[{"name": "tsmom", "months": [3]}]))       # the spelling it was mistaken for is accepted
+
+
+def test_mu3_grid_38_158_82_a_cost_multiplier_of_zero_or_less_is_refused(mu3):
+    _, _, raw = mu3
+    for vals in ([0], [1, 0], [0.0, 2], [-1], [1, -2.5]):
+        with pytest.raises(grid.GridError):
+            grid.load_spec(raw(dials={"cost_multiplier": vals}))
+    with pytest.raises(grid.GridError, match="cost_multiplier must be > 0"):
+        grid.load_spec(raw(dials={"cost_multiplier": [0]}))                  # zero passes the dial check; this refuses it
+    grid.load_spec(raw(dials={"cost_multiplier": [0.5, 1, 3]}))
+
+
+def test_mu3_grid_130_213_the_defaults_are_the_calendar_and_two_thousand_dollars(mu3):
+    _, _, raw = mu3
+    spec = grid.load_spec(raw())
+    assert spec["calendar"] is True                                           # not written in docs/specs/grid.md; pinned as is
+    assert spec["capital"] == 2000.0                                          # CHARTER s3 "Paper size" (ADR-0024)
+    spec = grid.load_spec(raw(calendar=False, capital=5000))
+    assert spec["calendar"] is False and spec["capital"] == 5000.0
+
+
+def test_mu3_grid_136_a_drawdown_ratio_of_exactly_three_quarters_passes():
+    # ADR-0035 and docs/specs/grid.md: dd_ratio <= 0.75. 0.375 / 0.5 is exactly 0.75 in binary.
+    b = {"total_return": 0.5, "max_drawdown": 0.5, "cvar95": 0.02}
+    at = grid.verdict({"total_return": 0.5, "max_drawdown": 0.375, "cvar95": 0.01}, b)
+    assert at["dd_ratio"] == 0.75 and at["drawdown_ok"] is True and at["gate_pass"] is True
+    over = grid.verdict({"total_return": 0.5, "max_drawdown": 0.376, "cvar95": 0.01}, b)
+    assert over["dd_ratio"] == pytest.approx(0.752) and over["drawdown_ok"] is False and over["gate_pass"] is False
+
+
+def test_mu3_grid_181_an_unreadable_cash_rate_file_refuses_the_grid(mu3):
+    t, _, raw = mu3
+    with pytest.raises(grid.GridError, match="cash_rate: "):
+        grid.run_grid(grid.load_spec(raw(cash_rate=str(t / "no-such-rf.csv"))))
+    (t / "bad-rf.csv").write_text("date,rf\n2018-01-02,0.05\n")               # five percent a day: not a daily rate
+    with pytest.raises(grid.GridError, match="cash_rate: .*not a daily rate"):
+        grid.run_grid(grid.load_spec(raw(cash_rate=str(t / "bad-rf.csv"))))
+
+
+def test_mu3_grid_227_a_benchmark_that_does_not_cover_a_symbols_dates_is_refused_not_reused(mu3):
+    t, ds, raw = mu3
+    short = [d for d in ds if d != ds[40]]                                    # the benchmark lacks one session
+    write_csv(t / "spy-gap.csv", short, [100 + i * 0.5 for i in range(len(short))])
+    write_csv(t / "up-gap.csv", short, [100 + i for i in range(len(short))])   # UP trades on the benchmark's dates
+    csv = {"UP": str(t / "up-gap.csv"), "DOWN": str(t / "down.csv")}          # DOWN trades on the session it lacks
+    bench = {"symbol": "SPY", "csv": str(t / "spy-gap.csv")}
+    spec = grid.load_spec(raw(symbols=["UP", "DOWN"], csv=csv, benchmark=bench))
+    with pytest.raises(grid.GridError, match="benchmark does not cover DOWN dates"):
+        grid.run_grid(spec)                                                   # the first symbol ran; the second is refused
+    # the benchmark's gap is the first symbol's problem when it is listed first
+    spec = grid.load_spec(raw(symbols=["DOWN", "UP"], csv=csv, benchmark=bench))
+    with pytest.raises(grid.GridError, match="benchmark does not cover DOWN dates"):
+        grid.run_grid(spec)
+
+
+def test_mu3_grid_267_275_276_return_diff_and_shortfall_on_a_beating_and_a_trailing_rule(mu3):
+    t, _, raw = mu3
+    r = grid.run_grid(grid.load_spec(raw(symbols=["UP", "DOWN"])))
+    up, down = (x["metrics"] for x in r["results"])
+    assert r["results"][0]["combo"]["symbol"] == "UP" and r["results"][1]["combo"]["symbol"] == "DOWN"
+    # the benchmark rose from 100 to 144.5 over the 90 sessions (no costs on it): the same return stands against both
+    # rules; UP (100 -> 189) beats it by a wide margin and DOWN (100 -> 64.4) trails it
+    assert up["benchmark_total_return"] == pytest.approx(down["benchmark_total_return"], abs=1e-12)
+    assert 0.3 < up["benchmark_total_return"] < 0.5
+    assert up["total_return"] > 0.6 and down["total_return"] < -0.2
+    # beating: the difference is strategy minus benchmark, and nothing is short
+    assert up["return_diff"] == pytest.approx(up["total_return"] - up["benchmark_total_return"], abs=1e-12)
+    assert up["return_diff"] > 0.2 and up["shortfall"] == 0.0
+    # trailing: the difference is negative, the shortfall is the benchmark minus the strategy, and positive
+    assert down["return_diff"] == pytest.approx(down["total_return"] - down["benchmark_total_return"], abs=1e-12)
+    assert down["return_diff"] < -0.5
+    assert down["shortfall"] == pytest.approx(down["benchmark_total_return"] - down["total_return"], abs=1e-12)
+    assert down["shortfall"] == pytest.approx(-down["return_diff"], abs=1e-12) and down["shortfall"] > 0.5
+
+
+def test_mu3_grid_277_interest_is_added_to_the_pre_tax_figure(mu3):
+    t, ds, raw = mu3
+    (t / "rf.csv").write_text("date,rf\n" + "".join(f"{d.isoformat()},0.0004\n" for d in ds))      # 0.04% a day
+    r = grid.run_grid(grid.load_spec(raw(cash_rate=str(t / "rf.csv"))))
+    m = r["results"][0]["metrics"]
+    # buy and hold sells nothing, so the realised P&L is 0 and the whole pre-tax figure is the interest on the
+    # cash left over from whole-share buys; the 24% rate (config/costs.yaml) is charged on it: (end - 0.24 * interest) / start - 1.
+    assert m["realised_pnl"] == 0 and m["cash_interest"] > 0
+    expect = (m["end_equity"] - 0.24 * m["cash_interest"]) / m["start_equity"] - 1
+    assert m["after_tax_total_return"] == pytest.approx(expect, abs=1e-12)
+    assert m["after_tax_total_return"] < m["total_return"]                     # interest is taxed, so it is under the pre-tax figure
+
+
+def test_mu3_grid_228_a_doubled_cost_run_on_other_dates_than_the_benchmark_is_refused(mu3, monkeypatch):
+    _, _, raw = mu3
+    spec = grid.load_spec(raw())
+    calls, real = [], grid.run
+
+    def second_run_is_short(*a, **k):
+        calls.append(1)
+        curve = real(*a, **k)
+        return curve[:-1] if len(calls) == 2 else curve                       # the doubled run drops its last session
+    monkeypatch.setattr(grid, "run", second_run_is_short)
+    with pytest.raises(grid.GridError, match="the doubled-cost run of .* does not match the benchmark dates"):
+        grid.run_grid(spec)

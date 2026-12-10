@@ -523,3 +523,23 @@ def test_mu_b_a_challenger_one_cent_ahead_of_the_shadow_passes_and_one_cent_behi
     assert level["ok"] is False                                         # a tie is not above
     assert behind["ok"] is False
     assert ahead["value"]["shadow"] < ahead["value"]["challenger"] < behind["value"]["shadow"]
+
+
+# ---- 32.5 (severity 3 pins; green on today's code) ---------------------------------------------------
+
+@pytest.mark.parametrize("v, ok", [(0.95, True), (0.9499, False), (0.9501, True)])
+def test_mu3_loop_decision_109_a_deflated_sharpe_of_exactly_the_bar_passes_limb_4(monkeypatch, v, ok):
+    # ADR-0036: "at least 0.95". The Deflated Sharpe is made up here (the figure itself is overfit's, pinned there).
+    monkeypatch.setattr(ld.overfit, "dsr_of", lambda *a, **k: v)
+    L = ld.evidence([], HOLD, WEEKLY, forward(), COUNTED)["limbs"]["deflated_sharpe"]
+    assert L["value"] == v and L["bar"] == 0.95 and L["ok"] is ok
+
+
+def test_mu3_loop_decision_100_an_unreadable_trial_registry_stops_the_run_and_writes_nothing(box, capsys):
+    f = forward()
+    (box / "trials.jsonl").write_text("this is not a registry line\n", encoding="utf-8")
+    assert run(box, f, after="hold.yaml") == 2                    # a kept day: no evidence bar in the way
+    err = capsys.readouterr().err
+    assert "bad input: trials:" in err and "evidence bar" not in err
+    assert not (box / "d.jsonl").exists()
+    assert (box / "trials.jsonl").read_text(encoding="utf-8") == "this is not a registry line\n"

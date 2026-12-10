@@ -57,8 +57,23 @@ Fees and commission are not part of a price and are not compared.
 | `paper_price` | The fill record's `price`. |
 | `gap_bps` | The gap as basis points of `sim_price`, rounded to 4 decimals. Same sign as `gap_usd`. |
 | `gap_usd` | The gap in dollars, rounded to 6 decimals. |
+| `order_qty` | The order record's sized `qty` (`null` when it is not a positive number). For a dollar order this is the quantity the order was sized at, not what was sent or filled. |
+| `filled_qty_total` | The `qty` of every paper fill record of the order, summed (all steps of a partial fill), rounded to 9 decimals. The same number on each row of one order. |
+| `qty_gap` | `filled_qty_total` minus `order_qty`, rounded to 9 decimals; negative when less than sized was filled. `null` when `order_qty` is. Not priced: it is not in `gap_usd` or the total. |
+| `causes` | A list of tags from the fixed vocabulary `notional`, `partial`, in that order; `[]` means the ledger shows no quantity difference ("price only"). See "Cause tags". |
 | `forward_file` | The label of the forward file the open (and the costs, when it has `costs_used`) came from; `null` for `gap()`. |
 | `costs_from` | `costs_used` (the forward file's own) or `costs file` (`config/costs.yaml`, for a file without `costs_used`). |
+
+### Cause tags
+
+Added by plan 33, chunk 33.1 (D158, D159). The tags describe a row; they change no price, no `gap_usd`, no `gap_bps`, no total and no left-out entry (for the same ledger and opens those equal what they were before the tags). `schema` stays 1: fields are only added.
+
+- `notional`: the order record's `sent_as` is `"notional"`, so the order went to Alpaca as a dollar amount and paper fills a share count the simulator does not predict (`docs/specs/alpaca-adapter.md`, "Fills of a dollar buy"). An order record with no `sent_as` (written before the adapter wrote it) gets no `notional` tag: no cause is guessed.
+- `partial`: the order has two or more paper fill records (`engine.sim_gap.paper_fills_by_order` groups them by `client_order_id`), or it is a quantity order (`sent_as` is `"qty"`) whose `filled_qty_total` is below its `order_qty` by more than `QTY_TOLERANCE`, 1e-6 shares, the default `qty_tolerance` of `engine.reconcile.reconcile` (a test holds the two equal). The below-sized test is not made for a dollar order (its filled quantity differs by design) or for an order with no `sent_as` (it may have been a dollar order); two fill records count either way.
+- A dollar order filled in two steps has both tags. A whole-share order filled in full has `[]`.
+- A fill left out of the report has no row and so no tags.
+
+**A tag shows what the ledger reveals, not the whole cause.** A row with `notional` can still hold a price gap that has another cause, and a row with `[]` is not proved free of one. The tags make the quantity side readable without opening the ledger; they do not apportion the gap.
 
 ### The sign
 
@@ -96,8 +111,9 @@ Keys in this order:
 | `total_gap_usd` | The sum of the rows' `gap_usd`, rounded to 6 decimals. `null` when no fill was compared: no total, never zero. |
 | `fills_compared` | The count of rows. |
 | `fills_left_out` | The count of `left_out`. |
+| `cause_counts` | `{"notional": n, "partial": n}`: rows per tag. A row can carry two tags, so the counts do not add to `fills_compared`. Both keys are always there, 0 for none. |
 
-An empty ledger gives empty `rows` and `left_out`, a `null` total and two zero counts.
+An empty ledger gives empty `rows` and `left_out`, a `null` total, two zero counts and zero `cause_counts`.
 
 ### Refused input (`GapError`, a `ValueError`)
 
@@ -126,13 +142,13 @@ python scripts/sim_gap.py --ledger <file> --forward <file or folder> [<more> ...
 - **Exit 0** with a report. An empty ledger file, or one with no paper fills, gives an empty report and exit 0. Fills left out do not change the exit code.
 - **Exit 2** on input it cannot read, with one line on stderr starting `sim_gap: bad input:`. That is: a ledger that is not there, is not JSON lines or fails `Ledger.verify()` (the hash chain, and the head record when one is beside it); a forward file that is not there, is not a JSON object, has no `opens` (a file named on its own, written before this chunk), has `opens` or `costs_used` that `gap_forward` refuses, a folder with no usable file, or two files with one name; a costs file that does not load. Nothing is written, and an older report at `--out` is left as it was. A reader treats exit 2 as "no gap report today", never as yesterday's report.
 - The report is written whole or not at all (a temporary file in the same folder, then a rename). The same inputs give the same bytes.
-- It prints the counts and the total, one line a row, one line a fill left out with its reason, and the `what` sentence.
+- It prints the counts and the total, one line a row (ending with `causes: ` and the row's tags, or `price only`), one line a fill left out with its reason, a line with the `cause_counts`, and the `what` sentence.
 
 ## Not covered
 
 - Showing the report in the daily loop's log page and dashboard: chunk 14.2.
 - Fees. Paper fill records carry no fee, and the simulator's crypto taker fee and commission are not in its fill price.
-- Quantity. A dollar buy on paper is filled for another share count than the simulator would hold (`docs/specs/alpaca-adapter.md`, "Fills of a dollar buy"). The gap is priced on the filled quantity.
+- Quantity: tagged, not priced. A dollar buy on paper is filled for another share count than the simulator would hold (`docs/specs/alpaca-adapter.md`, "Fills of a dollar buy"). The gap is priced on the filled quantity; the row's `order_qty`, `filled_qty_total`, `qty_gap` and `causes` show the difference, and no dollar figure is put on it.
 - Whether paper filled in the session the simulator assumes. A paper order filled a day late, or a crypto order filled at another hour than the daily bar's open, is still priced against the first open after its signal.
 - A hole in `opens`. A missing day in the middle of a list is not seen; the next listed day is used.
 - The price series. `opens` holds the opens of the bars as fetched, adjusted the way `series` says in the forward file; a paper price is never adjusted. Taking the open from the earliest file that holds the session keeps a later dividend out of the gap; a dividend between the session and that file's own fetch (the day's file is fetched the evening after) is not removed.
@@ -144,6 +160,7 @@ python scripts/sim_gap.py --ledger <file> --forward <file or folder> [<more> ...
 
 - A buy and a sell with a hand-computed gap, and the total: `test_a_buy_and_a_sell_with_a_hand_computed_gap`, `test_a_positive_gap_means_paper_cost_more_than_the_simulator_assumed`, `test_the_simulated_price_is_the_one_simbroker_fills_at`, `test_each_partial_fill_of_one_order_is_its_own_row`.
 - The earliest file and its costs (26.7, A17 and A18): `test_a17_the_open_comes_from_the_earliest_file_that_holds_the_session_so_a_later_dividend_does_not_move_it`, `test_a17_a_file_that_ends_before_the_session_is_passed_over`, `test_a17_each_fill_takes_its_own_files_open`, `test_a17_a_fill_no_file_holds_is_left_out_as_no_open`, `test_a18_the_costs_come_from_costs_used_of_the_file_the_open_came_from`, `test_a18_a_crypto_fill_uses_the_crypto_costs_of_costs_used`, `test_a18_a_file_without_costs_used_falls_back_to_the_costs_file_and_says_so`, `test_a18_a_costs_used_that_fails_validation_is_refused_naming_the_file`, `test_the_one_file_form_reports_where_its_costs_came_from`; the runner: `test_the_runner_takes_a_folder_and_picks_the_earliest_file_holding_the_session`, `test_the_runner_takes_several_files`, `test_the_runner_skips_a_folder_file_written_before_opens_but_refuses_a_named_one`, `test_the_runner_refuses_an_empty_folder_or_one_with_no_usable_file`.
+- Cause tags (33.1, A1 to A3), on ledgers the adapter writes with its fake client: `test_a1_a_dollar_buy_filled_at_once_is_tagged_notional`, `test_a1_an_order_filled_in_two_steps_is_tagged_partial`, `test_a1_a_quantity_order_filled_for_less_than_sized_is_tagged_partial`, `test_a1_a_dollar_buy_filled_in_two_steps_has_both_tags`, `test_a1_a_whole_share_buy_filled_in_full_has_no_causes`, `test_a1_cause_counts_*`, `test_a1_an_order_record_without_sent_as_*` (hand-written records), `test_a1_the_quantity_tolerance_is_reconciles_default`, `test_a1_a_fill_left_out_has_no_tags`, `test_a1_the_helper_*`, `test_a2_*`, `test_a3_*`.
 - Crypto costs: `test_a_crypto_fill_uses_the_crypto_costs`, `test_a_crypto_fill_with_no_crypto_costs_is_left_out_like_the_simulator_refuses_it`.
 - Left out with the reason and out of the total: `test_a_fill_that_cannot_be_priced_is_listed_with_its_reason_and_left_out_of_the_total` (no order, no `signal_date`, no open), `test_a_signal_before_the_first_open_listed_is_not_guessed`, `test_only_left_out_fills_give_no_total_never_zero`, `test_a_malformed_paper_fill_is_left_out_not_guessed`, `test_a_fill_whose_side_or_symbol_is_not_its_orders_is_left_out`.
 - Simulated fills ignored: `test_simulated_fills_are_ignored`, `test_a_ledger_of_simulated_fills_only_gives_an_empty_report`.

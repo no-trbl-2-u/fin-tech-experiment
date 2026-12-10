@@ -343,3 +343,74 @@ def test_cli_feed_flag_is_the_only_way_to_another_feed(tmp_path, capsys):
     argv = ["--start", "2024-11-25", "--end", "2024-11-26", "--feed", "iex"]
     assert cli.main(argv, client=MustNotBeCalled(), request_builder=rb, root=tmp_path) != 0
     assert cli.main(argv + ["--allow-feed", "iex"], client=Fake(), request_builder=rb, root=tmp_path) == 0
+
+
+# ---- hd-data: early closes (A?hd-close) and the symbol full match (A?hd-refuse) ----------------------
+
+EARLY_DAYS = [date(2023, 11, 24), date(2024, 7, 3), date(2024, 11, 29)]   # in the window (on or before 2024-12-02)
+
+
+class OneDay(Fake):
+    """Serves a full 09:30 to 15:55 session plus a 13:05 bar for one day (and extended-hours bars)."""
+    def __init__(self, day):
+        super().__init__()
+        self.day = day
+
+    def get_stock_bars(self, req):
+        if req["timeframe"] == "5Min" and req["limit"] != 1 and req["start"] == self.day:
+            self.requests.append(req)
+            return NS(data={req["symbol"]: session(self.day)})
+        return super().get_stock_bars(req)
+
+
+def _early_run(tmp_path, day):
+    pytest.importorskip("exchange_calendars")
+    run(tmp_path, OneDay(day), start=day, end=day, timeframes=("5Min",),
+        request_builder=rb)
+    return tmp_path / "data" / "intraday" / "SPY_5min.csv"
+
+
+@pytest.mark.parametrize("day", EARLY_DAYS)
+def test_an_early_close_day_keeps_only_bars_before_one_pm_and_counts_the_rest(tmp_path, day):
+    p = _early_run(tmp_path, day)
+    rows = intake.load_5min(p)
+    assert len(rows) == 42
+    assert rows[0].dt.strftime("%H:%M") == "09:30" and rows[-1].dt.strftime("%H:%M") == "12:55"
+    notes = json.loads(p.with_name("SPY_5min.meta.json").read_text())["notes"]
+    assert any("1:00 pm" in n and "36" in n for n in notes)       # 13:00 to 15:55 is 36 bars
+
+
+def test_a_regular_day_still_keeps_78_bars(tmp_path):
+    pytest.importorskip("exchange_calendars")
+    run(tmp_path, OneDay(date(2024, 11, 26)), start=date(2024, 11, 26), end=date(2024, 11, 26),
+        timeframes=("5Min",))
+    assert len(intake.load_5min(tmp_path / "data" / "intraday" / "SPY_5min.csv")) == 78
+
+
+@pytest.mark.parametrize("day", EARLY_DAYS)
+def test_a_load_fails_on_a_bar_at_or_after_the_early_close(tmp_path, day):
+    p = _early_run(tmp_path, day)
+    last = f"{day} 12:55"
+    _rewrite(p, lambda ls: ls + [ls[-1].replace(last, f"{day} 13:05")])
+    with pytest.raises(IntakeError, match="1:00 pm|13:00"):
+        intake.load_5min(p)
+
+
+@pytest.mark.parametrize("sym", ["SPY\n", "SPY\n\n", "\nSPY"])
+def test_a_symbol_with_a_newline_is_refused_by_the_full_match(tmp_path, sym):
+    with pytest.raises(IntakeError, match="symbol"):
+        intake.check_request(sym, START, END, "5Min", "sip", tmp_path / "data" / "intraday", tmp_path)
+
+
+def test_2024_12_24_is_an_early_close_day_but_is_past_the_cutoff_so_it_is_refused(tmp_path):
+    pytest.importorskip("exchange_calendars")
+    day = date(2024, 12, 24)
+    assert day in intake.early_close_days(date(2024, 12, 1), date(2024, 12, 31))
+    with pytest.raises(IntakeError, match="2024-12-02"):
+        run(tmp_path, MustNotBeCalled(), start=day, end=day)
+
+
+def test_the_early_close_days_of_the_window_come_from_the_calendar():
+    pytest.importorskip("exchange_calendars")
+    got = intake.early_close_days(date(2024, 1, 1), date(2024, 12, 2))
+    assert {date(2024, 7, 3), date(2024, 11, 29)} <= got and date(2024, 11, 26) not in got

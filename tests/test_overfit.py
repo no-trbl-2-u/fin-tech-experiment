@@ -272,3 +272,50 @@ def test_mu_a_dsr_of_is_the_dsr_with_the_sample_variance_of_the_trials_sharpes()
             den = 1 - skew * sr(ch) + (kurt - 1) / 4 * sr(ch) ** 2
             want = overfit.ND.cdf((sr(ch) - em) * math.sqrt(T - 1) / math.sqrt(den))
             assert overfit.dsr_of(ch, trials, n) == pytest.approx(want, abs=1e-9)
+
+
+# ---- 32.1 (table 32.1: overfit#95, #142, #155) ----------------------------------------------------------------
+
+# Four blocks of two days (S = 4, T = 8): the in-sample set is two blocks, six combinations.
+FLAT = [0, 0, 0, 0, 0.01, -0.01, 0.01, -0.01]       # never trades in the first half, then +1% / -1%
+STEADY = [0.01, 0, 0.01, 0] * 2                      # +1% then 0, each block alike
+
+
+def test_mu3_overfit_95_a_block_with_no_spread_is_never_best_in_sample():
+    # STEADY: every block holds +1% and 0, so every in-sample set (4 days) has mean 0.005, sd sqrt(4 * 0.000025 / 3) =
+    # 0.005774, Sharpe 0.866 (under 1). FLAT: in blocks 0-1 every day is 0, so its Sharpe is 0 (not 1); with a
+    # block of the second half in the set it is +-1% days, mean 0 -> 0. STEADY is best in sample in all six
+    # combinations, and out of sample its 0.866 beats FLAT's 0 (or the 0 of a flat set), so rank 2 of 2 and
+    # w = 2 / 3: logit ln 2 in every combination, none below 0.
+    r = overfit.cscv([FLAT, STEADY], S=4)
+    assert r["n_combos"] == 6
+    assert r["pbo"] == 0.0
+    assert r["pbo_le_median"] == 0.0
+    assert r["median_logit"] == pytest.approx(math.log(2), abs=1e-12)           # 0.6931471805599453
+
+
+# Three rules over the same eight days; the in-sample best by Sharpe and its rank out of sample, per combination
+# (in-sample blocks): Sharpe in sample [rule 0, rule 1, rule 2] -> best -> Sharpe out of sample -> rank, logit
+# (0,1): [-0.833, 0.387, 1.162] -> rule 2 -> [0.095, -0.199, -0.5] -> lowest, rank 1, w = 1/4, logit -ln 3
+# (0,2): [-0.300, 0.146, 0.707] -> rule 2 -> [-0.121, 0.0, 0.199]  -> highest, rank 3, logit +ln 3
+# (0,3): [-0.500, 1.225, 0.439] -> rule 1 -> [0.0, -0.783, 0.5]    -> lowest, rank 1, logit -ln 3
+# (1,2): [0.0, -0.783, 0.5]     -> rule 2 -> [-0.5, 1.225, 0.439]  -> middle, rank 2, w = 1/2, logit exactly 0
+# (1,3): [-0.121, 0.0, 0.199]   -> rule 2 -> [-0.3, 0.146, 0.707]  -> highest, rank 3, logit +ln 3
+# (2,3): [0.095, -0.199, -0.5]  -> rule 0 -> [-0.833, 0.387, 1.162] -> lowest, rank 1, logit -ln 3
+# Sorted logits: -ln 3, -ln 3, -ln 3, 0, +ln 3, +ln 3.
+SIX = [[-0.02, -0.02, -0.02, 0.01, -0.02, 0.03, -0.02, 0.02],
+       [0.02, 0.01, 0.0, -0.01, 0.0, -0.02, 0.0, 0.01],
+       [0.03, 0.01, 0.02, 0.0, 0.0, 0.0, -0.01, 0.0]]
+
+
+def test_mu3_overfit_142_the_median_logit_of_an_even_count_is_the_mean_of_the_two_middle_ones():
+    # six logits: the 3rd (-ln 3 = -1.0986) and the 4th (0) are the middle two -> -0.5493061443340549 = -ln(3) / 2
+    r = overfit.cscv(SIX, S=4)
+    assert r["n_combos"] == 6
+    assert r["median_logit"] == pytest.approx(-math.log(3) / 2, abs=1e-12)
+
+
+def test_mu3_overfit_155_a_logit_of_zero_is_not_counted_as_overfit_but_is_in_the_le_median_figure():
+    r = overfit.cscv(SIX, S=4)
+    assert r["pbo"] == 3 / 6                      # three logits under 0; the one at exactly 0 is not counted
+    assert r["pbo_le_median"] == 4 / 6            # three under and one at 0

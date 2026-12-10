@@ -739,3 +739,112 @@ def test_mu_u_clusters_of_a_pair_and_a_third_correlated_at_one_half():
     series = [_mu_u_series(a), _mu_u_series([2 * v for v in a]), _mu_u_series(b)]
     assert sorted(sorted(g) for g in trials.clusters(series)) == [[0, 1], [2]]          # 0.5 < 0.7
     assert sorted(sorted(g) for g in trials.clusters(series, cut=0.4)) == [[0, 1, 2]]   # 0.5 >= 0.4
+
+
+# ---- 32.2 (table 32.2: trials#127, #24, #0, #79, #109, #110, #44, #83, #114, #115, #165, #176, #15, #180) -------
+
+def _mu3_line(rule=SPY, start="2016-01-04", end="2024-12-02", **kw):
+    return trials.line("grid", rule, (start, end), run="0014", recorded="2026-12-06", **kw)
+
+
+def test_mu3_trials_127_the_canonical_text_of_two_key_orders_is_the_same_text():
+    a = _mu3_line({"symbol": "SPY", "strategy": "buyhold"})
+    b = _mu3_line({"strategy": "buyhold", "symbol": "SPY"})
+    text = '["grid","0014",{"strategy":"buyhold","symbol":"SPY"},"2016-01-04"]'      # keys in sorted order, no spaces
+    assert trials.identity(a) == text
+    assert trials.identity(b) == text
+    # the series hash is of the same canonical text: keys of an object sorted, no spaces
+    import hashlib
+    assert trials.series_hash([["2026-12-04", 0.01], ["2026-12-07", -0.002]]) == \
+        hashlib.sha256(b'[["2026-12-04",0.01],["2026-12-07",-0.002]]').hexdigest()
+    assert trials._canon({"b": 1, "a": {"d": 1, "c": 2}}) == '{"a":{"c":2,"d":1},"b":1}'
+
+
+def test_mu3_trials_24_a_line_with_no_returns_hashes_to_none_and_an_empty_series_does_not():
+    import hashlib
+    assert trials.series_hash(None) is None
+    assert _mu3_line()["returns_sha256"] is None
+    assert _mu3_line(returns=None)["returns"] is None
+    assert trials.series_hash([]) == hashlib.sha256(b"[]").hexdigest()       # the text of an empty list, not None
+    assert _mu3_line(returns=[])["returns_sha256"] == hashlib.sha256(b"[]").hexdigest()
+
+
+def test_mu3_trials_0_returns_from_curve_pairs_each_point_with_the_next():
+    # 100 -> 102 -> 101 -> 105: 102/100 - 1 = 0.02; 101/102 - 1 = -0.0098039216; 105/101 - 1 = 0.0396039604
+    got = trials.returns_from_curve([["2026-01-02", 100], ["2026-01-05", 102], ["2026-01-06", 101], ["2026-01-07", 105]])
+    assert got == [["2026-01-05", 0.02], ["2026-01-06", -0.0098039216], ["2026-01-07", 0.0396039604]]
+    assert trials.returns_from_curve([["2026-01-02", 100]]) == []
+
+
+def test_mu3_trials_79_109_110_a_last_line_with_no_newline_is_refused_and_append_leaves_the_file_alone(tmp_path):
+    path = tmp_path / "trials.jsonl"
+    one = json.dumps(_mu3_line(), ensure_ascii=False, allow_nan=False)
+    path.write_bytes((one + "\n").encode("utf-8"))
+    assert len(trials.read(path)) == 1                                   # with its newline the file reads
+    path.write_bytes(one.encode("utf-8"))                                # the same line, newline missing
+    with pytest.raises(trials.TrialsError, match="last line does not end in a newline"):
+        trials.read(path)
+    before = path.read_bytes()
+    fresh = _mu3_line({"symbol": "QQQ", "strategy": "buyhold"})
+    with pytest.raises(trials.TrialsError, match="last line does not end in a newline"):
+        trials.append(path, [fresh])
+    assert path.read_bytes() == before                                   # nothing was added after the open line
+    assert not os.path.exists(trials.lock_path(path))                    # and the lock is gone
+    path.write_bytes(b"")
+    assert trials.read(path) == []                                       # an empty file is no lines, not an open line
+
+
+def _mu3_series(values, n=trials.MIN_OVERLAP):
+    return [[f"2026-02-{d:02d}", values[d - 1]] for d in range(1, n + 1)]
+
+
+FLAT0 = [0.0] * 20                                                       # a rule that never traded
+RAMP = [i / 20 for i in range(20)]
+
+
+def test_mu3_trials_44_83_114_115_correlation_with_a_flat_series_is_not_known():
+    # Twenty common dates (MIN_OVERLAP), so only the spread decides: a flat series has none.
+    flat, ramp = _mu3_series(FLAT0), _mu3_series(RAMP)
+    assert trials.correlation(flat, ramp) is None                        # the first is flat
+    assert trials.correlation(ramp, flat) is None                        # the second is flat
+    assert trials.correlation(flat, flat) is None                        # both are flat
+    # neither is flat: y = 2x + 1 over the same dates is exactly 1, and y = -x exactly -1
+    assert trials.correlation(ramp, _mu3_series([2 * x + 1 for x in RAMP])) == pytest.approx(1.0, abs=1e-12)
+    assert trials.correlation(ramp, _mu3_series([-x for x in RAMP])) == pytest.approx(-1.0, abs=1e-12)
+
+
+def test_mu3_trials_165_176_the_cluster_loop_never_pairs_a_group_with_itself():
+    # four series that are the same ramp with a few thousandths of noise (pairwise correlation 1.0000), and a fifth
+    # that alternates +1, -1 (correlation with a ramp -0.087). A group of four averages 12 * 1.0 / 16 = 0.75 over
+    # its own pairs plus the diagonal of zeros, which is over the 0.7 cut, so a loop that also pairs a group with
+    # itself would merge the four-group with itself and drop it.
+    four = [_mu3_series([x + 0.001 * ((i * k) % 3 - 1) for i, x in enumerate(RAMP)]) for k in (1, 2, 3, 4)]
+    alt = _mu3_series([(-1.0) ** i for i in range(20)])
+    got = trials.clusters(four + [alt])
+    assert [sorted(g) for g in got] == [[0, 1, 2, 3], [4]]
+    # two near-identical series beside a third (28.5's shape): the two are one cluster, the third its own
+    assert [sorted(g) for g in trials.clusters(four[:2] + [alt])] == [[0, 1], [2]]
+    # nothing alike: every series is a cluster of its own
+    assert trials.clusters([alt, _mu3_series([x for x in RAMP]), _mu3_series([(-1.0) ** (i // 2) for i in range(20)])]) \
+        == [[0], [1], [2]]
+
+
+def test_mu3_trials_15_180_a_forward_line_ends_on_the_last_date_and_keeps_its_series(tmp_path):
+    import hashlib
+    days = [f"2026-12-{d:02d}" for d in range(1, 31)]                    # 30 points
+    vals = [100.0 + i for i in range(30)]                                # 100, 101, ... 129
+    doc = {"forward_start": "2026-12-01", "costs_used": {"half_spread_bps": 1},
+           "results": [{"rule": SPY, "label": "x", "curve": [[d, v] for d, v in zip(days, vals)],
+                        "total_return": 0.29, "max_drawdown": 0.0}]}
+    (d,) = trials.from_forward(doc, recorded="2026-12-31")
+    assert d["window"] == {"start": "2026-12-01", "end": "2026-12-30"}   # the last point, not the one before
+    assert len(d["returns"]) == 29                                       # one return a point after the first
+    assert d["returns"][0] == ["2026-12-02", 0.01]                       # 101 / 100 - 1
+    assert d["returns"][-1] == ["2026-12-30", round(129 / 128 - 1, 10)]
+    text = json.dumps(d["returns"], separators=(",", ":")).encode("utf-8")
+    assert d["returns_sha256"] == hashlib.sha256(text).hexdigest()
+    # a one-point curve has no return: no series and no hash (an empty list is not stored)
+    doc["results"][0]["curve"] = [["2026-12-01", 100.0]]
+    (one,) = trials.from_forward(doc, recorded="2026-12-31")
+    assert one["returns"] is None and one["returns_sha256"] is None
+    assert one["window"] == {"start": "2026-12-01", "end": "2026-12-01"}

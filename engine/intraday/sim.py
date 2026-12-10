@@ -9,6 +9,9 @@ trigger is the first bar after it that closes above the range high and closes in
 is the next bar's open; the stop is the range midpoint rounded down to the cent; the target is entry plus
 T x (entry - stop). One trade per stock per day: a trigger that cannot trade ends the day for that stock.
 
+Exit order inside a bar (D?hd-exit-order): the open is checked first. An open below the stop fills at the open; an
+open at or above the target fills at the target; only a bar that opens between the two applies stop first.
+
 Defaults taken where the spec is silent: a missing entry bar ends the day with no trade (counted); the entry
 bar's own high and low count towards the stop and target; at the flat bar only its open is used.
 """
@@ -99,7 +102,7 @@ def simulate_day(bars, close, range_minutes, target_r):
             return DayResult(None, ENTRY_AT_OR_BELOW_STOP)
         if _dec(entry) - _dec(stop) < MIN_STOP_FRACTION * _dec(entry):
             return DayResult(None, STOP_TOO_TIGHT)
-        target = entry + target_r * (entry - stop)
+        target = float(_dec(entry) + Decimal(str(target_r)) * (_dec(entry) - _dec(stop)))   # exact, then to float
         return DayResult(_exit(bars, slots, close, entry_slot, entry, stop, target), None)
     return DayResult(None, NO_TRIGGER)
 
@@ -107,6 +110,7 @@ def simulate_day(bars, close, range_minutes, target_r):
 def _exit(bars, slots, close, entry_slot, entry, stop, target):
     flat = clock.flat_time(close)
     last_close = None
+    target_d = _dec(target)                               # compare bars to the target as written, like the stop
     for slot in slots[slots.index(entry_slot):]:
         b = bars.get(slot)
         if slot == flat:
@@ -114,16 +118,18 @@ def _exit(bars, slots, close, entry_slot, entry, stop, target):
                 return Trade(entry_slot, entry, stop, target, *last_close, FLAT_MISSING_BAR)
             if b.open <= stop:
                 return Trade(entry_slot, entry, stop, target, slot, b.open, GAP_STOP if b.open < stop else STOP)
-            if b.open >= target:
+            if _dec(b.open) >= target_d:
                 return Trade(entry_slot, entry, stop, target, slot, target, TARGET)
             return Trade(entry_slot, entry, stop, target, slot, b.open, FLAT)
         if b is None:
             continue                                     # a missing bar fills nothing
         if b.open < stop:
             return Trade(entry_slot, entry, stop, target, slot, b.open, GAP_STOP)
-        if b.low <= stop:                                # stop first when one bar holds both
+        if _dec(b.open) >= target_d:                             # the open comes first: an open at or above the target
+            return Trade(entry_slot, entry, stop, target, slot, target, TARGET)   # fills at it, whatever the low
+        if b.low <= stop:                                # stop first only when the open is between the two
             return Trade(entry_slot, entry, stop, target, slot, stop, STOP)
-        if b.open >= target or b.high >= target:
+        if _dec(b.high) >= target_d:
             return Trade(entry_slot, entry, stop, target, slot, target, TARGET)
         last_close = (slot, b.close)
     raise SimError("no flat bar reached")                 # unreachable: the flat slot ends the loop
