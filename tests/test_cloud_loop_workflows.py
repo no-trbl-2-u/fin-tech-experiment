@@ -43,9 +43,9 @@ ACTIONS = ROOT / ".github" / "actions"
 # daily-sim.yml is the other exception: on 2026-12-05 the owner allowed one pull request that edits it
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
-# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Its id is the 26.5 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "2a35c3a9b7db931062185d88cf0a7926a500313a",
+    "daily-sim.yml": "305a94e771b7ff280e0a90b80a3334a0d4e252ab",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
@@ -193,10 +193,10 @@ def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules()
 
 def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    command = " ".join(run[run.index("python scripts/forward_sim.py"):].replace("\\\n", " ").split())
+    command = " ".join(run[run.index("python scripts/forward_sim.py --bars-dir"):].replace("\\\n", " ").split())
     assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
                        '--generated config/generated.yaml --out "results/forward/$(date -u +%F).json"')
-    assert run.count("python scripts/forward_sim.py") == 1
+    assert run.count("python scripts/forward_sim.py") == 2          # the fetch list (26.6) and the run
 
 
 def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing():
@@ -209,20 +209,26 @@ def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing()
     assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy)
 
 
-def test_daily_sim_fetches_the_generated_rules_symbols(tmp_path):
-    """The SYMS line reads the generated file when it is there, and works when it is missing or empty."""
+def test_daily_sim_fetch_list_comes_from_forward_sim_list_symbols(tmp_path):
+    """26.6 (A16, D70): the SYMS line is the one script call, no inline Python, and the list it prints holds the
+    rules' symbols, generated ones included, and works when the generated file is missing or empty."""
     import sys
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python -c "))
-    code = line[len('SYMS=$(python -c "'):-len('")')]
-    assert "config/generated.yaml" in code
+    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python "))
+    assert line == ("SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader "
+                    "--generated config/generated.yaml)")
+    assert "python -c" not in run
+    (tmp_path / "ai_trader").mkdir()
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "candidates.yaml").write_text("- {symbol: QQQ, strategy: buyhold}\n")
-    (tmp_path / "config" / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: buyhold\n")
+    (tmp_path / "config" / "paper_rules.yaml").write_text(
+        "symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-05\nset_by: test\nreason: test\n")
 
     def syms():
-        return subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
-                              check=True).stdout.split()
+        args = ["--candidates", "config/candidates.yaml", "--rules", "config/paper_rules.yaml"]
+        cmd = line[len("SYMS=$(python "):-1].replace("scripts/forward_sim.py", str(ROOT / "scripts/forward_sim.py"))
+        return subprocess.run([sys.executable, *cmd.split(), *args], cwd=tmp_path, capture_output=True,
+                              text=True, check=True).stdout.split()
 
     assert syms() == ["QQQ", "SPY"]                                       # no generated file
     (tmp_path / "config" / "generated.yaml").write_text("")
@@ -298,7 +304,7 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
     assert not any("|| true" in line or "set +e" in line for line in lines)
     # The baselines' bars come after the rules' and before the simulation reads the folder.
     order = [lines.index("done"), lines.index(calls[0]), lines.index(calls[1]),
-             next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
+             next(i for i, line in enumerate(lines) if "forward_sim.py --bars-dir" in line)]
     assert order == sorted(order)
 
 
