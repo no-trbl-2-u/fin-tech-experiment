@@ -6,7 +6,9 @@ Stage 1, before the open, from daily bars that end on the prior session: at leas
 close at least $5, median over the 20 prior sessions of close x volume at least $1,000,000, gap (today's daily
 open over the prior close, minus 1) above 0; the 20 largest gaps, ties A to Z.
 Stage 2, at 09:35, from the 09:30 bar of each of those 20: drop a name with no 09:30 bar; gap again from that
-bar's open; relative volume = that bar's volume over one 78th of the 20-session average daily volume; rank by
+bar's open and drop a name whose gap is zero or below (counted, the slot is not refilled); relative volume =
+that bar's volume over one 78th of the 20-session mean daily volume (D?hd-relvol-denominator: not the mean of the
+prior 5-minute bars, which the scan may not read); rank by
 gap and by relative volume (largest first), sum the ranks, lowest wins; ties by larger gap, then A to Z; the
 top 3. Blocked symbols (the limits file's list and governor.ALWAYS_BLOCKED) are never taken.
 
@@ -35,6 +37,7 @@ OPENING_BAR = time(9, 30)
 
 Pick = namedtuple("Pick", "symbol gap rel_volume gap_rank rel_volume_rank score")
 Stage1 = namedtuple("Stage1", "symbols dropped info")        # info: symbol -> (stage-1 gap, avg daily volume)
+Stage2 = namedtuple("Stage2", "picks dropped")               # picks: every ranked Pick, best first; dropped: counts
 
 
 class ScanError(ValueError):
@@ -135,26 +138,39 @@ def _opening_bar(data, symbol, day):
     return bar
 
 
-def score_all(day, symbols, data, blocked, top=TOP):
-    """Stage 2 for every stage-1 name that has a 09:30 bar: all Pick rows, best first (not cut to `top`)."""
+def stage2(day, symbols, data, blocked, top=TOP):
+    """Stage 2 for every stage-1 name: Stage2(picks, dropped). A name with no 09:30 bar, a 09:30 open at or below
+    the prior close (gap zero or below) or no volume average is dropped and counted; its slot is not refilled."""
     s1 = stage1(day, symbols, data, blocked, top)
+    dropped = {"no_bar": 0, "gap": 0, "no_volume": 0}
     rows = []
     for sym in s1.symbols:
         bar = _opening_bar(data, sym, day)
         if bar is None:
+            dropped["no_bar"] += 1
             continue
         prior_close = _prior(data, sym, day)[-1].close
         adv = s1.info[sym][1]
         if not adv > 0:
+            dropped["no_volume"] += 1
             continue
-        rows.append((sym, bar.open / prior_close - 1, bar.volume / (adv / BARS_PER_DAY)))
+        gap = bar.open / prior_close - 1
+        if not gap > 0:
+            dropped["gap"] += 1
+            continue
+        rows.append((sym, gap, bar.volume / (adv / BARS_PER_DAY)))
     by_gap = sorted(rows, key=lambda r: (-r[1], r[0]))
     by_vol = sorted(rows, key=lambda r: (-r[2], -r[1], r[0]))
     gap_rank = {r[0]: i for i, r in enumerate(by_gap, 1)}
     vol_rank = {r[0]: i for i, r in enumerate(by_vol, 1)}
     picks = [Pick(sym, gap, rv, gap_rank[sym], vol_rank[sym], gap_rank[sym] + vol_rank[sym]) for sym, gap, rv in rows]
     picks.sort(key=lambda p: (p.score, -p.gap, p.symbol))
-    return picks
+    return Stage2(picks, dropped)
+
+
+def score_all(day, symbols, data, blocked, top=TOP):
+    """Stage 2 for every stage-1 name that survives it: all Pick rows, best first (not cut to `top`)."""
+    return stage2(day, symbols, data, blocked, top).picks
 
 
 def scan_day(day, symbols, data, blocked, top=TOP):
