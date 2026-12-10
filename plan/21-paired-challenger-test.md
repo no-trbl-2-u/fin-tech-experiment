@@ -224,28 +224,6 @@ count does not move.
 
 ## Acceptance
 
-- **A1** `engine/paired.py` has `paired_test`, with unit tests on
-  made-up series showing: identical series, and a challenger that
-  is the incumbent times 1.5 (more market, the same Sharpe),
-  return `None` (Memmel's variance is 0 up to rounding, so the
-  closed form would be 0/0) and do not pass; the incumbent times
-  1.5 plus noise with a daily sd of 1e-7 is judged (not `None`)
-  and does not pass at `m` = 168 (the incumbent: 250 daily
-  returns drawn from a normal of mean 0.0004 and sd 0.01, the
-  recipe of the audit's `check.py`, with the unit-test seed
-  20261209); a challenger with a clear added drift passes; the
-  same series do not pass when `m` is large enough, and the bar
-  rises with `m`; a call without `m` is a `TypeError`; unequal
-  lengths, under 3 sessions and a flat series return `None`.
-- **A2** `scripts/paired_measure.py` run twice with one seed
-  writes byte-identical results, shown by a test on a small cell;
-  it loads bars only through `engine.data.load_tuning_bars`, and a
-  test feeds it a file with rows after 2024-12-02 and shows none
-  reach a generator and the sealed file is refused (ADR-0039).
-- **A3** The script scores today's bar and the paired test on the
-  same simulated returns, and a test shows its limb-4 value equals
-  `scripts/loop_decision.evidence(...)["limbs"]["deflated_sharpe"]`
-  on one made-up forward document.
 - **A4** `docs/experiments/analysis-paired-test-<date>.md` reports
   the false-pass rate and the power of today's bar and of the
   paired test, side by side, with Wilson intervals, for each of
@@ -293,24 +271,9 @@ Each is the owner's unless marked.
   spec only produces the numbers.
 
 ## Chunks
-Measure: 5 open · 0 closed · next A6
+Measure: 2 open · 3 closed · next A6
 
-- [ ] **21.1** The paired test as a pure function with unit tests · M · closes A1 · needs —
-  - `engine/paired.py` and `tests/test_paired.py`. No other file.
-- [ ] **21.2** The two no-edge recipes and the candidates' returns on synthetic paths, tuning window only · M · partial A2 · needs —
-  - Re-implements `grw` and `block_shuffle` with
-    `engine.data.load_tuning_bars`; returns of the eight
-    candidates per path; the clamp test.
-- [ ] **21.3** The peeking loop with the change budget, both bars side by side, as a seeded script · L · closes A2, A3 · needs 21.1, 21.2
-  - `scripts/paired_measure.py` and `tests/test_paired_measure.py`;
-    the uncorrected paired test at `m` = 1, 39 and 168 with d = 0;
-    the scaled difference's t; today's bar; horizons 60, 126 and
-    252; edge injection; the Wilson intervals; the equality test
-    against `loop_decision.evidence`. The boundary column, `m` = K,
-    d = 0.2, the rule that picks the default, the lead sweep, H =
-    504, the AR cell and the bootstrap check are spec 30's (30.2 to
-    30.4).
-- [ ] **21.4** Run it and write the analysis file · M · closes A4, A5 · needs 21.3, 30.2, 30.3, 30.4
+- [ ] **21.4** Run it and write the analysis file · M · closes A4, A5 · needs 30.2, 30.3, 30.4
   - Raw output under `results/`, the analysis under
     `docs/experiments/`; the final check that the two loop files
     are unchanged.

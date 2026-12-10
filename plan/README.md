@@ -14,16 +14,18 @@
 **Asap** (built before the table, in this order, once their
 needs are done):
 
-- **24.1** · engine audit S1-H: the paper run reads week-ends a session late
-- **24.2** · engine audit S5-C: a second paper run repeats the order
-- **24.3** · engine audit S4-A: an unread rule key trades the default rule
-- **24.4** · engine audit S4-A: a repeated key or `010` in a rules file
-- **24.29** · engine audit S3-A: tests pin today's two failure cases (no code change)
-- **24.6** · engine audit S5-A: measure the $2,000 slice (no behaviour change)
-- **99.1** · automate footgun `pending-body-text` (seen 2×), spec 99's ladder chunk.
-- **25.1** · scripts audit P1-A: a second loop run on one day can change the rules with no bar
-- **25.2** · scripts audit P1-A, P1-C: a change the bar refused can still be pushed and trade
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.2** · automate footgun `crlf-broker-py` (seen 2×), spec 99's ladder chunk.
+- **99.3** · automate footgun `pbo-alike-exact-equality` (seen 2×), spec 99's ladder chunk.
+- **99.4** · automate footgun `pbo-note-slot-shared` (seen 2×), spec 99's ladder chunk.
+- **99.5** · automate footgun `helped-note-scored-only` (seen 2×), spec 99's ladder chunk.
+- **99.6** · automate footgun `dsr-bar-import-binding` (seen 2×), spec 99's ladder chunk.
+- **99.7** · automate footgun `real-evidence-cache` (seen 2×), spec 99's ladder chunk.
+- **99.8** · automate footgun `power-falls-with-edge-n168` (seen 2×), spec 99's ladder chunk.
+- **99.9** · automate footgun `vol-target-window-pin-needs-prefix` (seen 2×), spec 99's ladder chunk.
+- **99.10** · automate footgun `mutation-partial-sell-needs-two-sells` (seen 2×), spec 99's ladder chunk.
+- **99.11** · automate footgun `mutation-age-needs-an-edge-case` (seen 2×), spec 99's ladder chunk.
+- **99.12** · automate footgun `test-file-global-names-shadow` (seen 2×), spec 99's ladder chunk.
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 
 **Held** (waits on a person's word; never picked until the
 line goes; each line is a lock that times out:
@@ -56,20 +58,16 @@ condition> · max_age: 14d`, an optional `· fallback: release`):
 |---|---|---|---|---|
 | 10 | Pull requests are reviewed on the owner's PC and merge when green | [10-review-and-auto-merge.md](10-review-and-auto-merge.md) | planned · priority 2 | 1 left |
 | 14 | The simulator tells the truth about costs | [14-cost-true-simulator.md](14-cost-true-simulator.md) | planned | 1 left |
-| 18 | The loop proves an edge before it changes a rule | [18-audit-fixes.md](18-audit-fixes.md) | planned · priority 1 | 1 left |
-| 20 | Crypto rules run in the daily simulation, and the simulation runs once after 00:00 UTC | [20-crypto-forward-sim.md](20-crypto-forward-sim.md) | planned | 9 left |
-| 24 | The defects the 2026-12-08 engine audit found are fixed, each behind a test that failed first | [24-engine-audit-fixes.md](24-engine-audit-fixes.md) | planned | 29 left |
-| 99 | Guard the traps: an open footgun seen twice becomes a test, a hook or a lint | [99-guard-the-traps.md](99-guard-the-traps.md) | planned (**Asap**: each chunk) | 1 left |
-| 21 | A paired test of challenger against incumbent is measured before anything changes | [21-paired-challenger-test.md](21-paired-challenger-test.md) | planned | 4 left |
-| 22 | A turnover dial in the grid, then one experiment on trading less | [22-turnover-dial.md](22-turnover-dial.md) | planned | 4 left |
+| 20 | Crypto rules run in the daily simulation, and the simulation runs once after 00:00 UTC | [20-crypto-forward-sim.md](20-crypto-forward-sim.md) | planned | 2 left |
+| 24 | The defects the 2026-12-08 engine audit found are fixed, each behind a test that failed first | [24-engine-audit-fixes.md](24-engine-audit-fixes.md) | planned | 3 left |
+| 99 | Guard the traps: an open footgun seen twice becomes a test, a hook or a lint | [99-guard-the-traps.md](99-guard-the-traps.md) | planned (**Asap**: each chunk) | 12 left |
+| 21 | A paired test of challenger against incumbent is measured before anything changes | [21-paired-challenger-test.md](21-paired-challenger-test.md) | planned | 1 left |
 | 23 | Idle cash sits in a T-bill fund, in the simulation and in paper | [23-idle-cash-in-tbill-fund.md](23-idle-cash-in-tbill-fund.md) | planned | 7 left |
-| 25 | The loop's decision path, scorecard and paper path keep what they promise, each fix behind a test that failed first | [25-loop-and-paper-path-fixes.md](25-loop-and-paper-path-fixes.md) | planned | 28 left |
-| 26 | The forward simulation, the research runners and the dashboard say what they did, and tripwires watch the loop | [26-forward-sim-runners-and-tripwires.md](26-forward-sim-runners-and-tripwires.md) | planned | 26 left |
-| 27 | The code no pass had read keeps what it promises, and the bar is measured past its first change | [27-unchecked-code-and-bar-process.md](27-unchecked-code-and-bar-process.md) | planned | 13 left |
-| 28 | Tests pin the vol target, the trim, the loss figure and the caps the full mutation run left loose | [28-sizing-and-limit-pins.md](28-sizing-and-limit-pins.md) | planned | 8 left |
-| 29 | An opening-range day-trading rule is tested once on past 5-minute bars against SPY, kept apart from the daily work | [29-intraday-orb-test.md](29-intraday-orb-test.md) | planned | 10 left |
+| 25 | The loop's decision path, scorecard and paper path keep what they promise, each fix behind a test that failed first | [25-loop-and-paper-path-fixes.md](25-loop-and-paper-path-fixes.md) | planned | 8 left |
+| 26 | The forward simulation, the research runners and the dashboard say what they did, and tripwires watch the loop | [26-forward-sim-runners-and-tripwires.md](26-forward-sim-runners-and-tripwires.md) | planned | 5 left |
+| 29 | An opening-range day-trading rule is tested once on past 5-minute bars against SPY, kept apart from the daily work | [29-intraday-orb-test.md](29-intraday-orb-test.md) | planned | 5 left |
 | 30 | Spec 21's paired test is corrected before it is built: it allows for its daily looks, is checked against its own stated rate, refuses copies it cannot judge, and its measurement shows its power and its blind spots | [30-paired-test-fixes.md](30-paired-test-fixes.md) | planned | 4 left |
-| 31 | The loop's plumbing checks itself: the paper run reconciles with the broker, a missed run raises an issue, the loop keeps what it learns, and `--now` is gone | [31-loop-plumbing.md](31-loop-plumbing.md) | planned | 7 left |
+| 31 | The loop's plumbing checks itself: the paper run reconciles with the broker, a missed run raises an issue, the loop keeps what it learns, and `--now` is gone | [31-loop-plumbing.md](31-loop-plumbing.md) | planned | 4 left |
 | 32 | Tests pin the severity 3 gaps the full mutation run left, and the modules it never mutated get a run of their own | [32-severity-3-mutation-gaps.md](32-severity-3-mutation-gaps.md) | planned | 8 left |
 | 33 | Each paper gap says what kind it is, the simulator charges the sell-side fees, and the tuning-window grids wait on two answers about cash and start | [33-small-sim-and-cost-items.md](33-small-sim-and-cost-items.md) | planned | 5 left |
 | 34 | Stops in the daily simulator, five daily screens as candidates, and an agent spend ledger, each held on the owner's word | [34-held-stops-screens-spend.md](34-held-stops-screens-spend.md) | planned | 9 left |

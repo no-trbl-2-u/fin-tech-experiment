@@ -116,3 +116,119 @@ only` (`/march`'s veto sweep writes it).
 - 2026-12-07 · 19.3 · The daily sim scores generated rules; N counts them · e8ca2b5b..0a985066
 - 2026-12-07 · 19.4 · Trailing generated rules are archived, never deleted; floor shown · a20dcd7f..a20dcd7f
 - 2026-12-09 · 19 · spec complete: The paper loop generates new candidate rules, and every try is counted · absorbed into bearings · deleted in (this commit)
+- 2026-12-09 · 18.13 · The rule in force reads as failing the return limb · 541166c2..541166c2
+- 2026-12-09 · 20.1 · The forward file keeps the benchmark's last two bars · 3d842191..b744d727
+- 2026-12-09 · 20.2 · The daily simulation runs at 00:10 UTC, Tuesday to Saturday · 89872076..581fc9f1
+- 2026-12-09 · 20.3 · The daily loop reads the 00:10 UTC clock and dates by ET · a0fdfb2a..a0fdfb2a
+- 2026-12-09 · 20.5 · A crypto pair is a valid candidate, refused by the paper rules · fa1cecf8..fa1cecf8
+- 2026-12-09 · 20.6 · A crypto candidate runs as crypto in the forward simulation · 9b87644a..9b87644a
+- 2026-12-09 · 20.7 · The scorecard accepts a crypto series · b62771fc..b62771fc
+- 2026-12-09 · 20.9 · Crypto entries count as trials and are marked costs assumed · 0e4ba881..0e4ba881
+- 2026-12-09 · 21.1 · The paired Sharpe-difference test exists as a pure function · 0b396898..0b396898
+- 2026-12-09 · 21.2 · Seeded no-edge paths and the eight candidates' returns on them · 1151a058..1151a058
+- 2026-12-09 · 21.3 · The peeking loop with the change budget, both bars side by side, seeded · 0f56dff0..0f56dff0
+- 2026-12-09 · 22.1 · VolTarget takes a rebalance frequency, weekly by default · 275296e4..275296e4
+- 2026-12-09 · 22.2 · A grid spec sets the vol-target step and rebalance; stored results do not move · 3d02785f..3d02785f
+- 2026-12-09 · 22.3 · Experiment 0028 and its two grid spec files are written before the run · 4b26ed76..4b26ed76
+- 2026-12-09 · 22.4 · Experiment 0028 run on both windows and filled in; only V1 on window 1 survives the kill line; nothing is adopted · cf5bdc76..f5e37dec
+- 2026-12-09 · 24.1 · Paper flags read the next session, as the simulator does · 00477b17..a6990a6b
+- 2026-12-09 · 24.11 · Bars with high below low are refused; fetch trims and lists gaps · 593e11be..2d8c31ea
+- 2026-12-09 · 24.12 · A repeated bar date raises; data and meta land as a pair · 00121c57..00121c57
+- 2026-12-09 · 24.13 · Bootstraps draw every day equally; bad Monte Carlo settings refused · 293ac682..293ac682
+- 2026-12-09 · 24.14 · The post-mortem labels a bad day with the regime it began in · 6a7d1462..6a7d1462
+- 2026-12-09 · 24.15 · Trend, momentum and vol-target rules handle gaps, 365-day years, flat series · 81277812..81277812
+- 2026-12-09 · 24.16 · The results guard flags every span and date inside the holdout · 535473e3..535473e3
+- 2026-12-09 · 24.17 · A used-once guard records the first holdout use, refuses a second · 6f10013e..6f10013e
+- 2026-12-09 · 24.18 · Whole-share backtests buy after a gap up and a switch · c5b374db..be61953d
+- 2026-12-09 · 24.19 · Sim broker checks fill price and $1 minimum at the fill · 6ac767eb..6ac767eb
+- 2026-12-09 · 24.2 · A repeat paper run for one signal bar sends nothing · 73146b74..a37c4368
+- 2026-12-09 · 24.20 · A broken symlink at the STOP path stops the run · 30bcbe78..30bcbe78
+- 2026-12-09 · 24.21 · Reconcile of a slice ledger shows no false gap · 0f8d05de..0f8d05de
+- 2026-12-09 · 24.22 · One rule written two ways is one registry try · 62b9f781..62b9f781
+- 2026-12-09 · 24.23 · Trend backtests key on look-back; tuning lines past 2024-12-02 refused · eb4ee193..eb4ee193
+- 2026-12-09 · 24.24 · Registry append is locked; two writers never double a line · 49fb191e..49fb191e
+- 2026-12-09 · 24.25 · Sealing twice or after a failure never duplicates sealed rows · 5ef592db..5ef592db
+- 2026-12-09 · 24.26 · No option buy on expiry day or at zero price · c9286958..c9286958
+- 2026-12-09 · 24.27 · Wrong-case bars headers and bad start equity are refused clearly · bbdbe4e2..bbdbe4e2
+- 2026-12-09 · 24.28 · Huge numbers and quoted .env values with comments are read as promised · 6b6dba98..24879498
+- 2026-12-09 · 24.29 · Tests pin the two luck-test cases the owner will rule on · 625ce3a8..625ce3a8
+- 2026-12-09 · 24.3 · A rules key its strategy does not read is refused · f6082bc1..81635bba
+- 2026-12-09 · 24.4 · A repeated key or leading-zero number is refused · 5a6a77e3..5a6a77e3
+- 2026-12-09 · 24.6 · Each paper run notes the $2,000 slice's equity and loss · a2cb2e67..a2cb2e67
+- 2026-12-09 · 24.7 · A halt or permanent stop survives a fresh runner · ce24254d..ce24254d
+- 2026-12-09 · 24.9 · A failed paper send is looked up; instant rejections count rejected · 0f511673..0f511673
+- 2026-12-09 · 25.1 · A rerun with a different rule exits 2, writing nothing · e75c0925..e75c0925
+- 2026-12-09 · 25.10 · The challenger raising its own luck bar is pinned at the bar and scorecard · acb1f0c8..acb1f0c8
+- 2026-12-09 · 25.12 · Future dates refused; stale forward file fails the bar and is flagged · da2a5c5d..889239f0
+- 2026-12-09 · 25.13 · The post-mortem compares with the last file only for the same rule and an older or equal date · 644d9136..644d9136
+- 2026-12-09 · 25.15 · Overfit section names the rule in use; identical rules give PBO null · 14f2fd79..14f2fd79
+- 2026-12-09 · 25.16 · Scorecard shows the PBO both ways and says when they differ · 69d88272..69d88272
+- 2026-12-09 · 25.17 · A holding the rule no longer names is priced and sold, or left alone and noted, and the run no longer stops · 6360ea5d..6360ea5d
+- 2026-12-09 · 25.18 · An order that ends rejected, expired or cancelled raises an order-ended alert · 9f138f5e..9f138f5e
+- 2026-12-09 · 25.2 · The loop pushes only the rules file the log ends on · 32f88c35..41fa1367
+- 2026-12-09 · 25.21 · Today's hold answers (auto for limits, charter, ADRs, workflow, rules, settings, governor, STOP removal) and the review's automatic-fail list are pinned · d5e3ccfe..d5e3ccfe
+- 2026-12-09 · 25.24 · A refused paper run leaves no decision; a dry run writes no safety notes and asks the de-risk state read-only · a510f766..a510f766
+- 2026-12-09 · 25.25 · The fence refuses look-alike slashes, stream names, invisible characters and an empty stdin list · c9477f24..c9477f24
+- 2026-12-09 · 25.26 · A ledger copied to a fresh runner without its .head file verifies as documented, and the persist step copies ledger.jsonl alone · 863e1e6f..863e1e6f
+- 2026-12-09 · 25.27 · Alert text drops account numbers with letters and the review's error lines print file names safely · 2b09951b..2b09951b
+- 2026-12-09 · 25.28 · Zero-day forward files score; one-day return is null; helped is marked return only · b1d44fb9..b1d44fb9
+- 2026-12-09 · 25.3 · The paper run's fixed $2,000 sizing is pinned and its drift from the simulated rule is measured · daecccd9..b90268f7
+- 2026-12-09 · 25.4 · A seeded simulation of the evidence bar is in the repo and agrees with the real bar point by point · af74346f..362b206d
+- 2026-12-09 · 25.5 · The bar's false-change rate and power are measured, recorded and held inside stated bounds by a test · 9f1f55ef..9f1f55ef
+- 2026-12-09 · 25.6 · A registry line records the loop's date, not the machine's · 14ed8799..03fb9ed1
+- 2026-12-09 · 25.7 · Bar session count and null fragile pinned; limb 1 shows first scored date · 01b39709..01b39709
+- 2026-12-09 · 26.1 · Dashboard rows keyed and labelled by whole setting; pass mark is the grid's · 0e1f5853..0e1f5853
+- 2026-12-09 · 26.11 · A crypto buy short of cash at the open fills for the cash · 32f3a986..931d3f9f
+- 2026-12-09 · 26.12 · Each forward rule is dry-run through the bar daily and flagged · eadb5931..74f32034
+- 2026-12-09 · 26.13 · Forward rule rows carry per-session weights; a read-only paper watch compares paper's dollar targets with them · ffd0b3ee..a8e13b00
+- 2026-12-09 · 26.14 · export_curves stops on an unchecked combination, never writes [] · b9140d92..b9140d92
+- 2026-12-09 · 26.15 · An AI decision file is written whole, for the next session only · 39b75fd3..39b75fd3
+- 2026-12-09 · 26.16 · Leave-one-year-out gate has the CVaR limb; attempts is an argument · c851d00c..c851d00c
+- 2026-12-09 · 26.17 · The data check never fetches past 2024-12-02 · 191055e8..191055e8
+- 2026-12-09 · 26.18 · A gap equal to the limit passes; window and capital compared · 78a038ef..78a038ef
+- 2026-12-09 · 26.19 · A grid mixing raw and adjusted bar files, or a compare of all against raw, is refused · 1dc1d673..673c65ed
+- 2026-12-09 · 26.2 · Three stored result rows replay to 1e-9; moved figures need a listed reason · 8cef44d9..8cef44d9
+- 2026-12-09 · 26.20 · CVaR tail size, vol-target rounding and periods a year are pinned · 57438920..57438920
+- 2026-12-09 · 26.22 · MU-A to MU-O each have a test that is red under its mutants; 173 of the 202 survivors are left · 246451a5..a72b5ffe
+- 2026-12-09 · 26.23 · Grid spec with a repeated entry, value or symbol is refused at load · 6dac81d3..6dac81d3
+- 2026-12-09 · 26.24 · An exact 22% or 15% fall to the cent reads as exact · 313ac8cf..313ac8cf
+- 2026-12-09 · 26.25 · The specs say the open mark, the two roundings, the governor's price, TSMOM and the Sharpe ratio, each pinned by a test · 1db5aaa1..1db5aaa1
+- 2026-12-09 · 26.3 · Forward simulation refuses a stale or holed benchmark and names the date · 38d4d06a..f7c08042
+- 2026-12-09 · 26.4 · A stock candidate that cannot be scored is not run, per entry · 7b108e6e..f6b0ab1f
+- 2026-12-09 · 26.7 · Gap report prices fills from the earliest forward file's open and costs · 939e7107..939e7107
+- 2026-12-09 · 26.8 · Dashboard after-tax matches the grid; null ratio, status marks, holdout row handled · d0ec321f..cfec30cc
+- 2026-12-09 · 26.9 · Grid and backtest runs count tries first; run_backtest takes --trials · d2d3844b..a51b0760
+- 2026-12-09 · 27.1 · The bar is simulated past its first change, rate pinned · 551ca95a..69061899
+- 2026-12-09 · 27.10 · reconcile reports a non-finite broker cash or quantity as a difference and refuses a bad tolerance · 36a4d72f..36a4d72f
+- 2026-12-09 · 27.11 · One option contract is one position whatever its spelling, in broker and governor · 43db1593..e6a6e4e7
+- 2026-12-09 · 27.12 · run_multi refuses a session whose bars do not share one known_at, naming the symbol and date, before any order · 7ea249b0..7ea249b0
+- 2026-12-09 · 27.13 · The regime docstring says 21 closes, pinned by a 20-close and a 21-close curve · 793408f8..c878fe95
+- 2026-12-09 · 27.2 · The generator scores every proposal of a run on one window, the later first bar to the earliest last bar, and prints it · 145b1d2d..145b1d2d
+- 2026-12-09 · 27.3 · The generator refuses a run with no registry, an output file that is an input, or a common window under 252 sessions · a5db053c..a5db053c
+- 2026-12-09 · 27.4 · Text after a spec's chunk list is held, whatever heading starts it · e12fe2c4..e12fe2c4
+- 2026-12-09 · 27.5 · The review reads a spec's old text at the merge base and holds on a moved head · d6c6fd89..d6c6fd89
+- 2026-12-09 · 27.6 · The option fetch starts SPY at 2023-09-21, 61 closes before the first window · 75102a1f..75102a1f
+- 2026-12-09 · 27.7 · The archive is written whole through a rename, a rule found in both files is archived once, and a non-trading key in generated.yaml is exit 2 · 7d40ea46..7d40ea46
+- 2026-12-09 · 27.8 · An empty incoming ledger beside a stored one with records is refused with exit 1; with nothing stored it stays no new records · bc279212..bc279212
+- 2026-12-09 · 27.9 · A crypto entry of the forward file also reports its drawdown over every calendar day · 9f322932..9f322932
+- 2026-12-09 · 28.1 · Vol target arithmetic and the last-completed-week rule are pinned · fea6c11a..fea6c11a
+- 2026-12-09 · 28.2 · A holding trimmed in parts is sized as a sell and booked on average cost · b7fa5b88..b7fa5b88
+- 2026-12-09 · 28.3 · Today's loss figure and a waiting order's age are pinned · 930b9de3..930b9de3
+- 2026-12-09 · 28.4 · The order cap as a share of equity and the option position cap are pinned · a7490bea..a7490bea
+- 2026-12-09 · 28.5 · Registry return series, correlation and clusters are pinned on hand figures · 4c92b54b..7ecf0581
+- 2026-12-09 · 28.6 · Forward drawdown mark and the peers of limb 4 are pinned · 42dc21a5..42dc21a5
+- 2026-12-09 · 28.7 · Fence refuses a failed git diff and suffixed protected names · 7aee8fc4..7aee8fc4
+- 2026-12-09 · 28.8 · Mutation rerun on eight modules; every named mutant killed bar equivalents · 0d2870f0..a1990f40
+- 2026-12-09 · 29.1 · Intraday intake probes SIP first, refuses past 2024-12-02, stores validated 5-minute and daily files with a manifest · a4d249a4..a4d249a4
+- 2026-12-09 · 29.2 · Intraday clock gives 5-minute slots, 1 pm closes, entry window, flat time · 510e8183..510e8183
+- 2026-12-09 · 29.3 · Intraday universe drawn once from Alpaca's asset list with filter counts, a hash, a delisted-name check and its stated bias · 422347cb..422347cb
+- 2026-12-09 · 29.4 · Intraday morning scan picks 3 stocks a day by gap and relative volume and is handed no bar from 09:35 on · bcee9abc..bcee9abc
+- 2026-12-09 · 29.7 · Intraday attempts go to their own append-only list · 7f3f4713..b4d4146d
+- 2026-12-09 · 31.1 · AI decision script has no --now; time is its own clock · 48f9ebb3..4522d93b
+- 2026-12-09 · 31.2 · the paper run compares its ledger with the broker every run and the daily page shows the fills against 30 · b491ecd5..553dcfdc
+- 2026-12-09 · 31.5 · The loop keeps one digest line of its scorecard each day · 4824ff07..1a44a224
+- 2026-12-09 · 99.1 · A pytest fails when land.md and parsePending disagree · 899ad8af..29d2c594
+- 2026-12-09 · 18 · spec complete: The loop proves an edge before it changes a rule · absorbed into bearings · deleted in (this commit)
+- 2026-12-09 · 22 · spec complete: A turnover dial in the grid, then one experiment on trading less · absorbed into bearings · deleted in (this commit)
+- 2026-12-09 · 27 · spec complete: The code no pass had read keeps what it promises, and the bar is measured past its first change · absorbed into bearings · deleted in (this commit)
+- 2026-12-09 · 28 · spec complete: Tests pin the vol target, the trim, the loss figure and the caps the full mutation run left loose · absorbed into bearings · deleted in (this commit)

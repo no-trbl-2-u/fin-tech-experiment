@@ -324,61 +324,6 @@ pending file, and queued as a `[needs-user-call]` row in
 
 Each item names the rows it closes.
 
-- **A1** `scripts/ai_decision.py` has no `--now` flag. A call
-  that passes it exits 2 through the argument parser and writes
-  nothing. A session that has opened is refused with the clock set
-  after its open (a test patches the script's `_utcnow`); a session
-  not yet open is written. (S6-A)
-- **A2** Every case of the writer section of
-  `tests/test_ai_trader.py` that passed `--now` is kept, setting
-  the clock by patching `ad._utcnow` instead. The file still holds
-  `written_at` at the whole second, exit 0, 10 and 2 as before and
-  the six other flags. `write(...)` keeps `now` as an argument. The
-  test that `--now` is malformed is replaced by one that it is an
-  unknown flag. (S6-A)
-- **A3** `docs/specs/ai-trader.md` (the flag table, the sentence
-  on `written_at`, the exit-2 list), the module text of
-  `scripts/ai_decision.py` and the daily-loop skill's step 8 say
-  there is no `--now`; the skill's pin test expects exactly the six
-  flags, all required, and no `--now` anywhere in the script text.
-  (S6-A)
-- **A4** `engine.reconcile.Report` has `fills`, the number of
-  `fill` records the report was rebuilt from (after the `broker`
-  filter), and the `reconcile` record's payload carries it. A
-  record written before this chunk has no `fills`, and
-  `scripts/alerts.py` and `engine/sim_gap.py` read it as they do
-  today. (S5-D, TW-4)
-- **A5** In `scripts/daily_paper_run.py`, after `refresh_pending`
-  and before the day's orders are sized, a run that finds a
-  `starting_cash` note in the ledger reads the broker's positions
-  and cash, compares them with the ledger the way spec 24's 24.21
-  leaves `reconcile` (a clean slice ledger against a $100,000
-  account holding the same positions is `ok`; drift is reported),
-  with cash tolerance $1.00 and the default quantity tolerance,
-  appends one `reconcile` record and prints one line: `reconcile:
-  ok, N paper fills` or `reconcile: MISMATCH <items>`. A mismatch
-  changes no order and not the exit code. The trading client of the
-  test fails on any call but the account, the positions and the
-  order reads. (S5-D, TW-4)
-- **A6** The first submit run whose ledger holds no `starting_cash`
-  note and no `fill` record writes one note, 2000 USD, broker
-  `alpaca_paper`, before it sends anything; a later run writes
-  none. A ledger with a fill and no note gives a mismatch naming
-  the missing starting cash, and no note is written. A dry run
-  writes no note; with no note it prints `reconcile: not run, no
-  starting cash yet` and writes no record. (S5-D, TW-4)
-- **A7** The daily-loop skill's step 3 tells the loop to put on
-  the day's page: the paper fills counted (`fill` lines whose
-  `broker` is `alpaca_paper`) and the distinct orders among them,
-  each shown against the 30 that ADR-0037 asks for (the page does
-  not say which one the stage 3 gate reads: question 1), and the
-  newest `reconcile`
-  record: ok with its date and `fills`, a mismatch with its items,
-  or "no reconcile yet". Fills after the newest ok record are
-  named as not yet reconciled. With no fill it keeps today's "no
-  paper fills yet". Words pinned by `tests/test_daily_loop_skill.py`;
-  `docs/specs/reconcile.md`, `docs/specs/daily-run.md` and
-  `docs/specs/alerts.md` say the caller exists. (S5-D, TW-4)
 - **A8** `scripts/run_alarm.py failed --workflow <name> --jobs
   a=<result>,b=<result> --run-url <url> --title-out F --body-out F`
   writes an issue title and body and exits 0 when any job result is
@@ -424,27 +369,6 @@ Each item names the rows it closes.
   by running the job's two read commands against a throwaway
   repository with a fake `git` that exits 128. (Loop 1 "Repeat",
   Loop 2 "missed scheduled run")
-- **A12** `scripts/loop_digest.py --scorecard F --out <log>/
-  scorecard.jsonl --date D` appends one line, in the order and with
-  the names of "The kept digest" (Contracts of its section in
-  `docs/specs/loop-log.md`): `date`, `schema` (1), `forward_days`,
-  `too_few_days`, the rule's label, the five totals, the luck
-  fields it names, each baseline's `id`, `return`, `rule_return`
-  and `ahead`, and the AI trader's `tracked` and `ahead`. Values
-  are copied and nothing is recomputed; a `null` stays `null`. Exit
-  0 written; exit 10 when the file already has that date (nothing
-  written, the line is never replaced); exit 2 on a scorecard that
-  is not valid JSON, has no `schema`, or a digest file whose last
-  line is corrupt or has no final newline. (Loop 1 "Learn": the
-  scorecard is deleted)
-- **A13** The daily-loop skill's step 7 runs it once a day, after
-  the scorecard's second run (with the first run's file when the
-  second exited 2, as the page already does), commits
-  `log/scorecard.jsonl` with `log/`, and says that "no scorecard
-  today" leaves no line and that an older file is never kept as
-  today's. Words pinned by `tests/test_daily_loop_skill.py`;
-  `docs/specs/loop-log.md` has the section. (Loop 1 "Learn": the
-  scorecard is deleted)
 - **A14** A decision line may carry `expected`: an object with
   exactly `claim` (`beats_before` or `beats_benchmark`),
   `horizon_sessions` (an integer, 1 to 252) and `confidence` (an
@@ -615,89 +539,8 @@ Every item of the brief and every row it names.
 | Spend ledger and scheduled audits | analysis, Loop 2 | Not chunked: spec 34 (34.7 and 34.8, held) |
 
 ## Chunks
-Measure: 17 open · 0 closed · next A18
+Measure: 8 open · 9 closed · next A18
 
-- [ ] **31.1** The AI decision script has no `--now`, so a decision for a session that has opened cannot be written · S · closes A1, A2, A3 · needs —
-  - Finding S6-A (tier 1). The owner's answer to spec 24's
-    question 5, 2026-12-09. D140.
-  - Edits `scripts/ai_decision.py` (the flag, its use in `main`,
-    the module text), `tests/test_ai_trader.py` (the `run` helper
-    sets the clock with `unittest.mock.patch.object(ad, "_utcnow",
-    ...)` instead of passing `--now`; the cases at the lines that
-    pass `now=` keep their names and figures; the malformed-`now`
-    case becomes an unknown-flag case; `--now` joins the list of
-    flags that do not exist),
-    `tests/test_daily_loop_skill.py`
-    (`test_a3_ai_trader_command_passes_every_required_flag_the_script_has_and_never_now`:
-    the flag set is the six required ones),
-    `.claude/skills/daily-loop/SKILL.md` step 8 ("Never pass
-    `--now`" becomes "There is no `--now` flag: the script stamps
-    the time itself"), `docs/specs/ai-trader.md` (lines naming
-    `--now`: the `written_at` sentence, the usage line, the flag
-    table, the exit-2 list).
-  - Every place that passes `--now` to this script, found by
-    `grep -rn -e "--now"` on 2026-12-09: the writer helper
-    `run` of `tests/test_ai_trader.py` and every case that calls
-    it with `now=` or with `now=None`, the skill pin test above, the spec's flag table, and
-    the audit proofs under
-    `docs/experiments/analysis-engine-audit-2026-12-08/proofs/`
-    (`p3-sonnet/t4.py`, `refute/S6-A/t.py` and others: reference
-    material, left as they are; they will print the refusal). No
-    workflow, no other script and no skill other than the daily
-    loop's calls it. The many `--now` arguments of
-    `scripts/forward_sim.py`, `scripts/plan/support.mjs` and
-    `scripts/cloud/cadence.mjs` are other tools' flags and are
-    not touched.
-  - Fails first: a test that `ad.main([... "--now", X])` exits 2
-    with nothing written (today it writes the file); the S6-A proof
-    case as a test (session 2026-12-07, clock patched to
-    2026-12-08 12:00 UTC: refused; today `--now 2026-12-07T09:00:00Z`
-    writes it); a source test that `"--now"` is not in the script.
-  - With 26.15 (after it or before it): 26.15's "first session
-    after now" check and this removal together leave no way to
-    choose `now`. If 26.15 lands first its new cases pass `now=`
-    through the same helper, so this chunk converts them.
-- [ ] **31.2** The paper run compares its ledger with the broker every run, records the result, and the daily page shows the paper fills and the distinct orders, each beside the 30 stage 3 needs · M · closes A4, A5, A6, A7 · needs 24.21, 27.10
-  - Findings S5-D, TW-4. D141, D142,
-    D143, D144. Report only.
-  - Edits `engine/reconcile.py` (`Report.fills`, `to_payload`),
-    `scripts/daily_paper_run.py` (the call after
-    `refresh_pending`, the starting-cash note, the printed line),
-    `tests/test_reconcile.py`, `tests/test_daily_paper_run.py`,
-    `tests/test_alerts.py` (a `reconcile` record with and without
-    `fills` builds the same alert), `.claude/skills/daily-loop/SKILL.md`
-    step 3 with its pin in `tests/test_daily_loop_skill.py`,
-    `docs/specs/reconcile.md` ("Not covered: scheduling" now says
-    where it runs), `docs/specs/daily-run.md`, `docs/specs/alerts.md`.
-  - A dry run's `reconcile` record is a report, not a safety note:
-    25.24's read-only rule for dry runs covers safety notes only
-    (dry runs already write a `decision` record,
-    `docs/specs/daily-run.md`). A6 still holds: a dry run writes no
-    starting-cash note.
-  - The page shows both counts of D144 and gates nothing;
-    question 1 asks which one the stage 3 gate reads, and 31.2
-    does not wait for the answer.
-  - Uses `reconcile` as 24.21 and 27.10 leave it; adds no
-    comparison rule of its own. The test copies 24.21's case: a
-    ledger with two SPY fills at the slice's cash against a fake
-    broker with $100,000 and the same two shares is `ok`; one share
-    less at the broker is a mismatch naming `position:SPY`.
-  - Hand figures for A5, in terms of the difference the tolerance
-    reads (the builder fixes the slice cash by 24.21's own
-    definition and writes the working in a comment): starting note
-    2000, buy 2 SPY at 100 with no fee, tolerance 1.00; a broker
-    cash $0.50 away from the slice's expected cash is `ok`, $1.50
-    away is a mismatch of 1.50 on `cash`.
-  - The fake trading client in the new tests raises on any call
-    other than the ones `refresh_pending`, `positions`, `cash` and
-    `equity` already use. A mismatch leaves the exit code 0 and the
-    orders of the run as they were; `paper-run.yml`'s `alert` job
-    raises the issue through the existing `reconcile-mismatch` kind
-    (no workflow edit).
-  - Fails first: no `reconcile` record is written by a run today
-    (`kinds` after a fake run has none); `Report` has no `fills`;
-    the skill's step 3 has no "reconcile" word.
-  - Rebases on 24.9 and 25.24 if they land first (same function).
 - [ ] **31.3** A failed or cancelled `daily-sim` run opens one issue, and the same failure the next day adds a comment · M · closes A8, A9 · needs —
   - Findings of Loop 1 "Repeat" and Loop 2 (`daily-sim`).
     D145. Copies the pattern of 25.20; the owner merges
@@ -759,32 +602,6 @@ Measure: 17 open · 0 closed · next A18
     `log/decisions.jsonl`, read with `git show`, the date taken from
     the JSON, not by `loop_log`, so a corrupt older line does not
     hide a stale one). It writes nothing to either branch.
-- [ ] **31.5** The loop keeps one digest line of its scorecard each day · S · closes A12, A13 · needs —
-  - Finding of Loop 1 "Learn" (the scorecard is deleted at the
-    end of each run). D148.
-  - New `scripts/loop_digest.py`, `tests/test_loop_digest.py`;
-    edits `.claude/skills/daily-loop/SKILL.md` step 7 (the command,
-    and `log/scorecard.jsonl` in the commit list; pin in
-    `tests/test_daily_loop_skill.py`), `docs/specs/loop-log.md` (a
-    section "The kept digest": the line, the fields, the exit
-    codes, what is never kept).
-  - The line: `date`, `schema` (1), `forward_days`, `too_few_days`,
-    `rule` (the label), `totals` (`decisions`, `kept`,
-    `changes_made`, `changes_scored`, `changes_helped`), `luck`
-    (`rules_tried`, `forward_return`, `forward_return_per_year`,
-    `backtest_return_per_year`, `gap_per_year`, `verdict`,
-    `t_statistic`, `critical_value`, `months_needed`,
-    `months_needed_floor`), `baselines` (a list of `id`, `return`,
-    `rule_return`, `ahead`), `ai_trader` (`tracked`, `ahead`). Every
-    value is copied from the scorecard's sections of the same
-    names; a missing section or key reads `null`.
-  - Fails first: the script does not exist; the skill's step 7 has
-    no `scorecard.jsonl`. A made-up scorecard (the spec's example
-    file) gives the hand line; a second run with the same date exits
-    10 with the file's bytes unchanged; a scorecard with `schema`
-    missing exits 2.
-  - A day with "no scorecard today" leaves no line; the readback
-    (31.7) counts the missing days.
 - [ ] **31.6** Each decision line can carry the loop's prediction, written before the result exists · M · closes A14, A15 · needs 26.21
   - Finding of Loop 1 "Learn" (no expected result). D149.
     The field gates nothing (ADR-0036).
@@ -808,7 +625,7 @@ Measure: 17 open · 0 closed · next A18
     reads as before.
   - Needs 26.21 so that a PC checkout older than this chunk never
     reads a line it does not know (see Conflicts).
-- [ ] **31.7** The weekly readback checks each prediction when its horizon is reached and reports the post-mortem and the kept digest · M · closes A16, A17 · needs 26.26, 31.5, 31.6
+- [ ] **31.7** The weekly readback checks each prediction when its horizon is reached and reports the post-mortem and the kept digest · M · closes A16, A17 · needs 26.26, 31.6
   - Findings of Loop 1 "Learn" (no expected result; no reader for
     the post-mortem). D151. Reports only.
   - Edits `scripts/loop_readback.py` (26.26's script: three
