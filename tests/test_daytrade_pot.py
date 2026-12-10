@@ -34,15 +34,25 @@ def write_ledger(path, recs, head=True):
 
 
 def order(ts, coid, sym, qty, px, stop, target, broker=B):
-    return (ts, "order", {"broker": broker, "client_order_id": coid, "sent_as": "qty",
+    """A bracket order record in the adapter's own shape (AlpacaPaperBroker.submit_bracket)."""
+    return (ts, "order", {"broker": broker, "client_order_id": coid, "sent_as": "bracket",
                           "order": {"symbol": sym, "side": "buy", "qty": qty, "est_price": px,
-                                    "order_type": "market", "asset_class": "us_equity"},
-                          "bracket": {"stop": stop, "target": target}})
+                                    "order_type": "market", "asset_class": "us_equity", "signal_date": None},
+                          "stop_price": stop, "target_price": target})
+
+
+ADAPTER_LEG = {"entry": None, "stop": "stop_loss", "target": "take_profit", "flatten": None}
 
 
 def fill(ts, coid, sym, side, qty, px, leg, broker=B, **extra):
-    return (ts, "fill", {"broker": broker, "client_order_id": coid, "symbol": sym, "side": side, "qty": qty,
-                         "price": px, "leg": leg, "order_id": "o-" + coid, "status": "filled", **extra})
+    """A fill record in the adapter's own shape. `leg` is the pot's name for it: entry and flatten carry no leg,
+    a stop exit is "stop_loss" and a target exit "take_profit"; any other word is written as given."""
+    p = {"broker": broker, "client_order_id": coid, "symbol": sym, "side": side, "qty": qty, "price": px,
+         "order_id": "o-" + str(coid), "status": "filled", **extra}
+    wire = ADAPTER_LEG.get(leg, leg)
+    if wire is not None:
+        p["leg"] = wire
+    return (ts, "fill", p)
 
 
 DAY = "2026-12-10"           # a Thursday, New York winter time (UTC-5): 14:40Z is 09:40
@@ -386,3 +396,41 @@ def test_pure_compute_takes_records_and_does_not_touch_a_file():
 def test_records_after_the_instant_are_not_seen(tmp_path):
     s = state(tmp_path, three_round_trips(), now=utc(f"{DAY}T15:00:00"))
     assert s.trades_today == 1 and s.positions[0].symbol == "AAA"
+
+
+# ---- the adapter's shapes are the contract (the round trip is tests/test_daytrade_ledger_contract.py) ----------
+
+def test_a_stop_loss_leg_is_a_stop_exit_and_a_take_profit_leg_a_target_exit(tmp_path):
+    s = state(tmp_path, three_round_trips())
+    assert [c["leg"] for c in s.closed_trades][:2] == ["target", "stop"]
+    raw = [r for r in three_round_trips() if r[1] == "fill"]
+    assert [r[2].get("leg") for r in raw] == [None, "take_profit", None, "stop_loss", None, None]
+
+
+def test_the_bracket_is_read_from_the_top_level_stop_and_target_of_a_bracket_order(tmp_path):
+    s = state(tmp_path, [order(at("14:40"), "dt-1", "AAA", 20, 20.0, 19.5, 21.0),
+                         fill(at("14:40"), "dt-1", "AAA", "buy", 20, 20.0, "entry")])
+    assert [(p.stop, p.target) for p in s.positions] == [(19.5, 21.0)]
+    plain = order(at("14:40"), "dt-1", "AAA", 20, 20.0, 19.5, 21.0)
+    plain[2]["sent_as"] = "qty"            # a plain market order carries no bracket, whatever else it has
+    s = state(tmp_path, [plain, fill(at("14:40"), "dt-1", "AAA", "buy", 20, 20.0, "entry")])
+    assert [(p.stop, p.target) for p in s.positions] == [(None, None)]
+
+
+def test_a_sell_with_no_leg_is_a_flatten_only_with_the_day_trading_order_id(tmp_path):
+    held = [order(at("14:40"), "dt-1", "AAA", 20, 20.0, 19.5, 21.0), fill(at("14:40"), "dt-1", "AAA", "buy", 20, 20.0, "entry")]
+    ok = state(tmp_path, held + [fill(at("15:00"), "dt-2026-12-10-f-1", "AAA", "sell", 20, 20.5, "flatten")])
+    assert ok.ok and [c["leg"] for c in ok.closed_trades] == ["flatten"]
+    for coid in ("daily-1", "", None):
+        assert_halted(state(tmp_path, held + [fill(at("15:00"), coid, "AAA", "sell", 20, 20.5, "flatten")]))
+
+
+@pytest.mark.parametrize("leg", ["stop", "target", "flatten", "entry", "exit"])
+def test_the_pots_own_leg_names_are_not_accepted_on_the_wire(tmp_path, leg):
+    held = [order(at("14:40"), "dt-1", "AAA", 20, 20.0, 19.5, 21.0), fill(at("14:40"), "dt-1", "AAA", "buy", 20, 20.0, "entry")]
+    sell = fill(at("15:00"), "dt-1", "AAA", "sell", 20, 20.5, "x")
+    sell[2]["leg"] = leg
+    assert_halted(state(tmp_path, held + [sell]))
+    buy = fill(at("14:41"), "dt-1", "AAA", "buy", 1, 20.0, "x")
+    buy[2]["leg"] = leg
+    assert_halted(state(tmp_path, held + [buy]))

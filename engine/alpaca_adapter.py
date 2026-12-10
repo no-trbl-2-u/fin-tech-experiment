@@ -83,6 +83,10 @@ Rules (fail closed):
   track may hold the same symbol). Legs carry their own generated ids, so they are attributed to the prefix
   through their parent (nested, or by group_id when listed alone). sell_by_prefix sells whole shares of a
   prefix position, refusing more than the prefix's net position.
+  AlpacaPaperBroker(broker_name=...) is the name written into every record and used to filter this adapter's own
+  ledger records (default BROKER, so the daily track's records are unchanged); the day-trading track passes its
+  config's "alpaca_paper_dt". submit_bracket(gov_state=...) judges a caller's account_state (the pot's) instead of
+  the account's.
 This module never runs against a live endpoint: paper=True is the only accepted value.
 """
 import inspect
@@ -302,9 +306,11 @@ def _safe_order(symbol, side, qty, est_price, asset_class="us_equity"):
 
 class AlpacaPaperBroker:
     def __init__(self, ledger, limits, deposited_usd, paper=True, client=None,
-                 env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH, safety=None):
+                 env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH, safety=None, broker_name=BROKER):
         if paper is not True:
             raise AdapterError("paper must be True: this adapter is paper only")
+        if not isinstance(broker_name, str) or not broker_name.strip() or broker_name != broker_name.strip():
+            raise AdapterError("broker_name must be a non-empty string with no outer spaces")
         env = os.environ if env is None else env
         key, secret = envkeys.resolve(env)
         if not key or not secret:
@@ -326,6 +332,7 @@ class AlpacaPaperBroker:
             self._build_takes_coid = False
         self._stop_path = stop_path
         self._safety = safety     # engine.safety.Safety or None: latches and drawdown limits (ADR-0038)
+        self._broker = broker_name   # written into every record and used to filter this adapter's own ledger
 
     # -- state --------------------------------------------------------------
     def held_positions(self):
@@ -434,7 +441,7 @@ class AlpacaPaperBroker:
     def _orders_today(self):
         today = datetime.now(timezone.utc).date().isoformat()
         return sum(1 for r in self._ledger if r["kind"] == "order"
-                   and r["payload"].get("broker") == BROKER and r["ts_utc"][:10] == today)
+                   and r["payload"].get("broker") == self._broker and r["ts_utc"][:10] == today)
 
     def _gov_state(self, prices=None, side=None):
         st = self._account_state()
@@ -467,7 +474,7 @@ class AlpacaPaperBroker:
 
     # -- orders -------------------------------------------------------------
     def _refuse(self, source, reasons, order, coid=None):
-        p = {"source": source, "reasons": list(reasons), "order": order.to_payload(), "broker": BROKER}
+        p = {"source": source, "reasons": list(reasons), "order": order.to_payload(), "broker": self._broker}
         if coid:
             p["client_order_id"] = coid
         self._ledger.append("refusal", p)
@@ -499,7 +506,7 @@ class AlpacaPaperBroker:
             return self._refuse("governor", decision.reasons, order)
         coid = str(uuid.uuid4()) if client_order_id is None else client_order_id
         sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
-        self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER,
+        self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker,
                                       "client_order_id": coid, **sent})
         try:   # building the request sends nothing: a failure here is a plain refusal
             req = self._build(order, coid) if self._build_takes_coid else self._build(order)
@@ -511,7 +518,7 @@ class AlpacaPaperBroker:
             # S5-B, D27: Alpaca may have taken the order before the call raised (a read timeout, say).
             # Never a refusal: the order stays open to refresh_pending, which looks it up by client order id.
             self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
         filled = float(res.filled_qty or 0)
@@ -521,7 +528,7 @@ class AlpacaPaperBroker:
             # A zero-fill "filled" or "replaced" answer is not one: it falls through to Pending and
             # refresh_pending looks it up again.
             p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
-                 "order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+                 "order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
                  "order_id": oid, "status": _status(status)}
             self._ledger.append("refusal", p)
             return Rejection("alpaca", tuple(p["reasons"]))
@@ -529,11 +536,11 @@ class AlpacaPaperBroker:
             price = float(res.filled_avg_price)
             self._ledger.append("fill", {"symbol": order.symbol, "side": order.side, "qty": filled,
                                          "price": price, "order_id": oid, "client_order_id": coid,
-                                         "status": _status(status), "broker": BROKER})
+                                         "status": _status(status), "broker": self._broker})
             return Fill(order.symbol, order.side, filled, price, 0.0,
                         datetime.now(timezone.utc).date(), 0.0, oid)
         self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
-                                     "status": status, "client_order_id": coid, "broker": BROKER})
+                                     "status": status, "client_order_id": coid, "broker": self._broker})
         return Pending(oid, status)
 
     # -- follow-up ----------------------------------------------------------
@@ -543,7 +550,7 @@ class AlpacaPaperBroker:
         for r in self._ledger:
             p = r["payload"]
             coid = p.get("client_order_id")
-            if p.get("broker") != BROKER or not coid:
+            if p.get("broker") != self._broker or not coid:
                 continue
             k = r["kind"]
             if k == "order":
@@ -596,19 +603,19 @@ class AlpacaPaperBroker:
                 "symbol": e["order"]["symbol"], "side": e["order"]["side"], "qty": dq, "price": price,
                 "order_id": oid, "client_order_id": coid, "status": status,
                 "cumulative_qty": cum, "cumulative_avg_price": float(res.filled_avg_price),
-                "broker": BROKER})
+                "broker": self._broker})
             wrote = True
         if status in FINAL_STATUSES:
             self._ledger.append("note", {
                 "msg": "order_final", "status": status, "order_id": oid, "client_order_id": coid,
                 "filled_qty": cum, "avg_price": None if res.filled_avg_price is None
-                else float(res.filled_avg_price), "broker": BROKER})
+                else float(res.filled_avg_price), "broker": self._broker})
             wrote = True
         if not wrote and e.get("unknown") and not e["order_id"]:
             # An outcome-unknown send that Alpaca now answers for, still open, nothing filled. Note its id so
             # a later 404 cannot read it as never received (_tracked takes order_id from any note).
             self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
         return wrote, status
 
     def refresh_pending(self, max_age_minutes, now=None):
@@ -622,7 +629,7 @@ class AlpacaPaperBroker:
                 if self._not_received(e, ex, now, max_age_minutes):
                     self._ledger.append("note", {
                         "msg": "order_final", "status": NOT_RECEIVED, "order_id": None,
-                        "client_order_id": coid, "filled_qty": 0.0, "avg_price": None, "broker": BROKER})
+                        "client_order_id": coid, "filled_qty": 0.0, "avg_price": None, "broker": self._broker})
                     out.updated.append(coid)
                 else:
                     out.errors.append((coid, type(ex).__name__))
@@ -685,10 +692,13 @@ class AlpacaPaperBroker:
             r.append("target must be above est_price")
         return r
 
-    def submit_bracket(self, b, prefix):
+    def submit_bracket(self, b, prefix, gov_state=None):
         """Send one whole-share bracket (a day market buy, its stop-loss leg and its take-profit leg) and
         write it to the ledger. Returns Pending (the usual case, also an outcome-unknown send), Fill (the
-        entry filled at once) or Rejection (nothing sent; a "refusal" record). See the module docstring."""
+        entry filled at once) or Rejection (nothing sent; a "refusal" record). See the module docstring.
+        gov_state: the account_state dict the governor should judge instead of the account's (the day-trading
+        pot's own, engine.daytrade.pot.PotState.governor_state()); None reads the account as before. A copy is
+        judged, and the account is not read at all."""
         pre = _safe_order(b.symbol, b.side, b.qty, b.est_price, b.asset_class)
         coid = b.client_order_id if isinstance(b.client_order_id, str) else None
         if is_stopped(self._stop_path):   # fail closed; cancels are not affected
@@ -702,12 +712,14 @@ class AlpacaPaperBroker:
                 return self._refuse("broker", ["limits have no risk_per_trade_pct: a bracket needs it"], order, coid)
             gov = order.to_governor()
             gov["stop_price"] = float(b.stop_price)
-            decision = check(gov, self._gov_state({order.symbol: order.est_price}, "buy"), self._limits)
+            state = (self._gov_state({order.symbol: order.est_price}, "buy") if gov_state is None
+                     else dict(gov_state))
+            decision = check(gov, state, self._limits)
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid)
         if not decision.allowed:
             return self._refuse("governor", decision.reasons, order, coid)
-        self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+        self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
                                       "sent_as": "bracket", "stop_price": float(b.stop_price),
                                       "target_price": float(b.target_price)})
         try:   # building the request sends nothing: a failure here is a plain refusal
@@ -719,13 +731,13 @@ class AlpacaPaperBroker:
         except Exception as e:
             # Same rule as submit() (D27): Alpaca may have taken it. Never a refusal; refresh_pending looks it up.
             self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
         filled = float(res.filled_qty or 0)
         if filled <= 0 and _status(status) in ENDED_AT_ONCE:
             p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
-                 "order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+                 "order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
                  "order_id": oid, "status": _status(status)}
             self._ledger.append("refusal", p)
             return Rejection("alpaca", tuple(p["reasons"]))
@@ -733,10 +745,10 @@ class AlpacaPaperBroker:
             price = float(res.filled_avg_price)
             self._ledger.append("fill", {"symbol": order.symbol, "side": "buy", "qty": filled,
                                          "price": price, "order_id": oid, "client_order_id": coid,
-                                         "status": _status(status), "broker": BROKER})
+                                         "status": _status(status), "broker": self._broker})
             return Fill(order.symbol, "buy", filled, price, 0.0, datetime.now(timezone.utc).date(), 0.0, oid)
         self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
-                                     "status": status, "client_order_id": coid, "broker": BROKER})
+                                     "status": status, "client_order_id": coid, "broker": self._broker})
         return Pending(oid, status)
 
     @staticmethod
@@ -770,7 +782,7 @@ class AlpacaPaperBroker:
                 "symbol": e["order"]["symbol"], "side": e["order"]["side"], "qty": dq, "price": price,
                 "order_id": oid, "client_order_id": coid, "status": status,
                 "cumulative_qty": cum, "cumulative_avg_price": float(res.filled_avg_price),
-                "broker": BROKER})
+                "broker": self._broker})
             wrote = True
         legs = list(getattr(res, "legs", None) or [])
         if not legs and cum > _EPS:
@@ -787,7 +799,7 @@ class AlpacaPaperBroker:
                     "qty": dq, "price": (lcum * float(leg.filled_avg_price) - prev["notional"]) / dq,
                     "order_id": str(leg.id), "client_order_id": coid, "status": _status(leg.status),
                     "leg": role, "cumulative_qty": lcum, "cumulative_avg_price": float(leg.filled_avg_price),
-                    "broker": BROKER})
+                    "broker": self._broker})
                 wrote = True
             summary.append({"role": role, "order_id": str(leg.id), "status": _status(leg.status),
                             "filled_qty": lcum})
@@ -797,11 +809,11 @@ class AlpacaPaperBroker:
             self._ledger.append("note", {
                 "msg": "order_final", "status": status, "order_id": oid, "client_order_id": coid,
                 "filled_qty": cum, "avg_price": None if res.filled_avg_price is None
-                else float(res.filled_avg_price), "legs": summary, "broker": BROKER})
+                else float(res.filled_avg_price), "legs": summary, "broker": self._broker})
             return True, status
         if not wrote and e.get("unknown") and not e["order_id"]:
             self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
         return wrote, (BRACKET_OPEN if entry_final else status)
 
     def _prefix_orders(self, prefix, since=None, now=None):
@@ -896,7 +908,7 @@ class AlpacaPaperBroker:
     def _cancel_refusal(self, order_id, prefix, reasons):
         self._ledger.append("refusal", {"source": "broker", "reasons": list(reasons), "action": "cancel",
                                         "order_id": _json_safe(order_id), "prefix": _json_safe(prefix),
-                                        "broker": BROKER})
+                                        "broker": self._broker})
         return CancelResult(False, order_id if isinstance(order_id, str) else None, None, "", tuple(reasons))
 
     def cancel_by_id(self, order_id, prefix, now=None):
@@ -918,14 +930,14 @@ class AlpacaPaperBroker:
             return self._cancel_refusal(order_id, prefix, ["the order is not open"])
         key = "leg_order_id" if leg else "order_id"    # a leg's id must not stand for its parent's in the ledger
         self._ledger.append("note", {"msg": "cancel_requested", key: order_id,
-                                     "client_order_id": owner, "broker": BROKER})
+                                     "client_order_id": owner, "broker": self._broker})
         try:
             self._client.cancel_order_by_id(order_id)
             result, ok = "cancel accepted", True
         except Exception as ex:
             result, ok = f"cancel failed: {type(ex).__name__}", False
         self._ledger.append("note", {"msg": "cancel_result", "result": result, key: order_id,
-                                     "client_order_id": owner, "broker": BROKER})
+                                     "client_order_id": owner, "broker": self._broker})
         e = self._open_orders().get(owner)
         if e is not None:
             try:   # record any fill and the final status of an order this ledger follows
@@ -975,7 +987,7 @@ class AlpacaPaperBroker:
                 out.errors.append((coid, type(ex).__name__))
                 continue
             self._ledger.append("note", {"msg": "cancel_requested", "order_id": oid,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
             try:
                 self._client.cancel_order_by_id(oid)
                 result = "cancel accepted"
@@ -983,7 +995,7 @@ class AlpacaPaperBroker:
                 result = f"cancel failed: {type(ex).__name__}"
                 out.errors.append((coid, type(ex).__name__))
             self._ledger.append("note", {"msg": "cancel_result", "result": result, "order_id": oid,
-                                         "client_order_id": coid, "broker": BROKER})
+                                         "client_order_id": coid, "broker": self._broker})
             try:   # record any partial fill and the final status
                 self._refresh_one(coid, e)
                 out.updated.append(coid)

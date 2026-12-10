@@ -8,16 +8,22 @@ and entries blocked (reason "ledger_unreadable"). A ledger file that is not ther
 What the pot reads (only records whose payload "broker" is cfg.broker; anything else in the file is ignored):
 
   order   {broker, client_order_id, order: {symbol, side, qty, est_price, ...},
-           bracket: {stop, target}}               (order.stop_price / order.target_price are read when there is no
-                                                   bracket). A buy order is an entry: it counts as a trade the day
-                                                   it is sent (New York date of ts_utc), filled or not, unless a
-                                                   refusal with the same client_order_id follows it.
+           sent_as: "bracket", stop_price, target_price}   the adapter's own shape (AlpacaPaperBroker.submit_bracket);
+                                                   a plain market order (sent_as "qty") has no stop or target.
+                                                   A buy order is an entry: it counts as a trade the day it is sent
+                                                   (New York date of ts_utc), filled or not, unless a refusal with
+                                                   the same client_order_id follows it.
   refusal {broker, client_order_id?, ...}         with a client_order_id: that order was never taken.
   fill    {broker, symbol, side, qty, price, leg, client_order_id, fee?}
-           side buy  -> leg "entry" (or none); client_order_id is the entry order's, which carries the bracket.
-           side sell -> leg "stop", "target" or "flatten"; client_order_id is the entry order's, or the flatten
-           job's own id. A sell of more than is held, a non-positive qty or price, or an unknown leg is
-           inconsistent and fails closed.
+           side buy  -> no leg (the adapter writes none); client_order_id is the entry order's, which carries the
+                        bracket.
+           side sell -> leg "stop_loss" (a stop exit) or "take_profit" (a target exit), the adapter's names for a
+                        bracket's exit legs, client_order_id the entry order's; or NO leg and a client_order_id that
+                        starts with cfg.client_order_id_prefix: a flatten (AlpacaPaperBroker.sell_by_prefix goes
+                        through submit(), which writes the fill with no leg). A sell of more than is held, a
+                        non-positive qty or price, or any other leg is inconsistent and fails closed.
+           The tests/test_daytrade_ledger_contract.py round trip writes these with the real adapter and reads them
+           here; it is the guard against the two drifting apart.
   note    {msg: "safety_latch_set" | "safety_latch_cleared", latch: "halt", ...}   engine.safety's own notes, with
            no broker or this pot's. A set note latches the halt; the owner's clear (Safety.clear on this ledger)
            ends it. Other notes are ignored.
@@ -46,8 +52,8 @@ from engine.daytrade import config as dtconfig
 from engine.ledger import Ledger
 
 NY = ZoneInfo("America/New_York")
-ENTRY_LEG = "entry"
-EXIT_LEGS = ("stop", "target", "flatten")
+LEG_NAMES = {"stop_loss": "stop", "take_profit": "target"}    # the adapter's exit legs -> the pot's names
+FLATTEN = "flatten"
 BLOCK_UNREADABLE = "ledger_unreadable"
 EPS = 1e-9
 
@@ -159,10 +165,10 @@ def _ny_date(ts):
 
 
 def _bracket(p):
-    o = p.get("order") if isinstance(p.get("order"), dict) else {}
-    b = p.get("bracket") if isinstance(p.get("bracket"), dict) else {}
-    stop = b.get("stop", o.get("stop_price"))
-    target = b.get("target", o.get("target_price"))
+    """(stop, target) of a bracket order record (the adapter's sent_as "bracket"); (None, None) for any other."""
+    if p.get("sent_as") != "bracket":
+        return (None, None)
+    stop, target = p.get("stop_price"), p.get("target_price")
     return (float(stop) if _num(stop, True) else None, float(target) if _num(target, True) else None)
 
 
@@ -241,17 +247,23 @@ def compute(records, cfg=None, now=None, marks=None):
             if not _num(fee) or fee < 0:
                 raise PotError(f"fill fee unusable: {fee!r}")
             fee = float(fee)
-            leg = p.get("leg", ENTRY_LEG if side == "buy" else None)
+            leg = p.get("leg")
             held, cost = lots.get(sym, (0.0, 0.0))
             if side == "buy":
-                if leg != ENTRY_LEG:
-                    raise PotError(f"a buy fill's leg is entry, not {leg!r}")
+                if leg is not None:
+                    raise PotError(f"a buy fill has no leg, not {leg!r}")
                 lots[sym] = (held + q, cost + q * px + fee)
                 cash -= q * px + fee
                 bracket[sym] = orders.get(p.get("client_order_id"), (None, None, (None, None)))[2]
             else:
-                if leg not in EXIT_LEGS:
-                    raise PotError(f"a sell fill's leg is one of {EXIT_LEGS}, not {leg!r}")
+                coid = p.get("client_order_id")
+                if leg is None and isinstance(coid, str) and coid.startswith(cfg.client_order_id_prefix):
+                    leg = FLATTEN
+                elif leg in LEG_NAMES:
+                    leg = LEG_NAMES[leg]
+                else:
+                    raise PotError(f"a sell fill's leg is one of {tuple(LEG_NAMES)}, or none with a "
+                                   f"{cfg.client_order_id_prefix!r} order id, not {leg!r}")
                 if q > held + EPS:
                     raise PotError(f"sell of {q} {sym} but {held} held (long only)")
                 avg = cost / held

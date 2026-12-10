@@ -1385,3 +1385,93 @@ def test_real_alpaca_py_requests_for_the_bracket_and_the_order_list():
         for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
             if m == "alpaca" or m.startswith("alpaca."):
                 del sys.modules[m]
+
+
+# ---------------------------------------------------------------------------
+# Chunk 35.5 (Part 1): the broker name is a constructor argument; submit_bracket can be given the pot's state.
+# ---------------------------------------------------------------------------
+
+def _drive(tmp_path, **kw):
+    """A plain market buy, a bracket, and a fill follow-up, on a fresh ledger; returns (broker, ledger, client)."""
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c, **kw)
+    br.submit(order(), client_order_id="plain-1")
+    br.submit_bracket(bracket(), DT)
+    c.orders = {"plain-1": ao("plain-1", "p1", status="filled", filled="1", avg="100.0", qty="1"),
+                "dt-2026-12-10-1-aaaa": ao("dt-2026-12-10-1-aaaa", "b1", status="filled", filled="10", avg="100.0",
+                                           legs=[])}
+    br.refresh_pending(30)
+    return br, led, c
+
+
+def test_the_default_broker_name_is_the_existing_constant_and_the_records_are_unchanged(tmp_path):
+    assert aa.BROKER == "alpaca_paper"
+    br, led, _ = _drive(tmp_path)
+    recs = [(r["kind"], r["payload"]) for r in led]
+    assert recs[0] == ("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 1, "est_price": 100.0,
+                                           "asset_class": "us_equity", "order_type": "market", "signal_date": None},
+                                 "broker": "alpaca_paper", "client_order_id": "plain-1", "sent_as": "qty"})
+    assert recs and all(p.get("broker") == "alpaca_paper" for _k, p in recs)
+    assert br._account_state()["orders_today"] == 2          # the plain order and the bracket
+
+
+def test_a_broker_name_is_written_into_every_record_and_filters_the_adapters_own_ledger(tmp_path):
+    br, led, _ = _drive(tmp_path, broker_name="alpaca_paper_dt")
+    recs = list(led)
+    assert recs and {r["payload"].get("broker") for r in recs} == {"alpaca_paper_dt"}
+    assert {"order", "fill", "note"} <= {r["kind"] for r in recs}
+    assert br._account_state()["orders_today"] == 2
+    # a record of another broker in the same file is neither counted nor followed up
+    led.append("order", {"order": order().to_payload(), "broker": "alpaca_paper", "client_order_id": "x-1",
+                         "sent_as": "qty"})
+    assert br._account_state()["orders_today"] == 2 and "x-1" not in br._open_orders()
+
+
+def test_the_default_adapter_ignores_records_of_another_broker_name(tmp_path):
+    br, led = bbuild(tmp_path)
+    led.append("order", {"order": order().to_payload(), "broker": "alpaca_paper_dt", "client_order_id": "dt-x",
+                         "sent_as": "qty"})
+    assert br._account_state()["orders_today"] == 0 and br._open_orders() == {}
+
+
+@pytest.mark.parametrize("bad", ["", " ", " x", "x ", None, 5, b"x"])
+def test_a_bad_broker_name_is_refused(tmp_path, bad):
+    with pytest.raises(AdapterError):
+        build(tmp_path, broker_name=bad)
+
+
+def test_submit_bracket_takes_the_governor_state_it_is_given_and_reads_no_account(tmp_path):
+    class NoAccount(BracketClient):
+        def get_account(self):
+            raise AssertionError("the account must not be read")
+
+        def get_all_positions(self):
+            raise AssertionError("the account must not be read")
+    c = NoAccount()
+    br, led = bbuild(tmp_path, client=c)
+    st = {"equity": 2000.0, "cash": 2000.0, "positions": {}, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
+          "orders_today": 0}
+    r = br.submit_bracket(bracket(), DT, gov_state=st)
+    assert isinstance(r, Pending) and len(c.submitted) == 1
+    assert st["positions"] == {} and st["orders_today"] == 0          # the caller's dict is not changed
+
+
+def test_the_state_given_to_submit_bracket_is_the_one_the_governor_judges(tmp_path):
+    c = BracketClient()
+    br, led = bbuild(tmp_path, client=c)
+    st = {"equity": 2000.0, "cash": 2000.0, "positions": {}, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
+          "orders_today": 0, "halt_latched": True}
+    r = br.submit_bracket(bracket(), DT, gov_state=st)
+    assert isinstance(r, Rejection) and r.source == "governor" and c.submitted == []
+    assert any("halt" in x for x in r.reasons)
+    st = dict(st, halt_latched=False, equity=-1.0)                      # malformed for the governor: refused, not sent
+    assert isinstance(br.submit_bracket(bracket(), DT, gov_state=st), Rejection) and c.submitted == []
+    assert isinstance(br.submit_bracket(bracket(), DT, gov_state="nope"), Rejection) and c.submitted == []
+
+
+def test_without_a_state_submit_bracket_still_reads_the_account(tmp_path):
+    c = BracketClient()
+    reads = []
+    c.get_account = lambda: (reads.append(1), c.acct)[1]
+    br, _ = bbuild(tmp_path, client=c)
+    assert isinstance(br.submit_bracket(bracket(), DT), Pending) and reads
