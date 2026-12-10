@@ -133,7 +133,8 @@ jobs:
 
   persist-ledger:
     needs: run
-    if: needs.run.outputs.ran == 'true'
+    # A19: always(), so a `run` that failed after it sent orders still saves its ledger records.
+    if: always() && needs.run.outputs.ran == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -148,11 +149,23 @@ jobs:
           python-version: "3.12"
 
       - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before it uploaded
         with:
           name: paper-ledger
           path: incoming
 
+      - name: Check the run left a ledger
+        id: have
+        run: |
+          if [ -s incoming/ledger.jsonl ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "The run left no ledger records; nothing to save."
+          fi
+
       - name: Update the paper-ledger branch (append-only)
+        if: steps.have.outputs.present == 'true'
         run: |
           set -e
           cd code

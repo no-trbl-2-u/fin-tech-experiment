@@ -47,7 +47,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
-    "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
+    "paper-run.yml": "eae1137a426412ccb1b09215fdeaa3a88eace954",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1093,3 +1093,51 @@ def test_a31_every_paper_run_ls_remote_goes_through_the_one_wrapper():
     assert text.count("git ls-remote --exit-code --heads origin") == 3
     assert ">/dev/null 2>&1; then" not in text.split("ls-remote", 1)[1].split("\n", 1)[0]
     assert text.count('git ls-remote --exit-code --heads origin') == text.count("|| RC=$?")
+
+
+# ---- 24.10 (S5-F, A19): a paper run that fails after sending still saves its ledger records -------------
+#
+# `run` outputs ran=true once the keys are present, whatever happens after. persist-ledger must start on a
+# failed `run` (a bare `if` is `success() && ...`, which skips it), and must do nothing when the run left no
+# ledger behind: the artifact download may miss and the update step is then skipped.
+
+def test_a19_persist_ledger_starts_when_run_failed_after_it_began():
+    job = load("paper-run.yml")["jobs"]["persist-ledger"]
+    cond = " ".join(str(job["if"]).split())
+    assert cond.startswith("always()") and "needs.run.outputs.ran == 'true'" in cond
+    assert job["needs"] == "run"
+    assert "cancelled()" not in cond
+
+
+def test_a19_a_run_that_left_no_ledger_makes_persist_do_nothing():
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    download = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
+    assert len(download) == 1 and download[0].get("continue-on-error") is True
+    check = [s for s in steps if "Check the run left a ledger" in s.get("name", "")]
+    assert len(check) == 1 and check[0].get("id") == "have"
+    assert "incoming/ledger.jsonl" in check[0]["run"] and "GITHUB_OUTPUT" in check[0]["run"]
+    update = [s for s in steps if "Update the paper-ledger branch" in s.get("name", "")]
+    assert len(update) == 1 and update[0]["if"] == "steps.have.outputs.present == 'true'"
+    assert steps.index(check[0]) < steps.index(update[0])
+
+
+def test_a19_the_have_step_reports_present_only_for_a_nonempty_ledger_file(tmp_path):
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    script = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]["run"]
+
+    def outcome(content):
+        (tmp_path / "incoming").mkdir(exist_ok=True)
+        f = tmp_path / "incoming" / "ledger.jsonl"
+        f.unlink(missing_ok=True)
+        if content is not None:
+            f.write_text(content)
+        out = tmp_path / "out"
+        out.write_text("")
+        env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+        r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return out.read_text().strip()
+
+    assert outcome(None) == "present=false"
+    assert outcome("") == "present=false"
+    assert outcome('{"n": 1}\n') == "present=true"
