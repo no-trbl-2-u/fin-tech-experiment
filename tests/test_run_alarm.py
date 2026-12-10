@@ -94,3 +94,11 @@ def test_it_runs_as_a_script(tmp_path):
                         "--title-out", str(tmp_path / "t"), "--body-out", str(tmp_path / "b")],
                        capture_output=True, text=True)
     assert r.returncode == 10
+
+
+def test_secret_shaped_names_and_long_names_are_scrubbed_and_bounded(tmp_path):
+    secret = "PKABCDEFGHIJKLMNOPQR"
+    rc, t, b = run(tmp_path, jobs=f"{secret}=failure,{'a' * 5000}=failure", workflow="123456789012")
+    text = t.read_text() + b.read_text()
+    assert rc == 0 and secret not in text and "123456789012" not in text
+    assert len(text) < 1500
