@@ -470,3 +470,97 @@ def test_two_dry_runs_of_different_windows_keep_separate_caches(root):
     other = BASE_ARGV + ["--dry-run", "--start", "2024-11-04", "--end", "2024-11-15", "--max-days", "3"]
     assert go(root, other) == 0
     assert len(list((root / "data" / "intraday" / "dry-run").iterdir())) == 2
+
+
+# ---- review fixes: look-ahead on same-slot exits, final writes, a refused daily batch, stale bundles -----------------
+
+def _two_overlapping(outcome):
+    from engine.intraday import sim
+    a_bars = {time(9, 50): sim.Bar(20.0, 20.0, 19.0, 19.5), time(10, 0): sim.Bar(19.5, 19.5, 19.5, 19.5)}
+    a = sim.Trade(time(9, 50), 20.0, 19.5, 21.0, time(10, 0), 19.5, outcome)
+    b = sim.Trade(time(10, 0), 25.0, 24.5, 26.0, time(15, 55), 25.5, "flat")
+    return [(0, "AAA", a_bars, a), (1, "BBB", {time(10, 0): sim.Bar(25.0, 25.0, 25.0, 25.0)}, b)]
+
+
+@pytest.mark.parametrize("outcome,known", [("stop", False), ("gap_stop", True)])
+def test_an_exit_inside_the_entry_bar_of_a_later_trade_is_not_known_at_its_open(monkeypatch, outcome, known):
+    acct = _account(0.5)
+    seen = []
+    orig = run.sim.plan_order
+
+    def spy(sym, entry, stop, settings, costs, equity, cash, orders_today, extra, limits):
+        seen.append((sym, equity, cash))
+        return orig(sym, entry, stop, settings, costs, equity, cash, orders_today, extra, limits)
+
+    monkeypatch.setattr(run.sim, "plan_order", spy)
+    acct.day(date(2024, 10, 29), time(16, 0), _two_overlapping(outcome))
+    (_, eq_a, cash_a), (_, eq_b, cash_b) = seen
+    assert eq_a == 2000
+    if known:                                    # a bar that opens through the stop: the loss is known at that open
+        assert eq_b < 2000 and cash_b > 1500
+    else:                                        # stopped inside the bar: still open, no loss booked, cash still held
+        assert eq_b == 2000 and cash_b < cash_a - 300
+
+
+class _Rejected(Exception):
+    status_code = 400
+
+
+def test_the_final_files_are_built_before_any_is_written(root, monkeypatch):
+    from engine.intraday import attempts as att
+    orig = att.line
+    n = {"i": 0}
+
+    def bad(*a, **k):
+        n["i"] += 1
+        if n["i"] == 4:
+            raise att.AttemptsError("injected")
+        return orig(*a, **k)
+
+    monkeypatch.setattr(run.attempts, "line", bad)
+    assert real(root) == 2
+    r = results_dir(root)
+    assert not (r / "attempts.jsonl").exists() and not (r / "report-I-0001.json").exists() \
+        and not (r / "manifest-I-0001.json").exists()
+    monkeypatch.setattr(run.attempts, "line", orig)
+    assert real(root) == 0 and attempts.count(r / "attempts.jsonl") == 6
+
+
+class Picky(Fake):
+    """Refuses (with `err`) any daily request that names DDD, in a batch or alone."""
+    def __init__(self, err):
+        super().__init__()
+        self.err = err
+
+    def get_stock_bars(self, req):
+        s = req["symbol"]
+        if req["timeframe"] == "1Day" and req["limit"] is None and "DDD" in (s if isinstance(s, list) else [s]):
+            self.requests.append(req)
+            raise self.err
+        return super().get_stock_bars(req)
+
+
+def test_a_batch_that_keeps_failing_is_retried_one_symbol_at_a_time_and_a_rejection_is_recorded(root):
+    client = Picky(_Rejected("nope"))
+    assert real(root, client) == 0
+    m = json.loads((root / "data" / "intraday" / "manifest.json").read_text(encoding="utf-8"))
+    assert m["daily_fetch_refused"] == {"DDD": "_Rejected"} and "DDD" in m["no_daily_bars"]
+    singles = [r["symbol"][0] for r in client.requests if r["timeframe"] == "1Day" and r["limit"] is None
+               and isinstance(r["symbol"], list) and len(r["symbol"]) == 1]
+    assert set(singles) >= {"AAA", "DDD"}
+
+
+def test_a_network_failure_in_a_daily_batch_still_stops_with_exit_3(root):
+    assert real(root, Picky(ConnectionError("down"))) == 3
+    assert not (results_dir(root) / "attempts.jsonl").exists()
+
+
+def test_a_stored_day_bundle_that_does_not_match_the_days_names_is_refused(root, capsys):
+    assert go(root, DRY_ARGV) == 0
+    folder = root / "data" / "intraday" / "dry-run" / "2024-10-29_2024-11-12"
+    meta = next((folder / "5min-days").glob("*.meta.json"))
+    m = json.loads(meta.read_text(encoding="utf-8"))
+    m["symbols"] = m["symbols"][:-1]
+    meta.write_text(json.dumps(m), encoding="utf-8")
+    assert go(root, DRY_ARGV) == 2
+    assert "bundle" in capsys.readouterr().err

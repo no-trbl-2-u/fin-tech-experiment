@@ -56,6 +56,7 @@ RATE_PER_MINUTE = 180                                      # under the free tier
 DRY_DEFAULTS = {"start": date(2024, 11, 4), "end": date(2024, 12, 2), "max_days": 5, "max_symbols": 200}
 DRY_HISTORY_DAYS = 60                                      # calendar days of daily bars before a dry window
 PAGE_BARS = 10_000
+AT_OPEN = (sim.GAP_STOP, sim.FLAT, sim.FLAT_MISSING_BAR)     # exits priced at a bar's open, known when it opens
 STAGE1_NAME = f"stage1-{EXPERIMENT}.jsonl"
 FINAL_NAMES = (f"manifest-{EXPERIMENT}.json", f"report-{EXPERIMENT}.json", "attempts.jsonl")
 T0 = _time.monotonic()
@@ -66,7 +67,15 @@ class RunRefused(Exception):
 
 
 class FetchStop(Exception):
-    """A bar request failed after its retries. Bars stored so far are kept; start the command again to resume."""
+    """A bar request failed after its retries. Bars stored so far are kept; start the command again to resume.
+    `rejected` is True for a client-side rejection (HTTP 4xx other than 429); `error_type` names the exception."""
+    rejected = False
+    error_type = None
+
+
+def _client_rejection(e):
+    code = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    return isinstance(code, int) and 400 <= code < 500 and code != 429
 
 
 def say(msg, pacer=None):
@@ -116,8 +125,10 @@ class PacedClient:
                 if attempt < self.retries:
                     self.sleep(min(2 ** (attempt + 1), 30))
                     continue
-                raise FetchStop(f"a bar request failed {self.retries + 1} times ({type(e).__name__}); the run stops "
-                                f"here and can be started again: the bars already stored are kept") from None
+                stop = FetchStop(f"a bar request failed {self.retries + 1} times ({type(e).__name__}); the run stops "
+                                 f"here and can be started again: the bars already stored are kept")
+                stop.rejected, stop.error_type = _client_rejection(e), type(e).__name__
+                raise stop from None
             data = getattr(res, "data", res)
             n = sum(len(v) for v in data.values()) if isinstance(data, dict) else 0
             self.pacer.charge(max(1, math.ceil(n / PAGE_BARS)))
@@ -193,6 +204,10 @@ def _adopt_daily(folder, m, sym):
 
 # ---- daily bars ------------------------------------------------------------------------------------------------
 
+def _bars(res):
+    return getattr(res, "data", res)
+
+
 def fetch_dailies(ctx, symbols):
     """Daily SIP bars of each symbol, in multi-symbol batches, one file each. Stored files and symbols already
     recorded as having no bars are not asked for again."""
@@ -210,9 +225,21 @@ def fetch_dailies(ctx, symbols):
         batch = todo[i:i + DAILY_BATCH]
         for s in batch:
             intake.check_request(s, start, end, "1Day", FEED, folder, ctx["root"])
-        res = client.get_stock_bars(ctx["build"](batch, start, end, "1Day", FEED, ADJUSTMENT))
-        by = getattr(res, "data", res)
+        try:
+            by = _bars(client.get_stock_bars(ctx["build"](batch, start, end, "1Day", FEED, ADJUSTMENT)))
+        except FetchStop:                  # the batch keeps failing: one symbol at a time, so one bad name cannot stop it
+            by = {}
+            for s in batch:
+                try:
+                    by.update(_bars(client.get_stock_bars(ctx["build"]([s], start, end, "1Day", FEED, ADJUSTMENT))))
+                except FetchStop as e:
+                    if not e.rejected:
+                        raise
+                    m.setdefault("daily_fetch_refused", {})[s] = e.error_type
+                    m["no_daily_bars"][s] = f"the request was rejected ({e.error_type})"
         for s in batch:
+            if s in m["no_daily_bars"]:
+                continue
             try:
                 meta = intake._write_daily(Replay(s, by.get(s, [])), _no_request, s, start, end, FEED,
                                            _daily_path(folder, s), ctx["now"])
@@ -389,8 +416,14 @@ def fetch_day_bars(ctx, names_by_day):
             _save(folder, m)
             say(f"5-minute bars: {k + 1} of {len(todo)} days fetched", ctx["pacer"])
     for d in names_by_day:
-        if names_by_day[d] and d.isoformat() not in m["day_bundles"]:
-            m["day_bundles"][d.isoformat()] = intake._meta_for(_bundle_path(folder, d))["csv_sha256"]
+        if not names_by_day[d]:
+            continue
+        meta = intake._meta_for(_bundle_path(folder, d))
+        have = set(meta.get("symbols", [])) | set(meta.get("empty_symbols", []))
+        if have != set(names_by_day[d]):
+            raise RunRefused(f"the stored 5-minute bundle of {d} holds {sorted(have)}, but the day's stage-1 names are "
+                             f"{sorted(names_by_day[d])}: it was made for other names; remove it by hand if it is yours")
+        m["day_bundles"].setdefault(d.isoformat(), meta["csv_sha256"])
     _save(folder, m)
 
 
@@ -436,7 +469,10 @@ class Account:
         eq0, cash, realized, orders_today = self.eq, self.eq, Decimal(0), 0
         live, done = [], []
         for rank, sym, bars, t in sorted(cands, key=lambda x: (x[3].entry_time, x[0])):
-            for p in [p for p in live if p["exit_time"] <= t.entry_time]:     # an exit at this open comes first
+            # a position is free for this entry only when its exit is known at this open: an earlier bar, or an exit made
+            # at an open (a gap through the stop, the flat bar). A stop or target hit inside a bar is not known yet.
+            for p in [p for p in live if p["exit_time"] < t.entry_time
+                      or (p["exit_time"] == t.entry_time and p["outcome"] in AT_OPEN)]:
                 cash += p["n"] * p["xf"] - c.commission_usd
                 realized += p["net"]
                 orders_today += 1
@@ -456,7 +492,7 @@ class Account:
             cash -= r.shares * ef + c.commission_usd
             orders_today += 1
             p = {"n": r.shares, "ef": ef, "xf": xf, "net": score._trade_pnl(rec, c)[0], "entry_time": t.entry_time,
-                 "exit_time": t.exit_time, "bars": bars, "last": t.entry}
+                 "exit_time": t.exit_time, "outcome": t.outcome, "bars": bars, "last": t.entry}
             live.append(p)
             done.append(p)
             self.trades.append(rec)
@@ -806,12 +842,15 @@ def _run(a, client, trading_client, request_builder, assets_builder, root, env_f
            "notes": ["daily_returns and returns are left out of the runs here: the six attempt lines hold the returns "
                      "of the 0.5% / 1x runs", "the plain-cost runs use config/costs.yaml alone, 1x, and are reported only",
                      "the 0.25% runs are not attempts and never gate"]}
-    results.mkdir(parents=True, exist_ok=True)
+    # everything that can raise is done here, in memory, before the first file is written
     score._guard(results / FINAL_NAMES[0])
-    with open(results / FINAL_NAMES[0], "w", encoding="utf-8") as f:
-        json.dump(man, f, indent=2, sort_keys=True, allow_nan=False)
-        f.write("\n")
-    score.write_report(results / FINAL_NAMES[1], rep)
+    man_text = json.dumps(man, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    rep_text = json.dumps(score.report(rep), indent=2, sort_keys=True, allow_nan=False) + "\n"
+    for r in lines:
+        attempts.line(r, recorded=ctx["today"].isoformat())
+    results.mkdir(parents=True, exist_ok=True)
+    (results / FINAL_NAMES[0]).write_text(man_text, encoding="utf-8")
+    (results / FINAL_NAMES[1]).write_text(rep_text, encoding="utf-8")
     written = attempts.append_run(results / FINAL_NAMES[2], lines, recorded=ctx["today"].isoformat())
     if attempts.count(results / FINAL_NAMES[2]) != n_attempts or len(written) != len(VERSIONS):
         raise RunRefused("the attempt list does not hold the six lines the Deflated Sharpe counted")
