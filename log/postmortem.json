@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "date": "2026-12-08",
- "forward_days": 4,
+ "date": "2026-12-09",
+ "forward_days": 5,
  "rule": {
   "symbol": "QQQ",
   "strategy": "buyhold",
@@ -26,6 +26,10 @@
   [
    "2026-12-08",
    "unknown"
+  ],
+  [
+   "2026-12-09",
+   "unknown"
   ]
  ],
  "worst_days": [
@@ -42,6 +46,12 @@
    "regime": "unknown"
   },
   {
+   "date": "2026-12-09",
+   "return": 0.001376,
+   "benchmark_return": 5.6e-05,
+   "regime": "unknown"
+  },
+  {
    "date": "2026-12-08",
    "return": 0.002148,
    "benchmark_return": 0.00477,
@@ -50,9 +60,9 @@
  ],
  "episodes": [],
  "since_last": {
-  "previous_date": "2026-12-07",
+  "previous_date": "2026-12-08",
   "new_worst_days": [
-   "2026-12-08"
+   "2026-12-09"
   ],
   "new_episodes": 0,
   "deepest_now": 0.0,
