@@ -1382,5 +1382,6 @@ def test_real_alpaca_py_requests_for_the_bracket_and_the_order_list():
         assert f.status == QueryOrderStatus.ALL and f.nested is True and f.limit == 500 and f.after == NOW
         assert aa._nested_filter().nested is True
     finally:   # other tests assert that alpaca-py is not imported unless a client needs it
-        for m in set(sys.modules) - before:
-            del sys.modules[m]
+        for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
+            if m == "alpaca" or m.startswith("alpaca."):
+                del sys.modules[m]

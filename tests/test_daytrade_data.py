@@ -5,6 +5,7 @@ the HTTP adapter with a recorder, so the set of hosts and the feed of every pric
 the real clients would use.
 """
 import ast
+import importlib.util
 import json
 import re
 import shutil
@@ -17,7 +18,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-pytest.importorskip("alpaca")
+# alpaca-py must not stay in sys.modules after collection or after these tests: the adapter's tests assert it is not
+# imported unless a client needs it. So the skip looks for the package without importing it, and a module fixture
+# removes whatever alpaca modules a test imported.
+if importlib.util.find_spec("alpaca") is None:
+    pytest.skip("alpaca-py is not installed", allow_module_level=True)
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -30,6 +35,13 @@ UTC = timezone.utc
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)          # Thursday 10:00 New York, 30 minutes into the session
 TODAY = date(2026, 12, 10)
 SECRET = "sk-very-secret-value"
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _forget_alpaca_py():
+    yield
+    for m in [m for m in sys.modules if m == "alpaca" or m.startswith("alpaca.")]:
+        del sys.modules[m]
 
 
 def utc(d, hh, mm=0):
