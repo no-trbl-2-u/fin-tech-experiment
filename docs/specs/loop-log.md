@@ -1573,3 +1573,40 @@ A day with "no scorecard today" leaves no line, and an older scorecard is never 
 
 - A12: the made-up scorecard gives the hand-written line byte for byte; a second run with the same date exits 10 with the file unchanged; a new date appends; no `schema`, not JSON, not an object, a missing file or a bad date exit 2 with nothing made; a corrupt or newline-less last line exits 2 with the file unchanged; missing sections read `null`; other keys are not copied.
 - A13: the skill's step 7 says the command, that it runs once a day after the scorecard's second run (with the first run's file when the second exited 2), that `log/scorecard.jsonl` is committed with `log/`, and that "no scorecard today" leaves no line and an older file is never kept as today's. These check the skill's words, not what an agent then does.
+
+## The weekly readback
+
+Code: `scripts/loop_readback.py`. Plan spec 26, chunk 26.26 (acceptance A60, A61; finding TW-6; D93). It reports only: it changes no rule, no limit, no threshold and not the evidence bar, and it writes nothing but its own output file.
+
+Once a week the loop reads its own logs back, so a number that drifted shows before it decides anything. The readback is a script and one weekly step of the daily-loop skill, not a new skill.
+
+```
+python3 scripts/loop_readback.py --decisions <pc>/log/decisions.jsonl --trials <pc>/log/trials.jsonl --postmortem <pc>/log/postmortem.json --bar-watch <pc>/log/bar-watch.jsonl --date YYYY-MM-DD --out <tmp>/readback.json
+```
+
+All six flags are required. The four inputs are read only. A `--date` that is not `YYYY-MM-DD`, or is after today's New York date, is exit 2.
+
+### `readback.json`
+
+| Key | Meaning |
+|---|---|
+| `schema`, `date` | `1`, and the `--date`. |
+| `decisions` | `days`, `kept`, `changed`, `first_date`, `last_date` and `changes` (`date`, `from`, `to` as `rule_key`s) of the decision log. |
+| `not_run` | `count` and `days`: the US sessions from the first logged day to the day before `--date` that have no decision line (`engine.data.SessionClock`'s calendar; weekends and market holidays are not days the loop missed), and `from`. |
+| `limbs` | Over the bar watch's lines (a rule on a day): `lines`, `stale_lines` (left out: a stale line has no values) and, for each of the bar's six limbs, `failed` (the line's value did not meet the bar) and `only_failure` (it was the only limb that failed on that line, the one standing between that rule and the bar). A value of null fails, as in the bar. The thresholds are `scripts/loop_decision.py`'s, imported. |
+| `limb4` | Limb 4 against `bar` 0.95 over the last 20 sessions that have a bar-watch value: each session's best value among the rules and its `gap` below 0.95 (negative: past it), then `last_gap`, `mean_gap` and `smallest_gap`. Null values when there are none. |
+| `rules_tried` | `attempt_count` of the decision log's last line, and `registry`: the trial registry's `n`, `distinct`, `effective`, `cut`. |
+| `postmortem` | The stored post-mortem's `date`, `label`, `episodes`, `deepest` depth, `new_episodes` and `deeper`. |
+| `notes` | One line for each missing input file (`decisions`, `trials`, `postmortem`, `bar-watch`), and for an empty bar watch. |
+
+A file that is missing gives null for its sections and a line in `notes`; the others are still read. A file that exists but cannot be read (a corrupt line, a last line with no newline, a postmortem that is not a JSON object) is exit 2.
+
+Exit 0: written; three lines on stdout (`loop_readback: decisions: ...`, `bar watch: ...`, `post-mortem: ...`). Exit 2: bad input, `loop_readback: bad input: <file>: ...` on stderr, nothing written.
+
+### The skill
+
+`.claude/skills/daily-loop/SKILL.md`, step 5 ("Weekly readback"): on a Friday (ET) run the script, put its three lines on the day's page, and file a number that looks wrong as an idea by step 11 (`scripts/loop_idea.py`). Nothing in it changes a rule. Pinned in `tests/test_daily_loop_skill.py` (`test_26_26_*`).
+
+### Tests (`tests/test_loop_readback.py`)
+
+Made-up logs only: kept and changed counts, a missed Wednesday and not a weekend, each limb's failures and sole failures, limb 4's gap over the last 20 sessions (negative past the bar, a stale line left out), the registry's counts and the post-mortem summary, a missing file as a null with a note, a corrupt file or a bad or future date as exit 2 with nothing written, inputs byte for byte unchanged, no network or git.
