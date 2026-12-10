@@ -1,0 +1,157 @@
+"""Spec 35, chunk 35.9 (A14): the day-trader skill states the steps against our tools only. Words, not behaviour:
+the session itself is run by an agent. Reads one tracked file and the two scripts' argparse parsers. No network, no
+keys, nothing sent to Alpaca, and alpaca-py is never imported here."""
+import re
+import shlex
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from engine.daytrade import decision as dec  # noqa: E402
+import daytrade_data as dsk_data  # noqa: E402
+import daytrade_order as dsk_order  # noqa: E402
+
+SKILL_PATH = ROOT / ".claude" / "skills" / "day-trader" / "SKILL.md"
+SKILL = SKILL_PATH.read_text(encoding="utf-8")
+FLAT = " ".join(SKILL.split())
+PARSERS = {"daytrade_order.py": dsk_order._parser, "daytrade_data.py": dsk_data._parser}
+FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"place_option_order",
+             r"place_crypto_order", r"robinhood", r"trader-broker", r"(?<![\w-])trader-(?:scanner|news|analyst|entry|exit|budget|risk|broker|alerts|timemachine|pelosi)", r"CLAUDE_SKILL_DIR",
+             r"alpaca connector", r"close_position", r"cancel_order", r"cancel_all_orders",
+             r"(?<![\w/])(?:scan|entry|exit|size|check|news|facts|broker|alerts|timemachine)\.py"]
+ORDER_SUBS = {"status", "buy", "refresh"}
+DATA_SUBS = {"clock", "scan", "bars", "quote", "news", "filings"}
+
+
+def section(title):
+    m = re.search(rf"^## {re.escape(title)}\s*$(.*?)(?=^## |\Z)", SKILL, re.M | re.S)
+    assert m, f"no section {title!r}"
+    return m.group(1)
+
+
+def commands():
+    """Every `python3 scripts/<name> ...` line in a code block, as (script, argv, line)."""
+    out = []
+    for line in SKILL.splitlines():
+        s = line.strip()
+        if s.startswith("python3 "):
+            tokens = shlex.split(s)
+            out.append((Path(tokens[1]).name, tokens[1], tokens[2:], s))
+    return out
+
+
+def blocks():
+    return re.findall(r"```\n(.*?)```", SKILL, re.S)
+
+
+def test_file_exists_with_valid_front_matter():
+    assert SKILL_PATH.is_file() and SKILL.startswith("---\n")
+    meta = yaml.safe_load(SKILL.split("---\n")[1])
+    assert meta["name"] == "day-trader"
+    assert isinstance(meta["description"], str) and len(meta["description"]) > 40
+    assert "ADR-0049" in meta["description"] and "dry" in meta["description"]
+
+
+def test_every_command_is_one_of_ours_and_parses():
+    cmds = commands()
+    assert cmds
+    for name, path, argv, line in cmds:
+        assert path == f"scripts/{name}" and name in PARSERS, f"not one of our two scripts: {line}"
+        args = PARSERS[name]().parse_args(argv)       # exits through the scripts' own error class on an unknown command or flag
+        assert args.command, line
+
+
+def test_all_commands_of_both_scripts_are_named():
+    used = {(n, argv[argv.index(next(t for t in argv if not t.startswith("-") and t in ORDER_SUBS | DATA_SUBS))])
+            for n, _p, argv, _l in commands()}
+    assert {s for n, s in used if n == "daytrade_order.py"} == ORDER_SUBS
+    assert {s for n, s in used if n == "daytrade_data.py"} == DATA_SUBS
+
+
+def test_unknown_command_would_be_caught():
+    with pytest.raises(Exception):
+        dsk_order._parser().parse_args(["sell", "--all"])
+    with pytest.raises(Exception):
+        dsk_data._parser().parse_args(["bars", "AAPL", "--timeframe", "5Min", "--feed", "sip"])
+
+
+def test_no_forbidden_tool_outside_the_never_section():
+    outside = SKILL.replace(section("Never"), "")
+    for pat in FORBIDDEN:
+        assert not re.search(pat, outside, re.I), f"{pat!r} appears outside the Never section"
+
+
+def test_never_section_only_prohibits():
+    items = [ln.strip() for ln in section("Never").splitlines() if ln.strip()]
+    assert items and all(ln.startswith("- Never ") for ln in items)
+    text = " ".join(items).lower()
+    for word in ("yahoo", "robinhood", "alpaca connector", "cancel", "sell"):
+        assert word in text
+
+
+def test_single_order_path_rule():
+    assert "`scripts/daytrade_order.py` is the only order path." in FLAT
+    assert "Never use any other order tool" in FLAT
+    assert "no direct API call" in FLAT
+    # nothing but the order script is named for an order: the data script has no order command
+    assert not (DATA_SUBS & {"buy", "sell", "cancel"})
+
+
+def test_refresh_before_and_after_every_buy():
+    assert "Run `refresh` before and after every `buy`." in FLAT
+    buy_blocks = [b for b in blocks() if "buy --decision" in b and "status" not in b]
+    assert len(buy_blocks) == 2
+    for b in buy_blocks:
+        subs = [t for line in b.strip().splitlines() for t in shlex.split(line)[2:] if t in ORDER_SUBS]
+        assert subs == ["refresh", "buy", "refresh"], b
+    live, dry = buy_blocks if "--dry" not in buy_blocks[0] else buy_blocks[::-1]
+    assert "--dry" not in live and "--dry" in dry
+    assert all(("--dry" in ln) == (" buy " in ln) for ln in dry.strip().splitlines())
+
+
+def test_no_hand_cancel_or_sell_and_flatten_is_named():
+    assert "Never cancel an order or sell a position by hand" in FLAT
+    assert "Alpaca holds each stop and target" in FLAT and "flatten job closes the day" in FLAT
+
+
+def test_refusal_is_final_and_failure_stops_entries():
+    assert "A refusal is final for that decision" in FLAT
+    assert "not retried with a different entry, stop, target or symbol" in FLAT
+    assert "Never retry a refused `buy` with changed numbers" in FLAT
+    assert "stop entering at once" in FLAT
+
+
+def test_decision_file_names_every_required_field_and_kind():
+    step = re.search(r"\*\*Decision file\.\*\*(.*?)(?=^\d+\. \*\*)", SKILL, re.S | re.M).group(1)
+    for key in dec.KEYS:
+        assert f"`{key}`" in step, key
+    for kind in dec.INPUT_KINDS:
+        assert f"`{kind}`" in step, kind
+    assert "before every `buy`" in " ".join(step.split()) and "in words" in step
+
+
+def test_limits_come_from_status_not_from_memory():
+    assert "Read the limits from this `status` output and nowhere else" in FLAT
+    for field in ("trades_remaining", "entries_blocked", "effective_risk_usd", "effective_max_position_usd", "entry_window"):
+        assert f"`{field}`" in FLAT
+    # no limit value is retyped: the pot, the risk, the cap and the trade count are not written as numbers here
+    for pat in (r"\$\s?2,?000", r"\$\s?500\b", r"\b0\.5\s?%", r"\b3 trades", r"\b10%\b", r"\b15:50\b", r"\b09:35\b"):
+        assert not re.search(pat, SKILL), pat
+
+
+def test_paper_only_pack_licence_dry_mode_and_note():
+    assert "Paper only." in SKILL
+    assert "day-trader-skill pack (MIT licence)" in FLAT
+    assert "`dry`" in SKILL and "`buy --dry`" in SKILL and "counts as no trade" in FLAT
+    assert "session note" in FLAT and "data/daytrade/sessions/" in SKILL
+    assert "A position is open at the start" in SKILL
+
+
+def test_no_key_like_text_and_no_other_live_account():
+    assert not re.search(r"(APCA|AKIA|sk-)[A-Za-z0-9_-]{8,}", SKILL)
+    assert "live trading" not in SKILL.lower().replace("live account", "")
