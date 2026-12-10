@@ -12,6 +12,8 @@ Rules:
 - The rule (D117): asset class us_equity, exchange NYSE, NASDAQ or AMEX, plain tickers (1 to 5 capital
   letters), active and inactive, one line per symbol. Each asset is counted once, at the first filter that
   drops it, in the order asset_class, exchange, plain_ticker, duplicate.
+- A reused ticker (two rows, one symbol) keeps the active row, else the inactive one; the rule text says so, so
+  the file does not depend on the order of Alpaca's list.
 - Drawn once: a second universe file, of any date, is refused. A file's sha256 covers every other field and
   is checked on load.
 - The delisted check asks one daily and one 5-minute bar, SIP, split-adjusted, in the year before the name's
@@ -32,12 +34,15 @@ EXCHANGES = ("AMEX", "NASDAQ", "NYSE")
 ASSET_CLASS = "us_equity"
 FILTERS = ("asset_class", "exchange", "plain_ticker", "duplicate")
 FOLDER = ("results", "intraday")
-_PLAIN = re.compile(r"^[A-Z]{1,5}$")
+_PLAIN = re.compile(r"[A-Z]{1,5}")        # used with fullmatch: "AAPL\n" is not plain
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 RULE = {"source": "Alpaca asset list, read-only", "asset_class": ASSET_CLASS, "exchanges": list(EXCHANGES),
         "status": "active and inactive", "tickers": "plain: 1 to 5 capital letters, no dot, dash or digit",
-        "one_line_per_symbol": True, "filters_in_order": list(FILTERS), "drawn": "once, then frozen"}
+        "one_line_per_symbol": True,
+        "duplicate_rule": "a ticker listed twice keeps one line: the active row when either is active, else "
+                          "the inactive one; the other row is counted as a duplicate, whatever the order of the list",
+        "filters_in_order": list(FILTERS), "drawn": "once, then frozen"}
 
 # Same words as the experiment entry (docs/experiments/intraday-orb-test-2026-12-08.md); a test compares them.
 BIAS_STATEMENT = (
@@ -102,8 +107,10 @@ def _hash(body):
 
 
 def build_universe(assets, drawn, delisted=None):
-    """Apply the rule to a list of assets. Order of the list does not matter; the record is deterministic."""
-    rows = sorted((_read(a) for a in assets), key=lambda r: r[0])
+    """Apply the rule to a list of assets. Order of the list does not matter; the record is deterministic.
+    A ticker that passes the filters twice keeps the active row (else the inactive one): rows are sorted by
+    symbol, then active first, so the first row of a symbol is the one kept."""
+    rows = sorted((_read(a) for a in assets), key=lambda r: (r[0], r[2] != "active", r[1], r[3]))
     if not rows:
         raise UniverseError("the asset list is empty")
     dropped = {f: 0 for f in FILTERS}
@@ -113,7 +120,7 @@ def build_universe(assets, drawn, delisted=None):
             dropped["asset_class"] += 1
         elif exch not in EXCHANGES:
             dropped["exchange"] += 1
-        elif not _PLAIN.match(sym):
+        elif not _PLAIN.fullmatch(sym):
             dropped["plain_ticker"] += 1
         elif sym in kept:
             dropped["duplicate"] += 1
@@ -168,15 +175,22 @@ def folder_of(root):
     return Path(root).joinpath(*FOLDER)
 
 
-def write_universe(u, root=None, out_dir=None):
-    """Write universe-<date>.json once. Refuses when any universe file is there and a folder outside results/intraday."""
+def check_draw(root=None, out_dir=None):
+    """Raise UniverseError for a folder outside results/intraday/ or a universe file already there. Pure: no
+    key, no client. The command runs this first, so a refusal never reads a key or builds a client."""
     root = REPO_ROOT if root is None else root
     folder = folder_of(root)
     if out_dir is not None and Path(os.path.realpath(out_dir)) != Path(os.path.realpath(folder)):
-        raise UniverseError(f"the output folder must be {folder}")
+        raise UniverseError(f"the output folder must be {folder} (results/intraday/)")
     existing = sorted(folder.glob("universe-*.json")) if folder.exists() else []
     if existing:
         raise UniverseError(f"{existing[0]} already exists: the universe is drawn once and never redrawn")
+    return folder
+
+
+def write_universe(u, root=None, out_dir=None):
+    """Write universe-<date>.json once. Refuses when any universe file is there and a folder outside results/intraday."""
+    folder = check_draw(root, out_dir)
     path = folder / f"universe-{u['date_drawn']}.json"
     folder.mkdir(parents=True, exist_ok=True)
     tmp = folder / f".{path.name}.tmp{os.getpid()}"
