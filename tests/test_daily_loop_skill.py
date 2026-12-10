@@ -1155,3 +1155,12 @@ def test_a50_page_and_decision_line_name_the_commit():
     log = step("Write the log")[1]
     assert "--scripts-commit <sha>" in log
     assert "--scripts-commit" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
+
+
+def test_31_6_a15_step_7_passes_the_three_prediction_flags_on_every_line_and_says_it_gates_nothing():
+    text = step("Write the log")[1]
+    cmd = re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
+    assert "--expect <claim> --expect-sessions N --expect-confidence P" in cmd
+    assert "on every line" in text and "before the result exists" in text and "never edited" in text
+    assert "`beats_before`" in text and "`beats_benchmark`" in text and "all three or none" in text
+    assert "gates nothing" in text and "evidence bar alone decides a change" in text
