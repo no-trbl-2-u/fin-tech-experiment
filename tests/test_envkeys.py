@@ -215,7 +215,7 @@ def test_fetch_cli_falls_back_to_the_env_file_and_prints_no_value(tmp_path, caps
         return FakeData(SAMPLE)
 
     monkeypatch.setattr(fetch, "_alpaca_client", factory)
-    for name in envkeys.NAMES:
+    for name in (*envkeys.NAMES, "OTHER", "ALPACA_API_BASE_URL"):    # a name set on the machine must not pass the check
         monkeypatch.delenv(name, raising=False)
     p = write(tmp_path, "OTHER=made-up-other-secret\nALPACA_API_BASE_URL=https://made-up.invalid/live\n"
                         "ALPACA_API_KEY=made-up-alpaca-id\nALPACA_API_SECRET=made-up-alpaca-secret\n")

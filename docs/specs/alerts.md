@@ -1,6 +1,6 @@
 # Spec: alerts and heartbeat
 
-Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (heartbeat), both Accepted.
+Code: `scripts/alerts.py`, `scripts/run_alarm.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/daily-sim.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (heartbeat), both Accepted.
 
 ## Alerts
 
@@ -16,6 +16,15 @@ Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.gi
 - Safety: only whitelisted fields are copied; text is scrubbed of key-like, token-like (a trailing `=` or `==` included), long digit strings and account numbers made of letters and digits (eight or more letters and digits holding both, as `PA3ABCD12345`), and truncated (chunk 25.27); at most 10 items per section. Run logs are linked, not copied.
 - The `alert` job is the only job in the file with `issues: write`. It `needs` both `run` and `persist-ledger` and runs (`always()`) when `run` failed or was cancelled, `persist-ledger` failed or was cancelled, or `run` ran (`ran == 'true'`); with none of these no job runs and no alert is built. The build step turns the job results into fixed reason words: `run` failure `run-failed`, `run` cancelled `run-cancelled`, `persist-ledger` failure or cancelled `ledger-not-saved`, and `--expect-ledger` when `ran == 'true'` (the `paper-ledger` artifact, which uploads even on failure, did not arrive: `ledger-missing`). The experiment is `inputs.experiment || vars.PAPER_EXPERIMENT`, the `run` job's own expression, so a scheduled run and a manual run that fail the same way build the same key (chunk 25.20, P4-M).
 
+## Other scheduled runs
+
+Chunk 31.3 (spec 31, D145). `scripts/run_alarm.py failed --workflow NAME --jobs a=RESULT,b=RESULT --run-url URL --title-out F --body-out F` builds an issue for a scheduled workflow whose job failed or was cancelled. It imports `scrub` from `alerts.py` and nothing else; it reads no ledger and no key and calls no network.
+
+- Exit codes: 0 files written (a result is `failure` or `cancelled`), 10 nothing written (every result is `success` or `skipped`), 2 bad input (a result word other than those four, a workflow or job name with characters outside letters, digits, `-` and `_`, a missing flag).
+- Title `run alarm [ak-XXXXXXXX]: NAME failed` (or `cancelled` when no job failed). The key hashes the workflow and that word only, never a run id or a date, so the same failure on the next day is found by `gh issue list --search` and commented on, as the paper run's `alert` job does.
+- Body: the workflow, the run link, each job's result, scrubbed and bounded. A run link of the exact shape `https://HOST/OWNER/REPO/actions/runs/ID` is kept whole (scrub would redact the run id as a digit run); any other text goes through `scrub`. This is a default taken by 31.3.
+- `daily-sim.yml` has a job `alert` (needs `sim` and `persist`; `if: always()` and a result of `failure` or `cancelled`; `contents: read`, `issues: write`; the only secret is `GITHUB_TOKEN`). It is written between `sim` and `persist`, so the text of `persist` is unchanged. A run with the Alpaca secrets missing ends green and raises nothing here; chunk 31.4's age check sees it.
+
 ## Heartbeat
 
 Monday to Friday 14:17 UTC (`17 14 * * 1-5`) and manual dispatch. Gated by the repo variable `PAPER_RUN_ACTIVE == 'true'`; unset means a notice and exit 0. When active, reads the last record of `ledger.jsonl` on `paper-ledger`; if it is strictly older than 4 days, compared in seconds (`MAX_AGE_DAYS: "4"`; a record exactly 4 days old is fresh, 4.5 days is stale; chunk 25.23, D60) (or the branch/file is missing) it opens, or edits and comments on, the issue `heartbeat: no paper run in N days`. Permissions: contents read, issues write.
@@ -24,6 +33,6 @@ Monday to Friday 14:17 UTC (`17 14 * * 1-5`) and manual dispatch. Gated by the r
 
 SMS or email, auto-closing issues when the problem clears, alert on the Actions "no keys" skip.
 
-## Tests (`tests/test_alerts.py`)
+## Tests (`tests/test_alerts.py`; `tests/test_run_alarm.py` for "Other scheduled runs")
 
 Clean run gives no alert; the reason words (`run-cancelled`, `ledger-not-saved`, a word outside the list refused, `ledger-missing` with `--expect-ledger` in both modes and not without it); an order that ends rejected, expired or canceled alerts with its status and symbol, a filled or partial one does not, an old one is not new, the key follows the statuses; failure, refusal, reconcile and stop-flag alerts; the STOP flag through the CLI in both modes (present, absent, cannot be checked, missing parent directory, empty path, no `--stop-path`); the script runs standalone from the repo root; only new records count; key stable across counts, different by category; secrets scrubbed; bounded body; CLI modes and exit codes; workflow YAML parses; permissions scoped; heartbeat gate present; heartbeat cron and limit, and the age check run against a stubbed `gh` (fresh at 3.99 days, stale at 4.01, stale with no ledger).
