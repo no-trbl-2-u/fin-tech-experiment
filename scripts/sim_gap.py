@@ -8,6 +8,9 @@ simulator would have assumed against the price paper gave, and the total of the 
 come from the forward files' `opens` (scripts/forward_sim.py), each fill from the earliest file that holds
 its session, and the costs from that file's `costs_used` (config/costs.yaml when it has none). A fill
 that cannot be priced is listed with its reason and left out of the total, never counted as zero.
+Each row also says what the ledger shows of a quantity difference: "notional" (a dollar order),
+"partial" (two or more fill records, or a quantity order filled below its size), or "price only". A tag is
+what the ledger reveals, not the whole cause.
 This is paper against the simulator, not live costs: Alpaca paper fills leave out slippage and fees.
 
 Exit 0 with a report (an empty ledger gives an empty report). Exit 2 on input it cannot read: a ledger
@@ -137,9 +140,12 @@ def main(argv=None):
     for x in r["rows"]:
         print(f"  {x['session_date']} {x['side']} {x['qty']:g} {x['symbol']}: simulator {x['sim_price']:.4f}, "
               f"paper {x['paper_price']:.4f}, gap {x['gap_bps']:+.2f} bps, {x['gap_usd']:+.2f} USD "
-              f"(open and costs from {x['forward_file']}, costs: {x['costs_from']})")
+              f"(open and costs from {x['forward_file']}, costs: {x['costs_from']}; "
+              f"causes: {', '.join(x['causes']) or 'price only'})")
     for x in r["left_out"]:
         print(f"  left out ({x['reason']}): {x['side']} {x['qty']} {x['symbol']} at {x['paper_price']}")
+    c = r["cause_counts"]
+    print("sim_gap: causes (rows with each tag; a row can have two): " + ", ".join(f"{k} {c[k]}" for k in c))
     print(f"sim_gap: {r['what']}")
     return 0
 

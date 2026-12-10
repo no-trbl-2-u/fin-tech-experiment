@@ -1092,3 +1092,15 @@ def test_26_13_the_paper_watch_only_reports_and_writes_only_the_temp_file():
     text = paper_watch_point()
     assert "It only reports: it sends nothing, changes no rule, no limit and no threshold" in text
     assert "writes only `<tmp>/watch.json` (never commit it)" in text
+
+
+# ---- 33.1: each gap row shows what kind of gap it is (plan/33, acceptance A3) ---------------------------------------
+
+def test_33_1_each_row_shows_its_causes_and_the_skill_says_a_tag_is_not_the_whole_cause():
+    text = gap_point()
+    assert "Show each row's `causes` beside its gap" in text
+    assert '"price only" for an empty list' in text
+    assert "`notional`" in text and "`partial`" in text and "`cause_counts`" in text
+    assert "A tag shows what the ledger reveals, not the whole cause" in text
+    assert "changes no number" in text
+    assert text.index("`causes`") < text.index("Any non-zero exit")      # in the exit 0 reading, not after it
