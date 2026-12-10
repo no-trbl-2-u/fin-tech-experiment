@@ -23,3 +23,17 @@ crypto:
   fee_maker_bps: 15           # SOURCE: same as fee_taker_bps
   half_spread_bps: 5          # ASSUMPTION (guess, not measured); crypto spreads are wider than SPY.
   slippage_bps: 5             # ASSUMPTION (guess, not measured).
+
+# Sell-side regulatory fees on US stock and ETF sells (plan 33, chunk 33.2; D160, D162). Optional section: a file
+# without it charges none. SimBroker's use of it is chunk 33.3. Not charged on options (config/options.yaml has its own
+# fees) or crypto (the `crypto:` section above). Charged on sells only; a buy pays none of these.
+# SOURCE for all three: docs/ACCOUNT-FACTS.md, the row "Sell-side regulatory fees on US equity sells" (read 2026-12-10;
+# Alpaca fee schedule revised 2026-11-17, SEC advisory 2026-2, FINRA Schedule A filing SR-FINRA-2026-021).
+sell_fees:
+  sec_fee_rate: 0.0000206       # SOURCE: SEC Section 31 fee, $20.60 per million of sale value, from 2026-04-04; Alpaca
+                                # passes it through as $0.0000206 x trade value. Same figure as sec_fee_rate_sell in
+                                # config/options.yaml.
+  taf_per_share: 0.000195       # SOURCE: FINRA TAF on covered equity sales, per share sold, in force 2026-01-01 and again
+                                # from 2027-01-01. FINRA paused it to $0.00 for 2026-10-01 to 2026-12-31 and Alpaca's
+                                # schedule shows $0 now; this is the rate that applies outside the pause (see the row).
+  taf_max_per_trade_usd: 9.79   # SOURCE: FINRA TAF maximum charge per trade, same dates as taf_per_share.

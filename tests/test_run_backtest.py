@@ -140,7 +140,7 @@ def test_result_has_the_doubled_run_the_costs_used_and_the_cost_model(env, capsy
     assert st["beats_return"] is (st["total_return"] >= st["benchmark_return"])
     assert res["fills"] >= 1 and st["total_return"] < m["strategy"]["total_return"]   # twice the costs, less left
     assert res["fragile"] in (True, False, None)
-    assert res["costs_used"] == yaml.safe_load(open(COSTS_PATH)) and res["cost_model"] == COST_MODEL == 1
+    assert res["costs_used"] == yaml.safe_load(open(COSTS_PATH)) and res["cost_model"] == COST_MODEL == 2
     assert "at 2x costs" in capsys.readouterr().out
 
 

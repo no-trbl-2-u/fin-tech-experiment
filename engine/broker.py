@@ -117,10 +117,11 @@ class Broker(Protocol):
 
 
 CRYPTO_KEYS = ("fee_taker_bps", "fee_maker_bps", "half_spread_bps", "slippage_bps")
+SELL_FEE_KEYS = ("sec_fee_rate", "taf_per_share", "taf_max_per_trade_usd")   # the optional `sell_fees` section (plan 33)
 SCALED_KEYS = ("half_spread_bps", "slippage_bps", "commission_usd")     # scale_costs: these, and every CRYPTO_KEYS
 # How costs are applied (the price and fee rules in SimBroker.submit). Raise it by one on any change to
 # those rules, so that a result names the model its numbers came from. Outputs write it as `cost_model`.
-COST_MODEL = 1
+COST_MODEL = 2
 # The second run of each result, at this many times its costs (plan/14, acceptance A2). An integer, so that
 # scale_costs keeps whole numbers whole. scripts/forward_sim.py holds the same number under the same name.
 STRESS_MULTIPLIER = 2
@@ -154,13 +155,24 @@ def validate_costs(d):
             _fnn(c[k], f"crypto.{k}")
         if c["fee_taker_bps"] > 10_000 or c["fee_maker_bps"] > 10_000:
             raise BrokerError("crypto fees must be <= 10000 bps")
+    if "sell_fees" in d:       # optional: absent is valid; present holds exactly SELL_FEE_KEYS, each a non-negative number
+        s = d["sell_fees"]
+        if not isinstance(s, dict):
+            raise BrokerError("costs.sell_fees must be a mapping")
+        for k in s:
+            if k not in SELL_FEE_KEYS:
+                raise BrokerError(f"unknown sell_fees key: {k}")
+        for k in SELL_FEE_KEYS:
+            if k not in s:
+                raise BrokerError(f"missing sell_fees key: {k}")
+            _fnn(s[k], f"sell_fees.{k}")
     return d
 
 
 def scale_costs(costs, multiplier):
     """A copy of `costs` with every cost multiplied by `multiplier`: half_spread_bps, slippage_bps and
-    commission_usd, and in the `crypto` section half_spread_bps, slippage_bps, fee_taker_bps and
-    fee_maker_bps. short_term_tax_rate is not scaled, and any other key is carried over as it is.
+    commission_usd, in the `crypto` section half_spread_bps, slippage_bps, fee_taker_bps and
+    fee_maker_bps, and in the `sell_fees` section every rate and the per-trade cap. short_term_tax_rate is not scaled, and any other key is carried over as it is.
 
     `costs` is not altered and shares nothing with the copy. Raises BrokerError when `costs` does not
     pass validate_costs or `multiplier` is not a finite number, 0 or more.
@@ -174,6 +186,9 @@ def scale_costs(costs, multiplier):
     if "crypto" in out:
         for k in CRYPTO_KEYS:
             out["crypto"][k] = out["crypto"][k] * m
+    if "sell_fees" in out:
+        for k in SELL_FEE_KEYS:
+            out["sell_fees"][k] = out["sell_fees"][k] * m
     return out
 
 
@@ -192,6 +207,15 @@ def stress_mark(total_return, benchmark_return, stressed_total_return, stressed_
     return ({"cost_multiplier": multiplier, "total_return": stressed_total_return,
              "max_drawdown": stressed_max_drawdown, "benchmark_return": stressed_benchmark_return,
              "beats_return": beats2}, (not beats2) if beats else None)
+
+
+def sell_fee(sell_fees, qty, price):
+    """The regulatory fee of one us_equity sale (plan 33, chunk 33.3; D160 to D162): the SEC part, `sec_fee_rate` times
+    the sale value (qty x price), plus the TAF part, `taf_per_share` times the shares sold, up to `taf_max_per_trade_usd`.
+    `sell_fees` is the costs file's section (None or absent: 0.0). Exact quantity, no rounding; the rates are config."""
+    if not sell_fees:
+        return 0.0
+    return sell_fees["sec_fee_rate"] * qty * price + min(sell_fees["taf_per_share"] * qty, sell_fees["taf_max_per_trade_usd"])
 
 
 def load_costs(path):
@@ -473,6 +497,8 @@ class SimBroker:
             adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
             price = bar.open * (1 + adj if order.side == "buy" else 1 - adj)
             fee = order.qty * price * c["fee_taker_bps"] / 10_000.0 if crypto else c["commission_usd"]
+            if not crypto and order.side == "sell":     # a stock or ETF sell pays the regulators' pass-through fees
+                fee += sell_fee(self._costs.get("sell_fees"), order.qty, price)
         held = self._pos.get(order.symbol, 0.0)
         pnl = 0.0
         clip_note = None

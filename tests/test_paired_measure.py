@@ -40,7 +40,7 @@ def _small_inputs(tmp_path, n_before=300, n_after=0):
 
 def _small(tmp_path, out, seed=7, **kw):
     args = dict(_small_inputs(tmp_path), seed=seed, paths=2, paths_noedge=2, horizons=(65,), edges=(0.10,),
-                recipes=("grw",), out_path=out)
+                recipes=("grw",), out_path=out, size_walks=0, leads=(), worse=0)
     args.update(kw)
     return pm.run_measure(**args)
 
@@ -184,7 +184,8 @@ def test_the_same_seed_writes_identical_bytes(tmp_path):
     doc = json.loads(a.read_text(encoding="utf-8"))
     assert doc["seed"] == 7 and doc == ra
     names = {x["bar"] for cell in doc["cells"] for x in cell["bars"]}
-    assert names == {"today", "paired_m1", "paired_m39", "paired_m168", "scaled_m1", "scaled_m39", "scaled_m168"}
+    assert names == set(pm.bar_names((1, 2, 39, 168)))                  # K = 2 here; 21.3's columns are among them
+    assert {"today", "paired_m1", "paired_m39", "paired_m168", "scaled_m1", "scaled_m39", "scaled_m168"} <= names
     for cell in doc["cells"]:
         assert cell["paths"] == 2 and cell["horizon"] == 65
         for x in cell["bars"]:
@@ -201,7 +202,7 @@ def test_no_bar_after_the_cut_reaches_a_generator_and_the_sealed_file_is_refused
         real = getattr(pp, name)
         monkeypatch.setattr(pp, name, lambda params, n, rng, _r=real: (seen.append(params), _r(params, n, rng))[1])
     pm.run_measure(**inputs, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(), recipes=("grw", "block_shuffle"),
-                   out_path=tmp_path / "o.json")
+                   out_path=tmp_path / "o.json", size_walks=0)
     assert len(seen) == 2
     for p in seen:
         assert max(p["dates"]) <= CUT and len(p["rs"]) == len(p["dates"]) - 1 == 299
@@ -210,7 +211,7 @@ def test_no_bar_after_the_cut_reaches_a_generator_and_the_sealed_file_is_refused
     sealed.write_text(inputs["spy_path"].read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(DataError):
         pm.run_measure(**{**inputs, "spy_path": sealed}, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(),
-                       recipes=("grw",), out_path=tmp_path / "o2.json")
+                       recipes=("grw",), out_path=tmp_path / "o2.json", size_walks=0)
     assert not (tmp_path / "o2.json").exists()
 
 
@@ -234,4 +235,286 @@ def test_incumbent_not_in_the_candidates_is_refused(tmp_path):
                                         encoding="utf-8")
     with pytest.raises(ValueError):
         pm.run_measure(**inputs, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(), recipes=("grw",),
-                       out_path=tmp_path / "o.json")
+                       out_path=tmp_path / "o.json", size_walks=0)
+
+
+# =========================================================================================================
+# plan/30, chunk 30.2: the corrected columns, the size check and the default-picking rule (A3, A4).
+# =========================================================================================================
+from engine import paired_bounds  # noqa: E402
+from engine.paired import t_to_z  # noqa: E402
+
+SEED30 = 20261209
+
+
+def test_pick_default_a_statistic_at_0_08_is_not_picked_even_beside_a_bar_at_0_20():
+    cells = [("grw", 60), ("grw", 126), ("block_shuffle", 60), ("block_shuffle", 126)]
+    bad = {c: 0.08 for c in cells}
+    todays = {c: 0.20 for c in cells}
+    # the old rule ("twice today's bar") would keep 0.08 against 0.20; the absolute check does not
+    assert pm.pick_default({"memmel": bad, "scaled_difference": bad}, todays=todays, cells=cells) is None
+    ok = {c: 0.07 for c in cells}
+    assert pm.pick_default({"memmel": ok, "scaled_difference": bad}, todays=todays, cells=cells) == "memmel"
+
+
+def test_pick_default_order_edges_and_missing_cells():
+    cells = [("grw", 60), ("block_shuffle", 60)]
+    good = {c: 0.05 for c in cells}
+    bad = {c: 0.05 for c in cells} | {("block_shuffle", 60): 0.0751}
+    edge = {c: 0.075 for c in cells}                                   # at most 0.075: the limit itself passes
+    assert pm.MAX_NOEDGE_RATE == 0.075
+    assert pm.pick_default({"memmel": edge, "scaled_difference": good}, cells=cells) == "memmel"
+    assert pm.pick_default({"memmel": bad, "scaled_difference": good}, cells=cells) == "scaled_difference"
+    assert pm.pick_default({"memmel": bad, "scaled_difference": bad}, cells=cells) is None
+    assert pm.pick_default({"memmel": good, "scaled_difference": good}, cells=cells) == "memmel"
+    assert pm.pick_default({"memmel": {("grw", 60): 0.01}, "scaled_difference": good}, cells=cells) == "scaled_difference"
+    assert pm.pick_default({}, cells=cells) is None
+    assert pm.pick_default({"memmel": {}, "scaled_difference": {}}) is None
+    nan = {c: None for c in cells}
+    assert pm.pick_default({"memmel": nan}, cells=cells) is None
+
+
+def test_no_edge_cells_run_4000_paths():
+    assert pm.PATHS_NOEDGE == 4000 and pm.PATHS == 1000
+
+
+def test_parse_bar_names():
+    assert pm.parse_bar("today") == ("today", None, False, 0.0)
+    assert pm.parse_bar("paired_m7") == ("paired", 7, False, 0.0)
+    assert pm.parse_bar("paired_m168_corr_d0.2") == ("paired", 168, True, 0.2)
+    assert pm.parse_bar("scaled_m39_corr") == ("scaled", 39, True, 0.0)
+    assert pm.bar_names((1, 7), ds=(0.0, 0.2)) == [
+        "today",
+        "paired_m1", "paired_m1_d0.2", "paired_m1_corr", "paired_m1_corr_d0.2", "scaled_m1", "scaled_m1_corr",
+        "paired_m7", "paired_m7_d0.2", "paired_m7_corr", "paired_m7_corr_d0.2", "scaled_m7", "scaled_m7_corr"]
+
+
+def test_look_bounds_are_the_spending_bounds_of_the_sessions_60_to_h():
+    b = pm.look_bounds(7, 70)
+    looks = list(range(59, 70))                                          # session k reads k - 1 returns
+    assert sorted(b) == looks
+    assert [b[n] for n in looks] == paired_bounds.spending_bounds(0.05 / 7, looks)
+    assert pm.look_bounds(1, 60) == {59: pytest.approx(1.6448536269514722, abs=1e-9)}
+
+
+def test_corrected_pass_follows_the_look_boundary_and_scaled_goes_through_t_to_z():
+    inc = _series(3, n=120)
+    rng = random.Random(9)
+    ch = [x + 0.0012 + rng.gauss(0, 0.004) for x in inc]
+    bars = pm.PathBars([inc, ch])
+    n = 119
+    pt = paired_test(ch[:n], inc[:n], m=1)
+    assert bars.paired(n, 1, 0, 1, bound=pt["statistic"] - 1e-9) == pytest.approx(pt["statistic"])
+    assert bars.paired(n, 1, 0, 1, bound=pt["statistic"] + 1e-9) is None
+    assert bars.paired(n, 1, 0, 10 ** 9, bound=pt["statistic"] - 1e-9) is not None      # m does not set the bar
+    pt2 = paired_test(ch[:n], inc[:n], m=1, min_lead_ann=0.2)
+    assert bars.paired(n, 1, 0, 1, d=0.2, bound=pt2["statistic"] - 1e-9) == pytest.approx(pt2["statistic"])
+    assert bars.paired(n, 1, 0, 1, d=0.2, bound=pt2["statistic"] + 1e-9) is None
+    sd = pm.scaled_difference(ch[:n], inc[:n], m=1)
+    z = t_to_z(sd["statistic"], n - 1)
+    assert z == pytest.approx(-pm.overfit.ND.inv_cdf(sd["p_value"]), abs=1e-6)             # the same one-sided tail
+    assert bars.scaled(n, 1, 0, 1, bound=z - 1e-9) == pytest.approx(sd["statistic"])
+    assert bars.scaled(n, 1, 0, 1, bound=z + 1e-9) is None
+    # uncorrected: the decision is "z at or above z_{1 - 0.05/m}", the same as p below 0.05/m
+    for m in (1, 7, 39, 168):
+        zm = -pm.overfit.ND.inv_cdf(0.05 / m)
+        assert (bars.scaled(n, 1, 0, m) is not None) == (z >= zm - 1e-12 and sd["p_value"] < 0.05 / m)
+
+
+def _reference_uncorrected(rets, inc, horizon, m, kind):
+    """21.3's verdict, written out: the uncorrected test at m, on the first n returns, through run_peeks."""
+    def bar(n, i, incumbent):
+        if kind == "paired":
+            r = paired_test(rets[i][:n], rets[incumbent][:n], m=1)
+        else:
+            r = pm.scaled_difference(rets[i][:n], rets[incumbent][:n], m=1)
+        return r["statistic"] if r is not None and r["p_value"] < 0.05 / m else None
+    return pm.run_peeks(len(rets), inc, horizon, bar)
+
+
+def test_a_small_cell_has_every_reading_and_the_uncorrected_columns_equal_21_3s(tmp_path):
+    out = tmp_path / "o.json"
+    doc = _small(tmp_path, out, seed=SEED30, horizons=(65, 80), paths=3, paths_noedge=3, edges=(0.10,),
+                 ms=(1, 39, 168), size_walks=400)
+    K = 2                                                                  # three rules: two challengers
+    assert doc["K"] == K and doc["ms"] == [1, 2, 39, 168] and doc["ds"] == [0.0, 0.2]
+    want = set(pm.bar_names((1, 2, 39, 168), ds=(0.0, 0.2)))
+    assert "paired_m2_corr" in want and "scaled_m2_corr" in want and "paired_m2_corr_d0.2" in want
+    for cell in doc["cells"]:
+        assert {x["bar"] for x in cell["bars"]} == want
+    assert {(c["horizon"], c["edge_ann"]) for c in doc["cells"]} == {(65, 0.0), (65, 0.10), (80, 0.0), (80, 0.10)}
+    # the uncorrected columns equal 21.3's: replay the same paths and the same change loop
+    from engine.broker import load_costs
+    from engine.governor import load_limits
+    inputs = _small_inputs(tmp_path)
+    params = pp.tuning_params(inputs["spy_path"], inputs["qqq_path"])
+    limits, costs = load_limits(ROOT / "config" / "limits.yaml"), load_costs(ROOT / "config" / "costs.yaml")
+    rules = pp.load_candidates(inputs["candidates_path"])
+    inc = pm.incumbent_index(rules, inputs["incumbent_path"])
+    paths = [pp.simulate_path("grw", params, 80, random.Random(f"{SEED30}/grw/{p}"), rules, limits, costs)
+             for p in range(3)]
+    for h in (65, 80):
+        cell = next(c for c in doc["cells"] if c["horizon"] == h and c["edge_ann"] == 0.0)
+        rates = {x["bar"]: x["any_change"]["k"] for x in cell["bars"]}
+        for kind in ("paired", "scaled"):
+            for m in (1, 2, 39, 168):
+                k = sum(bool(_reference_uncorrected(r, inc, h, m, kind)) for r in paths)
+                assert rates[f"{kind}_m{m}"] == k, (kind, m, h)
+    # the file is the returned document
+    assert json.loads(out.read_text(encoding="utf-8")) == doc
+
+
+def test_a_corrected_column_is_never_looser_than_the_uncorrected_one_on_the_same_paths(tmp_path):
+    doc = _small(tmp_path, tmp_path / "o.json", seed=SEED30, horizons=(65,), paths=6, paths_noedge=6, edges=(),
+                 ms=(1,), size_walks=0)
+    cell = doc["cells"][0]
+    k = {x["bar"]: x["any_change"]["k"] for x in cell["bars"]}
+    assert k["paired_m1_corr"] <= k["paired_m1"] and k["scaled_m1_corr"] <= k["scaled_m1"]
+    assert k["paired_m1_corr_d0.2"] <= k["paired_m1_corr"] and k["paired_m1_d0.2"] <= k["paired_m1"]
+
+
+def test_boundary_size_check_is_in_the_output_and_within_four_standard_errors(tmp_path):
+    doc = _small(tmp_path, tmp_path / "o.json", seed=SEED30, horizons=(60, 90), paths=1, paths_noedge=1, edges=(),
+                 ms=(1, 39), size_walks=20000)
+    rows = doc["size_check"]
+    assert {(r["horizon"], r["m"]) for r in rows} == {(h, m) for h in (60, 90) for m in (1, 2, 39)}
+    for r in rows:
+        p = 0.05 / r["m"]
+        assert r["walks"] == 20000 and r["alpha"] == pytest.approx(p)
+        assert r["tolerance"] == pytest.approx(4 * math.sqrt(p * (1 - p) / 20000))
+        assert r["share"] == pytest.approx(r["crossed"] / 20000)
+        assert r["within"] is (abs(r["share"] - p) <= r["tolerance"])
+        assert r["within"], r
+        assert isinstance(r["seed"], int)
+    again = pm.boundary_size(60, (1, 2, 39), walks=20000, seed=SEED30)
+    assert again == [r for r in rows if r["horizon"] == 60]                  # a pure function of its seed
+    assert doc["size_walks"] == 20000
+
+
+def test_the_default_is_picked_from_the_corrected_k_columns_and_written_out(tmp_path):
+    doc = _small(tmp_path, tmp_path / "o.json", seed=SEED30, horizons=(65,), paths=1, paths_noedge=4, edges=(),
+                 ms=(1,), size_walks=0)
+    d = doc["default"]
+    assert d["read_at_m"] == doc["K"] == 2 and d["limit"] == 0.075 and d["d"] == 0.0
+    assert set(d["rates"]) == {"memmel", "scaled_difference"}
+    cell = doc["cells"][0]
+    k = {x["bar"]: x["any_change"]["rate"] for x in cell["bars"]}
+    assert d["rates"]["memmel"] == {"grw/65": k["paired_m2_corr"]}
+    assert d["rates"]["scaled_difference"] == {"grw/65": k["scaled_m2_corr"]}
+    want = pm.pick_default({n: {("grw", 65): r["grw/65"]} for n, r in d["rates"].items()}, cells=[("grw", 65)])
+    assert d["picked"] == want
+    assert doc["size_check"] == []
+
+
+# =========================================================================================================
+# plan/30, chunk 30.3: the lead sweep, H = 504, the smallest lead with 80% power and the worse-rule ratio (A5).
+# =========================================================================================================
+
+def test_one_look_floor_gives_bds_two_figures():
+    assert pm.one_look_floor(504, 0.5, 1, 0.0) == pytest.approx(1.765, abs=0.001)
+    assert pm.one_look_floor(504, 0.5, 168, 0.0) == pytest.approx(3.054, abs=0.001)
+
+
+def test_one_look_floor_solves_its_own_equation_and_moves_the_right_way():
+    n, rho, m, b = 252, 0.9, 7, 0.05
+    f = pm.one_look_floor(n, rho, m, b) / math.sqrt(252)
+    a = b + f
+    v = 2 * (1 - rho) + 0.5 * (a * a + b * b - 2 * a * b * rho * rho)
+    nd = pm.overfit.ND
+    assert f == pytest.approx((-nd.inv_cdf(0.05 / m) + nd.inv_cdf(0.8)) * math.sqrt(v / (n - 1)), rel=1e-9)
+    assert pm.one_look_floor(n, 0.9, 1, 0) < pm.one_look_floor(n, 0.5, 1, 0) < pm.one_look_floor(n, 0.0, 1, 0)
+    assert pm.one_look_floor(500, 0.5, 1, 0) < pm.one_look_floor(250, 0.5, 1, 0)
+    assert pm.one_look_floor(250, 0.5, 1, 0) < pm.one_look_floor(250, 0.5, 168, 0)
+    assert pm.one_look_floor(2, 0.5, 1, 0) is None or pm.one_look_floor(2, 0.5, 1, 0) > 0
+
+
+def test_smallest_lead_interpolates_between_the_bracketing_sweep_points():
+    pts = [(0.25, 0.1), (0.5, 0.5), (0.75, 0.7), (1.0, 0.9), (1.5, 1.0)]
+    assert pm.smallest_lead(pts) == pytest.approx(0.75 + 0.25 * (0.8 - 0.7) / (0.9 - 0.7))
+    assert pm.smallest_lead([(0.25, 0.8), (0.5, 0.9)]) == "at most 0.25"
+    assert pm.smallest_lead([(0.25, 0.95)]) == "at most 0.25"
+    assert pm.smallest_lead([(0.25, 0.1), (3.0, 0.79)]) == "none up to 3.0"
+    assert pm.smallest_lead([(0.25, 0.1), (0.5, 0.8)]) == pytest.approx(0.5)
+    assert pm.smallest_lead([(0.25, 0.1), (0.5, 0.9), (1.0, 0.2), (2.0, 1.0)]) == pytest.approx(0.25 + 0.25 * 0.7 / 0.8)
+    assert pm.smallest_lead([]) == "none up to 3.0"
+
+
+def test_the_sweep_and_the_worse_rule_are_the_specs_numbers():
+    assert pm.LEAD_SWEEP == (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0)
+    assert pm.HORIZONS == (60, 126, 252, 504)
+    assert pm.WORSE_LEAD == 0.2
+
+
+def test_inject_lead_adds_lead_times_the_challengers_daily_sd_over_sqrt_252():
+    rng = random.Random(4)
+    rets = [[rng.gauss(0.0004, 0.01) for _ in range(200)] for _ in range(3)]
+    out = pm.inject_lead(rets, 1, 1.5)
+    sd1 = pm.overfit.sd(rets[1])
+    assert out[1] == pytest.approx([x + 1.5 * sd1 / math.sqrt(252) for x in rets[1]], abs=1e-15)
+    assert out[0] is rets[0] and out[2] is rets[2]
+    worse = pm.inject_lead(rets, 1, -0.2)
+    assert pm.overfit.mean(worse[1]) < pm.overfit.mean(rets[1])
+    assert pm.inject_lead(rets, 1, 0.0) == rets
+
+
+def _sweep_small(tmp_path, out=None, **kw):
+    args = dict(horizons=(90,), edges=(0.10,), leads=(0.25, 3.0), worse=0.2, paths=24, paths_noedge=24, seed=SEED30)
+    args.update(kw)
+    return _small(tmp_path, out or tmp_path / "s.json", **args)
+
+
+def test_small_cell_has_the_sweep_the_worse_rule_the_clone_and_smallest_lead_80(tmp_path):
+    out = tmp_path / "s.json"
+    doc = _sweep_small(tmp_path, out, ms=(1,))
+    kinds = {c["kind"] for c in doc["cells"]}
+    assert kinds == {"noedge", "edge", "lead", "worse", "clone"}
+    leads = sorted(c["sharpe_lead"] for c in doc["cells"] if c["kind"] == "lead")
+    assert leads == [0.25, 3.0]
+    assert [c["sharpe_lead"] for c in doc["cells"] if c["kind"] == "worse"] == [-0.2]
+    assert doc["leads"] == [0.25, 3.0] and doc["worse_lead"] == 0.2
+    names = set(pm.bar_names(doc["ms"]))
+    rows = doc["sweep"]
+    assert {r["bar"] for r in rows} == names
+    for r in rows:
+        assert r["horizon"] == 90 and r["recipe"] == "grw"
+        assert [p[0] for p in r["powers"]] == [0.25, 3.0]
+        assert "smallest_lead_80" in r and "smallest_lead_80_text" in r
+        if r["bar"] == "today":
+            assert r["one_look_floor"] is None
+        else:
+            assert r["one_look_floor"]["floor_ann"] > 0 and 0 < r["one_look_floor"]["n"] <= 90
+            assert r["m"] in doc["ms"] and r["correction"] in ("corrected", "uncorrected")
+    ws = doc["worse_rule"]
+    assert {(w["bar"]) for w in ws} == names
+    for w in ws:
+        assert w["ratio"] is None if not w["clone_rate"] else w["ratio"] == pytest.approx(w["worse_rate"] / w["clone_rate"])
+    assert "edge_reach" in doc and isinstance(doc["edge_reach_note"], str)
+    assert json.loads(out.read_text(encoding="utf-8")) == doc
+
+
+def test_power_at_lead_3_is_above_power_at_lead_0_25_and_at_no_edge(tmp_path):
+    doc = _sweep_small(tmp_path, ms=(1,))
+    def power(kind, lead=None, bar="paired_m1"):
+        c = next(c for c in doc["cells"] if c["kind"] == kind and c.get("sharpe_lead") == lead)
+        x = next(b for b in c["bars"] if b["bar"] == bar)
+        return (x.get("power") or x["chosen_adopted"])["rate"]
+    hi, lo, none = power("lead", 3.0), power("lead", 0.25), power("noedge")
+    assert hi > lo and hi > none, (hi, lo, none)
+
+
+def test_a_horizon_of_504_runs_and_is_reported(tmp_path):
+    doc = _small(tmp_path, tmp_path / "o.json", seed=SEED30, horizons=(504,), paths=2, paths_noedge=2, edges=(),
+                 leads=(3.0,), worse=0, ms=(1,), size_walks=500)
+    assert {c["horizon"] for c in doc["cells"]} == {504}
+    assert {r["horizon"] for r in doc["size_check"]} == {504}
+    lk = pm.look_bounds(1, 504)
+    assert len(lk) == 445 and min(lk) == 59 and max(lk) == 503
+
+
+def test_edges_below_the_smallest_lead_are_named(tmp_path):
+    doc = _sweep_small(tmp_path, ms=(1,), leads=(0.25, 3.0), edges=(0.02, 0.10))
+    for e in doc["edge_reach"]:
+        assert set(e) >= {"recipe", "horizon", "bar", "edge_ann", "edge_sharpe", "smallest_lead_80", "below"}
+        assert e["below"] in (True, False, None) and e["edge_sharpe"] > 0
+    assert any(e["below"] for e in doc["edge_reach"])           # 2% a year is a small Sharpe: below a lead of 0.25 to 3
+    assert "2% a year" in doc["edge_reach_note"] and "10% a year" in doc["edge_reach_note"]

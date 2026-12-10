@@ -268,3 +268,97 @@ def test_mu_l_the_grid_gates_each_rule_on_its_own_cvar_against_the_benchmarks(ba
         ratios.append(mt["cvar_ratio"])
     assert any(abs(q - 1.0) > 1e-3 for q in ratios)             # a rule that is not the benchmark has its own tail
 
+
+
+# ---- 32.1 (table 32.1: metrics#213, #72, #74, #195, #218, #128, #26, #29, #30, #164, #198, #219, #221, #222, #238, #226, #243) --
+
+def test_mu3_metrics_213_window_returns_look_n_points_ahead_on_a_curve_longer_than_twice_the_window():
+    # 8 points, window 2: r[i] = v[i + 2] / v[i] - 1 for i = 0..5
+    v = [100, 102, 101, 105, 103, 110, 108, 112]
+    assert m.window_returns(v, 2) == pytest.approx([101 / 100 - 1, 105 / 102 - 1, 103 / 101 - 1,
+                                                    110 / 105 - 1, 108 / 103 - 1, 112 / 110 - 1], abs=1e-12)
+    # the default window is 21 sessions: 25 points give 4 windows, v[21] / v[0], v[22] / v[1], v[23] / v[2], v[24] / v[3]
+    w = m.window_returns([100 + i for i in range(25)])
+    assert w == pytest.approx([121 / 100 - 1, 122 / 101 - 1, 123 / 102 - 1, 124 / 103 - 1], abs=1e-12)
+
+
+def test_mu3_metrics_72_74_each_loss_figure_has_its_direction_and_ranks_that_way():
+    assert m.LOWER_IS_BETTER == {"cvar95": True, "cvar95_21d": True, "ulcer": True, "worst_21d": False,
+                                 "time_under_water": True, "calmar": False}
+    base = {"cvar95": 0.02, "cvar95_21d": 0.05, "ulcer": 0.03, "worst_21d": -0.08, "time_under_water": 12, "calmar": 1.0}
+    better = {"cvar95": 0.01, "cvar95_21d": 0.04, "ulcer": 0.02, "worst_21d": -0.02, "time_under_water": 5, "calmar": 2.0}
+    assert set(better) == set(m.BASKET)
+    for k in m.BASKET:
+        # one figure better than the other basket's, the other five equal: the better basket ranks 1, the other
+        # 1 + 1/6 (it is behind on one of six figures)
+        got = m.basket_ranks([dict(base, **{k: better[k]}), base])
+        assert got == pytest.approx([1.0, 1 + 1 / 6]), k
+
+
+# A three-point curve 100 -> 110 -> 104.5: daily returns +0.10 and -0.05. Every draw of two returns in one block of
+# two starts at day 0 or day 1 (circular), so it is the curve or its two returns swapped: 100, 95, 104.5. Both end
+# at 104.5 (100 * 1.10 * 0.95) and both fall 5% from their peak (110 -> 104.5, and 100 -> 95), so every draw has the
+# same CAGR and the same Calmar and the interval is that one figure. years = 2 / periods_per_year.
+BOOT = curve([100.0, 110.0, 104.5])
+
+
+def test_mu3_metrics_calmar_interval_is_the_point_figure_when_every_draw_is_the_curve_one_year():
+    # periods_per_year 2: years = 1; CAGR = 1.045 ** 1 - 1 = 0.045; Calmar = 0.045 / 0.05 = 0.9
+    got = m.basket_intervals(BOOT, n=30, block=2, seed=5, periods_per_year=2)
+    assert got["calmar"] == pytest.approx([0.9, 0.9], abs=1e-12)
+    assert got["time_under_water"] == [1, 1]            # one session under the peak in both rotations (110 -> 104.5; 100 -> 95 -> 104.5 is 1)
+    assert got["cvar95"] == pytest.approx([0.05, 0.05], abs=1e-12)    # k = 1: the worst day, -(-0.05)
+
+
+def test_mu3_metrics_calmar_interval_of_a_curve_that_stays_under_one_unit_of_equity():
+    # the same curve at one two-hundredth the size (0.5, 0.55, 0.5225): the figures do not depend on the scale, and
+    # an end value under 1 is still a value: Calmar 0.9 as above
+    got = m.basket_intervals(curve([0.5, 0.55, 0.5225]), n=30, block=2, seed=5, periods_per_year=2)
+    assert got["calmar"] == pytest.approx([0.9, 0.9], abs=1e-9)
+
+
+def test_mu3_metrics_calmar_interval_two_years_uses_the_square_root():
+    # periods_per_year 1: years = 2; CAGR = 1.045 ** (1 / 2) - 1 = 0.022252415013043647; Calmar = CAGR / 0.05
+    got = m.basket_intervals(BOOT, n=30, block=2, seed=5, periods_per_year=1)
+    assert got["calmar"] == pytest.approx([0.44504830026087294] * 2, abs=1e-12)
+
+
+def test_mu3_metrics_calmar_interval_four_years_is_not_the_years_times_the_periods():
+    # periods_per_year 8: years = 2 / 8 = 0.25; CAGR = 1.045 ** 4 - 1 = 0.192518600625 (1.045^2 = 1.092025, squared 1.192518600625)
+    # Calmar = 0.192518600625 / 0.05 = 3.8503720125
+    got = m.basket_intervals(BOOT, n=30, block=2, seed=5, periods_per_year=8)
+    assert got["calmar"] == pytest.approx([3.8503720125] * 2, abs=1e-9)
+
+
+def test_mu3_metrics_calmar_of_a_losing_curve_is_negative_and_uses_the_start_and_the_last_value():
+    # 100 -> 90 -> 85.5 (returns -0.10, -0.05): both draws end at 85.5 = 100 * 0.9 * 0.95; periods_per_year 2: years 1,
+    # CAGR = 0.855 - 1 = -0.145; the drawdown is 14.5% from 100 in both rotations; Calmar = -0.145 / 0.145 = -1.0
+    got = m.basket_intervals(curve([100.0, 90.0, 85.5]), n=30, block=2, seed=1, periods_per_year=2)
+    assert got["calmar"] == pytest.approx([-1.0, -1.0], abs=1e-12)
+
+
+def test_mu3_metrics_quantile_index_is_ceil_of_p_times_the_draw_count_minus_one():
+    import random
+    # five returns -1%..-5%; block 1; the scripted draws are all-j for j in 2, 0, 4, 1, 3 so draw j is the curve of
+    # five equal returns -(j+1)%. cvar95 of a draw (k = 1) = (j+1)% : sorted draws 0.01 0.02 0.03 0.04 0.05.
+    # level 0.5: p = 0.25 -> ceil(1.25) - 1 = index 1 -> 0.02; p = 0.75 -> ceil(3.75) - 1 = index 3 -> 0.04.
+    vals = [100.0]
+    for r in (-0.01, -0.02, -0.03, -0.04, -0.05):
+        vals.append(vals[-1] * (1 + r))
+    starts = iter([j for j in (2, 0, 4, 1, 3) for _ in range(5)])
+
+    class Scripted:
+        def __init__(self, seed):
+            pass
+
+        def randrange(self, n):
+            assert n == 5
+            return next(starts)
+
+    real = random.Random
+    random.Random = Scripted
+    try:
+        got = m.basket_intervals(curve(vals), n=5, block=1, seed=0, level=0.5)
+    finally:
+        random.Random = real
+    assert got["cvar95"] == pytest.approx([0.02, 0.04], abs=1e-12)

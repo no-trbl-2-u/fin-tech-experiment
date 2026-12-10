@@ -6,6 +6,7 @@ the audit's check.py, seed 20261209). No bars are read.
 import math
 import random
 
+import numpy as np
 import pytest
 
 from engine import overfit, paired
@@ -86,7 +87,8 @@ def test_statistic_matches_memmel_by_hand():
     assert res["diff_sharpe_ann"] == pytest.approx((sh_a - sh_b) * math.sqrt(252), rel=1e-12)
     assert res["p_value"] == pytest.approx(overfit.ND.cdf(-z), rel=1e-6, abs=1e-12)
     assert res["passed"] == (res["p_value"] < 0.05 / 4)
-    assert set(res) == {"statistic", "diff_sharpe_ann", "p_value", "n", "m", "passed", "basis"}
+    assert set(res) == {"statistic", "diff_sharpe_ann", "p_value", "n", "m", "passed", "basis", "min_lead_ann"}
+    assert res["min_lead_ann"] == 0.0
 
 
 def test_a_worse_challenger_has_negative_statistic_and_does_not_pass():
@@ -148,3 +150,161 @@ def test_non_finite_returns_none():
     a = [x + 0.002 for x in b]
     a[3] = float("nan")
     assert paired.paired_test(a, b, m=1) is None
+
+
+# ---------------------------------------------------------------------------------------------------------
+# plan/30, chunk 30.1: the look boundary's input (`z_bound`), the minimum lead (`min_lead_ann`), `t_to_z`.
+# ---------------------------------------------------------------------------------------------------------
+
+def _frozen_21_1(challenger, incumbent, *, m, alpha=0.05):
+    """21.1's paired_test, frozen as it was built (the dict the new keywords must leave unchanged)."""
+    n = len(challenger)
+    sa, sb = overfit.sd(challenger), overfit.sd(incumbent)
+    ma, mb = overfit.mean(challenger), overfit.mean(incumbent)
+    a, b = ma / sa, mb / sb
+    cov = sum((x - ma) * (y - mb) for x, y in zip(challenger, incumbent)) / (n - 1)
+    r = max(-1.0, min(1.0, cov / (sa * sb)))
+    v = 2 - 2 * r + 0.5 * (a * a + b * b - 2 * a * b * r * r)
+    z = (a - b) / math.sqrt(v / n)
+    p = 0.5 * math.erfc(z / math.sqrt(2))
+    return {"statistic": z, "diff_sharpe_ann": (a - b) * math.sqrt(252), "p_value": p, "n": n, "m": m,
+            "passed": p < alpha / m, "basis": "sharpe_difference_paired"}
+
+
+def test_defaults_keep_every_key_of_21_1_on_20_seeded_pairs():
+    for i in range(20):
+        rng = random.Random(SEED + 100 + i)
+        b = [rng.gauss(0.0004, 0.01) for _ in range(80 + 10 * i)]
+        a = [0.5 * x + rng.gauss(0.0006, 0.008) for x in b]
+        got = paired.paired_test(a, b, m=7)
+        want = _frozen_21_1(a, b, m=7)
+        assert got.pop("min_lead_ann") == 0.0
+        assert got == want
+        explicit = paired.paired_test(a, b, m=7, min_lead_ann=0.0, z_bound=None)
+        assert explicit.pop("min_lead_ann") == 0.0 and explicit == want
+
+
+def _degenerate_series():
+    """The audit's degenerate.py draw order: series 60, its noise draw, then series 250 (the third draw)."""
+    rng = np.random.default_rng(20261208)
+    r60 = [float(x) for x in rng.normal(0.7 / 252, 0.15 / math.sqrt(252), 60)]
+    rng.standard_normal(60)
+    r250 = [float(x) for x in rng.normal(0.7 / 252, 0.15 / math.sqrt(252), 250)]
+    return r60, r250
+
+
+def test_copy_plus_1e_6_a_day_passes_at_d0_and_not_at_d_point_2():
+    for r in _degenerate_series():
+        n = len(r)
+        ch = [x + 1e-6 for x in r]
+        res = paired.paired_test(ch, r, m=168)
+        assert res["passed"] is True
+        assert res["statistic"] == pytest.approx(math.sqrt(2 * n), abs=1e-3)
+        res2 = paired.paired_test(ch, r, m=168, min_lead_ann=0.2)
+        assert res2["passed"] is False and res2["min_lead_ann"] == 0.2
+        assert res2["statistic"] < 0
+
+
+def test_cent_rounded_curve_copy_plus_1e_6_passes_at_d0_and_not_at_d_point_2():
+    _, r = _degenerate_series()
+    eq_i = np.round(2000 * np.cumprod(np.r_[1, 1 + np.array(r)]), 2)
+    eq_c = np.round(2000 * np.cumprod(np.r_[1, 1 + np.array(r) + 1e-6]), 2)
+    ri, rc = list(eq_i[1:] / eq_i[:-1] - 1), list(eq_c[1:] / eq_c[:-1] - 1)
+    res = paired.paired_test(rc, ri, m=168)
+    assert res["n"] == 250 and res["passed"] is True
+    assert res["statistic"] == pytest.approx(6.589497, abs=1e-6)
+    assert paired.paired_test(rc, ri, m=168, min_lead_ann=0.2)["passed"] is False
+
+
+def test_a_real_lead_is_not_refused_with_a_floor():
+    rng = random.Random(SEED + 5)
+    b = [rng.gauss(0.0004, 0.01) for _ in range(500)]
+    lift = 1.0 * 0.01 / math.sqrt(252)            # a yearly Sharpe lead of 1 at the incumbent's daily sd
+    a = [x + lift + rng.gauss(0, 0.001) for x in b]
+    res = paired.paired_test(a, b, m=1, min_lead_ann=0.2)
+    assert res["passed"] is True and res["statistic"] > 5
+
+
+def test_min_lead_shifts_the_statistic_by_d_over_sqrt_252_over_the_standard_error():
+    b = _incumbent()
+    a = _noisy_challenger(b)
+    base = paired.paired_test(a, b, m=1)
+    res = paired.paired_test(a, b, m=1, min_lead_ann=0.5)
+    ma, mb = overfit.mean(a), overfit.mean(b)
+    sa, sb = overfit.sd(a), overfit.sd(b)
+    # statistic = (lead - d/sqrt252) / se_daily, so the difference of statistics is d/sqrt252 / se_daily
+    se_daily = (ma / sa - mb / sb) / base["statistic"]
+    assert res["statistic"] == pytest.approx(base["statistic"] - 0.5 / math.sqrt(252) / se_daily, rel=1e-9)
+    assert res["diff_sharpe_ann"] == base["diff_sharpe_ann"]
+    assert res["p_value"] > base["p_value"]
+
+
+def test_z_bound_decides_passed_not_alpha_over_m():
+    b = _incumbent()
+    a = _noisy_challenger(b)
+    base = paired.paired_test(a, b, m=1)
+    z = base["statistic"]
+    assert paired.paired_test(a, b, m=10 ** 9, z_bound=z - 1e-9)["passed"] is True      # m alone would refuse
+    assert paired.paired_test(a, b, m=1, z_bound=z + 1e-9)["passed"] is False           # alpha/m alone would pass
+    assert paired.paired_test(a, b, m=1, z_bound=z)["passed"] is True                   # at or above
+    res = paired.paired_test(a, b, m=3, alpha=0.2, z_bound=1.0)
+    assert res["m"] == 3 and res["passed"] is (res["statistic"] >= 1.0)
+
+
+def test_none_cases_never_pass_even_with_a_z_bound():
+    b = _incumbent()
+    assert paired.paired_test(b, list(b), m=1, z_bound=-1e9) is None
+
+
+@pytest.mark.parametrize("d", [-0.1, float("nan"), float("inf"), True, "0.2", None])
+def test_bad_min_lead_is_refused(d):
+    b = _incumbent()
+    with pytest.raises((ValueError, TypeError)):
+        paired.paired_test([x + 0.002 for x in b], b, m=1, min_lead_ann=d)
+
+
+@pytest.mark.parametrize("zb", [float("nan"), True, "1", [1.0]])
+def test_bad_z_bound_is_refused(zb):
+    b = _incumbent()
+    with pytest.raises((ValueError, TypeError)):
+        paired.paired_test([x + 0.002 for x in b], b, m=1, z_bound=zb)
+
+
+# ---- t_to_z -----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("t", [-3, -0.5, 0, 0.5, 3, 30])
+def test_t_to_z_is_exact_for_one_degree_of_freedom(t):
+    q = 0.5 - math.atan(t) / math.pi                     # the Cauchy's upper tail
+    assert paired.t_to_z(t, 1) == pytest.approx(-overfit.ND.inv_cdf(q), abs=1e-9)
+
+
+def test_t_to_z_rises_with_t_and_is_zero_at_zero():
+    for df in (1, 2, 5, 59, 251):
+        zs = [paired.t_to_z(t, df) for t in (-6, -3, -1, -0.1, 0, 0.1, 1, 3, 6, 40)]
+        assert zs == sorted(zs) and len(set(zs)) == len(zs)
+        assert paired.t_to_z(0, df) == pytest.approx(0.0, abs=1e-12)
+
+
+def test_t_to_z_is_odd_and_a_known_value():
+    assert paired.t_to_z(-2.5, 7) == pytest.approx(-paired.t_to_z(2.5, 7), abs=1e-9)
+    # t table: the one-sided 5% point of t with 10 df is 1.812461; the 2.5% point of t with 2 df is 4.302653
+    assert paired.t_to_z(1.812461, 10) == pytest.approx(1.6448536, abs=1e-5)
+    assert paired.t_to_z(4.302653, 2) == pytest.approx(1.959964, abs=1e-5)
+
+
+def test_t_to_z_is_close_to_t_at_a_million_degrees_of_freedom():
+    for t in (-2, 2):
+        assert paired.t_to_z(t, 1_000_000) == pytest.approx(t, abs=1e-3)
+
+
+def test_t_to_z_far_tail_and_limits():
+    assert paired.t_to_z(1e300, 3) > 30
+    assert paired.t_to_z(float("inf"), 5) == math.inf
+    assert paired.t_to_z(float("-inf"), 5) == -math.inf
+    assert paired.t_to_z(10, 59) < 10 and paired.t_to_z(10, 59) > 5      # heavy tail: z below t
+
+
+@pytest.mark.parametrize("t,df", [(float("nan"), 5), (1.0, 0), (1.0, -3), (1.0, float("nan")), (1.0, True)])
+def test_t_to_z_bad_input_is_refused(t, df):
+    with pytest.raises((ValueError, TypeError)):
+        paired.t_to_z(t, df)

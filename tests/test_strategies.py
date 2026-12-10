@@ -730,3 +730,15 @@ def test_mu_j_tsmom_compares_the_last_close_with_the_one_exactly_months_back():
     # a close exactly equal to the one `months` back is not above it: cash
     assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 50]), ctx(True)) == {"SPY": 0.0}
     assert s.target_weights(bars_for([5, 5, 5, 50, 20, 30, 51]), ctx(True)) == {"SPY": 1.0}
+
+
+# ---- 32.4 (A4): VolTarget's default look-back --------------------------------------------------------------------
+
+def test_mu3_strategies_110_vol_target_built_without_a_lookback_looks_back_21_returns():
+    from engine.strategies import periods_per_year
+    v = VolTarget(BuyAndHold("SPY"), target=0.15, periods=periods_per_year("SPY"))     # as paper_rules.build builds it
+    assert v.lookback == 21
+    calm = [100 * (1.0005 ** i) for i in range(30)]
+    wk = Context(NOW, False, True)
+    assert v.scale(daily(calm[:22]), wk) == 1.0            # 22 closes: 21 returns, enough
+    assert v.scale(daily(calm[:21]), wk) == 0.0            # 21 closes: 20 returns, one short

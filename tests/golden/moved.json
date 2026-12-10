@@ -1,1 +1,135 @@
-[]
+[
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "after_tax_total_return",
+  "old": 0.9230888698170812,
+  "new": 0.9228034635769828,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "cagr",
+  "old": 0.08390250298465207,
+  "new": 0.0838818767802445,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "dd_ratio",
+  "old": 0.7578688102682176,
+  "new": 0.7580077312659315,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "end_equity",
+  "old": 4100.647922306256,
+  "new": 4099.952562383271,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "max_drawdown",
+  "old": 0.2561133381904461,
+  "new": 0.25616028499705323,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "realised_pnl",
+  "old": 1060.2924278003914,
+  "new": 1059.773480122102,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "return_diff",
+  "old": -1.4063786402061407,
+  "new": -1.4067263201676332,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "shortfall",
+  "old": 1.4063786402061407,
+  "new": 1.4067263201676332,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0006 SPY trend 10 months",
+  "metric": "total_return",
+  "old": 1.0503239611531279,
+  "new": 1.0499762811916353,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "after_tax_total_return",
+  "old": 2.397951900490317,
+  "new": 2.397406035338756,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "cagr",
+  "old": 0.16507241737190004,
+  "new": 0.16504977029012324,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "cvar95",
+  "old": 0.02364636334981047,
+  "new": 0.02364654225223248,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "cvar_ratio",
+  "old": 0.8650491732928123,
+  "new": 0.8650557180367111,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "dd_ratio",
+  "old": 0.6878925451540936,
+  "new": 0.6879755496043325,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "end_equity",
+  "old": 7804.5452789361125,
+  "new": 7803.193410881434,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "max_drawdown",
+  "old": 0.23246563741472054,
+  "new": 0.23249368784580743,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "realised_pnl",
+  "old": 4202.6728248144955,
+  "new": 4201.588917516339,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "return_diff",
+  "old": 0.4455700381087877,
+  "new": 0.44489410408144847,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ },
+ {
+  "row": "0026 QQQ hold vol target 0.2",
+  "metric": "total_return",
+  "old": 2.9022726394680562,
+  "new": 2.901596705440717,
+  "file": "docs/experiments/analysis-sell-fees-2026-12-10.md"
+ }
+]

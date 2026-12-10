@@ -409,3 +409,64 @@ def test_mu_g_run_multi_moves_a_weekly_rule_only_on_the_last_session_of_a_week(t
     b, led = setup(tmp_path)
     run_multi(TrendSMAWeekly("SPY", weeks=2), {"SPY": bars}, b, led, ds[0], ds[-1])
     assert _decision_dates(led) == [ds[0].isoformat(), ds[9].isoformat(), ds[19].isoformat(), ds[24].isoformat()]
+
+
+# ---- 32.4 (A4): severity 3 pins on run_multi's guards and sizing buffer ------------------------------------------
+
+class _Halves:
+    """Half in A, half in B, from the first decision on: two buys and no sell."""
+    def target_weights(self, bars, ctx):
+        return {"A": 0.5, "B": 0.5}
+
+
+def _mu3_costs():
+    return costs(half_spread_bps=10, slippage_bps=5)             # the runner's sizing buffer is 0.0015 on top of 0.005
+
+
+def test_mu3_backtest_13_22_run_multi_with_no_session_between_the_dates_raises(tmp_path):
+    b, led = setup(tmp_path)
+    with pytest.raises(ValueError, match="no sessions between start and end"):
+        run_multi(BuyAndHold("SPY"), {"SPY": BARS, "IEF": IEF}, b, led, date(2030, 1, 1), date(2030, 2, 1))
+    with pytest.raises(ValueError, match="no sessions between start and end"):
+        run_multi(BuyAndHold("SPY"), {"SPY": BARS}, b, led, MD[5], MD[2])         # an end before the start
+    assert list(led) == []
+
+
+def test_mu3_backtest_26_run_multi_cuts_a_buy_to_cash_only_after_a_sell(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 5)
+    a = make_bars(ds, [100.0] * 5, opens=[100.0, 103.0, 100.0, 100.0, 100.0], symbol="A")    # A gaps up 3% at the first fill
+    bb = make_bars(ds, [50.0] * 5, symbol="B")
+    b, led = setup(tmp_path, cost=_mu3_costs())
+    run_multi(_Halves(), {"A": a, "B": bb}, b, led, ds[0], ds[-1])
+    notes = [r["payload"] for r in led if r["kind"] == "note"]
+    assert not [n for n in notes if n.get("msg") == "switch buy cut to cash after sells"]    # no sell came first
+    assert [(f["symbol"], f["side"]) for f in fills(led)] == [("A", "buy"), ("B", "buy")]
+
+
+def test_mu3_backtest_59_62_116_run_multi_cuts_a_buy_after_a_sell_to_cash_over_price_with_the_buffer_added(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 6)
+    a = make_bars(ds, [100, 100, 100, 90, 90, 90], opens=[100, 100, 100, 90, 90, 90], symbol="A")   # A gaps down 10%
+    bb = make_bars(ds, [33.0] * 6, symbol="B")
+    b, led = setup(tmp_path, cost=_mu3_costs())
+    run_multi(_Switch(), {"A": a, "B": bb}, b, led, ds[0], ds[-1])
+    from engine.strategies import floor_qty
+    fl = fills(led)
+    a_buy, a_sell = [f for f in fl if f["symbol"] == "A" and f["side"] == "buy"][0], \
+                    [f for f in fl if f["symbol"] == "A" and f["side"] == "sell"][0]
+    cash_after_sell = 10_000 - a_buy["qty"] * a_buy["price"] + a_sell["qty"] * a_sell["price"]
+    room = floor_qty(cash_after_sell / (33.0 * (1 + 0.005 + 0.0015)))       # est price, the 0.5% allowance and the cost margin
+    cut = [r["payload"] for r in led if r["kind"] == "note" and r["payload"].get("msg") == "switch buy cut to cash after sells"]
+    assert len(cut) == 1 and cut[0]["symbol"] == "B" and cut[0]["qty"] == room and cut[0]["sized_qty"] > room
+    b_buy = [f for f in fl if f["symbol"] == "B" and f["side"] == "buy"]
+    assert len(b_buy) == 1 and b_buy[0]["qty"] == room
+    assert not [r for r in led if r["kind"] == "refusal"]
+
+
+def test_mu3_backtest_52_143_run_multi_sizes_orders_with_the_cost_margin_added_to_the_allowance(tmp_path):
+    ds = weekdays(date(2021, 1, 4), 5)
+    spy = make_bars(ds, [100.0] * 5)
+    b, led = setup(tmp_path, cost=_mu3_costs())
+    run_multi(BuyAndHold("SPY"), {"SPY": spy, "IEF": make_bars(ds, [50.0] * 5, symbol="IEF")}, b, led, ds[0], ds[-1])
+    from engine.strategies import floor_qty
+    [f] = fills(led)
+    assert f["qty"] == floor_qty(10_000 / (100.0 * (1 + 0.005 + 0.0015)))

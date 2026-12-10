@@ -591,3 +591,26 @@ def test_mu_f_the_derisk_cap_counts_an_option_contract_as_100_shares():
     assert not d.allowed and any("de-risk" in r for r in d.reasons)
     d = check(order(**opt, qty=101), state(equity=eq, cash=eq), lim)     # not de-risked: the plain cap, 10,100 > 10,000
     assert not d.allowed and any("max_position_pct" in r for r in d.reasons)
+
+
+# --- 32.5 (severity 3 pins; green on today's code) ---
+
+@pytest.mark.parametrize("key", ["derisk_drawdown_pct", "derisk_resume_pct", "halt_drawdown_pct",
+                                 "derisk_exposure_factor"])
+@pytest.mark.parametrize("bad", [0, -1, True, float("nan")])
+def test_mu3_governor_14_zero_negative_or_boolean_drawdown_limits_are_refused_at_load(key, bad):
+    # Zero for the resume percent or the exposure factor passes the ordering checks (0 < 15 < 22 <= 100,
+    # 0 <= 1) and is stopped only by the positive-number check.
+    from engine.governor import validate_limits
+    validate_limits(limits())                                 # the control: today's limits load
+    with pytest.raises(LimitsError, match="must be positive numbers"):
+        validate_limits(limits(**{key: bad}))
+
+
+def test_mu3_governor_108_resume_percent_equal_to_the_derisk_percent_is_refused_at_load():
+    from engine.governor import validate_limits
+    validate_limits(limits(derisk_resume_pct=14, derisk_drawdown_pct=15))     # one below: loads
+    with pytest.raises(LimitsError, match="derisk_resume_pct < derisk_drawdown_pct"):
+        validate_limits(limits(derisk_resume_pct=15, derisk_drawdown_pct=15))
+    with pytest.raises(LimitsError, match="derisk_resume_pct < derisk_drawdown_pct"):
+        validate_limits(limits(derisk_resume_pct=16, derisk_drawdown_pct=15))
