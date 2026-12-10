@@ -130,18 +130,18 @@ date: 2026-12-10
 
 ## Edit plan/32-severity-3-mutation-gaps.md
 ~~~ old
-· closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7, 26.22, 28.8
+· closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7
 ~~~
 ~~~ new
-· closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7, 26.22, 28.8, 32.?avg-last, 32.?refuse-a, 32.?refuse-b
+· closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7, 32.?avg-last, 32.?refuse-a, 32.?refuse-b
 ~~~
 
 ## Edit plan/README.md
 ~~~ old
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 ~~~
 ~~~ new
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 - **24.?occ-ascii** · review PR 173 M1: the option symbol patterns match ASCII digits only
 - **26.?clip-end** · review PR 166 M1: the crypto buy clip always terminates
 - **32.?avg-last** · review finding: pin the broker's last-share average cost (28.8 left it open)
