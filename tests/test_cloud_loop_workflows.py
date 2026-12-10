@@ -47,7 +47,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
-    "paper-run.yml": "eae1137a426412ccb1b09215fdeaa3a88eace954",
+    "paper-run.yml": "a6534abc7b87a935b15626d8f3ee793d05b8ac75",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1141,3 +1141,12 @@ def test_a19_the_have_step_reports_present_only_for_a_nonempty_ledger_file(tmp_p
     assert outcome(None) == "present=false"
     assert outcome("") == "present=false"
     assert outcome('{"n": 1}\n') == "present=true"
+
+
+# ---- 20.4 (plan/20, A6): the paper run follows the daily loop ----------------------------------------
+
+def test_a6_paper_run_is_scheduled_after_the_daily_sim_and_the_loop_tuesday_to_saturday_utc():
+    sched = triggers(load("paper-run.yml"))["schedule"]
+    assert sched == [{"cron": "15 1 * * 2-6"}]
+    sim = triggers(load("daily-sim.yml"))["schedule"][0]["cron"]
+    assert sim == "10 0 * * 2-6"          # the simulation, then the loop (~00:30 UTC), then the paper run
