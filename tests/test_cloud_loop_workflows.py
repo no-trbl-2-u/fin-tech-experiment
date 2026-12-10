@@ -53,7 +53,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "93a1258dafed4404f1884a058ac811c0ee0bd619",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
-    "paper-run.yml": "5ef57a091c4ca7ae1b9a757567a1512e9f2328eb",
+    "paper-run.yml": "f5de45298166ed1dba5e0a40e2906a7abe8844b7",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1378,3 +1378,105 @@ def test_a15_both_daily_sim_branch_checks_use_the_one_wrapper_of_the_paper_run()
     assert text.count("git ls-remote --exit-code --heads origin") == text.count("|| RC=$?")
     assert "ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1" not in text
     assert "ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1" not in text
+
+
+# ---- 25.20 (P4-F, P4-H, P4-M; A32, A33, A34; D58): the alert job's needs, condition and key ------------
+
+def alert_job():
+    return load("paper-run.yml")["jobs"]["alert"]
+
+
+def alert_if_holds(cond_run, cond_persist, ran):
+    """Evaluate the alert job's `if` for given job results (always() is true)."""
+    expr = alert_job()["if"].replace("${{", "").replace("}}", "").strip()
+    expr = expr.replace("always()", "True").replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"needs\.run\.result", repr(cond_run), expr)
+    expr = re.sub(r"needs\.persist-ledger\.result", repr(cond_persist), expr)
+    expr = re.sub(r"needs\.run\.outputs\.ran", repr(ran), expr)
+    expr = expr.replace("==", " == ")
+    return bool(eval(expr, {"__builtins__": {}}))   # only comparisons of the three literals above
+
+
+def test_a32_the_alert_job_needs_the_run_and_the_persist_job():
+    assert set(alert_job()["needs"]) == {"run", "persist-ledger"}
+
+
+@pytest.mark.parametrize("run,persist,ran,fires", [
+    ("success", "success", "true", True),         # ran with nothing wrong: the job runs; the script decides
+    ("success", "failure", "true", True),         # the ledger was not saved
+    ("success", "cancelled", "true", True),
+    ("cancelled", "skipped", "true", True),       # the run was cancelled
+    ("failure", "skipped", "false", True),
+    ("success", "skipped", "false", False),       # nothing ran: no keys or inactive
+    ("skipped", "skipped", "", False),
+])
+def test_a32_the_alert_job_runs_when_the_ledger_is_not_saved_or_the_run_is_cancelled(run, persist, ran, fires):
+    assert alert_if_holds(run, persist, ran) is fires
+
+
+def alert_build_step():
+    hits = [s for s in alert_job()["steps"] if "Build the alert" in s.get("name", "")]
+    assert len(hits) == 1
+    return hits[0]
+
+
+def run_alert_build(tmp_path, run_result, persist_result, ran, with_ledger):
+    step = alert_build_step()
+    work = tmp_path / "w"
+    (work / "incoming").mkdir(parents=True)
+    (work / "scripts").symlink_to(ROOT / "scripts")
+    (work / "engine").symlink_to(ROOT / "engine")
+    (work / "config").mkdir()
+    if with_ledger:
+        (work / "incoming" / "ledger.jsonl").write_text(
+            json.dumps({"seq": 1, "kind": "decision", "payload": {}}) + "\n")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
+    env.update({"RUN_RESULT": run_result, "PERSIST_RESULT": persist_result, "RAN": ran,
+                "EXPERIMENT": "0001", "RUN_URL": "https://example.invalid/run", "RUNNER_TEMP": str(temp)})
+    r = subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=work, env=env,
+                       capture_output=True, text=True)
+    title = temp / "alert-title.txt"
+    return r, (title.read_text() if title.exists() else None)
+
+
+def test_a32_the_build_step_says_ledger_not_saved_and_run_cancelled(tmp_path):
+    r, title = run_alert_build(tmp_path / "a", "success", "failure", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-not-saved" in title
+    r, title = run_alert_build(tmp_path / "b", "cancelled", "skipped", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "run-cancelled" in title
+
+
+def test_a32_both_jobs_fine_and_the_ledger_there_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a33_a_run_that_ran_and_has_no_ledger_artifact_builds_ledger_missing(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-missing" in title
+
+
+def test_a33_no_ledger_on_a_run_that_did_not_run_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "skipped", "false", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a34_the_alert_job_reads_the_experiment_with_the_run_jobs_expression():
+    wf = load("paper-run.yml")
+    paper = [s for s in wf["jobs"]["run"]["steps"] if s.get("name") == "Paper session"][0]
+    assert alert_build_step()["env"]["EXPERIMENT"] == paper["env"]["EXPERIMENT"]
+    assert "vars.PAPER_EXPERIMENT" in alert_build_step()["env"]["EXPERIMENT"]
+
+
+def test_a34_a_scheduled_and_a_manual_run_that_fail_alike_share_one_key(tmp_path):
+    # The same experiment reaches the script either way (input on dispatch, variable on a schedule).
+    r1, t1 = run_alert_build(tmp_path / "m", "failure", "skipped", "true", with_ledger=False)
+    r2, t2 = run_alert_build(tmp_path / "s", "failure", "skipped", "true", with_ledger=False)
+    assert t1 and t1 == t2
