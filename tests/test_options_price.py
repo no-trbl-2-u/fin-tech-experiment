@@ -150,3 +150,20 @@ def test_compact_occ_is_the_one_key_of_a_contract():
         assert compact_occ(s) == "SPY240315C00500000"
     with pytest.raises(OptionsError):
         compact_occ("SPY")
+
+
+# ---- 32.7 (A8): the severity 3 survivors of 32.6's run in engine/options.py ---------------------------------
+
+def test_mu3_options_216_realised_vol_on_returns_that_do_not_average_zero():
+    # closes 100, 102, 101, 104, 103: log returns 0.0198026273, -0.0098522964, 0.0292703823, -0.0096619109;
+    # mean 0.0073897006; sample variance (n - 1 = 3) 0.000406962966; vol = sqrt(var * 252) = 0.3202415767.
+    # #216 (r + mean) gives a larger figure (the mean is not zero).
+    assert realised_vol([100, 102, 101, 104, 103], 4) == pytest.approx(0.3202415767, abs=1e-9)
+
+
+@pytest.mark.parametrize("daily", [float("nan"), float("inf"), True, "0.0001", -1, -2.0])
+def test_mu3_options_32_93_94_annual_rate_refuses_what_is_not_a_daily_rate(daily):
+    # Taken on the review of PR 180 (plot-review-priority). A NaN would also be refused later by bs_price, but a
+    # bool reads as 1 (a 100% day) and -1 crashes in log1p with ValueError: annual_rate must refuse each itself.
+    with pytest.raises(OptionsError, match="daily rate"):
+        annual_rate(daily)
