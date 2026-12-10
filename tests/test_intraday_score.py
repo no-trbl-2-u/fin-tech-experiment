@@ -214,3 +214,158 @@ def test_cash_earns_nothing_in_the_gated_run_and_tbill_variant_is_beside():
     assert out["strategy"]["total_return"] == 0.0                 # D122
     assert out["tbill"]["metrics"]["total_return"] == pytest.approx(1.0002 ** len(DAYS) - 1)
     assert score.score_run(r, SPY_DOWN)["tbill"] is None
+
+
+# --- A14: every figure beside the gate, on a hand-made run ------------------------------------------------------
+
+D0 = date(2024, 1, 5)                                   # a Friday: the baseline
+S1, S2, S3 = date(2024, 1, 8), date(2024, 1, 9), date(2024, 1, 10)
+FLATSPY = [Spy(D0, 100.0), Spy(S1, 101.0), Spy(S2, 100.0), Spy(S3, 102.0)]
+
+
+def hand(costs=ZERO, risk=0.5, mult=1, **extra):
+    t = [
+        {"date": S1, "symbol": "AAA", "shares": 100, "equity": 2000.0,
+         "trade": sim.Trade(time(10, 0), 10.0, 9.5, 11.0, time(10, 30), 11.0, "target")},
+        {"date": S2, "symbol": "BBB", "shares": 100, "equity": 2100.0,
+         "trade": sim.Trade(time(10, 0), 10.0, 9.5, 11.0, time(11, 0), 9.5, "stop")},
+        {"date": S2, "symbol": "CCC", "shares": 100, "equity": 2100.0,
+         "trade": sim.Trade(time(10, 30), 10.0, 9.5, 11.0, time(11, 30), 10.5, "flat")},
+    ]
+    r = {"version": "h", "rule": {"range_minutes": 5, "target_r": 1}, "settings": sim.run_settings(2000, risk, mult),
+         "costs": costs, "baseline": D0, "session_closes": {S1: time(16, 0), S2: time(16, 0), S3: time(16, 0)},
+         "trades": t, "skips": {"no_open_bar": 4, "zero_shares": 2, "governor_refused": 1, "halt": 0},
+         "max_position_pct": 25}
+    r.update(extra)
+    return r
+
+
+def fig(**kw):
+    return score.score_run(hand(**kw), FLATSPY, rf=kw.get("rf"))["figures"]
+
+
+def test_a14_trades_by_outcome_and_win_rate():
+    f = fig()
+    assert f["trades"] == 3
+    assert f["outcomes"] == {"target": 1, "stop": 1, "gap_stop": 0, "flat": 1, "flat_missing_bar": 0}
+    assert f["win_rate"] == pytest.approx(2 / 3)
+
+
+def test_a14_average_r_and_its_90_percent_interval():
+    f = fig()
+    assert f["avg_r"] == pytest.approx((2 - 1 + 1) / 3)
+    lo, hi = f["avg_r_interval_90"]
+    assert -1 <= lo <= f["avg_r"] <= hi <= 2
+    assert f == fig()                                    # seeded: the same twice
+
+
+def test_a14_exposure_is_session_minutes_with_any_position_open():
+    # 30 min on day 1, 10:00 to 11:30 (the two overlap) on day 2, none on day 3, of 3 x 390
+    assert fig()["exposure"] == pytest.approx((30 + 90) / (3 * 390))
+
+
+def test_a14_exposure_uses_the_early_close_length():
+    r = hand(session_closes={S1: time(13, 0), S2: time(13, 0), S3: time(13, 0)})
+    assert score.score_run(r, FLATSPY)["figures"]["exposure"] == pytest.approx(120 / (3 * 210))
+
+
+def test_a14_turnover_is_dollars_traded_over_average_equity_per_year():
+    traded = 100 * (10 + 11) + 100 * (10 + 9.5) + 100 * (10 + 10.5)
+    assert fig()["turnover_per_year"] == pytest.approx(traded / 2100.0 / (5 / 365.25))
+
+
+def test_a14_cost_share_is_costs_over_gross_profit_and_loss():
+    f = fig()
+    assert f["cost_share"] == 0.0
+    c = sim.CostSet(Decimal(10), Decimal(5), Decimal(0), 1)
+    f = fig(costs=c)
+    cost = 100 * (10 * 0.0015 + 11 * 0.0015) + 100 * (10 * 0.0015 + 9.5 * 0.0015) + 100 * (10 * 0.0015 + 10.5 * 0.0015)
+    assert f["cost_usd"] == pytest.approx(cost)
+    assert f["cost_share"] == pytest.approx(cost / (100 + 50 + 50))
+
+
+def test_a14_fills_pay_the_costs_in_the_curve():
+    c = sim.CostSet(Decimal(10), Decimal(5), Decimal(1), 1)
+    r = score.score_run(hand(costs=c), FLATSPY)
+    zero = score.score_run(hand(), FLATSPY)
+    assert zero["strategy"]["end_equity"] - r["strategy"]["end_equity"] == pytest.approx(
+        r["figures"]["cost_usd"])
+    assert r["figures"]["cost_usd"] > 3 * 2                      # the commissions are in
+
+
+def test_a14_year_table_has_return_spy_drawdown_trades():
+    (row,) = fig()["years"]
+    assert row["year"] == 2024 and row["trades"] == 3
+    assert row["return"] == pytest.approx(2100 / 2000 - 1) and row["spy_return"] == pytest.approx(0.02)
+    assert row["max_drawdown"] == 0.0
+
+
+def test_a14_year_table_splits_at_the_new_year():
+    days = [date(2024, 12, 30), date(2024, 12, 31), date(2025, 1, 2)]
+    bars = [Spy(date(2024, 12, 27), 100.0), Spy(days[0], 100.0), Spy(days[1], 110.0), Spy(days[2], 99.0)]
+    r = hand(baseline=date(2024, 12, 27), session_closes={d: time(16, 0) for d in days})
+    for rec, d in zip(r["trades"], (days[0], days[1], days[2])):
+        rec["date"] = d
+    rows = score.score_run(r, bars)["figures"]["years"]
+    assert [x["year"] for x in rows] == [2024, 2025]
+    assert rows[0]["trades"] == 2 and rows[1]["trades"] == 1
+    assert rows[0]["spy_return"] == pytest.approx(0.10) and rows[1]["spy_return"] == pytest.approx(99 / 110 - 1)
+    assert rows[0]["return"] == pytest.approx(2050 / 2000 - 1) and rows[1]["return"] == pytest.approx(2100 / 2050 - 1)
+
+
+def test_a14_intraday_drawdown_from_the_marks_else_not_known():
+    marks = [(S1, 2000.0), (S1, 2100.0), (S1, 1890.0), (S2, 2000.0)]
+    assert fig(marks=marks)["intraday_max_drawdown"] == pytest.approx(0.1)
+    assert fig()["intraday_max_drawdown"] is None
+
+
+def test_a14_after_tax_return_at_24_percent_on_net_realised_gain():
+    assert fig()["after_tax_return"] == pytest.approx((2100 - 0.24 * 100) / 2000 - 1)
+
+
+def test_a14_tbill_variant_credits_cash_beside_the_gate():
+    rf = {D0: 0.001, S1: 0.001, S2: 0.001, S3: 0.001}
+    r = score.score_run(hand(), FLATSPY, rf=rf)
+    assert r["strategy"]["end_equity"] == 2100.0                 # the gated curve earns nothing on cash
+    eq = 2000.0
+    for pnl in (100, 0, 0):
+        eq = eq * 1.001 + pnl
+    assert r["tbill"]["metrics"]["end_equity"] == pytest.approx(eq)
+    assert set(r["tbill"]["verdict"]) >= {"gate_pass"}
+
+
+def test_a14_skip_counts_listed_by_the_entry_are_carried():
+    sk = fig()["skips"]
+    assert sk["no_open_bar"] == 4 and sk["zero_shares"] == 2 and sk["governor_refused"] == 1 and sk["halt"] == 0
+    assert set(sk) >= {"no_open_bar", "range_bar_missing", "stop_too_tight", "entry_at_or_below_stop",
+                       "zero_shares", "governor_refused", "daily_stop", "halt"}
+    assert sk["daily_stop"] is None                              # not counted: shown as not known, never as 0
+
+
+def test_a14_share_of_trades_sized_by_the_position_cap():
+    r = hand()
+    for rec in r["trades"]:
+        rec["shares"] = 50
+    assert score.score_run(r, FLATSPY)["figures"]["cap_sized_share"] == 0.0     # risk sets 20 shares, cap 50
+    r["trades"][0]["trade"] = r["trades"][0]["trade"]._replace(stop=9.9)         # risk would set 100, cap 50
+    assert score.score_run(r, FLATSPY)["figures"]["cap_sized_share"] == pytest.approx(1 / 3)
+    r["settings"] = sim.run_settings(2000, 0.25, 1)                             # 0.25%: risk sets 50 on the 9.9 stop
+    assert score.score_run(r, FLATSPY)["figures"]["cap_sized_share"] == pytest.approx(1 / 3)
+
+
+def test_a14_a_run_with_no_trades_reports_none_not_zero_division():
+    f = score.score_run(run("v", DAYS, [None] * len(DAYS)), SPY_DOWN)["figures"]
+    assert f["trades"] == 0 and f["win_rate"] is None and f["avg_r"] is None and f["avg_r_interval_90"] is None
+    assert f["cost_share"] is None and f["turnover_per_year"] is None and f["exposure"] == 0.0
+
+
+def test_report_is_plain_json_and_written_only_under_results_intraday(tmp_path):
+    res = score.score_experiment(six(), SPY_DOWN, n_attempts=6, rf={BASE: 0.0001})
+    out = tmp_path / "results" / "intraday" / "score.json"
+    score.write_report(out, res)
+    back = json.loads(out.read_text())
+    assert back["experiment_pass"] is True and back["versions"]["v0"]["runs"]["0.5%/1x"]["figures"]["trades"] == len(DAYS)
+    with pytest.raises(score.ScoreError):
+        score.write_report(tmp_path / "log" / "score.json", res)
+    with pytest.raises(score.ScoreError):
+        score.write_report(tmp_path / "results" / "score.json", res)

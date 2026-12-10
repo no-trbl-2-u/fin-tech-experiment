@@ -189,7 +189,7 @@ def _figures(run, curve, bcurve):
     return {
         "trades": n, "outcomes": outcomes,
         "win_rate": (sum(1 for r in rows if r[0] > 0) / n) if n else None,
-        "avg_r": (sum(rs) / len(rs)) if rs else None,
+        "avg_r": float(sum(rs) / len(rs)) if rs else None,
         "avg_r_interval_90": _bootstrap([float(x) for x in rs]),
         "exposure": _exposure(run),
         "turnover_per_year": float(sum(r[3] for r in rows)) / avg_eq / years if n and years > 0 and avg_eq else None,
