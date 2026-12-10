@@ -26,6 +26,7 @@ from engine.paired import paired_test  # noqa: E402
 
 CUT = holdout.TUNING_END
 INC = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
+OFF30_4 = dict(ar_phi=0.0, acf_paths=0, boot_paths=0)   # chunk 30.4's readings, off in the older tests
 SMALL_RULES = [{"symbol": "SPY", "strategy": "buyhold"}, {"symbol": "QQQ", "strategy": "buyhold"}, INC]
 
 
@@ -40,7 +41,7 @@ def _small_inputs(tmp_path, n_before=300, n_after=0):
 
 def _small(tmp_path, out, seed=7, **kw):
     args = dict(_small_inputs(tmp_path), seed=seed, paths=2, paths_noedge=2, horizons=(65,), edges=(0.10,),
-                recipes=("grw",), out_path=out, size_walks=0, leads=(), worse=0)
+                recipes=("grw",), out_path=out, size_walks=0, leads=(), worse=0, **OFF30_4)
     args.update(kw)
     return pm.run_measure(**args)
 
@@ -202,7 +203,7 @@ def test_no_bar_after_the_cut_reaches_a_generator_and_the_sealed_file_is_refused
         real = getattr(pp, name)
         monkeypatch.setattr(pp, name, lambda params, n, rng, _r=real: (seen.append(params), _r(params, n, rng))[1])
     pm.run_measure(**inputs, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(), recipes=("grw", "block_shuffle"),
-                   out_path=tmp_path / "o.json", size_walks=0)
+                   out_path=tmp_path / "o.json", size_walks=0, **OFF30_4)
     assert len(seen) == 2
     for p in seen:
         assert max(p["dates"]) <= CUT and len(p["rs"]) == len(p["dates"]) - 1 == 299
@@ -211,7 +212,7 @@ def test_no_bar_after_the_cut_reaches_a_generator_and_the_sealed_file_is_refused
     sealed.write_text(inputs["spy_path"].read_text(encoding="utf-8"), encoding="utf-8")
     with pytest.raises(DataError):
         pm.run_measure(**{**inputs, "spy_path": sealed}, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(),
-                       recipes=("grw",), out_path=tmp_path / "o2.json", size_walks=0)
+                       recipes=("grw",), out_path=tmp_path / "o2.json", size_walks=0, **OFF30_4)
     assert not (tmp_path / "o2.json").exists()
 
 
@@ -235,7 +236,7 @@ def test_incumbent_not_in_the_candidates_is_refused(tmp_path):
                                         encoding="utf-8")
     with pytest.raises(ValueError):
         pm.run_measure(**inputs, seed=1, paths=1, paths_noedge=1, horizons=(62,), edges=(), recipes=("grw",),
-                       out_path=tmp_path / "o.json", size_walks=0)
+                       out_path=tmp_path / "o.json", size_walks=0, **OFF30_4)
 
 
 # =========================================================================================================
@@ -518,3 +519,159 @@ def test_edges_below_the_smallest_lead_are_named(tmp_path):
         assert e["below"] in (True, False, None) and e["edge_sharpe"] > 0
     assert any(e["below"] for e in doc["edge_reach"])           # 2% a year is a small Sharpe: below a lead of 0.25 to 3
     assert "2% a year" in doc["edge_reach_note"] and "10% a year" in doc["edge_reach_note"]
+
+
+# =========================================================================================================
+# plan/30, chunk 30.4: autocorrelation of the data and of the rule differences, the AR(1) cell and the
+# bootstrap check (A6). Seed 20261209 throughout; small counts so each test runs well under 2 s.
+# =========================================================================================================
+
+def _ar1(n, phi, seed=SEED30):
+    return pm.ar1_series(n, phi, random.Random(seed))
+
+
+def test_reader_never_sees_a_row_after_the_cut_and_the_sealed_file_is_refused(tmp_path, monkeypatch):
+    inputs = _small_inputs(tmp_path, n_before=300, n_after=40)
+    seen = []
+    real = pm.acf
+    monkeypatch.setattr(pm, "acf", lambda x, lags=pm.LAGS: (seen.append(len(x)), real(x, lags))[1])
+    got = pm.return_autocorrelations(inputs["spy_path"], inputs["qqq_path"])
+    assert seen == [299, 299]                                   # 300 bars before the cut, 299 returns, none after
+    assert got["last_date"] <= CUT.isoformat() and got["n"] == 299
+    for f in (inputs["spy_path"], inputs["qqq_path"]):         # the same numbers as from files cut by hand
+        rows = f.read_text(encoding="utf-8").splitlines()
+        f.write_text("\n".join(r for r in rows if r.startswith("date") or r[:10] <= CUT.isoformat()) + "\n", encoding="utf-8")
+    assert pm.return_autocorrelations(inputs["spy_path"], inputs["qqq_path"]) == got
+    sealed = tmp_path / "data" / "sealed" / "holdout.csv"
+    sealed.parent.mkdir(parents=True)
+    sealed.write_text(inputs["spy_path"].read_text(encoding="utf-8"), encoding="utf-8")
+    with pytest.raises(DataError):
+        pm.return_autocorrelations(sealed, inputs["qqq_path"])
+
+
+def test_the_reader_gives_lags_1_to_21_and_the_band():
+    r = pm.acf(_ar1(500, 0.0), pm.LAGS)
+    assert len(r) == 21 and all(abs(v) < 1 for v in r)
+    rho = pm.acf([1.0, -1.0] * 50, 3)                           # alternating: lag 1 near -1, lag 2 near +1
+    assert rho[0] < -0.95 and rho[1] > 0.95
+    assert pm.band(400) == pytest.approx(1.96 / 20)
+
+
+def test_an_ar1_series_of_phi_0_1_has_a_lag_1_estimate_near_0_1():
+    x = _ar1(20_000, 0.1)
+    assert abs(pm.acf(x, 1)[0] - 0.1) < 0.03
+    assert abs(pm.acf(_ar1(20_000, 0.0), 1)[0]) < 0.03
+
+
+def test_block_length_is_within_1_and_n_over_3_and_longer_under_dependence():
+    n = 600
+    iid, dep = _ar1(n, 0.0), _ar1(n, 0.5)
+    b0, b5 = pm.block_length(iid), pm.block_length(dep)
+    assert 1 <= b0 <= n / 3 and 1 <= b5 <= n / 3
+    assert isinstance(b0, int) and isinstance(b5, int)
+    assert b5 > b0, (b0, b5)
+    assert pm.block_length([0.01] * 50) == 1                    # no spread: the shortest block
+    assert pm.block_length([0.01, -0.02, 0.03]) == 1             # too few points for a lag window
+    for m in (59, 60, 100):                                     # the cap n/3 binds on a very persistent series
+        walk = [sum(_ar1(m, 0.0)[:i + 1]) for i in range(m)]
+        assert 1 <= pm.block_length(walk) <= m / 3
+
+
+def test_politis_white_constants_on_a_known_autocovariance():
+    # Politis and White (2004) p. 56 to 59: G = sum lam(k/M) |k| R(k), g(0) = sum lam(k/M) R(k), D_CB = 4/3 g(0)^2,
+    # b = (2 G^2 / D_CB)^(1/3) n^(1/3); flat-top lam = 1 up to 1/2, 2 (1 - |t|) from 1/2 to 1.
+    assert [pm.flat_top(t) for t in (0, 0.25, 0.5, 0.75, 1.0, 1.5)] == [1.0, 1.0, 1.0, 0.5, 0.0, 0.0]
+    phi, M, n = 0.5, 4, 1000
+    R = [phi ** k / (1 - phi ** 2) for k in range(M + 1)]
+    lam = [pm.flat_top(k / M) for k in range(M + 1)]
+    G = 2 * sum(lam[k] * k * R[k] for k in range(1, M + 1))
+    g0 = R[0] + 2 * sum(lam[k] * R[k] for k in range(1, M + 1))
+    want = (2 * G * G / (4 / 3 * g0 * g0)) ** (1 / 3) * n ** (1 / 3)
+    assert pm.cb_length_from_autocov(R, M, n) == pytest.approx(want, rel=1e-12)
+    assert pm.cb_length_from_autocov([1.0, 0.0, 0.0], 2, 100) == pytest.approx(0.0, abs=1e-12)   # no dependence: G = 0
+
+
+def test_a_bootstrap_with_one_seed_gives_one_answer():
+    rng = random.Random(SEED30)
+    c = [rng.gauss(0.0005, 0.01) for _ in range(80)]
+    i = [rng.gauss(0.0004, 0.01) for _ in range(80)]
+    a = pm.bootstrap_z(c, i, np_rng(1), resamples=60)
+    b = pm.bootstrap_z(c, i, np_rng(1), resamples=60)
+    d = pm.bootstrap_z(c, i, np_rng(2), resamples=60)
+    assert a == b and a != d
+    z, blk = a
+    assert math.isfinite(z) and 1 <= blk <= 80 / 3
+    assert pm.bootstrap_z([0.01] * 80, i, np_rng(1), resamples=60) is None      # no spread: cannot judge
+
+
+def np_rng(k):
+    import numpy as np
+    return np.random.default_rng(k)
+
+
+def test_the_ar1_cell_is_asset_returns_with_phi_0_1_and_the_windows_scale(tmp_path):
+    spy, qqq = _files_for_ar(tmp_path)
+    params = pp.tuning_params(spy, qqq)
+    a, b = pm.grw_ar1(params, 20_000, random.Random(SEED30), 0.1)
+    assert abs(pm.acf(a, 1)[0] - 0.1) < 0.03 and abs(pm.acf(b, 1)[0] - 0.1) < 0.03
+    g, _ = pp.grw(params, 20_000, random.Random(SEED30))
+    assert abs(pm.overfit.sd(a) / pm.overfit.sd(g) - 1) < 0.05                # same marginal volatility as the plain walk
+    assert pm.grw_ar1(params, 5, random.Random(1), 0.0)[0] == pp.grw(params, 5, random.Random(1))[0]
+
+
+def _files_for_ar(tmp_path):
+    from test_paired_paths import _files
+    return _files(tmp_path, n_before=400, n_after=0)[:2]
+
+
+def _extra(tmp_path, out, **kw):
+    args = dict(horizons=(65,), paths=2, paths_noedge=3, edges=(), recipes=("grw", "block_shuffle"), seed=SEED30,
+                ar_phi=0.1, acf_paths=3, boot_paths=2, boot_resamples=40)
+    args.update(kw)
+    return _small(tmp_path, out, **args)
+
+
+def test_the_run_reports_autocorrelations_the_ar_cell_and_the_bootstrap_check(tmp_path):
+    out = tmp_path / "o.json"
+    doc = _extra(tmp_path, out)
+    ac = doc["autocorrelation"]
+    assert ac["lags"] == 21 and len(ac["tuning"]["spy"]) == len(ac["tuning"]["qqq"]) == 21
+    assert ac["tuning"]["band"] == pytest.approx(1.96 / math.sqrt(ac["tuning"]["n"])) and ac["tuning"]["last_date"] <= CUT.isoformat()
+    diffs = {d["recipe"]: d for d in ac["differences"]}
+    assert set(diffs) == {"block_shuffle", pm.AR_RECIPE}
+    for d in diffs.values():
+        assert d["paths"] == 3 and d["series"] == 3 * 2 and d["n_returns"] == 64      # 2 challengers a path
+        for k in ("median", "min", "max"):
+            assert len(d[k]) == 21
+        assert all(lo <= md <= hi for lo, md, hi in zip(d["min"], d["median"], d["max"]))
+    # the AR cell: a no-edge cell of its own recipe, with every bar, and outside the default's absolute check
+    ar = [c for c in doc["cells"] if c["recipe"] == pm.AR_RECIPE]
+    assert len(ar) == 1 and ar[0]["kind"] == "noedge" and ar[0]["paths"] == 3
+    assert doc["ar_phi"] == 0.1
+    assert all(pm.AR_RECIPE not in k for r in doc["default"]["rates"].values() for k in r)
+    # the bootstrap check
+    bc = doc["bootstrap_check"]
+    assert bc["m"] == doc["K"] == 2 and bc["d"] == 0.0 and bc["paths"] == 2 and bc["resamples"] == 40
+    cells = {(c["recipe"], c["horizon"]): c for c in bc["cells"]}
+    assert set(cells) == {(r, 65) for r in ("grw", "block_shuffle", pm.AR_RECIPE)}
+    for c in cells.values():
+        assert c["looks"] == [60, 65] and c["paths"] == 2
+        assert [x["bar"] for x in c["bars"]] == ["bootstrap", "bootstrap_corr", "paired_m2_looks", "paired_m2_looks_corr"]
+        for x in c["bars"]:
+            assert x["any_change"]["n"] == 2 and 0 <= x["any_change"]["k"] <= 2
+        bl = c["block_length"]
+        assert 1 <= bl["min"] <= bl["median"] <= bl["max"] <= 64 / 3
+    assert json.loads(out.read_text(encoding="utf-8")) == doc
+
+
+def test_two_runs_with_one_seed_write_the_same_bytes_with_the_new_readings(tmp_path):
+    a, b = tmp_path / "a.json", tmp_path / "b.json"
+    _extra(tmp_path, a)
+    _extra(tmp_path, b)
+    assert a.read_bytes() == b.read_bytes()
+
+
+def test_bootstrap_looks_are_every_20_sessions_from_60_and_the_horizon():
+    assert pm.boot_looks(60) == [60] and pm.boot_looks(65) == [60, 65]
+    assert pm.boot_looks(126) == [60, 80, 100, 120, 126] and pm.boot_looks(120) == [60, 80, 100, 120]
+    assert pm.boot_looks(504)[-3:] == [480, 500, 504] and len(pm.boot_looks(504)) == 24
