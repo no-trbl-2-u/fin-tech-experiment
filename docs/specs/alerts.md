@@ -1,6 +1,6 @@
-# Spec: alerts and weekly heartbeat
+# Spec: alerts and heartbeat
 
-Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (weekly heartbeat), both Accepted.
+Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.github/workflows/heartbeat.yml`. Status: draft. ADR-0022 T7 (one GitHub issue per alert), ADR-0023 T12 (heartbeat), both Accepted.
 
 ## Alerts
 
@@ -17,7 +17,7 @@ Code: `scripts/alerts.py`, `.github/workflows/paper-run.yml` (job `alert`), `.gi
 
 ## Heartbeat
 
-Mondays 14:17 UTC and manual dispatch. Gated by the repo variable `PAPER_RUN_ACTIVE == 'true'`; unset means a notice and exit 0. When active, reads the last record of `ledger.jsonl` on `paper-ledger`; if it is older than 8 days (or the branch/file is missing) it opens, or edits and comments on, the issue `heartbeat: no paper run in N days`. Permissions: contents read, issues write.
+Monday to Friday 14:17 UTC (`17 14 * * 1-5`) and manual dispatch. Gated by the repo variable `PAPER_RUN_ACTIVE == 'true'`; unset means a notice and exit 0. When active, reads the last record of `ledger.jsonl` on `paper-ledger`; if it is strictly older than 4 days, compared in seconds (`MAX_AGE_DAYS: "4"`; a record exactly 4 days old is fresh, 4.5 days is stale; chunk 25.23, D60) (or the branch/file is missing) it opens, or edits and comments on, the issue `heartbeat: no paper run in N days`. Permissions: contents read, issues write.
 
 ## Not covered
 
@@ -25,4 +25,4 @@ SMS or email, auto-closing issues when the problem clears, a failure inside `per
 
 ## Tests (`tests/test_alerts.py`)
 
-Clean run gives no alert; an order that ends rejected, expired or canceled alerts with its status and symbol, a filled or partial one does not, an old one is not new, the key follows the statuses; failure, refusal, reconcile and stop-flag alerts; the STOP flag through the CLI in both modes (present, absent, cannot be checked, missing parent directory, empty path, no `--stop-path`); the script runs standalone from the repo root; only new records count; key stable across counts, different by category; secrets scrubbed; bounded body; CLI modes and exit codes; workflow YAML parses; permissions scoped; heartbeat gate present.
+Clean run gives no alert; an order that ends rejected, expired or canceled alerts with its status and symbol, a filled or partial one does not, an old one is not new, the key follows the statuses; failure, refusal, reconcile and stop-flag alerts; the STOP flag through the CLI in both modes (present, absent, cannot be checked, missing parent directory, empty path, no `--stop-path`); the script runs standalone from the repo root; only new records count; key stable across counts, different by category; secrets scrubbed; bounded body; CLI modes and exit codes; workflow YAML parses; permissions scoped; heartbeat gate present; heartbeat cron and limit, and the age check run against a stubbed `gh` (fresh at 3.99 days, stale at 4.01, stale with no ledger).

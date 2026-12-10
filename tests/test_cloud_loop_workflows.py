@@ -46,7 +46,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # fetch step take a crypto pair. Its id is the 20.8 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
     "daily-sim.yml": "f38c5a2ce4d83626b3b5bc88a81567c95bae3dd6",
-    "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
+    "heartbeat.yml": "e197d2823dd3a173d9808de348e73c5a578df30b",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
