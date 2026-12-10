@@ -12,6 +12,16 @@ commit body.
 
 Logged at adoption, 2026-12-04. Answer through `/oversight`.
 
+### [ ] [needs-user-call] The kit's node tests never run in the gate or in CI
+- category: tooling
+- context: `pnpm verify` runs plan-check, workflow-lint and `python -m pytest -q tests`; no workflow runs `node --test`. The 58 files in `scripts/__tests__` (978 tests) are never run. On 2026-12-09 `node --test scripts/__tests__/*.test.mjs` gave 910 passed, 66 failed, 2 skipped (cadence presets, heartbeat, the installer's hooks, the guard's background rule, appendRows and others).
+- default taken: nothing changed for the suite. 99.1's guard is run from pytest (`tests/test_pending_body_text_guard.py`) so the gate does run it. Adding the node suite to `pnpm verify` needs the 66 failures fixed or triaged first.
+
+### [ ] [needs-user-call] A paper latch now clears only with the owner's clear note
+- category: safety
+- context: 24.7 (A14, D26) keeps a halt or permanent stop set across fresh runners: the ledger's `safety_latch_set` note latches it until a later `safety_latch_cleared` note. Deleting the latch file alone no longer clears it. A ledger that fails to read or verify counts as latched.
+- default taken: the owner clears with `scripts/clear_latch.py --ledger <paper-ledger ledger> --latch halt|permanent_stop --reason "<why>"` on the PC (it refuses in CI and without the untracked `.owner` file), then pushes that ledger to `paper-ledger`. Confirm this is the clearing method you want.
+
 ### [ ] [needs-user-call] ADR-0031 (nexus adopted, PLAN.md retired) is Proposed
 - category: product
 - context: it records your answers of 2026-12-04 and changes `CLAUDE.md` rank 4 and the "ask the owner" paragraph. Only you set it to Accepted.

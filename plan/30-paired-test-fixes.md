@@ -786,7 +786,7 @@ None. No SIM2 row is tier 1 while spec 21 only measures.
 ## Chunks
 Measure: 6 open · 0 closed · next A7
 
-- [ ] **30.1** The paired test gets a boundary for daily looks and an optional minimum lead, as pure functions · M · closes A1, A2 · needs 21.1
+- [ ] **30.1** The paired test gets a boundary for daily looks and an optional minimum lead, as pure functions · M · closes A1, A2 · needs —
   - Findings SIM2-A (function), SIM2-D (function), SIM2-C (the
     t-to-z map). D129, D130,
     D135, D133.
@@ -799,7 +799,7 @@ Measure: 6 open · 0 closed · next A7
     (`degenerate.json`: z 10.95 at 60 and 22.36 at 250; cents 6.59
     at 250).
   - Records in its close the time of one boundary of 445 looks.
-- [ ] **30.2** The measurement reports the corrected and uncorrected test at every m and floor, and picks its default by an absolute check · M · closes A3, A4 · needs 21.3, 30.1
+- [ ] **30.2** The measurement reports the corrected and uncorrected test at every m and floor, and picks its default by an absolute check · M · closes A3, A4 · needs 30.1
   - Findings SIM2-A, SIM2-B, SIM2-C, SIM2-D (measurement).
     D129, D131, D132,
     D133, D135. Synthetic paths
@@ -819,7 +819,7 @@ Measure: 6 open · 0 closed · next A7
     1.765 and 3.054).
   - Says in the output where spec 21's 2%, 5% and 10% edges are
     below the smallest lead seen.
-- [ ] **30.4** The measurement shows how autocorrelated the data and the rule differences are, adds an AR(1) cell, and runs the bootstrap check · L · closes A6 · needs 21.3, 30.1
+- [ ] **30.4** The measurement shows how autocorrelated the data and the rule differences are, adds an AR(1) cell, and runs the bootstrap check · L · closes A6 · needs 30.1
   - Finding SIM2-E. D137, D138 (30.4 builds
     the bootstrap and its block length; no chunk of spec 21 does).
   - `scripts/paired_measure.py`, `tests/test_paired_measure.py`.

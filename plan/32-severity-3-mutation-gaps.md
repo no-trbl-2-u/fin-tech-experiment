@@ -732,7 +732,7 @@ from `full_run.tsv` (the harness writes code back with
 ## Chunks
 Measure: 11 open · 0 closed · next A12
 
-- [ ] **32.1** The metrics' mean, window and bootstrap figures and loss directions, and the luck test's flat block and PBO ties, are pinned · M · closes A1 · needs 24.13
+- [ ] **32.1** The metrics' mean, window and bootstrap figures and loss directions, and the luck test's flat block and PBO ties, are pinned · M · closes A1 · needs —
   - Findings: 26 survivors of severity 3 in `engine/metrics.py`
     (23) and `engine/overfit.py` (3), table 32.1. **Missing tests
     only; the code is right** (read at each line; the loss
@@ -765,7 +765,7 @@ Measure: 11 open · 0 closed · next A12
     equal to the curve length, where every draw is the curve itself
     and the interval is the point figure; one more case with two
     blocks pins the start positions (the first and the last).
-- [ ] **32.2** The registry's identity, series, file reading, correlation and clusters, the seal header and the span start, and the trend default are pinned · M · closes A2 · needs 24.16, 24.22, 24.25
+- [ ] **32.2** The registry's identity, series, file reading, correlation and clusters, the seal header and the span start, and the trend default are pinned · M · closes A2 · needs —
   - Findings: 17 survivors of severity 3 in `engine/trials.py`
     (14), `engine/holdout.py` (2) and `engine/paper_rules.py` (1),
     table 32.2. **Missing tests only; the code is right.** The
@@ -795,7 +795,7 @@ Measure: 11 open · 0 closed · next A12
     second, both flat, neither) with a `MIN_OVERLAP` series; and
     `:226` (the cluster loop pairs a group with itself): a cluster
     of two near-identical series beside a third, as 28.5 uses.
-- [ ] **32.3** The grid's leap-day window, load refusals, defaults, gate boundary, result differences and dated refusals are pinned · M · closes A3 · needs 22.2, 26.23
+- [ ] **32.3** The grid's leap-day window, load refusals, defaults, gate boundary, result differences and dated refusals are pinned · M · closes A3 · needs —
   - Findings: 25 survivors of severity 3 in `engine/grid.py`,
     table 32.3 (16 from `classify_full.tsv`, 9 from the sample).
     **Missing tests only; the code is right.** The drawdown
@@ -821,7 +821,7 @@ Measure: 11 open · 0 closed · next A12
     b['total_return']` → `+` (`return_diff`; also assert `shortfall`
     on a beating and a trailing rule, `:387`).
   - Not chased: the harmless rows are not in the table.
-- [ ] **32.4** The simulated broker's cash, tax and refusal paths, the multi-symbol run's guards and the vol target's default look-back are pinned · M · closes A4 · needs 24.15, 24.18, 24.19, 24.26, 26.11, 33.3
+- [ ] **32.4** The simulated broker's cash, tax and refusal paths, the multi-symbol run's guards and the vol target's default look-back are pinned · M · closes A4 · needs 33.3
   - Findings: 23 survivors of severity 3 in `engine/broker.py`
     (16), `engine/backtest.py` (6) and `engine/strategies.py` (1),
     table 32.4 (12 from `classify_full.tsv`, 11 from the sample).
@@ -864,7 +864,7 @@ Measure: 11 open · 0 closed · next A12
     sessions between the dates raises), `:111` and `:116` (a buy
     is cut to cash only after a sell, with the buffer added) and
     `:143` (the sizing buffer adds the cost margin).
-- [ ] **32.5** The paper path's symbol, order and limit checks and its stale-bar rule, the forward simulation's replay, the bar's boundary and the fence's refusals are pinned · M · closes A5 · needs 25.25, 26.4
+- [ ] **32.5** The paper path's symbol, order and limit checks and its stale-bar rule, the forward simulation's replay, the bar's boundary and the fence's refusals are pinned · M · closes A5 · needs —
   - Findings: 25 survivors of severity 3 in
     `engine/alpaca_adapter.py` (3), `engine/governor.py` (2),
     `engine/safety.py` (1), `scripts/daily_paper_run.py` (4),
@@ -959,7 +959,7 @@ Measure: 11 open · 0 closed · next A12
     changed, why, the result (CLAUDE.md, "Every run is logged").
     The harness is not rerun on the 20 modules.
   - Fails first: the experiment file does not exist.
-- [ ] **32.7** The gaps of severity 3 or higher found in the 11 modules are pinned, each by a test red under its change · M · closes A8 · needs 32.6, 24.1, 24.3, 24.11, 24.12, 24.14, 24.21, 24.26, 24.27, 24.28, 26.1, 26.7, 26.8, 26.13, 26.19, 27.2, 27.3, 27.10, 31.2, 31.6, 33.1
+- [ ] **32.7** The gaps of severity 3 or higher found in the 11 modules are pinned, each by a test red under its change · M · closes A8 · needs 32.6, 31.6, 33.1
   - Findings: the rows of 32.6's `classify.tsv` read at severity 3
     or higher (none is behind a MU line: these modules have no MU
     row). Missing test or a defect: the builder reads the code at
@@ -991,7 +991,7 @@ Measure: 11 open · 0 closed · next A12
   - Fails first: the same as every pin chunk: each test red under
     its row's change (D86); and the table does not exist
     before 32.6.
-- [ ] **32.8** The mutation run is repeated on the modules this spec touched and records what now survives · M · closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7, 26.22, 28.8
+- [ ] **32.8** The mutation run is repeated on the modules this spec touched and records what now survives · M · closes A6, A9, A10, A11 · needs 32.1, 32.2, 32.3, 32.4, 32.5, 32.7
   - Findings: all rows of tables 32.1 to 32.5, and 32.7's. Models:
     28.8. D152.
   - Follows the same README as 32.6 for the modules that have a

@@ -559,7 +559,7 @@ and the plan.
 ## Chunks
 Measure: 11 open · 0 closed · next A12
 
-- [ ] **33.1** Each paper-fill row of the gap report says whether the gap came with a dollar order, a partial fill, or neither · M · closes A1, A2, A3 · needs 26.7
+- [ ] **33.1** Each paper-fill row of the gap report says whether the gap came with a dollar order, a partial fill, or neither · M · closes A1, A2, A3 · needs —
   - Item 1. D158, D159. Read only; no
     number moves.
   - `engine/sim_gap.py` (the row, the report, a pure helper that
@@ -609,7 +609,7 @@ Measure: 11 open · 0 closed · next A12
   - Fails first: the section is unknown to the validator; the
     ACCOUNT-FACTS row does not exist (a test reads the file for the
     row's key words and a URL).
-- [ ] **33.3** A stock or ETF sell in the simulator pays the fees, the cost model is numbered 2, and the size of the term is logged · M · closes A6, A7, A8 · needs 33.2, 24.19, 24.26, 26.11, 27.11, 26.2, 28.2
+- [ ] **33.3** A stock or ETF sell in the simulator pays the fees, the cost model is numbered 2, and the size of the term is logged · M · closes A6, A7, A8 · needs 33.2
   - Item 2, second half. D161, D162.
     Everything in "Contracts" for cost model 2.
   - `engine/broker.py` (the fee line and the sell branch of
@@ -631,7 +631,7 @@ Measure: 11 open · 0 closed · next A12
     file holds in that test's own costs dict (not the repo file).
   - Fails first: a sell fills with the fee unchanged; `COST_MODEL`
     reads 1.
-- [ ] **33.4** Tuning-window grids start the way the owner chose · M · closes A9 · needs 26.1, 26.4
+- [ ] **33.4** Tuning-window grids start the way the owner chose · M · closes A9 · needs —
   - Item 3, second half. Held on Q2.
   - Answer (a): fetch the bars before 2016-01-04 for SPY, QQQ, IWM
     and IEF from a free source, put them before the first row of

@@ -139,3 +139,146 @@ def tally(results):
         else:
             c[r.skip] += 1
     return dict(c)
+
+
+# --- costs, sizing and the governor (spec 29, chunk 29.6, A10, D119, D121) -------------------------------------
+#
+# Each fill pays the larger of config/costs.yaml's equity costs and config/intraday_costs.yaml, key by key, at
+# a multiplier of 1 or 2. Shares are whole, from equity x risk over the stop distance, cut to the position cap
+# of the limits file, then to the cash left after the buy's costs. The order carries its stop and goes through
+# engine.governor.check with the limits the caller loaded (engine.governor.load_limits); this module never
+# opens or writes config/limits.yaml. A refusal or a 0-share size is counted, never retried. Account size and
+# risk have no default anywhere here. Money is compared in Decimal so a boundary cannot flip on float noise.
+# No day-trade cap is built (ADR-0047: the owner chose none).
+import copy  # noqa: E402
+import os  # noqa: E402
+
+from engine import broker as _broker  # noqa: E402
+from engine import governor as _governor  # noqa: E402
+
+CostSet = namedtuple("CostSet", "half_spread_bps slippage_bps commission_usd multiplier")
+RunSettings = namedtuple("RunSettings", "account_size risk_pct cost_multiplier")
+OrderResult = namedtuple("OrderResult", "order shares skip decision")
+
+COST_MULTIPLIERS = (1, 2)
+RISK_SETTINGS = (Decimal("0.5"), Decimal("0.25"))   # percent of equity; the pass mark reads 0.5
+ATTEMPT_RISK = Decimal("0.5")                       # only this setting is an attempt (ADR-0047 term 8)
+ZERO_SHARES = "zero_shares"
+GOVERNOR_REFUSED = "governor_refused"
+ORDER_SKIPS = (ZERO_SHARES, GOVERNOR_REFUSED)
+_BPS = Decimal(10_000)
+
+
+def _decimal(x, name):
+    """A finite number, a numeric string or a Decimal as a Decimal; never a bool."""
+    if isinstance(x, bool) or x is None:
+        raise SimError(f"{name} must be a number")
+    try:
+        d = Decimal(repr(x)) if isinstance(x, float) else Decimal(x)
+    except Exception:
+        raise SimError(f"{name} must be a number") from None
+    if not d.is_finite():
+        raise SimError(f"{name} must be finite")
+    return d
+
+
+def _multiplier(m):
+    if isinstance(m, bool) or not isinstance(m, int) or m not in COST_MULTIPLIERS:
+        raise SimError(f"cost multiplier must be one of {COST_MULTIPLIERS}, not {m!r}")
+    return m
+
+
+def load_costs(costs_path, intraday_path, multiplier):
+    """The fill costs: per key the larger of `costs_path` and `intraday_path`, times `multiplier` (1 or 2)."""
+    m = _multiplier(multiplier)
+    try:
+        base = _broker.load_costs(costs_path)
+        import yaml
+        with open(intraday_path, encoding="utf-8") as f:
+            own = yaml.safe_load(f)
+        if not isinstance(own, dict):
+            raise SimError("intraday costs must be a mapping")
+        merged = copy.deepcopy(base)
+        for k in _broker.SCALED_KEYS:
+            if k not in own:
+                raise SimError(f"missing intraday cost key: {k}")
+            merged[k] = max(base[k], _broker._fnn(own[k], k))
+        scaled = _broker.scale_costs(merged, m)
+    except (_broker.BrokerError, OSError, ValueError, ImportError) as e:
+        raise SimError(f"cannot load intraday costs: {e}") from None
+    return CostSet(*(_decimal(scaled[k], k) for k in _broker.SCALED_KEYS), m)
+
+
+def fill_price(side, price, costs):
+    """The price paid or received: a buy pays (half spread + slippage) bps above `price`, a sell that far below."""
+    if side not in ("buy", "sell"):
+        raise SimError(f"side must be buy or sell, not {side!r}")
+    p = _decimal(price, "price")
+    if p <= 0:
+        raise SimError("price must be positive")
+    adj = (costs.half_spread_bps + costs.slippage_bps) / _BPS
+    return p * (1 + adj) if side == "buy" else p * (1 - adj)
+
+
+def run_settings(account_size, risk_pct, cost_multiplier):
+    """The run's account, risk setting and cost multiplier. No default: a run without them does not start."""
+    acct = _decimal(account_size, "account size")
+    if acct <= 0:
+        raise SimError("account size must be positive")
+    risk = _decimal(risk_pct, "risk")
+    if risk not in RISK_SETTINGS:
+        raise SimError(f"risk must be one of {[str(r) for r in RISK_SETTINGS]} percent, not {risk_pct!r}")
+    return RunSettings(acct, risk.normalize(), _multiplier(cost_multiplier))
+
+
+def _result_header(self):
+    """What a result starts with. A 0.25% run says `attempt: false` and carries no attempt-line field."""
+    return {"attempt": self.risk_pct == ATTEMPT_RISK, "risk_pct": float(self.risk_pct),
+            "cost_multiplier": self.cost_multiplier}
+
+
+RunSettings.result_header = _result_header
+
+
+def size_shares(entry, stop, equity, risk_pct, cash, max_position_pct):
+    """Whole shares: floor(equity x risk / (entry - stop)), cut to the position cap and to the cash."""
+    e, s = _decimal(entry, "entry"), _decimal(stop, "stop")
+    eq, cs = _decimal(equity, "equity"), _decimal(cash, "cash")
+    risk, cap = _decimal(risk_pct, "risk"), _decimal(max_position_pct, "max_position_pct")
+    if e <= 0 or s <= 0 or eq <= 0 or risk <= 0 or cap <= 0 or s >= e:
+        return 0
+    by_risk = int(eq * risk / 100 / (e - s))
+    by_cap = int(eq * cap / 100 / e)
+    by_cash = int(max(cs, Decimal(0)) / e)
+    return max(0, min(by_risk, by_cap, by_cash))
+
+
+def plan_order(symbol, entry, stop, settings, costs, equity, cash, orders_today, extra_state, limits):
+    """Size one buy from its stop and ask the governor. Returns OrderResult(order, shares, skip, decision).
+
+    `skip` is None for an order the governor passed, ZERO_SHARES (no order made) or GOVERNOR_REFUSED (the order
+    is returned with the decision's reasons). `extra_state` holds the governor's other account fields
+    (today_loss_usd, cumulative_loss_usd, peak_equity, derisk, halt_latched), {} when none. Nothing is retried.
+    """
+    shares = size_shares(entry, stop, equity, settings.risk_pct, cash, limits["max_position_pct"])
+    if shares > 0:                       # the cash must also pay the buy's costs: whole shares, rounded down
+        pay = fill_price("buy", entry, costs)
+        left = _decimal(cash, "cash") - costs.commission_usd
+        shares = max(0, min(shares, int(left / pay))) if left > 0 else 0
+    if shares == 0:
+        return OrderResult(None, 0, ZERO_SHARES, None)
+    order = {"symbol": symbol, "asset_class": "us_equity", "side": "buy", "qty": shares,
+             "est_price": float(entry), "order_type": "market", "stop_price": float(stop)}
+    state = {"equity": float(equity), "cash": float(cash), "positions": {}, "cumulative_loss_usd": 0,
+             "today_loss_usd": 0, "orders_today": orders_today}
+    state.update(extra_state)
+    decision = _governor.check(order, state, limits)
+    return OrderResult(order, shares, None if decision.allowed else GOVERNOR_REFUSED, decision)
+
+
+def tally_orders(results):
+    """Counts of orders that passed and of each order skip, every key present."""
+    c = {"orders": 0, ZERO_SHARES: 0, GOVERNOR_REFUSED: 0}
+    for r in results:
+        c["orders" if r.skip is None else r.skip] += 1
+    return c
