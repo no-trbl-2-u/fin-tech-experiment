@@ -1082,3 +1082,40 @@ def test_a5_the_record_comes_after_the_follow_up_of_earlier_orders(env):
     go(env, trading=t, data=FlatData(100.0))
     kinds = [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")]
     assert kinds.index("reconcile") < kinds.index("decision")
+
+
+# --- 32.5 (severity 3 pins; green on today's code) ---
+
+WED = date(2026, 12, 2)
+
+
+def test_mu3_daily_paper_run_8_29_0_a_bar_five_days_old_runs_and_six_days_old_is_stale(env, capsys):
+    # The bars end Wed 2 Dec. Mon 7 Dec is 5 days on (allowed; it is 6 days after the second-newest bar,
+    # 1 Dec, so a staleness read on that bar would refuse). Tue 8 Dec is 6 days on (stale).
+    five = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
+    six = datetime(2026, 12, 8, 15, 0, tzinfo=UTC)
+    assert go(env, data=BarsTo(WED), now=five) == 0
+    assert "older than" not in capsys.readouterr().err
+    assert go(env, data=BarsTo(WED), now=six) == 2
+    assert "newest completed bar 2026-12-02 is older than 5 days" in capsys.readouterr().err
+
+
+def test_mu3_daily_paper_run_52_strategy_flag_builds_the_weekly_or_the_monthly_trend(env, monkeypatch):
+    built = []
+
+    class Weekly(cli.TrendSMAWeekly):
+        def __init__(self, symbol, weeks):
+            built.append(("weekly", symbol, weeks))
+            super().__init__(symbol, weeks)
+
+    class Monthly(cli.TrendSMA):
+        def __init__(self, symbol, months):
+            built.append(("monthly", symbol, months))
+            super().__init__(symbol, months)
+    monkeypatch.setattr(cli, "TrendSMAWeekly", Weekly)
+    monkeypatch.setattr(cli, "TrendSMA", Monthly)
+    assert go(env, "--strategy", "trend_weekly", "--weeks", "7", data=BarsTo(WED)) == 0
+    assert built == [("weekly", "SPY", 7)]
+    del built[:]
+    assert go(env, "--strategy", "trend", "--months", "4", data=BarsTo(WED)) == 0
+    assert built == [("monthly", "SPY", 4)]
