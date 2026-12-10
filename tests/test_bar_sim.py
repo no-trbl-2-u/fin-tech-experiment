@@ -256,7 +256,7 @@ def test_the_reference_is_the_recorded_run():
             got = tuple(round(r[f"{kind}_by_{L}"]["rate"], 4) for L in bs.LOOKS)
             assert got == REF[r["cell"]][r["N"]][kind], (r["cell"], r["N"], kind)
     near = [r for r in json.loads((RECORD / "nearclone.json").read_text()) if r["kind"] == "lead_1e-9_cents"]
-    assert len(near) == 4 and {r["beats_shadow_by_500"] for r in near} == {1.0}      # D?cents-rounding
+    assert len(near) == 4 and {r["beats_shadow_by_500"] for r in near} == {1.0}      # D371
     assert {(r["inc_sharpe"], round(r["change_by_500"], 3)) for r in near} == {(0.0, 0.170), (0.7, 0.446)}
     assert RECORD.is_dir() and not list((ROOT / "results").glob("analysis-bar-sim*.json"))
 

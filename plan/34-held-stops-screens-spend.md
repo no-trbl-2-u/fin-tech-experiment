@@ -912,7 +912,7 @@ Every chunk is held (the owner, 2026-12-09). The Held lane in
 chunks it holds; each chunk names its question. The `needs`
 fields name chunks only.
 
-- [ ] **34.1** The simulated broker fills a holding's stop and target on daily bars, reading every unknown against the rule · M · closes A1, A2, A3 · needs 24.19, 33.3
+- [ ] **34.1** The simulated broker fills a holding's stop and target on daily bars, reading every unknown against the rule · M · closes A1, A2, A3 · needs 33.3
   - Held on question 1.
   - `engine/broker.py` (`Order` fields, `to_payload` leaving out
     `None` levels, resting exits, the check after the submits and
@@ -933,7 +933,7 @@ fields name chunks only.
     exits, a partial sell, and the unchanged run with no stop (byte
     for byte on the ledger, no new keys in order records).
   - No attempt: no rule with a stop is scored.
-- [ ] **34.2** The forward simulation scores a rule with a stop, and the gap report prices a paper stop fill by the same rules · M · closes A4, A5 · needs 34.1, 34.9, 26.7, 33.1
+- [ ] **34.2** The forward simulation scores a rule with a stop, and the gap report prices a paper stop fill by the same rules · M · closes A4, A5 · needs 34.1, 34.9, 33.1
   - Held on question 1.
   - `scripts/forward_sim.py` (passes a rule's `stop_pct` and
     `target_pct` through; the exit fields of the ledger record are
@@ -943,7 +943,7 @@ fields name chunks only.
   - Fails first: a made-up paper stop fill is priced at the open
     today; the test wants the stop rule's price.
   - Tests do not need `exchange_calendars`.
-- [ ] **34.3** The paper run sends a rule's stop and target as one resting paper exit, governor checked · M · closes A6, A7 · needs 34.2, 24.9
+- [ ] **34.3** The paper run sends a rule's stop and target as one resting paper exit, governor checked · M · closes A6, A7 · needs 34.2
   - Held on question 1 (option (a) builds this only when a rule
     with a stop is first proposed).
   - First step, a probe, written into `docs/ACCOUNT-FACTS.md` with
@@ -963,7 +963,7 @@ fields name chunks only.
     Paper only; a fake client; no real order.
   - Fails first: the adapter refuses a stop order today
     ("market orders only").
-- [ ] **34.4** The paper adapter re-checks an order on a fresh price and sends it only if both prices pass · S · closes A8, A9 · needs 26.25
+- [ ] **34.4** The paper adapter re-checks an order on a fresh price and sends it only if both prices pass · S · closes A8, A9 · needs —
   - Held on question 2. Inside ADR-0017 and ADR-0013
     (D170); no ADR.
   - `engine/governor.py` (`fresh_price`), `engine/alpaca_adapter.py`
@@ -987,7 +987,7 @@ fields name chunks only.
     entry, $588.00 stop, 0.833333 shares).
   - Each rule version sized this way and scored is 1 rule and at
     least 1 registry line.
-- [ ] **34.6** Five daily screens are strategy types with fixed exits, and the generator can propose them · L · closes A11, A12, A13 · needs 21.4, 24.3
+- [ ] **34.6** Five daily screens are strategy types with fixed exits, and the generator can propose them · L · closes A11, A12, A13 · needs 21.4
   - Held on question 4. Under (b) or (c) the session recording the
     answer takes `21.4` out of `needs`.
   - `engine/strategies.py`, `engine/paper_rules.py` (five types,
@@ -1035,7 +1035,7 @@ fields name chunks only.
     (`tests/test_audit_rows_kept.py`, new).
   - Fails first: a made-up `plan/AUDIT.md` rewrite that drops one
     `[needs-user-call]` row passes today.
-- [ ] **34.9** A rule declares a stop and a target, and the backtest carries them to its orders · M · closes A18 · needs 34.1, 24.3
+- [ ] **34.9** A rule declares a stop and a target, and the backtest carries them to its orders · M · closes A18 · needs 34.1
   - Held on question 1.
   - `engine/paper_rules.py` (`stop_pct`, `target_pct` as common
     keys, positive numbers), `engine/strategies.py`
