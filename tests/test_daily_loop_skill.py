@@ -1157,6 +1157,52 @@ def test_a50_page_and_decision_line_name_the_commit():
     assert "--scripts-commit" in re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)
 
 
+# ---- 26.26: the weekly readback (A61) ---------------------------------------------------------------------
+
+def readback_point():
+    return point(5, "Weekly readback")
+
+
+def test_26_26_a61_step_5_has_one_weekly_readback_after_the_paper_watch_and_before_deciding():
+    text = step_text(5)
+    assert text.count("Weekly readback") == 1 and text.count("PY scripts/loop_readback.py") == 1
+    assert text.index("Paper watch") < text.index("PY scripts/loop_readback.py") < text.index("PY scripts/loop_generate.py")
+    assert "on a Friday only" in readback_point() and "before you decide" in readback_point()
+
+
+def test_26_26_a61_the_command_passes_only_flags_the_script_has_and_every_required_one():
+    import loop_readback
+    src = Path(loop_readback.__file__).read_text(encoding="utf-8")
+    cmd = re.search(r"`PY scripts/loop_readback\.py ([^`]*)`", SKILL).group(1)
+    flags = re.findall(r"--[a-z-]+", cmd)
+    for flag in flags:
+        assert f'"{flag}"' in src, flag
+    for required in re.findall(r'add_argument\("(--[a-z-]+)", required=True', src):
+        assert required in flags, required
+    assert "--out <tmp>/readback.json" in cmd and "--bar-watch <pc>/log/bar-watch.jsonl" in cmd
+    assert "--decisions <pc>/log/decisions.jsonl" in cmd and "--date YYYY-MM-DD" in cmd
+
+
+def test_26_26_a61_the_page_gets_three_lines_a_wrong_number_is_filed_as_an_idea_and_the_exits_are_said():
+    text = readback_point()
+    assert "three stdout lines on the day's page" in text and "file it as an idea by step 11" in text
+    assert "Exit 2" in text and '"no readback today"' in text
+
+
+def test_26_26_a61_the_readback_changes_no_rule_and_is_never_written_by_hand():
+    text = readback_point()
+    assert "changes no rule, no limit, no threshold and not the bar" in text and "nothing in it is evidence" in text
+    assert "Never write `<tmp>/readback.json` by hand" in text
+
+
+def test_31_7_a16_a17_the_weekly_step_passes_forward_and_digest_and_names_the_three_sections():
+    text = readback_point()
+    assert "--forward <tmp>/forward.json" in text and "--digest <pc>/log/scorecard.jsonl" in text
+    for word in ("`expected`", "`postmortem`", "`digest`", "met, missed, not yet or not known", "regime tag",
+                 "they name the predictions, the post-mortem and the digest"):
+        assert word in text, word
+
+
 def test_31_6_a15_step_7_passes_the_three_prediction_flags_on_every_line_and_says_it_gates_nothing():
     text = step("Write the log")[1]
     cmd = re.search(r"`PY scripts/loop_decision\.py --log([^`]*)`", SKILL).group(1)

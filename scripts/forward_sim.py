@@ -334,6 +334,20 @@ def _result(rule, label, current, base, curve2, bcurve, bcurve2):
         "realised_pnl": realised, "start_equity": s["start_equity"], "end_equity": s["end_equity"]}
 
 
+def list_symbols(cands, ai_dir=None, bench="SPY"):
+    """26.6 (D70): the sorted symbols the daily simulation must fetch, from the one place that knows what it scores:
+    the benchmark, every rule in `cands` (the rule in force, the candidates, the generated rules) and every symbol
+    a decision file in `ai_dir` names, whether or not it is still a candidate. A log that cannot be loaded
+    (no folder, a refused file) adds none: ai_replay says why in ai_trader_note and scores the rules alone."""
+    out = {bench} | {c[0]["symbol"] for c in cands}
+    if ai_dir is not None:
+        try:
+            out |= {sym for d in ai_trader.load_dir(ai_dir) for sym in d["targets"]}
+        except ai_trader.AITraderError:
+            pass
+    return sorted(out)
+
+
 def _left_out(replay, fwd):
     """One line naming each decision file the replay did not use, and why."""
     first, last = fwd[0].isoformat(), fwd[-1].isoformat()
@@ -559,8 +573,8 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--bars-dir", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--bars-dir")
+    ap.add_argument("--out")
     ap.add_argument("--candidates", default=str(ROOT / "config" / "candidates.yaml"))
     ap.add_argument("--rules", default=str(ROOT / "config" / "paper_rules.yaml"))
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
@@ -573,7 +587,15 @@ def main(argv=None):
                                      "or without it")
     ap.add_argument("--generated", help="optional: generated.yaml (plan/19); its entries are scored like candidates "
                                         "and marked \"generated\": true. A missing file is an empty list")
+    ap.add_argument("--list-symbols", action="store_true",
+                    help="print the symbols to fetch, one per line (the benchmark, every rule, every symbol the "
+                         "AI decisions name), and exit; needs no bars or --out")
     a = ap.parse_args(argv)
+    if a.list_symbols:                                    # 26.6 (D70): one source for what is scored and fetched
+        print("\n".join(list_symbols(candidates(a.candidates, a.rules, a.generated), a.ai_decisions)))
+        return 0
+    if not (a.bars_dir and a.out):
+        ap.error("--bars-dir and --out are required (unless --list-symbols)")
     now = a.now.replace(tzinfo=timezone.utc) if a.now and a.now.tzinfo is None else a.now
     try:                                                  # 26.3: before anything is scored or written
         check_benchmark(a.bars_dir, "SPY", now or datetime.now(timezone.utc))

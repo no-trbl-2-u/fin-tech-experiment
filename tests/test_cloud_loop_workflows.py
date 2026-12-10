@@ -49,11 +49,11 @@ ACTIONS = ROOT / ".github" / "actions"
 
 
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
-# fetch step take a crypto pair. Its id is the 20.8 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "283ed39a42643282a2685a0ea0be3baa9d96738e",
+    "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
-    "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
+    "paper-run.yml": "f5de45298166ed1dba5e0a40e2906a7abe8844b7",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -177,14 +177,20 @@ def daily_sim_step(needle):
     return hits[0]
 
 
+def daily_sim_named(job, needle):
+    hits = [x for x in load("daily-sim.yml")["jobs"][job]["steps"] if needle in x.get("name", "")]
+    assert len(hits) == 1, f"{needle!r}: {len(hits)} step(s)"
+    return hits[0]
+
+
 def code_lines(run):
     """A run script's lines, stripped, without the comment lines."""
     return [line.strip() for line in run.splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
 def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules():
-    run = daily_sim_step("origin/paper-config:paper_rules.yaml")["run"]
-    assert "git show origin/paper-config:candidates.yaml > config/candidates.yaml" in run
+    run = daily_sim_named("sim", "Use the loop's current rules")["run"]
+    assert "for F in paper_rules candidates generated; do" in run
     assert f"git restore --source origin/paper-config --worktree -- {AI_FOLDER}" in code_lines(run)
     # Read from the branch, never written to it, and the index is left alone.
     for bad in ("git push", "git commit", "git add", "--staged", "git checkout"):
@@ -193,36 +199,42 @@ def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules()
 
 def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    command = " ".join(run[run.index("python scripts/forward_sim.py"):].replace("\\\n", " ").split())
+    command = " ".join(run[run.index("python scripts/forward_sim.py --bars-dir"):].replace("\\\n", " ").split())
     assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
                        '--generated config/generated.yaml --out "results/forward/$(date -u +%F).json"')
-    assert run.count("python scripts/forward_sim.py") == 1
+    assert run.count("python scripts/forward_sim.py") == 2          # the fetch list (26.6) and the run
 
 
 def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing():
     """Plan/19, chunk 19.3: generated.yaml from paper-config, read only, beside the candidates. No branch: no
     file, and forward_sim.py reads a missing --generated file as an empty list. No file on the branch: git
     prints nothing, the redirect leaves an empty file, `|| true` keeps the step green (tests/test_forward_generated.py)."""
-    lines = code_lines(daily_sim_step("origin/paper-config:paper_rules.yaml")["run"])
-    copy = "git show origin/paper-config:generated.yaml > config/generated.yaml || true"
-    assert copy in lines
-    assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy) < lines.index("fi")
+    lines = code_lines(daily_sim_named("sim", "Use the loop's current rules")["run"])
+    assert "for F in paper_rules candidates generated; do" in lines   # 26.5: generated.yaml is one of the three
+    copy = 'git show "origin/paper-config:$F.yaml" > "config/$F.yaml"'
+    assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy)
 
 
-def test_daily_sim_fetches_the_generated_rules_symbols(tmp_path):
-    """The SYMS line reads the generated file when it is there, and works when it is missing or empty."""
+def test_daily_sim_fetch_list_comes_from_forward_sim_list_symbols(tmp_path):
+    """26.6 (A16, D70): the SYMS line is the one script call, no inline Python, and the list it prints holds the
+    rules' symbols, generated ones included, and works when the generated file is missing or empty."""
     import sys
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python -c "))
-    code = line[len('SYMS=$(python -c "'):-len('")')]
-    assert "config/generated.yaml" in code
+    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python "))
+    assert line == ("SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader "
+                    "--generated config/generated.yaml)")
+    assert "python -c" not in run
+    (tmp_path / "ai_trader").mkdir()
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "candidates.yaml").write_text("- {symbol: QQQ, strategy: buyhold}\n")
-    (tmp_path / "config" / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: buyhold\n")
+    (tmp_path / "config" / "paper_rules.yaml").write_text(
+        "symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-05\nset_by: test\nreason: test\n")
 
     def syms():
-        return subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
-                              check=True).stdout.split()
+        args = ["--candidates", "config/candidates.yaml", "--rules", "config/paper_rules.yaml"]
+        cmd = line[len("SYMS=$(python "):-1].replace("scripts/forward_sim.py", str(ROOT / "scripts/forward_sim.py"))
+        return subprocess.run([sys.executable, *cmd.split(), *args], cwd=tmp_path, capture_output=True,
+                              text=True, check=True).stdout.split()
 
     assert syms() == ["QQQ", "SPY"]                                       # no generated file
     (tmp_path / "config" / "generated.yaml").write_text("")
@@ -236,9 +248,9 @@ def test_daily_sim_stays_green_with_no_ai_trader_folder_on_the_branch():
     """No paper-config branch, or no ai_trader/ on it: the folder is there and empty, and
     forward_sim.py answers "no decision file in the folder" in ai_trader_note with exit 0
     (tests/test_forward_ai_trader.py). A folder that did not exist would read as a refused log."""
-    step = daily_sim_step("origin/paper-config:paper_rules.yaml")
+    step = daily_sim_named("sim", "Use the loop's current rules")
     lines = code_lines(step["run"])
-    assert lines[0] == "if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then"
+    assert lines[0] == "RC=0" and lines[1] == "git ls-remote --exit-code --heads origin paper-config >/dev/null || RC=$?"
     made = lines.index(f"mkdir -p {AI_FOLDER}")
     assert lines[made - 1] == "fi", "the folder is made whether or not the branch exists"
     # The copy runs only when the branch holds a folder of that name: a missing branch, a missing
@@ -298,7 +310,7 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
     assert not any("|| true" in line or "set +e" in line for line in lines)
     # The baselines' bars come after the rules' and before the simulation reads the folder.
     order = [lines.index("done"), lines.index(calls[0]), lines.index(calls[1]),
-             next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
+             next(i for i, line in enumerate(lines) if "forward_sim.py --bars-dir" in line)]
     assert order == sorted(order)
 
 
@@ -321,7 +333,7 @@ def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
-    assert hashlib.sha1(persist).hexdigest() == "8f595339cb8210f7ba4757fbf67812e935d3535c"
+    assert hashlib.sha1(persist).hexdigest() == "96a788c378460e06f2bf9844aa8561f1b097a720"   # 26.5 edits the branch update
     for needle in (AI_FOLDER, "paper-config", "fetch"):
         assert needle not in json.dumps({k: v for k, v in wf["jobs"]["persist"].items() if k != "steps"})
     assert all(AI_FOLDER not in json.dumps(s) for s in wf["jobs"]["persist"]["steps"])
@@ -1136,3 +1148,341 @@ def test_daily_sim_fetch_loop_sends_a_pair_as_crypto_once_and_rejects_a_bad_symb
     for bad in ("btc", "BTC/", "/USD", "BTC/USD/X", "BTC_USD", "SP1"):
         r = run(bad)
         assert r.returncode == 1 and f"bad symbol {bad}" in r.stdout, bad
+
+
+# ---- 24.10 (S5-F, A19): a paper run that fails after sending still saves its ledger records -------------
+#
+# `run` outputs ran=true once the keys are present, whatever happens after. persist-ledger must start on a
+# failed `run` (a bare `if` is `success() && ...`, which skips it), and must do nothing when the run left no
+# ledger behind: the artifact download may miss and the update step is then skipped.
+
+def test_a19_persist_ledger_starts_when_run_failed_after_it_began():
+    job = load("paper-run.yml")["jobs"]["persist-ledger"]
+    cond = " ".join(str(job["if"]).split())
+    assert cond.startswith("always()") and "needs.run.outputs.ran == 'true'" in cond
+    assert job["needs"] == "run"
+    assert "cancelled()" not in cond
+
+
+def test_a19_a_run_that_left_no_ledger_makes_persist_do_nothing():
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    download = [s for s in steps if str(s.get("uses", "")).startswith("actions/download-artifact")]
+    assert len(download) == 1 and download[0].get("continue-on-error") is True
+    check = [s for s in steps if "Check the run left a ledger" in s.get("name", "")]
+    assert len(check) == 1 and check[0].get("id") == "have"
+    assert "incoming/ledger.jsonl" in check[0]["run"] and "GITHUB_OUTPUT" in check[0]["run"]
+    update = [s for s in steps if "Update the paper-ledger branch" in s.get("name", "")]
+    assert len(update) == 1 and update[0]["if"] == "steps.have.outputs.present == 'true'"
+    assert steps.index(check[0]) < steps.index(update[0])
+
+
+def test_a19_the_have_step_reports_present_only_for_a_nonempty_ledger_file(tmp_path):
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    script = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]["run"]
+
+    def outcome(content):
+        (tmp_path / "incoming").mkdir(exist_ok=True)
+        f = tmp_path / "incoming" / "ledger.jsonl"
+        f.unlink(missing_ok=True)
+        if content is not None:
+            f.write_text(content)
+        out = tmp_path / "out"
+        out.write_text("")
+        env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+        r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return out.read_text().strip()
+
+    assert outcome(None) == "present=false"
+    assert outcome("") == "present=false"
+    assert outcome('{"n": 1}\n') == "present=true"
+
+
+def test_a19_a_green_run_whose_ledger_download_missed_fails_loudly(tmp_path):
+    # continue-on-error on the download must not turn a transient miss after a SUCCESSFUL run into a green no-op.
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    step = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]
+    assert "needs.run.result" in str(step.get("env", {}))
+    env = {**os.environ, "GITHUB_OUTPUT": str(tmp_path / "out"), "RUN_RESULT": "success"}
+    (tmp_path / "out").write_text("")
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode != 0, "a successful run with no downloaded ledger must fail the job"
+    env["RUN_RESULT"] = "failure"
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0
+
+
+# ---- 26.5 (P3-C, P3-D, P4-E; A13, A14, A15; D68, D69, D59): daily-sim's rules fetch and branch update --------
+#
+# Each step's `run`, executed as written against a throwaway bare repository.
+
+def _sim_sandbox(tmp_path, branch_files=None, daily_sim=None):
+    """origin.git with main, paper-config holding `branch_files` (None: no branch) and daily-sim holding
+    `daily_sim` ({path: text}; None: no branch). Returns a clone with config/ files from 'main'."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "seed"
+    _git(tmp_path, "init", "-b", "main", str(seed))
+    (seed / "README").write_text("x\n")
+    _git(seed, "add", "README")
+    _git(seed, "commit", "-m", "seed")
+    _git(seed, "remote", "add", "origin", str(origin))
+    _git(seed, "push", "origin", "main")
+    for branch, files in (("paper-config", branch_files), ("daily-sim", daily_sim)):
+        if files is None:
+            continue
+        _git(seed, "checkout", "--orphan", branch)
+        _git(seed, "rm", "-rf", "--quiet", ".")
+        for name, text in files.items():
+            (seed / name).parent.mkdir(parents=True, exist_ok=True)
+            (seed / name).write_text(text)
+            _git(seed, "add", name)
+        _git(seed, "commit", "-m", branch, "--allow-empty")
+        _git(seed, "push", "origin", branch)
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", str(origin), str(work))
+    (work / "config").mkdir()
+    for f, text in (("paper_rules", "symbol: SPY\n"), ("candidates", "- {symbol: QQQ}\n"),
+                    ("generated", "- {symbol: IWM}\n")):
+        (work / "config" / f"{f}.yaml").write_text(text)
+    return work
+
+
+def _run_sim_step(script, cwd, fake_exit=None, tmp_path=None, extra_env=None):
+    env = {**os.environ, **(extra_env or {})}
+    if fake_exit is not None:
+        bin_dir = tmp_path / "fakebin"
+        bin_dir.mkdir()
+        fake = bin_dir / "git"
+        fake.write_text(f'#!/bin/sh\nif [ "$1" = ls-remote ]; then echo "fatal: unable to access" >&2; exit {fake_exit}; fi\n'
+                        f'exec {shutil.which("git")} "$@"\n')
+        fake.chmod(0o755)
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    return subprocess.run(["bash", "-e", "-c", script], cwd=cwd, capture_output=True, text=True, env=env)
+
+
+def _rules_step():
+    return daily_sim_named("sim", "Use the loop's current rules")["run"]
+
+
+def test_a13_a_file_the_paper_config_branch_lacks_keeps_the_checked_out_one(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: QQQ\n"})
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cfg = work / "config"
+    assert (cfg / "paper_rules.yaml").read_text() == "symbol: QQQ\n"          # the branch has it: used
+    assert (cfg / "candidates.yaml").read_text() == "- {symbol: QQQ}\n"       # the branch lacks it: not emptied
+    assert (cfg / "generated.yaml").read_text() == "- {symbol: IWM}\n"
+    assert "paper-config has no candidates.yaml" in r.stdout
+
+
+def test_a13_a_branch_with_all_three_files_replaces_all_three(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: A\n", "candidates.yaml": "- {symbol: B}\n",
+                                                "generated.yaml": "- {symbol: C}\n"})
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    got = [(work / "config" / f"{f}.yaml").read_text() for f in ("paper_rules", "candidates", "generated")]
+    assert got == ["symbol: A\n", "- {symbol: B}\n", "- {symbol: C}\n"]
+
+
+def test_a15_rules_fetch_no_branch_is_the_fallback_and_keeps_mains_files(tmp_path):
+    work = _sim_sandbox(tmp_path)
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (work / "config" / "candidates.yaml").read_text() == "- {symbol: QQQ}\n"
+    assert (work / "ai_trader").is_dir()
+
+
+def test_a15_rules_fetch_a_failed_ls_remote_stops_the_step_and_changes_no_file(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: QQQ\n"})
+    r = _run_sim_step(_rules_step(), work, fake_exit=128, tmp_path=tmp_path)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "ls-remote" in r.stdout + r.stderr and "failed" in r.stdout + r.stderr
+    assert (work / "config" / "paper_rules.yaml").read_text() == "symbol: SPY\n"
+    assert not (work / "ai_trader").exists()
+
+
+def _persist_step():
+    return daily_sim_named("persist", "Add today's result")["run"]
+
+
+def _persist_sandbox(tmp_path, daily_sim, incoming):
+    work = _sim_sandbox(tmp_path, daily_sim=daily_sim)
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    work.rename(outer / "code")
+    (outer / "code" / "incoming").mkdir()
+    for name, text in incoming.items():
+        (outer / "code" / "incoming" / name).write_text(text)
+    return outer / "code"
+
+
+PERSIST_ENV = {"GITHUB_RUN_ID": "777", "GITHUB_RUN_ATTEMPT": "2"}
+
+
+def _sim_branch_file(tmp_path, code, name):
+    r = subprocess.run(["git", "show", f"origin/daily-sim:forward/{name}"], cwd=code, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _persist(tmp_path, code, **kw):
+    # the push goes to the bare origin; the step's last lines are exercised too
+    return _run_sim_step(_persist_step(), code, tmp_path=tmp_path, extra_env=PERSIST_ENV, **kw)
+
+
+def test_a14_a_second_run_for_a_date_leaves_the_day_file_and_saves_a_rerun_beside_it(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-09.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    summary = tmp_path / "summary.md"
+    r = _run_sim_step(_persist_step(), code, extra_env={**PERSIST_ENV, "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 1}\n'
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.rerun-777-2.json") == '{"v": 2}\n'
+    assert "DIFFERS" in summary.read_text()
+
+
+def test_a14_an_identical_rerun_is_saved_and_the_summary_says_so(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-09.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 1}\n'})
+    summary = tmp_path / "summary.md"
+    r = _run_sim_step(_persist_step(), code, extra_env={**PERSIST_ENV, "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.rerun-777-2.json") == '{"v": 1}\n'
+    assert "identical" in summary.read_text()
+
+
+def test_a14_a_new_date_is_added_under_its_own_name(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-08.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 2}\n'
+    assert _sim_branch_file(tmp_path, code, "2026-12-08.json") == '{"v": 1}\n'
+
+
+def test_a15_branch_update_no_branch_is_the_fallback_and_creates_daily_sim(tmp_path):
+    code = _persist_sandbox(tmp_path, None, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 2}\n'
+
+
+def test_a15_branch_update_a_failed_ls_remote_stops_the_job_and_pushes_nothing(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-08.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code, fake_exit=128)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "ls-remote" in r.stdout + r.stderr and "failed" in r.stdout + r.stderr
+    assert not (tmp_path / "outer" / "sim").exists()
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") is None
+
+
+def test_a15_both_daily_sim_branch_checks_use_the_one_wrapper_of_the_paper_run():
+    text = (WORKFLOWS / "daily-sim.yml").read_text()
+    assert text.count("git ls-remote --exit-code --heads origin") == 2
+    assert text.count("git ls-remote --exit-code --heads origin") == text.count("|| RC=$?")
+    assert "ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1" not in text
+    assert "ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1" not in text
+
+
+# ---- 25.20 (P4-F, P4-H, P4-M; A32, A33, A34; D58): the alert job's needs, condition and key ------------
+
+def alert_job():
+    return load("paper-run.yml")["jobs"]["alert"]
+
+
+def alert_if_holds(cond_run, cond_persist, ran):
+    """Evaluate the alert job's `if` for given job results (always() is true)."""
+    expr = alert_job()["if"].replace("${{", "").replace("}}", "").strip()
+    expr = expr.replace("always()", "True").replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"needs\.run\.result", repr(cond_run), expr)
+    expr = re.sub(r"needs\.persist-ledger\.result", repr(cond_persist), expr)
+    expr = re.sub(r"needs\.run\.outputs\.ran", repr(ran), expr)
+    expr = expr.replace("==", " == ")
+    return bool(eval(expr, {"__builtins__": {}}))   # only comparisons of the three literals above
+
+
+def test_a32_the_alert_job_needs_the_run_and_the_persist_job():
+    assert set(alert_job()["needs"]) == {"run", "persist-ledger"}
+
+
+@pytest.mark.parametrize("run,persist,ran,fires", [
+    ("success", "success", "true", True),         # ran with nothing wrong: the job runs; the script decides
+    ("success", "failure", "true", True),         # the ledger was not saved
+    ("success", "cancelled", "true", True),
+    ("cancelled", "skipped", "true", True),       # the run was cancelled
+    ("failure", "skipped", "false", True),
+    ("success", "skipped", "false", False),       # nothing ran: no keys or inactive
+    ("skipped", "skipped", "", False),
+])
+def test_a32_the_alert_job_runs_when_the_ledger_is_not_saved_or_the_run_is_cancelled(run, persist, ran, fires):
+    assert alert_if_holds(run, persist, ran) is fires
+
+
+def alert_build_step():
+    hits = [s for s in alert_job()["steps"] if "Build the alert" in s.get("name", "")]
+    assert len(hits) == 1
+    return hits[0]
+
+
+def run_alert_build(tmp_path, run_result, persist_result, ran, with_ledger):
+    step = alert_build_step()
+    work = tmp_path / "w"
+    (work / "incoming").mkdir(parents=True)
+    (work / "scripts").symlink_to(ROOT / "scripts")
+    (work / "engine").symlink_to(ROOT / "engine")
+    (work / "config").mkdir()
+    if with_ledger:
+        (work / "incoming" / "ledger.jsonl").write_text(
+            json.dumps({"seq": 1, "kind": "decision", "payload": {}}) + "\n")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
+    env.update({"RUN_RESULT": run_result, "PERSIST_RESULT": persist_result, "RAN": ran,
+                "EXPERIMENT": "0001", "RUN_URL": "https://example.invalid/run", "RUNNER_TEMP": str(temp)})
+    r = subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=work, env=env,
+                       capture_output=True, text=True)
+    title = temp / "alert-title.txt"
+    return r, (title.read_text() if title.exists() else None)
+
+
+def test_a32_the_build_step_says_ledger_not_saved_and_run_cancelled(tmp_path):
+    r, title = run_alert_build(tmp_path / "a", "success", "failure", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-not-saved" in title
+    r, title = run_alert_build(tmp_path / "b", "cancelled", "skipped", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "run-cancelled" in title
+
+
+def test_a32_both_jobs_fine_and_the_ledger_there_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a33_a_run_that_ran_and_has_no_ledger_artifact_builds_ledger_missing(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-missing" in title
+
+
+def test_a33_no_ledger_on_a_run_that_did_not_run_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "skipped", "false", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a34_the_alert_job_reads_the_experiment_with_the_run_jobs_expression():
+    wf = load("paper-run.yml")
+    paper = [s for s in wf["jobs"]["run"]["steps"] if s.get("name") == "Paper session"][0]
+    assert alert_build_step()["env"]["EXPERIMENT"] == paper["env"]["EXPERIMENT"]
+    assert "vars.PAPER_EXPERIMENT" in alert_build_step()["env"]["EXPERIMENT"]
+
+
+def test_a34_a_scheduled_and_a_manual_run_that_fail_alike_share_one_key(tmp_path):
+    # The same experiment reaches the script either way (input on dispatch, variable on a schedule).
+    r1, t1 = run_alert_build(tmp_path / "m", "failure", "skipped", "true", with_ledger=False)
+    r2, t2 = run_alert_build(tmp_path / "s", "failure", "skipped", "true", with_ledger=False)
+    assert t1 and t1 == t2

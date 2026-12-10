@@ -2,7 +2,8 @@
 
   python3 scripts/alerts.py --ledger results/paper/ledger.jsonl \
       --baseline results/paper/remote-ledger.jsonl --stop-path config/STOP [--failed] \
-      --experiment 0001 --run-url URL --title-out title.txt --body-out body.txt
+      --experiment 0001 --run-url URL --title-out title.txt --body-out body.txt \
+      [--reason run-cancelled|ledger-not-saved ...] [--expect-ledger]
   python3 scripts/alerts.py --summary summary.json --title-out ... --body-out ...
 
 Exit 0: alert files written. Exit 10: nothing to alert on (no files written). Exit 2: bad input.
@@ -12,7 +13,11 @@ daily_paper_run.py writes no summary JSON, so the summary is derived from the le
 records appended by this run are those after the last record of --baseline (the ledger as it
 was loaded from the paper-ledger branch). The workflow posts the files with `gh issue create`.
 
-Alerts: job failure, governor/adapter refusals, reconciliation mismatches, orders that end rejected, expired or cancelled, STOP flag present.
+Fixed reason words (D58, chunk 25.20), never free text from a log: run-failed (same as --failed),
+run-cancelled, ledger-not-saved (persist-ledger failed or was cancelled), ledger-missing. --expect-ledger
+says the run reported ran=true: a --ledger file that is not there then raises ledger-missing.
+
+Alerts: job failure, run cancelled, ledger not saved, ledger missing, governor/adapter refusals, reconciliation mismatches, orders that end rejected, expired or cancelled, STOP flag present.
 The flag is read through engine.stop.is_stopped, as the adapter reads it: a --stop-path that
 cannot be checked (permission error, missing parent directory, an empty path "") is reported
 as set. Without --stop-path the flag is not checked.
@@ -33,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from engine.stop import is_stopped  # noqa: E402
 
 NO_ALERT = 10
+REASONS = ("run-failed", "run-cancelled", "ledger-not-saved", "ledger-missing")   # D58: fixed words only
 TITLE_PREFIX = "paper-run alert"
 MAX_ITEMS = 10
 MAX_TEXT = 200
@@ -70,7 +76,7 @@ def read_records(path):
 
 
 def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False,
-                     experiment=None, run_url=None):
+                     experiment=None, run_url=None, reasons=()):
     """Summary dict from ledger records new since baseline_records (by seq)."""
     last = max((r.get("seq", 0) for r in baseline_records), default=0)
     new = [r for r in records if r.get("seq", 0) > last]
@@ -94,7 +100,8 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
         elif r.get("kind") == "reconcile" and p.get("ok") is False:
             recs.extend({k: d.get(k) for k in ("item", "ledger", "broker", "diff")}
                         for d in (p.get("differences") or []))
-    return {"failed": bool(failed), "failures": [], "refusals": refusals, "reconcile": recs,
+    reasons = [r for r in REASONS if r in set(reasons)]
+    return {"failed": bool(failed) or "run-failed" in reasons, "reasons": reasons, "failures": [], "refusals": refusals, "reconcile": recs,
             "unknown_sends": unknown, "not_received": notrec, "order_ended": ended,
             "stop_flag": bool(stop_flag), "experiment": experiment, "run_url": run_url,
             "new_records": len(new)}
@@ -104,6 +111,10 @@ def alert_kinds(s):
     kinds = []
     if s.get("failed") or s.get("failures"):
         kinds.append("failure")
+    reasons = set(s.get("reasons") or [])
+    for word in ("run-cancelled", "ledger-not-saved", "ledger-missing"):
+        if word in reasons:
+            kinds.append(word)
     if s.get("refusals"):
         kinds.append("refusal")
     if s.get("reconcile"):
@@ -147,6 +158,18 @@ def build(summary):
         for f in (summary.get("failures") or [])[:MAX_ITEMS]:
             lines.append(f"- {scrub(f)}")
         lines.append("- See the run log for details (not copied here).")
+        lines.append("")
+    if "run-cancelled" in kinds:
+        lines.append("## Run cancelled")
+        lines.append("- The run job was cancelled; the paper session may not have finished.")
+        lines.append("")
+    if "ledger-not-saved" in kinds:
+        lines.append("## Ledger not saved")
+        lines.append("- The `persist-ledger` job failed or was cancelled; the `paper-ledger` branch does not hold this run's records.")
+        lines.append("")
+    if "ledger-missing" in kinds:
+        lines.append("## Ledger missing")
+        lines.append("- The run reported it ran, but the `paper-ledger` artifact did not arrive in the alert job.")
         lines.append("")
     if "refusal" in kinds:
         refs = summary["refusals"]
@@ -210,6 +233,10 @@ def main(argv=None):
     ap.add_argument("--baseline", help="ledger as loaded before the run")
     ap.add_argument("--stop-path", help="STOP flag file; alert if it exists or cannot be checked")
     ap.add_argument("--failed", action="store_true", help="the run job failed")
+    ap.add_argument("--reason", action="append", choices=REASONS, default=[],
+                    help="fixed reason word; may repeat (run-failed is the same as --failed)")
+    ap.add_argument("--expect-ledger", action="store_true",
+                    help="the run reported ran=true: a missing --ledger file is the alert ledger-missing")
     ap.add_argument("--experiment")
     ap.add_argument("--run-url")
     ap.add_argument("--title-out", required=True)
@@ -218,6 +245,11 @@ def main(argv=None):
     # Only an omitted --stop-path (None) skips the check. An empty one ("") cannot be checked,
     # and is_stopped answers True for it: reported as set.
     stop_flag = a.stop_path is not None and is_stopped(a.stop_path)
+    reasons = list(a.reason)
+    if a.failed:
+        reasons.append("run-failed")
+    if a.expect_ledger and not (a.ledger and os.path.exists(a.ledger)):
+        reasons.append("ledger-missing")
     try:
         if a.summary:
             with open(a.summary, encoding="utf-8") as f:
@@ -226,14 +258,16 @@ def main(argv=None):
                 raise ValueError("summary must be a JSON object")
             s.setdefault("experiment", a.experiment)
             s.setdefault("run_url", a.run_url)
-            if a.failed:
+            if a.failed or "run-failed" in reasons:
                 s["failed"] = True
+            s["reasons"] = [r for r in REASONS if r in set(reasons) | set(s.get("reasons") or [])]
             if stop_flag:
                 s["stop_flag"] = True
         else:
             s = summarize_ledger(read_records(a.ledger), read_records(a.baseline),
                                  stop_flag=stop_flag,
-                                 failed=a.failed, experiment=a.experiment, run_url=a.run_url)
+                                 failed=a.failed, experiment=a.experiment, run_url=a.run_url,
+                                 reasons=reasons)
     except (OSError, ValueError) as e:
         print(f"alerts: bad input: {type(e).__name__}", file=sys.stderr)
         return 2

@@ -133,7 +133,8 @@ jobs:
 
   persist-ledger:
     needs: run
-    if: needs.run.outputs.ran == 'true'
+    # A19: always(), so a `run` that failed after it sent orders still saves its ledger records.
+    if: always() && needs.run.outputs.ran == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -148,11 +149,30 @@ jobs:
           python-version: "3.12"
 
       - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before it uploaded
         with:
           name: paper-ledger
           path: incoming
 
+      - name: Check the run left a ledger
+        id: have
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
+        run: |
+          # A green run always uploads its ledger; a miss there is a failed download, not "nothing to save".
+          if [ "$RUN_RESULT" = "success" ] && [ ! -e incoming/ledger.jsonl ]; then
+            echo "ERROR: the run succeeded but its ledger artifact is missing; the ledger was not saved."
+            exit 1
+          fi
+          if [ -s incoming/ledger.jsonl ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "The run left no ledger records; nothing to save."
+          fi
+
       - name: Update the paper-ledger branch (append-only)
+        if: steps.have.outputs.present == 'true'
         run: |
           set -e
           cd code
@@ -188,8 +208,12 @@ jobs:
 
   alert:
     # ADR-0022 T7: one GitHub issue per alert; the same alert key on a later run adds a comment.
-    needs: run
-    if: always() && (needs.run.result == 'failure' || needs.run.outputs.ran == 'true')
+    # D58: also when the run was cancelled or persist-ledger failed or was cancelled (chunk 25.20).
+    needs: [run, persist-ledger]
+    if: >-
+      always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled'
+      || needs.persist-ledger.result == 'failure' || needs.persist-ledger.result == 'cancelled'
+      || needs.run.outputs.ran == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -208,14 +232,20 @@ jobs:
         id: build
         env:
           RUN_RESULT: ${{ needs.run.result }}
-          EXPERIMENT: ${{ inputs.experiment }}
+          PERSIST_RESULT: ${{ needs.persist-ledger.result }}
+          RAN: ${{ needs.run.outputs.ran }}
+          EXPERIMENT: ${{ inputs.experiment || vars.PAPER_EXPERIMENT }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          FAILED=""
-          if [ "$RUN_RESULT" = "failure" ]; then FAILED="--failed"; fi
+          # D58: fixed reason words only, never text from a log.
+          FLAGS=""
+          if [ "$RUN_RESULT" = "failure" ]; then FLAGS="$FLAGS --reason run-failed"; fi
+          if [ "$RUN_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason run-cancelled"; fi
+          if [ "$PERSIST_RESULT" = "failure" ] || [ "$PERSIST_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason ledger-not-saved"; fi
+          if [ "$RAN" = "true" ]; then FLAGS="$FLAGS --expect-ledger"; fi
           set +e
           python3 scripts/alerts.py --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
-            --stop-path config/STOP $FAILED --experiment "$EXPERIMENT" --run-url "$RUN_URL" \
+            --stop-path config/STOP $FLAGS --experiment "$EXPERIMENT" --run-url "$RUN_URL" \
             --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
           RC=$?
           set -e
