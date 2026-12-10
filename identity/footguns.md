@@ -2,10 +2,6 @@
 
 ## Open
 
-- **crlf-broker-py** · `engine/broker.py` has CRLF line endings, and a Python read/write in text mode rewrites every line to LF → edit it in newline-preserving mode and check `git diff --stat` is small · seen 4× · last 2026-12-09 · open
-- **pbo-alike-exact-equality** · the alike test compares out-of-sample Sharpes with `==`, so two rules that are alike in effect but differ in the last float bit are not called alike and still get a PBO number → treat a PBO beside near-clone rules as weak, and do not widen the test without an ADR, since PBO is information only · seen 2× · last 2026-12-09 · open
-- **pbo-note-slot-shared** · `pbo_note` is one slot for three things (a null PBO's reason, "rules alike", and the odd-count sentence), so a reader that tests it for non-null to mean "PBO missing" is wrong now → test `pbo` for null, read `pbo_note` only as text · seen 2× · last 2026-12-09 · open
-- **helped-note-scored-only** · `helped_note` exists only on a `scored` change, so a reader that indexes `c["helped_note"]` on every change raises KeyError on the unscored ones → use `c.get("helped_note")` · seen 2× · last 2026-12-09 · open
 - **dsr-bar-import-binding** · `bar_sim.DSR_BAR` is bound at import, so a process that patches `loop_decision.DSR_BAR` leaves the copy on the old bar while the real function follows it → pass `bar=` explicitly, or rely on the equality test to catch an edit of the bar · seen 2× · last 2026-12-09 · open
 - **real-evidence-cache** · `bar_sim.real_evidence` keeps a one-entry cache in a mutable default argument, keyed on the array object, so it is not thread-safe and reusing an array after editing it in place reads stale curves → build a new array per path · seen 2× · last 2026-12-09 · open
 - **power-falls-with-edge-n168** · at N=168 the bar's power peaks near 17% and falls as the edge grows, because a bigger edge widens the spread of Sharpes that sets the luck bar → do not read a low power at N=168 as a harness fault; it is SIM-B and a Q-bar matter · seen 2× · last 2026-12-09 · open
@@ -61,3 +57,7 @@
 ## Guarded
 
 - **pending-body-text** · `next/land.md` says loop defaults go as lines in the close's body, but plan-check refuses any text before the first `## ` section → write each default as a `## Decisions` line · seen 2× · last 2026-12-07 · guarded by tests/test_pending_body_text_guard.py (runs scripts/__tests__/pending-body-text.test.mjs)
+- **crlf-broker-py** · `engine/broker.py` has CRLF line endings, and a Python read/write in text mode rewrites every line to LF → edit it in newline-preserving mode and check `git diff --stat` is small · seen 4× · last 2026-12-09 · guarded by tests/test_guard_crlf_broker.py
+- **pbo-alike-exact-equality** · the alike test compares out-of-sample Sharpes with `==`, so two rules that are alike in effect but differ in the last float bit are not called alike and still get a PBO number → treat a PBO beside near-clone rules as weak, and do not widen the test without an ADR, since PBO is information only · seen 2× · last 2026-12-09 · guarded by tests/test_guard_pbo_alike_exact.py
+- **pbo-note-slot-shared** · `pbo_note` is one slot for three things (a null PBO's reason, "rules alike", and the odd-count sentence), so a reader that tests it for non-null to mean "PBO missing" is wrong now → test `pbo` for null, read `pbo_note` only as text · seen 2× · last 2026-12-09 · guarded by tests/test_guard_pbo_note_slot.py
+- **helped-note-scored-only** · `helped_note` exists only on a `scored` change, so a reader that indexes `c["helped_note"]` on every change raises KeyError on the unscored ones → use `c.get("helped_note")` · seen 2× · last 2026-12-09 · guarded by tests/test_guard_helped_note_scored_only.py
