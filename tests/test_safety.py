@@ -419,3 +419,17 @@ def test_mu_c_a_failed_latch_write_raises_and_leaves_no_note_and_no_latch(tmp_pa
     assert not os.path.exists(latch_path(led.path, PERMANENT_STOP) + ".tmp")      # the temp file is cleaned up
     assert sf.is_latched(PERMANENT_STOP) is False
     assert sf.observe(equity=900.0, cumulative_loss_usd=2500.0)["permanent_stop_latched"] is True   # a later run trips
+
+
+# --- 32.5 (severity 3 pin; green on today's code) ---
+
+@pytest.mark.parametrize("bad", [True, False, "99999", None, [5]])
+def test_mu3_safety_34_a_peak_equity_that_is_not_a_number_in_a_note_is_ignored(tmp_path, bad):
+    # Original: isinstance(v, (int, float)) and not isinstance(v, bool) and ... A bool is an int, so
+    # True would read as a peak of 1.0, and a string as a number to compare.
+    led = Ledger(tmp_path / "l.jsonl")
+    led.append("note", {"msg": "safety_peak", "peak_equity": bad})
+    assert Safety(led, lim())._scan() == (None, False)
+    led.append("note", {"msg": "safety_peak", "peak_equity": 7000})        # a real number is still read
+    led.append("note", {"msg": "safety_peak", "peak_equity": bad})
+    assert Safety(led, lim())._scan() == (7000.0, False)

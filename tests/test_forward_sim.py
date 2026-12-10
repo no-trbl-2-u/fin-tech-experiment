@@ -1610,3 +1610,128 @@ def test_a32_the_ai_trader_row_and_baselines_carry_no_weights(tmp_path):
     assert run(tmp_path) == 0
     r = out(tmp_path)
     assert all("weights" not in b for b in r["baselines"])
+
+
+# --- 32.5 (severity 3 pins; green on today's code). No calendar, no bars file, no holiday list: the
+# functions are called with fake readers and a made-up decision folder. ---
+
+from datetime import datetime, timezone  # noqa: E402
+from types import SimpleNamespace as _NS  # noqa: E402
+
+from engine import ai_trader  # noqa: E402
+from engine.data import DataError  # noqa: E402
+
+_FWD = [date(2026, 12, 3), date(2026, 12, 4), date(2026, 12, 7), date(2026, 12, 8), date(2026, 12, 9)]
+
+
+def _no_calendar(monkeypatch):
+    """The session's open is a fixed 14:30 UTC, so decision files check without exchange_calendars."""
+    monkeypatch.setattr(ai_trader, "session_open",
+                        lambda day: datetime(day.year, day.month, day.day, 14, 30, tzinfo=timezone.utc))
+
+
+def _decisions(tmp_path, *days_targets):
+    folder = tmp_path / "dec"
+    folder.mkdir(exist_ok=True)
+    for day, targets in days_targets:
+        (folder / f"{day.isoformat()}.json").write_text(json.dumps(
+            {"session": day.isoformat(), "written_at": f"{day.isoformat()}T14:29:00Z",
+             "targets": targets, "reason": "made up"}))
+    return folder
+
+
+def _bars(dates):
+    return [_NS(date=d) for d in dates]
+
+
+def _describe(adj=None):
+    return lambda sym: {"symbol": sym, "adjustment": (adj or {}).get(sym, "all")}
+
+
+def test_mu3_forward_sim_63_36_ai_replay_returns_the_replay_the_feeds_the_series_and_the_note(tmp_path, monkeypatch):
+    _no_calendar(monkeypatch)
+    # a file for 12-04 (names QQQ and SPY) and one for 12-03, the first forward day, which is left out
+    folder = _decisions(tmp_path, (_FWD[0], {"SPY": 1}), (_FWD[1], {"QQQ": 0.5, "SPY": 0.5}))
+    older = date(2026, 12, 1)                       # before FORWARD_START: not a forward day
+    read = lambda sym: _bars([older] + _FWD)        # noqa: E731
+    got = fs.ai_replay(folder, "SPY", _FWD, read, _describe())
+    replay, feeds, series, note = got
+    assert replay.used == ("2026-12-04",)
+    assert list(feeds) == ["SPY", "QQQ"]            # the benchmark first, then the others
+    assert list(series) == ["SPY", "QQQ"] and series["QQQ"]["adjustment"] == "all"
+    assert note == "1 decision file not replayed: 2026-12-03 (the first forward day, which has no close before it)"
+
+
+def test_mu3_forward_sim_63_36_a_log_with_nothing_left_out_has_no_note(tmp_path, monkeypatch):
+    _no_calendar(monkeypatch)
+    folder = _decisions(tmp_path, (_FWD[1], {"QQQ": 1}))
+    replay, feeds, series, note = fs.ai_replay(folder, "SPY", _FWD, lambda s: _bars(_FWD), _describe())
+    assert note is None and list(feeds) == ["SPY", "QQQ"]
+
+
+def test_mu3_forward_sim_97_a_symbol_with_no_readable_bars_file_gives_no_replay_and_says_so(tmp_path, monkeypatch):
+    _no_calendar(monkeypatch)
+    folder = _decisions(tmp_path, (_FWD[1], {"QQQ": 1}))
+
+    def read(sym):
+        if sym == "QQQ":
+            raise DataError("QQQ.csv: no such file")
+        return _bars(_FWD)
+    assert fs.ai_replay(folder, "SPY", _FWD, read, _describe()) == (None, None, None, "QQQ: no bars file that can be read")
+
+
+def test_mu3_forward_sim_99_a_symbol_on_other_forward_days_than_the_benchmark_gives_no_replay(tmp_path, monkeypatch):
+    _no_calendar(monkeypatch)
+    folder = _decisions(tmp_path, (_FWD[1], {"QQQ": 1}))
+    read = lambda sym: _bars(_FWD if sym == "SPY" else _FWD[:-1])        # noqa: E731
+    assert fs.ai_replay(folder, "SPY", _FWD, read, _describe()) == (
+        None, None, None, "QQQ: its forward dates are not the benchmark's")
+
+
+def test_mu3_forward_sim_ai_replay_a_symbol_with_another_adjustment_gives_no_replay(tmp_path, monkeypatch):
+    _no_calendar(monkeypatch)
+    folder = _decisions(tmp_path, (_FWD[1], {"QQQ": 1}))
+    got = fs.ai_replay(folder, "SPY", _FWD, lambda s: _bars(_FWD), _describe({"QQQ": "split"}))
+    assert got == (None, None, None, "QQQ: its bars' adjustment is 'split', the benchmark's is 'all'")
+
+
+def test_mu3_forward_sim_11_a_file_on_the_last_forward_day_is_not_called_after_it():
+    # `last` is fwd[-1]. A file for the last day (here unused for another reason) keeps its own reason, and
+    # a day after it is "after the last forward day". With fwd[-2] as `last` the first would be called "after".
+    replay = _NS(unused=[("2026-12-09", "a reason of its own"), ("2026-12-10", "x"), ("2026-12-08", "y")])
+    assert fs._left_out(replay, _FWD) == (
+        "3 decision files not replayed: 2026-12-09 (a reason of its own); 2026-12-10 (after the last forward day); "
+        "2026-12-08 (not a forward day of the benchmark's)")
+
+
+def test_mu3_forward_sim_21_the_rule_in_force_is_counted_once_when_a_candidate_is_the_same_rule(tmp_path):
+    (tmp_path / "r.yaml").write_text("symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "c.yaml").write_text("- {symbol: QQQ, strategy: buyhold}\n- {symbol: SPY, strategy: buyhold}\n"
+                                     "- {symbol: SPY, strategy: buyhold}\n")
+    got = fs.candidates(str(tmp_path / "c.yaml"), str(tmp_path / "r.yaml"))
+    assert [(c[0]["symbol"], c[1]) for c in got] == [("QQQ", True), ("SPY", False)]
+
+
+def _shadow_read(bars=None, boom=None):
+    def read(sym):
+        assert sym == "QQQ"                          # the shadow's own symbol
+        if boom:
+            raise boom
+        return bars
+    return read
+
+
+def test_mu3_forward_sim_69_every_shadow_row_that_cannot_run_says_no_bars_and_why():
+    two = [_NS(date=_FWD[0], equity=2000.0), _NS(date=_FWD[1], equity=2001.0)]
+    nothing = fs.score_shadow(_shadow_read(), [], None, None)
+    assert nothing["status"] == "no bars" and nothing["reason"] == "no forward days yet"
+    assert nothing["rule"] == fs.SHADOW_RULE and nothing["since"] == "2026-12-05" and nothing["label"]
+    one = fs.score_shadow(_shadow_read(), two[:1], None, None)
+    assert one["status"] == "no bars" and one["reason"] == "too few days: 1 forward day, a return needs at least 2"
+    for boom, name in ((OSError("x"), "OSError"), (DataError("x"), "DataError"), (ValueError("x"), "ValueError")):
+        r = fs.score_shadow(_shadow_read(boom=boom), two, None, None)
+        assert r["status"] == "no bars" and r["reason"] == f"QQQ: bars file not readable ({name})"
+        assert r["rule"] == fs.SHADOW_RULE
+    r = fs.score_shadow(_shadow_read(bars=_bars(_FWD[:1])), two, None, None)
+    assert r["status"] == "no bars" and r["reason"] == "QQQ: its forward dates are not the benchmark's"
+    assert set(r) == {"rule", "label", "since", "status", "reason"}

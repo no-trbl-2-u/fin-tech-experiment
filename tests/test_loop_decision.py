@@ -448,3 +448,17 @@ def test_the_new_york_date_decides_not_the_utc_date(box):
 
 def test_a_past_date_is_still_logged(box):
     assert run_at(box, "2026-12-01", at(2026, 12, 9, 22)) == 0
+
+
+# ---- 32.5 (severity 3 pin; green on today's code) ----------------------------------------------------
+
+def test_mu3_loop_decision_55_an_unreadable_forward_file_stops_the_decision_saying_it_cannot_read_it(box, capsys):
+    # Each of the three ways a forward file can fail to load is named "forward: cannot read", before any days are
+    # taken from it (a loader that returned nothing would only fail later, with "cannot take days").
+    (box / "notobj.json").write_text("[1, 2]", encoding="utf-8")
+    (box / "junk.json").write_text("{not json", encoding="utf-8")
+    for name in ("none.json", "notobj.json", "junk.json"):
+        assert run(box, days=None, extra=["--forward", str(box / name)]) == 2
+        err = capsys.readouterr().err
+        assert err.startswith("loop_decision: bad input: forward: cannot read ") and "cannot take days" not in err
+        assert lines(box) is None
