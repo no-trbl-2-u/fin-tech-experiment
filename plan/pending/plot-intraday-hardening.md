@@ -31,7 +31,7 @@ date: 2026-12-10
   the fixture differs there.
 ~~~
 ~~~ chunks
-- [ ] **29.?hd-data** The intake drops bars after an early close, the universe CLI refuses before any key, and a duplicate ticker is order-free · M · closes A?hd-close, A?hd-refuse, A?hd-dup · needs 29.1, 29.2, 29.3
+- [ ] **29.?hd-data** The intake drops bars after an early close, the universe CLI refuses before any key, and a duplicate ticker is order-free · M · closes A?hd-close, A?hd-refuse, A?hd-dup · needs —
   - Review findings on PR 182 (M1, L3) and PR 184 (M1, M2).
   - `engine/intraday/intake.py`, `engine/intraday/universe.py`,
     `scripts/intraday_universe.py`, `tests/test_intraday_intake.py`,
@@ -39,7 +39,7 @@ date: 2026-12-10
   - Fails first: a 2024-11-29 fetch with a 13:05 bar keeps it; a
     refusal test whose client factory raises; the same 12 assets in
     two orders with a reused ticker give two different hashes.
-- [ ] **29.?hd-sim** The scan drops a gap-down at 09:30 and the replay fills an open above the target at the target · M · closes A?hd-gap, A?hd-exit · needs 29.4, 29.5
+- [ ] **29.?hd-sim** The scan drops a gap-down at 09:30 and the replay fills an open above the target at the target · M · closes A?hd-gap, A?hd-exit · needs 29.5
   - Review findings on PR 186 (M1, M2) and PR 187 (M1, M2).
   - `engine/intraday/scan.py`, `engine/intraday/sim.py`,
     `tests/test_intraday_scan.py`, `tests/test_intraday_sim.py`,
@@ -51,18 +51,18 @@ date: 2026-12-10
 
 ## Edit plan/29-intraday-orb-test.md
 ~~~ old
-· closes A16, A17 · needs 29.4, 29.9
+· closes A16, A17 · needs 29.9
 ~~~
 ~~~ new
-· closes A16, A17 · needs 29.4, 29.9, 29.?hd-data, 29.?hd-sim
+· closes A16, A17 · needs 29.9, 29.?hd-data, 29.?hd-sim
 ~~~
 
 ## Edit plan/README.md
 ~~~ old
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 ~~~
 ~~~ new
-- **25.3** · scripts audit P4-A: pin and measure the fixed $2,000 paper sizing (no behaviour change)
+- **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
 - **29.?hd-data** · intraday review mediums: early-close bars, refusals before keys, duplicate tickers (before 29.10)
 - **29.?hd-sim** · intraday review mediums: stage-2 gap-down, exit order on an open above the target (before 29.10)
 ~~~
