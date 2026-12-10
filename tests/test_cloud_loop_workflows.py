@@ -45,7 +45,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
+    "daily-sim.yml": "d862fe2f2957ebe0fead695d55e60575d2fa735b",
     "heartbeat.yml": "e197d2823dd3a173d9808de348e73c5a578df30b",
     "paper-run.yml": "5ef57a091c4ca7ae1b9a757567a1512e9f2328eb",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
@@ -294,10 +294,19 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
 def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     text = read(WORKFLOWS / "daily-sim.yml")
     wf = load("daily-sim.yml")
-    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET"}
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET", "GITHUB_TOKEN"}
     assert wf["permissions"] == {"contents": "read"}
-    assert set(wf["jobs"]) == {"sim", "persist"}
+    # 31.3 (A9): one added job `alert`, the only one with issues: write; it names no secret but GITHUB_TOKEN.
+    assert set(wf["jobs"]) == {"sim", "persist", "alert"}
     assert "permissions" not in wf["jobs"]["sim"]
+    alert = wf["jobs"]["alert"]
+    assert alert["permissions"] == {"contents": "read", "issues": "write"}
+    assert [j for j, v in wf["jobs"].items() if "issues" in v.get("permissions", {})] == ["alert"]
+    assert set(alert["needs"]) == {"sim", "persist"}
+    assert alert["if"].startswith("always()") and "failure" in alert["if"] and "cancelled" in alert["if"]
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", json.dumps(alert))) == {"GITHUB_TOKEN"}
+    assert "scripts/run_alarm.py" in json.dumps(alert) and "gh issue create" in json.dumps(alert)
+    assert text.index("\n  alert:\n") < text.index("\n  persist:\n")   # written between sim and persist
     assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
