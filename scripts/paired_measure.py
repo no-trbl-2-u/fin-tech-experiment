@@ -35,6 +35,18 @@ Where several challengers pass on a session the best score takes it (DSR for tod
 a tie goes to the lowest candidate index). The test uses the whole forward window since its start, after a change
 too (a gap in the spec, logged in plan/pending/21.3.md).
 
+Plan/30 (chunk 30.4) adds how autocorrelated the data and the rule differences are (the lag 1 to 21 sample
+autocorrelations of SPY's and QQQ's daily returns on the tuning window, with the 1.96 / sqrt(n) band, and of the
+challenger-minus-incumbent differences on the first `acf_paths` block-shuffled paths and on the AR cell; no rule is
+run on real bars), an AR(1) cell (recipe `grw_ar1`: the grw returns of SPY and QQQ filtered to AR(1) with phi 0.1 and
+the window's mean and volatility; a no-edge cell with every bar, outside the default's absolute check, D137), and the
+bootstrap check of D138: on `boot_paths` paths of each no-edge cell, m = K, d = 0, looks every 20 sessions from the
+60th and at H, a circular block bootstrap of the challenger's and the incumbent's returns together, blocks by
+Politis and White (2004; D_CB = 4/3 g(0)^2, flat-top lag window, M = 2 m-hat, c = 2, K_N = max(5, sqrt(log10 n))) as the
+larger of the two series' lengths, kept between 1 and n/3; the statistic is the observed daily Sharpe difference over
+the sd of the resampled ones, read against the level's and the look boundary's z, beside Memmel's test on the same
+paths and looks. It decides nothing.
+
 Bars come only from `engine.data.load_tuning_bars` (via paired_paths.tuning_params), which clamps at 2024-12-02 and
 refuses the sealed file and data/forward/ (ADR-0039): no bar after the cut reaches a generator. Seeded with strings
 (`random.Random(f"{seed}/...")`), so a path does not depend on how many others ran. Standard library, numpy (the size check) and the engine.
@@ -49,6 +61,7 @@ import statistics
 import sys
 from functools import lru_cache
 from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 
@@ -65,6 +78,7 @@ from engine.governor import load_limits  # noqa: E402
 from engine.paired import paired_test, t_to_z  # noqa: E402
 from engine.paired_bounds import spending_bounds  # noqa: E402
 
+ND = NormalDist()
 SEED = 20261208
 PATHS, PATHS_NOEDGE = 1000, 4000
 HORIZONS = (60, 126, 252, 504)
@@ -83,6 +97,12 @@ ALPHA = 0.05
 MIN_SESSIONS, MIN_DWELL = 60, 20     # ADR-0036 limbs 1 and 2 (limb 3: one change in 20 sessions is the same gap)
 TRADING_DAYS = 252
 Z95 = 1.959963984540054
+LAGS = 21                      # the autocorrelation lags read (D137): a month of sessions
+AR_PHI = 0.1                   # the AR(1) cell's coefficient on the asset returns (D137)
+AR_RECIPE = "grw_ar1"
+ACF_PATHS = 100                # block-shuffled paths (and AR-cell paths) whose rule differences are read (D137)
+BOOT_PATHS, BOOT_RESAMPLES, BOOT_EVERY = 200, 500, 20     # the bootstrap check (D138)
+KN_MIN, PW_C = 5, 2.0          # Politis and White (2004), p. 59: K_N = max(5, sqrt(log10 n)), c = 2
 SCALED_BASIS = "scaled_difference_t"
 SD_FLOOR = 1e-12
 INCUMBENT = ROOT / "config" / "paper_rules.yaml"
@@ -264,12 +284,13 @@ class PathBars:
         return lambda n, i, inc: self.scaled(n, i, inc, m)
 
 
-def run_peeks(n_cands, inc0, horizon, bar_fn):
+def run_peeks(n_cands, inc0, horizon, bar_fn, sessions=None):
     """The loop's daily peeks with the change budget: on every session k from 60 to `horizon` (a look at the
     first k - 1 returns), unless the rule in force has been in place under 20 sessions, each challenger is scored
-    by `bar_fn(n, i, incumbent)` and the best passer replaces the incumbent. Returns [(k, new incumbent), ...]."""
+    by `bar_fn(n, i, incumbent)` and the best passer replaces the incumbent. Returns [(k, new incumbent), ...].
+    `sessions` (30.4) names the looks instead of every session from 60 to `horizon`."""
     inc, last, out = inc0, None, []
-    for k in range(MIN_SESSIONS, horizon + 1):
+    for k in (range(MIN_SESSIONS, horizon + 1) if sessions is None else sessions):
         if last is not None and k - last < MIN_DWELL:
             continue
         best = None
@@ -518,16 +539,221 @@ def edge_reach_note(reach, edges):
     return "; ".join(parts) + ". A reading is a recipe, horizon and bar; the edge's Sharpe is its return over the " \
         "challenger's yearly sd."
 
+# ---- 30.4: autocorrelation, the AR(1) cell, the block bootstrap (A6) -------------------------------------
+
+def band(n):
+    """The 95% band of a white-noise sample autocorrelation: 1.96 / sqrt(n)."""
+    return 1.96 / math.sqrt(n)
+
+
+def acf(x, lags=LAGS):
+    """Sample autocorrelations at lags 1 to `lags` (mean removed, both sums over the series, divided by the lag-0
+    sum), a list of floats; zeros for a series with no spread."""
+    x = np.asarray(x, dtype=float)
+    xc = x - x.mean()
+    c0 = float(xc @ xc)
+    if c0 <= 0 or len(x) <= lags:
+        return [0.0] * lags
+    return [float(xc[:-k] @ xc[k:]) / c0 for k in range(1, lags + 1)]
+
+
+def tuning_autocorrelations(params):
+    """The lag 1 to 21 autocorrelations of SPY's and QQQ's daily returns in `params` (paired_paths.tuning_params'
+    dict: the clamped tuning window), the 1.96 / sqrt(n) band and the lags outside it."""
+    n = len(params["rs"])
+    bd = band(n)
+    out = {"n": n, "last_date": params["dates"][-1].isoformat(), "band": bd}
+    for sym, key in (("spy", "rs"), ("qqq", "rq")):
+        r = acf(params[key], LAGS)
+        out[sym] = r
+        out[f"{sym}_outside_band"] = [k + 1 for k, v in enumerate(r) if abs(v) > bd]
+    return out
+
+
+def return_autocorrelations(spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV):
+    """The reader of A6: `tuning_autocorrelations` of the bar files through `engine.data.load_tuning_bars`, which
+    clamps at 2024-12-02 and refuses the sealed file and data/forward/ (ADR-0039). SPY and QQQ returns only."""
+    return tuning_autocorrelations(pp.tuning_params(spy_path, qqq_path))
+
+
+def ar1_series(n, phi, rng):
+    """`n` points of x_t = phi x_(t-1) + z_t, z standard normal, started from the stationary distribution."""
+    x = rng.gauss(0.0, 1.0) / math.sqrt(1 - phi * phi)
+    out = []
+    for _ in range(n):
+        out.append(x)
+        x = phi * x + rng.gauss(0.0, 1.0)
+    return out
+
+
+def grw_ar1(params, n, rng, phi=AR_PHI):
+    """The AR cell's asset returns (D137): the `grw` returns of SPY and QQQ filtered to AR(1) with coefficient `phi`
+    about the window's mean, scaled so the marginal mean and volatility stay the walk's (the innovation is
+    sqrt(1 - phi^2) times the walk's deviation); the cross-correlation at lag 0 is unchanged. phi 0 is `grw`."""
+    a, b = pp.grw(params, n, rng)
+    if not phi:
+        return a, b
+    mu = sum(params["rs"]) / len(params["rs"])
+    k = math.sqrt(1 - phi * phi)
+
+    def filt(r):
+        out, x = [r[0]], r[0] - mu
+        for v in r[1:]:
+            x = phi * x + k * (v - mu)
+            out.append(mu + x)
+        return out
+    return filt(a), filt(b)
+
+
+def simulate_recipe(recipe, params, horizon, rng, rules, limits, costs, ar_phi=AR_PHI):
+    """`paired_paths.simulate_path` for its two recipes, and the AR cell's path for `grw_ar1`."""
+    if recipe != AR_RECIPE:
+        return pp.simulate_path(recipe, params, horizon, rng, rules, limits, costs)
+    n_hist = len(params["rs"])
+    rs, rq = grw_ar1(params, n_hist + horizon, rng, ar_phi)
+    return pp.candidate_returns(rules, pp.make_bars(rs, rq), n_hist, horizon, limits, costs)
+
+
+def flat_top(t):
+    """The flat-top lag window: 1 up to |t| = 1/2, 2 (1 - |t|) to |t| = 1, 0 beyond (Politis and White 2004, p. 58)."""
+    t = abs(t)
+    return 1.0 if t < 0.5 else (2.0 * (1.0 - t) if t <= 1.0 else 0.0)
+
+
+def cb_length_from_autocov(R, M, n):
+    """The (real) optimal circular block length of Politis and White (2004): G = sum_{|k| <= M} lam(k/M) |k| R(k),
+    g(0) = sum_{|k| <= M} lam(k/M) R(k), D_CB = 4/3 g(0)^2 (eq. 13), b = (2 G^2 / D_CB)^(1/3) n^(1/3) (eq. 14).
+    `R` the autocovariances from lag 0, at least to lag `M`."""
+    G = 2.0 * sum(flat_top(k / M) * k * R[k] for k in range(1, M + 1))
+    g0 = R[0] + 2.0 * sum(flat_top(k / M) * R[k] for k in range(1, M + 1))
+    if g0 == 0.0:
+        return math.inf if G else 0.0
+    return (2.0 * G * G / (4.0 / 3.0 * g0 * g0)) ** (1.0 / 3.0) * n ** (1.0 / 3.0)
+
+
+def block_length(x):
+    """The circular block length for the series `x`: Politis and White (2004), m-hat the smallest positive lag whose
+    next K_N = max(5, sqrt(log10 n)) autocorrelations all lie inside c sqrt(log10 n / n), c = 2 (p. 59; with none,
+    the largest lag outside it), M = 2 m-hat, at most ceil(sqrt n) + K_N, rounded up and kept between 1 and n/3."""
+    x = np.asarray(x, dtype=float)
+    n = len(x)
+    cap = max(1, n // 3)
+    if n < 8:
+        return 1
+    xc = x - x.mean()
+    r0 = float(xc @ xc)
+    if r0 <= 0:
+        return 1
+    kn = max(KN_MIN, math.ceil(math.sqrt(math.log10(n))))
+    mmax = min(math.ceil(math.sqrt(n)) + kn, n - 1)
+    R = [float(xc[:n - k] @ xc[k:]) / n for k in range(mmax + 1)]
+    crit = PW_C * math.sqrt(math.log10(n) / n)
+    rho = [v / R[0] for v in R]
+    mhat = None
+    for m in range(1, mmax - kn + 1):
+        if all(abs(rho[m + k]) < crit for k in range(1, kn + 1)):
+            mhat = m
+            break
+    if mhat is None:
+        sig = [k for k in range(1, mmax + 1) if abs(rho[k]) >= crit]
+        mhat = max(sig) if sig else 1
+    b = cb_length_from_autocov(R, min(2 * mhat, mmax), n)
+    return cap if not math.isfinite(b) else min(cap, max(1, math.ceil(b - 1e-9)))
+
+
+def _np_rng(cell):
+    """A numpy generator seeded from a hash of the cell's name (as the size check)."""
+    return np.random.default_rng(int.from_bytes(hashlib.sha256(cell.encode()).digest()[:8], "big"))
+
+
+def bootstrap_z(challenger, incumbent, rng, resamples=BOOT_RESAMPLES):
+    """D138: the observed daily Sharpe difference (challenger less incumbent) over the sd of the same difference on
+    `resamples` circular block resamples, the same blocks for both series. The block length is the larger of the two
+    series' `block_length`. Returns (z, block length), or None when it cannot judge (under 8 returns, a series with
+    no spread, no spread in the resampled differences)."""
+    c, i = np.asarray(challenger, dtype=float), np.asarray(incumbent, dtype=float)
+    n = len(c)
+    if n < 8 or len(i) != n or not np.isfinite(c).all() or not np.isfinite(i).all() \
+            or c.max() == c.min() or i.max() == i.min():
+        return None
+    b = max(block_length(c), block_length(i))
+    nb = -(-n // b)
+    idx = ((rng.integers(0, n, size=(resamples, nb))[:, :, None] + np.arange(b)) % n).reshape(resamples, -1)[:, :n]
+    xc, xi = c[idx], i[idx]
+    with np.errstate(all="ignore"):
+        d = xc.mean(axis=1) / xc.std(axis=1, ddof=1) - xi.mean(axis=1) / xi.std(axis=1, ddof=1)
+    d = d[np.isfinite(d)]
+    if len(d) < 2:
+        return None
+    se = float(d.std(ddof=1))
+    if se <= SD_FLOOR:
+        return None
+    obs = c.mean() / c.std(ddof=1) - i.mean() / i.std(ddof=1)
+    return float(obs / se), int(b)
+
+
+def boot_looks(horizon):
+    """The bootstrap check's looks, as sessions: 60, 80, 100 and so on every 20 sessions, and `horizon`."""
+    out = list(range(MIN_SESSIONS, horizon + 1, BOOT_EVERY))
+    return out if out[-1] == horizon else out + [horizon]
+
+
+@lru_cache(maxsize=None)
+def _boot_bounds(m, horizon):
+    """{returns at the look: z boundary} at level 0.05 / m over `boot_looks(horizon)` (a look at session k reads
+    k - 1 returns)."""
+    looks = [k - 1 for k in boot_looks(horizon)]
+    return dict(zip(looks, spending_bounds(ALPHA / m, looks)))
+
+
+class BootBars:
+    """The bootstrap's z for one path's returns, cached by look and pair, so the uncorrected and the corrected
+    bars read the very same resamples. Seeded from the cell's name, the look and the pair."""
+
+    def __init__(self, rets, cell, seed, resamples=BOOT_RESAMPLES):
+        self.rets, self.cell, self.seed, self.resamples = rets, cell, seed, resamples
+        self._z = {}
+
+    def z(self, n, i, inc):
+        key = (n, i, inc)
+        if key not in self._z:
+            rng = _np_rng(f"{self.seed}/boot/{self.cell}/{n}/{i}/{inc}")
+            self._z[key] = bootstrap_z(self.rets[i][:n], self.rets[inc][:n], rng, self.resamples)
+        return self._z[key]
+
+    def bar(self, bound_at, lengths):
+        """(n, i, inc) -> z when it is at or above `bound_at(n)`, else None; the block length of each look read is
+        appended to `lengths`."""
+        def f(n, i, inc):
+            r = self.z(n, i, inc)
+            if r is None:
+                return None
+            lengths.append(r[1])
+            return r[0] if r[0] >= bound_at(n) else None
+        return f
+
+
+def _spread(rows):
+    """{median, min, max} per lag over the rows (lists of equal length)."""
+    a = np.array(rows)
+    return {"median": [float(v) for v in np.median(a, axis=0)], "min": [float(v) for v in a.min(axis=0)],
+            "max": [float(v) for v in a.max(axis=0)]}
+
 
 def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.CANDIDATES, incumbent_path=INCUMBENT,
                 limits_path=LIMITS, costs_path=COSTS, seed=SEED, paths=PATHS, paths_noedge=PATHS_NOEDGE,
                 horizons=HORIZONS, edges=EDGES, recipes=pp.RECIPES, ms=MS, size_walks=SIZE_WALKS,
-                leads=LEAD_SWEEP, worse=WORSE_LEAD, out_path=None):
+                leads=LEAD_SWEEP, worse=WORSE_LEAD, ar_phi=AR_PHI, acf_paths=ACF_PATHS, boot_paths=BOOT_PATHS,
+                boot_resamples=BOOT_RESAMPLES, out_path=None):
     """Run the measurement; write the JSON to `out_path` (sorted keys, no timestamp: the same seed gives the same
     bytes) and return it. `paths_noedge` paths a no-edge cell, the first `paths` of them also run with each edge,
     each lead of the sweep `leads`, and (when `worse` is above 0) the worse rule at `worse` below its Sharpe and a
     clone (no edge, the same chosen challenger) on those paths. K, the challengers in the cell, is always among
-    the `ms`. `size_walks` Gaussian walks a (horizon, m) check the boundary's size (0 skips it)."""
+    the `ms`. `size_walks` Gaussian walks a (horizon, m) check the boundary's size (0 skips it).
+    Plan/30, chunk 30.4: `ar_phi` above 0 adds the AR(1) no-edge cell `grw_ar1` (D137; outside the default's check);
+    `acf_paths` above 0 reads the autocorrelations of the tuning window and of the rule differences on that many
+    block-shuffled and AR-cell paths; `boot_paths` above 0 runs the bootstrap check (D138) on that many paths of each
+    no-edge cell, `boot_resamples` resamples at each look. Each is skipped at 0."""
     if not horizons or min(horizons) < MIN_SESSIONS:
         raise ValueError(f"every horizon must be at least {MIN_SESSIONS} sessions")
     params = pp.tuning_params(spy_path, qqq_path)           # the only way a bar enters: the clamped loader
@@ -539,12 +765,16 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
     leads = tuple(sorted(leads))
     hmax, names = max(horizons), bar_names(ms)
     tallies, rho_b, edge_sh = {}, {}, {}
-    for recipe in recipes:
+    all_recipes = tuple(recipes) + ((AR_RECIPE,) if ar_phi else ())
+    acf_rows, boot_tallies, boot_blocks = {}, {}, {}
+    boot_names = ("bootstrap", "bootstrap_corr", f"paired_m{K}_looks", f"paired_m{K}_looks_corr")
+    z_unc = ND.inv_cdf(1 - ALPHA / K)
+    for recipe in all_recipes:
         for p in range(paths_noedge):
-            rets = pp.simulate_path(recipe, params, hmax, random.Random(f"{seed}/{recipe}/{p}"), rules, limits, costs)
+            rets = simulate_recipe(recipe, params, hmax, random.Random(f"{seed}/{recipe}/{p}"), rules, limits, costs, ar_phi)
             edge_idx = random.Random(f"{seed}/{recipe}/{p}/edge").choice([i for i in range(len(rules)) if i != inc])
             variants = [("noedge", 0.0, rets)]
-            if p < paths:
+            if p < paths and recipe != AR_RECIPE:
                 sd_ann = overfit.sd(rets[edge_idx]) * math.sqrt(TRADING_DAYS)
                 variants += [("edge", e, inject_edge(rets, edge_idx, e)) for e in edges]
                 variants += [("lead", l, inject_lead(rets, edge_idx, l)) for l in leads]
@@ -555,8 +785,23 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                 for h in horizons:
                     rho_b.setdefault((recipe, h), []).append(
                         (_corr(rets[edge_idx][:h], rets[inc][:h]), overfit.mean(rets[inc][:h]) / overfit.sd(rets[inc][:h])))
+            if p < min(acf_paths, paths_noedge) and recipe in (AR_RECIPE, "block_shuffle"):
+                rows = acf_rows.setdefault(recipe, [])
+                rows.extend(acf([a - b for a, b in zip(rets[i], rets[inc])], LAGS) for i in range(len(rules)) if i != inc)
             for kind, value, vr in variants:
                 bars = PathBars(vr)
+                if kind == "noedge" and p < boot_paths:
+                    boot = BootBars(vr, f"{recipe}/{p}", seed, boot_resamples)
+                    for h in horizons:
+                        looks, lengths, bnd = boot_looks(h), [], _boot_bounds(K, h)
+                        runs = {"bootstrap": boot.bar(lambda n: z_unc, lengths),
+                                "bootstrap_corr": boot.bar(lambda n, b=bnd: b[n], lengths),
+                                boot_names[2]: bars.bar(f"paired_m{K}"),
+                                boot_names[3]: lambda n, i, inc, b=bnd: bars.paired(n, i, inc, K, 0.0, b[n])}
+                        for nm in boot_names:
+                            boot_tallies.setdefault((recipe, h, nm), Tally()).add(
+                                run_peeks(len(rules), inc, h, runs[nm], sessions=looks), None)
+                        boot_blocks.setdefault((recipe, h), []).extend(lengths)
                 for name in names:
                     corrected = parse_bar(name)[2]
                     full = None if corrected else run_peeks(len(rules), inc, hmax, bars.bar(name))
@@ -568,7 +813,7 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                         t = tallies.setdefault((recipe, h, kind, value, name), Tally())
                         t.add(ch, edge_idx)
     cells = []
-    for recipe in recipes:
+    for recipe in all_recipes:
         for h in horizons:
             for kind, vals in (("noedge", (0.0,)), ("edge", tuple(edges)), ("lead", leads),
                                ("worse", (-worse,) if worse else ()), ("clone", (0.0,) if worse else ())):
@@ -585,11 +830,11 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
     cell_keys = [(r, h) for r in recipes for h in horizons]
     rates = {MEMMEL: {}, SCALED: {}}
     for c in cells:
-        if c["kind"] == "noedge":
+        if c["kind"] == "noedge" and c["recipe"] in recipes:
             by = {x["bar"]: x["any_change"]["rate"] for x in c["bars"]}
             rates[MEMMEL][(c["recipe"], c["horizon"])] = by[f"paired_m{K}_corr"]
             rates[SCALED][(c["recipe"], c["horizon"])] = by[f"scaled_m{K}_corr"]
-    todays = {(c["recipe"], c["horizon"]): x["any_change"]["rate"] for c in cells if c["kind"] == "noedge"
+    todays = {(c["recipe"], c["horizon"]): x["any_change"]["rate"] for c in cells if c["kind"] == "noedge" and c["recipe"] in recipes
               for x in c["bars"] if x["bar"] == "today"}
     picked = pick_default(rates, todays=todays, cells=cell_keys)
     floors = {}
@@ -614,6 +859,35 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                                "ratio": wrate / crate if crate else None})
     sh = {k: _median(v) for k, v in edge_sh.items()}
     reach = edge_reach(rows, sh, recipes, horizons, edges) if rows else []
+    autocorr = None
+    if acf_paths:
+        autocorr = {"lags": LAGS, "tuning": tuning_autocorrelations(params),
+                    "differences": [{"recipe": r, "paths": min(acf_paths, paths_noedge), "series": len(rows),
+                                     "n_returns": hmax - 1, **_spread(rows)}
+                                    for r, rows in sorted(acf_rows.items())],
+                    "note": "challenger-minus-incumbent daily returns, every challenger of each path; median and "
+                            "range per lag over those series; the band is 1.96 / sqrt(n_returns)"}
+    boot_check = None
+    if boot_paths:
+        cells_b = []
+        for recipe in all_recipes:
+            for h in horizons:
+                if (recipe, h, boot_names[0]) not in boot_tallies:
+                    continue
+                bl = boot_blocks.get((recipe, h)) or []
+                cells_b.append({"recipe": recipe, "horizon": h, "paths": boot_tallies[(recipe, h, boot_names[0])].paths,
+                                "looks": boot_looks(h),
+                                "bars": [{"bar": nm, **boot_tallies[(recipe, h, nm)].report(h)} for nm in boot_names],
+                                "block_length": {"n": len(bl), "min": min(bl) if bl else None,
+                                                 "median": statistics.median(bl) if bl else None,
+                                                 "max": max(bl) if bl else None}})
+        boot_check = {"m": K, "d": 0.0, "paths": min(boot_paths, paths_noedge), "resamples": boot_resamples,
+                      "looks_rule": "sessions 60, 80, 100 and so on every 20, and H", "cells": cells_b,
+                      "block_rule": "the larger of the two series' Politis-White (2004) circular block lengths, "
+                                    "rounded up, between 1 and n / 3",
+                      "bars": "bootstrap, bootstrap_corr: the bootstrap z against z_{1 - 0.05 / K} and against the "
+                              "boundary of these looks; paired_mK_looks, paired_mK_looks_corr: Memmel's test (d = 0) "
+                              "on the same paths and looks"}
     doc = {"seed": seed, "paths": paths, "paths_noedge": paths_noedge, "horizons": list(horizons),
            "edges": list(edges), "leads": list(leads), "worse_lead": worse, "recipes": list(recipes),
            "ms": list(ms), "K": K, "ds": list(LEADS), "n_trials": N_TRIALS,
@@ -625,6 +899,7 @@ def run_measure(*, spy_path=pp.SPY_CSV, qqq_path=pp.QQQ_CSV, candidates_path=pp.
                        "rule": "first of memmel, scaled_difference with a no-edge any-change rate at most the limit "
                                "in every recipe and horizon (corrected, m = K, d = 0, point estimate), else none",
                        "rates": {nm: {f"{r}/{h}": v for (r, h), v in sorted(rt.items())} for nm, rt in rates.items()}},
+           "ar_phi": ar_phi, "acf_paths": acf_paths, "autocorrelation": autocorr, "bootstrap_check": boot_check,
            "sweep": rows, "worse_rule": wr, "edge_reach": reach, "edge_reach_note": edge_reach_note(reach, edges),
            "cells": cells}
     if out_path is not None:
@@ -649,12 +924,17 @@ def main(argv=None):
     ap.add_argument("--size-walks", type=int, default=SIZE_WALKS, help="Gaussian walks a (horizon, m) in the size check")
     ap.add_argument("--leads", type=_csv(float), default=LEAD_SWEEP, help="yearly Sharpe leads of the sweep")
     ap.add_argument("--worse", type=float, default=WORSE_LEAD, help="the worse rule's Sharpe deficit (0 skips)")
+    ap.add_argument("--ar-phi", type=float, default=AR_PHI, help="the AR(1) cell's coefficient (0 skips the cell)")
+    ap.add_argument("--acf-paths", type=int, default=ACF_PATHS, help="paths whose rule differences' autocorrelations are read (0 skips)")
+    ap.add_argument("--boot-paths", type=int, default=BOOT_PATHS, help="paths a no-edge cell of the bootstrap check (0 skips)")
+    ap.add_argument("--boot-resamples", type=int, default=BOOT_RESAMPLES)
     ap.add_argument("--out", type=Path, default=None, help="default results/paired-measure-seed<seed>.json")
     a = ap.parse_args(argv)
     out = a.out or ROOT / "results" / f"paired-measure-seed{a.seed}.json"
     try:
         doc = run_measure(seed=a.seed, paths=a.paths, paths_noedge=a.paths_noedge, horizons=a.horizons,
-                          edges=a.edges, recipes=a.recipes, size_walks=a.size_walks, leads=a.leads, worse=a.worse, out_path=out)
+                          edges=a.edges, recipes=a.recipes, size_walks=a.size_walks, leads=a.leads, worse=a.worse, ar_phi=a.ar_phi,
+                          acf_paths=a.acf_paths, boot_paths=a.boot_paths, boot_resamples=a.boot_resamples, out_path=out)
     except (DataError, ValueError) as e:
         print(f"paired_measure: {e}", file=sys.stderr)
         return 2
