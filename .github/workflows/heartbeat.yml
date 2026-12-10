@@ -70,3 +70,76 @@ jobs:
           else
             gh issue create --title "$TITLE" --body "$BODY"
           fi
+
+  watch:
+    # Spec 31 chunk 31.4 (A11, D145, D146): a day the daily simulation or the PC loop did not run raises an issue within
+    # a week. Not gated by PAPER_RUN_ACTIVE: both loops run without the paper run. Reads two records, writes to neither.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAX_AGE_DAYS: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # every branch, so origin/daily-sim and origin/paper-config are there
+
+      - name: Read the newest commit time of the daily-sim branch
+        id: sim
+        run: |
+          set -e
+          LAST=""
+          RC=0
+          git rev-parse --verify --quiet origin/daily-sim >/dev/null || RC=$?
+          if [ "$RC" = "0" ]; then
+            LAST="$(git log -1 --format=%cI origin/daily-sim)"
+          elif [ "$RC" != "1" ]; then
+            echo "::error::git rev-parse failed with $RC (not 'no such branch'); not reading this as no record"
+            exit 1
+          fi
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+
+      - name: Read the date of the last decision on paper-config
+        id: loop
+        run: |
+          set -e
+          LAST=""
+          RC=0
+          git rev-parse --verify --quiet origin/paper-config >/dev/null || RC=$?
+          if [ "$RC" = "0" ]; then
+            LISTED="$(git ls-tree --name-only origin/paper-config -- log/decisions.jsonl)"
+            if [ -n "$LISTED" ]; then
+              LAST="$(git show origin/paper-config:log/decisions.jsonl | python3 -c 'import json,sys; L=[l for l in sys.stdin.read().splitlines() if l.strip()]; print(json.loads(L[-1])["date"] if L else "")')"
+            fi
+          elif [ "$RC" != "1" ]; then
+            echo "::error::git rev-parse failed with $RC (not 'no such branch'); not reading this as no record"
+            exit 1
+          fi
+          echo "last=$LAST" >> "$GITHUB_OUTPUT"
+
+      - name: Open an issue, or comment on the open one, for each record that is stale
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LAST_SIM: ${{ steps.sim.outputs.last }}
+          LAST_LOOP: ${{ steps.loop.outputs.last }}
+        run: |
+          set -e
+          NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          check() {
+            WHAT="$1"; LAST="$2"
+            RC=0
+            python3 scripts/run_alarm.py stale --what "$WHAT" --last "$LAST" --now "$NOW" --max-days "$MAX_AGE_DAYS" \
+              --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt" || RC=$?
+            if [ "$RC" = "10" ]; then echo "$WHAT: fresh"; return 0; fi
+            if [ "$RC" != "0" ]; then exit "$RC"; fi
+            TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+            KEY="$(printf '%s' "$TITLE" | grep -o 'ak-[0-9a-f]\{8\}' | head -n 1)"
+            N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                   --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+            if [ -n "$N" ]; then
+              gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+            else
+              gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+            fi
+          }
+          check "daily-sim run" "$LAST_SIM"
+          check "PC loop decision" "$LAST_LOOP"
