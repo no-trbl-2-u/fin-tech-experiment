@@ -8,7 +8,7 @@ Each loop day ends in one decision: the paper rules were kept, or they were chan
 
 ## The line
 
-One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). Any other field is refused.
+One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). A second optional field, `scripts_commit` (chunk 26.21, A50), may follow on any line: the commit of `origin/main` the loop ran its scripts from, 7 to 40 lowercase hex characters, or the word `checkout` when the fetch failed and the scripts ran from the checkout. Any other field is refused.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -106,6 +106,7 @@ python3 scripts/loop_decision.py --log log/decisions.jsonl --date 2026-12-07 --b
 | `--reason` | One line. |
 | `--forward` or `--forward-days` | Exactly one of the two. `--forward` is the forward file read that day, and its `days` is logged; `--forward-days N` is for a day with no forward file. |
 | `--new-rules-tried` | How many rules were tried that day that had never been tried before. 0 or more. |
+| `--scripts-commit` | Optional (26.21). The commit the scripts ran from (`git -C <main> rev-parse --short HEAD`), or `checkout`. Stored in the line as `scripts_commit`; a value that is neither is exit 2. |
 | `--first-count` | The attempt count before the record's first line: the number in `docs/experiments/README.md`, 154 on 2026-12-04. |
 
 A rules file is `config/paper_rules.yaml`'s shape; `set_on`, `set_by` and `reason` are dropped, so the line stores the trading keys only. One candidate-style mapping without them is accepted too. Each is checked with `rule_key`.

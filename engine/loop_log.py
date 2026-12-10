@@ -12,7 +12,9 @@ Spec: docs/specs/loop-log.md.
 Contract:
 - `check(line, prev=None)` refuses a bad line with a LoopLogError whose message starts with the
   field's name (`e.field`). All seven fields are required; the one optional field is `evidence`
-  (18.7, a changed line's evidence bar, ADR-0036). No other field is allowed.
+  (18.7, a changed line's evidence bar, ADR-0036) and `scripts_commit` (26.21, A50: the commit the loop's scripts ran
+  from, 7 to 40 lowercase hex characters, or the word "checkout" when the fetch of `origin/main` failed). No other
+  field is allowed.
 - A rule holds the trading keys only (symbol, strategy, months, weeks, vol_target), the shape of
   `results[].rule` in a forward file. `rule_key(rule)` is the one way to compare two rules.
 - `read(path)` returns every line, checked, oldest first. A missing file is an empty list. A bad
@@ -24,13 +26,14 @@ Contract:
 """
 import json
 import os
+import re
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from engine import paper_rules
 
 FIELDS = ("date", "action", "rule_before", "rule_after", "reason", "forward_days", "attempt_count")
-OPTIONAL = ("evidence",)     # 18.7: the evidence bar's numbers on a `changed` line (ADR-0036); older lines lack it
+OPTIONAL = ("evidence", "scripts_commit")     # 18.7: the evidence bar's numbers on a `changed` line (ADR-0036); older lines lack it
 ACTIONS = ("kept", "changed")
 RULE_META = ("set_on", "set_by", "reason")           # who, when, why: the decision line carries these itself
 RULE_KEYS = tuple(sorted(paper_rules.KEYS - set(RULE_META)))
@@ -120,6 +123,10 @@ def check(d, prev=None):
         raise _bad("reason", "must be text that UTF-8 can hold") from None
     _check_count(d, "forward_days")
     _check_count(d, "attempt_count")
+    if "scripts_commit" in d:
+        sc = d["scripts_commit"]
+        if not isinstance(sc, str) or not (sc == "checkout" or re.fullmatch(r"[0-9a-f]{7,40}", sc)):
+            raise _bad("scripts_commit", 'must be a commit id (7 to 40 lowercase hex characters) or "checkout"')
     if "evidence" in d:
         ev = d["evidence"]
         if not isinstance(ev, dict) or not isinstance(ev.get("passed"), bool)                 or not isinstance(ev.get("owner_override"), bool) or not isinstance(ev.get("limbs"), dict):
