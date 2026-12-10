@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 
 import pytest
@@ -1119,3 +1119,55 @@ def test_mu3_daily_paper_run_52_strategy_flag_builds_the_weekly_or_the_monthly_t
     del built[:]
     assert go(env, "--strategy", "trend", "--months", "4", data=BarsTo(WED)) == 0
     assert built == [("monthly", "SPY", 4)]
+
+
+# --- 20.4 (plan/20, A6): the run follows the loop, so it may start after 00:00 UTC ---
+
+@pytest.mark.parametrize("last,month_end,week_end", [
+    (date(2026, 12, 4), False, True),      # Friday: week end
+    (date(2026, 11, 30), True, False),     # Monday, last weekday of the month
+    (date(2026, 12, 2), False, False),     # Wednesday
+])
+def test_a6_flags_are_the_same_at_2343_utc_and_at_0115_utc_the_next_day(last, month_end, week_end):
+    from engine.data import SessionClock
+    clock = SessionClock(last, last, use_calendar=False)
+    bars = [NS(date=last)]
+    # the flags read the bar and the calendar, not the run's clock: nothing to differ by time
+    assert (cli.month_end_flag(bars, clock), cli.week_end_flag(bars, clock)) == (month_end, week_end)
+    assert cli.et_date(datetime.combine(last, datetime.min.time(), tzinfo=UTC).replace(hour=23, minute=43)) == last
+    assert cli.et_date(datetime.combine(last + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+                       .replace(hour=1, minute=15)) == last
+
+
+def test_a6_orders_logged_for_the_bar_are_found_at_0115_utc_the_next_day(tmp_path, monkeypatch):
+    from engine.broker import Order
+    led = Ledger(tmp_path / "l.jsonl")
+    at(monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC))
+    led.append("order", {"order": Order("SPY", "buy", 1.5, 500.0, signal_date=MON).to_payload(),
+                         "broker": "alpaca_paper", "client_order_id": "c1"})
+    assert cli.orders_logged_for_bar(led, MON) == 1       # counted the same by a run at 01:15 UTC on the 8th
+    assert cli.orders_logged_for_bar(led, date(2026, 12, 8)) == 0
+
+
+def test_a6_a_run_at_0115_utc_decides_the_same_as_one_at_2343_utc(tmp_path, monkeypatch):
+    sent = []
+    for name, when in (("a", datetime(2026, 12, 7, 23, 43, tzinfo=UTC)), ("b", datetime(2026, 12, 8, 1, 15, tzinfo=UTC))):
+        d = tmp_path / name
+        d.mkdir()
+        (d / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+        (d / "exp").mkdir()
+        (d / "exp" / "0001-x.md").write_text("- status: shakedown\n")
+        t = QueuedTrading(equity=100_000.0)
+        assert run_at(d, monkeypatch, when, t, BarsTo(MON), "--strategy", "trend_weekly") == 0
+        sent.append(len(t.submitted))
+    assert sent[0] == sent[1]
+
+
+def test_a6_staleness_counts_in_the_new_york_date_so_a_run_past_midnight_utc_is_not_a_day_older(env, capsys):
+    # Bars end Wed 2 Dec. 01:15 UTC on Tue 8 Dec is still Mon 7 Dec in New York: 5 days, allowed.
+    # (By the UTC date it would be 6 days and refuse.)
+    assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 1, 15, tzinfo=UTC)) == 0
+    assert "older than" not in capsys.readouterr().err
+    assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 4, 59, tzinfo=UTC)) == 0   # 23:59 EST, still Mon
+    assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 15, 0, tzinfo=UTC)) == 2
+    assert "older than 5 days" in capsys.readouterr().err
