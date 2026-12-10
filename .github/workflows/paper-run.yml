@@ -156,7 +156,14 @@ jobs:
 
       - name: Check the run left a ledger
         id: have
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
         run: |
+          # A green run always uploads its ledger; a miss there is a failed download, not "nothing to save".
+          if [ "$RUN_RESULT" = "success" ] && [ ! -e incoming/ledger.jsonl ]; then
+            echo "ERROR: the run succeeded but its ledger artifact is missing; the ledger was not saved."
+            exit 1
+          fi
           if [ -s incoming/ledger.jsonl ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else

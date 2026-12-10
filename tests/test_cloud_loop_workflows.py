@@ -47,7 +47,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
-    "paper-run.yml": "a6534abc7b87a935b15626d8f3ee793d05b8ac75",
+    "paper-run.yml": "98bc8871e1124a1901639505109f1b2cfef89036",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1141,6 +1141,20 @@ def test_a19_the_have_step_reports_present_only_for_a_nonempty_ledger_file(tmp_p
     assert outcome(None) == "present=false"
     assert outcome("") == "present=false"
     assert outcome('{"n": 1}\n') == "present=true"
+
+
+def test_a19_a_green_run_whose_ledger_download_missed_fails_loudly(tmp_path):
+    # continue-on-error on the download must not turn a transient miss after a SUCCESSFUL run into a green no-op.
+    steps = load("paper-run.yml")["jobs"]["persist-ledger"]["steps"]
+    step = [s for s in steps if "Check the run left a ledger" in s.get("name", "")][0]
+    assert "needs.run.result" in str(step.get("env", {}))
+    env = {**os.environ, "GITHUB_OUTPUT": str(tmp_path / "out"), "RUN_RESULT": "success"}
+    (tmp_path / "out").write_text("")
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode != 0, "a successful run with no downloaded ledger must fail the job"
+    env["RUN_RESULT"] = "failure"
+    r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0
 
 
 # ---- 20.4 (plan/20, A6): the paper run follows the daily loop ----------------------------------------
