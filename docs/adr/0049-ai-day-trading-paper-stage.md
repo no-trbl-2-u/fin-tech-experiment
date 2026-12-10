@@ -1,10 +1,10 @@
 # ADR-0049: The day-trading paper stage is an AI that follows the day-trader-skill pack's steps in a scheduled Claude session, with our risk checks
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-10)
 - Date: 2026-12-10
 - Decided by: owner
 
-The owner's answers are in `docs/interview/round-8.md` (question dialog, 2026-12-10). This file is Proposed until the owner accepts it. It builds on ADR-0048 (Proposed).
+The owner's answers are in `docs/interview/round-8.md` (question dialog, 2026-12-10). The owner accepted it on 2026-12-10 ("I accept ADR-0048 and ADR-0049"), after the pull request that added it was merged. It builds on ADR-0048, accepted the same day.
 
 ## Context
 

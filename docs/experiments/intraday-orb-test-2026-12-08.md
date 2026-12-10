@@ -256,7 +256,7 @@ Still open:
 
 - Date run: 2026-12-10, once, in a cloud session (the owner chose this place in a question dialog the same day; the spec had said the owner's machine).
 - Command: `python3 scripts/intraday_run.py --account 2000 --risks 0.5 0.25`. 52.4 minutes, 3,202 requests (3,872 pages), exit 0.
-- Commit and `engine_dirty`: `71ddf51f15e6658392dd118cd9669a73aa6796b5`, `engine_dirty` false (from the manifest's pins).
+- Commit and `engine_dirty`: `71ddf51f15e6658392dd118cd9669a73aa6796b5`, `engine_dirty` false (from the manifest's pins). That is the branch head when the run ended. The run started at `66dff90`; the two commits between them changed documents and added the universe file only, so the code that ran is the same.
 - Universe file and hash; first date with bars; sessions scored: `results/intraday/universe-2026-12-10.json`, sha256 `79d36f99ad264cafbf19470817f5fd6f88b4c14555e956f13553c924f8e9bcaf`, 9,652 symbols; first SPY 5-minute bar 2016-01-04; baseline 2016-02-01; 2,224 sessions scored, 2016-02-02 to 2024-12-02; 6,672 picks. The SIP probe was served.
 - Numbers (per version, at 1x and 2x), 0.5% risk, $2,000. SPY on the same dates: +258.8%, largest drop 33.8%.
 
