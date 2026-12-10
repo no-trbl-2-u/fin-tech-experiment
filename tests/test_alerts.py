@@ -423,3 +423,53 @@ def test_a33_expect_ledger_also_holds_in_summary_mode(tmp_path):
     r, t, _ = run_cli(tmp_path, "--summary", str(s), "--ledger", str(tmp_path / "none.jsonl"), "--expect-ledger")
     assert r.returncode == 0
     assert "ledger-missing" in t.read_text()
+
+
+# Chunk 25.23 (acceptance A37, finding P4-I, D60): the heartbeat runs on weekdays and flags a newest ledger
+# record older than 4 days, not one that is 4 days old.
+def _heartbeat():
+    return yaml.safe_load((ROOT / ".github/workflows/heartbeat.yml").read_text())
+
+
+def test_heartbeat_runs_on_weekdays_with_a_four_day_limit():
+    hb = _heartbeat()
+    assert hb[True]["schedule"] == [{"cron": "17 14 * * 1-5"}]
+    assert hb["jobs"]["check"]["env"]["MAX_AGE_DAYS"] == "4"
+
+
+def _run_heartbeat_check(tmp_path, age_seconds):
+    """Run the check step's script against a ledger whose last record is `age_seconds` old; a stub `gh`
+    records its calls. Returns the lines `gh` was called with."""
+    import datetime as dt
+    import subprocess
+    import os
+    import stat
+    hb = _heartbeat()
+    step = [s for s in hb["jobs"]["check"]["steps"] if s.get("name", "").startswith("Check the last ledger")][0]
+    work = tmp_path / "w"
+    work.mkdir()
+    if age_seconds is not None:
+        ts = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (work / "ledger.jsonl").write_text(json.dumps({"ts_utc": ts}) + "\n")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    gh = bin_ / "gh"
+    gh.write_text('#!/bin/sh\necho "$@" >> "$GH_LOG"\n')
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    log = tmp_path / "gh.log"
+    env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", GH_LOG=str(log),
+               MAX_AGE_DAYS=hb["jobs"]["check"]["env"]["MAX_AGE_DAYS"], GH_TOKEN="x")
+    r = subprocess.run(["bash", "-c", step["run"]], cwd=work, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return log.read_text().splitlines() if log.exists() else []
+
+
+@pytest.mark.parametrize("age_days,flagged", [(1, False), (3.9, False), (3.99, False), (4.01, True), (4.5, True), (9, True)])
+def test_heartbeat_age_check(tmp_path, age_days, flagged):
+    calls = _run_heartbeat_check(tmp_path, int(age_days * 86400))
+    assert any(c.startswith("issue create") for c in calls) is flagged
+
+
+def test_heartbeat_flags_a_missing_ledger(tmp_path):
+    calls = _run_heartbeat_check(tmp_path, None)
+    assert any(c.startswith("issue create") for c in calls)

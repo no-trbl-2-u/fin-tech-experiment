@@ -50,3 +50,4 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0045](0045-one-daily-simulation-after-midnight-utc.md) | One daily simulation, run after 00:00 UTC; the loop and the paper order run follow it | Proposed |
 | [0046](0046-paper-limits-measure-the-slice.md) | In paper, the governor and the safety layer measure the virtual $2,000 slice, not the $100,000 account; limit values unchanged | Proposed (owner's answer, 2026-12-08) |
 | [0047](0047-intraday-orb-test-on-past-data.md) | An opening-range day-trading rule is tested once on 5-minute bars before 2024-12-02, against SPY after costs; its attempts and files are kept apart from the daily work | Accepted (owner, 2026-12-08) |
+| [0048](0048-day-trading-track.md) | A day-trading track is built beside the daily work: simulated first, then paper orders on the existing Alpaca paper account as a plumbing check; kept apart from the daily results | Proposed |
