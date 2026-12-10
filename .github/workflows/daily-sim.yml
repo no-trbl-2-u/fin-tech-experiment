@@ -79,7 +79,8 @@ jobs:
         run: |
           set -e
           mkdir -p data/forward results/forward
-          SYMS=$(python -c "import os,yaml;s={'SPY'};s|={c['symbol'] for f in ('config/candidates.yaml','config/generated.yaml') if os.path.exists(f) for c in yaml.safe_load(open(f)) or []};s.add(yaml.safe_load(open('config/paper_rules.yaml'))['symbol']);print(' '.join(sorted(s)))")
+          # D70: one list for what is scored and what is fetched: SPY, the rules, and every symbol an AI decision names.
+          SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader --generated config/generated.yaml)
           fetch() {    # symbol, asset class, file name without .csv
             python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
               --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
