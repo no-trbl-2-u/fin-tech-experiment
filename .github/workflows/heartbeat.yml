@@ -1,11 +1,11 @@
 name: heartbeat
 
-# ADR-0023 T12: weekly check that an expected paper run happened.
+# ADR-0023 T12, 25.23 (D60): weekday check that an expected paper run happened.
 # Gated by the repository variable PAPER_RUN_ACTIVE == 'true' (the owner sets it when paper-run is
 # scheduled). paper-run is manual-only today, so by default this exits 0 with a notice.
 on:
   schedule:
-    - cron: "17 14 * * 1"   # Mondays 14:17 UTC
+    - cron: "17 14 * * 1-5"   # Monday to Friday 14:17 UTC
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
     env:
       PAPER_RUN_ACTIVE: ${{ vars.PAPER_RUN_ACTIVE }}
-      MAX_AGE_DAYS: "8"
+      MAX_AGE_DAYS: "4"
     steps:
       - name: Gate on PAPER_RUN_ACTIVE
         id: gate
@@ -46,14 +46,17 @@ jobs:
           if [ -f ledger.jsonl ]; then
             TS=$(tail -n 1 ledger.jsonl | python3 -c 'import json,sys; print(json.loads(sys.stdin.read())["ts_utc"])')
             LAST=$(date -u -d "$TS" +%s)
-            DAYS=$(( (NOW - LAST) / 86400 ))
+            AGE=$(( NOW - LAST ))
+            DAYS=$(( AGE / 86400 ))
             DETAIL="Last ledger record on the paper-ledger branch: $TS."
           else
+            AGE=-1
             DAYS=-1
             DETAIL="The paper-ledger branch has no ledger.jsonl yet."
           fi
-          if [ "$DAYS" -ge 0 ] && [ "$DAYS" -le "$MAX_AGE_DAYS" ]; then
-            echo "Last record is $DAYS day(s) old; fine."
+          # Stale only when strictly older than MAX_AGE_DAYS, compared in seconds (a record 4.5 days old is stale).
+          if [ "$AGE" -ge 0 ] && [ "$AGE" -le $(( MAX_AGE_DAYS * 86400 )) ]; then
+            echo "Last record is $AGE second(s) old; fine."
             exit 0
           fi
           if [ "$DAYS" -ge 0 ]; then WHAT="$DAYS days"; else WHAT="$MAX_AGE_DAYS+ days (no ledger)"; fi
