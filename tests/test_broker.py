@@ -578,3 +578,155 @@ def test_mu_h_when_the_governor_check_raises_the_submit_is_a_logged_refusal(tmp_
     assert b.positions() == {} and b.cash() == 10_000
     rows = list(led)
     assert kinds(led) == ["refusal"] and rows[0]["payload"]["source"] == "governor"
+
+
+# ---- 32.4 (A4): severity 3 pins on the simulated broker's cash, tax and refusal paths -----------------------------
+
+def _mu3_ledger_refusals(led):
+    return [r["payload"] for r in led if r["kind"] == "refusal"]
+
+
+def test_mu3_broker_27_69_70_a_broker_with_zero_starting_cash_is_refused(tmp_path):
+    for bad in (0, 0.0):
+        with pytest.raises(BrokerError, match="starting_cash must be positive"):
+            SimBroker(bad, relaxed_limits(), costs(), Ledger(tmp_path / "z.jsonl"))
+    assert SimBroker(0.01, relaxed_limits(), costs(), Ledger(tmp_path / "p.jsonl")).starting_cash == 0.01
+
+
+def test_mu3_broker_199_140_200_a_cash_rate_run_taxes_interest_as_income_and_subtracts_the_tax(tmp_path):
+    led = Ledger(tmp_path / "t.jsonl")
+    b = SimBroker(10_000, relaxed_limits(), costs(short_term_tax_rate=0.25), led, cash_rate={d: 0.001 for d in D})
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])               # no cash was held the night before: no interest
+    b.begin_session(BARS[1])                                      # +10.00 on 10,000
+    assert isinstance(b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0])), Fill)
+    b.begin_session(BARS[2])                                      # +8.91 on the 8,910 left in cash
+    assert isinstance(b.submit(Order("SPY", "sell", 10, est_price=125, signal_date=D[1])), Fill)
+    t = b.tax_report()
+    assert t["realised_pnl"] == pytest.approx(150.0)
+    assert t["interest"] == pytest.approx(18.91) == pytest.approx(b.interest)
+    assert t["estimated_tax"] == pytest.approx(0.25 * (150.0 + 18.91))                 # not on 150 - 18.91
+    assert t["realised_pnl_after_tax"] == pytest.approx(150.0 + 18.91 - 0.25 * (150.0 + 18.91))
+    assert t["short_term_tax_rate"] == 0.25
+
+
+def test_mu3_broker_199_a_net_loss_that_interest_does_not_cover_pays_no_tax_on_a_cash_rate_run(tmp_path):
+    led = Ledger(tmp_path / "t2.jsonl")
+    b = SimBroker(10_000, relaxed_limits(), costs(short_term_tax_rate=0.25), led, cash_rate={d: 0.001 for d in D})
+    b.begin_session(BARS[0]); b.mark_close(BARS[0])
+    b.begin_session(BARS[1])
+    b.submit(Order("SPY", "buy", 10, est_price=110, signal_date=D[0]))
+    b.begin_session(make_bars([D[2]], [90], opens=[100])[0])
+    b.submit(Order("SPY", "sell", 10, est_price=100, signal_date=D[1]))
+    t = b.tax_report()
+    assert t["realised_pnl"] == pytest.approx(-100.0) and t["interest"] == pytest.approx(18.91)
+    assert t["estimated_tax"] == 0 and t["realised_pnl_after_tax"] == pytest.approx(-100.0 + 18.91)
+
+
+def test_mu3_broker_201_the_sizing_buffer_is_spread_plus_slippage_plus_the_percentage_fee():
+    c = costs(half_spread_bps=10, slippage_bps=5, commission_usd=1.0, crypto=dict(CRYPTO))
+    b = SimBroker(10_000, relaxed_limits(), c, None)
+    assert b.sizing_buffer() == pytest.approx(0.0015) == pytest.approx(b.sizing_buffer("us_equity"))   # the flat fee is no fraction
+    assert b.sizing_buffer("crypto") == pytest.approx((5 + 5 + 25) / 10_000)
+    assert SimBroker(10_000, relaxed_limits(), costs(), None).sizing_buffer("crypto") == 0.0   # no crypto costs: no buffer
+
+
+def test_mu3_broker_201_an_all_in_buy_sized_with_the_buffer_does_not_exceed_cash(tmp_path):
+    b, led = mk(tmp_path, cost=costs(half_spread_bps=10, slippage_bps=5), cash=10_000)
+    b.begin_session(BARS[1])
+    qty = 10_000 / (BARS[1].open * (1 + b.sizing_buffer())) * (1 - 1e-9)
+    r = b.submit(Order("SPY", "buy", qty, est_price=BARS[1].open, signal_date=D[0]))
+    assert isinstance(r, Fill) and r.qty == pytest.approx(qty, abs=1e-6)
+    assert 0 <= b.cash() < 0.01 and not _clip_notes(led)           # fits whole: a smaller buffer would clip it
+
+
+def test_mu3_broker_41_87_a_bar_dated_before_the_last_session_is_refused(tmp_path):
+    b, led = mk(tmp_path, limits=relaxed_limits(max_orders_per_day=1))
+    b.begin_session(BARS[1])
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0])), Fill)
+    with pytest.raises(BrokerError, match="sessions must move forward"):
+        b.begin_session(BARS[0])
+    b.begin_session(BARS[1])                                       # the same date again is not backwards
+    assert isinstance(b.submit(Order("SPY", "buy", 1, est_price=110, signal_date=D[0])), Rejection)   # day's slot still used
+    assert b.cash() == 10_000 - 110
+
+
+def test_mu3_broker_104_105_an_order_for_a_symbol_with_no_bar_in_progress_is_refused_logged_and_counted(tmp_path):
+    b, led = mk(tmp_path)
+    b.begin_session(BARS[1])                                       # a SPY bar only
+    r = b.submit(Order("QQQ", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "broker" and r.reasons == ("no session in progress for this symbol",)
+    assert b.n_refusals == 1 and b.n_fills == 0 and b.cash() == 10_000 and b.positions() == {}
+    rows = _mu3_ledger_refusals(led)
+    assert len(rows) == 1 and rows[0]["source"] == "broker" and rows[0]["order"]["symbol"] == "QQQ"
+    assert rows[0]["reasons"] == ["no session in progress for this symbol"]
+    assert kinds(led) == ["refusal"]
+
+
+def test_mu3_broker_104_105_an_order_before_any_session_began_is_refused_logged_and_counted(tmp_path):
+    b, led = mk(tmp_path)
+    r = b.submit(Order("SPY", "buy", 1, est_price=100, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.reasons == ("no session in progress for this symbol",)
+    assert b.n_refusals == 1 and kinds(led) == ["refusal"] and _mu3_ledger_refusals(led)[0]["sim_date"] is None
+
+
+def test_mu3_broker_253_a_clipped_buy_over_less_than_one_share_still_fills(tmp_path):
+    b, led = mk(tmp_path, cash=50, cost=costs())
+    b.begin_session(BARS[1])                                       # open 110: 50 buys 0.454545 of a share
+    r = b.submit(Order("SPY", "buy", 0.5, est_price=100, signal_date=D[0]))   # 0.5 x 110 = 55 > 50
+    assert isinstance(r, Fill) and r.qty == 0.454545 and r.price == 110
+    assert 0 <= b.cash() < 0.01
+    n = _clip_notes(led)
+    assert len(n) == 1 and n[0]["filled_qty"] == 0.454545 and b.positions() == {"SPY": 0.454545}
+
+
+def test_mu3_broker_273_254_a_clipped_buy_is_sized_from_cash_less_the_fee_and_debited_price_times_qty_plus_fee(tmp_path):
+    b, led = mk(tmp_path, cash=500, cost=costs(commission_usd=5.0))
+    b.begin_session(BARS[1])                                       # open 110: (500 - 5) / 110 = 4.5 shares
+    r = b.submit(Order("SPY", "buy", 4.6, est_price=108, signal_date=D[0]))     # 4.6 x 110 + 5 = 511 > 500
+    assert isinstance(r, Fill) and r.qty == 4.5 and r.fee == 5.0
+    assert b.cash() == pytest.approx(500 - (4.5 * 110 + 5.0)) == pytest.approx(0.0, abs=1e-9)   # price x qty plus the fee
+    assert len(_clip_notes(led)) == 1
+    b.begin_session(BARS[2])                                       # the fee is in the cost basis: avg cost 500 / 4.5
+    s = b.submit(Order("SPY", "sell", 4.5, est_price=125, signal_date=D[1]))
+    assert isinstance(s, Fill) and s.realised_pnl == pytest.approx((4.5 * 125 - 5.0) - 500.0)
+
+
+def test_mu3_broker_477_the_no_shorting_refusal_is_logged_and_counted(tmp_path):
+    b, led = mk(tmp_path, limits=relaxed_limits(allow_short=True))        # the governor lets it by: the broker's own rule
+    b.begin_session(BARS[1])
+    assert isinstance(b.submit(Order("SPY", "buy", 2, est_price=110, signal_date=D[0])), Fill)
+    r = b.submit(Order("SPY", "sell", 3, est_price=110, signal_date=D[0]))
+    assert isinstance(r, Rejection) and r.source == "broker" and r.reasons == ("insufficient shares (no shorting)",)
+    assert b.n_refusals == 1 and b.n_fills == 1 and b.positions() == {"SPY": 2}
+    rows = _mu3_ledger_refusals(led)
+    assert len(rows) == 1 and rows[0]["reasons"] == ["insufficient shares (no shorting)"] and rows[0]["order"]["qty"] == 3
+
+
+# an option on the date it expires: a sale fills, a purchase does not (docs/specs/options-fill.md)
+
+def _mu3_option_broker(tmp_path):
+    import os
+    from engine.options import load_options_config
+    from helpers import ROOT
+    opts_cfg = load_options_config(os.path.join(ROOT, "config", "options.yaml"))
+    opts_cfg["vol_window_days"] = 5
+    days = weekdays(date(2024, 1, 2), 12)
+    closes = [470 + 2 * (i % 3) + 0.3 * i for i in range(12)]
+    bars = make_bars(days, closes, [c - 0.5 for c in closes])
+    return SimBroker(100_000, relaxed_limits(), costs(), Ledger(tmp_path / "o.jsonl"), options=opts_cfg), bars, days
+
+
+def test_mu3_broker_166_an_option_may_be_sold_on_its_expiry_date_and_not_bought(tmp_path):
+    b, bars, days = _mu3_option_broker(tmp_path)
+    sym = "SPY" + days[9].strftime("%y%m%d") + "C00470000"
+    for bar in bars[:8]:
+        b.begin_session(bar); b.mark_close(bar)
+    b.begin_session(bars[8])
+    assert isinstance(b.submit(Order(sym, "buy", 1, asset_class="us_option", signal_date=days[7])), Fill)
+    b.mark_close(bars[8])
+    b.begin_session(bars[9])                                       # the expiry date: the position is still held
+    assert b.positions() == {sym: 1}
+    r = b.submit(Order(sym, "buy", 1, asset_class="us_option", signal_date=days[8]))
+    assert isinstance(r, Rejection) and r.source == "broker" and "expiry date" in r.reasons[0]
+    s = b.submit(Order(sym, "sell", 1, asset_class="us_option", signal_date=days[8]))
+    assert isinstance(s, Fill) and s.date == days[9] and b.positions() == {}
