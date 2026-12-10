@@ -1,0 +1,21 @@
+# The day-trading paper pot's limits (spec 35, chunk 35.1; ADR-0048, ADR-0049, round 9). Read by
+# engine/daytrade/config.py, whose validator refuses a missing key, an unknown key and a risk above the charter's.
+# Drawdown numbers (daily loss stop, de-risk, halt) are NOT here: the loader reads them from config/limits.yaml.
+# Times are New York wall-clock, quoted so YAML keeps them as text.
+
+pot_usd: 2000                 # ADR-0049 item 1: its own virtual $2,000 inside the Alpaca paper account.
+risk_per_trade_pct: 0.5       # ADR-0049 item 2: % of the pot at risk a trade ($10). Never above limits.yaml's own.
+max_trades_per_day: 3         # ADR-0049 item 2.
+max_position_usd: 500         # ADR-0049 item 2: at most $500 in one position.
+long_only: true               # CHARTER.md s2, ADR-0049 (unchanged): no shorting. Only true is accepted.
+whole_shares: true            # Owner, round 9 brief: whole shares only. Only true is accepted.
+
+entry_open: "09:35"           # Owner, round 9: entries from 09:35 New York time.
+entry_stops_minutes_before_flat: 30   # Owner, round 9: entries end 30 minutes before the flat-by time.
+flat_by: "15:50"              # Engineering default, D?daytrade-flat-by: 15:50 on a normal 16:00 close.
+flat_by_early_close_minutes_before_close: 10   # Engineering default, D?daytrade-flat-by: 12:50 on a 13:00 close.
+
+broker: alpaca_paper_dt       # Spec 35 contracts: the ledger's broker name.
+client_order_id_prefix: "dt-" # Spec 35 decision 6: every day-trading order id starts with this.
+ledger_branch: daytrade-ledger   # Spec 35 decision 6: the pot's own ledger branch.
+feed: iex                     # ADR-0049 item 7: Alpaca's free real-time IEX feed.
