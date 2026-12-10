@@ -42,13 +42,19 @@ ACTIONS = ROOT / ".github" / "actions"
 # tests under "26.17" below say what it holds.
 # daily-sim.yml is the other exception: on 2026-12-05 the owner allowed one pull request that edits it
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
+# 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
+# edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
+# reached 6-10 min on CI and runs were cancelled at the limit).
+
+
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
 # fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Its id is the 26.5 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "2a35c3a9b7db931062185d88cf0a7926a500313a",
-    "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
+    "daily-sim.yml": "93a1258dafed4404f1884a058ac811c0ee0bd619",
+    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
-    "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
+    "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
@@ -305,10 +311,19 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
 def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     text = read(WORKFLOWS / "daily-sim.yml")
     wf = load("daily-sim.yml")
-    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET"}
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET", "GITHUB_TOKEN"}
     assert wf["permissions"] == {"contents": "read"}
-    assert set(wf["jobs"]) == {"sim", "persist"}
+    # 31.3 (A9): one added job `alert`, the only one with issues: write; it names no secret but GITHUB_TOKEN.
+    assert set(wf["jobs"]) == {"sim", "persist", "alert"}
     assert "permissions" not in wf["jobs"]["sim"]
+    alert = wf["jobs"]["alert"]
+    assert alert["permissions"] == {"contents": "read", "issues": "write"}
+    assert [j for j, v in wf["jobs"].items() if "issues" in v.get("permissions", {})] == ["alert"]
+    assert set(alert["needs"]) == {"sim", "persist"}
+    assert alert["if"].startswith("always()") and "failure" in alert["if"] and "cancelled" in alert["if"]
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", json.dumps(alert))) == {"GITHUB_TOKEN"}
+    assert "scripts/run_alarm.py" in json.dumps(alert) and "gh issue create" in json.dumps(alert)
+    assert text.index("\n  alert:\n") < text.index("\n  persist:\n")   # written between sim and persist
     assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
