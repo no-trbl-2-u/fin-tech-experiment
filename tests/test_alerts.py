@@ -345,3 +345,81 @@ def test_a4_a_reconcile_record_with_and_without_fills_builds_the_same_alert():
     assert alerts.build(old) == alerts.build(new)
     ok_new = alerts.summarize_ledger([rec(1, "reconcile", {"ok": True, "differences": [], "fills": 7})])
     assert alerts.build(ok_new) is None
+
+
+# ---- 25.20 (P4-F, P4-H, A32, A33; D58): fixed reason words ------------------------------------------
+
+def run_cli(tmp_path, *args):
+    import subprocess
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "alerts.py"), *args,
+                        "--title-out", str(t), "--body-out", str(b)],
+                       cwd=str(ROOT), env=env, capture_output=True, text=True)
+    return r, t, b
+
+
+@pytest.mark.parametrize("reason,kind,heading", [
+    ("ledger-not-saved", "ledger-not-saved", "Ledger not saved"),
+    ("run-cancelled", "run-cancelled", "Run cancelled"),
+])
+def test_a32_a_reason_word_builds_an_alert_that_says_it(tmp_path, reason, kind, heading):
+    r, t, b = run_cli(tmp_path, "--reason", reason, "--experiment", "0001")
+    assert r.returncode == 0, r.stderr
+    assert kind in t.read_text()
+    assert heading in b.read_text()
+
+
+def test_a32_with_no_reason_and_nothing_wrong_no_alert_is_built(tmp_path):
+    r, t, b = run_cli(tmp_path, "--experiment", "0001")
+    assert r.returncode == alerts.NO_ALERT
+    assert not t.exists() and not b.exists()
+
+
+def test_a32_run_failed_reason_is_the_same_alert_as_the_failed_flag(tmp_path):
+    r1, t1, _ = run_cli(tmp_path, "--reason", "run-failed", "--experiment", "0001")
+    r2, t2, _ = run_cli(tmp_path, "--failed", "--experiment", "0001")
+    assert r1.returncode == r2.returncode == 0
+    assert t1.read_text() == t2.read_text()
+
+
+def test_a32_a_reason_outside_the_fixed_words_is_refused(tmp_path):
+    r, t, _ = run_cli(tmp_path, "--reason", "it broke: key PKABCDEFGHIJKLMNOP")
+    assert r.returncode == 2
+    assert not t.exists()
+
+
+def test_a32_the_reasons_change_the_key_and_the_same_reasons_share_one():
+    base = alerts.summarize_ledger([], reasons=["ledger-not-saved"], experiment="0001")
+    again = alerts.summarize_ledger([], reasons=["ledger-not-saved"], experiment="0001")
+    other = alerts.summarize_ledger([], reasons=["run-cancelled"], experiment="0001")
+    assert alerts.alert_key(base) == alerts.alert_key(again) != alerts.alert_key(other)
+
+
+def test_a33_an_expected_ledger_that_did_not_arrive_raises_ledger_missing(tmp_path):
+    r, t, b = run_cli(tmp_path, "--ledger", str(tmp_path / "incoming" / "ledger.jsonl"),
+                      "--expect-ledger", "--experiment", "0001")
+    assert r.returncode == 0, r.stderr
+    assert "ledger-missing" in t.read_text()
+    assert "Ledger missing" in b.read_text()
+
+
+def test_a33_a_missing_ledger_on_a_run_that_did_not_run_is_no_alert(tmp_path):
+    r, t, _ = run_cli(tmp_path, "--ledger", str(tmp_path / "incoming" / "ledger.jsonl"), "--experiment", "0001")
+    assert r.returncode == alerts.NO_ALERT
+    assert not t.exists()
+
+
+def test_a33_an_expected_ledger_that_is_there_and_clean_is_no_alert(tmp_path):
+    led = tmp_path / "ledger.jsonl"
+    write(led, [rec(1, "decision", {})])
+    r, t, _ = run_cli(tmp_path, "--ledger", str(led), "--expect-ledger", "--experiment", "0001")
+    assert r.returncode == alerts.NO_ALERT
+
+
+def test_a33_expect_ledger_also_holds_in_summary_mode(tmp_path):
+    s = tmp_path / "s.json"
+    s.write_text("{}")
+    r, t, _ = run_cli(tmp_path, "--summary", str(s), "--ledger", str(tmp_path / "none.jsonl"), "--expect-ledger")
+    assert r.returncode == 0
+    assert "ledger-missing" in t.read_text()
