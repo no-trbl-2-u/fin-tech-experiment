@@ -22,6 +22,13 @@ Code: `engine/intraday/scan.py`. Tests: `tests/test_intraday_scan.py`.
 - Relative volume (D?hd-relvol-denominator): the 09:30 bar's volume over one 78th of the mean daily volume of the 20 prior sessions. It is not the mean of the prior 5-minute bars: the scan may read no 5-minute bar but the day's 09:30 bar (A7), and a test pins the daily mean.
 - The look-ahead tests change every 5-minute bar from 09:35 to 15:55 and the next day's bar, and assert the fixtures differ there.
 
+## Replay exit order (chunk 29.5, hardened in 29.12)
+
+Code: `engine/intraday/sim.py`. Tests: `tests/test_intraday_sim.py`.
+
+- D?hd-exit-order: a bar's open is checked before its range. An open below the stop fills at the open (`gap_stop`); an open at or above the target fills at the target, even when the bar's low reaches the stop; only a bar that opens between the two applies "stop first" (the stop fills at the stop when the low reaches it, else the target when the high reaches it). The flat bar follows the same open-first order. One test per case.
+- The two replay look-ahead tests change every bar after the cutoff (the exit, the entry bar's open) and assert the fixtures differ at each of them.
+
 ## Attempt list (chunk 29.7, D124)
 
 Code: `engine/intraday/attempts.py`. Tests: `tests/test_intraday_attempts.py`.

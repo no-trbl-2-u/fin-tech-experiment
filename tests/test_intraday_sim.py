@@ -192,6 +192,27 @@ def test_a_bar_opening_above_the_target_fills_at_the_target():
     assert r.trade.exit == pytest.approx(11.10)       # the target, not the 11.40 open
 
 
+def test_a_bar_opening_above_the_target_fills_at_the_target_even_when_its_low_reaches_the_stop():
+    # D?hd-exit-order: the open comes first; 11.40 is above the 11.10 target, the low 10.00 is under the 10.20 stop
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(11.40, 11.60, 10.00, 11.45)})
+    assert (r.trade.outcome, r.trade.exit, r.trade.exit_time) == (sim.TARGET, pytest.approx(11.10), t(9, 55))
+
+
+def test_a_bar_opening_exactly_at_the_target_fills_at_the_target_even_when_its_low_reaches_the_stop():
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(ENTRY_OPEN + 2 * (ENTRY_OPEN - 10.20), 11.60, 10.00, 11.45)})   # the target as the code computes it
+    assert (r.trade.outcome, r.trade.exit) == (sim.TARGET, pytest.approx(11.10))
+
+
+def test_a_bar_opening_below_the_stop_fills_at_its_open_even_when_its_high_reaches_the_target():
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(10.05, 11.60, 9.90, 11.0)})
+    assert (r.trade.outcome, r.trade.exit, r.trade.exit_time) == (sim.GAP_STOP, 10.05, t(9, 55))
+
+
+def test_stop_first_applies_only_to_a_bar_that_opens_between_the_stop_and_the_target():
+    r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): Bar(10.60, 11.60, 10.00, 11.45)})
+    assert (r.trade.outcome, r.trade.exit, r.trade.exit_time) == (sim.STOP, 10.20, t(9, 55))
+
+
 def test_a_missing_bar_after_entry_fills_nothing_and_the_next_bar_is_checked():
     # 09:55 is missing; the price had been below the stop there. 10:00 opens below the stop: its open.
     r = run({t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.45, 10.50), t(9, 55): None,
@@ -240,19 +261,25 @@ def test_a_gap_below_the_stop_on_the_flat_bar_fills_at_its_open():
 
 # ---- no look-ahead ----
 
+def _every_slot_from(first, bar):
+    from engine.intraday import clock
+    return {s: bar for s in clock.slots(REGULAR) if s >= first}
+
+
 def test_bars_after_the_exit_never_change_the_trade():
     base = {t(9, 50): Bar(ENTRY_OPEN, 10.55, 10.15, 10.30)}          # stops out at 09:50
     a = run(base)
-    changed = dict(base)
-    changed[t(10, 0)] = Bar(1.0, 99.0, 0.5, 50.0)
-    changed[t(15, 55)] = Bar(1.0, 99.0, 0.5, 50.0)
-    assert day({**TRIGGER, **changed}) != day({**TRIGGER, **base})        # the fixture does differ
+    changed = {**base, **_every_slot_from(t(9, 55), Bar(1.0, 99.0, 0.5, 50.0))}     # every bar after the exit
+    quiet = day({**TRIGGER, **base})
+    assert all(day({**TRIGGER, **changed})[s] != quiet[s] for s in changed if s >= t(9, 55))    # differs at each one
     assert run(changed).trade == a.trade
 
 
 def test_the_entry_depends_on_nothing_after_the_entry_bars_open():
-    a = run({t(9, 50): Bar(ENTRY_OPEN, 10.60, 10.45, 10.55), t(15, 55): Bar(10.45, 10.50, 10.40, 10.42)})
-    b = run({t(9, 50): Bar(ENTRY_OPEN, 10.65, 10.40, 10.45), t(15, 55): Bar(10.45, 10.50, 10.40, 10.42)})
+    # every bar from the entry bar's high on changes; the entry bar's open is the cutoff
+    a = run({t(9, 50): Bar(ENTRY_OPEN, 10.60, 10.45, 10.55), **_every_slot_from(t(9, 55), Bar(10.45, 10.50, 10.40, 10.42))})
+    b = run({t(9, 50): Bar(ENTRY_OPEN, 10.65, 10.40, 10.45), **_every_slot_from(t(9, 55), Bar(10.9, 11.0, 10.8, 10.95))})
+    assert a != b
     assert (a.trade.entry, a.trade.stop, a.trade.target) == (b.trade.entry, b.trade.stop, b.trade.target)
 
 
