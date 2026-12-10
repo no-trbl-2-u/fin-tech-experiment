@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -231,7 +232,8 @@ def test_workflow_permissions_and_gate():
     assert "issues" not in pr["jobs"]["run"].get("permissions", {})
     hb = yaml.safe_load((ROOT / ".github/workflows/heartbeat.yml").read_text())
     assert hb["permissions"] == {"contents": "read", "issues": "write"}
-    assert "PAPER_RUN_ACTIVE" in json.dumps(hb)
+    assert "PAPER_RUN_ACTIVE" in json.dumps(hb["jobs"]["check"])
+    assert "PAPER_RUN_ACTIVE" not in json.dumps(hb["jobs"]["watch"])    # 31.4: the watch is not gated
     assert "workflow_dispatch" in hb[True]  # PyYAML parses bare `on` as True
 
 
@@ -473,3 +475,110 @@ def test_heartbeat_age_check(tmp_path, age_days, flagged):
 def test_heartbeat_flags_a_missing_ledger(tmp_path):
     calls = _run_heartbeat_check(tmp_path, None)
     assert any(c.startswith("issue create") for c in calls)
+
+
+# Chunk 31.4 (A11, D145, D146): heartbeat job `watch` reads the daily-sim branch and the PC loop's decision file.
+def test_heartbeat_watch_job_shape_and_check_job_unchanged():
+    import hashlib
+    hb = _heartbeat()
+    assert set(hb["jobs"]) == {"check", "watch"}
+    watch = hb["jobs"]["watch"]
+    assert "if" not in watch and "permissions" not in watch and watch["env"]["MAX_AGE_DAYS"] == "4"
+    assert watch["steps"][0]["with"] == {"fetch-depth": 0}
+    text = (ROOT / ".github/workflows/heartbeat.yml").read_text()
+    check = text[text.index("\n  check:\n"):text.index("\n  watch:\n")]
+    assert hashlib.sha1(check.encode()).hexdigest() == "2390f80d51bc2aa2c8a4a6f0f3d88d20fcc09853"
+    assert json.dumps(watch).count("run_alarm.py stale") == 1 and "--max-days" in json.dumps(watch)
+
+
+def _git(cwd, *args):
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
+                   capture_output=True, text=True)
+
+
+def _watch_repo(tmp_path, sim=None, loop=None, loop_file=True):
+    """A throwaway repository whose refs/remotes/origin/* hold a daily-sim and a paper-config branch."""
+    r = tmp_path / "repo"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", "main")
+    (r / "f").write_text("x")
+    _git(r, "add", "f")
+    _git(r, "commit", "-qm", "main")
+    if sim:
+        env_date = {"GIT_COMMITTER_DATE": sim, "GIT_AUTHOR_DATE": sim}
+        import subprocess
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "sim"],
+                       cwd=r, check=True, env=dict(os.environ, **env_date))
+        _git(r, "update-ref", "refs/remotes/origin/daily-sim", "HEAD")
+        _git(r, "reset", "-q", "--hard", "HEAD~1")
+    if loop is not None:
+        _git(r, "checkout", "-q", "-b", "pc")
+        if loop_file:
+            (r / "log").mkdir()
+            (r / "log" / "decisions.jsonl").write_text(loop)
+            _git(r, "add", "log")
+        _git(r, "commit", "-q", "--allow-empty", "-m", "loop")
+        _git(r, "update-ref", "refs/remotes/origin/paper-config", "HEAD")
+        _git(r, "checkout", "-q", "main")
+    return r
+
+
+def _watch_read(r, step_id, tmp_path, fake_git=False, fail_only=None):
+    import subprocess
+    step = [s for s in _heartbeat()["jobs"]["watch"]["steps"] if s.get("id") == step_id][0]
+    out = tmp_path / f"out-{step_id}"
+    env = dict(os.environ, GITHUB_OUTPUT=str(out))
+    if fake_git:
+        bin_ = tmp_path / "bin"
+        bin_.mkdir(exist_ok=True)
+        g = bin_ / "git"
+        real = shutil.which("git")
+        if fail_only:   # fail one subcommand, pass the rest to the real git
+            g.write_text(f'#!/bin/sh\n[ "$1" = "{fail_only}" ] && exit 128\nexec {real} "$@"\n')
+        else:
+            g.write_text("#!/bin/sh\nexit 128\n")
+        g.chmod(0o755)
+        env["PATH"] = f"{bin_}:{env['PATH']}"
+    p = subprocess.run(["bash", "-c", step["run"]], cwd=r, env=env, capture_output=True, text=True)
+    return p.returncode, (out.read_text().strip() if out.exists() else "")
+
+
+def test_watch_reads_the_newest_daily_sim_commit_time(tmp_path):
+    r = _watch_repo(tmp_path, sim="2026-12-04T21:30:00+00:00")
+    rc, out = _watch_read(r, "sim", tmp_path)
+    # git 2.47 and later print UTC as Z, older git as +00:00: compare the instant, and run_alarm reads both
+    assert rc == 0 and out.startswith("last=")
+    from datetime import datetime
+    assert datetime.fromisoformat(out[5:].replace("Z", "+00:00")) == datetime.fromisoformat("2026-12-04T21:30:00+00:00")
+
+
+def test_watch_reads_the_date_of_the_last_decision_line_even_when_an_older_line_is_corrupt(tmp_path):
+    text = 'not json\n{"date": "2026-12-03", "action": "kept"}\n{"date": "2026-12-05", "action": "kept"}\n'
+    r = _watch_repo(tmp_path, loop=text)
+    rc, out = _watch_read(r, "loop", tmp_path)
+    assert rc == 0 and out == "last=2026-12-05"
+
+
+def test_watch_missing_branch_or_file_is_no_record(tmp_path):
+    r = _watch_repo(tmp_path)
+    assert _watch_read(r, "sim", tmp_path) == (0, "last=")
+    assert _watch_read(r, "loop", tmp_path) == (0, "last=")
+    r2 = _watch_repo(tmp_path / "b", loop="", loop_file=False) if (tmp_path / "b").mkdir() is None else None
+    assert _watch_read(r2, "loop", tmp_path / "b") == (0, "last=")
+
+
+@pytest.mark.parametrize("step_id", ["sim", "loop"])
+def test_watch_a_git_failure_fails_the_job_not_no_record(tmp_path, step_id):
+    r = _watch_repo(tmp_path)
+    rc, out = _watch_read(r, step_id, tmp_path, fake_git=True)
+    assert rc != 0 and "last=" not in out
+
+
+def test_watch_a_failing_git_show_fails_the_job_not_no_record(tmp_path):
+    text = '{"date": "2026-12-05", "action": "kept"}\n'
+    r = _watch_repo(tmp_path, loop=text)
+    assert _watch_read(r, "loop", tmp_path) == (0, "last=2026-12-05")
+    (tmp_path / "out-loop").unlink()
+    rc, out = _watch_read(r, "loop", tmp_path, fake_git=True, fail_only="show")
+    assert rc != 0 and "last=" not in out

@@ -96,6 +96,78 @@ def test_it_runs_as_a_script(tmp_path):
     assert r.returncode == 10
 
 
+# 31.4 (A10): `stale` alerts when the last record is older than the limit or missing.
+NOW = "2026-12-08T14:47:00Z"
+
+
+def stale(tmp_path, last, now=NOW, what="daily-sim run", days="4"):
+    t, b = tmp_path / "title.txt", tmp_path / "body.txt"
+    rc = run_alarm.main(["stale", "--what", what, "--last", last, "--now", now, "--max-days", days,
+                         "--title-out", str(t), "--body-out", str(b)])
+    return rc, t, b
+
+
+@pytest.mark.parametrize("last", ["2026-12-04T21:30:00Z", "2026-12-04T14:47:00Z", "2026-12-04", NOW])
+def test_a_fresh_last_time_exits_10_and_writes_nothing(tmp_path, last):
+    rc, t, b = stale(tmp_path, last)
+    assert rc == 10 and not t.exists() and not b.exists()
+
+
+@pytest.mark.parametrize("last", ["2026-12-03T21:30:00Z", "2026-12-04T14:46:59Z", "2026-12-03", ""])
+def test_an_old_or_missing_last_time_writes_the_files(tmp_path, last):
+    rc, t, b = stale(tmp_path, last)
+    assert rc == 0
+    title = t.read_text()
+    assert title.startswith("run alarm [ak-") and title.endswith("]: no daily-sim run")
+    assert not any(c.isdigit() for c in title.split("]")[1])
+    body = b.read_text()
+    assert "Limit: 4 days" in body
+    assert ("Last: no record" in body) if not last else ("Age: " in body and "Last: 20" in body)
+
+
+def test_the_bare_date_is_the_end_of_the_day(tmp_path):
+    _, _, b = stale(tmp_path, "2026-12-03")
+    assert "Last: 2026-12-03T23:59:59Z" in b.read_text() and "Age: 4.6 days" in b.read_text()
+
+
+def test_hand_figure_4_7_days(tmp_path):
+    _, _, b = stale(tmp_path, "2026-12-03T21:30:00Z")
+    assert "Age: 4.7 days" in b.read_text()
+
+
+@pytest.mark.parametrize("kw", [
+    {"last": "2026-12-09T00:00:00Z"}, {"last": "yesterday"}, {"last": "2026-13-45"}, {"now": "soon"},
+    {"what": "a/b"}, {"what": ""}, {"days": "0"}, {"days": "-1"}])
+def test_stale_bad_input_exits_2_and_writes_nothing(tmp_path, kw):
+    args = {"last": "2026-12-01T00:00:00Z"}
+    args.update(kw)
+    rc, t, b = stale(tmp_path, **args)
+    assert rc == 2 and not t.exists() and not b.exists()
+
+
+def test_stale_key_is_the_same_on_two_days_and_differs_by_what(tmp_path):
+    _, t1, _ = stale(tmp_path, "2026-12-01T00:00:00Z")
+    other = tmp_path / "o"
+    other.mkdir()
+    _, t2, _ = stale(other, "2026-11-01T00:00:00Z", now="2026-12-09T00:00:00Z")
+    assert t1.read_text() == t2.read_text()
+    assert run_alarm.stale_key("a") != run_alarm.stale_key("b")
+
+
+def test_stale_missing_flag_exits_2(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        run_alarm.main(["stale", "--what", "x", "--now", NOW, "--max-days", "4",
+                        "--title-out", str(tmp_path / "t"), "--body-out", str(tmp_path / "b")])
+    assert e.value.code == 2
+
+
+def test_stale_writes_github_output(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    stale(tmp_path, "")
+    assert "has_alert=true" in out.read_text() and "alert_key=ak-" in out.read_text()
+
+
 def test_secret_shaped_names_and_long_names_are_scrubbed_and_bounded(tmp_path):
     secret = "PKABCDEFGHIJKLMNOPQR"
     rc, t, b = run(tmp_path, jobs=f"{secret}=failure,{'a' * 5000}=failure", workflow="123456789012")
