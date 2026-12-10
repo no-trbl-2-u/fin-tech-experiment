@@ -14,6 +14,14 @@ Code: `engine/intraday/clock.py`. Tests: `tests/test_intraday_clock.py`.
 - `day_clock(day, close=None)` bundles slots, window and flat time for one session; the close comes from the calendar when not given.
 - Calendar (D127): `session_close(day)`, `early_closes(first, last)` and `require_calendar()` use `exchange_calendars` (XNYS), imported only inside those functions. A non-session day is refused. Without the package they raise `ClockError`, and the run calls `require_calendar()` first, so it refuses to start without it. Slot arithmetic needs no calendar; the calendar tests use `pytest.importorskip`.
 
+## Scan stage 2 (chunk 29.4, hardened in 29.12)
+
+Code: `engine/intraday/scan.py`. Tests: `tests/test_intraday_scan.py`.
+
+- Stage 2 gaps from the 09:30 bar's open over the prior close. A name whose gap there is zero or below is dropped even when its daily gap was positive, counted in `stage2(...).dropped["gap"]` (with `no_bar` and `no_volume`), and its slot is not refilled, so fewer than 3 picks can come back. Ranks are over the survivors only.
+- Relative volume (D?hd-relvol-denominator): the 09:30 bar's volume over one 78th of the mean daily volume of the 20 prior sessions. It is not the mean of the prior 5-minute bars: the scan may read no 5-minute bar but the day's 09:30 bar (A7), and a test pins the daily mean.
+- The look-ahead tests change every 5-minute bar from 09:35 to 15:55 and the next day's bar, and assert the fixtures differ there.
+
 ## Attempt list (chunk 29.7, D124)
 
 Code: `engine/intraday/attempts.py`. Tests: `tests/test_intraday_attempts.py`.
