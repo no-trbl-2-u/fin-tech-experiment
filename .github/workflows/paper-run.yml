@@ -70,7 +70,14 @@ jobs:
         if: steps.keys.outputs.present == 'true'
         run: |
           mkdir -p results/paper
-          if git ls-remote --exit-code --heads origin paper-ledger >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin paper-ledger >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for paper-ledger failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin paper-ledger
             if git cat-file -e origin/paper-ledger:ledger.jsonl 2>/dev/null; then
               git show origin/paper-ledger:ledger.jsonl > results/paper/ledger.jsonl
@@ -84,7 +91,14 @@ jobs:
       - name: Use the daily loop's rules (paper-config branch), else config/paper_rules.yaml
         if: steps.keys.outputs.present == 'true'
         run: |
-          if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin paper-config >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for paper-config failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin paper-config
             git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml
             echo "Rules from the paper-config branch."
@@ -143,7 +157,14 @@ jobs:
           set -e
           cd code
           # A worktree shares this checkout's credentials, so the push below works.
-          if git ls-remote --exit-code --heads origin paper-ledger >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin paper-ledger >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for paper-ledger failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin paper-ledger
             git worktree add -B paper-ledger ../ledger-branch origin/paper-ledger
           else
