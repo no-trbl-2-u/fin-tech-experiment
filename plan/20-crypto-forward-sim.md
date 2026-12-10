@@ -239,65 +239,15 @@ failed it). What it would take, from the scoping read:
 
 ## Acceptance
 
-- **A1** The forward file records the benchmark's last two bars
-  (date, close, volume), and `scripts/` has a check that reads two
-  forward files and says whether they disagree on the same date.
-  Tests cover agree, disagree and an old file with no such key.
-  The owner's run of it over the first three sessions after the
-  move finds no disagreement, or the cron moves later.
-- **A2** The simulation workflow's cron is `10 0 * * 2-6`,
-  `tests/test_cloud_loop_workflows.py` pins it, and the test of
-  the `persist` job's text still passes unchanged. The comments in
-  `daily-sim.yml`, `march.yml` and `docs/specs/` that name
-  21:23 UTC are corrected.
-- **A3** With a run at 00:10 UTC, `btc-trend` reads a number
-  (`status: ran`) on the first forward file after the move, shown
-  by a test at 00:10 UTC next to the existing 21:23 test
-  (`tests/test_forward_sim.py:988-1018`), which stays as a unit
-  test of an early run.
-- **A4** The daily-loop skill's step 2 compares `last_date` with
-  the last US session that completed by New York time, and does
-  not dispatch a second run when the newest file was written on
-  the UTC date after that session.
-- **A5** The skill says the loop's date is the ET date, for
-  `--date`, the log page and the idea's `date`, and why; a loop
-  run after 00:00 UTC on a Monday evening writes a line dated
-  Monday.
 - **A6** `paper-run` runs after the loop (proposed cron
   `15 1 * * 2-6`), and a test shows that `week_end_flag`,
   `month_end_flag` and `orders_logged_today` return the same
   answers for the same bar at 23:43 UTC on the session day and
   at 01:15 UTC the next day.
-- **A7** `paper_rules.check` accepts an equity ticker or a pair
-  `XXX/USD` (capitals), refuses `vol_target` on a pair, and
-  `label` gives "BTC/USD weekly 26". The two old refusal tests
-  are rewritten to the new rule.
-- **A8** The loader of `config/paper_rules.yaml` and
-  `daily_paper_run` refuse a crypto symbol with a message that
-  says crypto is simulate only; candidates, the decision log,
-  the trial registry and the scorecard accept one. Tests cover
-  each.
-- **A9** A candidate `{symbol: BTC/USD, strategy: trend_weekly,
-  weeks: 26}` runs in `simulate` as `crypto`: its bars load as
-  crypto, its orders are stamped `crypto`, it pays the crypto
-  costs, and a weekend bar does not raise.
-- **A10** A crypto candidate's curve, and its doubled-cost curve,
-  cover exactly the benchmark's dates. A candidate with no bar on
-  a benchmark date is reported as not run, with the reason, and
-  every other entry is still scored.
-- **A11** A forward file with a crypto candidate passes
-  `loop_scorecard` (exit 0), with the crypto series described as
-  crypto and no adjustment mismatch raised.
 - **A12** The workflow's fetch step fetches a crypto candidate's
   bars as `crypto` into `BTC_USD.csv`, once, and rejects a symbol
   that is neither a ticker nor a pair; the tests that pin its
   lines are updated.
-- **A13** Every evaluated crypto rule is a line in
-  `log/trials.jsonl` and counts in the day's N, shown by a test
-  on a forward file with a crypto entry.
-- **A14** Every crypto entry in the forward file and the
-  scorecard is marked costs assumed, and the daily-loop skill
-  says no such entry is cited as evidence.
 
 ## Open questions
 
@@ -336,43 +286,14 @@ Each is the owner's unless marked engineering.
   gate.
 
 ## Chunks
-Measure: 14 open · 0 closed · next A15
+Measure: 2 open · 12 closed · next A15
 
-- [ ] **20.1** The forward file keeps the benchmark's last two bars, and a check compares two files · S · closes A1 · needs —
-  - `scripts/forward_sim.py` adds `last_bars`; a new script in
-    `scripts/` compares two files. Ships before the move so the
-    first three runs after it can be checked.
-- [ ] **20.2** The simulation runs at 00:10 UTC, Tuesday to Saturday · M · closes A2, A3 · needs 20.1
-  - Edits `.github/workflows/daily-sim.yml` (line 8 and its
-    comment), the comment in `march.yml`, the pin at
-    `tests/test_cloud_loop_workflows.py:265`, the 21:23 wording
-    in `docs/specs/loop-log.md:713-714`,
-    `docs/specs/strategies.md:212` and `engine/baselines.py:21`.
-    Does not touch the `persist` job. The owner merges it.
-- [ ] **20.3** The daily-loop skill reads the new clock and uses the ET date · S · closes A4, A5 · needs 20.2
-  - `.claude/skills/daily-loop/SKILL.md` steps 2, 7 and 8 and its
-    test. Hard limits stay word for word.
-- [ ] **20.4** The paper run follows the loop and keeps its flags · M · closes A6 · needs 20.3
+- [ ] **20.4** The paper run follows the loop and keeps its flags · M · closes A6 · needs —
   - `paper-run.yml` line 20 (owner merges), the three functions
     in `scripts/daily_paper_run.py`, and tests that run them at
     both times. No order logic changes.
-- [ ] **20.5** A crypto pair is a valid candidate and cannot reach the paper rules · S · closes A7, A8 · needs —
-  - `engine/paper_rules.py`, the loader of `paper_rules.yaml`,
-    `scripts/daily_paper_run.py`, and the tests that pinned the
-    refusal. List which callers accept a pair in the commit.
-- [ ] **20.6** A crypto candidate runs as crypto in the forward simulation · M · closes A9, A10 · needs 20.5
-  - `scripts/forward_sim.py`: the baseline's path
-    (`:169,197-201`) reused for candidates; the cut and the
-    missing-bar answer apply to the base and the doubled run.
-    Update `docs/specs/loop-log.md` with the shape chosen.
-- [ ] **20.7** The scorecard accepts a crypto series · S · closes A11 · needs 20.6
-  - `scripts/forward_sim.py:124-144` and
-    `scripts/loop_scorecard.py:268-300`.
-- [ ] **20.8** The workflow fetches a crypto candidate's bars · S · closes A12 · needs 20.2, 20.6
+- [ ] **20.8** The workflow fetches a crypto candidate's bars · S · closes A12 · needs —
   - `daily-sim.yml:68-76` and its pins in
     `tests/test_cloud_loop_workflows.py:243-262`. The owner
     merges it. Comes after 20.2 so two edits to one file do not
     collide.
-- [ ] **20.9** Crypto entries count as trials and are marked costs assumed · S · closes A13, A14 · needs 20.7
-  - A test over `engine/trials.py`, the mark in the forward file
-    and the scorecard, and one line in the skill.
