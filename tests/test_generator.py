@@ -218,3 +218,17 @@ def test_a8_every_rule_proposed_for_a_leader_passes_the_strict_check(leader):
     assert props
     for r in props:
         paper_rules.check({**r, "set_on": date(2026, 1, 1), "reason": "-"})     # refuses a key its strategy does not read
+
+
+# ---- 32.7 (A8): the severity 3 survivors of 32.6's run in engine/generator.py (all in sharpe()) -------------
+
+def test_mu3_generator_41_67_69_71_84_85_86_88_99_105_112_sharpe_against_a_hand_figure():
+    # values 100, 101, 103, 102, 105; simple returns 1/100, 2/101, -1/103, 3/102
+    #   = 0.0100000000, 0.0198019802, -0.0097087379, 0.0294117647
+    # mean 0.0123762518; sample variance (n - 1 = 3) 0.000279581161, sd 0.0167206806
+    # Sharpe = mean / sd * sqrt(252) = 0.7401763 * 15.8745079 = 11.7499347149
+    # Each row changes one term (mean * n, ratio + 1 or + 0, variance * (n - 1) or / n or / (n + 1), r + mean,
+    # / sqrt(252), mean * sd, the product or the previous value) and moves the figure off 11.7499347.
+    assert g.sharpe([100, 101, 103, 102, 105]) == pytest.approx(11.7499347149, abs=1e-8)
+    # a flat curve has no spread: None
+    assert g.sharpe([100, 100, 100, 100]) is None
