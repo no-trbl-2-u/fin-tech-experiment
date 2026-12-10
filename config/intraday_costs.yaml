@@ -1,0 +1,12 @@
+# Intraday costs for the opening-range test (spec 29, D119). Used only by engine/intraday/sim.py.
+# Each fill pays the larger of config/costs.yaml's equity cost and the value here, key by key, then both
+# are multiplied by the run's cost multiplier (1 or 2). config/costs.yaml is not edited.
+# Every number below is an ASSUMPTION, not a measurement: nothing here was measured on gapping stocks in
+# their first hour. Confidence 40 (D119). The 2x run brackets it upward only.
+
+half_spread_bps: 10           # ASSUMPTION (assumed, not measured): half the quoted spread of a gapping small
+                              # stock in the first hour. source: assumed. Paid on every fill.
+slippage_bps: 5               # ASSUMPTION (assumed, not measured): extra adverse move per fill for a <=$500
+                              # order in a fast market. source: assumed.
+commission_usd: 0.0           # ASSUMPTION (assumed): same as config/costs.yaml ($0 commission on Alpaca stocks,
+                              # docs/ACCOUNT-FACTS.md); kept here so the larger-of rule has a value for each key.
