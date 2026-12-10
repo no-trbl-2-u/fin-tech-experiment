@@ -48,7 +48,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # reached 6-10 min on CI and runs were cancelled at the limit).
 EXISTING = {
     "daily-sim.yml": "d862fe2f2957ebe0fead695d55e60575d2fa735b",
-    "heartbeat.yml": "e197d2823dd3a173d9808de348e73c5a578df30b",
+    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
