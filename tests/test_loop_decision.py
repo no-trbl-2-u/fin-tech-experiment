@@ -484,3 +484,66 @@ def test_26_21_a_bad_scripts_commit_is_exit_2_and_writes_nothing(box, capsys, ba
     assert run(box, extra=["--scripts-commit", bad]) == 2
     assert "scripts_commit" in capsys.readouterr().err
     assert lines(box) is None
+
+
+# ---- 31.6 (A14): the three prediction flags --------------------------------------------------------
+
+EXPECT = ["--expect", "beats_benchmark", "--expect-sessions", "20", "--expect-confidence", "40"]
+
+
+def test_31_6_a14_the_three_flags_write_expected_after_the_other_fields_and_it_reads_back(box):
+    assert run(box, extra=EXPECT) == 0
+    line = lines(box)[0]
+    assert line["expected"] == {"claim": "beats_benchmark", "horizon_sessions": 20, "confidence": 40}
+    assert list(line)[-1] == "expected"
+    assert loop_log.read(str(box / "log" / "decisions.jsonl"))[0]["expected"] == line["expected"]
+
+
+def test_31_6_a14_no_flag_leaves_the_line_as_before(box):
+    assert run(box) == 0
+    assert "expected" not in lines(box)[0]
+
+
+def test_31_6_a14_beats_before_on_a_changed_line(box):
+    assert run(box, after="weekly.yaml", extra=["--expect", "beats_before", "--expect-sessions", "5",
+                                                "--expect-confidence", "60"]) == 0
+    assert lines(box)[0]["action"] == "changed" and lines(box)[0]["expected"]["claim"] == "beats_before"
+
+
+@pytest.mark.parametrize("two", [EXPECT[:4], EXPECT[:2] + EXPECT[4:], EXPECT[2:], EXPECT[:2], EXPECT[4:]])
+def test_31_6_a14_some_but_not_all_three_flags_is_exit_2_and_writes_nothing(box, capsys, two):
+    assert run(box, extra=two) == 2
+    err = capsys.readouterr().err
+    assert "expect" in err and "all three" in err
+    assert lines(box) is None
+
+
+@pytest.mark.parametrize("flags,word", [
+    (["--expect", "beats_before", "--expect-sessions", "20", "--expect-confidence", "40"], "expected"),   # kept line
+    (["--expect", "beats_benchmark", "--expect-sessions", "0", "--expect-confidence", "40"], "expected"),
+    (["--expect", "beats_benchmark", "--expect-sessions", "253", "--expect-confidence", "40"], "expected"),
+    (["--expect", "beats_benchmark", "--expect-sessions", "20", "--expect-confidence", "101"], "expected"),
+    (["--expect", "beats_benchmark", "--expect-sessions", "20", "--expect-confidence", "-1"], "expected"),
+    (["--expect", "wins", "--expect-sessions", "20", "--expect-confidence", "40"], "expected"),
+])
+def test_31_6_a14_a_bad_prediction_is_exit_2_naming_the_field_and_writes_nothing(box, capsys, flags, word):
+    assert run(box, extra=flags) == 2
+    assert "expected" in capsys.readouterr().err
+    assert lines(box) is None
+
+
+def test_31_6_a14_a_non_integer_flag_value_is_exit_2(box):
+    with pytest.raises(SystemExit) as e:
+        run(box, extra=["--expect", "beats_benchmark", "--expect-sessions", "20.5", "--expect-confidence", "40"])
+    assert e.value.code == 2
+    assert lines(box) is None
+
+
+def test_31_6_a14_a_refused_change_still_writes_no_line_with_the_prediction(box):
+    # the bar's own refusal is exit 2 as before: the prediction changes nothing about it
+    argv = ["--log", str(box / "log" / "decisions.jsonl"), "--date", "2026-12-07", "--before", str(box / "hold.yaml"),
+            "--after", str(box / "weekly.yaml"), "--reason", "made up", "--new-rules-tried", "0",
+            "--forward-days", "3", "--first-count", "154"] + EXPECT[:2] + ["--expect-sessions", "5",
+                                                                           "--expect-confidence", "60"]
+    assert ld.main(argv) == 2
+    assert lines(box) is None

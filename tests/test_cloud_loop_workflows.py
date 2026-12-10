@@ -46,8 +46,12 @@ ACTIONS = ROOT / ".github" / "actions"
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 # tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
 # reached 6-10 min on CI and runs were cancelled at the limit).
+
+
+# 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
+# fetch step take a crypto pair. Its id is the 20.8 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "d862fe2f2957ebe0fead695d55e60575d2fa735b",
+    "daily-sim.yml": "283ed39a42643282a2685a0ea0be3baa9d96738e",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
@@ -270,7 +274,9 @@ def test_daily_sim_fetches_the_bars_every_baseline_needs():
     for sym in crypto:
         name = bars_file("data/forward", sym).stem           # where forward_sim.py looks: BTC_USD
         assert name == "BTC_USD"
-        assert f'fetch {sym} crypto {name} || echo "NOTICE: no bars for {sym}; a baseline will read no bars."' in lines
+        # Once: a candidate's loop fetch of the same pair already wrote the file, and fetch_bars.py will not overwrite.
+        assert (f'[ -e "data/forward/{name}.csv" ] || fetch {sym} crypto {name} || '
+                'echo "NOTICE: no bars for ' + sym + '; a baseline will read no bars."') in lines
     assert {b.asset_class for b in baselines.BASELINES} == {"us_equity", "crypto"}
 
 
@@ -279,16 +285,19 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
     assert lines[0] == "set -e"
     # The rules' own symbols: checked as before, and a failed fetch stops the run.
     loop = lines.index("for S in $SYMS; do")
-    assert lines[loop + 1:loop + 4] == ['case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac',
-                                        'fetch "$S" us_equity "$S"', "done"]
+    assert lines[loop + 1:loop + 6] == [
+        "printf '%s\\n' \"$S\" | grep -Eq '^[A-Z]+(/[A-Z]+)?$' || { echo \"bad symbol $S\"; exit 1; }",
+        "F=$(printf '%s' \"$S\" | tr / _)",
+        '[ -e "data/forward/$F.csv" ] && continue',
+        'case "$S" in */*) fetch "$S" crypto "$F" ;; *) fetch "$S" us_equity "$F" ;; esac', "done"]
     # Every other fetch is a baseline's and ends in a notice. Nothing else in the step is let off.
     calls = [line for line in lines if re.search(r"(^|\|\| )fetch ", line)]
-    assert len(calls) == 3
-    assert all(line.endswith('a baseline will read no bars."') for line in calls[1:])
-    assert sum(line.count("||") for line in lines) == 3, "the two baseline lines only"
+    assert len(calls) == 2
+    assert all(line.endswith('a baseline will read no bars."') for line in calls)
+    assert sum(line.count("||") for line in lines) == 5, "the symbol check and the two baseline lines only"
     assert not any("|| true" in line or "set +e" in line for line in lines)
     # The baselines' bars come after the rules' and before the simulation reads the folder.
-    order = [lines.index("done"), lines.index(calls[1]), lines.index(calls[2]),
+    order = [lines.index("done"), lines.index(calls[0]), lines.index(calls[1]),
              next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
     assert order == sorted(order)
 
@@ -1104,3 +1113,26 @@ def test_a31_every_paper_run_ls_remote_goes_through_the_one_wrapper():
     assert text.count("git ls-remote --exit-code --heads origin") == 3
     assert ">/dev/null 2>&1; then" not in text.split("ls-remote", 1)[1].split("\n", 1)[0]
     assert text.count('git ls-remote --exit-code --heads origin') == text.count("|| RC=$?")
+
+
+def test_daily_sim_fetch_loop_sends_a_pair_as_crypto_once_and_rejects_a_bad_symbol(tmp_path):
+    import subprocess
+    lines = code_lines(daily_sim_step("scripts/fetch_bars.py")["run"])
+    start = lines.index("for S in $SYMS; do")
+    loop = "\n".join(lines[start:lines.index("done", start) + 1])
+
+    def run(syms, existing=()):
+        (tmp_path / "data/forward").mkdir(parents=True, exist_ok=True)
+        for f in existing:
+            (tmp_path / "data/forward" / f).write_text("x")
+        script = f'set -e\nfetch() {{ echo "fetch $1 $2 $3"; }}\nSYMS="{syms}"\n{loop}\n'
+        return subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True)
+
+    r = run("BTC/USD SPY")
+    assert r.returncode == 0
+    assert r.stdout.splitlines() == ["fetch BTC/USD crypto BTC_USD", "fetch SPY us_equity SPY"]
+    r = run("BTC/USD SPY", existing=["BTC_USD.csv", "SPY.csv"])
+    assert r.returncode == 0 and r.stdout == ""
+    for bad in ("btc", "BTC/", "/USD", "BTC/USD/X", "BTC_USD", "SP1"):
+        r = run(bad)
+        assert r.returncode == 1 and f"bad symbol {bad}" in r.stdout, bad

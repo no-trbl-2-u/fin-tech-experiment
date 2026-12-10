@@ -318,3 +318,54 @@ def test_last_session_before_skips_weekends_and_holidays():
     assert ll.last_session_before("2027-01-04") == "2026-12-31"      # New Year's Day, Friday 2027-01-01, is closed
     with pytest.raises(ll.LoopLogError, match="date"):
         ll.last_session_before("2026-13-01")
+
+
+# --- 31.6 (A14): a decision line may carry the loop's prediction
+
+EXP = {"claim": "beats_benchmark", "horizon_sessions": 20, "confidence": 40}
+
+
+def test_31_6_a14_a_kept_line_with_beats_benchmark_and_a_changed_line_with_beats_before_are_accepted(tmp_path):
+    assert ll.check({**KEPT, "expected": EXP}) == {**KEPT, "expected": EXP}
+    ch = {**CHANGED, "expected": {"claim": "beats_before", "horizon_sessions": 252, "confidence": 0}}
+    assert ll.check(ch) == ch
+    p = tmp_path / "d.jsonl"
+    ll.append(p, {**KEPT, "expected": EXP})
+    ll.append(p, CHANGED)
+    got = ll.read(p)
+    assert got[0]["expected"] == EXP and "expected" not in got[1]
+    assert list(json.loads(p.read_text(encoding="utf-8").splitlines()[0]))[-1] == "expected"   # after the others
+
+
+def test_31_6_a14_beats_before_on_a_kept_line_is_refused():
+    msg = refused("expected", ll.check, {**KEPT, "expected": {**EXP, "claim": "beats_before"}})
+    assert "beats_before" in msg
+
+
+@pytest.mark.parametrize("h", [0, 253, -1, True, 20.0, "20", None])
+def test_31_6_a14_a_bad_horizon_is_refused_by_name(h):
+    refused("expected", ll.check, {**KEPT, "expected": {**EXP, "horizon_sessions": h}})
+
+
+@pytest.mark.parametrize("c", [101, -1, True, 40.0, "40", None])
+def test_31_6_a14_a_bad_confidence_is_refused_by_name(c):
+    refused("expected", ll.check, {**KEPT, "expected": {**EXP, "confidence": c}})
+
+
+@pytest.mark.parametrize("claim", ["wins", "", None, 1])
+def test_31_6_a14_a_bad_claim_is_refused_by_name(claim):
+    refused("expected", ll.check, {**KEPT, "expected": {**EXP, "claim": claim}})
+
+
+def test_31_6_a14_a_missing_or_extra_key_or_a_non_object_is_refused_by_name():
+    for k in EXP:
+        refused("expected", ll.check, {**KEPT, "expected": {x: v for x, v in EXP.items() if x != k}})
+    refused("expected", ll.check, {**KEPT, "expected": {**EXP, "why": "x"}})
+    for bad in ("beats_before", [EXP], None, 3, True):
+        refused("expected", ll.check, {**KEPT, "expected": bad})
+
+
+def test_31_6_a14_a_refused_prediction_writes_nothing(tmp_path):
+    p = tmp_path / "d.jsonl"
+    refused("expected", ll.append, p, {**KEPT, "expected": {**EXP, "confidence": 101}})
+    assert not p.exists()
