@@ -260,6 +260,53 @@ The kit's defaults for a new adoption. Skills read them through
   the rule in force is archived, never deleted. Generation stays
   in the tuning window (ADR-0039) and a generated rule goes into
   force only past the evidence bar, like any other.
+- **The loop proves an edge before it changes a rule** (spec
+  18, complete 2026-12-09). Every evaluation is a line in the
+  append-only `log/trials.jsonl` (`engine/trials.py` the only
+  writer; a pruned candidate stays counted), and N, distinct N
+  and effective N come from it, never from a typed count. DSR,
+  PBO and CSCV live in `engine/overfit.py`; the scorecard shows
+  DSR at N and effective N with PBO beside each rule change.
+  Loss spikes are read by a basket (CVaR95, rolling-21d CVaR95,
+  Ulcer, worst-21d, time under water, Calmar; ADR-0035); the
+  grid gates only CVaR95 at 0.75x SPY's, beside the drop limb.
+  `scripts/loop_decision.py` refuses a rule change (exit 2)
+  unless the evidence bar holds (ADR-0036), against a
+  never-change shadow carried in the forward file. Tuning
+  loaders stop at 2024-12-02 and CI fails a result file ending
+  inside the holdout (ADR-0039). New result files pin
+  `engine_commit`, `limits_version` and each CSV's sha256; a
+  stored result is never rewritten, a re-run is a new number.
+- **Trading less was measured, not adopted** (spec 22, complete
+  2026-12-09). A grid strategy item may set `vol_step` (default
+  0.25) and `vol_rebalance` (`weekly` default, or `monthly`, the
+  scale changing only on a month's last session), only with
+  `vol_target`; a spec without them expands and scores exactly as
+  before. Experiment 0028 (6 attempts) found only V1 (monthly,
+  step 0.25) on 2016 to 2024 survives the kill line; on the
+  Nasdaq-100 window every variant is killed. It is a reading:
+  acting on it needs an owner ADR superseding ADR-0025's tax
+  line, and the owner's word on whether the live account is
+  taxable.
+- **The code no pass had read keeps what it promises** (spec 27,
+  complete 2026-12-09). The evidence bar is simulated past its
+  first change and its rate pinned. The generator scores every
+  proposal of a run on one common window (the later first bar to
+  the earliest last bar, at least 252 sessions) and refuses a run
+  with no registry or an output file that is an input. The
+  archive is written whole through a rename. An empty incoming
+  ledger beside a stored one with records is refused. Reconcile
+  reports a non-finite broker figure as a difference. One option
+  contract is one position whatever its spelling. `run_multi`
+  refuses a session whose bars do not share one `known_at`.
+- **The mutation run's loose places are pinned** (spec 28,
+  complete 2026-12-09). Rows MU-P to MU-Z each have a test green
+  on today's code and red under the quoted mutant: vol-target
+  arithmetic, trims sized as sells on average cost, today's loss
+  figure, the order and option caps, registry clusters, the
+  forward drawdown mark and the fence. The rerun on eight modules
+  killed every named mutant bar equivalents. No code or limit
+  changed.
 - **Build chunks never edit the owner's files**: the five older
   workflows, `.claude/settings.json`, `config/limits.yaml`,
   `config/paper_rules.yaml`, `config/candidates.yaml`. A chunk
