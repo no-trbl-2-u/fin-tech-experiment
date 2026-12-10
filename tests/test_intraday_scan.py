@@ -1,4 +1,5 @@
 """Spec 29, chunk 29.4 (A6, A7): the morning scan on made-up bars with a known answer, and its look-ahead guard."""
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 
 import pytest
@@ -190,6 +191,43 @@ def test_bad_inputs_refused():
         scan_day(DAY, ["A"], ScanData({}, {}), blocked=(), top=0)
 
 
+def test_stage2_drops_a_name_whose_0930_open_is_at_or_below_the_prior_close_counts_it_and_does_not_refill():
+    # a positive daily gap (stage 1) but the 09:30 bar opens below, at, or just above the prior close of 10
+    spec = known_spec()
+    spec["DOWN"] = dict(day_open=10.60, bar=9.90, vol=2_000_000)
+    spec["ZERO"] = dict(day_open=10.60, bar=10.00, vol=2_000_000)
+    spec["TINY"] = dict(day_open=10.60, bar=10.01, vol=1_000)
+    syms = list(spec)
+    data = build(spec)
+    got = scan_day(DAY, syms, data, blocked=())
+    assert "DOWN" not in names(got) and "ZERO" not in names(got) and len(got) == 3
+    rows = scan.score_all(DAY, syms, data, blocked=())
+    assert sorted(names(rows)) == sorted(["AAA", "BBB", "CCC", "DDD", "EEE", "TINY"])      # the slot is not refilled
+    s2 = scan.stage2(DAY, syms, data, blocked=())
+    assert s2.dropped == {"no_bar": 0, "gap": 2, "no_volume": 0}
+    assert names(s2.picks) == names(rows)
+    assert [p.gap_rank for p in s2.picks if p.symbol == "TINY"] == [6]       # ranks count the survivors only
+
+
+def test_stage2_counts_a_name_with_no_0930_bar():
+    spec = known_spec()
+    spec["BBB"]["bar"] = None
+    assert scan.stage2(DAY, list(spec), build(spec), blocked=()).dropped["no_bar"] == 1
+
+
+def test_relative_volume_denominator_is_the_mean_daily_volume_of_the_last_20_sessions_over_78():
+    # D?hd-relvol-denominator: one 78th of the 20-session mean daily volume, not the mean of prior 5-minute bars.
+    # Daily volumes of 25 prior sessions: the oldest 5 are huge and must not count; the last 20 average 1,000,000.
+    data = build({"AAA": dict(day_open=10.50, bar=10.50, vol=100_000)})
+    rows = data.daily["AAA"]
+    data.daily["AAA"] = [replace(r, volume=9e9) for r in rows[:5]] + \
+        [replace(r, volume=500_000.0 if i % 2 else 1_500_000.0) for i, r in enumerate(rows[5:-1])] + rows[-1:]
+    # prior 5-minute bars of earlier days exist but the scan never reads them
+    data.bars5["AAA"] += [first_bar(10.0, 1.0, day=DAY - timedelta(days=1))]
+    pick = scan_day(DAY, ["AAA"], data, blocked=())[0]
+    assert pick.rel_volume == pytest.approx(100_000 / (1_000_000 / 78))
+
+
 # ---- A7: no look-ahead --------------------------------------------------------------------------------------
 
 class Recorder:
@@ -215,8 +253,11 @@ class Recorder:
         return b
 
 
-def late_bars(day, minutes=(35, 40, 55), bump=1.0):
-    return [Bar(datetime(day.year, day.month, day.day, 9 + m // 60, m % 60), 99.0 * bump, 120.0, 1.0, 50.0 * bump, 7e6 * bump)
+ALL_MINUTES = tuple(m for m in range(5, 6 * 60 + 30, 5))      # 09:35 .. 15:55, every 5-minute start after the 09:30 bar
+
+
+def late_bars(day, minutes=ALL_MINUTES, bump=1.0):
+    return [Bar(datetime(day.year, day.month, day.day, 9 + (30 + m) // 60, (30 + m) % 60), 99.0 * bump, 120.0, 1.0, 50.0 * bump, 7e6 * bump)
             for m in minutes]
 
 
@@ -237,7 +278,9 @@ def test_changing_bars_from_0935_and_later_days_never_changes_the_list():
     base_extra = {s: late_bars(DAY) + [first_bar(11.0, 5e5, day=DAY + timedelta(days=1))] for s in spec}
     wild_extra = {s: late_bars(DAY, bump=40.0) + [first_bar(1.0, 1.0, day=DAY + timedelta(days=1))] for s in spec}
     a, b = build(spec, base_extra), build(spec, wild_extra)
-    assert a.bars5["AAA"][1:] != [] and [x.close for x in a.bars5["AAA"][1:]] != [x.close for x in b.bars5["AAA"][1:]]   # non-vacuous
+    # non-vacuous: every bar from 09:35 to 15:55 (78 - 1 of them) and the next day's bar is there and differs
+    assert len(a.bars5["AAA"]) == len(b.bars5["AAA"]) == 1 + len(ALL_MINUTES) + 1 == 78 + 1
+    assert all(x != y and x.dt == y.dt for x, y in zip(a.bars5["AAA"][1:], b.bars5["AAA"][1:]))
     la = scan_day(DAY, list(spec), a, blocked=())
     assert la == scan_day(DAY, list(spec), b, blocked=()) and len(la) == 3
 
