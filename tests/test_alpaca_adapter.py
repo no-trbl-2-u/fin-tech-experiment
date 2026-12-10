@@ -856,7 +856,7 @@ def bracket(**kw):
     return BracketOrder(**d)
 
 
-def kinds(led):
+def bracket_kinds(led):
     return [r["kind"] for r in led]
 
 
@@ -876,7 +876,7 @@ def test_bracket_is_sent_as_one_request_and_ledgered(tmp_path):
                  "client_order_id": "dt-2026-12-10-1-aaaa", "order_class": "bracket",
                  "take_profit": {"limit_price": 101.0}, "stop_loss": {"stop_price": 99.5}}
     recs = list(led)
-    assert kinds(led) == ["order", "note"]
+    assert bracket_kinds(led) == ["order", "note"]
     p = recs[0]["payload"]
     assert p["sent_as"] == "bracket" and p["broker"] == "alpaca_paper"
     assert p["client_order_id"] == "dt-2026-12-10-1-aaaa"
@@ -923,7 +923,7 @@ def test_bracket_that_cannot_be_built_is_refused_and_nothing_is_sent(tmp_path, k
     assert needle in " ".join(r.reasons)
     assert c.submitted == [] and c.cancelled == []
     recs = list(led)
-    assert kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
+    assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
     assert recs[0]["payload"]["order"]["symbol"] in ("SPY", "", None, "BTC/USD")   # JSON-safe, whatever came in
 
 
@@ -933,7 +933,7 @@ def test_bracket_refuses_a_missing_or_too_short_prefix(tmp_path, prefix):
     br, led = bbuild(tmp_path, client=c)
     r = br.submit_bracket(bracket(client_order_id="d"), prefix)
     assert isinstance(r, Rejection) and "prefix" in " ".join(r.reasons)
-    assert c.submitted == [] and kinds(led) == ["refusal"]
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
 
 
 def test_bracket_refused_by_the_governor_risk_limb(tmp_path):
@@ -943,7 +943,7 @@ def test_bracket_refused_by_the_governor_risk_limb(tmp_path):
     r = br.submit_bracket(bracket(qty=100, est_price=100.0, stop_price=95.0, target_price=110.0), DT)
     assert isinstance(r, Rejection) and r.source == "governor"
     assert any("risk_per_trade_pct" in x for x in r.reasons)
-    assert c.submitted == [] and kinds(led) == ["refusal"]
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
 
 
 def test_bracket_refused_by_the_governor_for_a_blocked_symbol(tmp_path):
@@ -960,7 +960,7 @@ def test_bracket_refused_when_limits_have_no_risk_per_trade(tmp_path):
     br, led = bbuild(tmp_path, client=c, limits=limits)
     r = br.submit_bracket(bracket(), DT)
     assert isinstance(r, Rejection) and "risk_per_trade_pct" in " ".join(r.reasons)
-    assert c.submitted == [] and kinds(led) == ["refusal"]
+    assert c.submitted == [] and bracket_kinds(led) == ["refusal"]
 
 
 def test_bracket_refused_while_the_stop_flag_is_set(tmp_path):
@@ -983,7 +983,7 @@ def test_bracket_that_fails_to_build_after_the_order_record_is_a_refusal_with_it
     assert isinstance(r, Rejection) and r.source == "alpaca" and "secret detail" not in str(r)
     assert c.submitted == []
     recs = list(led)
-    assert kinds(led) == ["order", "refusal"]
+    assert bracket_kinds(led) == ["order", "refusal"]
     assert recs[1]["payload"]["client_order_id"] == "dt-2026-12-10-1-aaaa"
 
 
@@ -994,7 +994,7 @@ def test_bracket_send_that_raises_is_outcome_unknown_not_a_refusal(tmp_path):
     r = br.submit_bracket(bracket(), DT)
     assert isinstance(r, Pending) and r.order_id is None and r.status == "submit outcome unknown"
     recs = list(led)
-    assert kinds(led) == ["order", "note"]
+    assert bracket_kinds(led) == ["order", "note"]
     assert recs[1]["payload"]["msg"] == "submit outcome unknown" and recs[1]["payload"]["error"] == "TimeoutError"
     assert recs[1]["payload"]["client_order_id"] == "dt-2026-12-10-1-aaaa"
 
@@ -1004,7 +1004,7 @@ def test_bracket_that_alpaca_rejects_at_once_is_a_rejection(tmp_path):
     br, led = bbuild(tmp_path, client=c)
     r = br.submit_bracket(bracket(), DT)
     assert isinstance(r, Rejection) and r.source == "alpaca"
-    assert kinds(led) == ["order", "refusal"] and list(led)[1]["payload"]["status"] == "rejected"
+    assert bracket_kinds(led) == ["order", "refusal"] and list(led)[1]["payload"]["status"] == "rejected"
 
 
 def test_bracket_entry_that_fills_at_once_is_a_fill(tmp_path):
@@ -1014,7 +1014,7 @@ def test_bracket_entry_that_fills_at_once_is_a_fill(tmp_path):
     assert isinstance(r, Fill) and r.qty == 10 and r.price == 100.02 and r.side == "buy"
     f = fills(led)
     assert len(f) == 1 and f[0]["client_order_id"] == "dt-2026-12-10-1-aaaa" and f[0]["side"] == "buy"
-    assert kinds(led) == ["order", "fill"]
+    assert bracket_kinds(led) == ["order", "fill"]
 
 
 def _sent_bracket(tmp_path, **ckw):
@@ -1144,7 +1144,7 @@ def test_market_buy_and_sell_are_unchanged_by_the_bracket_work(tmp_path):
     assert sell == {"symbol": "SPY", "side": "sell", "time_in_force": "day", "client_order_id": sell["client_order_id"], "qty": 2}
     assert len(buy["client_order_id"]) == 36 and buy["client_order_id"] != sell["client_order_id"]
     recs = list(led)
-    assert kinds(led) == ["order", "note", "order", "fill"]
+    assert bracket_kinds(led) == ["order", "note", "order", "fill"]
     o = {"symbol": "SPY", "qty": 2, "est_price": 100.0, "asset_class": "us_equity",
          "order_type": "market", "signal_date": None}
     assert recs[0]["payload"] == {"order": {**o, "side": "buy"}, "broker": "alpaca_paper",
@@ -1289,7 +1289,7 @@ def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tm
     assert isinstance(r, CancelResult) and not r.ok and r.reasons
     assert c.cancelled == []                                     # nothing was sent
     recs = list(led)
-    assert kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
+    assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
     assert recs[0]["payload"]["action"] == "cancel"
 
 
@@ -1356,7 +1356,7 @@ def test_sell_by_prefix_refuses_and_sends_nothing(tmp_path, kw, needle):
     r = br.sell_by_prefix(a["symbol"], a["qty"], a["est_price"], a["client_order_id"], DT, now=NOW)
     assert isinstance(r, Rejection) and needle in " ".join(r.reasons)
     assert c.submitted == []
-    assert kinds(led) == ["refusal"]
+    assert bracket_kinds(led) == ["refusal"]
 
 
 def test_sell_by_prefix_cannot_sell_what_the_account_holds_for_the_other_track(tmp_path):
