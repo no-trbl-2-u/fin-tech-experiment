@@ -63,6 +63,26 @@ Rules (fail closed):
   chosen: ADR-0022 (Accepted) chose disabling the workflow in GitHub, and CHARTER.md s4
   adds this flag beside it. The flag has three readers: this submit (every order),
   scripts/daily_paper_run.py (once per run) and scripts/alerts.py (to report it).
+- Bracket orders, cancel by id and lists by id prefix (plan 35, chunk 35.4; for the day-trading track,
+  whose orders carry a "dt-" client order id, kept apart from the daily track in the same account).
+  submit_bracket(BracketOrder, prefix): one request, an entry as a day MARKET buy with a stop-loss leg and a
+  take-profit leg held by Alpaca. us_equity, buy, whole shares only; stop < est_price < target, every price in
+  whole cents (up to 4 decimals under $1); a request that cannot be built is a Rejection and nothing is sent.
+  The caller supplies the client_order_id and it must start with the prefix. Same governor, stop flag, ledger and
+  "submit outcome unknown" rules as submit(); the governor also gets stop_price, so the risk-per-trade limb
+  applies (limits without risk_per_trade_pct refuse a bracket). Ledger "order" record: sent_as "bracket" with
+  stop_price and target_price. refresh_pending learns the entry fill and each exit leg's fill (a "fill" record
+  with side sell and leg "stop_loss" or "take_profit", client_order_id the parent's) once each, and closes the
+  order with one "order_final" note only when the entry and both legs are final.
+  cancel_by_id(order_id, prefix): cancels one open order, only when its client_order_id (a leg's parent's)
+  starts with the prefix; any other order is refused and nothing is sent. Bypasses governor and stop flag.
+  open_orders_by_prefix and positions_by_prefix read the account's orders from `since` (default LOOKBACK_DAYS
+  days back) in ONE request of at most ORDERS_PAGE_MAX orders, legs nested. A full page raises AdapterError
+  (fail closed: a partial list is never returned); so does a read error, a net short, or a filled order
+  without a price. Positions are the prefix's own buys minus sells, never the account's position list (another
+  track may hold the same symbol). Legs carry their own generated ids, so they are attributed to the prefix
+  through their parent (nested, or by group_id when listed alone). sell_by_prefix sells whole shares of a
+  prefix position, refusing more than the prefix's net position.
 This module never runs against a live endpoint: paper=True is the only accepted value.
 """
 import inspect
@@ -70,7 +90,7 @@ import math
 import os
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
@@ -89,6 +109,11 @@ UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send ca
 ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
 ENDED_AT_ONCE = ("rejected", "canceled", "expired")   # a final status that, with nothing filled, is a rejection
 NOT_RECEIVED = "not_received"        # order_final status: a send that raised, and Alpaca has no such order
+ORDERS_PAGE_MAX = 500     # alpaca-py GetOrdersRequest.limit maximum; a full page fails closed (chunk 35.4)
+LOOKBACK_DAYS = 5         # how far back open_orders_by_prefix / positions_by_prefix read when since is not given
+MIN_PREFIX_LEN = 3        # a shorter prefix could match another track's ids ("dt-" is the shortest in use)
+MAX_COID_LEN = 128        # Alpaca's client_order_id limit
+BRACKET_OPEN = "bracket_open"   # _refresh_bracket status: the entry may be final but the group is not
 
 
 class AdapterError(Exception):
@@ -174,6 +199,96 @@ class FollowUp:
     still_open: list = field(default_factory=list)
     stale: list = field(default_factory=list)        # open and older than max_age_minutes
     errors: list = field(default_factory=list)       # (client_order_id, exception type name)
+
+
+@dataclass(frozen=True)
+class BracketOrder:
+    """A long whole-share entry with its stop and its target, sent as one Alpaca bracket (chunk 35.4)."""
+    symbol: str
+    qty: int
+    est_price: float
+    stop_price: float
+    target_price: float
+    client_order_id: str
+    asset_class: str = "us_equity"
+    side: str = "buy"
+
+
+@dataclass(frozen=True)
+class CancelResult:
+    ok: bool
+    order_id: object = None
+    client_order_id: object = None     # the prefixed order's id (for a leg, its parent's)
+    result: str = ""                   # "cancel accepted" | "cancel failed: <type>" | "" when refused
+    reasons: tuple = ()                # why it was refused (nothing was sent)
+
+
+def bracket_request_fields(b, client_order_id=None):
+    """What is sent for a bracket, as a plain dict. Pure; needs no alpaca-py."""
+    return {"symbol": b.symbol, "side": "buy", "qty": int(b.qty), "time_in_force": "day",
+            "client_order_id": client_order_id or b.client_order_id, "order_class": "bracket",
+            "take_profit": {"limit_price": float(b.target_price)}, "stop_loss": {"stop_price": float(b.stop_price)}}
+
+
+def _alpaca_bracket_request(b, client_order_id=None):
+    """bracket_request_fields() as an alpaca-py MarketOrderRequest with order_class BRACKET."""
+    from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce
+    from alpaca.trading.requests import MarketOrderRequest, StopLossRequest, TakeProfitRequest
+    f = bracket_request_fields(b, client_order_id)
+    return MarketOrderRequest(symbol=f["symbol"], qty=f["qty"], side=OrderSide(f["side"]),
+                              time_in_force=TimeInForce(f["time_in_force"]), order_class=OrderClass.BRACKET,
+                              take_profit=TakeProfitRequest(**f["take_profit"]),
+                              stop_loss=StopLossRequest(**f["stop_loss"]), client_order_id=f["client_order_id"])
+
+
+def _orders_filter(status="all", nested=True, limit=ORDERS_PAGE_MAX, after=None):
+    """An alpaca-py GetOrdersRequest (legs rolled up under their parent when nested)."""
+    from alpaca.trading.enums import QueryOrderStatus
+    from alpaca.trading.requests import GetOrdersRequest
+    return GetOrdersRequest(status=QueryOrderStatus(status), nested=nested, limit=limit, after=after)
+
+
+def _good_number(x):
+    return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) and x > 0
+
+
+def _in_cents(x):
+    """True when x is written in whole cents (up to 4 decimals under $1, Alpaca's sub-dollar tick)."""
+    places = 2 if x >= 1 else 4
+    d = Decimal(repr(float(x)))
+    return d == d.quantize(Decimal(1).scaleb(-places))
+
+
+def _whole_qty(q):
+    return not isinstance(q, bool) and isinstance(q, (int, float)) and math.isfinite(q) and q >= 1 and float(q).is_integer()
+
+
+def _prefix_reason(prefix):
+    if not isinstance(prefix, str) or len(prefix) < MIN_PREFIX_LEN or prefix != prefix.strip():
+        return f"prefix must be a string of at least {MIN_PREFIX_LEN} characters with no outer spaces"
+    return None
+
+
+def _coid_reason(coid, prefix):
+    if not isinstance(coid, str) or not coid.startswith(prefix):
+        return "client_order_id must be a string that starts with the prefix"
+    if len(coid) > MAX_COID_LEN:
+        return f"client_order_id must be at most {MAX_COID_LEN} characters"
+    return None
+
+
+def _json_safe(v):
+    if v is None or isinstance(v, str):
+        return v
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+        return v
+    return repr(v)
+
+
+def _safe_order(symbol, side, qty, est_price, asset_class="us_equity"):
+    """An Order for a refusal record whatever the caller passed: nothing the ledger cannot write."""
+    return Order(symbol=_json_safe(symbol), side=_json_safe(side), qty=_json_safe(qty),
+                 est_price=_json_safe(est_price), asset_class=_json_safe(asset_class))
 
 
 class AlpacaPaperBroker:
@@ -349,7 +464,10 @@ class AlpacaPaperBroker:
         self._ledger.append("refusal", p)
         return Rejection(source, tuple(reasons))
 
-    def submit(self, order):
+    def submit(self, order, client_order_id=None):
+        if client_order_id is not None and not (isinstance(client_order_id, str)
+                                                and 0 < len(client_order_id) <= MAX_COID_LEN):
+            return self._refuse("broker", ["client_order_id must be a string of 1 to 128 characters"], order)
         if is_stopped(self._stop_path):   # fail closed; cancels are not affected
             return self._refuse("stop", ["stop flag is set (or unreadable): no new orders"], order)
         try:
@@ -370,7 +488,7 @@ class AlpacaPaperBroker:
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order)
         if not decision.allowed:
             return self._refuse("governor", decision.reasons, order)
-        coid = str(uuid.uuid4())
+        coid = str(uuid.uuid4()) if client_order_id is None else client_order_id
         sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
         self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER,
                                       "client_order_id": coid, **sent})
@@ -421,16 +539,22 @@ class AlpacaPaperBroker:
             k = r["kind"]
             if k == "order":
                 t[coid] = {"ts": r["ts_utc"], "order": p["order"], "order_id": None, "qty": 0.0,
-                           "notional": 0.0, "final": False, "refused": False, "unknown": False}
+                           "notional": 0.0, "final": False, "refused": False, "unknown": False,
+                           "bracket": p.get("sent_as") == "bracket", "legs": {}}
             elif coid in t:
                 e = t[coid]
                 if k == "refusal":
                     e["refused"] = True
                 elif k == "fill":
+                    if p.get("leg"):      # an exit leg of a bracket: kept apart from the entry's quantity
+                        lg = e["legs"].setdefault(p["leg"], {"qty": 0.0, "notional": 0.0})
+                        lg["qty"] += float(p["qty"])
+                        lg["notional"] += float(p["qty"]) * float(p["price"])
+                        continue
                     e["qty"] += float(p["qty"])
                     e["notional"] += float(p["qty"]) * float(p["price"])
                     e["order_id"] = e["order_id"] or p.get("order_id")
-                    if p.get("status") == "filled":
+                    if p.get("status") == "filled" and not e["bracket"]:
                         e["final"] = True
                 elif k == "note":
                     e["order_id"] = e["order_id"] or p.get("order_id")
@@ -449,6 +573,8 @@ class AlpacaPaperBroker:
 
     def _refresh_one(self, coid, e):
         """Fetch one order and append whatever is new. Returns (wrote_any, status)."""
+        if e.get("bracket"):
+            return self._refresh_bracket(coid, e)
         res = self._client.get_order_by_client_id(coid)
         status = _status(res.status)
         oid = str(res.id)
@@ -512,6 +638,322 @@ class AlpacaPaperBroker:
         except Exception:
             return False
         return code == 404 and self._age_min(e["ts"], now) > max_age_minutes
+
+    # -- bracket, cancel by id, lists by id prefix (chunk 35.4) -----------------------------------------
+    _bracket_builder = None     # tests inject a builder; None means _alpaca_bracket_request
+    _filter_builder = None      # tests inject a builder; None means _orders_filter
+
+    def _bracket_reasons(self, b, prefix):
+        """Why this bracket cannot be built (empty list: it can). Nothing is rounded: a price not in whole
+        cents is a reason."""
+        r = []
+        why = _prefix_reason(prefix)
+        if why:
+            r.append(why)
+        elif (why := _coid_reason(b.client_order_id, prefix)):
+            r.append(why)
+        if not isinstance(b.symbol, str) or not b.symbol.strip():
+            r.append("symbol must be a non-empty string")
+        if b.asset_class != "us_equity":
+            r.append("a bracket is us_equity only")
+        if b.side != "buy":
+            r.append("a bracket is a buy only (long only)")
+        if not _whole_qty(b.qty):
+            r.append("qty must be a whole number of shares, 1 or more")
+        ok = True
+        for name in ("est_price", "stop_price", "target_price"):
+            v = getattr(b, name)
+            if not _good_number(v):
+                r.append(f"{name} must be a positive finite number (a price)")
+                ok = False
+            elif not _in_cents(v):
+                r.append(f"{name} must be in whole cents (a price of $1 or more has at most 2 decimals)")
+                ok = False
+        if ok and not b.stop_price < b.est_price:
+            r.append("stop must be below est_price")
+        if ok and not b.est_price < b.target_price:
+            r.append("target must be above est_price")
+        return r
+
+    def submit_bracket(self, b, prefix):
+        """Send one whole-share bracket (a day market buy, its stop-loss leg and its take-profit leg) and
+        write it to the ledger. Returns Pending (the usual case, also an outcome-unknown send), Fill (the
+        entry filled at once) or Rejection (nothing sent; a "refusal" record). See the module docstring."""
+        pre = _safe_order(b.symbol, b.side, b.qty, b.est_price, b.asset_class)
+        coid = b.client_order_id if isinstance(b.client_order_id, str) else None
+        if is_stopped(self._stop_path):   # fail closed; cancels are not affected
+            return self._refuse("stop", ["stop flag is set (or unreadable): no new orders"], pre, coid)
+        reasons = self._bracket_reasons(b, prefix)
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid)
+        order = Order(b.symbol, "buy", int(b.qty), float(b.est_price))
+        try:
+            if "risk_per_trade_pct" not in self._limits:    # the risk limb must apply: no limit, no bracket
+                return self._refuse("broker", ["limits have no risk_per_trade_pct: a bracket needs it"], order, coid)
+            gov = order.to_governor()
+            gov["stop_price"] = float(b.stop_price)
+            decision = check(gov, self._gov_state({order.symbol: order.est_price}, "buy"), self._limits)
+        except Exception as e:  # fail closed
+            return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid)
+        if not decision.allowed:
+            return self._refuse("governor", decision.reasons, order, coid)
+        self._ledger.append("order", {"order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+                                      "sent_as": "bracket", "stop_price": float(b.stop_price),
+                                      "target_price": float(b.target_price)})
+        try:   # building the request sends nothing: a failure here is a plain refusal
+            req = (self._bracket_builder or _alpaca_bracket_request)(b, coid)
+        except Exception as e:
+            return self._refuse("alpaca", [f"request could not be built: {type(e).__name__}"], order, coid)
+        try:
+            res = self._client.submit_order(order_data=req)
+        except Exception as e:
+            # Same rule as submit() (D27): Alpaca may have taken it. Never a refusal; refresh_pending looks it up.
+            self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         "client_order_id": coid, "broker": BROKER})
+            return Pending(None, UNKNOWN)
+        oid, status = str(res.id), str(getattr(res.status, "value", res.status))
+        filled = float(res.filled_qty or 0)
+        if filled <= 0 and _status(status) in ENDED_AT_ONCE:
+            p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
+                 "order": order.to_payload(), "broker": BROKER, "client_order_id": coid,
+                 "order_id": oid, "status": _status(status)}
+            self._ledger.append("refusal", p)
+            return Rejection("alpaca", tuple(p["reasons"]))
+        if filled > 0 and res.filled_avg_price is not None:
+            price = float(res.filled_avg_price)
+            self._ledger.append("fill", {"symbol": order.symbol, "side": "buy", "qty": filled,
+                                         "price": price, "order_id": oid, "client_order_id": coid,
+                                         "status": _status(status), "broker": BROKER})
+            return Fill(order.symbol, "buy", filled, price, 0.0, datetime.now(timezone.utc).date(), 0.0, oid)
+        self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
+                                     "status": status, "client_order_id": coid, "broker": BROKER})
+        return Pending(oid, status)
+
+    @staticmethod
+    def _leg_role(leg):
+        gr = getattr(leg, "group_role", None)
+        if gr:
+            return _status(gr)
+        t = _status(getattr(leg, "type", None))
+        return "stop_loss" if t in ("stop", "stop_limit") else "take_profit" if t == "limit" else "leg"
+
+    def _nested_legs(self, oid):
+        """The legs of a bracket parent, asked for by id with nested=True (used when the order by client id
+        came back without them). Errors propagate: refresh_pending reports them and the order stays open."""
+        try:
+            from alpaca.trading.requests import GetOrderByIdRequest
+            flt = GetOrderByIdRequest(nested=True)
+        except ImportError:
+            flt = None
+        res = self._client.get_order_by_id(oid, filter=flt)
+        return list(getattr(res, "legs", None) or [])
+
+    def _refresh_bracket(self, coid, e):
+        """_refresh_one for a bracket. Writes the entry's new fill and each exit leg's new fill (a "fill"
+        record, side sell, leg "stop_loss"/"take_profit", client_order_id the parent's), once each; writes
+        one "order_final" note when the entry and every leg are final (an entry that never filled needs no
+        legs). Until then the status it returns is BRACKET_OPEN, so refresh_pending keeps it open."""
+        res = self._client.get_order_by_client_id(coid)
+        status, oid = _status(res.status), str(res.id)
+        cum = float(res.filled_qty or 0)
+        wrote = False
+        if cum > e["qty"] + _EPS and res.filled_avg_price is not None:
+            dq = cum - e["qty"]
+            price = (cum * float(res.filled_avg_price) - e["notional"]) / dq
+            self._ledger.append("fill", {
+                "symbol": e["order"]["symbol"], "side": e["order"]["side"], "qty": dq, "price": price,
+                "order_id": oid, "client_order_id": coid, "status": status,
+                "cumulative_qty": cum, "cumulative_avg_price": float(res.filled_avg_price),
+                "broker": BROKER})
+            wrote = True
+        legs = list(getattr(res, "legs", None) or [])
+        if not legs and cum > _EPS:
+            legs = self._nested_legs(oid)
+        summary = []
+        for leg in legs:
+            role = self._leg_role(leg)
+            prev = e["legs"].get(role, {"qty": 0.0, "notional": 0.0})
+            lcum = float(leg.filled_qty or 0)
+            if lcum > prev["qty"] + _EPS and leg.filled_avg_price is not None:
+                dq = lcum - prev["qty"]
+                self._ledger.append("fill", {
+                    "symbol": e["order"]["symbol"], "side": _status(leg.side) if leg.side else "sell",
+                    "qty": dq, "price": (lcum * float(leg.filled_avg_price) - prev["notional"]) / dq,
+                    "order_id": str(leg.id), "client_order_id": coid, "status": _status(leg.status),
+                    "leg": role, "cumulative_qty": lcum, "cumulative_avg_price": float(leg.filled_avg_price),
+                    "broker": BROKER})
+                wrote = True
+            summary.append({"role": role, "order_id": str(leg.id), "status": _status(leg.status),
+                            "filled_qty": lcum})
+        entry_final = status in FINAL_STATUSES
+        legs_final = all(x["status"] in FINAL_STATUSES for x in summary) if summary else cum <= _EPS
+        if entry_final and legs_final:
+            self._ledger.append("note", {
+                "msg": "order_final", "status": status, "order_id": oid, "client_order_id": coid,
+                "filled_qty": cum, "avg_price": None if res.filled_avg_price is None
+                else float(res.filled_avg_price), "legs": summary, "broker": BROKER})
+            return True, status
+        if not wrote and e.get("unknown") and not e["order_id"]:
+            self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
+                                         "client_order_id": coid, "broker": BROKER})
+        return wrote, (BRACKET_OPEN if entry_final else status)
+
+    def _prefix_orders(self, prefix, since=None, now=None):
+        """[(order, owning client_order_id, is_leg)] for every order of the prefix, legs included, read
+        from the account in ONE request (status all, nested, limit ORDERS_PAGE_MAX, submitted after
+        `since`, default `now` minus LOOKBACK_DAYS days). A full page, a read error or a bad prefix raises
+        AdapterError: a partial list is never returned. A leg has its own generated id, so it belongs to
+        the prefix through its parent: nested under it, or listed alone with the parent's group_id."""
+        why = _prefix_reason(prefix)
+        if why:
+            raise AdapterError(why)
+        now = now or datetime.now(timezone.utc)
+        after = since or now - timedelta(days=LOOKBACK_DAYS)
+        try:
+            flt = (self._filter_builder or _orders_filter)(
+                status="all", nested=True, limit=ORDERS_PAGE_MAX, after=after)
+            orders = list(self._client.get_orders(filter=flt))
+        except Exception as e:
+            raise AdapterError(f"orders could not be listed: {type(e).__name__}")
+        if len(orders) >= ORDERS_PAGE_MAX:
+            raise AdapterError(f"{len(orders)} orders: a full page, more may exist; not listed")
+        out, seen, groups = [], set(), {}
+        for o in orders:
+            coid = str(getattr(o, "client_order_id", "") or "")
+            if not coid.startswith(prefix):
+                continue
+            if getattr(o, "group_id", None) is not None:
+                groups[o.group_id] = coid
+            if str(o.id) not in seen:
+                seen.add(str(o.id))
+                out.append((o, coid, False))
+            for leg in getattr(o, "legs", None) or []:
+                if str(leg.id) not in seen:
+                    seen.add(str(leg.id))
+                    out.append((leg, coid, True))
+        for o in orders:     # a leg listed on its own: its group_id is its parent's
+            g = getattr(o, "group_id", None)
+            if g is not None and g in groups and str(o.id) not in seen:
+                seen.add(str(o.id))
+                out.append((o, groups[g], True))
+        return out
+
+    @staticmethod
+    def _view(o, owner, is_leg):
+        f = lambda x: None if x is None else float(x)       # noqa: E731
+        role = getattr(o, "group_role", None)
+        typ = getattr(o, "type", None)
+        return {"order_id": str(o.id), "client_order_id": str(getattr(o, "client_order_id", "") or ""),
+                "parent_client_order_id": owner, "symbol": _norm_symbol(o), "side": _status(o.side),
+                "qty": f(o.qty), "filled_qty": float(o.filled_qty or 0), "status": _status(o.status),
+                "type": None if typ is None else _status(typ), "role": None if not role else _status(role),
+                "is_leg": is_leg, "stop_price": f(getattr(o, "stop_price", None)),
+                "limit_price": f(getattr(o, "limit_price", None))}
+
+    def open_orders_by_prefix(self, prefix, since=None, now=None):
+        """Read-only. Orders still open at the broker (status not final) whose client_order_id starts with
+        the prefix, their open legs included (a leg's parent_client_order_id is its parent's id). Each is a
+        dict: order_id, client_order_id, parent_client_order_id, symbol, side, qty, filled_qty, status, type,
+        role, is_leg, stop_price, limit_price. Reads as _prefix_orders says: from `since` (default
+        LOOKBACK_DAYS days back), at most ORDERS_PAGE_MAX orders; AdapterError rather than a partial list."""
+        return [self._view(o, owner, leg) for o, owner, leg in self._prefix_orders(prefix, since, now)
+                if _status(o.status) not in FINAL_STATUSES]
+
+    def positions_by_prefix(self, prefix, since=None, now=None):
+        """Read-only. Net long positions of the prefix, {symbol: {"qty": net shares, "avg_entry_price":
+        average price of its buys}}, from the prefix's own filled quantities (buys minus sells, entry and
+        exit legs, partial fills of cancelled orders included), never from the account's position list.
+        Flat symbols are left out. Same reading window and limit as open_orders_by_prefix. AdapterError on
+        a net short (a sell whose buy lies before `since`) and on a filled order with no price."""
+        buys, cost, sells = {}, {}, {}
+        for o, _owner, _leg in self._prefix_orders(prefix, since, now):
+            q = float(o.filled_qty or 0)
+            if q <= _EPS:
+                continue
+            if o.filled_avg_price is None:
+                raise AdapterError("a filled order has no average price; positions not computed")
+            sym = _norm_symbol(o)
+            if _status(o.side) == "sell":
+                sells[sym] = sells.get(sym, 0.0) + q
+            else:
+                buys[sym] = buys.get(sym, 0.0) + q
+                cost[sym] = cost.get(sym, 0.0) + q * float(o.filled_avg_price)
+        out = {}
+        for sym in set(buys) | set(sells):
+            net = round(buys.get(sym, 0.0) - sells.get(sym, 0.0), 9)
+            if net < -_EPS:
+                raise AdapterError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
+            if net > _EPS:
+                out[sym] = {"qty": net, "avg_entry_price": cost[sym] / buys[sym]}
+        return out
+
+    def _cancel_refusal(self, order_id, prefix, reasons):
+        self._ledger.append("refusal", {"source": "broker", "reasons": list(reasons), "action": "cancel",
+                                        "order_id": _json_safe(order_id), "prefix": _json_safe(prefix),
+                                        "broker": BROKER})
+        return CancelResult(False, order_id if isinstance(order_id, str) else None, None, "", tuple(reasons))
+
+    def cancel_by_id(self, order_id, prefix, now=None):
+        """Cancel ONE open order by its broker order id, only if its client_order_id (a leg's parent's)
+        starts with the prefix. Any other order, an unknown id or an order no longer open is a refusal
+        (a "refusal" record, nothing sent). Bypasses the governor and the stop flag (a cancel can only
+        reduce risk); the request and its result are ledger notes. Raises AdapterError, sending nothing,
+        when the orders cannot be listed (see _prefix_orders)."""
+        why = _prefix_reason(prefix)
+        if why:
+            return self._cancel_refusal(order_id, prefix, [why])
+        if not isinstance(order_id, str) or not order_id.strip():
+            return self._cancel_refusal(order_id, prefix, ["order_id must be a non-empty string"])
+        mine = {str(o.id): (o, owner, leg) for o, owner, leg in self._prefix_orders(prefix, now=now)}
+        if order_id not in mine:
+            return self._cancel_refusal(order_id, prefix, ["no order with that id carries the prefix"])
+        o, owner, leg = mine[order_id]
+        if _status(o.status) in FINAL_STATUSES:
+            return self._cancel_refusal(order_id, prefix, ["the order is not open"])
+        key = "leg_order_id" if leg else "order_id"    # a leg's id must not stand for its parent's in the ledger
+        self._ledger.append("note", {"msg": "cancel_requested", key: order_id,
+                                     "client_order_id": owner, "broker": BROKER})
+        try:
+            self._client.cancel_order_by_id(order_id)
+            result, ok = "cancel accepted", True
+        except Exception as ex:
+            result, ok = f"cancel failed: {type(ex).__name__}", False
+        self._ledger.append("note", {"msg": "cancel_result", "result": result, key: order_id,
+                                     "client_order_id": owner, "broker": BROKER})
+        e = self._open_orders().get(owner)
+        if e is not None:
+            try:   # record any fill and the final status of an order this ledger follows
+                self._refresh_one(owner, e)
+            except Exception:
+                pass
+        return CancelResult(ok, order_id, owner, result, () if ok else (result,))
+
+    def sell_by_prefix(self, symbol, qty, est_price, client_order_id, prefix, now=None):
+        """Sell whole shares of a prefix position as a plain market sell with the caller's prefixed
+        client_order_id (for the flatten job). Refuses (a "refusal" record, nothing sent) a qty above the
+        prefix's net position in the symbol, whatever else the account holds. Goes through submit(), so the
+        governor, the stop flag and the ledger apply. AdapterError when positions cannot be read."""
+        pre = _safe_order(symbol, "sell", qty, est_price)
+        reasons = []
+        why = _prefix_reason(prefix)
+        if why:
+            reasons.append(why)
+        elif (why := _coid_reason(client_order_id, prefix)):
+            reasons.append(why)
+        if not isinstance(symbol, str) or not symbol.strip():
+            reasons.append("symbol must be a non-empty string")
+        if not _whole_qty(qty):
+            reasons.append("qty must be a whole number of shares, 1 or more")
+        if not _good_number(est_price):
+            reasons.append("est_price must be a positive finite number (a price)")
+        coid = client_order_id if isinstance(client_order_id, str) else None
+        if not reasons:
+            held = self.positions_by_prefix(prefix, now=now).get(symbol, {}).get("qty", 0.0)
+            if qty > held + _EPS:
+                reasons.append(f"qty exceeds the prefix's net position in {symbol} ({held:g})")
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid)
+        return self.submit(Order(symbol, "sell", int(qty), float(est_price)), client_order_id=client_order_id)
 
     def cancel_stale(self, max_age_minutes, now=None):
         """Cancel open orders older than the age. Bypasses governor and stop flag (risk-reducing)."""
