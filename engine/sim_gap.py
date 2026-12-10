@@ -16,6 +16,13 @@ gap(ledger_records, opens, costs) -> the report, a dict. Contract: docs/specs/si
   to the costs file, and the row says which (`costs_from`).
 - gap_usd is (paper price - simulated price) x qty for a buy and the opposite sign for a sell, so
   a positive gap means paper cost more than the simulator assumed. gap_bps has the same sign.
+- Each row also says what the ledger shows of a quantity difference (plan 33, chunk 33.1, D158, D159): `order_qty`
+  (the order's sized qty), `filled_qty_total` (every paper fill record of the order, summed), `qty_gap`
+  (filled minus sized) and `causes`, a list from CAUSES: `notional` when the order record says `sent_as` is
+  "notional" (a dollar order), `partial` when the order has two or more paper fill records or is a quantity order
+  (`sent_as` "qty") filled below its sized qty by more than QTY_TOLERANCE. An empty list is "price only". A tag
+  shows what the ledger reveals, not the whole cause, and is never guessed: an order record with no `sent_as`
+  gets no `notional` tag and no below-sized test. The tags change no price, gap or total.
 - A fill that cannot be priced is listed in `left_out` with its reason and is not in the total.
   It is never counted as zero.
 
@@ -34,6 +41,8 @@ WHAT = ("This is paper against the simulator, not live costs. For each paper fil
         "simulator would have assumed (the session's open moved by the assumed half spread and slippage) "
         "against the price paper gave. A positive gap means paper cost more than the simulator assumed. "
         "Alpaca paper fills leave out slippage and fees, so the gap does not measure what live trading costs.")
+CAUSES = ("notional", "partial")         # the fixed vocabulary of a row's `causes` (D159)
+QTY_TOLERANCE = 1e-6                     # shares; engine.reconcile.reconcile's default qty_tolerance (a test holds the two equal)
 REASONS = ("bad fill", "no order", "no signal_date", "no costs", "no open")
 
 
@@ -109,6 +118,39 @@ def _paper(record, kind):
     return record["kind"] == kind and p.get("broker") == PAPER_BROKER
 
 
+def paper_fills_by_order(ledger_records):
+    """The paper fill records of each order: {client_order_id: {"records": n, "qty": total}}. Pure.
+
+    A paper fill is as for gap(). A record with no string `client_order_id` is not in any group. `records`
+    counts every such fill record (an order filled in two steps has two); `qty` sums the ones whose `qty` is a
+    positive finite number. The ledger's order of first appearance is kept.
+    """
+    groups = {}
+    for r in ledger_records:
+        if not _paper(r, "fill"):
+            continue
+        coid = r["payload"].get("client_order_id")
+        if not isinstance(coid, str) or not coid:
+            continue
+        g = groups.setdefault(coid, {"records": 0, "qty": 0.0})
+        g["records"] += 1
+        q = r["payload"].get("qty")
+        if _number(q) and q > 0:
+            g["qty"] += q
+    return groups
+
+
+def _causes(sent, order_qty, group):
+    """The tags of one order from what its records show (see the module text)."""
+    out = []
+    if sent == "notional":
+        out.append("notional")
+    short = sent == "qty" and order_qty is not None and order_qty - group["qty"] > QTY_TOLERANCE
+    if group["records"] >= 2 or short:
+        out.append("partial")
+    return out
+
+
 def gap(ledger_records, opens, costs):
     """The gap report for the paper fills in `ledger_records`, priced from one `opens`. See the module text
     and docs/specs/sim-gap.md.
@@ -116,7 +158,7 @@ def gap(ledger_records, opens, costs):
     ledger_records: ledger records in file order (dicts with `kind` and `payload`; `seq` when there).
     opens: the forward file's `opens`. costs: config/costs.yaml as engine.broker.load_costs gives it.
     Returns a dict with, in order: schema, what, broker, rows, left_out, total_gap_usd, fills_compared,
-    fills_left_out. total_gap_usd is None when no fill was compared. The inputs are not changed.
+    fills_left_out, cause_counts. total_gap_usd is None when no fill was compared. The inputs are not changed.
     """
     return _report(ledger_records, [{"label": None, "last": "", "days": check_opens(opens), "costs": None}], costs)
 
@@ -170,11 +212,15 @@ def _report(ledger_records, sources, costs):
         if not isinstance(r, dict) or not isinstance(r.get("kind"), str) or not isinstance(r.get("payload"), dict):
             raise GapError("ledger records must each hold a kind and a payload object")
 
-    orders = {}
+    orders, sent_as = {}, {}
     for r in ledger_records:
         coid = r["payload"].get("client_order_id")
         if _paper(r, "order") and isinstance(coid, str) and coid and isinstance(r["payload"].get("order"), dict):
+            if coid not in orders:
+                sent_as[coid] = r["payload"].get("sent_as")
             orders.setdefault(coid, r["payload"]["order"])
+    groups = paper_fills_by_order(ledger_records)
+    counts = dict.fromkeys(CAUSES, 0)
 
     rows, left = [], []
     for r in ledger_records:
@@ -222,14 +268,21 @@ def _report(ledger_records, sources, costs):
         adj = (c["half_spread_bps"] + c["slippage_bps"]) / 10_000.0
         sim = open_ * (1 + adj if side == "buy" else 1 - adj)
         sign = 1.0 if side == "buy" else -1.0
+        oq = order.get("qty") if _number(order.get("qty")) and order["qty"] > 0 else None
+        group = groups[coid]
+        causes = _causes(sent_as.get(coid), oq, group)
+        for tag in causes:
+            counts[tag] += 1
         rows.append({**base, "asset_class": "crypto" if crypto else "us_equity", "session_date": day.isoformat(),
                      "open": open_, "sim_price": round(sim, 6), "paper_price": price,
                      "gap_bps": round(sign * (price - sim) / sim * 10_000.0, 4),
                      "gap_usd": round(sign * (price - sim) * qty, 6),
+                     "order_qty": oq, "filled_qty_total": round(group["qty"], 9),
+                     "qty_gap": None if oq is None else round(group["qty"] - oq, 9), "causes": causes,
                      "forward_file": src["label"], "costs_from": "costs_used" if used else "costs file"})
     return {"schema": SCHEMA, "what": WHAT, "broker": PAPER_BROKER, "rows": rows, "left_out": left,
             "total_gap_usd": round(sum(x["gap_usd"] for x in rows), 6) if rows else None,
-            "fills_compared": len(rows), "fills_left_out": len(left)}
+            "fills_compared": len(rows), "fills_left_out": len(left), "cause_counts": counts}
 
 
 # ---- the paper watch (plan/26, chunk 26.13, finding TW-2, D90, D91) -------------------------------------------------

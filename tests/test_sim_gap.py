@@ -24,9 +24,11 @@ COSTS = {"half_spread_bps": 0.5, "slippage_bps": 1.0, "commission_usd": 0.0, "sh
 OPENS = {"SPY": [["2026-12-03", 100.0], ["2026-12-04", 200.0], ["2026-12-07", 210.0]],
          "BTC/USD": [["2026-12-05", 50000.0], ["2026-12-06", 60000.0]]}
 ROW_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "asset_class", "session_date", "open", "sim_price",
-            "paper_price", "gap_bps", "gap_usd", "forward_file", "costs_from"]
+            "paper_price", "gap_bps", "gap_usd", "order_qty", "filled_qty_total", "qty_gap", "causes", "forward_file",
+            "costs_from"]
 LEFT_KEYS = ["seq", "client_order_id", "symbol", "side", "qty", "paper_price", "reason"]
-REPORT_KEYS = ["schema", "what", "broker", "rows", "left_out", "total_gap_usd", "fills_compared", "fills_left_out"]
+REPORT_KEYS = ["schema", "what", "broker", "rows", "left_out", "total_gap_usd", "fills_compared", "fills_left_out",
+               "cause_counts"]
 
 
 def order(coid, symbol, side, qty, signal_date, asset_class="us_equity", broker=PAPER):
@@ -694,3 +696,208 @@ def test_a33_the_watch_imports_no_broker_client_and_sends_nothing():
         text = open(path, encoding="utf-8").read()
         for word in ("import alpaca", "from engine.alpaca_adapter", "TradingClient", "requests", "urllib", "submit_order"):
             assert word not in text
+
+
+# ---- cause tags (plan 33, chunk 33.1, A1 to A3; D158, D159) -------------------------------------------------------
+# These ledgers are written by the adapter with its fake client, so a change to what the adapter writes breaks them.
+# Only the old-record case (no `sent_as`) is hand-written.
+import copy  # noqa: E402
+from datetime import date  # noqa: E402
+from types import SimpleNamespace as NS  # noqa: E402
+
+from engine.broker import Order  # noqa: E402
+from test_alpaca_adapter import FakeClient, api_order  # noqa: E402
+from test_notional_buys import build  # noqa: E402
+
+TAG_OPENS = {"SPY": [["2026-12-03", 100.0], ["2026-12-04", 100.0], ["2026-12-07", 100.0]]}
+SIGNAL = date(2026, 12, 3)
+
+
+def _filled(qty, avg):
+    return NS(id="o-1", status=NS(value="filled"), filled_qty=str(qty), filled_avg_price=str(avg))
+
+
+def _adapter(tmp_path, result=None):
+    c = FakeClient(result=result) if result else FakeClient()
+    br, led = build(tmp_path, client=c)
+    return br, led, c
+
+
+def _coid(c):
+    return c.submitted[-1]["client_order_id"]
+
+
+def _report(led):
+    return sim_gap.gap(list(led), TAG_OPENS, COSTS)
+
+
+def _dollar_buy(tmp_path, fills_after=()):
+    """A fractional buy sent as dollars (sized 1.5 at 100.37 = $150.55). `fills_after` are (cum_qty, cum_avg) steps
+    Alpaca reports later, each followed by a refresh."""
+    br, led, c = _adapter(tmp_path)
+    br.submit(Order("SPY", "buy", 1.5, est_price=100.37, signal_date=SIGNAL))
+    coid = _coid(c)
+    for i, (cum, avg) in enumerate(fills_after):
+        last = i == len(fills_after) - 1
+        c.orders[coid] = api_order(coid, "filled" if last else "partially_filled", str(cum), str(avg))
+        br.refresh_pending(30)
+    return led
+
+
+def test_a1_a_dollar_buy_filled_at_once_is_tagged_notional(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(1.4937, 100.79))
+    br.submit(Order("SPY", "buy", 1.5, est_price=100.37, signal_date=SIGNAL))
+    (row,) = _report(led)["rows"]
+    # Sized 1.5 shares, sent as $150.55; Alpaca says 1.4937 shares came back: 1.4937 - 1.5 = -0.0063.
+    assert row["causes"] == ["notional"]
+    assert (row["order_qty"], row["filled_qty_total"]) == (1.5, 1.4937)
+    assert row["qty_gap"] == pytest.approx(-0.0063, abs=1e-9)
+
+
+def test_a1_an_order_filled_in_two_steps_is_tagged_partial(tmp_path):
+    br, led, c = _adapter(tmp_path, NS(id="o-1", status=NS(value="accepted"), filled_qty="0", filled_avg_price=None))
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+    coid = _coid(c)
+    for cum, status in ((4.0, "partially_filled"), (10.0, "filled")):
+        c.orders[coid] = api_order(coid, status, str(cum), "100.0")
+        br.refresh_pending(30)
+    r = _report(led)
+    assert [x["qty"] for x in r["rows"]] == [4.0, 6.0]
+    for row in r["rows"]:                                  # each fill record carries its order's whole picture
+        assert row["causes"] == ["partial"] and row["order_qty"] == 10.0
+        assert row["filled_qty_total"] == 10.0 and row["qty_gap"] == 0.0
+
+
+def test_a1_a_quantity_order_filled_for_less_than_sized_is_tagged_partial(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(6.0, 100.0))
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+    (row,) = _report(led)["rows"]
+    assert _order_payload(led)["sent_as"] == "qty"
+    assert row["causes"] == ["partial"] and row["qty_gap"] == -4.0 and row["filled_qty_total"] == 6.0
+
+
+def test_a1_a_dollar_buy_filled_in_two_steps_has_both_tags(tmp_path):
+    led = _dollar_buy(tmp_path, fills_after=[(0.5, 100.0), (1.4937, 100.79)])
+    r = _report(led)
+    assert len(r["rows"]) == 2
+    for row in r["rows"]:
+        assert row["causes"] == ["notional", "partial"]
+        assert row["filled_qty_total"] == pytest.approx(1.4937, abs=1e-9) and row["order_qty"] == 1.5
+    assert r["cause_counts"] == {"notional": 2, "partial": 2}
+
+
+def test_a1_a_whole_share_buy_filled_in_full_has_no_causes(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(10.0, 100.0))
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+    (row,) = _report(led)["rows"]
+    assert row["causes"] == [] and row["qty_gap"] == 0.0 and row["order_qty"] == row["filled_qty_total"] == 10.0
+
+
+def test_a1_cause_counts_are_rows_per_tag_and_do_not_add_to_fills_compared(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(1.4937, 100.79))
+    br.submit(Order("SPY", "buy", 1.5, est_price=100.37, signal_date=SIGNAL))          # notional
+    c.result = _filled(6.0, 100.0)
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))          # partial
+    c.result = _filled(3.0, 100.0)
+    br.submit(Order("SPY", "buy", 3.0, est_price=100.0, signal_date=SIGNAL))           # neither
+    r = _report(led)
+    assert r["fills_compared"] == 3 and r["cause_counts"] == {"notional": 1, "partial": 1}
+    assert [x["causes"] for x in r["rows"]] == [["notional"], ["partial"], []]
+
+
+def test_a1_no_fills_gives_zero_counts():
+    assert sim_gap.gap([], TAG_OPENS, COSTS)["cause_counts"] == {"notional": 0, "partial": 0}
+
+
+def test_a1_an_order_record_without_sent_as_gets_no_notional_tag(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(1.4937, 100.79))
+    br.submit(Order("SPY", "buy", 1.5, est_price=100.37, signal_date=SIGNAL))
+    old = copy.deepcopy(list(led))
+    for rec in old:                                        # a record written before the adapter wrote sent_as
+        if rec["kind"] == "order":
+            rec["payload"].pop("sent_as"), rec["payload"].pop("notional_usd")
+    (row,) = sim_gap.gap(old, TAG_OPENS, COSTS)["rows"]
+    assert "notional" not in row["causes"] and row["causes"] == []     # no cause is guessed
+    assert row["order_qty"] == 1.5 and row["qty_gap"] == pytest.approx(-0.0063, abs=1e-9)
+
+
+def test_a1_a_short_fill_of_an_order_with_no_sent_as_is_not_called_partial(tmp_path):
+    """Without sent_as the order may have been a dollar order, so a lower quantity proves nothing; two fill
+    records still do."""
+    br, led, c = _adapter(tmp_path, _filled(6.0, 100.0))
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+    old = copy.deepcopy(list(led))
+    for rec in old:
+        if rec["kind"] == "order":
+            rec["payload"].pop("sent_as")
+    (row,) = sim_gap.gap(old, TAG_OPENS, COSTS)["rows"]
+    assert row["causes"] == [] and row["qty_gap"] == -4.0
+
+
+def test_a1_the_quantity_tolerance_is_reconciles_default(tmp_path):
+    import inspect
+
+    from engine.reconcile import reconcile
+    assert inspect.signature(reconcile).parameters["qty_tolerance"].default == sim_gap.QTY_TOLERANCE == 1e-6
+    for short, tagged in ((5e-7, False), (2e-6, True)):
+        folder = tmp_path / f"t{short}"
+        folder.mkdir()
+        br, led, c = _adapter(folder, _filled(10.0 - short, 100.0))
+        br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+        (row,) = _report(led)["rows"]
+        assert ("partial" in row["causes"]) is tagged
+
+
+def test_a1_a_fill_left_out_has_no_tags(tmp_path):
+    br, led, c = _adapter(tmp_path, _filled(1.4937, 100.79))
+    br.submit(Order("SPY", "buy", 1.5, est_price=100.37, signal_date=date(2026, 12, 2)))   # no open on or before
+    r = _report(led)
+    assert r["rows"] == [] and r["fills_left_out"] == 1 and list(r["left_out"][0]) == LEFT_KEYS
+    assert r["cause_counts"] == {"notional": 0, "partial": 0}
+
+
+def test_a1_the_helper_groups_paper_fills_by_client_order_id():
+    recs = records(*BUY, fill("a", "SPY", "buy", 0.5, 200.0), fill("b", "SPY", "sell", 1.0, 200.0),
+                   fill("c", "SPY", "buy", 1.0, 200.0, broker=None), fill(None, "SPY", "buy", 1.0, 200.0))
+    g = sim_gap.paper_fills_by_order(recs)
+    assert g == {"a": {"records": 2, "qty": 2.5}, "b": {"records": 1, "qty": 1.0}}
+
+
+def test_a2_tags_change_no_price_total_or_left_out(tmp_path):
+    led = _dollar_buy(tmp_path, fills_after=[(0.5, 100.0), (1.4937, 100.79)])
+    r = _report(led)
+    tag_keys = {"order_qty", "filled_qty_total", "qty_gap", "causes"}
+    for row in r["rows"]:
+        base = {k: v for k, v in row.items() if k not in tag_keys}
+        assert list(base) == [k for k in ROW_KEYS if k not in tag_keys]
+    # 0.5 shares at 100.0 and 0.9937 at the cumulative-average price: the simulator buys at 100 x 1.00015 = 100.015.
+    assert r["rows"][0]["gap_usd"] == pytest.approx((100.0 - 100.015) * 0.5, abs=1e-6)
+    assert r["total_gap_usd"] == pytest.approx(sum(x["gap_usd"] for x in r["rows"]), abs=1e-6)
+    assert r["left_out"] == []
+
+
+def test_a3_the_runner_prints_each_rows_tags_and_the_counts_at_the_end(tmp_path, capsys):
+    led = _dollar_buy(tmp_path, fills_after=[(0.5, 100.0), (1.4937, 100.79)])
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps({"opens": TAG_OPENS, "costs_used": COSTS}), encoding="utf-8")
+    assert runner.main(["--ledger", str(led.path), "--forward", str(fwd), "--out", str(tmp_path / "g.json")]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    rows = [x for x in lines if x.startswith("  2026-")]
+    assert len(rows) == 2 and all("causes: notional, partial" in x for x in rows)
+    counts = [x for x in lines if x.startswith("sim_gap: causes")]
+    assert counts == ["sim_gap: causes (rows with each tag; a row can have two): notional 2, partial 2"]
+    assert lines.index(counts[0]) > lines.index(rows[-1]) and lines[-1].startswith("sim_gap: This is paper")
+
+
+def test_a3_a_row_with_no_causes_prints_price_only(tmp_path, capsys):
+    br, led, c = _adapter(tmp_path, _filled(10.0, 100.0))
+    br.submit(Order("SPY", "buy", 10.0, est_price=100.0, signal_date=SIGNAL))
+    fwd = tmp_path / "f.json"
+    fwd.write_text(json.dumps({"opens": TAG_OPENS, "costs_used": COSTS}), encoding="utf-8")
+    assert runner.main(["--ledger", str(led.path), "--forward", str(fwd), "--out", str(tmp_path / "g.json")]) == 0
+    out = capsys.readouterr().out
+    assert "causes: price only" in out and "notional 0, partial 0" in out
+
+
+def _order_payload(led):
+    return next(r for r in led if r["kind"] == "order")["payload"]

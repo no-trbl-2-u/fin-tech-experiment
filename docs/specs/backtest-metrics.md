@@ -51,7 +51,7 @@ Chunk 14.4 of plan 14, closes acceptance A2. `scripts/run_backtest.py` runs the 
 | `stressed` | An object: `cost_multiplier` (the integer `2`), `total_return` and `max_drawdown` of the second run, `benchmark_return` (the same frictionless buy and hold as `metrics.benchmark.total_return`; it pays no costs, so it is the same number) and `beats_return` (`total_return >= benchmark_return`; a tie counts as a beat). The same shape as the forward file's (`docs/specs/loop-log.md`, "Cost sweep in the forward file"). |
 | `fragile` | `true` when the rule's total return is at least the benchmark's at the base costs and not at the doubled ones. `false` when at both. `null` when it is behind at the base costs. |
 | `costs_used` | The costs file as loaded: the whole mapping, the `crypto:` section and the tax rate included. `costs_file` still gives the path. |
-| `cost_model` | `engine.broker.COST_MODEL` (1): how the costs were applied (`docs/specs/sim-broker.md`). |
+| `cost_model` | `engine.broker.COST_MODEL` (2 since chunk 33.3; 1 before): how the costs were applied (`docs/specs/sim-broker.md`). |
 
 - The script prints one more line under the table: `at 2x costs: total return ... vs benchmark ...`, ending in `FRAGILE` when the mark is true.
 - `fragile` is about return only. It is information: the script still judges nothing.

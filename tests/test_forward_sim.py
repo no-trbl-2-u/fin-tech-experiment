@@ -594,14 +594,14 @@ def test_costs_used_and_cost_model_name_the_costs_and_sit_before_opens(tmp_path)
     r = out(tmp_path)
     assert list(r) == OLD_KEYS + TAX_KEYS + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert r["costs_used"] == costs(**BASE_COSTS) == yaml.safe_load((tmp_path / "cost.yaml").read_text())
-    assert r["cost_model"] == broker.COST_MODEL == 1 and type(r["cost_model"]) is int
+    assert r["cost_model"] == broker.COST_MODEL == 2 and type(r["cost_model"]) is int
     crypto = {"fee_taker_bps": 25, "fee_maker_bps": 15, "half_spread_bps": 5, "slippage_bps": 5}
     sweep_setup(tmp_path, cost=dict(BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto), forward=0)
     assert run(tmp_path) == 0
     r = out(tmp_path)                                                   # no forward days: still named
     assert list(r) == [k for k in OLD_KEYS if k != "benchmark_curve"] + COST_KEYS + ["opens", "baselines", "last_bars", "shadow"]
     assert r["costs_used"] == costs(**BASE_COSTS, short_term_tax_rate=0.5, crypto=crypto)   # base values, not doubled
-    assert r["cost_model"] == 1 and r["results"] == []
+    assert r["cost_model"] == 2 and r["results"] == []
 
 
 def test_the_sweep_adds_keys_and_every_field_that_existed_before_is_unchanged(tmp_path, monkeypatch):

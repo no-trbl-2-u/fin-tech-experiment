@@ -276,6 +276,16 @@ def old_fields(r):
     return json.dumps(r, indent=1, sort_keys=True)
 
 
+def _costs_without_sell_fees(folder):
+    """The repo's costs file less its `sell_fees` section (33.2), written to `folder`: the stored rows and the old
+    three-key loop were made without it. Returns the path."""
+    from engine.broker import load_costs
+    c = {k: v for k, v in load_costs(COSTS_PATH).items() if k != "sell_fees"}
+    p = folder / "costs-no-sell-fees.yaml"
+    p.write_text(yaml.safe_dump(c), encoding="utf-8")
+    return str(p)
+
+
 def write_variants_before_14_4(tmp, combo, spec, base_limits, base_costs):
     """engine.grid._write_variants as it was before chunk 14.4, word for word: its own three-key loop."""
     import copy
@@ -304,7 +314,7 @@ def test_each_result_has_the_doubled_run_and_the_output_names_its_costs(env):
     raw = yaml.safe_load((t / "spec.yaml").read_text())
     raw["dials"] = {"cost_multiplier": [1, 2]}
     r = grid.run_grid(grid.load_spec(raw))
-    assert r["meta"]["cost_model"] == COST_MODEL == 1
+    assert r["meta"]["cost_model"] == COST_MODEL == 2
     base = load_costs(COSTS_PATH)
     by = {(x["combo"]["strategy"], x["combo"].get("months"), x["combo"]["cost_multiplier"]): x for x in r["results"]}
     assert len(by) == 6
@@ -373,6 +383,7 @@ def test_no_bar_after_the_tuning_end_reaches_either_run(env, monkeypatch):
 def test_existing_fields_are_byte_for_byte_what_the_three_key_loop_gave(env, monkeypatch):
     t, _ = env
     raw = yaml.safe_load((t / "spec.yaml").read_text())
+    raw["costs"] = _costs_without_sell_fees(t)       # the old three-key loop knew no sell_fees section (plan 33)
     specs = [raw,                                                        # whole multipliers 1 and 3
              {**raw, "dials": {}},                                       # no dial: the default multiplier
              {**raw, "dials": {"cost_multiplier": [1.0, 2.5]}, "montecarlo": {"n": 20, "block": 21, "seed": 3}}]
@@ -489,7 +500,7 @@ def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, cap
     assert cli.main(argv(t)) == 0
     r = json.loads((t / "g.json").read_text())
     assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # no other new top-level key
-    assert r["meta"]["cost_model"] == 1
+    assert r["meta"]["cost_model"] == 2
     assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]
     n = sum(1 for x in r["results"] if x["fragile"])
@@ -619,14 +630,14 @@ def test_vol_step_and_rebalance_reach_the_strategy(env, monkeypatch):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly():
+def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly(tmp_path):
     """A2: a spec with neither new key gives the stored row, over the stored data."""
     stored = json.load(open(os.path.join(ROOT, "results", "grid-0014.json")))["results"][3]
     spec = grid.load_spec({
         "symbols": ["QQQ"], "csv": {"QQQ": "data/verified/qqq_daily.csv"},
         "benchmark": {"symbol": "SPY", "csv": "data/verified/spy_daily.csv"},
         "window": {"start": "2016-01-04", "end": "2026-12-02"}, "holdout_years": 2, "capital": 2000,
-        "limits": "config/limits.yaml", "costs": "config/costs.yaml",
+        "limits": "config/limits.yaml", "costs": _costs_without_sell_fees(tmp_path),   # row made before cost model 2
         "strategies": [{"name": "buyhold", "vol_target": 0.15}], "dials": {"cost_multiplier": [1]}}, root=ROOT)
     (x,) = grid.run_grid(spec)["results"]
     assert x["combo"] == stored["combo"] == {"cost_multiplier": 1, "strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}

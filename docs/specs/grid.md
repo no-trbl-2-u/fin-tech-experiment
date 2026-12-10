@@ -62,7 +62,7 @@ Three keys beside `combo` and `metrics`. `metrics` itself has no new key, and `b
 | `fragile` | `true` when `metrics.return_ok` is true and `stressed.beats_return` is false: the combination beats the benchmark's return at its own costs and not at twice them. `false` when both are true. `null` when `metrics.return_ok` is false: a combination behind at its own costs gets no mark. |
 | `costs_used` | The costs this combination's first run used, as loaded from its variant file: the costs file after the combination's own `cost_multiplier`. The whole mapping, the `crypto:` section and the tax rate included. With no dial, or a dial of the whole number 1, it is the costs file exactly as loaded. |
 
-`meta.cost_model` is `engine.broker.COST_MODEL` (1): how the costs were applied. The output has no new top-level key.
+`meta.cost_model` is `engine.broker.COST_MODEL` (2 since chunk 33.3; 1 before): how the costs were applied. The output has no new top-level key.
 
 - The doubled run is not an attempt and not a combination. `attempt_count`, `grid_size` and the "grid size: N" an experiment file states are what they were for the same spec (ADR-0011).
 - The doubled run gets the bars the first run got, cut at the tuning end, and the same check after it: a curve that touches a date after the tuning end raises `HoldoutError`.

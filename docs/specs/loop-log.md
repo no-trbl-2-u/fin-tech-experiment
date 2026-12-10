@@ -853,7 +853,7 @@ Two keys, just before `opens`, in this order; `baselines` is still the last key.
 | Key | Meaning |
 |---|---|
 | `costs_used` | The costs mapping as loaded from `--costs`, whole and not scaled: the base run's costs. The doubled run's costs are these with `scale_costs(costs_used, 2)`. It holds `short_term_tax_rate` because the costs file does; the forward simulation applies no tax. |
-| `cost_model` | `engine.broker.COST_MODEL`, an integer, `1`: the version of how costs are applied. |
+| `cost_model` | `engine.broker.COST_MODEL`, an integer, `2` (1 before chunk 33.3 charged the stock and ETF sell fees): the version of how costs are applied. A forward file written before the change is on cost model 1. |
 
 The full key order with forward days: `forward_start`, `last_date`, `days`, `benchmark`, `benchmark_series`, `series`, `results`, `benchmark_curve`, `costs_used`, `cost_model`, `opens`, `baselines`. Since chunk 14.5 `benchmark_result` sits between `benchmark_curve` and `costs_used`, and each entry of `results` has three more keys after `fragile` (see "After-tax fields in the forward file").
 
