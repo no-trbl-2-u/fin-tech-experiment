@@ -46,12 +46,24 @@ jobs:
       - name: Use the loop's current rules if the paper-config branch has them
         if: steps.keys.outputs.present == 'true'
         run: |
-          if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin paper-config >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for paper-config failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin paper-config
-            git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml || true
-            git show origin/paper-config:candidates.yaml > config/candidates.yaml || true
-            # The loop's generated rules (plan/19). No file on the branch: an empty file, no rule.
-            git show origin/paper-config:generated.yaml > config/generated.yaml || true
+            # D68: a file the branch lacks leaves this checkout's own file as it is (main's rules, candidates,
+            # generated rules), never an empty one.
+            for F in paper_rules candidates generated; do
+              if git cat-file -e "origin/paper-config:$F.yaml" 2>/dev/null; then
+                git show "origin/paper-config:$F.yaml" > "config/$F.yaml"
+              else
+                echo "NOTICE: paper-config has no $F.yaml; keeping this commit's config/$F.yaml."
+              fi
+            done
           fi
           # The AI trader's decision log (plan/12). No branch or no ai_trader/ on it: the folder
           # stays empty and forward_sim.py scores the rules alone and says why in ai_trader_note.
@@ -111,7 +123,14 @@ jobs:
       - name: Add today's result to the daily-sim branch
         run: |
           set -e
-          if git ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the job.
+          RC=0
+          git ls-remote --exit-code --heads origin daily-sim >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for daily-sim failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin daily-sim
             git worktree add -B daily-sim ../sim origin/daily-sim
           else
@@ -120,7 +139,24 @@ jobs:
             git -C ../sim rm -rf --quiet . || true
           fi
           mkdir -p ../sim/forward
-          cp incoming/*.json ../sim/forward/
+          # D69: a day's file already on the branch is never overwritten. The new one goes beside it as
+          # <date>.rerun-<run id>-<attempt>.json, and the summary says whether it differs.
+          for F in incoming/*.json; do
+            N=$(basename "$F")
+            if [ -e "../sim/forward/$N" ]; then
+              R="${N%.json}.rerun-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}.json"
+              cp "$F" "../sim/forward/$R"
+              if cmp -s "$F" "../sim/forward/$N"; then
+                MSG="$N already on daily-sim; the rerun is identical, saved as $R."
+              else
+                MSG="$N already on daily-sim; the rerun DIFFERS, saved as $R. $N is unchanged."
+              fi
+              echo "$MSG"
+              echo "$MSG" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            else
+              cp "$F" "../sim/forward/$N"
+            fi
+          done
           cd ../sim
           git config user.name "daily-sim[bot]"
           git config user.email "daily-sim@users.noreply.github.com"
