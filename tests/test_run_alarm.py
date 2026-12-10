@@ -166,3 +166,11 @@ def test_stale_writes_github_output(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     stale(tmp_path, "")
     assert "has_alert=true" in out.read_text() and "alert_key=ak-" in out.read_text()
+
+
+def test_secret_shaped_names_and_long_names_are_scrubbed_and_bounded(tmp_path):
+    secret = "PKABCDEFGHIJKLMNOPQR"
+    rc, t, b = run(tmp_path, jobs=f"{secret}=failure,{'a' * 5000}=failure", workflow="123456789012")
+    text = t.read_text() + b.read_text()
+    assert rc == 0 and secret not in text and "123456789012" not in text
+    assert len(text) < 1500

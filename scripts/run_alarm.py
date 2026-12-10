@@ -77,14 +77,15 @@ def build(workflow, jobs, run_url=None):
         return None
     word = "failed" if "failure" in results else "cancelled"
     key = alert_key(workflow, word)
-    title = f"{TITLE_PREFIX} [{key}]: {workflow} {word}"
+    shown = scrub(workflow, 60)     # the key hashes the real name; only what is shown is scrubbed and bounded
+    title = f"{TITLE_PREFIX} [{key}]: {shown} {word}"
     lines = [f"Alert key: `{key}` (same key on a later run adds a comment, not a new issue).",
-             f"Workflow: {workflow}"]
+             f"Workflow: {shown}"]
     if run_url:
         link = run_url if RUN_LINK.fullmatch(run_url) else scrub(run_url, 300)
         lines.append(f"Run: {link}")
     lines += ["", "## Job results"]
-    lines += [f"- {name}: {result}" for name, result in jobs]
+    lines += [f"- {scrub(name, 60)}: {result}" for name, result in jobs]
     lines += ["", "- See the run log for details (not copied here)."]
     return title, "\n".join(lines) + "\n", key
 
