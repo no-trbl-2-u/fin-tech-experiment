@@ -47,7 +47,7 @@ ACTIONS = ROOT / ".github" / "actions"
 EXISTING = {
     "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
     "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
-    "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
+    "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -966,3 +966,130 @@ def test_a40_with_matching_data_the_comparison_exits_0_at_that_end_date(tmp_path
 
     assert fetch("2024-12-10") == 1                                   # what the step did on a day after the holdout began
     assert fetch(end_date_of_the_step("2026-12-08")) == 0
+
+
+# ---- 25.19 (P4-E, A31, D59): a failed `git ls-remote` in the paper run stops the step ----------------
+#
+# Each of the three branch checks, run as written against a throwaway bare repository. Exit 2 is "no such
+# branch" and the only case that falls back; any other non-zero exit (a fake `git` answers 128) fails the step.
+
+def paper_run_step(job, needle):
+    hits = [s for s in load("paper-run.yml")["jobs"][job]["steps"] if needle in s.get("name", "")]
+    assert len(hits) == 1, f"{needle!r}: {len(hits)} step(s)"
+    return hits[0]["run"]
+
+
+def paper_run_checks():
+    ledger = paper_run_step("run", "Fetch the existing ledger")
+    rules = paper_run_step("run", "Use the daily loop's rules")
+    persist = paper_run_step("persist-ledger", "Update the paper-ledger branch")
+    # The persist step's python call and push are not under test: stop where the branch is chosen.
+    persist = persist[:persist.index("set +e")]
+    return {"ledger": ledger, "rules": rules, "persist": persist}
+
+
+def _git(cwd, *args):
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                   env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+
+
+def paper_run_sandbox(tmp_path, with_branches):
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "seed"
+    _git(tmp_path, "init", "-b", "main", str(seed))
+    (seed / "README").write_text("x\n")
+    _git(seed, "add", "README")
+    _git(seed, "commit", "-m", "seed")
+    _git(seed, "remote", "add", "origin", str(origin))
+    _git(seed, "push", "origin", "main")
+    if with_branches:
+        for branch, name, text in (("paper-ledger", "ledger.jsonl", '{"n": 1}\n'),
+                                   ("paper-config", "paper_rules.yaml", "symbol: QQQ\n")):
+            _git(seed, "checkout", "--orphan", branch)
+            _git(seed, "rm", "-rf", "--quiet", ".")
+            (seed / name).write_text(text)
+            _git(seed, "add", name)
+            _git(seed, "commit", "-m", branch)
+            _git(seed, "push", "origin", branch)
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", str(origin), str(work))
+    (work / "config").mkdir()
+    (work / "config" / "paper_rules.yaml").write_text("symbol: SPY\n")
+    return work
+
+
+def run_paper_step(script, cwd, fake_exit=None, tmp_path=None):
+    env = dict(os.environ)
+    if fake_exit is not None:
+        bin_dir = tmp_path / "fakebin"
+        bin_dir.mkdir()
+        real = shutil.which("git")
+        fake = bin_dir / "git"
+        fake.write_text(f'#!/bin/sh\nif [ "$1" = ls-remote ]; then echo "fatal: unable to access" >&2; exit {fake_exit}; fi\n'
+                        f'exec {real} "$@"\n')
+        fake.chmod(0o755)
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    return subprocess.run(["bash", "-eo", "pipefail", "-c", "mkdir -p results/paper 2>/dev/null\n" + script],
+                          cwd=cwd, capture_output=True, text=True, env=env)
+
+
+@pytest.mark.parametrize("which", ["ledger", "rules", "persist"])
+def test_a31_a_failed_ls_remote_stops_the_step_and_writes_no_ledger(tmp_path, which):
+    work = paper_run_sandbox(tmp_path, with_branches=True)
+    cwd = work
+    if which == "persist":
+        cwd = tmp_path / "outer"
+        cwd.mkdir()
+        work.rename(cwd / "code")
+    r = run_paper_step(paper_run_checks()[which], cwd, fake_exit=128, tmp_path=tmp_path)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "ls-remote" in r.stdout + r.stderr and "failed" in r.stdout + r.stderr
+    assert not (cwd / "results" / "paper" / "ledger.jsonl").exists()
+    if which == "rules":
+        assert (cwd / "config" / "paper_rules.yaml").read_text() == "symbol: SPY\n"
+    if which == "persist":
+        assert not (cwd / "ledger-branch").exists()
+
+
+@pytest.mark.parametrize("which", ["ledger", "rules", "persist"])
+def test_a31_no_branch_is_the_documented_fallback_and_exits_zero(tmp_path, which):
+    work = paper_run_sandbox(tmp_path, with_branches=False)
+    cwd = work
+    if which == "persist":
+        cwd = tmp_path / "outer"
+        cwd.mkdir()
+        work.rename(cwd / "code")
+    r = run_paper_step(paper_run_checks()[which], cwd)
+    assert r.returncode == 0, r.stdout + r.stderr
+    if which == "ledger":
+        assert "starting a new ledger" in r.stdout
+        assert not (cwd / "results" / "paper" / "ledger.jsonl").exists()
+    if which == "rules":
+        assert "No paper-config branch yet" in r.stdout
+
+
+@pytest.mark.parametrize("which", ["ledger", "rules", "persist"])
+def test_a31_a_branch_that_is_there_is_used(tmp_path, which):
+    work = paper_run_sandbox(tmp_path, with_branches=True)
+    cwd = work
+    if which == "persist":
+        cwd = tmp_path / "outer"
+        cwd.mkdir()
+        work.rename(cwd / "code")
+    r = run_paper_step(paper_run_checks()[which], cwd)
+    assert r.returncode == 0, r.stdout + r.stderr
+    if which == "ledger":
+        assert (cwd / "results" / "paper" / "ledger.jsonl").read_text() == '{"n": 1}\n'
+    if which == "rules":
+        assert (cwd / "config" / "paper_rules.yaml").read_text() == "symbol: QQQ\n"
+    if which == "persist":
+        assert (cwd / "ledger-branch" / "ledger.jsonl").read_text() == '{"n": 1}\n'
+
+
+def test_a31_every_paper_run_ls_remote_goes_through_the_one_wrapper():
+    text = (WORKFLOWS / "paper-run.yml").read_text()
+    assert text.count("git ls-remote --exit-code --heads origin") == 3
+    assert ">/dev/null 2>&1; then" not in text.split("ls-remote", 1)[1].split("\n", 1)[0]
+    assert text.count('git ls-remote --exit-code --heads origin') == text.count("|| RC=$?")
