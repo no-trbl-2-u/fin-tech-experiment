@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -445,7 +446,7 @@ def _watch_repo(tmp_path, sim=None, loop=None, loop_file=True):
     return r
 
 
-def _watch_read(r, step_id, tmp_path, fake_git=False):
+def _watch_read(r, step_id, tmp_path, fake_git=False, fail_only=None):
     import subprocess
     step = [s for s in _heartbeat()["jobs"]["watch"]["steps"] if s.get("id") == step_id][0]
     out = tmp_path / f"out-{step_id}"
@@ -454,7 +455,11 @@ def _watch_read(r, step_id, tmp_path, fake_git=False):
         bin_ = tmp_path / "bin"
         bin_.mkdir(exist_ok=True)
         g = bin_ / "git"
-        g.write_text("#!/bin/sh\nexit 128\n")
+        real = shutil.which("git")
+        if fail_only:   # fail one subcommand, pass the rest to the real git
+            g.write_text(f'#!/bin/sh\n[ "$1" = "{fail_only}" ] && exit 128\nexec {real} "$@"\n')
+        else:
+            g.write_text("#!/bin/sh\nexit 128\n")
         g.chmod(0o755)
         env["PATH"] = f"{bin_}:{env['PATH']}"
     p = subprocess.run(["bash", "-c", step["run"]], cwd=r, env=env, capture_output=True, text=True)
@@ -489,4 +494,13 @@ def test_watch_missing_branch_or_file_is_no_record(tmp_path):
 def test_watch_a_git_failure_fails_the_job_not_no_record(tmp_path, step_id):
     r = _watch_repo(tmp_path)
     rc, out = _watch_read(r, step_id, tmp_path, fake_git=True)
+    assert rc != 0 and "last=" not in out
+
+
+def test_watch_a_failing_git_show_fails_the_job_not_no_record(tmp_path):
+    text = '{"date": "2026-12-05", "action": "kept"}\n'
+    r = _watch_repo(tmp_path, loop=text)
+    assert _watch_read(r, "loop", tmp_path) == (0, "last=2026-12-05")
+    (tmp_path / "out-loop").unlink()
+    rc, out = _watch_read(r, "loop", tmp_path, fake_git=True, fail_only="show")
     assert rc != 0 and "last=" not in out

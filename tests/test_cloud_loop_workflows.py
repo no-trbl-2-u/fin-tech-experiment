@@ -46,7 +46,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
     "daily-sim.yml": "d862fe2f2957ebe0fead695d55e60575d2fa735b",
-    "heartbeat.yml": "85541f1b09b9f20a2157f2ac3229c0d3df146db6",
+    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "59e0c989e6b83638510fed11b48140f3a2810d8a",
     "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",

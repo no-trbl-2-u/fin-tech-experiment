@@ -101,7 +101,7 @@ jobs:
       - name: Read the date of the last decision on paper-config
         id: loop
         run: |
-          set -e
+          set -eo pipefail
           LAST=""
           RC=0
           git rev-parse --verify --quiet origin/paper-config >/dev/null || RC=$?
