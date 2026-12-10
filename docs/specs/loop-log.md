@@ -8,7 +8,7 @@ Each loop day ends in one decision: the paper rules were kept, or they were chan
 
 ## The line
 
-One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). A second optional field, `scripts_commit` (chunk 26.21, A50), may follow on any line: the commit of `origin/main` the loop ran its scripts from, 7 to 40 lowercase hex characters, or the word `checkout` when the fetch failed and the scripts ran from the checkout. Any other field is refused.
+One JSON object per line, UTF-8, ending in a newline (LF). All seven fields are required. One optional field, `evidence`, may follow them on a `changed` line (chunk 18.7, "Evidence bar" below). A second optional field, `scripts_commit` (chunk 26.21, A50), may follow on any line: the commit of `origin/main` the loop ran its scripts from, 7 to 40 lowercase hex characters, or the word `checkout` when the fetch failed and the scripts ran from the checkout. A third optional field, `expected` (chunk 31.6, A14), may follow on any line: the loop's prediction, written before the result exists (see "The prediction" below). Any other field is refused.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -52,17 +52,30 @@ The names and defaults come from `paper_rules.label`; they are not copied into t
 
 To find a decision's curve in a forward file: `{rule_key(r["rule"]): r for r in forward["results"]}`, then look up `rule_key(decision["rule_after"])`.
 
+## The prediction (chunk 31.6, A14, D149)
+
+`expected` is an object with exactly three keys:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `claim` | `"beats_before"` or `"beats_benchmark"` | `beats_before`: the new rule does better than the old one over the horizon (a `changed` line only: a `kept` line has no old rule to beat). `beats_benchmark`: the rule in use does better than the benchmark. |
+| `horizon_sessions` | integer, 1 to 252 | How many sessions after the base point the claim is about. |
+| `confidence` | integer, 0 to 100 | The loop's own percent chance that the claim holds. |
+
+It is written before the result exists and never edited (the record is append-only). It gates nothing: the evidence bar alone decides a change (ADR-0036), and a line without it is as valid as ever. The weekly readback checks it once the horizon is reached (chunk 31.7, with the scorecard's own return rule and rounding). `true` and `false` are not integers here, and neither is `20.0`.
+
 ## Rules for one line
 
 `check(line, prev=None)` returns the line or raises `LoopLogError`. The message starts with the name of the field at fault, and the error's `field` attribute holds it.
 
-1. The line is a JSON object with exactly the seven fields. A missing field is `<field>: missing`. Extra fields are `unknown fields: [...]`.
+1. The line is a JSON object with exactly the seven fields (and, at most, the optional ones above). A missing field is `<field>: missing`. Extra fields are `unknown fields: [...]`.
 2. `date` is a real calendar date written `YYYY-MM-DD`.
 3. `action` is `kept` or `changed`.
 4. `rule_before` and `rule_after` are rule objects as above.
 5. `kept` needs the two rules to have the same `rule_key`. `changed` needs them to differ. A rule rewritten with the same meaning (a default spelled out) is not a change. The error is on `action`.
 6. `reason` is one non-empty line.
 7. `forward_days` and `attempt_count` are integers, 0 or more.
+8. `expected`, when there, is an object with exactly `claim` (`beats_before` on a `changed` line, or `beats_benchmark`), `horizon_sessions` (integer, 1 to 252) and `confidence` (integer, 0 to 100). A missing or extra key, a wrong type or range, a boolean for a number, or `beats_before` on a `kept` line is `expected: <why>`.
 
 ## Rules between lines
 
