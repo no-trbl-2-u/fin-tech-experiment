@@ -294,38 +294,6 @@ Append-only; a line is never edited or removed.
 
 ## Acceptance
 
-- **A1** The intake refuses, before any client call, a request
-  whose end is after 2024-12-02, a timeframe other than 5 minutes
-  or 1 day, a feed other than `sip` unless a flag the owner sets
-  names another, and an output path outside `data/intraday/`. Tests
-  use a fake client that fails if called.
-- **A2** Each stored file has its meta, the folder has a manifest
-  with hashes, and validation (ascending, positive prices, on the
-  5-minute grid, 09:30 to 16:00 only, no bar after 2024-12-02)
-  fails closed on load. The first call is the probe: a fake client
-  that refuses `feed=sip` makes the intake stop with a clear
-  message after that one call and fetch nothing else, on no feed;
-  a fake client that serves it lets the intake go on. The intake
-  records the probe and the first date that returns 5-minute bars
-  for SPY.
-- **A3** The intraday clock gives the session's 5-minute slots, the
-  1:00 pm closes, the entry window (09:45 to 15:30, moved earlier on
-  a 1:00 pm close) and the flat time (15:55 or 12:55); slot tests
-  run without `exchange_calendars`, calendar tests skip without it,
-  and the run refuses to start without it.
-- **A4** The universe builder writes `results/intraday/universe-<date>.json`
-  with the rule, the counts dropped by each filter, the date drawn
-  and a hash, from a fake asset list in tests; a check of five names
-  delisted between 2016 and 2024 (named in the file) records whether
-  Alpaca lists them and serves their bars.
-- **A5** The universe file and the experiment entry state the
-  remaining survivorship bias and its direction, in the same words.
-- **A6** The scan implements the entry's two stages exactly: floors,
-  gap, the 20, the rank sum, the ties and the 3, on made-up bars
-  with a known answer; the same inputs give the same list.
-- **A7** A look-ahead test: changing any bar that starts at or after
-  09:35, or any later day, never changes a day's list; the scan's
-  reader is never handed such a bar.
 - **A8** Entry: the trigger is the first bar after the range to
   close above its high, closing between 09:45 and 15:30; entry at
   the next bar's open; one trade per stock per day; no trade when
@@ -348,16 +316,6 @@ Append-only; a line is never edited or removed.
   $19.80 gives 25 shares at both settings (the $500 cap), and a
   stop of $19.50 gives 20 shares at 0.5% and 10 at 0.25%. A price
   above $500 buys 0 shares and is counted.
-- **A11** The attempt list's writer appends one line per version
-  per run to `results/intraday/attempts.jsonl`, refuses to rewrite
-  or remove a line, and `engine.trials.check` refuses a line with
-  `source: "intraday"`. A 0.25% run, which is marked not an
-  attempt, writes no line.
-- **A12** A test that appends a made-up run's six attempt lines and
-  writes its result files under `results/intraday/` shows the daily
-  registry file unchanged byte for byte, the same `trials.counts`,
-  and the same `loop_decision.registry_lines` and
-  `trials.from_results_dir(results/)` output.
 - **A13** The scorer builds each version's daily equity curve and
   SPY's on identical dates with the same starting money, reads the
   gate with `engine.grid.verdict` at 1x and 2x, computes the
@@ -467,48 +425,13 @@ SIP probe (D123).
   spec is on the Held lane.
 
 ## Chunks
-Measure: 17 open · 0 closed · next A18
+Measure: 8 open · 9 closed · next A18
 
 No chunk is held: the owner accepted ADR-0047 on 2026-12-08 and
 answered questions 1, 2, 3 and 5. The `needs` fields name chunks
 only.
 
-- [ ] **29.1** 5-minute and daily SIP bars are fetched into their own folder after a probe, and a request past 2024-12-02 is refused · M · closes A1, A2 · needs —
-  - New `engine/intraday/__init__.py`, `engine/intraday/intake.py`,
-    `scripts/intraday_fetch.py`, `tests/test_intraday_intake.py`;
-    `.gitignore` (`data/intraday/`) and its check in
-    `tests/test_gitignore.py`; `docs/specs/intraday-orb.md` (new,
-    the data section).
-  - Fails first: a fake-client test asking for bars to 2024-12-03
-    must raise before the client is touched (the module does not
-    exist).
-  - alpaca-py imported lazily, as `engine/fetch.py` does; keys only
-    through `engine/envkeys.py`. `feed=sip` explicit. The first
-    step is the probe: one small request dated before 2024-12-03;
-    if it is refused the intake stops with a clear message, fetches
-    nothing on IEX by itself and writes the answer to the manifest
-    (D123). Another feed only behind a flag the owner
-    sets.
-  - Fails first, also: a fake client that refuses `feed=sip` must
-    stop the intake after the one probe call.
-- [ ] **29.2** An intraday clock knows the 5-minute slots, the 1:00 pm closes, the entry window and the flat time · S · closes A3 · needs —
-  - New `engine/intraday/clock.py`, `tests/test_intraday_clock.py`;
-    `docs/specs/intraday-orb.md` (clock section).
-  - Fails first: the slot of a 12:55 bar on a 1:00 pm close.
-    Calendar tests use `pytest.importorskip("exchange_calendars")`.
-- [ ] **29.3** The universe is drawn once from Alpaca's asset list and states its bias · M · closes A4, A5 · needs 29.1
-  - New `engine/intraday/universe.py`, `scripts/intraday_universe.py`,
-    `tests/test_intraday_universe.py`; D117.
-  - Read-only asset call through an injected client; a fake that
-    raises on any other method proves no other call. The delisted
-    check runs with the owner's keys in 29.10, not in CI.
-  - Fails first: filter counts on a made-up list of 12 assets.
-- [ ] **29.4** The morning scan picks 3 stocks a day by gap and volume, and cannot see past 09:35 · M · closes A6, A7 · needs 29.2, 29.3
-  - New `engine/intraday/scan.py`, `tests/test_intraday_scan.py`;
-    D115, D116.
-  - Fails first: the known-answer case, then the look-ahead case
-    (bars after 09:35 changed, list unchanged).
-- [ ] **29.5** The replay enters on the next bar after a breakout and exits at the stop, the target or the flat time · M · closes A8, A9 · needs 29.2
+- [ ] **29.5** The replay enters on the next bar after a breakout and exits at the stop, the target or the flat time · M · closes A8, A9 · needs —
   - New `engine/intraday/sim.py`, `tests/test_intraday_sim.py`;
     D120.
   - Fails first: one test per entry and exit case of A8 and A9 on
@@ -528,15 +451,7 @@ only.
     $600 price gives 0. A 0.25% result is marked not an attempt (a
     test that its result carries no attempt-line fields).
   - No day-trade cap is built (the owner chose no cap).
-- [ ] **29.7** Intraday attempts go to their own append-only list, which the daily registry refuses · S · closes A11, A12 · needs —
-  - New `engine/intraday/attempts.py`, `tests/test_intraday_attempts.py`;
-    D124. Does not edit `engine/trials.py`.
-  - Fails first: `trials.check` on an intraday line must raise (it
-    does today; the pin keeps it), and a run on made-up data must
-    leave a copy of a daily registry byte for byte unchanged.
-  - A made-up result marked not an attempt (the 0.25% risk run)
-    writes no line to the list.
-- [ ] **29.8** The scorer reads the charter gate against SPY at 1x and 2x, corrects for the attempt count and writes the report · M · closes A13, A14 · needs 29.6, 29.7
+- [ ] **29.8** The scorer reads the charter gate against SPY at 1x and 2x, corrects for the attempt count and writes the report · M · closes A13, A14 · needs 29.6
   - New `engine/intraday/score.py`, `tests/test_intraday_score.py`;
     D122; the Deflated Sharpe bar is the owner's
     (ADR-0047 term 11).
@@ -546,13 +461,13 @@ only.
   - Fails first: a made-up version that passes three limbs but has a
     Deflated Sharpe under 0.95 reads fail; a version with no trades
     reads fail.
-- [ ] **29.9** Tests prove the daily loop, the bar, the dashboards, the paper run and the workflows read nothing of the intraday work · S · closes A15 · needs 29.1, 29.8
+- [ ] **29.9** Tests prove the daily loop, the bar, the dashboards, the paper run and the workflows read nothing of the intraday work · S · closes A15 · needs 29.8
   - New `tests/test_intraday_isolation.py` (static reading of the
     daily-path files and workflows, plus an import check of
     `engine/intraday/`).
   - Fails first: a planted mention of `results/intraday` in a copy of
     a daily-path file is caught.
-- [ ] **29.10** The six versions are run once on the owner's machine and the result is written into the entry · M · closes A16, A17 · needs 29.4, 29.9
+- [ ] **29.10** The six versions are run once on the owner's machine and the result is written into the entry · M · closes A16, A17 · needs 29.9
   - Not held: ADR-0047 is accepted and questions 1, 2, 3 and 5 are
     answered. The first step is the SIP probe of 29.1; if
     it is refused, stop, write a `[needs-user-call]` row in

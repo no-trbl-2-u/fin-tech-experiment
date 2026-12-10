@@ -267,97 +267,6 @@ Chunks that edit `.claude/skills/` (not fenced, but pinned):
 
 Each item names the rows it closes.
 
-- **A1** A second `loop_decision.py` run on a date the log
-  already has, whose `--after` differs by `rule_key` from the
-  last line's `rule_after`, exits 2 with a message starting
-  "already logged today" that names both rules, and writes
-  nothing; with the same rule it exits 10 as today. (P1-A)
-- **A2** With a decisions file whose last line has no newline,
-  `loop_decision.py` exits 2 before anything is written: the
-  trial registry is byte-identical after the run. (P1-I)
-- **A3** `loop_decision.py --check-rules <rules file> --log
-  <log> --date D` exits 0 only when the file's `rule_key`
-  equals the last line's `rule_after` and that line is dated D;
-  otherwise exit 2 naming both rules. After the proof's
-  sequence (the bar refuses a change, the rule is not put back)
-  and after a corrupt decisions file, the check exits 2. With
-  an empty decisions file it exits 2 naming "no logged day",
-  and the skill then pushes no rule change. (P1-A, P1-C)
-- **A4** The daily-loop skill runs the check of A3 before it
-  commits `paper_rules.yaml`, and on exit 2 puts
-  `<tmp>/before.yaml` back, pushes no rule change and reports;
-  the exit-10 step and the corrupt-log step both say to put the
-  rule back. `tests/test_daily_loop_skill.py` checks each
-  sentence. (P1-A, P1-C)
-- **A5** The skill's step 7 passes `--results-dir` from a
-  checkout of `origin/main` fetched in the same run; a skill
-  test checks it. (P1-G)
-- **A6** A test pins today's sizing after a gain, passing on
-  today's code: a buy-and-hold holding worth $2,189 (19.9
-  shares, price now $110) on a $100,000 account gets a sell of
-  1.81 shares (1.808639). (P4-A)
-- **A41** A test pins today's sizing after a loss, passing on
-  today's code: a holding worth $1,194 (19.9 shares, price fell
-  to $60) gets a buy of 13.267495 shares, about $796, back to
-  $1,990 (the 0.5% sizing buffer). (P4-A)
-- **A48** A test pins today's sizing equity: with account equity
-  at or above $2,000 it is exactly $2,000, and below $2,000 it
-  is the account's equity. (P4-A)
-- **A7** A script on seeded synthetic bars only (no file under
-  `data/`, nothing named holdout) prints, for fixed $2,000
-  sizing and for the simulator's compounding slice, over the
-  same 20 seeded paths of 250 days: days with an order, dollars
-  traded, final slice value and the gap in maximum drawdown,
-  for buy-and-hold and a 10-month trend rule. Two runs with one
-  seed print the same numbers. (P4-A, measurement)
-- **A8** `scripts/bar_sim.py` holds a seeded synthetic-return
-  generator and a vectorised copy of `loop_decision.evidence`;
-  a test shows the copy and the real `evidence()` agree on
-  every (path, session) point of seeded cases (no edge and
-  edge, K of 1 and 5, N of K+1 and 168), with 0 disagreements,
-  and give the same first-pass session on whole paths. (SIM-A,
-  SIM-B, instrument)
-- **A9** At the CI seed, `tests/test_bar_sim.py` checks that the
-  bar as coded gives a false-change rate (no edge) and a power
-  (known edge) inside stated bounds, cell by cell, and that the
-  rate rises with the number of daily looks (60, 250, 500
-  sessions). The copy run with the 0.95 bar at 0.90 lands
-  outside the bounds. (SIM-A, SIM-B, SIM-D, measured and
-  pinned; the bar is unchanged)
-- **A10** Through the real `evidence()`: a near-clone of the
-  rule in force (+1e-9 a day) passes within a stated bound
-  (SIM-E); a worse challenger (yearly Sharpe 0.5 against 0.7)
-  is adopted within a stated bound of a clone's rate (SIM-B);
-  the incumbent's returns reach limb 4 only as one Sharpe in the
-  spread: two incumbent curves with the same per-session Sharpe
-  (one a scaled copy of the other's returns) give the same limb 4
-  value, a curve with another Sharpe moves it, and no term
-  compares the challenger's return with the incumbent's (SIM-C);
-  limbs 2 and 3 flip
-  on the same session in every case (SIM-F). (SIM-B, SIM-C,
-  SIM-E, SIM-F, pinned)
-- **A11** `docs/experiments/analysis-bar-sim-<date>.md` reports
-  the full run (seed, paths, cells, intervals) beside the two
-  overnight simulations, and says that ADR-0036 stands, that a
-  change to the bar is the owner's by a new ADR, and that no
-  rule was tried and the attempt count does not move. Raw
-  output is under `results/analysis-bar-sim-<date>/`.
-  `docs/specs/loop-log.md` "Evidence bar" names the harness and
-  the SIM-F redundancy. (SIM-A to SIM-F, record)
-- **A12** A registry line that `loop_decision.py` writes carries
-  `recorded` equal to `--date`, whatever the machine's date
-  (`registry_lines` does not pass it today; `engine/generator.py`
-  already passes its day). (P1-J)
-- **A13** `tests/test_evidence_bar.py` pins today's answers, each
-  with a comment naming the row and the owner question that
-  would flip it: a rule first scored on session 59 meets limb 1
-  at once (P1-B); 60 curve dates (59 returns) meet limb 1
-  (P1-K); a `fragile` of null passes limb 6 (P1-F). (P1-B,
-  P1-K, P1-F, pins only)
-- **A14** Limb 1's note names the date the challenger was first
-  scored (its first forward line in the registry) and its count
-  of forward returns, so each day's evidence line shows the
-  P1-B gap. (P1-B, part)
 - **A15** Limb 1, and the luck panel's 60-day gate, count
   forward sessions as the owner answered Q-count; A13's P1-B
   and P1-K pins flip or stay to match; 25.5's harness shows the
@@ -369,73 +278,16 @@ Each item names the rows it closes.
   the last `rule_after` to `--after`, through the bar, and in
   the proof's sequence the line is no longer written as "kept".
   (P1-C; held)
-- **A17** Through `loop_decision.evidence` and the scorecard,
-  tests pin P2-A's cases: with 8 rules the challenger's Deflated
-  Sharpe stays below 0.6 while its yearly Sharpe rises from 3
-  to 61, and passes 0.95 at 12 when the challenger is left out
-  of the spread; six near-copies of the challenger raise its
-  value at least 50 times. Each names spec 24's S3-A question.
-  (P2-A, pins)
 - **A18** Paper order sizing follows the owner's answer to
   question 6: under (a) the spec text and the gap report say
   "fixed dollars"; under (b) after a $1,000 slice loss the next
   target is $1,000 of exposure, not $2,000; under (c) the same,
   and after a gain the target stops at $2,000. The simulator's
   numbers do not change in any option. (P4-A; held)
-- **A19** `loop_decision.py` and `loop_idea.py` refuse (exit 2,
-  nothing written) a `--date` after today's New York date, with
-  the clock passed in by the test; the next real day then logs
-  normally. (P1-D)
-- **A20** A `changed` line is refused when the forward file's
-  `last_date` is earlier than the last US session before
-  `--date`; every limb notes "forward file is stale". The same
-  change judged on the day's own file gives today's answer. A
-  `kept` line is still written, and its stdout line names the
-  stale date. (P1-D)
-- **A21** The scorecard, given `--date`, marks a forward file
-  whose `last_date` is before the last session before that date
-  with `stale: true` and a sentence naming the date; a weekday
-  session missing from the curve, and a `forward_start` that is
-  not the first curve date, are named in a note. Without
-  `--date` the output is byte-identical to today's. (P2-E)
-- **A22** `loop_postmortem.py` reads the last post-mortem only
-  when it is for the same `rule_key` and an older or equal
-  forward `last_date`; a same-day rerun keeps the earlier
-  `since_last`; a forward file older than the stored
-  post-mortem is exit 2 and the stored file is unchanged.
-  (P1-E)
 - **A23** Limb 6 treats a null `fragile` as the owner answered
   question 8; the A13 pin flips or stays, and
   `docs/specs/loop-log.md`'s limb table and its "not known is
   never a pass" line agree. (P1-F; held)
-- **A24** On a change day the scorecard's overfit section and
-  its command-line line name the new rule as the rule in use,
-  the same rule as the luck panel and the baselines. (P2-B)
-- **A25** When every compared rule ties out of sample,
-  `overfit.pbo_of` returns a PBO of null with a note ("rules
-  alike: not known"), never 0.0; the check-in 2 numbers in
-  `tests/test_overfit.py` are unchanged. (P2-C)
-- **A26** The scorecard's overfit section carries
-  `pbo_le_median` beside `pbo`, and its note says in one
-  sentence when they differ; `pbo` keeps today's value. With 3
-  rules and a seeded null series the two differ; with 4 rules
-  they are equal. (X-B)
-- **A27** `docs/specs/loop-log.md` (the overfit table) says which
-  of the two is the paper's figure as the code reads it, that
-  the other is shown for odd rule counts, and that neither
-  enters the evidence bar. (X-B)
-- **A28** With the rules naming QQQ and the account holding SPY
-  that this ledger bought, the run prices SPY from its own last
-  bar, sends a sell for all of it and the QQQ buy, and exits 0.
-  (P4-B)
-- **A29** With the account holding a symbol this ledger never
-  bought, the run exits 0, does not order it, and writes a note
-  naming the symbol. A held symbol the ledger bought that has no
-  price still stops the run, naming it. (P4-B)
-- **A30** A new `order_final` note with status rejected, expired
-  or canceled raises an `order-ended` alert listing the status
-  and the symbol; a filled one raises none; the alert key is
-  the same on two runs with the same statuses. (P4-C)
 - **A31** Each of the three branch checks in `paper-run.yml`
   (the ledger fetch, the rules fetch, the persist step), run as
   written against a throwaway git repository, gives: branch
@@ -458,13 +310,6 @@ Each item names the rows it closes.
   experiment with the run job's expression. `docs/specs/daily-run.md`
   and `docs/specs/alerts.md` no longer say the run is dispatch
   only or has no failure notice. (P4-M)
-- **A35** Tests pin today's hold answers: `scripts/pr_hold.py`
-  answers `auto` for a change to each of `config/limits.yaml`,
-  `CHARTER.md`, a file under `docs/adr/`,
-  `.github/workflows/paper-run.yml`, `config/paper_rules.yaml`,
-  `.claude/settings.json`, `engine/governor.py`, and for the
-  removal of `config/STOP`; the review skill's automatic-fail
-  list is pinned word for word. (P4-D, pins)
 - **A36** `scripts/pr_hold.py` and the review's automatic-fail
   list agree with the owner's answer to question 7 for the same
   eight changes, and a test says which answer each gets. (P4-D;
@@ -474,47 +319,6 @@ Each item names the rows it closes.
   old, so a dead run is noticed 4 to 5 days late, not 9 to 14.
   Checked by parsing the YAML and a test of the age check.
   (P4-I)
-- **A38** A `--submit` run the repeat guard refuses (exit 2)
-  writes no `decision` record. Two submit runs on one signal
-  bar leave one decision and one order line per order. (X-E)
-- **A39** A submit run with no order to send writes a `decision`
-  with `dry_run` false and `intended_orders` empty, and
-  `docs/specs/loop-log.md` ("Paper orders: sent or dry run")
-  and the daily-loop skill's step 3 say that `false` means the
-  run was allowed to send, and that orders sent are the `order`
-  records after it. (X-E)
-- **A40** A dry run leaves the ledger with its `decision` record
-  and nothing else from the safety layer: no `safety_peak`,
-  `safety_derisk_on` or `safety_latch_set` note and no latch
-  file, even 22% below the peak; the de-risk answer it prints is
-  the one a submit run would get. A submit run still writes
-  them. (X-F)
-- **A42** `loop_fence.py` refuses a path or branch name holding a
-  full-width slash, an NTFS stream name (`:` in a path part) or
-  a zero-width or other invisible character, and empty
-  `--stdin` is exit 2. (P1-H)
-- **A43** A ledger copied to a fresh runner without its `.head`
-  file verifies as `engine/ledger.py` documents (the chain is
-  checked, the tail is not), and the persist step still refuses
-  a new ledger that is not a strict extension of the branch's.
-  The persist step copies only `ledger.jsonl`, pinned by
-  parsing the YAML. (P4-K, the part spec 24's 24.7 does not
-  close)
-- **A44** The alert text for a refusal that quotes `PA3ABCD12345`
-  (letters and digits), a token ending in `==`, and an 8-digit
-  run shows none of the three. The 8-digit run is scrubbed
-  today and is a pin; the other two fail first. (P4-L)
-- **A45** An error from `scripts/pr_review_input.py` that names a
-  file holding a newline prints on one line, the name cut to a
-  fixed length with no control characters; the answer stays
-  `hold`. (P4-N)
-- **A46** A forward file with 0 days gives a valid scorecard
-  (exit 0, every figure null with a note), as
-  `docs/specs/loop-log.md` "Bad input" says; with 1 day the
-  luck panel's forward return is null, not 0.0. (P2-F)
-- **A47** A scored change's `helped` carries a note that it is
-  return only, without the switch's own trading cost and tax,
-  and the spec says so. (P2-G)
 
 ### Covered by spec 24 (no item here)
 
@@ -842,68 +646,9 @@ Every P1, P2, P4 and SIM row, and the X rows this spec takes.
 | X-F | 4 | new | 25.24 |
 
 ## Chunks
-Measure: 48 open · 0 closed · next A49
+Measure: 10 open · 38 closed · next A49
 
-- [ ] **25.1** A second loop run on a logged day cannot slip a rule change through, and a log without a final newline writes nothing · S · closes A1, A2 · needs —
-  - Findings P1-A, P1-I. Asap. D38.
-  - `scripts/loop_decision.py` (`main`), `tests/test_loop_decision.py`,
-    `docs/specs/loop-log.md` "Writing a line". No threshold changes.
-  - Fails first: ports of p1-opus `t1_decision.py` T1, p1-sonnet
-    `t_decision2.py` case 2 and p1-opus `t2_decision.py` T6.
-- [ ] **25.2** The loop never pushes a rules file that differs from the last logged rule, and counts result files from main · M · closes A3, A4, A5 · needs 25.1
-  - Findings P1-A, P1-C, P1-G. Asap. D39, D40.
-  - `scripts/loop_decision.py` (`--check-rules`), edits
-    `.claude/skills/daily-loop/SKILL.md` steps 4 and 7 (pin test
-    `tests/test_daily_loop_skill.py`), `tests/test_loop_decision.py`,
-    `docs/specs/loop-log.md`. No threshold changes.
-  - Fails first: the refused-change sequence of p1-opus
-    `t1_decision.py` T2 and p1-sonnet `t_decision2.py` case 5, and
-    the corrupt log of p1-opus `t7_decision.py` T8, each ending in
-    a check that must exit 2.
-- [ ] **25.3** The paper run's fixed $2,000 sizing is pinned by tests and its drift from the simulated rule is measured, with no change to what is traded · M · closes A6, A7, A41, A48 · needs —
-  - Finding P4-A (pins and measurement). Asap. D54,
-    D55. The numbers are for question 6.
-  - `tests/test_daily_paper_run.py`, new `scripts/sizing_drift.py`
-    and `tests/test_sizing_drift.py`, a `docs/experiments/` entry
-    (what ran, the numbers, nothing adopted),
-    `docs/specs/daily-run.md` ("Judgement calls").
-  - Fails first: `tests/test_sizing_drift.py` (the script does not
-    exist). The pins pass on today's code by design; their numbers
-    come from p4-opus `t2_wrong_orders.py` (D) and `t6_daily_stop.py`.
-  - Spec 26's 26.13 reuses the A41 fixture for its sizing canary.
-- [ ] **25.4** A seeded simulation of the evidence bar as coded is in the repo, and a test shows it agrees with the real bar point by point · M · closes A8 · needs —
-  - Findings SIM-A, SIM-B (instrument). D50. Measures,
-    changes nothing.
-  - New `scripts/bar_sim.py` and `tests/test_bar_sim.py`,
-    `docs/specs/loop-log.md` (one section).
-  - Fails first: through the real `evidence()`, limb 4's value is
-    unchanged when the incumbent's returns are scaled (same Sharpe)
-    and moves when its Sharpe changes (SIM-C), and a near-clone
-    passes on a seeded path (SIM-E).
-  - Recommended before 21.3 (spec 21) and before 24.5.
-- [ ] **25.5** The bar's false-change rate and power are measured, recorded and held inside stated bounds by a test · M · closes A9, A10, A11 · needs 25.4
-  - Findings SIM-A to SIM-F. D51, D52,
-    D53. The bar is unchanged.
-  - `tests/test_bar_sim.py`, `results/analysis-bar-sim-<date>/`,
-    `docs/experiments/analysis-bar-sim-<date>.md` and its index
-    line in `docs/experiments/README.md`, `docs/specs/loop-log.md`.
-  - Fails first: the copy with the 0.95 bar at 0.90 must land
-    outside the bounds.
-- [ ] **25.6** A registry line records the loop's date, not the machine's · S · closes A12 · needs —
-  - Finding P1-J. D45. After spec 24's 24.24.
-  - `engine/trials.py` (`line` and its callers),
-    `scripts/loop_decision.py` (`registry_lines`),
-    `tests/test_trials.py`, `docs/specs/loop-log.md`.
-  - Fails first: `loop_decision.py --date 2026-12-07` on a clock
-    reading 2026-12-08 writes `recorded` 2026-12-08 today.
-- [ ] **25.7** Tests pin how the bar counts sessions and reads a null fragile mark, and limb 1 shows when the challenger was first scored · S · closes A13, A14 · needs 25.6
-  - Findings P1-B, P1-K, P1-F (pins), P1-B (note). D54.
-  - `scripts/loop_decision.py` (limb 1 note only; no threshold
-    changes), `tests/test_evidence_bar.py`, `docs/specs/loop-log.md`.
-  - Fails first: the note test (no first-scored date today); the
-    pins port p1-opus `t2_decision.py` T4, p1-sonnet
-    `t_decision1.py`, p1-opus `t1_decision.py` T3.
-- [ ] **25.8** Limb 1 and the luck panel count forward sessions as the owner answered Q-count · S · closes A15 · needs 25.5, 25.7
+- [ ] **25.8** Limb 1 and the luck panel count forward sessions as the owner answered Q-count · S · closes A15 · needs —
   - Findings P1-B, P1-K. Held on Q-count: it changes how hard
     ADR-0036 limb 1 is.
   - `scripts/loop_decision.py` (limb 1), `scripts/loop_scorecard.py`
@@ -914,20 +659,14 @@ Measure: 48 open · 0 closed · next A49
     `docs/specs/loop-log.md`, `plan/bearings.md`'s luck-panel line
     through a pending edit.
   - Fails first: the P1-B and P1-K pins of 25.7 flip.
-- [ ] **25.9** A decision whose rule before is not the last logged rule is handled as the owner answered question 9 · S · closes A16 · needs 25.2
+- [ ] **25.9** A decision whose rule before is not the last logged rule is handled as the owner answered question 9 · S · closes A16 · needs —
   - Finding P1-C. Held on question 9.
   - `scripts/loop_decision.py` (`decide`, `main`),
     `tests/test_loop_decision.py`, `docs/specs/loop-log.md` "Not
     covered".
   - Fails first: p1-opus `t1_decision.py` T2 and p1-sonnet
     `t_decision3.py`: the line reads "kept" today.
-- [ ] **25.10** Tests pin P2-A, the challenger raising its own luck bar, at the evidence bar and the scorecard · S · closes A17 · needs —
-  - Finding P2-A (pins only; the fix is spec 24's 24.5). After
-    spec 24's 24.29, which pins the same cases in `engine/overfit.py`.
-  - `tests/test_evidence_bar.py`, `tests/test_loop_scorecard.py`.
-  - Fails first: none by design (pins assert today's numbers);
-    they port p2-opus `t_dsr_mono.py` and `t_dsr_sweep.py`.
-- [ ] **25.11** Paper order sizing follows the owner's answer to question 6 · M · closes A18 · needs 25.3
+- [ ] **25.11** Paper order sizing follows the owner's answer to question 6 · M · closes A18 · needs —
   - Finding P4-A. Held on question 6 (money; ADR-0024 "caps buying
     power"). After spec 24's 24.6.
   - `scripts/daily_paper_run.py` (the sizing line only),
@@ -935,59 +674,12 @@ Measure: 48 open · 0 closed · next A49
     `tests/test_daily_paper_run.py`, `docs/specs/daily-run.md`,
     `docs/specs/alpaca-adapter.md`. Does not edit `config/limits.yaml`.
   - Fails first: 25.3's pins flip to the chosen answer.
-- [ ] **25.12** A future date or a stale forward file cannot wedge the logs or pass the bar, and the scorecard says when its forward file is old · M · closes A19, A20, A21 · needs 20.3, 25.1
-  - Findings P1-D, P2-E. D41, D42.
-    Changes no threshold: no limb's number moves; a forward file
-    older than the last session reads as "not known", which the
-    bar already fails.
-  - `scripts/loop_decision.py`, `scripts/loop_idea.py`,
-    `scripts/loop_scorecard.py` (`load_forward`, `main`), edits
-    `.claude/skills/daily-loop/SKILL.md` step 5 (pass `--date`; pin
-    test `tests/test_daily_loop_skill.py`), their tests,
-    `docs/specs/loop-log.md`, `docs/specs/idea-record.md`.
-  - Fails first: p1-sonnet `t_decision2.py` (3, 3b, 4), p1-opus
-    `t2_decision.py` T5, p1-sonnet `t_idea.py` (5a, 5b), p2-sonnet
-    `t5.py`, p2-opus `t_luck_tax.py`.
-- [ ] **25.13** The post-mortem's "new since last" compares with a post-mortem of the same rule and an older file only · S · closes A22 · needs —
-  - Finding P1-E. D43. After spec 24's 24.14.
-  - `scripts/loop_postmortem.py`, `tests/test_postmortem.py`, its
-    spec section in `docs/specs/loop-log.md`.
-  - Fails first: p1-opus `t4_pm.py`, p1-sonnet `t_pm.py`.
-- [ ] **25.14** Limb 6 reads a null fragile mark as the owner answered question 8, and the spec says one thing · S · closes A23 · needs 25.7
+- [ ] **25.14** Limb 6 reads a null fragile mark as the owner answered question 8, and the spec says one thing · S · closes A23 · needs —
   - Finding P1-F. Held on question 8.
   - `scripts/loop_decision.py` (limb 6), `tests/test_evidence_bar.py`,
     `docs/specs/loop-log.md` "Evidence bar".
   - Fails first: the P1-F pin of 25.7 flips (under option (b) the
     spec line changes and the pin stays).
-- [ ] **25.15** The scorecard's overfit section names the rule in use, and alike rules give no false "PBO 0.0" · M · closes A24, A25 · needs —
-  - Findings P2-B, P2-C. D46, D47. After spec
-    24's 24.29; before 24.5.
-  - `scripts/loop_scorecard.py` (overfit section, command line),
-    `engine/overfit.py` (`pbo_of` only; no threshold changes),
-    `tests/test_loop_scorecard.py`, `tests/test_overfit.py`,
-    `docs/specs/loop-log.md` "Overfitting in the scorecard".
-  - Fails first: p2-opus `t_overfit.py`; p2-sonnet `t9.py` and
-    p2-opus `t_basic.py` (PBO 0.0 on identical rules).
-- [ ] **25.16** The scorecard shows the PBO both ways and says when an odd rule count makes them differ · S · closes A26, A27 · needs 25.15
-  - Finding X-B. D48. Information only, not in the bar.
-  - `scripts/loop_scorecard.py` (the PBO lines),
-    `tests/test_loop_scorecard.py`, `tests/test_overfit.py`,
-    `docs/specs/loop-log.md`.
-  - Fails first: proofs `c04b_pbo_ties.py` and `c04_pbo_sonnet.py`
-    as a test: no `pbo_le_median` key today.
-- [ ] **25.17** A holding the rule no longer names no longer stops every paper run · M · closes A28, A29 · needs —
-  - Finding P4-B. D56. After spec 24's 24.2; see 23.5.
-  - `scripts/daily_paper_run.py` (prices for held symbols),
-    `engine/strategies.py` (`weights_to_orders`, only to name the
-    symbol in its error), `tests/test_daily_paper_run.py`,
-    `tests/test_strategy_table.py`, `docs/specs/daily-run.md`.
-  - Fails first: p4-opus `t2_wrong_orders.py` (C) and p4-sonnet
-    `t1.py` (T1): SPY held, rule QQQ, the run exits 2 today.
-- [ ] **25.18** An order that ends rejected, expired or cancelled raises an alert · S · closes A30 · needs —
-  - Finding P4-C. D57.
-  - `scripts/alerts.py` (`summarize_ledger`, `alert_kinds`,
-    `build`), `tests/test_alerts.py`, `docs/specs/alerts.md`.
-  - Fails first: p4-opus `t3_alerts.py` case F.
 - [ ] **25.19** A failed `git ls-remote` in the paper run stops the step instead of reading as "no branch" · S · closes A31 · needs —
   - Finding P4-E (`paper-run.yml` half; spec 26's 26.5 has
     `daily-sim.yml`). D59. The owner merges.
@@ -998,7 +690,7 @@ Measure: 48 open · 0 closed · next A49
     fake `git` that exits 128; `docs/specs/daily-run.md`.
   - Fails first: p4-opus `t7_ls_remote.sh`: exit 128 reads as "no
     branch" and the step exits 0.
-- [ ] **25.20** The alert job fires when the ledger is not saved, the run is cancelled or the artifact is missing, and both kinds of run share one key · M · closes A32, A33, A34 · needs 25.18, 25.19
+- [ ] **25.20** The alert job fires when the ledger is not saved, the run is cancelled or the artifact is missing, and both kinds of run share one key · M · closes A32, A33, A34 · needs 25.19
   - Findings P4-F, P4-H, P4-M. D58. After spec 24's
     24.10. The owner merges.
   - Edits `.github/workflows/paper-run.yml` (job `alert`: `needs`,
@@ -1010,11 +702,7 @@ Measure: 48 open · 0 closed · next A49
   - Fails first: p4-opus `t3_alerts.py`, p4-sonnet `t9.py`:
     `alert.needs` is only `run`, and the experiment is blank on a
     schedule today.
-- [ ] **25.21** Today's pull-request hold answers and the review's automatic-fail list are pinned by tests · S · closes A35 · needs —
-  - Finding P4-D (pins). D54.
-  - `tests/test_pr_hold.py`, `tests/test_pr_review_skill.py`.
-  - Fails first: none by design (pins); source p4-sonnet `t4.py`.
-- [ ] **25.22** The hold rule and the review's automatic-fail list cover the files the owner names · S · closes A36 · needs 25.21
+- [ ] **25.22** The hold rule and the review's automatic-fail list cover the files the owner names · S · closes A36 · needs —
   - Finding P4-D. Held on question 7 (and a new ADR superseding
     ADR-0033 point 3, which only the owner sets Accepted).
   - `scripts/pr_hold.py`, edits `.claude/skills/pr-review/SKILL.md`
@@ -1030,41 +718,3 @@ Measure: 48 open · 0 closed · next A49
     `docs/specs/alerts.md` ("Heartbeat").
   - Fails first: a YAML test reading a weekly cron and an 8-day
     limit today.
-- [ ] **25.24** A refused paper run leaves no decision, and a dry run writes no safety notes · M · closes A38, A39, A40 · needs —
-  - Findings X-E, X-F.
-    D61, D62. After spec 24's 24.2
-    and 24.7.
-  - `scripts/daily_paper_run.py` (the decision written after the
-    guard), `engine/safety.py` (a read-only way to ask the de-risk
-    state), `tests/test_daily_paper_run.py`, `tests/test_safety.py`,
-    `docs/specs/daily-run.md`, `docs/specs/loop-log.md`, edits
-    `.claude/skills/daily-loop/SKILL.md` step 3 words (pin test
-    `tests/test_daily_loop_skill.py`).
-  - Fails first: proofs `c16_refused_decision.py`,
-    `c18_dryrun_writes.py`.
-- [ ] **25.25** The fence refuses look-alike slashes, stream names, invisible characters and an empty list · S · closes A42 · needs —
-  - Finding P1-H. D44.
-  - `scripts/loop_fence.py` (`fold`, `protected_branch`, `main`),
-    `tests/test_loop_fence.py`, `docs/specs/loop-fence.md`.
-  - Fails first: p1-sonnet `t_fence.py`, `t_fence_git.sh`, p1-opus
-    `t6_fence.py`.
-- [ ] **25.26** A lost `.head` file on a fresh CI runner is shown to hide nothing · S · closes A43 · needs —
-  - Finding P4-K (the part 24.7 does not close). After spec 24's
-    24.7.
-  - `tests/test_ledger.py`, `tests/test_ledger_branch.py`, a YAML
-    test in `tests/test_cloud_loop_workflows.py` of what the
-    persist step copies.
-  - Fails first: p4-opus `t4_latch_ci.py` as a test of the head
-    file. It passes on today's code if the pin is right; if it
-    fails, the chunk grows a fix and says so in its close.
-- [ ] **25.27** Alert text and the review's error text carry no account numbers with letters and no raw file names · S · closes A44, A45 · needs —
-  - Findings P4-L, P4-N.
-  - `scripts/alerts.py` (`_SECRETS`, `scrub`),
-    `scripts/pr_review_input.py` (the two error lines),
-    `tests/test_alerts.py`, `tests/test_pr_review_input.py`.
-  - Fails first: p4-sonnet `t3.py` (case 5) and `t5.py` (case 3).
-- [ ] **25.28** A 0-day forward file gives a valid scorecard, a 1-day return is null, and `helped` says what it leaves out · S · closes A46, A47 · needs —
-  - Findings P2-F, P2-G. D49.
-  - `scripts/loop_scorecard.py`, `tests/test_loop_scorecard.py`,
-    `docs/specs/loop-log.md`.
-  - Fails first: p2-sonnet `t1.py`, p2-opus `t_basic.py`.
