@@ -46,11 +46,15 @@ ACTIONS = ROOT / ".github" / "actions"
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 # tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
 # reached 6-10 min on CI and runs were cancelled at the limit).
+# daytrade-flatten.yml: on 2026-12-10 the owner allowed pinning it here as a sixth trading workflow (plan/35
+# chunk 35.7, ADR-0049: a scheduled job that flattens the day-trading pot before the close). It is not a loop
+# workflow, so the loop's rules below do not read it; its id holds the whole file.
 
 
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
 # fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
+    "daytrade-flatten.yml": "e5d95b0842693a79579a4deb0223b589c89eec79",
     "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "230b8874e73284abe349634d3e6a620752b9b53c",

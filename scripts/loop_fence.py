@@ -85,6 +85,7 @@ FENCED = (
     (".github/workflows/daily-sim.yml", 3),
     (".github/workflows/heartbeat.yml", 3),
     (".github/workflows/verify-data.yml", 3),
+    (".github/workflows/daytrade-flatten.yml", 3),  # plan/35 chunk 35.7: the day-trading flatten job, owner 2026-12-10
     (".claude/settings.json", 3),
 )
 
