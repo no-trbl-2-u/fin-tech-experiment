@@ -248,6 +248,15 @@ def _orders_filter(status="all", nested=True, limit=ORDERS_PAGE_MAX, after=None)
     return GetOrdersRequest(status=QueryOrderStatus(status), nested=nested, limit=limit, after=after)
 
 
+def _nested_filter():
+    """An alpaca-py GetOrderByIdRequest(nested=True), or None when alpaca-py is not importable."""
+    try:
+        from alpaca.trading.requests import GetOrderByIdRequest
+        return GetOrderByIdRequest(nested=True)
+    except ImportError:
+        return None
+
+
 def _good_number(x):
     return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) and x > 0
 
@@ -642,6 +651,7 @@ class AlpacaPaperBroker:
     # -- bracket, cancel by id, lists by id prefix (chunk 35.4) -----------------------------------------
     _bracket_builder = None     # tests inject a builder; None means _alpaca_bracket_request
     _filter_builder = None      # tests inject a builder; None means _orders_filter
+    _nested_builder = None      # tests inject a builder; None means _nested_filter
 
     def _bracket_reasons(self, b, prefix):
         """Why this bracket cannot be built (empty list: it can). Nothing is rounded: a price not in whole
@@ -740,11 +750,7 @@ class AlpacaPaperBroker:
     def _nested_legs(self, oid):
         """The legs of a bracket parent, asked for by id with nested=True (used when the order by client id
         came back without them). Errors propagate: refresh_pending reports them and the order stays open."""
-        try:
-            from alpaca.trading.requests import GetOrderByIdRequest
-            flt = GetOrderByIdRequest(nested=True)
-        except ImportError:
-            flt = None
+        flt = (self._nested_builder or _nested_filter)()
         res = self._client.get_order_by_id(oid, filter=flt)
         return list(getattr(res, "legs", None) or [])
 

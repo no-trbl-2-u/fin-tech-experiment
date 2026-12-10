@@ -845,6 +845,7 @@ def bbuild(tmp_path, client=None, **kw):
     br, led = build(tmp_path, client=client or BracketClient(), **kw)
     br._bracket_builder = lambda b, c: ("BRACKET", aa.bracket_request_fields(b, c))
     br._filter_builder = lambda **k: NS(**k)
+    br._nested_builder = lambda: None
     return br, led
 
 
@@ -1367,13 +1368,19 @@ def test_sell_by_prefix_cannot_sell_what_the_account_holds_for_the_other_track(t
 
 
 def test_real_alpaca_py_requests_for_the_bracket_and_the_order_list():
-    pytest.importorskip("alpaca")
-    from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce, QueryOrderStatus
-    req = aa._alpaca_bracket_request(bracket(), COID)
-    assert req.order_class == OrderClass.BRACKET and req.side == OrderSide.BUY
-    assert req.time_in_force == TimeInForce.DAY and req.qty == 10 and req.symbol == "SPY"
-    assert req.client_order_id == COID and req.type.value == "market"
-    assert req.take_profit.limit_price == 101.0 and req.stop_loss.stop_price == 99.5
-    assert req.stop_loss.limit_price is None and req.notional is None
-    f = aa._orders_filter(status="all", limit=500, after=NOW)
-    assert f.status == QueryOrderStatus.ALL and f.nested is True and f.limit == 500 and f.after == NOW
+    before = set(sys.modules)
+    try:
+        pytest.importorskip("alpaca")
+        from alpaca.trading.enums import OrderClass, OrderSide, TimeInForce, QueryOrderStatus
+        req = aa._alpaca_bracket_request(bracket(), COID)
+        assert req.order_class == OrderClass.BRACKET and req.side == OrderSide.BUY
+        assert req.time_in_force == TimeInForce.DAY and req.qty == 10 and req.symbol == "SPY"
+        assert req.client_order_id == COID and req.type.value == "market"
+        assert req.take_profit.limit_price == 101.0 and req.stop_loss.stop_price == 99.5
+        assert req.stop_loss.limit_price is None and req.notional is None
+        f = aa._orders_filter(status="all", limit=500, after=NOW)
+        assert f.status == QueryOrderStatus.ALL and f.nested is True and f.limit == 500 and f.after == NOW
+        assert aa._nested_filter().nested is True
+    finally:   # other tests assert that alpaca-py is not imported unless a client needs it
+        for m in set(sys.modules) - before:
+            del sys.modules[m]
