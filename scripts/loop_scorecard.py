@@ -317,6 +317,12 @@ def benchmark_note(bs):
     return f"{bs['symbol']}, price series unknown: no beat is claimed"
 
 
+def base_index(ds, day):
+    """The base point of a decision dated `day`: the index of the last curve day on or before it, -1 when the
+    curve starts after it. The scorecard's own rule, and the weekly readback's (31.7)."""
+    return bisect_right(ds, day) - 1
+
+
 def _ret(eq, i):
     return round(eq[-1] / eq[i] - 1, PLACES)
 
@@ -883,7 +889,7 @@ def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None)
     for d in decisions:
         if d["action"] != "changed":
             continue
-        i = bisect_right(ds, d["date"]) - 1          # the last curve day on or before the decision's day
+        i = base_index(ds, d["date"])               # the last curve day on or before the decision's day
         after = len(ds) - 1 - i if i >= 0 else 0     # forward days after that close
         if not after:
             i = None

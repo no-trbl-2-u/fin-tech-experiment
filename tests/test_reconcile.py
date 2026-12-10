@@ -267,3 +267,28 @@ def test_a5_the_24_21_case_two_spy_fills_against_100k_and_one_share_less(tmp_pat
     assert reconcile(led, {"SPY": 2.0}, 99_800.0, 1.0, broker="alpaca_paper", record=False).ok
     rep = reconcile(led, {"SPY": 1.0}, 99_800.0, 1.0, broker="alpaca_paper", record=False)
     assert [d["item"] for d in rep.differences] == ["position:SPY"]
+
+
+# -- 32.7 (A8): the severity 3 survivors of 32.6's run in engine/reconcile.py ---------------------------------
+
+def test_mu3_reconcile_12_another_brokers_fills_count_toward_neither_cash_nor_positions(tmp_path):
+    # The slice: 2,000 start, 2 SPY bought at 700 under alpaca_paper -> ledger cash 2,000 - 1,400 = 600.
+    # A fill tagged "other" (3 QQQ at 100) must not count. #12 (filter removed) gives cash 300 and QQQ 3.
+    # (31.2's test_a4_the_report_counts_... also kills #12 through the fill count.)
+    led = slice_ledger(tmp_path, with_account=False)
+    led.append("fill", {"symbol": "QQQ", "side": "buy", "qty": 3.0, "price": 100.0, "broker": "other"})
+    rep = reconcile(led, {"SPY": 2.0}, 600.0, 0.5, broker="alpaca_paper", record=False)
+    assert rep.ok and rep.differences == []
+    assert rep.ledger_cash == 600.0 and rep.ledger_positions == {"SPY": 2.0}
+
+
+def test_mu3_reconcile_47_one_share_in_the_ledger_and_none_at_the_broker_is_a_difference(tmp_path):
+    # 2,000 start, 1 SPY bought at 100 with no fee: ledger cash 1,900, SPY 1. The broker has the cash and no
+    # SPY: the difference is 0 - 1 = -1. #47 (bp.get(s, 1)) reads the missing broker position as 1 and the
+    # report is ok.
+    led = Ledger(tmp_path / "l.jsonl")
+    record_starting_cash(led, 2000)
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0})
+    rep = reconcile(led, {}, 1900.0, 0.5, record=False)
+    assert not rep.ok
+    assert rep.differences == [{"item": "position:SPY", "ledger": 1.0, "broker": 0.0, "diff": -1.0}]

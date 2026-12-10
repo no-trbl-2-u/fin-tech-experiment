@@ -21,6 +21,10 @@ last line's `rule_after` and that line is dated --date. Otherwise exit 2, naming
 the bar refused and a rule not put back, a corrupt or newline-less log, or an empty or missing log ("no logged
 day"). The skill runs it just before it commits `paper_rules.yaml`.
 
+--expect, --expect-sessions and --expect-confidence (31.6, A14) go together, all three or none; one or two of
+them is exit 2 with nothing written. They store the loop's prediction in the line as `expected` (see
+engine.loop_log); it gates nothing.
+
 The evidence bar: a `changed` line is written only when the challenger (--after) has at least 60
 forward sessions, the rule in force has been in place at least 20 sessions, there is at most 1 change
 in the last 20 sessions (this one included), the challenger's Deflated Sharpe is at least 0.95 at the
@@ -340,6 +344,16 @@ def main(argv=None, now=None):
                                      "the forward file's rules and the stored result files are added to it first")
     ap.add_argument("--results-dir", default=str(ROOT / "results"),
                     help="with --trials: stored result files to count (default: results/ of this checkout)")
+    ap.add_argument("--scripts-commit", metavar="SHA",
+                    help='the commit of origin/main the loop ran its scripts from (26.21, A50), or "checkout" when '
+                         'it ran them from the checkout; stored in the line')
+    ap.add_argument("--expect", metavar="CLAIM", help="the loop's prediction (31.6, A14): beats_before (a changed line) "
+                    "or beats_benchmark; with --expect-sessions and --expect-confidence, all three or none; stored in "
+                    "the line as `expected`; it gates nothing")
+    ap.add_argument("--expect-sessions", type=int, metavar="N", help="the prediction's horizon: sessions after the "
+                    "base point, 1 to 252")
+    ap.add_argument("--expect-confidence", type=int, metavar="P", help="the loop's percent chance the claim holds, "
+                    "0 to 100")
     ap.add_argument("--owner-override", action="store_true",
                     help="the owner's alone: log a change the evidence bar refuses; the line records it. "
                          "The daily-loop skill never passes it")
@@ -352,6 +366,12 @@ def main(argv=None, now=None):
     if a.forward is None and a.forward_days is None:
         ap.error("one of --forward or --forward-days is required")
     counted, stale = None, None
+    given = [f for f, v in (("--expect", a.expect), ("--expect-sessions", a.expect_sessions),
+                            ("--expect-confidence", a.expect_confidence)) if v is not None]
+    if given and len(given) != 3:                                    # 31.6: all three or none, before anything is read
+        print(f"loop_decision: bad input: expect: --expect, --expect-sessions and --expect-confidence go "
+              f"together, all three or none; got only {' '.join(given)}; nothing written", file=sys.stderr)
+        return 2
     try:
         try:                                                         # a date that is not a date is loop_log.check's
             day_ok = date.fromisoformat(a.date).isoformat() == a.date
@@ -397,6 +417,11 @@ def main(argv=None, now=None):
                 raise RefusedError("; ".join(
                     f"{k}: {v['value']!r} against {v['bar']!r}" + (f" ({v['note']})" if v["note"] else "")
                     for k, v in d["evidence"]["limbs"].items() if not v["ok"]))
+        if a.scripts_commit is not None:
+            d["scripts_commit"] = a.scripts_commit
+        if given:                                                    # 31.6: written after the other fields, never edited
+            d["expected"] = {"claim": a.expect, "horizon_sessions": a.expect_sessions,
+                             "confidence": a.expect_confidence}
         loop_log.check(d, existing[-1] if existing else None)       # nothing is written before the line passes
         if a.trials:
             trials.append(a.trials, pending)

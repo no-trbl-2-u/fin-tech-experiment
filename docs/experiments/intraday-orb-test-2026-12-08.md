@@ -254,14 +254,29 @@ Still open:
 
 ## Result
 
-Filled in after the run. Leave empty before.
+- Date run: 2026-12-10, once, in a cloud session (the owner chose this place in a question dialog the same day; the spec had said the owner's machine).
+- Command: `python3 scripts/intraday_run.py --account 2000 --risks 0.5 0.25`. 52.4 minutes, 3,202 requests (3,872 pages), exit 0.
+- Commit and `engine_dirty`: `71ddf51f15e6658392dd118cd9669a73aa6796b5`, `engine_dirty` false (from the manifest's pins). That is the branch head when the run ended. The run started at `66dff90`; the two commits between them changed documents and added the universe file only, so the code that ran is the same.
+- Universe file and hash; first date with bars; sessions scored: `results/intraday/universe-2026-12-10.json`, sha256 `79d36f99ad264cafbf19470817f5fd6f88b4c14555e956f13553c924f8e9bcaf`, 9,652 symbols; first SPY 5-minute bar 2016-01-04; baseline 2016-02-01; 2,224 sessions scored, 2016-02-02 to 2024-12-02; 6,672 picks. The SIP probe was served.
+- Numbers (per version, at 1x and 2x), 0.5% risk, $2,000. SPY on the same dates: +258.8%, largest drop 33.8%.
 
-- Date run:
-- Command:
-- Commit and `engine_dirty`:
-- Universe file and hash; first date with bars; sessions scored:
-- Numbers (per version, at 1x and 2x):
-- Deflated Sharpe, N used:
-- Pass or fail:
+| Version | Return 1x | Largest drop 1x | Trades 1x | Average R 1x | Return 2x | Trades 2x | Halted | Return, plain costs (reported only) |
+|---|---|---|---|---|---|---|---|---|
+| ORB-05-1R | -21.8% | 22.0% | 355 | -0.171 | -22.0% | 196 | 1x and 2x | +77.8% |
+| ORB-05-2R | -21.6% | 22.2% | 725 | -0.076 | -21.9% | 328 | 1x and 2x | +104.5% |
+| ORB-15-1R | -15.4% | 18.6% | 1,620 | -0.037 | -21.8% | 220 | 2x | +105.5% |
+| ORB-15-2R | -6.6% | 19.7% | 1,698 | -0.014 | -21.6% | 214 | 2x | +115.6% |
+| ORB-30-1R | -12.3% | 18.0% | 1,418 | -0.036 | -22.1% | 302 | 2x | +83.5% |
+| ORB-30-2R | -10.4% | 21.2% | 1,505 | -0.019 | -21.5% | 270 | 2x | +80.8% |
+
+  The 0.25% runs at 1x (not attempts, never gated): -21.9%, -21.6%, -15.4%, -12.3%, -12.0%, -12.3% in the same order.
+- Deflated Sharpe, N used: 0.000, 0.001, 0.006, 0.041, 0.008, 0.020 in the same order; N = 6; the bar is 0.95.
+- Pass or fail: **fail**, all six versions. Each fails the return limb at 1x and at 2x and the Deflated Sharpe. The drawdown and CVaR limbs pass, which means little for an account that is mostly in cash.
 - Notes:
-- Intraday attempt count after the run:
+  - No version beats SPY on return under any cost setting, including the plain costs of `config/costs.yaml` (+78% to +116% against +259%).
+  - The sign of the result rests on the intraday cost assumption (`config/intraday_costs.yaml`: 10 bps half spread and 5 bps slippage a fill, assumed, not measured, confidence 40). Under the plain costs the average trade is +0.04 to +0.07 R; under the intraday costs it is negative in every version.
+  - "Halted" means the account fell 22% below its peak (ADR-0038) and took no trade after that; a halt is not cleared in the replay. Eight of the twelve gated runs end that way, so their returns sit near -22% and their trade counts are low. Before the halt, the 15% de-risk step refuses most $500 orders (the governor refuses, it does not halve), which is stricter than the daily system. Refused orders: 697 to 2,842 a run. These two rules shape the size of the loss; they do not explain the failed return limb, which fails under the plain costs with no halt.
+  - Biases written before the run stand (the universe is today's asset list; SIP history; split-only adjustment).
+  - A dry run on 5 sessions (2024-11-04 to 2024-11-08, 197 symbols) was made twice before the real run to test the script against the live API. It wrote no attempt line, and no rule or setting was changed after it.
+  - Files: `results/intraday/report-I-0001.json`, `manifest-I-0001.json`, `attempts.jsonl`.
+- Intraday attempt count after the run: 6.

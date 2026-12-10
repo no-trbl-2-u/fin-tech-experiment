@@ -44,11 +44,17 @@ ACTIONS = ROOT / ".github" / "actions"
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
+# reached 6-10 min on CI and runs were cancelled at the limit).
+
+
+# 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
+# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Its id is the 26.5 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "872c329298af663901defb559831a936cc3b6689",
-    "heartbeat.yml": "c5239fd8e924cdbf622e555671554ef8bfeb3cba",
+    "daily-sim.yml": "93a1258dafed4404f1884a058ac811c0ee0bd619",
+    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "98bc8871e1124a1901639505109f1b2cfef89036",
-    "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
+    "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
@@ -171,14 +177,20 @@ def daily_sim_step(needle):
     return hits[0]
 
 
+def daily_sim_named(job, needle):
+    hits = [x for x in load("daily-sim.yml")["jobs"][job]["steps"] if needle in x.get("name", "")]
+    assert len(hits) == 1, f"{needle!r}: {len(hits)} step(s)"
+    return hits[0]
+
+
 def code_lines(run):
     """A run script's lines, stripped, without the comment lines."""
     return [line.strip() for line in run.splitlines() if line.strip() and not line.strip().startswith("#")]
 
 
 def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules():
-    run = daily_sim_step("origin/paper-config:paper_rules.yaml")["run"]
-    assert "git show origin/paper-config:candidates.yaml > config/candidates.yaml" in run
+    run = daily_sim_named("sim", "Use the loop's current rules")["run"]
+    assert "for F in paper_rules candidates generated; do" in run
     assert f"git restore --source origin/paper-config --worktree -- {AI_FOLDER}" in code_lines(run)
     # Read from the branch, never written to it, and the index is left alone.
     for bad in ("git push", "git commit", "git add", "--staged", "git checkout"):
@@ -197,10 +209,10 @@ def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing()
     """Plan/19, chunk 19.3: generated.yaml from paper-config, read only, beside the candidates. No branch: no
     file, and forward_sim.py reads a missing --generated file as an empty list. No file on the branch: git
     prints nothing, the redirect leaves an empty file, `|| true` keeps the step green (tests/test_forward_generated.py)."""
-    lines = code_lines(daily_sim_step("origin/paper-config:paper_rules.yaml")["run"])
-    copy = "git show origin/paper-config:generated.yaml > config/generated.yaml || true"
-    assert copy in lines
-    assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy) < lines.index("fi")
+    lines = code_lines(daily_sim_named("sim", "Use the loop's current rules")["run"])
+    assert "for F in paper_rules candidates generated; do" in lines   # 26.5: generated.yaml is one of the three
+    copy = 'git show "origin/paper-config:$F.yaml" > "config/$F.yaml"'
+    assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy)
 
 
 def test_daily_sim_fetches_the_generated_rules_symbols(tmp_path):
@@ -230,9 +242,9 @@ def test_daily_sim_stays_green_with_no_ai_trader_folder_on_the_branch():
     """No paper-config branch, or no ai_trader/ on it: the folder is there and empty, and
     forward_sim.py answers "no decision file in the folder" in ai_trader_note with exit 0
     (tests/test_forward_ai_trader.py). A folder that did not exist would read as a refused log."""
-    step = daily_sim_step("origin/paper-config:paper_rules.yaml")
+    step = daily_sim_named("sim", "Use the loop's current rules")
     lines = code_lines(step["run"])
-    assert lines[0] == "if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then"
+    assert lines[0] == "RC=0" and lines[1] == "git ls-remote --exit-code --heads origin paper-config >/dev/null || RC=$?"
     made = lines.index(f"mkdir -p {AI_FOLDER}")
     assert lines[made - 1] == "fi", "the folder is made whether or not the branch exists"
     # The copy runs only when the branch holds a folder of that name: a missing branch, a missing
@@ -268,7 +280,9 @@ def test_daily_sim_fetches_the_bars_every_baseline_needs():
     for sym in crypto:
         name = bars_file("data/forward", sym).stem           # where forward_sim.py looks: BTC_USD
         assert name == "BTC_USD"
-        assert f'fetch {sym} crypto {name} || echo "NOTICE: no bars for {sym}; a baseline will read no bars."' in lines
+        # Once: a candidate's loop fetch of the same pair already wrote the file, and fetch_bars.py will not overwrite.
+        assert (f'[ -e "data/forward/{name}.csv" ] || fetch {sym} crypto {name} || '
+                'echo "NOTICE: no bars for ' + sym + '; a baseline will read no bars."') in lines
     assert {b.asset_class for b in baselines.BASELINES} == {"us_equity", "crypto"}
 
 
@@ -277,16 +291,19 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
     assert lines[0] == "set -e"
     # The rules' own symbols: checked as before, and a failed fetch stops the run.
     loop = lines.index("for S in $SYMS; do")
-    assert lines[loop + 1:loop + 4] == ['case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac',
-                                        'fetch "$S" us_equity "$S"', "done"]
+    assert lines[loop + 1:loop + 6] == [
+        "printf '%s\\n' \"$S\" | grep -Eq '^[A-Z]+(/[A-Z]+)?$' || { echo \"bad symbol $S\"; exit 1; }",
+        "F=$(printf '%s' \"$S\" | tr / _)",
+        '[ -e "data/forward/$F.csv" ] && continue',
+        'case "$S" in */*) fetch "$S" crypto "$F" ;; *) fetch "$S" us_equity "$F" ;; esac', "done"]
     # Every other fetch is a baseline's and ends in a notice. Nothing else in the step is let off.
     calls = [line for line in lines if re.search(r"(^|\|\| )fetch ", line)]
-    assert len(calls) == 3
-    assert all(line.endswith('a baseline will read no bars."') for line in calls[1:])
-    assert sum(line.count("||") for line in lines) == 3, "the two baseline lines only"
+    assert len(calls) == 2
+    assert all(line.endswith('a baseline will read no bars."') for line in calls)
+    assert sum(line.count("||") for line in lines) == 5, "the symbol check and the two baseline lines only"
     assert not any("|| true" in line or "set +e" in line for line in lines)
     # The baselines' bars come after the rules' and before the simulation reads the folder.
-    order = [lines.index("done"), lines.index(calls[1]), lines.index(calls[2]),
+    order = [lines.index("done"), lines.index(calls[0]), lines.index(calls[1]),
              next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
     assert order == sorted(order)
 
@@ -294,14 +311,23 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
 def test_daily_sim_gains_no_secret_no_permission_and_persist_is_as_it_was():
     text = read(WORKFLOWS / "daily-sim.yml")
     wf = load("daily-sim.yml")
-    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET"}
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", text)) == {"ALPACA_API_KEY", "ALPACA_API_SECRET", "GITHUB_TOKEN"}
     assert wf["permissions"] == {"contents": "read"}
-    assert set(wf["jobs"]) == {"sim", "persist"}
+    # 31.3 (A9): one added job `alert`, the only one with issues: write; it names no secret but GITHUB_TOKEN.
+    assert set(wf["jobs"]) == {"sim", "persist", "alert"}
     assert "permissions" not in wf["jobs"]["sim"]
+    alert = wf["jobs"]["alert"]
+    assert alert["permissions"] == {"contents": "read", "issues": "write"}
+    assert [j for j, v in wf["jobs"].items() if "issues" in v.get("permissions", {})] == ["alert"]
+    assert set(alert["needs"]) == {"sim", "persist"}
+    assert alert["if"].startswith("always()") and "failure" in alert["if"] and "cancelled" in alert["if"]
+    assert set(re.findall(r"secrets\s*\.\s*([A-Za-z_][\w-]*)", json.dumps(alert))) == {"GITHUB_TOKEN"}
+    assert "scripts/run_alarm.py" in json.dumps(alert) and "gh issue create" in json.dumps(alert)
+    assert text.index("\n  alert:\n") < text.index("\n  persist:\n")   # written between sim and persist
     assert triggers(wf) == {"schedule": [{"cron": "10 0 * * 2-6"}], "workflow_dispatch": None}
     # The persist job, whole: its text at the commit before the edit.
     persist = text[text.index("\n  persist:\n"):].replace("\r\n", "\n").encode()
-    assert hashlib.sha1(persist).hexdigest() == "8f595339cb8210f7ba4757fbf67812e935d3535c"
+    assert hashlib.sha1(persist).hexdigest() == "96a788c378460e06f2bf9844aa8561f1b097a720"   # 26.5 edits the branch update
     for needle in (AI_FOLDER, "paper-config", "fetch"):
         assert needle not in json.dumps({k: v for k, v in wf["jobs"]["persist"].items() if k != "steps"})
     assert all(AI_FOLDER not in json.dumps(s) for s in wf["jobs"]["persist"]["steps"])
@@ -1095,6 +1121,29 @@ def test_a31_every_paper_run_ls_remote_goes_through_the_one_wrapper():
     assert text.count('git ls-remote --exit-code --heads origin') == text.count("|| RC=$?")
 
 
+def test_daily_sim_fetch_loop_sends_a_pair_as_crypto_once_and_rejects_a_bad_symbol(tmp_path):
+    import subprocess
+    lines = code_lines(daily_sim_step("scripts/fetch_bars.py")["run"])
+    start = lines.index("for S in $SYMS; do")
+    loop = "\n".join(lines[start:lines.index("done", start) + 1])
+
+    def run(syms, existing=()):
+        (tmp_path / "data/forward").mkdir(parents=True, exist_ok=True)
+        for f in existing:
+            (tmp_path / "data/forward" / f).write_text("x")
+        script = f'set -e\nfetch() {{ echo "fetch $1 $2 $3"; }}\nSYMS="{syms}"\n{loop}\n'
+        return subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True)
+
+    r = run("BTC/USD SPY")
+    assert r.returncode == 0
+    assert r.stdout.splitlines() == ["fetch BTC/USD crypto BTC_USD", "fetch SPY us_equity SPY"]
+    r = run("BTC/USD SPY", existing=["BTC_USD.csv", "SPY.csv"])
+    assert r.returncode == 0 and r.stdout == ""
+    for bad in ("btc", "BTC/", "/USD", "BTC/USD/X", "BTC_USD", "SP1"):
+        r = run(bad)
+        assert r.returncode == 1 and f"bad symbol {bad}" in r.stdout, bad
+
+
 # ---- 24.10 (S5-F, A19): a paper run that fails after sending still saves its ledger records -------------
 #
 # `run` outputs ran=true once the keys are present, whatever happens after. persist-ledger must start on a
@@ -1155,6 +1204,180 @@ def test_a19_a_green_run_whose_ledger_download_missed_fails_loudly(tmp_path):
     env["RUN_RESULT"] = "failure"
     r = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode == 0
+
+
+# ---- 26.5 (P3-C, P3-D, P4-E; A13, A14, A15; D68, D69, D59): daily-sim's rules fetch and branch update --------
+#
+# Each step's `run`, executed as written against a throwaway bare repository.
+
+def _sim_sandbox(tmp_path, branch_files=None, daily_sim=None):
+    """origin.git with main, paper-config holding `branch_files` (None: no branch) and daily-sim holding
+    `daily_sim` ({path: text}; None: no branch). Returns a clone with config/ files from 'main'."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "seed"
+    _git(tmp_path, "init", "-b", "main", str(seed))
+    (seed / "README").write_text("x\n")
+    _git(seed, "add", "README")
+    _git(seed, "commit", "-m", "seed")
+    _git(seed, "remote", "add", "origin", str(origin))
+    _git(seed, "push", "origin", "main")
+    for branch, files in (("paper-config", branch_files), ("daily-sim", daily_sim)):
+        if files is None:
+            continue
+        _git(seed, "checkout", "--orphan", branch)
+        _git(seed, "rm", "-rf", "--quiet", ".")
+        for name, text in files.items():
+            (seed / name).parent.mkdir(parents=True, exist_ok=True)
+            (seed / name).write_text(text)
+            _git(seed, "add", name)
+        _git(seed, "commit", "-m", branch, "--allow-empty")
+        _git(seed, "push", "origin", branch)
+    work = tmp_path / "work"
+    _git(tmp_path, "clone", str(origin), str(work))
+    (work / "config").mkdir()
+    for f, text in (("paper_rules", "symbol: SPY\n"), ("candidates", "- {symbol: QQQ}\n"),
+                    ("generated", "- {symbol: IWM}\n")):
+        (work / "config" / f"{f}.yaml").write_text(text)
+    return work
+
+
+def _run_sim_step(script, cwd, fake_exit=None, tmp_path=None, extra_env=None):
+    env = {**os.environ, **(extra_env or {})}
+    if fake_exit is not None:
+        bin_dir = tmp_path / "fakebin"
+        bin_dir.mkdir()
+        fake = bin_dir / "git"
+        fake.write_text(f'#!/bin/sh\nif [ "$1" = ls-remote ]; then echo "fatal: unable to access" >&2; exit {fake_exit}; fi\n'
+                        f'exec {shutil.which("git")} "$@"\n')
+        fake.chmod(0o755)
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+    return subprocess.run(["bash", "-e", "-c", script], cwd=cwd, capture_output=True, text=True, env=env)
+
+
+def _rules_step():
+    return daily_sim_named("sim", "Use the loop's current rules")["run"]
+
+
+def test_a13_a_file_the_paper_config_branch_lacks_keeps_the_checked_out_one(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: QQQ\n"})
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    cfg = work / "config"
+    assert (cfg / "paper_rules.yaml").read_text() == "symbol: QQQ\n"          # the branch has it: used
+    assert (cfg / "candidates.yaml").read_text() == "- {symbol: QQQ}\n"       # the branch lacks it: not emptied
+    assert (cfg / "generated.yaml").read_text() == "- {symbol: IWM}\n"
+    assert "paper-config has no candidates.yaml" in r.stdout
+
+
+def test_a13_a_branch_with_all_three_files_replaces_all_three(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: A\n", "candidates.yaml": "- {symbol: B}\n",
+                                                "generated.yaml": "- {symbol: C}\n"})
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    got = [(work / "config" / f"{f}.yaml").read_text() for f in ("paper_rules", "candidates", "generated")]
+    assert got == ["symbol: A\n", "- {symbol: B}\n", "- {symbol: C}\n"]
+
+
+def test_a15_rules_fetch_no_branch_is_the_fallback_and_keeps_mains_files(tmp_path):
+    work = _sim_sandbox(tmp_path)
+    r = _run_sim_step(_rules_step(), work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (work / "config" / "candidates.yaml").read_text() == "- {symbol: QQQ}\n"
+    assert (work / "ai_trader").is_dir()
+
+
+def test_a15_rules_fetch_a_failed_ls_remote_stops_the_step_and_changes_no_file(tmp_path):
+    work = _sim_sandbox(tmp_path, branch_files={"paper_rules.yaml": "symbol: QQQ\n"})
+    r = _run_sim_step(_rules_step(), work, fake_exit=128, tmp_path=tmp_path)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "ls-remote" in r.stdout + r.stderr and "failed" in r.stdout + r.stderr
+    assert (work / "config" / "paper_rules.yaml").read_text() == "symbol: SPY\n"
+    assert not (work / "ai_trader").exists()
+
+
+def _persist_step():
+    return daily_sim_named("persist", "Add today's result")["run"]
+
+
+def _persist_sandbox(tmp_path, daily_sim, incoming):
+    work = _sim_sandbox(tmp_path, daily_sim=daily_sim)
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    work.rename(outer / "code")
+    (outer / "code" / "incoming").mkdir()
+    for name, text in incoming.items():
+        (outer / "code" / "incoming" / name).write_text(text)
+    return outer / "code"
+
+
+PERSIST_ENV = {"GITHUB_RUN_ID": "777", "GITHUB_RUN_ATTEMPT": "2"}
+
+
+def _sim_branch_file(tmp_path, code, name):
+    r = subprocess.run(["git", "show", f"origin/daily-sim:forward/{name}"], cwd=code, capture_output=True, text=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _persist(tmp_path, code, **kw):
+    # the push goes to the bare origin; the step's last lines are exercised too
+    return _run_sim_step(_persist_step(), code, tmp_path=tmp_path, extra_env=PERSIST_ENV, **kw)
+
+
+def test_a14_a_second_run_for_a_date_leaves_the_day_file_and_saves_a_rerun_beside_it(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-09.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    summary = tmp_path / "summary.md"
+    r = _run_sim_step(_persist_step(), code, extra_env={**PERSIST_ENV, "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 1}\n'
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.rerun-777-2.json") == '{"v": 2}\n'
+    assert "DIFFERS" in summary.read_text()
+
+
+def test_a14_an_identical_rerun_is_saved_and_the_summary_says_so(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-09.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 1}\n'})
+    summary = tmp_path / "summary.md"
+    r = _run_sim_step(_persist_step(), code, extra_env={**PERSIST_ENV, "GITHUB_STEP_SUMMARY": str(summary)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.rerun-777-2.json") == '{"v": 1}\n'
+    assert "identical" in summary.read_text()
+
+
+def test_a14_a_new_date_is_added_under_its_own_name(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-08.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 2}\n'
+    assert _sim_branch_file(tmp_path, code, "2026-12-08.json") == '{"v": 1}\n'
+
+
+def test_a15_branch_update_no_branch_is_the_fallback_and_creates_daily_sim(tmp_path):
+    code = _persist_sandbox(tmp_path, None, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code)
+    assert r.returncode == 0, r.stdout + r.stderr
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") == '{"v": 2}\n'
+
+
+def test_a15_branch_update_a_failed_ls_remote_stops_the_job_and_pushes_nothing(tmp_path):
+    code = _persist_sandbox(tmp_path, {"forward/2026-12-08.json": '{"v": 1}\n'}, {"2026-12-09.json": '{"v": 2}\n'})
+    r = _persist(tmp_path, code, fake_exit=128)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "ls-remote" in r.stdout + r.stderr and "failed" in r.stdout + r.stderr
+    assert not (tmp_path / "outer" / "sim").exists()
+    _git(code, "fetch", "origin", "daily-sim")
+    assert _sim_branch_file(tmp_path, code, "2026-12-09.json") is None
+
+
+def test_a15_both_daily_sim_branch_checks_use_the_one_wrapper_of_the_paper_run():
+    text = (WORKFLOWS / "daily-sim.yml").read_text()
+    assert text.count("git ls-remote --exit-code --heads origin") == 2
+    assert text.count("git ls-remote --exit-code --heads origin") == text.count("|| RC=$?")
+    assert "ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1" not in text
+    assert "ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1" not in text
 
 
 # ---- 20.4 (plan/20, A6): the paper run follows the daily loop ----------------------------------------

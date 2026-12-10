@@ -46,12 +46,24 @@ jobs:
       - name: Use the loop's current rules if the paper-config branch has them
         if: steps.keys.outputs.present == 'true'
         run: |
-          if git ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin paper-config >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for paper-config failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin paper-config
-            git show origin/paper-config:paper_rules.yaml > config/paper_rules.yaml || true
-            git show origin/paper-config:candidates.yaml > config/candidates.yaml || true
-            # The loop's generated rules (plan/19). No file on the branch: an empty file, no rule.
-            git show origin/paper-config:generated.yaml > config/generated.yaml || true
+            # D68: a file the branch lacks leaves this checkout's own file as it is (main's rules, candidates,
+            # generated rules), never an empty one.
+            for F in paper_rules candidates generated; do
+              if git cat-file -e "origin/paper-config:$F.yaml" 2>/dev/null; then
+                git show "origin/paper-config:$F.yaml" > "config/$F.yaml"
+              else
+                echo "NOTICE: paper-config has no $F.yaml; keeping this commit's config/$F.yaml."
+              fi
+            done
           fi
           # The AI trader's decision log (plan/12). No branch or no ai_trader/ on it: the folder
           # stays empty and forward_sim.py scores the rules alone and says why in ai_trader_note.
@@ -72,9 +84,12 @@ jobs:
             python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
               --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
           }
+          # A symbol is a ticker (SPY) or a pair (BTC/USD). A pair is fetched as crypto into BTC_USD.csv.
           for S in $SYMS; do
-            case "$S" in *[!A-Z]*) echo "bad symbol $S"; exit 1 ;; esac
-            fetch "$S" us_equity "$S"
+            printf '%s\n' "$S" | grep -Eq '^[A-Z]+(/[A-Z]+)?$' || { echo "bad symbol $S"; exit 1; }
+            F=$(printf '%s' "$S" | tr / _)
+            [ -e "data/forward/$F.csv" ] && continue
+            case "$S" in */*) fetch "$S" crypto "$F" ;; *) fetch "$S" us_equity "$F" ;; esac
           done
           # Bars for the fixed baselines (engine/baselines.py) that the rules did not already bring.
           # A failed fetch here fails nothing: that baseline reads "no bars" and the rules are scored.
@@ -82,7 +97,7 @@ jobs:
           for S in SPY QQQ IWM IEF; do
             [ -e "data/forward/$S.csv" ] || fetch "$S" us_equity "$S" || echo "NOTICE: no bars for $S; a baseline will read no bars."
           done
-          fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
+          [ -e "data/forward/BTC_USD.csv" ] || fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
           python scripts/forward_sim.py --bars-dir data/forward --ai-decisions ai_trader \
             --generated config/generated.yaml --out "results/forward/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4
@@ -91,6 +106,47 @@ jobs:
           name: forward
           path: results/forward/
           retention-days: 30
+
+  alert:
+    # Spec 31 chunk 31.3, ADR-0022 T7: a failed or cancelled run opens one issue; the same failure on a later run adds a comment.
+    needs: [sim, persist]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # this job only: opens or comments on alert issues
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the alert (nothing is posted when no job failed)
+        id: build
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          python3 scripts/run_alarm.py failed --workflow daily-sim \
+            --jobs "sim=${{ needs.sim.result }},persist=${{ needs.persist.result }}" --run-url "$RUN_URL" \
+            --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
+          RC=$?
+          set -e
+          if [ "$RC" != "0" ] && [ "$RC" != "10" ]; then exit "$RC"; fi
+
+      - name: Open an issue, or comment on the open one with the same key
+        if: steps.build.outputs.has_alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.build.outputs.alert_key }}
+        run: |
+          set -e
+          TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
+          N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+                 --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+          fi
 
   persist:
     needs: sim
@@ -108,7 +164,14 @@ jobs:
       - name: Add today's result to the daily-sim branch
         run: |
           set -e
-          if git ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1; then
+          # D59: exit 2 is "no such branch" and the only fallback; any other failure stops the job.
+          RC=0
+          git ls-remote --exit-code --heads origin daily-sim >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for daily-sim failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
             git fetch --no-tags origin daily-sim
             git worktree add -B daily-sim ../sim origin/daily-sim
           else
@@ -117,7 +180,24 @@ jobs:
             git -C ../sim rm -rf --quiet . || true
           fi
           mkdir -p ../sim/forward
-          cp incoming/*.json ../sim/forward/
+          # D69: a day's file already on the branch is never overwritten. The new one goes beside it as
+          # <date>.rerun-<run id>-<attempt>.json, and the summary says whether it differs.
+          for F in incoming/*.json; do
+            N=$(basename "$F")
+            if [ -e "../sim/forward/$N" ]; then
+              R="${N%.json}.rerun-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}.json"
+              cp "$F" "../sim/forward/$R"
+              if cmp -s "$F" "../sim/forward/$N"; then
+                MSG="$N already on daily-sim; the rerun is identical, saved as $R."
+              else
+                MSG="$N already on daily-sim; the rerun DIFFERS, saved as $R. $N is unchanged."
+              fi
+              echo "$MSG"
+              echo "$MSG" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            else
+              cp "$F" "../sim/forward/$N"
+            fi
+          done
           cd ../sim
           git config user.name "daily-sim[bot]"
           git config user.email "daily-sim@users.noreply.github.com"
