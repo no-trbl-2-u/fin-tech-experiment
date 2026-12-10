@@ -44,11 +44,13 @@ ACTIONS = ROOT / ".github" / "actions"
 # (plan/12 chunk 12.6: the AI trader's decision log; and the bars the fixed baselines need). Plan/19 chunk
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Its id is the 19.3
 # edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# tests.yml: on 2026-12-10 the owner allowed raising the tests job's timeout-minutes from 10 to 20 (the suite
+# reached 6-10 min on CI and runs were cancelled at the limit).
 EXISTING = {
     "daily-sim.yml": "d862fe2f2957ebe0fead695d55e60575d2fa735b",
     "heartbeat.yml": "e197d2823dd3a173d9808de348e73c5a578df30b",
     "paper-run.yml": "62deeb5d246bb4fc4594d4a3e19dc828ed1f0ce3",
-    "tests.yml": "6fd4aa40e8e4600aac552ba912bff8f3dec85ace",
+    "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
