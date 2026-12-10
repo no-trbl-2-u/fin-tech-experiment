@@ -106,11 +106,20 @@ def _hash(body):
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def _row_key(r):
+    """The one order of rows for a ticker listed more than once: active first, then exchange, then class."""
+    return (r[0], r[2] != "active", r[1], r[3])
+
+
+def _in_rule(r):
+    return r[3] == ASSET_CLASS and r[1] in EXCHANGES and bool(_PLAIN.fullmatch(r[0]))
+
+
 def build_universe(assets, drawn, delisted=None):
     """Apply the rule to a list of assets. Order of the list does not matter; the record is deterministic.
     A ticker that passes the filters twice keeps the active row (else the inactive one): rows are sorted by
     symbol, then active first, so the first row of a symbol is the one kept."""
-    rows = sorted((_read(a) for a in assets), key=lambda r: (r[0], r[2] != "active", r[1], r[3]))
+    rows = sorted((_read(a) for a in assets), key=_row_key)
     if not rows:
         raise UniverseError("the asset list is empty")
     dropped = {f: 0 for f in FILTERS}
@@ -150,9 +159,9 @@ def check_delisted(assets, bars_client, request_builder=None):
     """For each name of DELISTED: is it in Alpaca's asset list (any class or exchange), and are bars served."""
     build = request_builder or intake._alpaca_request
     by_symbol = {}
-    for a in assets:
-        sym, exch, status, cls = _read(a)
-        by_symbol.setdefault(sym, (exch, status, cls))
+    # the row build_universe keeps: a row inside the rule first, then _row_key; so list order never matters
+    for r in sorted((_read(a) for a in assets), key=lambda r: (not _in_rule(r), _row_key(r))):
+        by_symbol.setdefault(r[0], (r[1], r[2], r[3]))
     names = []
     for d in DELISTED:
         sym = d["symbol"]

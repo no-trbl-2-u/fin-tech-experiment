@@ -298,3 +298,28 @@ def test_cli_builds_the_clients_through_the_factories_once_the_checks_pass(tmp_p
     assert cli.main([], root=tmp_path, today=DRAWN, client_factory=fac,
                     assets_request_builder=lambda: None) == 0
     assert len(seen) == 1
+
+
+def test_a_delisted_name_listed_twice_gives_the_same_check_and_hash_in_every_order():
+    import random
+    name = universe.DELISTED[0]["symbol"]
+    base = [asset(name, "NYSE", "inactive"), asset(name, "OTC", "active"), asset(name, "NASDAQ", "inactive"),
+            asset(name, "NYSE", "active", "crypto"), asset("AAPL")]
+    orders = [base, list(reversed(base))]
+    rng = random.Random(11)
+    for _ in range(10):
+        s = base[:]
+        rng.shuffle(s)
+        orders.append(s)
+    seen = set()
+    for order in orders:
+        check = universe.check_delisted(order, Bars(), request_builder=rb)
+        u = universe.build_universe(order, DRAWN, delisted=check)
+        rec = {r["symbol"]: r for r in check["names"]}[name]
+        seen.add((u["sha256"], rec["exchange"], rec["status"], rec["in_universe"]))
+    assert len(seen) == 1
+    # the entry agrees with the row build_universe keeps for that ticker (the active NASDAQ-listed rule row)
+    kept = universe.build_universe([a for a in base if a.symbol == name], DRAWN)
+    assert kept["counts"]["kept"] == 1
+    _, exch, status, in_universe = seen.pop()
+    assert (exch, status, in_universe) == ("NASDAQ", "inactive", True)
