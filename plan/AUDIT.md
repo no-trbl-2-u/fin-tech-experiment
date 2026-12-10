@@ -32,6 +32,11 @@ Logged at adoption, 2026-12-04. Answer through `/oversight`.
 - context: 33.2 adds `sell_fees` to `config/costs.yaml`. Alpaca's fee schedule (revised 2026-11-17) shows TAF at $0 per share because FINRA filing SR-FINRA-2026-021 pauses the TAF on sales from 2026-10-01 to 2026-12-31; it resumes 2027-01-01. The spec said to use what Alpaca applies.
 - default taken: `taf_per_share` 0.000195 with cap 9.79 (FINRA's rate outside the pause), so the term is not empty after 2026-12-31. SEC rate 0.0000206. Sources are in `docs/ACCOUNT-FACTS.md`. Setting `taf_per_share` to 0 reverses it. Largest drag bound on a registered rule is 0.011 points of total return (`docs/experiments/analysis-sell-fees-2026-12-10.md`).
 
+### [ ] [needs-user-call] D137's trigger fired: tuning-window lag 1 is negative, outside the band
+- category: research
+- context: 30.4's reader gives lag-1 autocorrelation -0.120 (SPY) and -0.126 (QQQ) on the tuning window (2,243 returns, band 0.041), with several lags 4 to 18 also outside. D137 (spec 30) says a lag 1 outside the band means the AR cell takes the measured phi and joins the absolute check. The measured sign is opposite to the cell's +0.1 stress setting, which D137 and BD Table 4 reason about.
+- default taken: 30.4 keeps the AR cell at phi +0.1 and out of the absolute check, as built; no cell at phi -0.12 is run. 21.4's full run reads the default with the cell out. Deciding means: run an extra AR cell at the measured phi and let it join the check (a new plot chunk before 21.4), or confirm +0.1 stays a stress reading only. Also open: the Politis-Patton-White 2009 correction note was not read (paywalled); the code suggests it corrects D_SB, not the D_CB that spec 30 cites.
+
 ### [ ] [needs-user-call] `main` is not protected on GitHub
 - category: tooling
 - context: ADR-0016 (accepted) says a merge to `main` needs the `tests` check to pass. The GitHub API answered "Branch not protected" on 2026-12-04. On a private repo, protection may need a paid plan.
