@@ -1735,3 +1735,46 @@ def test_mu3_forward_sim_69_every_shadow_row_that_cannot_run_says_no_bars_and_wh
     r = fs.score_shadow(_shadow_read(bars=_bars(_FWD[:1])), two, None, None)
     assert r["status"] == "no bars" and r["reason"] == "QQQ: its forward dates are not the benchmark's"
     assert set(r) == {"rule", "label", "since", "status", "reason"}
+
+
+# ---- 26.6 (A16, D70): one list of the symbols to fetch --------------------------------------------
+
+def _decision(folder, day, targets):
+    folder.mkdir(exist_ok=True)
+    (folder / f"{day}.json").write_text(json.dumps(
+        {"session": day, "written_at": f"{day}T14:29:00Z", "targets": targets, "reason": "made up"}))
+
+
+def _list_files(tmp_path):
+    (tmp_path / "c.yaml").write_text(yaml.safe_dump([{"symbol": "QQQ", "strategy": "buyhold"},
+                                                     {"symbol": "BTC/USD", "strategy": "buyhold"}]))
+    (tmp_path / "r.yaml").write_text("symbol: SPY\nstrategy: buyhold\nset_on: 2026-12-04\nreason: x\n")
+    (tmp_path / "g.yaml").write_text(yaml.safe_dump([{"symbol": "IWM", "strategy": "buyhold"}]))
+    return ["--list-symbols", "--candidates", str(tmp_path / "c.yaml"), "--rules", str(tmp_path / "r.yaml"),
+            "--generated", str(tmp_path / "g.yaml")]
+
+
+def test_list_symbols_is_spy_the_rules_the_generated_and_the_ai_decisions(tmp_path, capsys):
+    argv = _list_files(tmp_path)
+    _decision(tmp_path / "ai", "2026-12-07", {"IEF": 0.5, "TLT": 0.2})        # TLT: in no candidate list
+    assert fs.main(argv + ["--ai-decisions", str(tmp_path / "ai")]) == 0
+    out = capsys.readouterr()
+    assert out.out.split() == ["BTC/USD", "IEF", "IWM", "QQQ", "SPY", "TLT"] and out.err == ""
+    assert not (tmp_path / "o.json").exists()                                  # no --bars-dir, no --out, nothing written
+
+
+def test_list_symbols_without_a_usable_log_names_the_rules_alone(tmp_path, capsys):
+    argv = _list_files(tmp_path)
+    assert fs.main(argv) == 0                                                  # no --ai-decisions
+    assert capsys.readouterr().out.split() == ["BTC/USD", "IWM", "QQQ", "SPY"]
+    assert fs.main(argv + ["--ai-decisions", str(tmp_path / "missing")]) == 0   # no folder
+    assert capsys.readouterr().out.split() == ["BTC/USD", "IWM", "QQQ", "SPY"]
+    (tmp_path / "ai").mkdir()
+    (tmp_path / "ai" / "junk.txt").write_text("x")                              # a refused log adds none
+    assert fs.main(argv + ["--ai-decisions", str(tmp_path / "ai")]) == 0
+    assert capsys.readouterr().out.split() == ["BTC/USD", "IWM", "QQQ", "SPY"]
+
+
+def test_a_run_still_needs_bars_dir_and_out(tmp_path):
+    with pytest.raises(SystemExit):
+        fs.main(["--out", str(tmp_path / "o.json")])

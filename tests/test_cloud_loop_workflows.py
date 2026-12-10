@@ -49,11 +49,11 @@ ACTIONS = ROOT / ".github" / "actions"
 
 
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
-# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Its id is the 26.5 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
 EXISTING = {
-    "daily-sim.yml": "93a1258dafed4404f1884a058ac811c0ee0bd619",
+    "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
-    "paper-run.yml": "98bc8871e1124a1901639505109f1b2cfef89036",
+    "paper-run.yml": "230b8874e73284abe349634d3e6a620752b9b53c",
     "tests.yml": "09a315cf66b2430ab407cdeb520b4a785c9bc3d9",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -199,10 +199,10 @@ def test_daily_sim_copies_the_ai_traders_log_in_the_step_that_copies_the_rules()
 
 def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    command = " ".join(run[run.index("python scripts/forward_sim.py"):].replace("\\\n", " ").split())
+    command = " ".join(run[run.index("python scripts/forward_sim.py --bars-dir"):].replace("\\\n", " ").split())
     assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
                        '--generated config/generated.yaml --out "results/forward/$(date -u +%F).json"')
-    assert run.count("python scripts/forward_sim.py") == 1
+    assert run.count("python scripts/forward_sim.py") == 2          # the fetch list (26.6) and the run
 
 
 def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing():
@@ -215,20 +215,26 @@ def test_daily_sim_copies_the_generated_rules_and_a_missing_file_fails_nothing()
     assert lines.index("git fetch --no-tags origin paper-config") < lines.index(copy)
 
 
-def test_daily_sim_fetches_the_generated_rules_symbols(tmp_path):
-    """The SYMS line reads the generated file when it is there, and works when it is missing or empty."""
+def test_daily_sim_fetch_list_comes_from_forward_sim_list_symbols(tmp_path):
+    """26.6 (A16, D70): the SYMS line is the one script call, no inline Python, and the list it prints holds the
+    rules' symbols, generated ones included, and works when the generated file is missing or empty."""
     import sys
     run = daily_sim_step("scripts/forward_sim.py")["run"]
-    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python -c "))
-    code = line[len('SYMS=$(python -c "'):-len('")')]
-    assert "config/generated.yaml" in code
+    line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python "))
+    assert line == ("SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader "
+                    "--generated config/generated.yaml)")
+    assert "python -c" not in run
+    (tmp_path / "ai_trader").mkdir()
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "candidates.yaml").write_text("- {symbol: QQQ, strategy: buyhold}\n")
-    (tmp_path / "config" / "paper_rules.yaml").write_text("symbol: QQQ\nstrategy: buyhold\n")
+    (tmp_path / "config" / "paper_rules.yaml").write_text(
+        "symbol: QQQ\nstrategy: buyhold\nset_on: 2026-12-05\nset_by: test\nreason: test\n")
 
     def syms():
-        return subprocess.run([sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True,
-                              check=True).stdout.split()
+        args = ["--candidates", "config/candidates.yaml", "--rules", "config/paper_rules.yaml"]
+        cmd = line[len("SYMS=$(python "):-1].replace("scripts/forward_sim.py", str(ROOT / "scripts/forward_sim.py"))
+        return subprocess.run([sys.executable, *cmd.split(), *args], cwd=tmp_path, capture_output=True,
+                              text=True, check=True).stdout.split()
 
     assert syms() == ["QQQ", "SPY"]                                       # no generated file
     (tmp_path / "config" / "generated.yaml").write_text("")
@@ -304,7 +310,7 @@ def test_daily_sim_a_failed_baseline_fetch_fails_nothing_and_a_failed_rule_fetch
     assert not any("|| true" in line or "set +e" in line for line in lines)
     # The baselines' bars come after the rules' and before the simulation reads the folder.
     order = [lines.index("done"), lines.index(calls[0]), lines.index(calls[1]),
-             next(i for i, line in enumerate(lines) if "forward_sim.py" in line)]
+             next(i for i, line in enumerate(lines) if "forward_sim.py --bars-dir" in line)]
     assert order == sorted(order)
 
 
@@ -1378,6 +1384,108 @@ def test_a15_both_daily_sim_branch_checks_use_the_one_wrapper_of_the_paper_run()
     assert text.count("git ls-remote --exit-code --heads origin") == text.count("|| RC=$?")
     assert "ls-remote --exit-code --heads origin paper-config >/dev/null 2>&1" not in text
     assert "ls-remote --exit-code --heads origin daily-sim >/dev/null 2>&1" not in text
+
+
+# ---- 25.20 (P4-F, P4-H, P4-M; A32, A33, A34; D58): the alert job's needs, condition and key ------------
+
+def alert_job():
+    return load("paper-run.yml")["jobs"]["alert"]
+
+
+def alert_if_holds(cond_run, cond_persist, ran):
+    """Evaluate the alert job's `if` for given job results (always() is true)."""
+    expr = alert_job()["if"].replace("${{", "").replace("}}", "").strip()
+    expr = expr.replace("always()", "True").replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"needs\.run\.result", repr(cond_run), expr)
+    expr = re.sub(r"needs\.persist-ledger\.result", repr(cond_persist), expr)
+    expr = re.sub(r"needs\.run\.outputs\.ran", repr(ran), expr)
+    expr = expr.replace("==", " == ")
+    return bool(eval(expr, {"__builtins__": {}}))   # only comparisons of the three literals above
+
+
+def test_a32_the_alert_job_needs_the_run_and_the_persist_job():
+    assert set(alert_job()["needs"]) == {"run", "persist-ledger"}
+
+
+@pytest.mark.parametrize("run,persist,ran,fires", [
+    ("success", "success", "true", True),         # ran with nothing wrong: the job runs; the script decides
+    ("success", "failure", "true", True),         # the ledger was not saved
+    ("success", "cancelled", "true", True),
+    ("cancelled", "skipped", "true", True),       # the run was cancelled
+    ("failure", "skipped", "false", True),
+    ("success", "skipped", "false", False),       # nothing ran: no keys or inactive
+    ("skipped", "skipped", "", False),
+])
+def test_a32_the_alert_job_runs_when_the_ledger_is_not_saved_or_the_run_is_cancelled(run, persist, ran, fires):
+    assert alert_if_holds(run, persist, ran) is fires
+
+
+def alert_build_step():
+    hits = [s for s in alert_job()["steps"] if "Build the alert" in s.get("name", "")]
+    assert len(hits) == 1
+    return hits[0]
+
+
+def run_alert_build(tmp_path, run_result, persist_result, ran, with_ledger):
+    step = alert_build_step()
+    work = tmp_path / "w"
+    (work / "incoming").mkdir(parents=True)
+    (work / "scripts").symlink_to(ROOT / "scripts")
+    (work / "engine").symlink_to(ROOT / "engine")
+    (work / "config").mkdir()
+    if with_ledger:
+        (work / "incoming" / "ledger.jsonl").write_text(
+            json.dumps({"seq": 1, "kind": "decision", "payload": {}}) + "\n")
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = {k: v for k, v in os.environ.items() if k != "GITHUB_OUTPUT"}
+    env.update({"RUN_RESULT": run_result, "PERSIST_RESULT": persist_result, "RAN": ran,
+                "EXPERIMENT": "0001", "RUN_URL": "https://example.invalid/run", "RUNNER_TEMP": str(temp)})
+    r = subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=work, env=env,
+                       capture_output=True, text=True)
+    title = temp / "alert-title.txt"
+    return r, (title.read_text() if title.exists() else None)
+
+
+def test_a32_the_build_step_says_ledger_not_saved_and_run_cancelled(tmp_path):
+    r, title = run_alert_build(tmp_path / "a", "success", "failure", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-not-saved" in title
+    r, title = run_alert_build(tmp_path / "b", "cancelled", "skipped", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title and "run-cancelled" in title
+
+
+def test_a32_both_jobs_fine_and_the_ledger_there_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=True)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a33_a_run_that_ran_and_has_no_ledger_artifact_builds_ledger_missing(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "success", "true", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title and "ledger-missing" in title
+
+
+def test_a33_no_ledger_on_a_run_that_did_not_run_builds_no_alert(tmp_path):
+    r, title = run_alert_build(tmp_path, "success", "skipped", "false", with_ledger=False)
+    assert r.returncode == 0, r.stderr
+    assert title is None
+
+
+def test_a34_the_alert_job_reads_the_experiment_with_the_run_jobs_expression():
+    wf = load("paper-run.yml")
+    paper = [s for s in wf["jobs"]["run"]["steps"] if s.get("name") == "Paper session"][0]
+    assert alert_build_step()["env"]["EXPERIMENT"] == paper["env"]["EXPERIMENT"]
+    assert "vars.PAPER_EXPERIMENT" in alert_build_step()["env"]["EXPERIMENT"]
+
+
+def test_a34_a_scheduled_and_a_manual_run_that_fail_alike_share_one_key(tmp_path):
+    # The same experiment reaches the script either way (input on dispatch, variable on a schedule).
+    r1, t1 = run_alert_build(tmp_path / "m", "failure", "skipped", "true", with_ledger=False)
+    r2, t2 = run_alert_build(tmp_path / "s", "failure", "skipped", "true", with_ledger=False)
+    assert t1 and t1 == t2
 
 
 # ---- 20.4 (plan/20, A6): the paper run follows the daily loop ----------------------------------------
