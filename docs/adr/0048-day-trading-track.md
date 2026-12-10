@@ -1,10 +1,10 @@
 # ADR-0048: A day-trading track is built beside the daily work: simulated first, then paper orders on the existing Alpaca paper account
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-10)
 - Date: 2026-12-10
 - Decided by: owner
 
-The owner's answers are in `docs/interview/round-7.md` (question dialog, 2026-12-10). This file is Proposed until the owner accepts it.
+The owner's answers are in `docs/interview/round-7.md` (question dialog, 2026-12-10). The owner accepted it on 2026-12-10 ("I accept ADR-0048 and ADR-0049"), after the pull request that added it was merged.
 
 ## Context
 
