@@ -261,3 +261,14 @@ def test_padded_position_settles_at_expiry_once(tmp_path):
     assert b.positions() == {}
     sett = [r["payload"] for r in led if r["kind"] == "fill" and r["payload"].get("settlement")]
     assert [p["symbol"] for p in sett] == [compact]
+
+
+# -- 32.7 (A8): the severity 3 survivors of 32.6's run in engine/options.py ---------------------------------------
+def test_mu3_options_106_160_the_sell_regulatory_fee_is_added_per_contract():
+    # The repo's taf_per_contract_sell is 0.0, so no test saw the line. With 0.01 a contract, a sell of 3
+    # contracts costs 3 * 0.01 = 0.03 more than the same sell with the fee at 0 (a buy never pays it).
+    # #106 (-=) gives -0.03; #160 (/ contracts) gives 0.01 / 3 = 0.00333.
+    cfg = dict(OPTS["fees"], taf_per_contract_sell=0.0)
+    with_taf = dict(cfg, taf_per_contract_sell=0.01)
+    assert fees("sell", 3, 5.0, with_taf) - fees("sell", 3, 5.0, cfg) == pytest.approx(0.03, abs=1e-12)
+    assert fees("buy", 3, 5.0, with_taf) == fees("buy", 3, 5.0, cfg)
