@@ -241,8 +241,8 @@ def test_scale_costs_refuses_costs_it_cannot_read():
             scale_costs(bad, 2)
 
 
-def test_cost_model_is_an_integer_starting_at_1():
-    assert COST_MODEL == 1 and type(COST_MODEL) is int
+def test_cost_model_is_an_integer_and_is_2_since_the_sell_fees_of_plan_33():
+    assert COST_MODEL == 2 and type(COST_MODEL) is int      # 1 until chunk 33.3 charged the stock and ETF sell fees
 
 
 # ---- 14.4: the doubled-cost multiplier and the fragile mark, shared with the grid and the backtest ----

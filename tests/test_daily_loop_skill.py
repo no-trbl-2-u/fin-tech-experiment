@@ -1104,3 +1104,13 @@ def test_33_1_each_row_shows_its_causes_and_the_skill_says_a_tag_is_not_the_whol
     assert "A tag shows what the ledger reveals, not the whole cause" in text
     assert "changes no number" in text
     assert text.index("`causes`") < text.index("Any non-zero exit")      # in the exit 0 reading, not after it
+
+
+# ---- 33.3: forward numbers before the cost model changed are on cost model 1 (plan/33, acceptance A8) ----------------
+
+def test_33_3_the_log_step_says_forward_numbers_before_cost_model_2_are_on_cost_model_1():
+    text = step("Write the log")[1]
+    assert "Forward numbers logged before the cost model changed are on cost model 1" in text
+    assert "no SEC or TAF fee on a stock or ETF sell" in text and "whose `cost_model` is 2" in text
+    assert 'a file with no `cost_model` is "not known"' in text
+    assert "not comparable" in text
