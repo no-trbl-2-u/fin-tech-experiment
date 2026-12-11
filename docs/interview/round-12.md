@@ -13,9 +13,12 @@ The owner also named the tasks: "Day-trader: Stocks (Paper)", "Day-trader: Flatt
 | 5 | Move the cloud loop after the daily simulation? | "Move to 19:30 NY" (Claude's favourite; ADR-0045, Proposed). |
 | 6 | Who creates the two crypto tasks? | "The Crypto session" (Claude's favourite). |
 | 7 | The weekly review task: what now? | "Let's plot it and include a "Weekly" dashboard for all 3 projects, and a "combined weekly" total. With a "retro" section for what went well, what did not, and n suggestions for how we could potentially increase effectiveness (whether that's increased profit, better organization, more performant scripts or testing, less cost consuming AI/scripting/action minutes, etc)". |
+| 8 | The weekly review is only plotted. How should it appear? | "Build spec 38 now" (Claude's favourite). |
+| 9 | Switch "Buy & Hold: Stocks (Paper)" to Opus as well? | "Yes, switch Buy & Hold to Opus too". |
 
 ## What follows
 
 - ADR-0055 (Proposed) records answers 2 and 3.
 - A scheduled task takes an exact model id only; the family name was refused. Both tasks are set to the current Opus id.
 - The crypto tasks wait on the crypto paper trader (pull request 238). The weekly review is plotted as plan spec 38; nothing of it is built.
+- ADR-0058 (Proposed) records the weekly review.
