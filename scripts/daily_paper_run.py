@@ -28,6 +28,7 @@ first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script doe
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
 """
 import argparse
+import math
 import sys
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
@@ -170,12 +171,29 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
 
 def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
     """One `slice_state` note per run (S5-A, D24, 24.6): the virtual $2,000 slice rebuilt from the ledger's
-    fills, beside the account's equity and cash. It is only written down. Nothing reads it yet: sizing,
-    the governor and the safety layer are unchanged (24.8 is held for ADR-0046)."""
+    fills, beside the account's equity and cash. The note is written first; `sizing_equity` then reads the
+    returned state to size the day's orders (25.11, ADR-0058). The governor and the safety layer are unchanged
+    (24.8 is held for ADR-0046)."""
     s = slice_state(ledger, held, prices, symbols=(symbol,), virtual_usd=VIRTUAL_EQUITY_USD)
     ledger.append("note", {"msg": "slice_state", "signal_date": last.date.isoformat(), "slice": s,
                            "account": {"equity": account_equity, "cash": broker.cash()}})
     return s
+
+
+def sizing_equity(s, account_equity):
+    """25.11 (A18, ADR-0058): the equity the day's orders are sized on, the slice's own: $2,000 plus its realised
+    and unrealised gains and losses (`slice_state`), never above the account's own equity. An empty ledger's
+    slice is exactly $2,000. A slice that cannot be read (the ledger and the broker disagree on a position,
+    so `ok` is false and `equity` null), a non-finite equity or one at or below zero refuses to size: there
+    is no fall back to $2,000."""
+    eq = s.get("equity")
+    if not s.get("ok") or eq is None or not math.isfinite(eq):
+        items = "; ".join(str(d.get("item")) for d in s.get("differences") or []) or "no equity"
+        raise Refused(f"the slice's equity cannot be read from the ledger ({items}); refusing to size "
+                      "(it is not replaced by $2,000); nothing is sent")
+    if eq <= 0:
+        raise Refused(f"the slice's equity is {eq:.2f}, at or below zero; refusing to size; nothing is sent")
+    return min(float(account_equity), float(eq))
 
 
 def reconcile_with_broker(ledger, broker, submit, out):
@@ -278,14 +296,16 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         targets = safety.scale_targets(targets, True)
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
 
-    # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance.
+    # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance; ADR-0058 (25.11): that stake
+    # compounds, so the orders are sized on the slice's own equity (never above the account's).
     # S5-C: orders still open at the broker count in the position, so a repeat run sizes to zero.
     prices = {a.symbol: last.close}
     pending = broker.open_order_positions(prices)
     account_equity = broker.equity()
-    equity, positions = min(account_equity, VIRTUAL_EQUITY_USD), broker.positions(prices)
+    positions = broker.positions(prices)
     held = broker.held_positions()
-    note_slice(ledger, broker, a.symbol, last, account_equity, held, prices)   # measurement only (S5-A, 24.6)
+    slice_now = note_slice(ledger, broker, a.symbol, last, account_equity, held, prices)   # S5-A, 24.6
+    equity = sizing_equity(slice_now, account_equity)    # refuses on an unreadable slice, before any order
     for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
         if abs(pending[sym]) > 1e-9:
             out(f"open order in {sym}, not traded by this run: not counted in sizing")

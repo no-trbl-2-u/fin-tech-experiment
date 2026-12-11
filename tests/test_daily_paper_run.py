@@ -60,6 +60,13 @@ def env(tmp_path):
     return tmp_path
 
 
+def _slice_holding_at_close(env, qty):
+    """A ledger whose slice bought `qty` SPY at FakeData's last close, so its equity is exactly $2,000 (ADR-0058)."""
+    (env / "p").mkdir(exist_ok=True)
+    Ledger(env / "p" / "ledger.jsonl").append("fill", {"broker": "alpaca_paper", "symbol": "SPY", "side": "buy",
+                                                        "qty": qty, "price": FakeData().bars[-2].close})
+
+
 def go(env, *extra, trading=None, data=None, now=NOW):
     argv = ["--experiment", "0001", "--limits", str(env / "limits.yaml"),
             "--experiments-dir", str(env / "exp"), "--ledger", str(env / "p" / "ledger.jsonl"),
@@ -118,6 +125,7 @@ def test_second_submit_same_day_refused(env, capsys, monkeypatch):
 
 
 def test_already_holding_means_no_orders(env, capsys):
+    _slice_holding_at_close(env, round(18.777597 * 0.2, 6))
     t = FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(round(18.777597 * 0.2, 6)))])   # fractional target at the $2,000 virtual size (ADR-0023, ADR-0024)
     assert go(env, "--submit", trading=t) == 0
     assert t.submitted == [] and "0 intended" in capsys.readouterr().out
@@ -200,7 +208,7 @@ def test_refresh_pending_called_and_cancel_only_when_asked(env, monkeypatch):
     assert calls[-2:] == [("r", 30), ("c", 30)]
 
 
-def test_virtual_equity_caps_sizing_at_2000(env, capsys):
+def test_first_run_sizes_the_two_thousand_starting_stake(env, capsys):   # ADR-0058: an empty ledger's slice is $2,000
     t = FakeTrading(equity=100_000.0)
     assert go(env, "--dry-run", trading=t) == 0
     out = capsys.readouterr().out
@@ -487,6 +495,7 @@ class Openable(FakeTrading):
 def test_exit_sells_what_is_held_while_an_earlier_buy_is_open(env, monkeypatch, capsys):
     # Held 10, an open buy of 5, the strategy wants 0: netted sizing says sell 15; the sell is capped
     # at held minus open sells (10), sent, and the cap is printed. No order is cancelled.
+    _seed_fill(env, "SPY", "buy", 10.0)
     t = Openable([_open("SPY", "buy", 5)], equity=100_000.0,
                  positions=[NS(symbol="SPY", qty="10", current_price="500")])
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
@@ -498,6 +507,7 @@ def test_exit_sells_what_is_held_while_an_earlier_buy_is_open(env, monkeypatch, 
 
 def test_a_sell_is_never_larger_than_held_minus_open_sells(env, monkeypatch, capsys):
     # Held 10, an open sell of 4, an open buy of 5: netted 11 -> sell 11; held minus open sells is 6.
+    _seed_fill(env, "SPY", "buy", 10.0)
     t = Openable([_open("SPY", "sell", 4), _open("SPY", "buy", 5)], equity=100_000.0,
                  positions=[NS(symbol="SPY", qty="10", current_price="500")])
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
@@ -508,6 +518,7 @@ def test_a_sell_is_never_larger_than_held_minus_open_sells(env, monkeypatch, cap
 @pytest.mark.parametrize("held,open_sell,want", [("1.1", 1.0, 0.1), ("10.123456", 3.1, 7.023456)])
 def test_a_netted_exit_sell_is_floored_to_six_decimals(env, monkeypatch, held, open_sell, want):
     # Netted float arithmetic (1.1 - 1.0 = 0.10000000000000009) must not reach the broker.
+    _seed_fill(env, "SPY", "buy", float(held))
     t = Openable([_open("SPY", "sell", open_sell)], equity=100_000.0,
                  positions=[NS(symbol="SPY", qty=held, current_price="500")])
     rc = run_at(env, monkeypatch, datetime(2026, 12, 7, 23, 43, tzinfo=UTC), t, Falling(), "--strategy", "trend")
@@ -629,7 +640,7 @@ def test_a13_each_run_writes_one_slice_note_and_an_empty_ledger_reads_two_thousa
     assert first["account"] == {"equity": 100_000.0, "cash": 100_000.0}
 
 
-def test_a57_after_a_thousand_dollar_slice_loss_the_note_says_so_and_the_orders_are_unchanged(env):
+def test_a57_after_a_thousand_dollar_slice_loss_the_note_says_so_and_the_orders_size_on_the_smaller_slice(env):
     # Port of s5-sonnet/t1_scale.py: a $100,000 account, the slice's 4 shares bought at 500 now at 250.
     (env / "p").mkdir()
     led = Ledger(env / "p" / "ledger.jsonl")
@@ -638,25 +649,40 @@ def test_a57_after_a_thousand_dollar_slice_loss_the_note_says_so_and_the_orders_
     assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 0
     n = slice_notes(env)[0]["slice"]
     assert n["equity"] == pytest.approx(1000.0) and n["total_loss_usd"] == pytest.approx(1000.0)
-    # Sizing is still on min(account, 2000), hand-derived: target 2000 / (250 * 1.005) = 7.960199 shares,
-    # 4 held, so the run buys 3.960199 (the same as before 24.6, not sized on the slice's $1,000).
-    assert len(t.submitted) == 1 and t.submitted[0][2:] == ("buy", pytest.approx(3.960199, abs=1e-6))
+    # ADR-0058: sizing is on the slice's own $1,000, hand-derived: target 1000 / (250 * 1.005) = 3.980099 shares,
+    # 4 held, so the run sells 0.019901 (not topped up to $2,000 as before 25.11).
+    assert len(t.submitted) == 1 and t.submitted[0][2:] == ("sell", pytest.approx(0.019901, abs=1e-6))
     assert [r["kind"] for r in records(env)].count("refusal") == 0
 
 
-def test_the_slice_note_does_not_stop_a_run_whose_ledger_and_broker_disagree(env):
+def test_a_slice_the_ledger_and_broker_disagree_on_refuses_to_size_and_sends_nothing(env, capsys):
+    # ADR-0058, fail closed: an unreadable slice equity is never replaced by $2,000.
     t = FakeTrading(equity=100_000.0, positions=[_held("SPY", 3.0, 250.0)])
     led = (env / "p"); led.mkdir()
     Ledger(led / "ledger.jsonl").append("fill", {"symbol": "SPY", "side": "buy", "qty": 4.0, "price": 500.0,
                                                 "broker": "alpaca_paper"})
-    assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 0
-    n = slice_notes(env)[0]["slice"]
-    assert n["ok"] is False and n["equity"] is None and len(t.submitted) == 1
+    assert go(env, "--submit", trading=t, data=FakeData(price=220.1)) == 2
+    cap = capsys.readouterr()
+    assert "REFUSED" in cap.err and "slice" in cap.err and "refusing to size" in cap.err
+    assert t.submitted == []
+    n = slice_notes(env)[0]["slice"]                              # the note is still written, as evidence
+    assert n["ok"] is False and n["equity"] is None
+    assert not [r for r in records(env) if r["kind"] == "decision"]
 
 
-# --- Pins: today's sizing of the paper run (25.3, finding P4-A, D54). They pass on today's code by design:
-# ADR-0024 sizes every day to a fixed $2,000 whatever the strategy has earned. They are not a statement that
-# this is right (the owner's question 6). If the sizing is changed on purpose, these are the tests that change.
+def test_a_dry_run_refuses_the_same_way(env, capsys):
+    t = FakeTrading(equity=100_000.0, positions=[_held("SPY", 3.0, 250.0)])
+    (env / "p").mkdir()
+    Ledger(env / "p" / "ledger.jsonl").append("fill", {"symbol": "SPY", "side": "buy", "qty": 4.0, "price": 500.0,
+                                                      "broker": "alpaca_paper"})
+    assert go(env, trading=t, data=FakeData(price=220.1)) == 2
+    assert "refusing to size" in capsys.readouterr().err
+
+
+# --- Sizing of the paper run (25.3 pinned the fixed $2,000, finding P4-A, D54; 25.11 flipped the pins to ADR-0058,
+# owner's answer to question 6): the slice is a $2,000 starting stake that compounds, so every order is sized on
+# the slice's own equity: $2,000 plus its realised and unrealised gains and losses (engine.slice), never above
+# the account's own equity, and never $2,000 when the slice cannot be read.
 
 class FlatData(FakeData):
     """Made-up SPY bars, every close at `close`, so the sized quantity is a plain sum."""
@@ -668,36 +694,46 @@ class FlatData(FakeData):
 
 
 def intended(env):
-    return records(env)[0]["payload"]["intended_orders"]
+    return [r for r in records(env) if r["kind"] == "decision"][-1]["payload"]["intended_orders"]
 
 
-def test_pin_sizing_after_a_gain_sells_back_to_two_thousand(env, capsys):
-    # A6: 19.9 shares bought near $100 are worth $2,189 at $110, on a $100,000 account. Buy-and-hold still
-    # sells 1.808639 shares, back to $2,000 less the 0.5% sizing buffer: 2000 / (110 * 1.005) = 18.091361.
-    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
-    assert go(env, trading=t, data=FlatData(110.0)) == 0
+def _slice_bought(env, qty, price):
+    """A ledger whose slice bought `qty` shares of SPY at `price` (its cash is 2000 less the cost)."""
+    (env / "p").mkdir(exist_ok=True)
+    Ledger(env / "p" / "ledger.jsonl").append("fill", {"broker": "alpaca_paper", "symbol": "SPY", "side": "buy",
+                                                        "qty": qty, "price": price})
+
+
+def test_sizing_after_a_gain_targets_the_larger_slice_equity(env, capsys):
+    # 10 shares bought at 100 (cash 1000) are worth 1200 at 120: the slice is $2,200 (a $200 gain), on a
+    # $100,000 account. Target 2200 / (120 * 1.005) = 18.242 shares; 10 held, so buy 8.242 (not sized to $2,000).
+    _slice_bought(env, 10.0, 100.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="10")])
+    assert go(env, trading=t, data=FlatData(120.0)) == 0
     orders = intended(env)
-    assert len(orders) == 1 and orders[0]["side"] == "sell" and orders[0]["symbol"] == "SPY"
-    assert orders[0]["qty"] == pytest.approx(1.808639, abs=1e-9)
-    assert "equity 2000.00" in capsys.readouterr().out
+    assert len(orders) == 1 and orders[0]["side"] == "buy" and orders[0]["symbol"] == "SPY"
+    want = int(2200.0 / (120.0 * 1.005) * 1e6) / 1e6
+    assert orders[0]["qty"] == pytest.approx(want - 10.0, abs=1e-6)
+    assert "equity 2200.00" in capsys.readouterr().out
 
 
-def test_pin_sizing_after_a_loss_buys_back_up_to_two_thousand(env):
-    # A41: the same 19.9 shares fall to $60 and are worth $1,194. Buy-and-hold buys 13.267495 shares (about
-    # $796) to be back at 2000 / (60 * 1.005) = 33.167495 shares, $1,990: the loss is topped up from the account.
-    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="19.9")])
-    assert go(env, trading=t, data=FlatData(60.0)) == 0
+def test_sizing_after_a_loss_targets_the_smaller_slice_equity(env, capsys):
+    # 20 shares bought at 100 (cash 0) fall to 50 and are worth 1000: a $1,000 loss. Target exposure is $1,000:
+    # 1000 / (50 * 1.005) = 19.900497 shares, so 0.099503 is sold; nothing is topped up from the account.
+    _slice_bought(env, 20.0, 100.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="20")])
+    assert go(env, trading=t, data=FlatData(50.0)) == 0
     orders = intended(env)
-    assert len(orders) == 1 and orders[0]["side"] == "buy"
-    assert orders[0]["qty"] == pytest.approx(13.267495, abs=1e-9)
-    assert orders[0]["qty"] * 60.0 == pytest.approx(796.05, abs=0.01)
-    assert (19.9 + orders[0]["qty"]) * 60.0 == pytest.approx(1990.05, abs=0.01)
+    assert len(orders) == 1 and orders[0]["side"] == "sell"
+    want = int(1000.0 / (50.0 * 1.005) * 1e6) / 1e6
+    assert orders[0]["qty"] == pytest.approx(20.0 - want, abs=1e-6)
+    assert "equity 1000.00" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("account, sized", [(100_000.0, 2000.0), (2000.0, 2000.0), (2000.01, 2000.0),
                                             (1999.99, 1999.99), (1500.0, 1500.0), (500.0, 500.0)])
-def test_pin_sizing_equity_is_the_lower_of_account_and_two_thousand(env, capsys, account, sized):
-    # A48: at or above $2,000 the sizing equity is exactly $2,000; below it, the account's equity.
+def test_first_run_sizing_is_two_thousand_and_never_above_the_account(env, capsys, account, sized):
+    # A48, ADR-0058: with no fills the slice is exactly $2,000; the account's equity bounds it from above.
     t = FakeTrading(equity=account)
     assert go(env, trading=t, data=FlatData(100.0)) == 0
     assert f"equity {sized:.2f}," in capsys.readouterr().out
@@ -705,6 +741,26 @@ def test_pin_sizing_equity_is_the_lower_of_account_and_two_thousand(env, capsys,
     assert len(orders) == 1 and orders[0]["side"] == "buy"
     want = int(sized / (100.0 * 1.005) * 1e6) / 1e6
     assert orders[0]["qty"] == pytest.approx(want, abs=1e-6)
+
+
+def test_sizing_is_never_above_the_account_equity_after_a_gain(env, capsys):
+    # The slice reads $2,200 but the account holds only $2,100: the account's equity bounds the sizing.
+    _slice_bought(env, 10.0, 100.0)
+    t = FakeTrading(equity=2100.0, positions=[NS(symbol="SPY", qty="10")])
+    assert go(env, trading=t, data=FlatData(120.0)) == 0
+    assert "equity 2100.00," in capsys.readouterr().out
+    want = int(2100.0 / (120.0 * 1.005) * 1e6) / 1e6
+    assert intended(env)[0]["qty"] == pytest.approx(want - 10.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("price", [10.0, 5.0])
+def test_a_slice_with_no_equity_left_refuses_to_size(env, capsys, price):
+    # 20 shares bought at 110 (cash -200) are worth 200 at 10 (equity 0) and 100 at 5 (equity -100): a slice at or
+    # below zero is not sized on; the owner decides (fail closed, no orders).
+    _slice_bought(env, 20.0, 110.0)
+    t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="20")])
+    assert go(env, "--submit", trading=t, data=FlatData(price)) == 2
+    assert "refusing to size" in capsys.readouterr().err and t.submitted == []
 
 
 # --- 25.17 (P4-B, D56): a holding the rule no longer names ---
@@ -783,10 +839,11 @@ def test_a29_net_quantity_a_symbol_the_ledger_bought_and_sold_is_left_alone(env,
 def test_a29_net_quantity_the_run_sells_only_the_ledgers_share_of_a_larger_holding(env, capsys):
     _seed_fill(env, "SPY", "buy", 1.0)
     t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="500")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
-    assert _sent(t)[("SPY", "sell")] == pytest.approx(1.0)
-    left = _held_notes(env, "held_beyond_ledger")
-    assert [(n["symbol"], n["qty"]) for n in left] == [("SPY", pytest.approx(499.0))]
+    # 25.11 (ADR-0058): a holding that differs from the ledger's in a symbol the slice holds makes the slice
+    # unreadable, so the run refuses to size and sends nothing (it used to leave the outside shares alone).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
+
 
 
 def test_a29_net_quantity_partial_sell_history_sells_the_net(env):
@@ -801,9 +858,11 @@ def test_a29_net_quantity_partial_sell_history_sells_the_net(env):
 def test_a29_a_short_in_a_symbol_the_ledger_bought_is_left_alone(env, capsys):
     _seed_fill(env, "SPY", "buy", 5.0)
     t = FakeTrading(equity=100_000.0, positions=[NS(symbol="SPY", qty="-5")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
-    assert ("SPY", "buy") not in _sent(t) and ("SPY", "sell") not in _sent(t)
-    assert [n["symbol"] for n in _held_notes(env, "held_short_left_alone")] == ["SPY"]
+    # 25.11 (ADR-0058): a holding that differs from the ledger's in a symbol the slice holds makes the slice
+    # unreadable, so the run refuses to size and sends nothing (it used to leave the outside shares alone).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
+
 
 
 def test_a29_a_held_symbol_with_a_stale_newest_bar_stops_the_run_naming_it(env, capsys):
@@ -818,9 +877,10 @@ def test_a29_a_held_symbol_with_a_stale_newest_bar_stops_the_run_naming_it(env, 
 def test_a29_a_crypto_pair_the_ledger_bought_is_left_alone_and_noted(env, capsys):
     _seed_fill(env, "BTC/USD", "buy", 0.5)
     t = FakeTrading(equity=100_000.0, positions=[NS(symbol="BTCUSD", qty="0.5")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 0
-    assert [(s[1], s[2]) for s in t.submitted] == [("QQQ", "buy")]
-    assert [n["symbol"] for n in _held_notes(env, "held_not_ticker_left_alone")] == ["BTCUSD"]
+    # 25.11 (ADR-0058): the ledger's BTC/USD and the broker's BTCUSD do not match as one position, so the slice
+    # is unreadable and the run refuses to size (it used to leave the pair alone and buy QQQ).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
 
 
 def test_a29_a_non_ticker_equity_is_not_called_a_crypto_pair(env, capsys):
@@ -851,17 +911,19 @@ def _old_open_sell(env, qty=10.0):
     return o
 
 
-def test_a29_a_dropped_symbols_open_sell_of_its_own_means_the_outside_shares_are_not_sold(env):
+def test_a29_a_dropped_symbols_open_sell_of_its_own_means_the_outside_shares_are_not_sold(env, capsys):
     # Ledger bought 10; its own sell of 10 is still open; 5 more came from outside (held 15).
     _seed_fill(env, "SPY", "buy", 10.0)
     o = _old_open_sell(env)
     t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
-    assert ("SPY", "sell") not in _sent(t)
-    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(15.0)]
+    # 25.11 (ADR-0058): a holding that differs from the ledger's in a symbol the slice holds makes the slice
+    # unreadable, so the run refuses to size and sends nothing (it used to leave the outside shares alone).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
 
 
-def test_a29_a_partly_filled_open_sell_of_its_own_leaves_nothing_of_the_ledgers_to_sell(env):
+
+def test_a29_a_partly_filled_open_sell_of_its_own_leaves_nothing_of_the_ledgers_to_sell(env, capsys):
     # Ledger bought 10, sold 4 (filled), 6 of the same sell still open (net 6); held 11.
     _seed_fill(env, "SPY", "buy", 10.0)
     _seed_fill(env, "SPY", "sell", 4.0)
@@ -869,18 +931,23 @@ def test_a29_a_partly_filled_open_sell_of_its_own_leaves_nothing_of_the_ledgers_
     o.filled_qty = "4"
     t = _OldSellOpen([o], status="partially_filled", filled="4", equity=100_000.0,
                      positions=[NS(symbol="SPY", qty="11", current_price="110")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
-    assert ("SPY", "sell") not in _sent(t)
-    assert [n["qty"] for n in _held_notes(env, "held_beyond_ledger")] == [pytest.approx(11.0)]
+    # 25.11 (ADR-0058): a holding that differs from the ledger's in a symbol the slice holds makes the slice
+    # unreadable, so the run refuses to size and sends nothing (it used to leave the outside shares alone).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
 
 
-def test_a29_an_open_sell_smaller_than_the_net_leaves_the_rest_of_the_net_to_sell(env):
+
+def test_a29_an_open_sell_smaller_than_the_net_leaves_the_rest_of_the_net_to_sell(env, capsys):
     # Net 10, an open sell of 4, held 15: the run sells 6 (10 - 4), the send-time cap (11) is not reached.
     _seed_fill(env, "SPY", "buy", 10.0)
     o = _old_open_sell(env, 4.0)
     t = _OldSellOpen([o], equity=100_000.0, positions=[NS(symbol="SPY", qty="15", current_price="110")])
-    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 0
-    assert _sent(t)[("SPY", "sell")] == pytest.approx(6.0)
+    # 25.11 (ADR-0058): a holding that differs from the ledger's in a symbol the slice holds makes the slice
+    # unreadable, so the run refuses to size and sends nothing (it used to leave the outside shares alone).
+    assert go(env, "--submit", "--symbol", "QQQ", trading=t, data=ManyData({"SPY": 110.0, "QQQ": 400.0})) == 2
+    assert t.submitted == [] and "refusing to size" in capsys.readouterr().err
+
 
 
 # --- 25.24 (X-E, X-F, D61, D62): the decision comes after the guard; a dry run writes no safety notes ---
@@ -904,6 +971,7 @@ def test_a38_a_submit_run_the_repeat_guard_refuses_writes_no_decision(env, monke
 
 
 def test_a39_a_submit_run_with_no_order_to_send_writes_dry_run_false_and_no_intended_orders(env):
+    _slice_holding_at_close(env, round(18.777597 * 0.2, 6))
     t = FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(round(18.777597 * 0.2, 6)))])
     assert go(env, "--submit", trading=t) == 0
     d = _decisions(env)
@@ -996,10 +1064,12 @@ def test_a5_one_share_less_at_the_broker_is_a_mismatch_naming_the_position(env, 
     _seed(env)
     t = Strict(equity=100_000.0, positions=[_held("SPY", 1.0, 100.0)])
     t.acct.cash = "99800.00"
-    assert go(env, trading=t, data=FlatData(100.0)) == 0                    # exit code unchanged
+    # 25.11 (ADR-0058): the reconcile report is written as before, then the unreadable slice refuses to size.
+    assert go(env, trading=t, data=FlatData(100.0)) == 2
     (rec,) = _recs(env)
     assert rec["ok"] is False and [d["item"] for d in rec["differences"]] == ["position:SPY"]
-    assert "reconcile: MISMATCH position:SPY" in capsys.readouterr().out
+    cap = capsys.readouterr()
+    assert "reconcile: MISMATCH position:SPY" in cap.out and "refusing to size" in cap.err
 
 
 def test_a5_a_mismatch_changes_no_order(env, monkeypatch):
@@ -1008,8 +1078,8 @@ def test_a5_a_mismatch_changes_no_order(env, monkeypatch):
         e = env / tag
         (e / "p").mkdir(parents=True)
         _seed(e)
-        t = Strict(equity=100_000.0, positions=[_held("SPY", 1.0, 100.0)])
-        t.acct.cash = "99800.00"
+        t = Strict(equity=100_000.0, positions=[_held("SPY", 2.0, 100.0)])
+        t.acct.cash = "99700.00"                  # a cash mismatch (the position agrees, so the slice is readable)
         (e / "exp").mkdir(); (e / "exp" / "0001-x.md").write_text("- status: shakedown\n")
         (e / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
         assert go(e, "--submit", trading=t, data=FlatData(100.0)) == 0
