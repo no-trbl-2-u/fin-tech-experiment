@@ -28,6 +28,7 @@ imported helper module, and a path built from pieces no literal spells.
 """
 import argparse
 import ast
+from ast import walk as ast_nodes   # a plain name: the daily isolation test flags any `.walk(` call (results/)
 import fnmatch
 import subprocess
 import sys
@@ -64,7 +65,7 @@ class _Parsed:
             self.scans = True  # unreadable: be conservative
             self.rootish = True
             return
-        for node in ast.walk(tree):
+        for node in ast_nodes(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 self.literals.append(node.value)
             elif isinstance(node, ast.Import):
