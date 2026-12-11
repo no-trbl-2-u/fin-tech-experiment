@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Weekly review __WEEK__</title>
+<style>
+/* Weekly review page (plan 38, chunk 38.6). One self-contained file: the two JSON blobs are filled in by
+   scripts/build_weekly_dashboard.py; every chart is drawn below from them. No network, no web fonts. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfbf8,#111317);--card:light-dark(#ffffff,#1a1d23);--ink:light-dark(#15171c,#eceef2);
+--mute:light-dark(#5a606b,#a3a9b5);--rule:light-dark(#dcdcd4,#2c313a);
+--a:light-dark(#2a6fb0,#6aa6e6);--b:light-dark(#7a8494,#8d96a6);--good:light-dark(#1c7c4f,#4cc58b);
+--bad:light-dark(#b3402a,#f08a6f);--warn:light-dark(#8a6100,#e3b341);--track:light-dark(#ebebe4,#262a32)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:0 max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
+.wrap{max-width:980px;margin:0 auto}
+header{padding:18px 0 8px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.1;margin:0 0 4px;letter-spacing:-.01em}
+.range{color:var(--mute);font-size:14px;margin:0}
+h2{font-size:20px;margin:28px 0 10px;padding-top:10px;border-top:2px solid var(--ink)}
+h3{font-size:14px;margin:0 0 6px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0;position:sticky;top:0;background:var(--bg);z-index:2;
+  border-bottom:1px solid var(--rule)}
+.tabs button{font:inherit;font-size:15px;font-weight:600;padding:9px 14px;border:1px solid var(--rule);border-radius:999px;
+  background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible,a:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+.panel[hidden]{display:none}
+.panel{padding-top:14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px}
+.tile .lab{color:var(--mute);font-size:13px}
+.tile .big{font-size:clamp(26px,6vw,34px);font-weight:750;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
+.tile .sub{color:var(--mute);font-size:13px;margin-top:2px}
+.tile .why{color:var(--mute);font-size:12px;margin-top:4px}
+.tile.unk .big{font-size:20px;color:var(--mute);font-weight:600}
+.card .tiles{grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.card .tile{padding:8px 10px}.card .tile .big{font-size:20px}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px}
+.card svg{display:block;width:100%;height:auto;overflow:visible}
+.card .cap{color:var(--mute);font-size:13px;margin:6px 0 0}
+.card .unk{color:var(--mute);font-size:15px;margin:6px 0 0}
+svg text{fill:var(--ink);font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+svg text.m{fill:var(--mute)}
+svg .tr{fill:var(--track)}
+svg .fa{fill:var(--a)}svg .fb{fill:var(--b)}svg .fg{fill:var(--good)}svg .fr{fill:var(--bad)}svg .fw{fill:var(--warn)}
+svg .ax{stroke:var(--mute);stroke-width:1}
+.dot{fill:var(--track);stroke:var(--b);stroke-width:1.5}.dot.on{fill:var(--a);stroke:var(--a)}.dot.miss{fill:none;stroke:var(--bad);stroke-width:2}
+.panel .norec{background:var(--card);border:1px dashed var(--b);border-radius:12px;padding:18px;font-size:18px}
+.note{margin:14px 0 0;padding:10px 14px;border-left:4px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.chip{font-size:13px;border:1px solid var(--rule);border-radius:999px;padding:3px 10px;background:var(--card)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.two ul{margin:0;padding-left:20px}.two li{margin:0 0 8px}
+.two .card.well{border-top:4px solid var(--good)}.two .card.not{border-top:4px solid var(--bad)}
+.sug{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.sug .card{display:flex;flex-direction:column;gap:6px}
+.kind{align-self:flex-start;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 9px;border-radius:999px;
+  border:1.5px solid currentColor}
+.kind.profit{color:var(--good)}.kind.organisation{color:var(--a)}.kind.speed{color:var(--warn)}.kind.cost{color:var(--bad)}
+.sug .what{font-size:16px;font-weight:600}
+.sug .meta{font-size:13px;color:var(--mute)}
+.conf{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.conf .bar{flex:1;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
+.conf .bar i{display:block;height:100%;background:var(--a);transform-origin:left center}
+footer{margin-top:30px;color:var(--mute);font-size:12px}
+.empty{color:var(--mute)}
+@media (prefers-reduced-motion:no-preference){
+ .tile,.card{animation:rise .45s ease-out both}
+ .tile:nth-child(2),.card:nth-child(2){animation-delay:.05s}.tile:nth-child(3),.card:nth-child(3){animation-delay:.1s}
+ .tile:nth-child(4),.card:nth-child(4){animation-delay:.15s}.tile:nth-child(5),.card:nth-child(5){animation-delay:.2s}
+ svg .grow{transform-box:fill-box;transform-origin:left center;animation:grow .7s ease-out both}
+ .conf .bar i{animation:grow .7s ease-out both}
+}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1 id="title">Weekly review</h1>
+<p class="range" id="range"></p>
+</header>
+<div class="tabs" role="tablist" aria-label="Views">
+<button role="tab" id="tab-buy_hold" aria-controls="view-buy_hold" aria-selected="true">Buy &amp; Hold</button>
+<button role="tab" id="tab-stock_daytrader" aria-controls="view-stock_daytrader" aria-selected="false">Stock day trader</button>
+<button role="tab" id="tab-crypto_trader" aria-controls="view-crypto_trader" aria-selected="false">Crypto trader</button>
+<button role="tab" id="tab-combined" aria-controls="view-combined" aria-selected="false">Combined</button>
+</div>
+<section class="panel" id="view-buy_hold" role="tabpanel" aria-labelledby="tab-buy_hold"></section>
+<section class="panel" id="view-stock_daytrader" role="tabpanel" aria-labelledby="tab-stock_daytrader" hidden></section>
+<section class="panel" id="view-crypto_trader" role="tabpanel" aria-labelledby="tab-crypto_trader" hidden></section>
+<section class="panel" id="view-combined" role="tabpanel" aria-labelledby="tab-combined" hidden></section>
+
+<h2>Retro</h2>
+<div class="two" id="retro"></div>
+<h2>Suggestions</h2>
+<div class="sug" id="suggestions"></div>
+<footer id="foot"></footer>
+</div>
+
+<script id="weekly-data" type="application/json">__WEEKLY_JSON__</script>
+<script id="retro-data" type="application/json">__RETRO_JSON__</script>
+<script>
+(function(){
+"use strict";
+var W = JSON.parse(document.getElementById("weekly-data").textContent);
+var R = JSON.parse(document.getElementById("retro-data").textContent);
+var NK = "not known";
+
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function isNum(v){return typeof v==="number" && isFinite(v);}
+function grp(s){return s.replace(/\B(?=(\d{3})+(?!\d))/g,",");}
+function usd(v){var a=Math.abs(v).toFixed(2).split("."); return (v<0?"-":"")+"$"+grp(a[0])+"."+a[1];}
+function susd(v){return (v>0?"+":"")+usd(v);}
+function pctPoints(v){return (v>0?"+":"")+v.toFixed(2)+"%";}      /* v already in percent */
+function pctFrac(v){return pctPoints(v*100);}                       /* v is a fraction */
+function num(v){return (Math.round(v)===v)?grp(String(v)):grp(v.toFixed(2));}
+function mins(v){return v.toFixed(1)+" min";}
+function sg(v){return v>0?"pos":(v<0?"neg":"");}
+
+/* A figure is {value, why}; a null value shows "not known" and says why in plain text and as a tooltip. */
+function tile(label, v, fmt, sub, why, sign){
+  if(!isNum(v)){
+    var w = why || "no reason given";
+    return '<div class="tile unk" title="'+esc(w)+'"><div class="lab">'+esc(label)+'</div><div class="big">'+NK+'</div><div class="why">'+esc(w)+'</div></div>';
+  }
+  return '<div class="tile"><div class="lab">'+esc(label)+'</div><div class="big '+(sign?sg(v):"")+'">'+esc(fmt(v))+'</div>'+
+    (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
+}
+function card(title, body, cap){
+  return '<div class="card"><h3>'+esc(title)+'</h3>'+body+(cap?'<p class="cap">'+esc(cap)+'</p>':'')+'</div>';
+}
+function unknown(why){return '<p class="unk" title="'+esc(why||"")+'">'+NK+(why?': '+esc(why):'')+'</p>';}
+
+/* Horizontal bars. items: [{label, value, cls, text}]. Handles negative values with a zero line. */
+function bars(items, opts){
+  opts = opts||{};
+  var rows = items.filter(function(i){return isNum(i.value);});
+  if(!rows.length) return unknown(opts.why);
+  var LW=112, RW=70, W0=360, bw=W0-LW-RW, rh=30, H=rows.length*rh+4;
+  var min=0,max=0; rows.forEach(function(r){min=Math.min(min,r.value);max=Math.max(max,r.value);});
+  var span=(max-min)||1, zx=LW+(-min/span)*bw, out='';
+  rows.forEach(function(r,i){
+    var y=2+i*rh, w=Math.abs(r.value)/span*bw, x=r.value<0?zx-w:zx;
+    var lab=String(r.label); if(lab.length>17) lab=lab.slice(0,16)+"…";
+    var tx=Math.max(r.value<0?x-4:x+w+4, 0), anchor=r.value<0?"end":"start";
+    if(r.value<0 && x-4<LW+30){tx=x+w+4;anchor="start";}
+    out+='<text x="0" y="'+(y+17)+'">'+esc(lab)+'</text>'+
+      '<rect class="tr" x="'+LW+'" y="'+(y+4)+'" width="'+bw+'" height="18" rx="3"></rect>'+
+      '<rect class="grow '+(r.cls||"fa")+'" x="'+x.toFixed(2)+'" y="'+(y+4)+'" width="'+Math.max(w,r.value===0?0:2).toFixed(2)+'" height="18" rx="3"></rect>'+
+      '<text x="'+tx.toFixed(2)+'" y="'+(y+17)+'" text-anchor="'+anchor+'">'+esc(r.text)+'</text>';
+  });
+  if(min<0) out+='<line class="ax" x1="'+zx.toFixed(2)+'" x2="'+zx.toFixed(2)+'" y1="0" y2="'+H+'"></line>';
+  return '<svg viewBox="0 0 '+W0+' '+H+'" role="img" aria-label="'+esc(opts.aria||"bar chart")+'">'+out+'</svg>';
+}
+/* A row of dots: total circles, the first `done` filled, the rest outlined as missed. */
+function dots(done, total, label){
+  if(!isNum(done)||!isNum(total)||total<=0) return unknown();
+  var out='', n=Math.min(total,31);
+  for(var i=0;i<n;i++){out+='<circle class="dot '+(i<done?"on":"miss")+'" cx="'+(14+i*28)+'" cy="16" r="9"></circle>';}
+  return '<svg viewBox="0 0 '+Math.max(360,n*28+8)+' 32" role="img" aria-label="'+esc(label)+'">'+out+'</svg>';
+}
+function chips(list){
+  if(!list||!list.length) return '<p class="empty">none</p>';
+  return '<div class="chips">'+list.map(function(x){return '<span class="chip">'+esc(x)+'</span>';}).join("")+'</div>';
+}
+function entries(o){return Object.keys(o||{}).sort().map(function(k){return [k,o[k]];});}
+
+function noRecord(t){return '<div class="norec"><strong>No record:</strong> '+esc(t.reason||"no reason given")+'</div>';}
+
+function potView(t){
+  var pot=t.pot||{}, tr=t.trades||{}, ses=t.sessions||{}, ar=t.average_r||{};
+  var why=pot.why||pot.note||"";
+  var h='<div class="tiles">'+
+    tile("Profit / loss", pot.pnl_usd, susd, null, why, true)+
+    tile("Profit / loss %", pot.pnl_pct, pctPoints, null, why, true)+
+    tile("Trades opened", tr.entries, num)+
+    tile("Wins / losses", isNum(tr.wins)&&isNum(tr.losses)?tr.wins:null, function(){return tr.wins+" / "+tr.losses;}, tr.round_trips!=null?tr.round_trips+" closed":null, "no trade count in the file")+
+    tile("Average R", ar.value, function(v){return v.toFixed(2);}, null, ar.why, true);
+  if(isNum(t.fees_paid_usd)) h+=tile("Fees paid", t.fees_paid_usd, usd);
+  h+='</div><div class="charts">';
+  h+=card("Pot, start vs end", bars([{label:"Start",value:pot.equity_start_usd,cls:"fb",text:isNum(pot.equity_start_usd)?usd(pot.equity_start_usd):""},
+      {label:"End",value:pot.equity_end_usd,cls:(isNum(pot.pnl_usd)&&pot.pnl_usd<0)?"fr":"fg",text:isNum(pot.equity_end_usd)?usd(pot.equity_end_usd):""}],{why:why,aria:"pot start and end"}),
+      pot.note||"");
+  h+=card("Wins vs losses", bars([{label:"Wins",value:tr.wins,cls:"fg",text:String(tr.wins)},{label:"Losses",value:tr.losses,cls:"fr",text:String(tr.losses)},
+      {label:"Flat",value:tr.flat,cls:"fb",text:String(tr.flat)}],{why:"no trade count in the file",aria:"wins and losses"}),tr.note||"");
+  var ref=entries(t.refusals_by_code).map(function(e){return {label:e[0],value:e[1],cls:"fw",text:String(e[1])};});
+  h+=card("Refusals by reason", ref.length?bars(ref,{aria:"refusals by reason"}):'<p class="empty">no refusals</p>');
+  var cat=entries(t.trades_by_catalyst).map(function(e){return {label:e[0],value:e[1]&&e[1].trades,cls:"fa",text:String(e[1]&&e[1].trades)};});
+  h+=card("Trades by catalyst", cat.length?bars(cat,{aria:"trades by catalyst"}):'<p class="empty">none</p>');
+  h+=card("Sessions run", isNum(ses.run)&&isNum(ses.due)?dots(ses.run,ses.due,"sessions run of due"):unknown("no session count in the file"),
+      isNum(ses.run)&&isNum(ses.due)?ses.run+" of "+ses.due+" due":"");
+  var op=t.pot&&t.pot.open_positions_end;
+  h+=card("Open at the end", chips(op));
+  return h+'</div>';
+}
+
+function buyHoldView(t){
+  var pe=t.paper_equity||{}, fw=t.forward||{}, fl=t.fills||{}, mr=t.missed_runs||{};
+  var dueN=(mr.due||[]).length, missN=(mr.missed||[]).length;
+  var h='<div class="tiles">'+
+    tile("Paper profit / loss", pe.pnl_usd, susd, null, pe.why, true)+
+    tile("Paper profit / loss %", pe.pnl_pct, pctPoints, null, pe.why, true)+
+    tile("Rule return", fw.rule_return, pctFrac, fw.rule_label||null, fw.why, true)+
+    tile("SPY, same days", fw.spy_return, pctFrac, null, fw.why, true)+
+    tile("Fills", fl.count, num, isNum(fl.buys)?fl.buys+" buys, "+fl.sells+" sells":null)+
+    '</div><div class="charts">';
+  h+=card("Pot, start vs end", bars([{label:"Start",value:pe.start,cls:"fb",text:isNum(pe.start)?usd(pe.start):""},
+      {label:"End",value:pe.end,cls:(isNum(pe.pnl_usd)&&pe.pnl_usd<0)?"fr":"fg",text:isNum(pe.end)?usd(pe.end):""}],{why:pe.why,aria:"pot start and end"}));
+  h+=card("Rule vs SPY", bars([{label:"Rule",value:isNum(fw.rule_return)?fw.rule_return*100:null,cls:"fa",text:isNum(fw.rule_return)?pctFrac(fw.rule_return):""},
+      {label:"SPY",value:isNum(fw.spy_return)?fw.spy_return*100:null,cls:"fb",text:isNum(fw.spy_return)?pctFrac(fw.spy_return):""}],{why:fw.why,aria:"rule against SPY"}),
+      fw.base_date?fw.base_date+" to "+fw.end_date:"");
+  h+=card("Buys vs sells", bars([{label:"Buys",value:fl.buys,cls:"fg",text:String(fl.buys)},{label:"Sells",value:fl.sells,cls:"fr",text:String(fl.sells)}],{why:"no fill count in the file",aria:"buys and sells"}));
+  h+=card("Runs done", dueN?dots(dueN-missN,dueN,"runs done of due"):unknown("no run list in the file"), dueN?(dueN-missN)+" of "+dueN+" due; "+missN+" missed":"");
+  var rule=t.rule_in_force;
+  h+=card("Rule in force", rule?'<p>'+esc([rule.symbol,rule.strategy].filter(Boolean).join(" ")+(isNum(rule.vol_target)?" , vol target "+(rule.vol_target*100).toFixed(0)+"%":""))+'</p>':unknown(t.rule_in_force_why),
+      (t.rule_changes&&t.rule_changes.length)?t.rule_changes.length+" change(s) this week":"no change this week");
+  return h+'</div>';
+}
+
+function combinedView(c, costs){
+  var h='<div class="tiles">'+
+    tile("Start", c.start_usd, usd)+tile("End", c.end_usd, usd)+
+    tile("Difference", c.difference_usd, susd, null, null, true)+
+    tile("SPY, same days", c.spy_return, pctFrac, null, c.spy_why, true)+'</div>';
+  h+='<div class="charts">';
+  h+=card("Pots, start vs end", bars([{label:"Start",value:c.start_usd,cls:"fb",text:isNum(c.start_usd)?usd(c.start_usd):""},
+      {label:"End",value:c.end_usd,cls:(isNum(c.difference_usd)&&c.difference_usd<0)?"fr":"fg",text:isNum(c.end_usd)?usd(c.end_usd):""}],{aria:"combined pots start and end"}),
+      "Counted: "+((c.tracks_counted||[]).join(", ")||"none"));
+  var absent=c.tracks_absent||[];
+  h+=card("Not counted", absent.length?'<ul>'+absent.map(function(a){return '<li><strong>'+esc(a.track)+'</strong>: '+esc(a.why)+'</li>';}).join("")+'</ul>':'<p class="empty">all three counted</p>');
+  var mw=entries(costs&&costs.minutes_by_workflow).map(function(e){return {label:e[0],value:e[1],cls:"fa",text:mins(e[1])};}).sort(function(a,b){return b.value-a.value;});
+  h+=card("Actions minutes by workflow", mw.length?bars(mw,{why:costs&&costs.why,aria:"minutes by workflow"}):unknown(costs&&costs.why),
+      costs&&isNum(costs.total_minutes)?"Total "+mins(costs.total_minutes)+" in "+costs.runs+" runs":"");
+  var tr=(costs&&costs.tests_runs)||{};
+  h+=card("Test runs", '<div class="tiles">'+tile("Runs", tr.count, num)+tile("Average", tr.average_minutes, mins, null, tr.why)+
+      tile("Failed runs", costs&&costs.failed_runs, num)+'</div>');
+  var cu=(costs&&costs.claude_usage)||{};
+  h+=card("Claude usage", isNum(cu.value)?'<p>'+esc(num(cu.value))+'</p>':unknown(cu.why));
+  h+='</div><p class="note">'+esc(c.note||"")+'</p>';
+  return h;
+}
+
+function setup(){
+  var t=W.tracks||{};
+  document.title="Weekly review "+W.week;
+  document.getElementById("title").textContent="Weekly review "+W.week;
+  document.getElementById("range").textContent=W.from_utc+"  to  "+W.to_utc;
+  function body(t, f){return t&&t.status==="no_record"?noRecord(t):(t?f(t):noRecord({reason:"track missing from the weekly file"}));}
+  document.getElementById("view-buy_hold").innerHTML=body(t.buy_hold,buyHoldView);
+  document.getElementById("view-stock_daytrader").innerHTML=body(t.stock_daytrader,potView);
+  document.getElementById("view-crypto_trader").innerHTML=body(t.crypto_daytrader||t.crypto_trader,potView);
+  document.getElementById("view-combined").innerHTML=combinedView(W.combined||{}, W.costs||{});
+  function list(a){return a&&a.length?'<ul>'+a.map(function(x){return '<li>'+esc(x)+'</li>';}).join("")+'</ul>':'<p class="empty">nothing listed</p>';}
+  document.getElementById("retro").innerHTML=
+    '<div class="card well"><h3>Went well</h3>'+list(R.went_well)+'</div><div class="card not"><h3>Did not</h3>'+list(R.did_not)+'</div>';
+  document.getElementById("suggestions").innerHTML=(R.suggestions||[]).map(function(s){
+    return '<div class="card"><span class="kind '+esc(s.kind)+'">'+esc(s.kind)+'</span><div class="what">'+esc(s.what)+'</div>'+
+      '<div class="conf"><span>Confidence '+esc(s.confidence)+'</span><span class="bar"><i style="width:'+Math.max(0,Math.min(100,+s.confidence||0))+'%"></i></span></div>'+
+      '<div class="meta"><strong>Needs:</strong> '+esc(s.needs)+'</div><div class="meta"><strong>Source:</strong> '+esc(s.source)+'</div></div>';
+  }).join("")||'<p class="empty">no suggestions</p>';
+  var g=W.generated_by||{};
+  document.getElementById("foot").textContent="Built from "+(g.script||"the weekly file")+". Suggestions are text only; nothing here changes a rule, limit or order.";
+}
+
+var ids=["buy_hold","stock_daytrader","crypto_trader","combined"];
+function show(id){
+  ids.forEach(function(k){
+    var on=k===id;
+    document.getElementById("view-"+k).hidden=!on;
+    document.getElementById("tab-"+k).setAttribute("aria-selected",on?"true":"false");
+    document.getElementById("tab-"+k).tabIndex=on?0:-1;
+  });
+}
+setup();
+ids.forEach(function(k,i){
+  var b=document.getElementById("tab-"+k);
+  b.addEventListener("click",function(){show(k);});
+  b.addEventListener("keydown",function(e){
+    var j=e.key==="ArrowRight"?i+1:(e.key==="ArrowLeft"?i-1:-1);
+    if(j>=0&&j<ids.length){show(ids[j]);document.getElementById("tab-"+ids[j]).focus();}
+  });
+});
+var h=(location.hash||"").slice(1); show(ids.indexOf(h)>=0?h:ids[0]);
+})();
+</script>
+</body>
+</html>
