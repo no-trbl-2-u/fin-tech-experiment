@@ -26,6 +26,7 @@ a refusal). Raw output goes under results/analysis-bar-sim-<date>/, never a top-
 network, nothing from the holdout. Standard library and numpy.
 """
 import argparse
+import functools
 import json
 import math
 import sys
@@ -64,14 +65,19 @@ def cand_rule(i):
     return {"symbol": "SPY", "strategy": "trend_weekly", "weeks": 10 + i}
 
 
-def sessions(n, start=date(2026, 12, 3)):
-    """`n` weekday dates as ISO strings."""
+@functools.lru_cache(maxsize=None)
+def _sessions_tuple(n, start):
     out, d = [], start
     while len(out) < n:
         if d.weekday() < 5:
             out.append(d.isoformat())
         d += timedelta(days=1)
-    return out
+    return tuple(out)
+
+
+def sessions(n, start=date(2026, 12, 3)):
+    """`n` weekday dates as ISO strings (worked out once per `n`; the list is a fresh copy)."""
+    return list(_sessions_tuple(n, start))
 
 
 def rng_for(name, extra=0, seed=SEED):
@@ -355,7 +361,9 @@ def strided_pass(eq, big_n, looks=A10_LOOKS, real=False):
     """(paths,) True where candidate 1 passes on any of `looks`: by the copy, or with real=True by the real function."""
     if not real:
         return vec_pass(eq, [big_n])[big_n][:, 0, :][:, list(looks)].any(axis=1)
-    return np.array([any(real_evidence(eq[p], t, 1, big_n)["passed"] for t in looks) for p in range(eq.shape[0])])
+    # one array object per path: real_evidence keeps its built curves by the array's identity (eq[p] is a new view each time)
+    return np.array([any(real_evidence(path, t, 1, big_n)["passed"] for t in looks)
+                     for path in (eq[p] for p in range(eq.shape[0]))])
 
 
 NEAR_KINDS = (("lead_1e-9_unrounded", {"lead": 1e-9}),
@@ -641,30 +649,37 @@ def _counts_row(name, k, rho, grow, structure, label, bar, paths, changes, looks
     return row
 
 
-def run_process_cell(name, k, rho, grow, structure, paths, horizon, looks=PROC_LOOKS, bar=None, seed=SEED,
-                     labels=("K+1", 168)):
-    """Rows (one per N) of one cell of the process: changes per path by each look, through the copy."""
+def run_process_cell_bars(name, k, rho, grow, structure, paths, horizon, looks=PROC_LOOKS, bars=(None,), seed=SEED,
+                          labels=("K+1", 168)):
+    """`run_process_cell` for several bars at once: {bar: rows}. The curves and their moments do not hang on the bar,
+    so they are drawn and worked out once for all of `bars`; each bar's rows are the rows a run of that bar alone gives."""
     avail = proc_avail(k, grow)
     m_all = len(avail)
     m = int((avail <= horizon).sum())                    # a rule that joins after the horizon changes nothing
     sharpes = [0.7] * m_all
     n_ts = {lab: proc_n(avail[:m], horizon, lab) for lab in labels}
-    per = {lab: [] for lab in labels}
+    per = {(bar, lab): [] for bar in bars for lab in labels}
     sub = max(1, PROC_SUB_ELEMS // (m * horizon))
     for eq in proc_batches(name, sharpes, rho, paths, horizon, seed, structure):
         eq = eq[:, :m]
         for lo in range(0, eq.shape[0], sub):
             part = eq[lo:lo + sub]
             mom = _stats(part, spread=False)
-            for lab in labels:
-                st = proc_static(part, avail[:m], n_ts[lab], bar, stats=mom)
-                _, hist = run_process(st)
-                cum = np.cumsum(hist, axis=1)
-                per[lab].append(np.stack([cum[:, L] for L in looks], axis=1))
-                del st
-    bar_v = DSR_BAR if bar is None else bar
-    return [_counts_row(name, k, rho, grow, structure, lab, bar_v, paths, np.concatenate(per[lab]), looks, horizon)
-            for lab in labels]
+            for bar in bars:
+                for lab in labels:
+                    st = proc_static(part, avail[:m], n_ts[lab], bar, stats=mom)
+                    _, hist = run_process(st)
+                    cum = np.cumsum(hist, axis=1)
+                    per[(bar, lab)].append(np.stack([cum[:, L] for L in looks], axis=1))
+                    del st
+    return {bar: [_counts_row(name, k, rho, grow, structure, lab, DSR_BAR if bar is None else bar, paths,
+                              np.concatenate(per[(bar, lab)]), looks, horizon) for lab in labels] for bar in bars}
+
+
+def run_process_cell(name, k, rho, grow, structure, paths, horizon, looks=PROC_LOOKS, bar=None, seed=SEED,
+                     labels=("K+1", 168)):
+    """Rows (one per N) of one cell of the process: changes per path by each look, through the copy."""
+    return run_process_cell_bars(name, k, rho, grow, structure, paths, horizon, looks, (bar,), seed, labels)[bar]
 
 
 def run_process_cells(cells, paths, horizon, looks=PROC_LOOKS, bar=None, seed=SEED, workers=1):
