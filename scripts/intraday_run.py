@@ -34,6 +34,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -449,17 +450,28 @@ def _turning_points(seq):
     return out
 
 
+# What an Account needs from its asset class: the sizing and governor call, the fill price, the fee of a buy and of a sell,
+# a trade's net P&L, the day's slots and the order-skip names. The stock one is the default; crypto_sim.OPS is the crypto one
+# (spec 36, chunk 36.5). Every stock number is unchanged: a stock fee is the flat commission.
+STOCK_OPS = SimpleNamespace(
+    plan_order=lambda *a, **k: sim.plan_order(*a, **k), fill_price=lambda *a, **k: sim.fill_price(*a, **k),
+    buy_fee=lambda costs, qty, fill: costs.commission_usd, sell_fee=lambda costs, qty, fill: costs.commission_usd,
+    trade_net=lambda rec, costs: score._trade_pnl(rec, costs)[0], slots=lambda close: clock.slots(close),
+    order_skips=sim.ORDER_SKIPS)
+
+
 class Account:
     """One run: a version at one risk setting and one cost kind, on its own virtual account. Each day it sizes the
     day's trades in entry order from the account's equity and cash at that moment, asks the governor, and settles."""
 
-    def __init__(self, version, rule, settings, costs, limits, baseline):
+    def __init__(self, version, rule, settings, costs, limits, baseline, ops=STOCK_OPS):
         self.version, self.rule, self.settings, self.costs, self.limits = version, rule, settings, costs, limits
+        self.ops = ops
         self.size = settings.account_size
         self.eq = self.peak = self.size
         self.derisk = self.halt = self.perm = False
         self.trades, self.marks = [], [(baseline, float(self.size))]
-        self.order_skips = Counter({k: 0 for k in sim.ORDER_SKIPS})
+        self.order_skips = Counter({k: 0 for k in ops.order_skips})
         self.counts = Counter({"daily_stop": 0, "halt": 0})
 
     def _extra(self, equity, realized):
@@ -480,13 +492,13 @@ class Account:
             # at an open (a gap through the stop, the flat bar). A stop or target hit inside a bar is not known yet.
             for p in [p for p in live if p["exit_time"] < t.entry_time
                       or (p["exit_time"] == t.entry_time and p["outcome"] in AT_OPEN)]:
-                cash += p["n"] * p["xf"] - c.commission_usd
+                cash += p["n"] * p["xf"] - self.ops.sell_fee(c, p["n"], p["xf"])
                 realized += p["net"]
                 orders_today += 1
                 live.remove(p)
             equity = eq0 + realized
-            r = sim.plan_order(sym, t.entry, t.stop, self.settings, c, equity, cash, orders_today,
-                               self._extra(equity, realized), self.limits)
+            r = self.ops.plan_order(sym, t.entry, t.stop, self.settings, c, equity, cash, orders_today,
+                                    self._extra(equity, realized), self.limits)
             if r.skip is not None:
                 self.order_skips[r.skip] += 1
                 if r.decision is not None:
@@ -494,11 +506,11 @@ class Account:
                     self.counts["daily_stop"] += any(x.startswith("daily loss stop") for x in why)
                     self.counts["halt"] += any(x.startswith("drawdown halt") for x in why)
                 continue
-            ef, xf = sim.fill_price("buy", t.entry, c), sim.fill_price("sell", t.exit, c)
+            ef, xf = self.ops.fill_price("buy", t.entry, c), self.ops.fill_price("sell", t.exit, c)
             rec = {"date": day, "symbol": sym, "shares": r.shares, "trade": t, "equity": equity}
-            cash -= r.shares * ef + c.commission_usd
+            cash -= r.shares * ef + self.ops.buy_fee(c, r.shares, ef)
             orders_today += 1
-            p = {"n": r.shares, "ef": ef, "xf": xf, "net": score._trade_pnl(rec, c)[0], "entry_time": t.entry_time,
+            p = {"n": r.shares, "ef": ef, "xf": xf, "net": self.ops.trade_net(rec, c), "entry_time": t.entry_time,
                  "exit_time": t.exit_time, "outcome": t.outcome, "bars": bars, "last": t.entry}
             live.append(p)
             done.append(p)
@@ -511,7 +523,7 @@ class Account:
     def _marks(self, day, close, eq0, done):
         """Equity at each 5-minute close from the first entry to the last exit, positions marked at the bar's close
         (entry costs paid, exit costs not yet), reduced to its turning points."""
-        slots = clock.slots(close)
+        slots = self.ops.slots(close)
         a = min(p["entry_time"] for p in done)
         b = max(p["exit_time"] for p in done)
         seq = [float(eq0)]
@@ -523,7 +535,7 @@ class Account:
                 elif slot >= p["entry_time"]:
                     bar = p["bars"].get(slot)
                     p["last"] = bar.close if bar is not None else p["last"]
-                    e += p["n"] * (sim._dec(p["last"]) - p["ef"]) - self.costs.commission_usd
+                    e += p["n"] * (sim._dec(p["last"]) - p["ef"]) - self.ops.buy_fee(self.costs, p["n"], p["ef"])
             seq.append(float(e))
         seq.append(float(eq0 + sum((p["net"] for p in done), Decimal(0))))
         self.marks += [(day, v) for v in _turning_points(seq)[1:]]
