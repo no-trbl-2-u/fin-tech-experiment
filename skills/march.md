@@ -220,14 +220,15 @@ export GH_TOKEN=$(awk -F= '/^GH_TOKEN=/ {sub(/^GH_TOKEN=/, ""); print; exit}' .e
 export GH_REPO=$(awk -F= '/^GH_REPO=/ {sub(/^GH_REPO=/, ""); print; exit}' .env)
 GH_REPO=${GH_REPO:-no-trbl-2-u/fin-tech-experiment}
 
-unlabeled=$(gh issue list --repo "$GH_REPO" --state open \
-  --search "-label:triage:loop-queued -label:triage:planned -label:triage:needs-user -label:triage:closed -label:triage:reviewed -label:loop:opened" \
-  --json number --jq 'length' 2>/dev/null || echo 0)
+# Trusted authors only (.github/trusted-authors.json): an
+# outsider's issue never wakes the triage lane.
+unlabeled=$(node scripts/trust.mjs issues --count --repo "$GH_REPO" --state open \
+  --search "-label:triage:loop-queued -label:triage:planned -label:triage:needs-user -label:triage:closed -label:triage:reviewed -label:loop:opened" 2>/dev/null || echo 0)
 
 # Concierge lane — loop:do outranks everything, even labeled
 # issues; the user said "this one, now".
-urgent=$(gh issue list --repo "$GH_REPO" --state open \
-  --label loop:do --json number --jq 'length' 2>/dev/null || echo 0)
+urgent=$(node scripts/trust.mjs issues --count --repo "$GH_REPO" --state open \
+  --label loop:do 2>/dev/null || echo 0)
 ```
 
 If `urgent > 0` or `unlabeled > 0`:
@@ -482,7 +483,7 @@ data/BACKLOG.md                      # pending data work
 plan/CRITIQUE.md                     # critique queue + last-pass metadata
 
 # External signals
-gh issue list ...                    # unlabeled count
+node scripts/trust.mjs issues ...   # unlabeled count, trusted authors only
 pnpm deploy:check                    # green-deploy condition
 
 # Skills it dispatches into

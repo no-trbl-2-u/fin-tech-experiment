@@ -74,6 +74,8 @@ It answers `hold` when: `gh` is missing, slow or fails on any call; a reply is n
 
 `--print-input` prints the list as JSON, not the word (exit 1 and nothing on stdout on a failure). Pipe it only in Git Bash, never in PowerShell 5.1.
 
+The script adds the author rule: a pull request whose author is not in `.github/trusted-authors.json` (the owner and Claude's own accounts) is `hold` whatever it changes, exit 0, with one stderr line naming the author. A missing author is a stranger. The repository may be public; such a pull request also waits on the `author-gate` required check (`.github/workflows/author-gate.yml`), which passes only on the owner's approving review of the newest commit.
+
 The skill adds one rule on top: a pull request that already carries the `plot` label is `hold`. A stacked pull request (base not `main`) is reviewed, but auto-merge is not switched on for it.
 
 `base.sha` can be older than the merge base of the base branch and the head. A spec's old text is read at the merge base, so a pull request that reverts a design change made on `main` since `base.sha` is `hold`; read against `base.sha` it would look unchanged. `auto` needs the spec's text outside `## Chunks` to be the same at the merge base and at the head commit.

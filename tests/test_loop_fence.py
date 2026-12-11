@@ -36,6 +36,8 @@ GROUP_3 = (
     ".github/workflows/heartbeat.yml",
     ".github/workflows/verify-data.yml",
     ".github/workflows/daytrade-flatten.yml",
+    ".github/workflows/author-gate.yml",
+    ".github/trusted-authors.json",
     ".claude/settings.json",
 )
 GROUP_4 = ("paper-ledger", "paper-config", "daily-sim")

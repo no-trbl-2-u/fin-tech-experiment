@@ -229,7 +229,7 @@ jobs:
             echo "Nothing is retried by hand here; fix the cause, then run the workflow again (a second run does nothing"
             echo "when the pot is flat). Paper account only."
           } > "$RUNNER_TEMP/alert-body.txt"
-          N="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$KEY in:title" --json number,title \
+          N="$(gh issue list --author app/github-actions --repo "$GITHUB_REPOSITORY" --state open --search "$KEY in:title" --json number,title \
                  --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
           if [ -n "$N" ]; then
             gh issue comment "$N" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/alert-body.txt"

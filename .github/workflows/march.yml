@@ -446,7 +446,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          existing=$(gh issue list --search 'in:title "Cloud build tick crashed" state:open' --json number --jq 'length')
+          existing=$(gh issue list --author app/github-actions --search 'in:title "Cloud build tick crashed" state:open' --json number --jq 'length')
           if [ "$existing" -eq 0 ]; then
             gh issue create \
               --title "Cloud build tick crashed: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \

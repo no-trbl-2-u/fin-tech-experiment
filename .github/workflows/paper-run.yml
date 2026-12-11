@@ -259,7 +259,7 @@ jobs:
         run: |
           set -e
           TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
-          N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+          N="$(gh issue list --author app/github-actions --state open --search "$KEY in:title" --json number,title \
                  --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
           if [ -n "$N" ]; then
             gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"

@@ -57,11 +57,16 @@ ACTIONS = ROOT / ".github" / "actions"
 
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
 # fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
+# ADR-0060 (owner, 2026-12-11, the repository may go public): daily-sim, daytrade-flatten, heartbeat and paper-run
+# look up their open alert issue by the Actions bot author (`--author app/github-actions`), so a stranger's issue
+# with the same title cannot swallow an alert; their ids are the new files'. author-gate.yml is pinned here as a
+# non-loop workflow: the required check that holds a pull request from outside .github/trusted-authors.json.
 EXISTING = {
-    "daytrade-flatten.yml": "e5d95b0842693a79579a4deb0223b589c89eec79",
-    "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
-    "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
-    "paper-run.yml": "230b8874e73284abe349634d3e6a620752b9b53c",
+    "author-gate.yml": "55a6e337540b3c53c63fc80139d1f69909e86180",
+    "daytrade-flatten.yml": "50f7bb0fbd6e8c196953587ebf30c6bf4873bd91",
+    "daily-sim.yml": "d54b5e0430c3b43e4f555853114bab612d64fe12",
+    "heartbeat.yml": "ca9275e4787855aa8ba437badd8fa5a59b98fa51",
+    "paper-run.yml": "1a43831050b27494954bde154128d6308792a703",
     "tests.yml": "49e59e8f33073d3b6f85308bb5fcfff9f9c86e46",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }

@@ -62,6 +62,7 @@ import pr_hold  # noqa: E402
 HOLD = pr_hold.HOLD
 AUTO = pr_hold.AUTO
 REPO = "repos/{owner}/{repo}"  # gh fills the placeholders in from the checkout or GH_REPO
+TRUST_FILE = Path(__file__).resolve().parent.parent / ".github" / "trusted-authors.json"
 GH_TIMEOUT_SECONDS = 120
 
 
@@ -176,9 +177,35 @@ def _merge_base(pull, head, run):
     return sha
 
 
+def normalise_login(login):
+    """`app/github-actions` (gh CLI) and `github-actions[bot]` (REST) are one account."""
+    s = str(login or "").strip().lower()
+    return f"{s[4:]}[bot]" if s.startswith("app/") else s
+
+
+def load_trusted(path=TRUST_FILE):
+    """The logins in .github/trusted-authors.json, normalised. ValueError when it has none."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    logins = data.get("logins") if isinstance(data, dict) else None
+    if not isinstance(logins, list) or not logins:
+        raise ValueError(f"{path} lists no logins")
+    return {normalise_login(x) for x in logins}
+
+
+def _author(pull):
+    user = pull.get("user") if isinstance(pull, dict) else None
+    login = user.get("login") if isinstance(user, dict) else None
+    return login if isinstance(login, str) else ""
+
+
 def hold_input(number, run=run_gh, expect_head=None):
     """Make the gh calls for pull request `number` and return the hold rule's input.
-    GhError or ValueError when anything is missing or wrong.
+    GhError or ValueError when anything is missing or wrong."""
+    return _read(number, run, expect_head)[0]
+
+
+def _read(number, run=run_gh, expect_head=None):
+    """(the hold rule's input, the pull request's author login).
 
     Every file is read at one head: the pull request is read first, the file list and the texts
     after it, and the pull request again at the end. A head that moved is an error naming both."""
@@ -221,16 +248,28 @@ def hold_input(number, run=run_gh, expect_head=None):
     again, _ = _pull_head(number, run)
     if again != head:
         raise ValueError(f"the head moved while the pull request was read: {head}, then {again}")
-    return build_items(pages, texts)
+    return build_items(pages, texts), _author(pull)
 
 
 def answer(number, run=run_gh, expect_head=None):
     """(`hold` or `auto`, reason). The reason is empty when the hold rule gave the answer, and says
     what went wrong when it could not: then the word is `hold`. Never raises."""
+    return _answer(number, run, expect_head)[:2]
+
+
+def _answer(number, run=run_gh, expect_head=None, trusted=None):
+    """(word, reason, note). The note is set when the word is `hold` because the author is not in
+    .github/trusted-authors.json: the repository may be public, and a stranger's pull request waits
+    for the owner whatever it changes. A missing author is a stranger."""
     try:
-        return pr_hold.decide(hold_input(number, run, expect_head)), ""
+        items, author = _read(number, run, expect_head)
+        word = pr_hold.decide(items)
+        if not author or normalise_login(author) not in (trusted if trusted is not None else load_trusted()):
+            who = _name(author) if author else "unknown"
+            return HOLD, "", f"the author {who} is not in .github/trusted-authors.json: the owner reviews it"
+        return word, "", ""
     except Exception as e:  # anything at all is a hold
-        return HOLD, f"{type(e).__name__}: {e}" if not isinstance(e, (GhError, ValueError)) else str(e)
+        return HOLD, f"{type(e).__name__}: {e}" if not isinstance(e, (GhError, ValueError)) else str(e), ""
 
 
 def main(argv=None, run=run_gh):
@@ -250,8 +289,10 @@ def main(argv=None, run=run_gh):
         sys.stdout.buffer.write(json.dumps(items, ensure_ascii=True, indent=1).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
         return 0
-    word, why = answer(args.number, run, args.expect_head)
+    word, why, note = _answer(args.number, run, args.expect_head)
     print(word)
+    if note:
+        print(f"pr_review_input: hold, {note}", file=sys.stderr)
     if why:
         print(f"pr_review_input: hold, no answer from the hold rule: {why}", file=sys.stderr)
         return 1

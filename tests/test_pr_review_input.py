@@ -50,12 +50,14 @@ class FakeGh:
     call names as `merge_base_commit`, the commit the file list is a diff from (27.5)."""
 
     def __init__(self, pages, texts=None, *, changed_files=None, head=HEAD, base=BASE, fail_on=None,
-                 files_reply=None, merge_base=MERGE_BASE, heads=None, compare_reply=None, base_ref="main"):
+                 files_reply=None, merge_base=MERGE_BASE, heads=None, compare_reply=None, base_ref="main",
+                 author="no-trbl-2-u"):
         self.pages, self.texts, self.head, self.base = pages, texts or {}, head, base
         self.changed_files = sum(len(p) for p in pages) if changed_files is None else changed_files
         self.fail_on, self.files_reply, self.calls = fail_on, files_reply, []
         self.merge_base, self.heads, self.compare_reply, self.base_ref = merge_base, heads or [head], compare_reply, base_ref
         self.pull_reads = 0
+        self.author = author
 
     def __call__(self, args):
         assert isinstance(args, list) and all(isinstance(a, str) for a in args)
@@ -79,7 +81,8 @@ class FakeGh:
         head = self.heads[min(self.pull_reads, len(self.heads) - 1)]
         self.pull_reads += 1
         return json.dumps({"number": 7, "changed_files": self.changed_files,
-                           "head": {"sha": head}, "base": {"sha": self.base, "ref": self.base_ref}}).encode("utf-8")
+                           "head": {"sha": head}, "base": {"sha": self.base, "ref": self.base_ref},
+                           **({"user": {"login": self.author}} if self.author is not None else {})}).encode("utf-8")
 
 
 # --- build_items: the pure part ---
@@ -427,3 +430,30 @@ def test_main_prints_one_stderr_line_for_such_a_name_and_the_answer_stays_hold(c
     assert pri.main(["7"], run=gh) == 1
     out = capsys.readouterr()
     assert out.out == "hold\n" and len(out.err.splitlines()) == 1 and "\x1b" not in out.err
+
+
+# --- the author gate: the repository may be public (.github/trusted-authors.json) ---
+
+@pytest.mark.parametrize("author", ["no-trbl-2-u", "github-actions[bot]", "claude[bot]", "No-Trbl-2-U"])
+def test_a_trusted_author_gets_the_hold_rules_answer(author):
+    assert pri.answer(7, FakeGh([[api("src/x.py")]], author=author)) == ("auto", "")
+
+
+@pytest.mark.parametrize("author", ["stranger", "no-trbl-2-u-fork", "", None])
+def test_a_stranger_or_a_missing_author_is_hold_even_for_plain_code(author):
+    word, why, note = pri._answer(7, FakeGh([[api("src/x.py")]], author=author))
+    assert (word, why) == ("hold", "")
+    assert "trusted-authors.json" in note
+
+
+def test_main_says_why_a_strangers_pull_request_holds_and_exits_0(capsys):
+    assert pri.main(["7"], run=FakeGh([[api("src/x.py")]], author="stranger")) == 0
+    out = capsys.readouterr()
+    assert out.out == "hold\n"
+    assert "stranger" in out.err and "owner reviews it" in out.err
+
+
+def test_the_committed_allowlist_names_the_owner_and_the_actions_bot():
+    trusted = pri.load_trusted()
+    assert {"no-trbl-2-u", "github-actions[bot]"} <= trusted
+    assert pri.normalise_login("app/github-actions") in trusted
