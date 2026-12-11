@@ -5,7 +5,7 @@
 
 pot_usd: 2000                 # ADR-0049 item 1: its own virtual $2,000 inside the Alpaca paper account.
 risk_per_trade_pct: 0.5       # ADR-0049 item 2: % of the pot at risk a trade ($10). Never above limits.yaml's own.
-max_trades_per_day: null      # ADR-0051 (Proposed): no daily cap. ADR-0049 item 2 set 3. A positive integer sets a cap.
+max_trades_per_day: null      # ADR-0052 (Proposed): no daily cap. ADR-0049 item 2 set 3. A positive integer sets a cap.
 max_position_usd: 500         # ADR-0049 item 2: at most $500 in one position.
 long_only: true               # CHARTER.md s2, ADR-0049 (unchanged): no shorting. Only true is accepted.
 whole_shares: true            # Owner, round 9 brief: whole shares only. Only true is accepted.

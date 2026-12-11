@@ -66,6 +66,8 @@ Written before the first session. What changed, and why: the owner's answers of 
 - **The ledger travels.** `scripts/daytrade_ledger.py pull` and `push` carry the pot's ledger on the branch `daytrade-ledger` between the session and the flatten task. Counted each day: each pull and push outcome. A `diverged` pull or a refused push is a failure of the plumbing and is reported first.
 - **Armed for one day.** A one-time task starts the session at 09:15 New York time and a one-time task runs the flatten from 15:44 (it waits for 15:50). How to stop them: the owner disables or deletes the two scheduled tasks ("fin-tech day-trader session 2026-12-11", "fin-tech day-trader flatten 2026-12-11") in the Claude app before they fire. The schedule for every market day (A17) is not armed.
 
+- **No daily trade cap (ADR-0052, pull request 230, another session the same night).** `max_trades_per_day` is null. The line above that the limits include "trades a day" no longer applies; entries end with the entry window, cash, the daily loss stop, a latch or the governor's limit on orders a day. Counted each day as before: decisions, orders and fills by half hour.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.

@@ -12,7 +12,7 @@ from engine.daytrade import pot
 ROOT = Path(__file__).resolve().parent.parent
 LIMITS = governor.load_limits(ROOT / "config" / "limits.yaml")
 import dataclasses as _dc
-CFG = _dc.replace(dt.load(), max_trades_per_day=3)  # tests assume a cap of 3 (live config has none, ADR-0051)
+CFG = _dc.replace(dt.load(), max_trades_per_day=3)  # tests assume a cap of 3 (live config has none, ADR-0052)
 B = CFG.broker
 
 
