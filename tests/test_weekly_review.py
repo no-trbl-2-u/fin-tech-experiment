@@ -1,4 +1,4 @@
-"""Plan 38, chunks 38.2, 38.3 and 38.5 (A2, A3, A5, A6, A7, A8): scripts/weekly_review.py adds up a week of paper results.
+"""Plan 38, chunks 38.2, 38.3, 38.4 and 38.5 (A2, A3, A4, A5, A6, A7, A8): scripts/weekly_review.py adds up a week of paper results.
 
 Everything runs on the hand-made records in tests/fixtures/weekly/ (hash chains built with the repo's own hashing,
 checked by a test). No network, no keys, no git except one throwaway repository made in tmp_path.
@@ -280,23 +280,147 @@ def test_A3_the_week_start_and_end_equity_follow_the_pot_alone(tmp_path):
     assert (st["equity_start_usd"], st["equity_end_usd"]) == (round(s0.equity, 6), round(s1.equity, 6))
 
 
-# ---- the crypto trader: the seam --------------------------------------------------------------------------------------------
+# ---- A4: the crypto trader ----------------------------------------------------------------------------------------------------
 
-def test_the_crypto_track_is_no_record_with_the_fixed_reason_when_no_ledger_is_given(tmp_path):
-    t = weekly(tmp_path)["tracks"]["crypto_trader"]
-    assert t == {"status": "no_record", "reason": "crypto trader's records are not on main (spec 37)"}
+COIN = ("--coin-ledger", FX / "coin_ledger.jsonl")
 
 
-def test_the_crypto_seam_takes_ledger_lines_and_builds_no_figures_yet(tmp_path):
+def coin(tmp_path, *extra, week=WEEK, out_name="c"):
+    code, res, out_dir = run(tmp_path, *COIN, *extra, week=week, out_name=out_name)
+    assert code == 0, res
+    return json.loads((out_dir / f"{week}.json").read_text(encoding="utf-8"))["tracks"]["crypto_trader"]
+
+
+def test_the_crypto_track_is_no_record_when_no_ledger_is_given_and_the_others_stay_whole(tmp_path):
+    t = weekly(tmp_path)["tracks"]
+    assert t["crypto_trader"] == {"status": "no_record", "reason": "no source given for this record"}
+    assert t["stock_daytrader"]["status"] == "ok" and t["buy_hold"]["status"] == "ok"
+
+
+def test_A4_the_crypto_trader_figures_with_fees_from_the_fixture_ledger(tmp_path):
+    c = coin(tmp_path)
+    assert c["status"] == "ok"
+    pot = c["pot"]          # 2000 + 2.9663 realized on 12-04 at the start; BTC held at its stop 49000 at the end
+    assert pot["pot_usd"] == 2000.0 and pot["equity_start_usd"] == 2002.9663
+    assert pot["realized_usd"] == 129.275 and pot["pnl_usd"] == 106.825 and pot["equity_end_usd"] == 2109.7913
+    assert pot["pnl_pct"] == pytest.approx(106.825 / 2002.9663 * 100, abs=1e-5)
+    assert pot["open_positions_end"] == ["BTC/USD"] and pot["equity_basis_end"] == "conservative"
+    # fees: ETH buy 7.5 and sell 7.98 (0.25% each), SOL's own fee_usd 2.5 and 2.37, BTC buy 2.5
+    assert c["fees_paid_usd"] == 22.85 and c["fees"]["usd"] == 22.85 and c["fees"]["fills"] == 5
+    assert c["trades"]["entries"] == 3 and c["trades"]["round_trips"] == 2
+    assert (c["trades"]["wins"], c["trades"]["losses"], c["trades"]["flat"]) == (1, 1, 0)
+    assert c["average_r"]["trades_counted"] == 2 and c["average_r"]["value"] == pytest.approx(0.3725, abs=1e-4)
+    assert c["refusals_by_code"] == {"daily_loss_stop": 2, "quote_stale": 1}
+    assert c["days_flat_at_close"] == {"count": 3, "of_sessions_run": 4,
+                                       "dates": ["2026-12-07", "2026-12-08", "2026-12-09"]}
+    s = c["sessions"]
+    assert s["run"] == 4 and s["due"] == 7 and s["run_dates"] == ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-11"]
+    assert s["missed_dates"] == ["2026-12-05", "2026-12-06", "2026-12-10"]    # the stock pot's 12-10 record is not its
+
+
+def test_A4_the_weekly_figures_match_the_pots_own_state_and_day_reports(tmp_path):
+    """The figures are the pot's and the day report's, not a second calculation: compare them with those modules run
+    on the same ledger (the account read is left out: broker_orders=None)."""
+    from datetime import timedelta
+    from engine.cryptotrade import config as cc, pot as cpot, report as creport
+    c = coin(tmp_path)
+    recs, err = wr.parse_ledger((FX / "coin_ledger.jsonl").read_text(encoding="utf-8"))
+    assert err is None
+    cfg = cc.load()
     f, t, _ = wr.week_range(WEEK)
-    assert wr.crypto_figures([{"a": 1}, {"b": 2}], f, t)["records_seen"] == 2
-    assert wr.crypto_figures([], f, t)["status"] == "no_record"
-    code, _r, out_dir = run(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
-    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
-    assert c["status"] == "no_record" and c["records_seen"] == 1 and "38.4" in c["reason"]
-    code, _r, out_dir = run(tmp_path, "--coin-ledger", tmp_path / "missing.jsonl", out_name="o2")
-    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
-    assert c["status"] == "no_record" and "missing.jsonl" in c["reason"]
+    s0 = cpot.compute(recs, cfg, f - timedelta(microseconds=1))
+    s1 = cpot.compute(recs, cfg, t - timedelta(microseconds=1))
+    assert (c["pot"]["equity_start_usd"], c["pot"]["equity_end_usd"]) == (round(float(s0.equity), 6),
+                                                                         round(float(s1.equity), 6))
+    reps = [creport.build_report(recs, cfg, f.date() + timedelta(days=k), {}, {}, {}, None) for k in range(7)]
+    assert round(sum(r["fees"]["usd"] for r in reps), 4) == c["fees_paid_usd"]
+    assert sum(r["fills"] for r in reps) == c["fees"]["fills"]
+    closed = [x for r in reps for x in r["trades"] if x["outcome"] != "open" and x["exit_time"] >= f.isoformat()
+              and x["exit_time"] < t.isoformat()]
+    assert len({(x["client_order_id"], x["entry_time"]) for x in closed}) == c["trades"]["round_trips"]
+    assert round(sum(r["pot"]["realized_today"] for r in reps), 4) == pytest.approx(c["pot"]["realized_usd"], abs=1e-3)
+    for r in reps:
+        for k, v in r["refusals"].items():
+            assert c["refusals_by_code"][k] >= v
+
+
+def test_A4_the_next_week_holds_the_trade_sent_after_midnight_and_this_week_does_not(tmp_path):
+    nxt = coin(tmp_path, week="2026-W51", out_name="n")
+    assert nxt["trades"]["entries"] == 1 and nxt["trades"]["round_trips"] == 0
+    assert nxt["average_r"]["value"] is None and nxt["average_r"]["why"] == "no closed trade in the week"
+    assert nxt["sessions"]["run_dates"] == ["2026-12-12"]
+    assert nxt["pot"]["equity_start_usd"] == 2109.7913
+
+
+def test_A4_a_week_with_nothing_in_it_is_ok_with_zero_counts_and_a_null_r_with_a_why(tmp_path):
+    c = coin(tmp_path, week="2026-W52", out_name="e")
+    assert c["status"] == "ok" and c["fees_paid_usd"] == 0.0 and c["fees"]["fills"] == 0
+    assert c["trades"]["entries"] == 0 and c["sessions"]["run"] == 0 and c["refusals_by_code"] == {}
+    assert c["average_r"] == {"value": None, "trades_counted": 0, "why": "no closed trade in the week"}
+    assert c["pot"]["pnl_usd"] == 0.0 and c["days_flat_at_close"]["count"] == 0
+
+
+def test_A4_a_ledger_that_holds_only_a_dry_run_is_ok_with_the_pot_unchanged(tmp_path):
+    only = [r for r in (FX / "coin_ledger.jsonl").read_text(encoding="utf-8").splitlines()
+            if '"dry_run"' in r]
+    assert len(only) == 1
+    one = json.loads(only[0])
+    one.update(seq=1, prev_hash=GENESIS)
+    one["hash"] = _hash(one)
+    p = tmp_path / "dry.jsonl"
+    p.write_text(json.dumps(one, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    c = coin(tmp_path)
+    code, res, out_dir = run(tmp_path, "--coin-ledger", p, out_name="d")
+    d = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["crypto_trader"]
+    assert code == 0 and d["status"] == "ok"
+    assert d["pot"]["equity_start_usd"] == d["pot"]["equity_end_usd"] == 2000.0 and d["fees_paid_usd"] == 0.0
+    assert d["trades"]["entries"] == 0 and d["sessions"]["run"] == 1 and d["days_flat_at_close"]["count"] == 1
+
+
+def test_A5_a_missing_or_unreadable_crypto_record_is_no_record_with_a_reason_and_leaves_the_rest(tmp_path):
+    code, res, out_dir = run(tmp_path, *all_inputs(), "--coin-ledger", tmp_path / "missing.jsonl")
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))
+    c = doc["tracks"]["crypto_trader"]
+    assert code == 0 and c["status"] == "no_record" and "missing.jsonl" in c["reason"]
+    assert doc["tracks"]["stock_daytrader"]["status"] == "ok" and doc["tracks"]["buy_hold"]["status"] == "ok"
+    bad = tmp_path / "bad.jsonl"                                  # a chain that does not hold
+    lines = (FX / "coin_ledger.jsonl").read_text(encoding="utf-8").splitlines()
+    assert '"price":"50000"' in lines[1]
+    lines[1] = lines[1].replace('"price":"50000"', '"price":"40000"')
+    bad.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    code, res, out_dir = run(tmp_path, *all_inputs(), "--coin-ledger", bad, out_name="o2")
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))
+    assert doc["tracks"]["crypto_trader"]["status"] == "no_record" and "hash chain" in doc["tracks"]["crypto_trader"]["reason"]
+    assert doc["tracks"]["stock_daytrader"]["status"] == "ok"
+
+
+def test_A5_a_ledger_the_pot_cannot_work_is_no_record(tmp_path):
+    # a sell of coins never bought: the pot fails closed, so the week gives no figures rather than a guess
+    p = tmp_path / "oversold.jsonl"
+    r = {"seq": 1, "ts_utc": "2026-12-08T15:00:00+00:00", "kind": "fill", "prev_hash": GENESIS,
+         "payload": {"broker": "alpaca_paper_cdt", "client_order_id": "cdt-x", "symbol": "BTC/USD", "side": "sell",
+                     "qty": "1", "price": "50000"}}
+    r["hash"] = _hash(r)
+    p.write_text(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    code, res, out_dir = run(tmp_path, "--coin-ledger", p)
+    c = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["crypto_trader"]
+    assert code == 0 and c["status"] == "no_record" and "pot cannot be worked" in c["reason"]
+    assert set(c) == {"status", "reason"}
+
+
+def test_A4_two_runs_on_the_same_crypto_ledger_write_the_same_bytes(tmp_path):
+    code1, _r, d1 = run(tmp_path, *all_inputs(), *COIN, out_name="r1")
+    code2, _r, d2 = run(tmp_path, *all_inputs(), *COIN, out_name="r2")
+    assert code1 == code2 == 0
+    assert (d1 / f"{WEEK}.json").read_bytes() == (d2 / f"{WEEK}.json").read_bytes()
+    doc = json.loads((d1 / f"{WEEK}.json").read_text(encoding="utf-8"))
+    assert [s["name"] for s in doc["sources"]].count("coin_ledger") == 1
+
+
+def test_the_weekly_script_itself_names_nothing_of_the_crypto_pot():
+    src = (ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8")
+    assert not re.search(r"alpaca_paper_cdt|crypto-ledger|engine\.cryptotrade|crypto_daytrade|[\"']cdt-|cryptotrade", src)
+    assert "coin_track" in src
 
 
 # ---- A6: the combined view ----------------------------------------------------------------------------------------------------
@@ -305,11 +429,28 @@ def test_A6_combined_holds_start_end_difference_beside_spy_and_names_what_was_le
     c = weekly(tmp_path)["combined"]
     assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (1999.0, 1998.0, -1.0)
     assert c["tracks_counted"] == ["stock_daytrader"]
-    assert {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_trader"] == \
-        "crypto trader's records are not on main (spec 37)"
+    assert {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_trader"] == "no source given for this record"
     assert "starting-cash" in {a["track"]: a["why"] for a in c["tracks_absent"]}["buy_hold"]
     assert c["spy_return"] == pytest.approx(-0.05) and c["spy_why"] is None
     assert c["note"] == "A week of paper results is not evidence of an edge (ADR-0037)."
+
+
+def test_A6_combined_counts_the_crypto_pot_when_it_has_a_record(tmp_path):
+    doc = weekly(tmp_path, *COIN)
+    c = doc["combined"]
+    assert c["tracks_counted"] == ["stock_daytrader", "crypto_trader"]
+    assert c["start_usd"] == round(1999.0 + 2002.9663, 6) and c["end_usd"] == round(1998.0 + 2109.7913, 6)
+    assert c["difference_usd"] == round(c["end_usd"] - c["start_usd"], 6) == 105.825
+    assert [a["track"] for a in c["tracks_absent"]] == ["buy_hold"]
+    # the pot's own record is not touched by the sum
+    assert doc["tracks"]["crypto_trader"]["pot"]["equity_end_usd"] == 2109.7913
+
+
+def test_A6_a_crypto_track_with_no_record_is_absent_from_the_combined_view(tmp_path):
+    code, res, out_dir = run(tmp_path, *all_inputs(), "--coin-ledger", tmp_path / "missing.jsonl")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["combined"]
+    assert c["tracks_counted"] == ["stock_daytrader"] and (c["start_usd"], c["end_usd"]) == (1999.0, 1998.0)
+    assert "missing.jsonl" in {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_trader"]
 
 
 def test_A6_combined_sums_every_track_that_has_an_equity_figure():
@@ -519,6 +660,9 @@ def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
         if hit:
             bad[_rel(p)] = hit
     assert bad == {}
+    # the crypto pot's modules it uses are the read-only ones (config, the pot's state, the day report)
+    crypto_used = {m for p in files for m in _imports(p) if m.startswith("engine.cryptotrade")}
+    assert crypto_used and all(m.split(".")[2] in ("config", "pot", "report") for m in crypto_used if m.count(".") >= 2)
     # the day-trading modules it does use are the read-only ones
     used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
     assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",

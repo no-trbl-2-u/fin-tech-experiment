@@ -71,6 +71,11 @@ OTHER_MUST_HAVE = ("scripts/daily_paper_run.py", "scripts/build_dashboard.py", "
                    ".claude/skills/checkin-dashboard/SKILL.md", ".claude/skills/day-trader/SKILL.md",
                    ".github/workflows/daily-sim.yml", ".github/workflows/paper-run.yml",
                    ".github/workflows/daytrade-flatten.yml")
+# The one named exception (owner chose the named-exception shape on 2026-12-11 for the stock reader; the crypto session
+# agreed the same on 2026-12-11; plan 38 chunk 38.4, ADR-0059): the weekly review reads the crypto pot's ledger to add
+# the week up. It belongs to neither track, it only reads, and test_the_weekly_coin_reader_is_the_only_exception_and_it_
+# only_reads (below) pins that. Nothing else outside the crypto track may name the pot.
+WEEKLY_COIN_READER = ("scripts/weekly/coin_track.py",)
 SKILL_OF_THE_POT = ".claude/skills/crypto-trader/"       # the crypto pot's own skill, left out of the stock side
 
 CRYPTO_POT_GLOBS = ("engine/cryptotrade/*.py", "scripts/crypto_order.py", "scripts/crypto_flatten.py",
@@ -82,7 +87,7 @@ CRYPTO_POT_MUST_HAVE = ("engine/cryptotrade/pot.py", "engine/cryptotrade/config.
 
 
 def other_files():
-    skip = set(CRYPTO_POT_SCRIPTS)
+    skip = set(CRYPTO_POT_SCRIPTS) | set(WEEKLY_COIN_READER)
     files = [p for p in resolve(OTHER_GLOBS, skip) if not rel(p).startswith(SKILL_OF_THE_POT)]
     names = {rel(p) for p in files}
     missing = [m for m in OTHER_MUST_HAVE if m not in names]
@@ -199,6 +204,60 @@ def test_the_other_track_list_is_not_vacuous():
     assert not any(n.startswith("engine/cryptotrade/") for n in names)
     assert not (set(CRYPTO_POT_SCRIPTS) & names)
     assert "scripts/crypto_intraday_run.py" in names                         # plan 36's run is scanned, by name
+
+
+def test_the_weekly_coin_reader_is_the_only_exception_and_it_only_reads():
+    # Every Python file under a scripts subfolder is checked here (other_files() takes only scripts/*.py): the one named
+    # reader may name the pot, no other nested file may, so a second reader cannot hide one folder down.
+    nested = [p for p in ROOT.glob("scripts/**/*.py") if p.parent != ROOT / "scripts" and "__pycache__" not in p.parts]
+    assert nested and set(WEEKLY_COIN_READER) <= {rel(p) for p in nested}
+    naming = {rel(p) for p in nested if pot_mentions(p.read_text(encoding="utf-8")) or imports_crypto_pot(p.read_text(encoding="utf-8"))}
+    assert naming == set(WEEKLY_COIN_READER)
+    # the script that calls it keeps the pot's names out
+    assert pot_mentions((ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8")) == []
+    writers = {"engine.ledger", "engine.ledger_branch", "engine.safety", "engine.alpaca_adapter", "engine.broker",
+               "engine.cryptotrade.decision", "engine.cryptotrade.data", "engine.cryptotrade.coins", "subprocess",
+               "shutil", "requests", "urllib", "http"}
+    reads_only = {"engine.cryptotrade.config", "engine.cryptotrade.pot", "engine.cryptotrade.report"}
+    for name in WEEKLY_COIN_READER:
+        path = ROOT / name
+        assert path.is_file(), name
+        src = path.read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        mods = imported_modules(src)
+        assert sorted(m for m in mods if m in writers or m.split(".")[0] in writers
+                      or m.split(".")[-1].startswith("crypto_")) == []
+        assert {m for m in mods if m.startswith("engine.cryptotrade.") and m.count(".") == 2} == reads_only
+        assert imports_stock_pot(src) == []
+        report_calls = []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                f = n.func
+                called = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
+                assert called not in WRITE_METHODS | {"write_text", "write_bytes", "_write_head", "append", "unlink",
+                                                      "mkdir", "system", "Popen", "run", "urlopen"}, (name, called, n.lineno)
+                if called == "open":
+                    mode = n.args[1].value if len(n.args) > 1 and isinstance(n.args[1], ast.Constant) else "r"
+                    for k in n.keywords:
+                        if k.arg == "mode" and isinstance(k.value, ast.Constant):
+                            mode = k.value.value
+                    assert set(mode) <= set("rbt"), (name, mode, n.lineno)
+                if called == "build_report":
+                    report_calls.append(n)
+        # the account is never read: the day report is built with broker_orders=None
+        assert report_calls and all(len(c.args) == 7 and isinstance(c.args[6], ast.Constant) and c.args[6].value is None
+                                    for c in report_calls)
+        assert "from_ledger" not in src         # the pot's own file reader is not used: the ledger text comes from the caller
+
+
+def test_a_probe_naming_the_pot_in_another_script_would_be_caught(tmp_path):
+    """The exception is one file: the same name in any other scripts file is what the guard above refuses."""
+    assert pot_mentions('BR = "crypto-ledger"\n') and pot_mentions("import engine.cryptotrade.pot\n")
+    assert imports_crypto_pot("from engine.cryptotrade import pot")
+    for other in ("scripts/weekly_review.py", "scripts/weekly/stock_track.py"):
+        text = (ROOT / other).read_text(encoding="utf-8")
+        assert pot_mentions(text) == [] and imports_crypto_pot(text) == [], other
+        assert pot_mentions(text + '\nBR = "crypto-ledger"\n')
 
 
 # ---- no workflow runs a crypto pot script -------------------------------------------------------------------------------

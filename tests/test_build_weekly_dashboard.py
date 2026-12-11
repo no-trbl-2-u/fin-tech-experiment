@@ -168,3 +168,22 @@ def test_template_has_no_network_references_and_no_emoji():
     t = TEMPLATE.read_text(encoding="utf-8")
     assert not re.search(r"https?://|//cdn|@import|<link\b|src=\"[^_]", t)
     assert not [c for c in t if ord(c) > 0x2000 and c != "…" or ord(c) in range(0x1F000, 0x20000)]
+
+
+def test_the_crypto_trader_figures_and_fees_reach_the_page(tmp_path):
+    """Plan 38 chunk 38.4: the page reads the crypto track's fees (fees_paid_usd) and shows them as a tile, and a
+    retro may quote a figure that is in the crypto block of the weekly file."""
+    out = io.StringIO()
+    assert wr.main(["--week", WEEK, "--out-dir", str(tmp_path / "w"), "--coin-ledger", str(FX / "coin_ledger.jsonl")],
+                   out=out) == 0
+    wf = tmp_path / "w" / f"{WEEK}.json"
+    weekly = json.loads(wf.read_text(encoding="utf-8"))
+    c = weekly["tracks"]["crypto_trader"]
+    assert c["status"] == "ok" and c["fees_paid_usd"] == 22.85
+    retro = {"week": WEEK, "went_well": ["The crypto trader paid 22.85 dollars in fees."], "did_not": [],
+             "suggestions": []}
+    code, text, out_dir = build(tmp_path, wf, retro)
+    assert code == 0, text
+    html = (out_dir / f"weekly-{WEEK}.html").read_text(encoding="utf-8")
+    assert '"fees_paid_usd": 22.85' in html or '"fees_paid_usd":22.85' in html
+    assert 'tile("Fees paid", t.fees_paid_usd' in TEMPLATE.read_text(encoding="utf-8")
