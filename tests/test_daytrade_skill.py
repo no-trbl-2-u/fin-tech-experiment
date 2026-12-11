@@ -26,7 +26,7 @@ FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"
              r"place_crypto_order", r"robinhood", r"trader-broker", r"(?<![\w-])trader-(?:scanner|news|analyst|entry|exit|budget|risk|broker|alerts|timemachine|pelosi)", r"CLAUDE_SKILL_DIR",
              r"alpaca connector", r"close_position", r"cancel_order", r"cancel_all_orders",
              r"(?<![\w/])(?:scan|entry|exit|size|check|news|facts|broker|alerts|timemachine)\.py"]
-ORDER_SUBS = {"status", "buy", "refresh"}
+ORDER_SUBS = {"status", "buy", "refresh", "candidates"}
 DATA_SUBS = {"clock", "scan", "bars", "quote", "news", "filings"}
 LEDGER_SUBS = {"pull", "push"}
 
@@ -192,3 +192,57 @@ def test_earnings_already_out_may_trade_and_every_decision_is_tagged_by_catalyst
         assert tag in FLAT
     for word in ("a halt", "an offering", "a deal", "a legal or regulatory item"):     # still skipped
         assert word in FLAT
+
+
+def test_candidates_section_tells_when_to_record_and_with_which_codes():
+    from engine import analytics_shapes as shapes
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    for code in shapes.SKIP_REASONS:                     # the closed list, every code named
+        assert f"`{code}`" in c
+    assert "and no other word" in c and "refused and writes nothing" in c
+    for outcome in shapes.OUTCOMES:
+        assert f"`--outcome {outcome}`" in c
+    assert "when its fate is known, not before" in c
+    assert "first of the `codes` of a refused `buy`" in c
+    assert "A taken or refused candidate has no `--reason`" in c
+
+
+def test_helper_answers_are_recorded_with_the_mapped_verdict():
+    from engine import analytics_shapes as shapes
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    assert "`go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable`" in c
+    assert set(shapes.HELPER_VERDICTS) == {"go", "no_go", "unclear"}
+    for opt in ("--helper-verdict", "--helper-model", "--helper-seconds", "--helper-reread-agreed"):
+        assert f"`{opt}`" in c
+
+
+def test_candidates_add_never_blocks_or_precedes_a_buy_and_is_not_a_decision():
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    assert "never comes before a `buy` and never holds one up" in c
+    assert "not a reason to stop entering" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot or `buy`" in c
+    assert "Nothing in it is a rule, a limit or evidence of an edge." in c
+
+
+def test_candidates_commands_use_only_real_options_and_the_closed_list():
+    from engine import analytics_shapes as shapes
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "daytrade_order.py" and argv[0] == "candidates"]
+    assert len(seen) >= 4
+    outcomes = set()
+    for argv, line in seen:
+        a = PARSERS["daytrade_order.py"]().parse_args(argv)
+        assert a.candidates_command == "add" and a.symbol and a.outcome in shapes.OUTCOMES, line
+        outcomes.add(a.outcome)
+        if a.outcome == "skipped":
+            assert a.reason in shapes.SKIP_REASONS, line
+        if a.helper_verdict is not None:
+            assert a.helper_verdict in shapes.HELPER_VERDICTS, line
+    assert outcomes == set(shapes.OUTCOMES)
+
+
+def test_every_hard_limit_line_is_still_there():
+    for line in ("Never use any other order tool:", "Never cancel an order or sell a position by hand.",
+                 "Never retry a refused `buy` with changed numbers",
+                 "Never let a helper write a decision file, run `scripts/daytrade_order.py`",
+                 "Never put a key, token or account number in a file, a command or the note."):
+        assert line in FLAT

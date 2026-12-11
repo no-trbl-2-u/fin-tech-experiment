@@ -34,6 +34,7 @@ Orders and the pot, the only order path:
 python3 scripts/daytrade_order.py status
 python3 scripts/daytrade_order.py refresh
 python3 scripts/daytrade_order.py buy --decision data/daytrade/decisions/2026-12-10-1-AAPL.json
+python3 scripts/daytrade_order.py candidates add --symbol AAPL --outcome skipped --reason spread --scan-rank 3
 ```
 
 The pot's ledger, carried between sessions on its own branch (it sends nothing and reads no price):
@@ -63,6 +64,25 @@ What the session does with an answer:
 - An answer is good for 30 minutes from its oldest `fetched_at`. After that, run `news` and `filings` for that symbol again (yourself or with a new helper) before a `buy`.
 - No answer, a late answer, an answer that is not the one JSON object, an `unreadable`, or an answer naming a command other than the two above: the symbol is unread. Read it yourself or skip it. If a helper ran any other command, stop using helpers for the session and say so first in the note.
 - Count each helper's commands in the note's number of commands.
+
+## Candidates and helper answers (spec 40, A7)
+
+Each symbol you looked at is recorded as data, once, with `candidates add`. It appends one checked line to `results/daytrade/candidates/DATE.jsonl`. It is a local file append: it sends nothing, reads no key and does not touch the ledger, the pot or `buy`.
+
+```
+python3 scripts/daytrade_order.py candidates add --symbol AAPL --outcome taken --scan-rank 1
+python3 scripts/daytrade_order.py candidates add --symbol MSFT --outcome skipped --reason no_setup --scan-rank 4
+python3 scripts/daytrade_order.py candidates add --symbol NVDA --outcome refused --refusal-code price_moved --scan-rank 2
+python3 scripts/daytrade_order.py candidates add --symbol TSLA --outcome skipped --reason deal --scan-rank 5 --helper-verdict no_go --helper-model small-model --helper-seconds 41.5 --helper-reread-agreed yes
+```
+
+- Record a candidate when its fate is known, not before: `--outcome taken` after the `buy` came back with an order sent (in the dry session, after a dry `buy`); `--outcome skipped` with `--reason` the moment you drop the symbol; `--outcome refused` with `--refusal-code` set to the first of the `codes` of a refused `buy`. A taken or refused candidate has no `--reason`; a skipped one has no `--refusal-code`.
+- `--reason` is one of exactly these codes, and no other word: `halt`, `offering`, `deal`, `legal`, `earnings_to_come`, `spread`, `no_setup`, `helper_unreadable`, `cap`, `time`. Pick the nearest one (a halt, an offering, a deal, a legal or regulatory item, an earnings report still to come, a spread too wide, no setup, a helper answer that could not be read, a limit of the pot or the trade count, the time of day). A code outside the list is refused and writes nothing.
+- `--scan-rank` is the symbol's place in the `scan --top 10` list (1 is the first), left out when it did not come from the scan.
+- Record each helper's answer in the same call as its symbol's candidate line, with all of `--helper-verdict`, `--helper-model` and `--helper-seconds`. The verdict is `go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable` or an answer you cannot use. `--helper-model` is the model the helper ran on. `--helper-seconds` is the time from starting the helper to its answer. `--helper-reread-agreed` is `yes` when your own read of its `items` agreed with its verdict, `no` when it did not, and left out when you did not re-read them.
+- A bad record is refused with a JSON error and exit 1, and nothing is written. Fix the option once and run it again; if it fails again, say so in the note and go on.
+- `candidates add` never comes before a `buy` and never holds one up: run it after the order cycle of a taken symbol, and never wait on it. A failure of `candidates add` is not a reason to stop entering, and it is not a failure in the sense of the step "When a command fails".
+- A candidate is a record of what happened; it is not a decision. Nothing in it is a rule, a limit or evidence of an edge.
 
 ## Never
 
@@ -112,6 +132,6 @@ What the session does with an answer:
 10. **Watch.** Until the entry window closes, repeat: wait for the next 5-minute bar, run `refresh` then `status`, look at held symbols and at new candidates. After a position may have exited, run `refresh`. After a `refresh` that wrote anything, run `push`. Do not act on a held position: its stop and target are Alpaca's. Poll no faster than once a minute.
 11. **Stop entering** when the `entry_window` `last` time has passed, `trades_remaining` is zero, a latch is set, or `entries_blocked` is true. Keep running `refresh`, `push` and `status` about every 15 minutes. Run the last `refresh` and `push` no later than five minutes before `flat_by`; from then until the close run only `status` and `clock`, which write nothing, because the flatten task pulls the ledger, flattens and pushes it in that time. After the close run `pull` (it brings the flatten's records), then `refresh`, `status` and `push` once. A `pull` that says `diverged` is reported, not repaired. Whatever is still open then is reported, not handled by hand.
 12. **When a command fails.** A non-zero exit from `daytrade_data.py`, a failed `refresh` or a `status` with `ok` false: stop entering at once. Keep running `refresh` and `status` when they work. Do not work around the failure with another tool. Write it in the note with the command, the exit code and the `error` or `codes` text. If `status` cannot be read after two tries, end the session with the report.
-13. **Write the session note** to `data/daytrade/sessions/DATE.md` and give the same text as the last message. State: dry or live; start and end time; each candidate considered with the one-line reason it was taken or skipped; each decision file path and the `buy` outcome and codes; each refusal as given; positions at the end and `status` figures at the end; each failure; each helper started, its symbol, its verdict and whether its answer was used; each `pull` and `push` outcome; the number of commands run, helpers' included. The ledger, not the note, is the record of orders and fills.
+13. **Write the session note** to `data/daytrade/sessions/DATE.md` and give the same text as the last message. State: dry or live; start and end time; each candidate considered with the one-line reason it was taken or skipped; each decision file path and the `buy` outcome and codes; each refusal as given; positions at the end and `status` figures at the end; each failure; each helper started, its symbol, its verdict and whether its answer was used; each `candidates add` that failed; each `pull` and `push` outcome; the number of commands run, helpers' included. The ledger, not the note, is the record of orders and fills.
 
 Paper only. The pot is virtual, the account is the paper account, and nothing here moves money or touches a live account.
