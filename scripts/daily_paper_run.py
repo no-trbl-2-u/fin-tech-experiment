@@ -47,7 +47,7 @@ from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.reconcile import reconcile, record_starting_cash  # noqa: E402
 from engine.safety import Safety  # noqa: E402
-from engine.slice import slice_state  # noqa: E402
+from engine.slice import ledger_fills, slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
@@ -180,6 +180,28 @@ def note_slice(ledger, broker, symbol, last, account_equity, held, prices):
     return s
 
 
+def slice_view_of_held(ledger, held):
+    """25.11 (lead's call, keeps 25.17): what the account holds, as the slice may compare it with the ledger.
+    A long holding is capped at the ledger's net (outside extra shares are not the slice's and do not touch its
+    equity, which comes from the ledger's fills); a short, or a holding that is not a plain equity ticker (a crypto
+    pair), in a symbol the ledger holds is left alone, as `price_other_holdings` leaves it, so it counts as
+    matching; a symbol the ledger holds no net of is outside the slice. A symbol the ledger holds that the account
+    holds less of, or not at all, stays a difference: shares are missing and the slice cannot be read."""
+    _, lpos, _ = ledger_fills(list(ledger), PAPER_BROKER)
+    view = {}
+    for sym, q in held.items():
+        net = ledger_net_qty(ledger, sym)
+        if net <= 1e-9:
+            continue
+        if q < 0 or not paper_rules.is_equity_ticker(sym):
+            for lsym, lq in lpos.items():
+                if lsym.replace("/", "") == sym.replace("/", ""):
+                    view[lsym] = lq
+        else:
+            view[sym] = min(q, net)
+    return view
+
+
 def sizing_equity(s, account_equity):
     """25.11 (A18, ADR-0058): the equity the day's orders are sized on, the slice's own: $2,000 plus its realised
     and unrealised gains and losses (`slice_state`), never above the account's own equity. An empty ledger's
@@ -304,7 +326,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     account_equity = broker.equity()
     positions = broker.positions(prices)
     held = broker.held_positions()
-    slice_now = note_slice(ledger, broker, a.symbol, last, account_equity, held, prices)   # S5-A, 24.6
+    slice_now = note_slice(ledger, broker, a.symbol, last, account_equity, slice_view_of_held(ledger, held), prices)   # S5-A, 24.6
     equity = sizing_equity(slice_now, account_equity)    # refuses on an unreadable slice, before any order
     for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
         if abs(pending[sym]) > 1e-9:
