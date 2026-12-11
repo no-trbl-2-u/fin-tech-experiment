@@ -1,8 +1,8 @@
 # ADR-0052: The day-trading paper stage has no daily trade cap
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-11, in chat: "I accept ADR-0052 and ADR-0053")
 - Date: 2026-12-11
-- Decided by: owner (stated in chat 2026-12-11, and again in a question dialog the same night: "No cap"; becomes Accepted only when the owner sets it)
+- Decided by: owner (stated in chat 2026-12-11, and again in a question dialog the same night: "No cap")
 
 Numbered 0051 when first merged (pull request 230); renumbered 0052 because pull request 231 had merged an accepted ADR-0051 first. Nothing else in the decision changed.
 
