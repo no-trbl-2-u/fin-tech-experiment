@@ -22,6 +22,9 @@ from decimal import ROUND_FLOOR, Decimal
 from engine.intraday import clock
 
 Bar = namedtuple("Bar", "open high low close")
+# The day's shape (spec 36, chunk 36.4): the bar slots, the range's slots, the first slot, the flat slot, whether a bar
+# may trigger, and how a stop price is rounded down. `None` everywhere below means the New York one (`ny_shape`).
+DayShape = namedtuple("DayShape", "slots range_slots first flat range_minutes trigger_allowed floor_stop")
 Trade = namedtuple("Trade", "entry_time entry stop target exit_time exit outcome")
 DayResult = namedtuple("DayResult", "trade skip")
 
@@ -45,19 +48,6 @@ class SimError(ValueError):
     """Bad bars or settings. Nothing is simulated."""
 
 
-def _check_bars(bars, close):
-    valid = set(clock.slots(close))
-    for slot, b in bars.items():
-        if slot not in valid:
-            raise SimError(f"bar {slot} is not a 5-minute slot of a day closing {close}")
-        if not isinstance(b, Bar) or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in b):
-            raise SimError(f"bar {slot}: not four finite numbers")
-        if min(b) <= 0:
-            raise SimError(f"bar {slot}: prices must be positive")
-        if b.high < max(b.open, b.close, b.low) or b.low > min(b.open, b.close, b.high):
-            raise SimError(f"bar {slot}: high and low do not hold the open and close")
-
-
 def _dec(x):
     return Decimal(repr(x))                              # the price as written, not its binary expansion
 
@@ -66,29 +56,60 @@ def _floor_cent(x):
     return float(x.quantize(Decimal("0.01"), rounding=ROUND_FLOOR))
 
 
-def simulate_day(bars, close, range_minutes, target_r):
-    """Replay one stock on one session. Returns DayResult(trade, skip): exactly one of the two is not None."""
-    if target_r not in TARGET_RS:
-        raise SimError(f"target must be one of {TARGET_RS} R, not {target_r}")
+def ny_shape(close, range_minutes):
+    """The New York day of a stock: 09:30 open, the first 5, 15 or 30 minutes as the range, `close` 16:00 or 13:00."""
     try:
         range_slots = clock.range_slots(range_minutes)
         slots = clock.slots(close)
+        flat = clock.flat_time(close)
     except clock.ClockError as e:
         raise SimError(str(e)) from None
-    _check_bars(bars, close)
+    return DayShape(slots, range_slots, clock.OPEN, flat, range_minutes,
+                    lambda slot: clock.trigger_allowed(slot, close), _floor_cent)
 
-    if clock.OPEN not in bars:
+
+def _check_bars(bars, close, shape=None):
+    valid = set(shape.slots if shape is not None else clock.slots(close))
+    for slot, b in bars.items():
+        if slot not in valid:
+            raise SimError(f"bar {slot} is not a 5-minute slot of a day closing {close}" if shape is None
+                           else f"bar {slot} is not a 5-minute slot of this day")
+        if not isinstance(b, Bar) or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in b):
+            raise SimError(f"bar {slot}: not four finite numbers")
+        if min(b) <= 0:
+            raise SimError(f"bar {slot}: prices must be positive")
+        if b.high < max(b.open, b.close, b.low) or b.low > min(b.open, b.close, b.high):
+            raise SimError(f"bar {slot}: high and low do not hold the open and close")
+
+
+def simulate_day(bars, close, range_minutes, target_r, day_shape=None):
+    """Replay one stock on one session. Returns DayResult(trade, skip): exactly one of the two is not None.
+
+    `day_shape` (a DayShape) replaces the New York day: the crypto replay passes its UTC day and `close` is not read.
+    Without it nothing changes from the stock replay."""
+    if target_r not in TARGET_RS:
+        raise SimError(f"target must be one of {TARGET_RS} R, not {target_r}")
+    if day_shape is None:
+        shape = ny_shape(close, range_minutes)
+    else:
+        shape = day_shape
+        if shape.range_minutes != range_minutes:
+            raise SimError(f"range of {range_minutes} minutes does not match the day shape's {shape.range_minutes}")
+    range_slots, slots = shape.range_slots, shape.slots
+    _check_bars(bars, close, day_shape)
+
+    if shape.first not in bars:
         return DayResult(None, NO_OPEN_BAR)
     if any(s not in bars for s in range_slots):
         return DayResult(None, RANGE_BAR_MISSING)
     high = max(bars[s].high for s in range_slots)
     low = min(bars[s].low for s in range_slots)
-    stop = _floor_cent((_dec(high) + _dec(low)) / 2)      # exact midpoint, then floor
+    stop = shape.floor_stop((_dec(high) + _dec(low)) / 2)      # exact midpoint, then floor
 
     after = slots[len(range_slots):]
     for i, slot in enumerate(after):
         b = bars.get(slot)
-        if b is None or not clock.trigger_allowed(slot, close) or not b.close > high:
+        if b is None or not shape.trigger_allowed(slot) or not b.close > high:
             continue
         # the first qualifying bar is the only trigger: whatever happens next, the stock is done for the day
         if i + 1 >= len(after):
@@ -103,12 +124,13 @@ def simulate_day(bars, close, range_minutes, target_r):
         if _dec(entry) - _dec(stop) < MIN_STOP_FRACTION * _dec(entry):
             return DayResult(None, STOP_TOO_TIGHT)
         target = float(_dec(entry) + Decimal(str(target_r)) * (_dec(entry) - _dec(stop)))   # exact, then to float
-        return DayResult(_exit(bars, slots, close, entry_slot, entry, stop, target), None)
+        return DayResult(_exit(bars, slots, close, entry_slot, entry, stop, target, shape.flat), None)
     return DayResult(None, NO_TRIGGER)
 
 
-def _exit(bars, slots, close, entry_slot, entry, stop, target):
-    flat = clock.flat_time(close)
+def _exit(bars, slots, close, entry_slot, entry, stop, target, flat=None):
+    if flat is None:
+        flat = clock.flat_time(close)
     last_close = None
     target_d = _dec(target)                               # compare bars to the target as written, like the stop
     for slot in slots[slots.index(entry_slot):]:
