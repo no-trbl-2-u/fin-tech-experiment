@@ -23,7 +23,7 @@ def mean(x):
 
 def sd(x):
     m = mean(x)
-    return math.sqrt(sum((v - m) ** 2 for v in x) / (len(x) - 1))
+    return math.sqrt(sum([(v - m) ** 2 for v in x]) / (len(x) - 1))
 
 
 def sharpe(r, ann=1.0):

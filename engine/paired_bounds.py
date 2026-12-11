@@ -90,7 +90,7 @@ def _solve(f, s, dv, target, sqrt_tk):
         lo = int(np.searchsorted(s, b - width))
         hi = int(np.searchsorted(s, b + width))
         mid = f[lo:hi]
-        win = 0.5 * np.fromiter((_ERFC((b - si) * inv) for si in s[lo:hi].tolist()), float, count=hi - lo)
+        win = 0.5 * np.fromiter(map(_ERFC, ((b - s[lo:hi]) * inv).tolist()), float, count=hi - lo)   # the same IEEE arithmetic, in one numpy step
         return tail_mass[hi] + float(np.dot(mid, win)) * GRID
 
     lo, hi = Z_LO, Z_HI
