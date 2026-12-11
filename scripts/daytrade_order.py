@@ -49,6 +49,7 @@ from engine import governor  # noqa: E402
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, BracketOrder  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 from engine.daytrade import decision as dec  # noqa: E402
 from engine.daytrade import pot  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -503,6 +504,7 @@ def _refresh(a, d):
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
+@logged("daytrade_order", subcommands=('buy', 'status', 'refresh'))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
