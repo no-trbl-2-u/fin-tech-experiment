@@ -929,6 +929,22 @@ def test_A13_the_default_folder_is_the_tracks_own_results_folder_of_the_repo_rea
     assert stock_track.results_dir("/x", "/some/repo") == Path("/x")
 
 
+def test_A16_stamps_and_traces_default_to_stamps_and_traces_inside_the_results_folder(tmp_path):
+    import shutil
+    opts = records(tmp_path)                                    # results, stamps and traces folders, each named
+    named = stock_ana(tmp_path, *opts)
+    res = tmp_path / "res"
+    shutil.copytree(tmp_path / "stamps", res / "stamps")
+    shutil.copytree(tmp_path / "traces", res / "traces")
+    shutil.rmtree(tmp_path / "stamps")
+    shutil.rmtree(tmp_path / "traces")
+    default = stock_ana(tmp_path, "--stock-results-dir", res)   # no stamps or traces option: the defaults are read
+    assert default["what_changed"] is not None and default["agent"] is not None
+    assert default["what_changed"] == named["what_changed"] and default["agent"] == named["agent"]
+    assert default["sources"]["stamps"]["dates"] == ["2026-12-08", "2026-12-09"]
+    assert default["sources"]["trace"]["dates"] == ["2026-12-08", "2026-12-09"]
+
+
 def test_A13_the_blocks_module_reads_and_writes_no_file_and_takes_the_records_it_is_handed():
     src = (ROOT / "scripts" / "weekly" / "analytics_blocks.py").read_text(encoding="utf-8")
     tree = ast.parse(src)

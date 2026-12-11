@@ -18,8 +18,8 @@ Where the records come from. With --repo (the default when no input option is gi
   --coin-ledger FILE     the crypto trader's pot ledger          (its own ledger branch)
   --stock-results-dir D  the stock day trader's results folder: analytics/, calls/ and candidates/ (plan 40, 40.9);
                          default: the track's own folder in the repo, when the records are read from a repo
-  --stock-stamps-dir D   the stock day trader's stamps, one <DATE>.json each (no stored home yet: named by option)
-  --stock-trace-dir D    the stock day trader's session traces, one <DATE>.json each (the same)
+  --stock-stamps-dir D   the stock day trader's stamps, one <DATE>.json each (default: stamps/ in the results folder)
+  --stock-trace-dir D    the stock day trader's session traces, one <DATE>.json each (default: traces/ in the results folder)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -89,8 +89,8 @@ def _parser():
     ap.add_argument("--stock-results-dir", default=None,
                     help="the stock day trader's results folder (analytics/, calls/, candidates/ inside it); the money "
                          "figures are worked from the ledger alone")
-    ap.add_argument("--stock-stamps-dir", default=None, help="stamps, <DATE>.json each (no stored home yet)")
-    ap.add_argument("--stock-trace-dir", default=None, help="session traces, <DATE>.json each (no stored home yet)")
+    ap.add_argument("--stock-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
+    ap.add_argument("--stock-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--coin-ledger", default=None)
     ap.add_argument("--actions-json", default=None)
     return ap

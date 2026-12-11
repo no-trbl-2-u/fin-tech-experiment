@@ -174,8 +174,10 @@ def figures(records, cfg, from_utc, to_utc, due_days):
 
 # ---- the session's own records (plan 40, chunk 40.9): read only, nothing is written ---------------------------------------
 
-HINT_STAMP = " (no stored home for the stamp yet, chunks 40.8 and 40.10 decide; name its folder with --stock-stamps-dir)"
-HINT_TRACE = " (no stored home for the session trace yet, chunks 40.8 and 40.10 decide; name its folder with --stock-trace-dir)"
+HINT_STAMP = " (no results folder is known, so the default stamps/ folder in it is not read; name a folder with --stock-stamps-dir)"
+HINT_TRACE = " (no results folder is known, so the default traces/ folder in it is not read; name a folder with --stock-trace-dir)"
+STAMPS_SUB = "stamps"      # <results folder>/stamps/<DATE>.json: where the day-trader skill writes the session's stamp (chunk 40.10)
+TRACES_SUB = "traces"      # <results folder>/traces/<DATE>.json: where it writes the session trace
 
 
 def results_dir(option, repo):
@@ -271,9 +273,11 @@ def _stamp_of(obj):
 def analytics(days, results_folder, stamps_dir, trace_dir):
     """The week's analytics blocks for the pot's track (analytics_blocks.build). `days` are the dates (YYYY-MM-DD) of the
     week; `results_folder` holds analytics/<DATE>.json, calls/<DATE>.jsonl and candidates/<DATE>.jsonl; `stamps_dir` and
-    `trace_dir` hold <DATE>.json (a stamp, and a session trace) wherever the session writes them, none of which is
-    decided yet (plan 40 chunks 40.8 and 40.10): the folder is an option, and a missing one is null with a reason."""
+    `trace_dir` hold <DATE>.json (a stamp, and a session trace); each defaults to stamps/ and traces/ inside the results
+    folder, where the day-trader skill writes them (chunk 40.10), and a missing one is null with a reason."""
     base = Path(results_folder) if results_folder else None
+    stamps_dir = stamps_dir or (base / STAMPS_SUB if base else None)
+    trace_dir = trace_dir or (base / TRACES_SUB if base else None)
     sub = (lambda n: base / n) if base else (lambda n: None)
     ra = _Reader(sub("analytics"), days, ".json")
     rc = _Reader(sub("calls"), days, ".jsonl")

@@ -84,6 +84,25 @@ python3 scripts/daytrade_order.py candidates add --symbol TSLA --outcome skipped
 - `candidates add` never comes before a `buy` and never holds one up: run it after the order cycle of a taken symbol, and never wait on it. A failure of `candidates add` is not a reason to stop entering, and it is not a failure in the sense of the step "When a command fails".
 - A candidate is a record of what happened; it is not a decision. Nothing in it is a rule, a limit or evidence of an edge.
 
+## End-of-session records (spec 40, A16)
+
+At the end of a live session the day's records are written and landed with the session's files. Do this after the post-close `pull`, `refresh`, `status` and `push` of step 11 (or after the session's last order step when it ends sooner), and before the session note of step 13 is final. It sends nothing, places no order and does not touch the ledger's branch: the analytics script only reads the ledger. `DATE` is the New York date of the session.
+
+```
+python3 scripts/daytrade_analytics.py --date 2026-12-11
+python3 scripts/session_stamp.py --skill .claude/skills/day-trader/SKILL.md --config config/daytrade.yaml --model MODEL_ID --task TASK_NAME --started-utc 2026-12-11T13:15:00Z --ended-utc 2026-12-11T21:00:00Z --out results/daytrade/stamps/2026-12-11.json
+python3 scripts/session_trace.py --out results/daytrade/traces/2026-12-11.json
+```
+
+- Run them in that order, the trace last, so that it counts the whole session. Each prints its result and the stamp and the trace always exit 0.
+- Where each record lives, all inside the track's own results folder `results/daytrade/`, one file for each `DATE`: `analytics/DATE.json` (written by the analytics script), `calls/DATE.jsonl` and `candidates/DATE.jsonl` (appended by the scripts as the session ran), `stamps/DATE.json` and `traces/DATE.json`. The weekly review reads each of these folders by default.
+- For the stamp: `--model` is the model id your own system prompt names, `--task` is the scheduled task's name only when the run's prompt gives it, `--started-utc` is the UTC time of the session's first command only if you noted it, and `--ended-utc` is the UTC time now. Leave out the flag of any value you do not know: the stamp then says `unknown`, or null for a time. Never guess a model id or a task name.
+- Include the five files of the day (analytics, calls, candidates, stamp, trace) among the files the session lands by its pull request, beside the note. Add nothing else from `results/` or `data/`, and never the ledger.
+- A failure of any of these commands, a file that is missing, or a command that prints an error never stops the session, never delays or blocks a `buy` or the flatten, changes no decision and no rule, and is not retried in a loop. Run each at most twice. Write "no analytics today", "no stamp today" or "no trace today" with the reason in the note, and go on. A trace with `status` `no_record` is still a record: keep the file.
+- In the note, say which of the five records were written and which were not, in one line.
+- The dry session writes none of the three files above: a dry `buy` sends nothing, so no trade exists to measure and a stamp would make the day look like a live one. Say "dry session: no records written" in that line of the note. The candidates and call-log lines the scripts wrote as the session ran stay as they are.
+- These records are data about what the session did. They are not a rule, a limit, a decision or evidence of an edge.
+
 ## Never
 
 - Never use any other order tool: no Alpaca connector order, cancel or close tool, no Robinhood tool, no broker skill of the pack, no direct API call.

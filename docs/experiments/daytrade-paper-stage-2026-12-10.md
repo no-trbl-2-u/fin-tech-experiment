@@ -72,6 +72,10 @@ Written before the first session. What changed, and why: the owner's answers of 
 
 - Later on 2026-12-11 the owner asked for both tasks to run every market day (ADR-0055; `docs/interview/round-12.md`). To stop: switch off "Day-trader: Stocks (Paper)" and "Day-trader: Flatten (Paper)" in the Claude app's scheduled tasks, session first.
 
+## Records per session from 2026-12-11 (plan 40, A16, stock day trader only)
+
+Added with the skill's section "End-of-session records". Nothing here changes a trading rule, a limit or an order path. From a live session on, these files exist for each session day `DATE`, all in `results/daytrade/` and landed with the session's pull request: `analytics/DATE.json` (each trade's time in trade, exit kind, furthest move for and against in R, quote age and delays; passed-over candidates marked hypothetical; the day against SPY), `calls/DATE.jsonl` (one line for each script run), `candidates/DATE.jsonl` (each symbol looked at and what became of it, with the helper answers), `stamps/DATE.json` (the commit, the skill and config hashes, the model id and task name when known) and `traces/DATE.json` (counts and times from the session's own transcript; never a message or a tool's output). The weekly review reads all five folders by default. A command that fails is said in the note as "no analytics today", "no stamp today" or "no trace today" and never stops the session. The dry session writes no analytics, stamp or trace. The crypto-trader skill and the scheduled tasks' prompts are not covered by this entry; they are changed separately.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.
