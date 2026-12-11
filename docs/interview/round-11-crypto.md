@@ -30,3 +30,18 @@ Asked through the question dialog after the dry run of plan 36 (chunk 36.9, a re
 | 7 | What floor should the crypto test use? | "Top 5 by volume each day": each UTC day, the 5 coins with the largest median daily dollar volume over the 30 prior days (warm-up and 95% slot coverage kept) are eligible. |
 
 - Recorded in `docs/experiments/intraday-crypto-test-2026-12-11.md` (Floors) before the first run; built in `engine/intraday/crypto_floors.py` (`TOP_N = 5`).
+
+## Added later on 2026-12-11: the yardstick, and a crypto trader on paper now
+
+Asked through the question dialog after pull request 238 (the top-5 floor) went up. Terms taught first: the charter's "beat" (return at least SPY's, largest drop at most 75% of SPY's, worst-5%-days at most 75% of SPY's, after costs, same dates); no crypto paper trader exists (the stock day-trader refuses coins, and Alpaca crypto has no bracket order, an order holding the stop and the target together); one AI session cannot watch 24 hours.
+
+| # | Question | Answer |
+|---|---|---|
+| 8 | Which test decides pass or fail for the crypto test? | "SPY gate, BTC beside" (Claude's favourite, confidence 75): the charter gate against SPY decides; BTC held is shown beside and gates nothing. |
+| 9 | Run the one-time past-data test (36.10) after pull request 238 merges? Then: no crypto paper session exists; what should happen? | First: "Runs after 238 merges so long as it means I can still start the crypto trader session right now as well (to test both at the same time)". Then: "36.10 + plot paper trader": run 36.10 and plan and build a crypto paper trader now. (Claude's favourite was 36.10 only, confidence 65.) |
+| 10 | When should the crypto AI session run? | "Find the busiest 8 hours to run the session in. With the caveat that we'll consider hourly short sessions if usage isn't hit too hard." Measured from Alpaca hourly bars of 8 coins, 2024-06-01 to 2024-12-02: 13:00 to 21:00 UTC (08:00 to 16:00 New York) held 46.4% of the day's dollar volume. |
+| 11 | How should a crypto trade exit, with no brackets? | "Resting stop + watched target" (Claude's favourite, confidence 70): a GTC stop-limit rests at the stop, the session sells at the target, a flatten sells all at 23:55 UTC. |
+| 12 | Which coins may the crypto paper trader buy? | "If the cost to buy/sell (alpaca's cost) is percentage based, then yes, Any Alpaca coin. But if the cost is static, then only the top 5". Alpaca's crypto fee is a percentage (tier 1: maker 0.15%, taker 0.25%; Alpaca docs, "Crypto Fees", read 2026-12-11), so: any Alpaca USD coin. |
+| 13 | The crypto pot's limits? (No favourite: the owner's money and risk.) | First: "For now, crypto will have its own, separate 2k to work with and build". Asked again: "0.5% risk, 50% cap". |
+
+- ADR-0055 (Proposed) records answers 8 to 13; plan 37 builds the paper stage. Plan 36 open question 1 is answered by 8.
