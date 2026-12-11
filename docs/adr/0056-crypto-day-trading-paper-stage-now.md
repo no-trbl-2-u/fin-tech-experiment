@@ -1,4 +1,4 @@
-# ADR-0055: A crypto day-trading paper stage is built now, beside the one past-data run, with its own $2,000 pot
+# ADR-0056: A crypto day-trading paper stage is built now, beside the one past-data run, with its own $2,000 pot
 
 - Status: Proposed (owner's answers, 2026-12-11)
 - Date: 2026-12-11

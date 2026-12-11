@@ -1,16 +1,16 @@
 ---
 name: crypto-trader
-description: Run one crypto day-trading PAPER session for fin-tech-experiment (spec 37, ADR-0055), any Alpaca USD coin, 13:00-21:00 UTC - scan coins, pick long entries, write a decision file for each, send orders only through scripts/crypto_order.py, watch each position, write the session note. Use when a scheduled task or the owner asks for the crypto-trader session. Pass `dry` for the dry session (no order is sent).
+description: Run one crypto day-trading PAPER session for fin-tech-experiment (spec 37, ADR-0056), any Alpaca USD coin, 13:00-21:00 UTC - scan coins, pick long entries, write a decision file for each, send orders only through scripts/crypto_order.py, watch each position, write the session note. Use when a scheduled task or the owner asks for the crypto-trader session. Pass `dry` for the dry session (no order is sent).
 ---
 
-# Crypto-trader session (spec 37, ADR-0055, ADR-0049)
+# Crypto-trader session (spec 37, ADR-0056, ADR-0049)
 
 One session covers one UTC trading window on the crypto pot's own virtual money in the paper account. Read `CLAUDE.md` first. This is a paper stage: it checks plumbing and gross failure, and nothing here is evidence of an edge. The entry it runs is CDT-0001 (`docs/experiments/crypto-paper-stage-2026-12-11.md`).
 
 ## The law
 
 - Paper only. The pot is virtual, the account is the paper account, and nothing here moves money or touches live trading, the stock pot or ANT.
-- ADR-0055 and the entry CDT-0001 bind. Every number below is read from `status` or from `config/crypto_daytrade.yaml`; do not quote a limit from memory.
+- ADR-0056 and the entry CDT-0001 bind. Every number below is read from `status` or from `config/crypto_daytrade.yaml`; do not quote a limit from memory.
 - Long only, any Alpaca USD coin; the code leaves out stablecoins.
 
 ## Modes

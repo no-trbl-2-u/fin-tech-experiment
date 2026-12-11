@@ -3,7 +3,7 @@
 - id: CDT-0001 (the first entry on the crypto day-trading paper list; it takes no number of the daily register and no line of the intraday list)
 - date written: 2026-12-11, before any crypto paper order has been sent and before any code of the stage is built (only `config/crypto_daytrade.yaml` exists)
 - status: not run. Chunks 37.2 to 37.10 of plan 37 build the stage; 37.11 runs the dry session and, on the owner's word, the first session with paper orders, then writes the two scheduled tasks, which the owner arms.
-- law: spec `plan/37-crypto-day-trading-paper-stage.md`; ADR-0055 (Proposed: only the owner accepts it); ADR-0054 (Proposed: the crypto day is the UTC day, item 2); ADR-0049 item 4 (the paper stage is judged at the charter's stage 3, as the stock pot's was); `CHARTER.md` section 5, stage 3 (paper trading); the owner's answers in `docs/interview/round-11-crypto.md`, questions 8 to 13.
+- law: spec `plan/37-crypto-day-trading-paper-stage.md`; ADR-0056 (Proposed: only the owner accepts it); ADR-0054 (Proposed: the crypto day is the UTC day, item 2); ADR-0049 item 4 (the paper stage is judged at the charter's stage 3, as the stock pot's was); `CHARTER.md` section 5, stage 3 (paper trading); the owner's answers in `docs/interview/round-11-crypto.md`, questions 8 to 13.
 - kind: a paper run, not a backtest. Attempt count: none. The daily count and the intraday list (plans 29 and 36) do not move, and no rule of the daily loop changes.
 
 Everything above "Result" is fixed now. A changed rule, limit, window or pass mark is a new dated entry.
@@ -26,7 +26,7 @@ Read from `config/crypto_daytrade.yaml` and `config/limits.yaml`, not retyped as
 
 - Risk a trade: 0.5% of the pot's equity at the stop.
 - Position cap: 50% of the pot's equity in one coin.
-- Trade cap: none a day (ADR-0055 item 5). Entries end with the entry window, cash, the daily loss stop, a latch or a refusal of the order script.
+- Trade cap: none a day (ADR-0056 item 5). Entries end with the entry window, cash, the daily loss stop, a latch or a refusal of the order script.
 - Daily loss stop: 3% of the pot's equity, reset at 00:00 UTC (`config/limits.yaml`, ADR-0038).
 - Drawdown latches: the de-risk and halt lines of `config/limits.yaml` (15% and 22% when this was written), measured on this pot. `config/limits.yaml` is not edited: the pot's own numbers are passed in memory, as for the stock pot.
 - Long only, no leverage, paper only.

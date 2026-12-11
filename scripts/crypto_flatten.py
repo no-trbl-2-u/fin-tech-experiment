@@ -1,4 +1,4 @@
-"""Flatten the crypto day-trading pot at the end of the UTC day (spec 37, chunk 37.7, A7; ADR-0055 item 3).
+"""Flatten the crypto day-trading pot at the end of the UTC day (spec 37, chunk 37.7, A7; ADR-0056 item 3).
 
   python3 scripts/crypto_flatten.py [--ledger PATH] [--dry]
 

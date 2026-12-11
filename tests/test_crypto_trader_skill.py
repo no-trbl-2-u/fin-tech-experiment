@@ -59,7 +59,7 @@ def test_front_matter():
     meta = yaml.safe_load(SKILL.split("---\n")[1])
     assert meta["name"] == "crypto-trader"
     d = meta["description"]
-    for word in ("PAPER", "spec 37", "ADR-0055", "13:00-21:00 UTC", "scripts/crypto_order.py", "`dry`", "any Alpaca USD coin"):
+    for word in ("PAPER", "spec 37", "ADR-0056", "13:00-21:00 UTC", "scripts/crypto_order.py", "`dry`", "any Alpaca USD coin"):
         assert word in d, word
 
 
@@ -178,7 +178,7 @@ def test_failure_rule_and_no_keys():
     f = " ".join(section("When a command fails").split())
     assert "stop entries at once" in f and "Keep watching the stops" in f
     assert not re.search(r"(APCA|AKIA|sk-)[A-Za-z0-9_-]{8,}", SKILL)
-    assert "Paper only." in SKILL and "CDT-0001" in SKILL and "ADR-0055" in SKILL
+    assert "Paper only." in SKILL and "CDT-0001" in SKILL and "ADR-0056" in SKILL
 
 
 def test_no_module_outside_the_stock_track_imports_engine_daytrade():

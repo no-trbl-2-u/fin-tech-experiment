@@ -44,4 +44,4 @@ Asked through the question dialog after pull request 238 (the top-5 floor) went 
 | 12 | Which coins may the crypto paper trader buy? | "If the cost to buy/sell (alpaca's cost) is percentage based, then yes, Any Alpaca coin. But if the cost is static, then only the top 5". Alpaca's crypto fee is a percentage (tier 1: maker 0.15%, taker 0.25%; Alpaca docs, "Crypto Fees", read 2026-12-11), so: any Alpaca USD coin. |
 | 13 | The crypto pot's limits? (No favourite: the owner's money and risk.) | First: "For now, crypto will have its own, separate 2k to work with and build". Asked again: "0.5% risk, 50% cap". |
 
-- ADR-0055 (Proposed) records answers 8 to 13; plan 37 builds the paper stage. Plan 36 open question 1 is answered by 8.
+- ADR-0056 (Proposed) records answers 8 to 13; plan 37 builds the paper stage. Plan 36 open question 1 is answered by 8.

@@ -17,7 +17,7 @@ date: 2026-12-11
 ~~~
 ~~~ new
 - **99.13** · automate footgun `cluster-pin-needs-multi-member-pairs` (seen 2×), spec 99's ladder chunk.
-- **37.1** · crypto paper stage: the experiment entry (ADR-0055)
+- **37.1** · crypto paper stage: the experiment entry (ADR-0056)
 - **37.2** · crypto paper stage: the pot's config, the stock pot's pinned
 - **37.3** · crypto paper stage: fractional pot accounting on the UTC day
 - **37.4** · crypto paper stage: decision file, sizing, coin list
@@ -36,13 +36,13 @@ date: 2026-12-11
 ~~~
 ~~~ new
 1. **Yardstick.** Answered 2026-12-11 (`docs/interview/round-11-crypto.md`
-   question 8, ADR-0055 item 6): "SPY gate, BTC beside", the default
+   question 8, ADR-0056 item 6): "SPY gate, BTC beside", the default
    below. Which test decides pass or fail? Default: the charter
 ~~~
 
 ## Decisions
 - **D?cpt-yardstick** · 2026-12-11 · (owner) The crypto results, past and paper, are judged by the charter gate against SPY; BTC held is shown beside and gates nothing. *Why:* the owner's answer, question 8. *Would change it:* the owner choosing BTC held or both.
-- **D?cpt-now** · 2026-12-11 · (owner) A crypto day-trading paper stage is plotted now (spec 37, Asap), beside plan 36's one run, not after its result; ADR-0055 (Proposed) replaces ADR-0054 item 1 for paper orders. *Why:* the owner's answer, question 9 ("36.10 + plot paper trader"). *Would change it:* the owner holding paper until the past-data result.
+- **D?cpt-now** · 2026-12-11 · (owner) A crypto day-trading paper stage is plotted now (spec 37, Asap), beside plan 36's one run, not after its result; ADR-0056 (Proposed) replaces ADR-0054 item 1 for paper orders. *Why:* the owner's answer, question 9 ("36.10 + plot paper trader"). *Would change it:* the owner holding paper until the past-data result.
 - **D?cpt-spec** · 2026-12-11 · (proposed) The crypto paper stage is a new spec 37, not an `## Add` to spec 35. *Why:* spec 35's surface is stock-only by design (NYSE clock, IEX quotes, whole-share brackets, `dt-` pot); the crypto stage shares its ledger and pot code through parameters but adds a UTC clock, a second pot, fractional orders and exits without brackets, about 11 chunks that would double spec 35. Confidence 70. Queue as `[needs-user-call]`.
 - **D?cpt-clock** · 2026-12-11 · (owner, Q10; times proposed) One AI session a day, 13:00 to 21:00 UTC, every day; entries stop 20:30 UTC; daily limits reset 00:00 UTC; flatten from 23:55 UTC. *Why:* the busiest 8 hours on Alpaca's venue (46.4% of dollar volume, 8 coins, 2024-06-01 to 2024-12-02); the 20:30 and 23:55 times are ours (confidence 55). *Would change it:* hourly sessions if usage allows.
 - **D?cpt-exits** · 2026-12-11 · (owner, Q11; details proposed) A GTC stop-limit sell of the held quantity (filled less the 0.25% fee Alpaca takes in the coin) rests at the stop with a 1% band; the session sells at the target after cancelling the stop; the flatten sells all. *Why:* Alpaca crypto takes market, limit and stop_limit only, no bracket or OCO (Alpaca docs, read 2026-12-11), and two resting sells of one quantity cannot both be held. Confidence 65 on the band. Queue as `[needs-user-call]`.

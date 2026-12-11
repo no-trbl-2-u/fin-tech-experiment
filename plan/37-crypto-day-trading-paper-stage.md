@@ -8,14 +8,14 @@
 > flatten sells everything from 23:55 UTC. The pot is $2,000 of
 > virtual money with its own ledger, apart from the stock pot and
 > the daily sleeve. Paper only. Built beside plan 36's one
-> past-data run, not after it (ADR-0055).
+> past-data run, not after it (ADR-0056).
 
 ## Why
 
 On 2026-12-11 the owner asked to run the crypto past-data test
 (plan 36, chunk 36.10) and, at the same time, to start a crypto
 trader on paper, "to test both at the same time"
-(`docs/interview/round-11-crypto.md`, questions 8 to 13; ADR-0055,
+(`docs/interview/round-11-crypto.md`, questions 8 to 13; ADR-0056,
 Proposed). The stock day-trader (plan 35) cannot do it: its
 decision file takes only 1 to 5 capital letters, its order script
 sends `us_equity` brackets of whole shares with a `day` time in
@@ -137,7 +137,7 @@ nothing of this pot.
 
 ### Owner steps (not chunks)
 
-- Accept ADR-0055 (Proposed).
+- Accept ADR-0056 (Proposed).
 - Say go for the first session with paper orders (37.11).
 - Arm the two scheduled tasks (37.11 writes them; the owner
   approves).
@@ -236,7 +236,7 @@ Each is the owner's; the default is what the build takes.
 ## Conflicts and ordering
 
 - ADR-0054 item 1 (past data first) is replaced for paper orders by
-  ADR-0055 item 1; plan 36 is otherwise unchanged and its 36.10 run
+  ADR-0056 item 1; plan 36 is otherwise unchanged and its 36.10 run
   does not wait on this spec, nor this spec on it.
 - 37.2, 37.3, 37.5 touch `engine/daytrade/` and
   `engine/alpaca_adapter.py`, which plan 35's open chunks also touch:

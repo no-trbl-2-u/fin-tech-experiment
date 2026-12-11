@@ -1,1 +1,1 @@
-"""The crypto day-trading paper pot (spec 37, ADR-0055): config, pot, decision file, coin list."""
+"""The crypto day-trading paper pot (spec 37, ADR-0056): config, pot, decision file, coin list."""

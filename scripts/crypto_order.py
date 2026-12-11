@@ -1,4 +1,4 @@
-"""The ONE way a crypto day-trading paper order is sent (spec 37, chunk 37.6, A6; ADR-0055, ADR-0049).
+"""The ONE way a crypto day-trading paper order is sent (spec 37, chunk 37.6, A6; ADR-0056, ADR-0049).
 
   python3 scripts/crypto_order.py [--ledger PATH] status
   python3 scripts/crypto_order.py [--ledger PATH] buy --decision decision.json [--dry]

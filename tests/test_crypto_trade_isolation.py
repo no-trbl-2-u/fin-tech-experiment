@@ -1,4 +1,4 @@
-"""Spec 37, chunk 37.10 (A10): the crypto day-trading pot and everything else stay apart (ADR-0055).
+"""Spec 37, chunk 37.10 (A10): the crypto day-trading pot and everything else stay apart (ADR-0056).
 
   1. Static, stock side: the daily loop, the evidence bar, the paper run, the dashboards, the stock day-trader scripts and
      engine/daytrade, plan 36's past-data run (engine/intraday/*, scripts/crypto_intraday_*.py) and every workflow neither

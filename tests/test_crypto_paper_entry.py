@@ -31,7 +31,7 @@ def test_entry_exists_with_every_heading():
 
 def test_law_lines():
     t = _text()
-    for s in ("spec `plan/37-", "ADR-0055 (Proposed", "ADR-0054", "ADR-0049 item 4", "stage 3"):
+    for s in ("spec `plan/37-", "ADR-0056 (Proposed", "ADR-0054", "ADR-0049 item 4", "stage 3"):
         assert s in t, s
 
 
