@@ -1,8 +1,10 @@
-# ADR-0051: The day-trading paper stage has no daily trade cap
+# ADR-0052: The day-trading paper stage has no daily trade cap
 
 - Status: Proposed
 - Date: 2026-12-11
-- Decided by: owner (stated in chat 2026-12-11; becomes Accepted only when the owner sets it)
+- Decided by: owner (stated in chat 2026-12-11, and again in a question dialog the same night: "No cap"; becomes Accepted only when the owner sets it)
+
+Numbered 0051 when first merged (pull request 230); renumbered 0052 because pull request 231 had merged an accepted ADR-0051 first. Nothing else in the decision changed.
 
 ## Context
 
@@ -10,7 +12,7 @@ ADR-0049 item 2 set at most 3 trades a day for the day-trading paper pot. The ow
 
 ## Decision
 
-Supersedes ADR-0049 item 2 for the trade-count limit only. `config/daytrade.yaml` sets `max_trades_per_day: null`: no daily cap on entries. Every other ADR-0049 limit stays: 0.5% of the pot at risk a trade ($10), $500 per position, long only, whole shares, the entry window, and the charter's drawdown stops (daily loss stop, de-risk, halt). A positive integer in the key sets a cap again.
+Supersedes ADR-0049 item 2 for the trade-count limit only. `config/daytrade.yaml` sets `max_trades_per_day: null`: no daily cap on entries. It also replaces ADR-0051's line that the 3 trades a day do not move. Every other limit stays: 0.5% of the pot's equity at risk a trade and 25% of it a position (ADR-0051; $10 and $500 at the starting size), long only, whole shares, the entry window, and the charter's drawdown stops (daily loss stop, de-risk, halt). A positive integer in the key sets a cap again.
 
 ## Options considered
 
@@ -26,7 +28,7 @@ Supersedes ADR-0049 item 2 for the trade-count limit only. `config/daytrade.yaml
 
 ## Consequences
 
-- Entries are limited only by cash, the $500 position cap, the entry window and the loss latches. The daily loss stop ($60) now does the work the trade cap did.
+- Entries are limited only by cash, the position cap, the entry window and the loss latches. The daily loss stop (3% of the pot, `config/limits.yaml`) and the governor's limit on orders a day now do the work the trade cap did.
 - `status` shows `trades_remaining: null` and `max_trades_per_day: null`.
 - The dry session has no trade-count limit on `buy --dry` calls; the skill says to use judgement.
 - Code: `engine/daytrade/config.py` and `pot.py` accept null. Tests pin a cap of 3 to keep their numbers.

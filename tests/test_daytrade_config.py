@@ -28,7 +28,7 @@ def test_shipped_file_holds_the_owners_numbers():
     c = dt.load(YAML, LIMITS)
     assert c.pot_usd == 2000
     assert c.risk_per_trade_pct == 0.5
-    assert c.max_trades_per_day is None  # ADR-0051: no cap
+    assert c.max_trades_per_day is None  # ADR-0052: no cap
     assert c.max_position_usd == 500
     assert c.long_only is True and c.whole_shares is True
     assert c.entry_open == time(9, 35)

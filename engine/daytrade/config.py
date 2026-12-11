@@ -39,7 +39,7 @@ class DayTradeConfigError(ValueError):
 class DayTradeConfig:
     pot_usd: float
     risk_per_trade_pct: float
-    max_trades_per_day: int | None  # None = no daily cap (ADR-0051)
+    max_trades_per_day: int | None  # None = no daily cap (ADR-0052)
     max_position_usd: float
     long_only: bool
     whole_shares: bool

@@ -27,7 +27,7 @@ import daytrade_order as cli  # noqa: E402
 
 UTC = timezone.utc
 import dataclasses as _dc
-CFG = _dc.replace(dtconfig.load(), max_trades_per_day=3)  # the tests assume a cap of 3 (the live config has none, ADR-0051)
+CFG = _dc.replace(dtconfig.load(), max_trades_per_day=3)  # the tests assume a cap of 3 (the live config has none, ADR-0052)
 LIMITS = governor.load_limits(ROOT / "config" / "limits.yaml")
 ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)          # Thursday 10:00 New York (winter time), inside the window
