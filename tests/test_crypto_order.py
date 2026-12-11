@@ -536,7 +536,17 @@ def test_ledger_kinds_are_the_closed_set_so_crypto_records_are_notes(world):
 
 # ---- engine/cryptotrade/data.py -------------------------------------------------------------------------------------------
 
-def test_data_reads_quote_trade_and_bars_through_an_injected_client(monkeypatch):
+@pytest.fixture
+def forget_alpaca():
+    """data._feed() imports alpaca-py's CryptoFeed; other tests assert alpaca-py is not imported, so drop what was."""
+    before = set(sys.modules)
+    yield
+    for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
+        if m == "alpaca" or m.startswith("alpaca."):
+            del sys.modules[m]
+
+
+def test_data_reads_quote_trade_and_bars_through_an_injected_client(monkeypatch, forget_alpaca):
     from engine.cryptotrade import data
     monkeypatch.setattr(data, "request_factory", lambda kind, symbol, **kw: (kind, symbol, kw))
     t = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
@@ -561,3 +571,30 @@ def test_data_reads_quote_trade_and_bars_through_an_injected_client(monkeypatch)
         data.bars("BTC/USD", t, t, "7Weeks", client=C())
     with pytest.raises(data.DataError):
         data.latest_quote("ETH/USD", client=C())
+
+
+def test_data_passes_the_feed_as_alpaca_cryptofeed_not_a_plain_string(monkeypatch, forget_alpaca):
+    # alpaca-py builds the path with feed.value: a plain "us" raised AttributeError (dry crypto session 2026-12-11).
+    CryptoFeed = pytest.importorskip("alpaca.data.enums").CryptoFeed
+    from engine.cryptotrade import data
+    monkeypatch.setattr(data, "request_factory", lambda kind, symbol, **kw: (kind, symbol, kw))
+    t = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+    seen = []
+
+    class C:
+        def get_crypto_latest_quote(self, req, feed=None):
+            seen.append(feed)
+            return {"BTC/USD": NS(bid_price=1, ask_price=2, bid_size=1, ask_size=1, timestamp=t)}
+
+        def get_crypto_latest_trade(self, req, feed=None):
+            seen.append(feed)
+            return {"BTC/USD": NS(price=1, size=1, timestamp=t)}
+
+        def get_crypto_bars(self, req, feed=None):
+            seen.append(feed)
+            return NS(data={"BTC/USD": [NS(timestamp=t, open=1, high=1, low=1, close=1, volume=1)]})
+    data.latest_quote("BTC/USD", client=C())
+    data.latest_trade("BTC/USD", client=C())
+    data.bars("BTC/USD", t - timedelta(hours=1), t, "5Min", client=C())
+    assert len(seen) == 3
+    assert all(isinstance(f, CryptoFeed) and f.value == "us" for f in seen)

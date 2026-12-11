@@ -81,7 +81,7 @@ anything in ADR-0032 point 4:
 |---|---|
 | 1 | `config/limits.yaml`, `config/paper_rules.yaml`, `config/candidates.yaml` |
 | 2 | `CHARTER.md`, and everything under `docs/adr/`, a new ADR file included |
-| 3 | the workflows `tests`, `paper-run`, `daily-sim`, `heartbeat`, `verify-data` and `daytrade-flatten` (the day-trading flatten job, plan/35 chunk 35.7), the `author-gate` workflow and `.github/trusted-authors.json` (ADR-0059: the gate on strangers' pull requests, and who counts as trusted), and `.claude/settings.json` |
+| 3 | the workflows `tests`, `paper-run`, `daily-sim`, `heartbeat`, `verify-data` and `daytrade-flatten` (the day-trading flatten job, plan/35 chunk 35.7), the `author-gate` workflow and `.github/trusted-authors.json` (ADR-0060: the gate on strangers' pull requests, and who counts as trusted), and `.claude/settings.json` |
 | 4 | the branches `paper-ledger`, `paper-config` and `daily-sim`, as the branch pushed or the branch targeted |
 
 Adding, changing, deleting, renaming and copying all count, on

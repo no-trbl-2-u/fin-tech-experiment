@@ -1,0 +1,6 @@
+{"action": "kept", "date": "2026-12-04", "reason": "x", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}}
+{"action": "kept", "date": "2026-12-07", "reason": "x", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}}
+{"action": "changed", "date": "2026-12-08", "reason": "x", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}}
+{"action": "kept", "date": "2026-12-09", "reason": "x", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}}
+{"action": "kept", "date": "2026-12-11", "reason": "x", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}}
+{"action": "changed", "date": "2026-12-14", "reason": "after the week", "rule_after": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}, "rule_before": {"strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.2}}

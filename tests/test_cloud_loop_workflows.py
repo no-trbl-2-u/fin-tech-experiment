@@ -57,7 +57,7 @@ ACTIONS = ROOT / ".github" / "actions"
 
 # 19.3 (spec promoted by the owner, 2026-12-07) adds the loop's generated rules to it. Chunk 20.8 lets its
 # fetch step take a crypto pair. Chunk 26.5 (D68, D69, D59) keeps main's config file when the branch lacks one, never overwrites a day's file and stops on a failed ls-remote. Chunk 26.6 (D70) reads the fetch list from `forward_sim.py --list-symbols`. Its id is the 26.6 edit's, and the tests under "the daily simulation's one allowed edit" below say what it holds.
-# ADR-0059 (owner, 2026-12-11, the repository may go public): daily-sim, daytrade-flatten, heartbeat and paper-run
+# ADR-0060 (owner, 2026-12-11, the repository may go public): daily-sim, daytrade-flatten, heartbeat and paper-run
 # look up their open alert issue by the Actions bot author (`--author app/github-actions`), so a stranger's issue
 # with the same title cannot swallow an alert; their ids are the new files'. author-gate.yml is pinned here as a
 # non-loop workflow: the required check that holds a pull request from outside .github/trusted-authors.json.

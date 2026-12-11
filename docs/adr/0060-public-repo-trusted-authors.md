@@ -1,4 +1,4 @@
-# ADR-0059: Make the repository public behind a trusted-author gate
+# ADR-0060: Make the repository public behind a trusted-author gate
 
 - Status: Proposed
 - Date: 2026-12-11

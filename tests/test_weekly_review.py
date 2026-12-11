@@ -1,0 +1,566 @@
+"""Plan 38, chunks 38.2, 38.3 and 38.5 (A2, A3, A5, A6, A7, A8): scripts/weekly_review.py adds up a week of paper results.
+
+Everything runs on the hand-made records in tests/fixtures/weekly/ (hash chains built with the repo's own hashing,
+checked by a test). No network, no keys, no git except one throwaway repository made in tmp_path.
+"""
+import ast
+import copy
+import hashlib
+import io
+import json
+import re
+import shutil
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT))
+
+import weekly_review as wr  # noqa: E402
+from engine.daytrade import config as dtconfig  # noqa: E402
+import daytrade_report as report_cli  # noqa: E402
+from engine.ledger import GENESIS, _hash  # noqa: E402
+
+FX = Path(__file__).resolve().parent / "fixtures" / "weekly"
+UTC = timezone.utc
+WEEK = "2026-W50"          # Saturday 2026-12-05 to Saturday 2026-12-12; Monday 2026-12-07
+
+
+def run(tmp_path, *extra, week=WEEK, out_name="out"):
+    out = io.StringIO()
+    code = wr.main(["--week", week, "--out-dir", str(tmp_path / out_name), *map(str, extra)], out=out)
+    return code, json.loads(out.getvalue()), tmp_path / out_name
+
+
+def all_inputs():
+    return ["--paper-ledger", FX / "paper_ledger.jsonl", "--decisions", FX / "decisions.jsonl",
+            "--forward-dir", FX / "forward", "--stock-ledger", FX / "stock_ledger.jsonl",
+            "--actions-json", FX / "actions.json"]
+
+
+def weekly(tmp_path, *extra):
+    code, res, out_dir = run(tmp_path, *all_inputs(), *extra)
+    assert code == 0, res
+    return json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))
+
+
+# ---- the week -----------------------------------------------------------------------------------------------------
+
+def test_the_week_runs_saturday_to_saturday_and_is_named_for_the_monday_inside_it():
+    f, t, monday = wr.week_range("2026-W50")
+    assert (f.isoformat(), t.isoformat(), monday) == ("2026-12-05T00:00:00+00:00", "2026-12-12T00:00:00+00:00",
+                                                      date(2026, 12, 7))
+    assert f.weekday() == 5 and t.weekday() == 5 and (t - f).days == 7
+    f, t, monday = wr.week_range("2027-W01")                 # across a year end: the Monday is 2027-01-04
+    assert monday == date(2027, 1, 4) and f.isoformat().startswith("2027-01-02")
+    assert wr.weekdays(*wr.week_range("2026-W50")[:2]) == ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10",
+                                                          "2026-12-11"]
+
+
+@pytest.mark.parametrize("bad", ["2026-50", "2026-W54", "W50", "2026-W5", ""])
+def test_a_week_that_is_not_an_iso_week_is_a_usage_error(tmp_path, bad):
+    code, res, _ = run(tmp_path, week=bad)
+    assert code == 2 and "usage" in res["error"]
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("week", ["2026-W49", "2025-W10", "2024-W50"])
+def test_a_week_that_touches_the_holdout_is_refused_with_exit_2_and_writes_nothing(tmp_path, week):
+    code, res, out_dir = run(tmp_path, *all_inputs(), week=week)
+    assert code == 2 and "holdout" in res["error"]
+    assert not out_dir.exists()
+
+
+def test_the_first_week_after_the_holdout_is_allowed(tmp_path):
+    # 2026-W50 starts Saturday 2026-12-05; 2026-W49 starts Saturday 2026-11-28 and holds 12-02. Both ends are tested.
+    f, t, _m = wr.week_range("2026-W50")
+    wr.refuse_holdout(f, t)
+    with pytest.raises(wr.UsageError):
+        wr.refuse_holdout(*wr.week_range("2026-W49")[:2])
+
+
+# ---- A2: the buy-and-hold track ---------------------------------------------------------------------------------------
+
+def test_fixture_ledgers_are_whole_chains():
+    for name in ("paper_ledger.jsonl", "stock_ledger.jsonl", "coin_ledger.jsonl"):
+        recs, err = wr.parse_ledger((FX / name).read_text(encoding="utf-8"))
+        assert err is None and recs, name
+        assert recs[0]["prev_hash"] == GENESIS and all(r["hash"] == _hash(r) for r in recs)
+
+
+def test_A2_buy_hold_figures_come_from_the_fixture_records(tmp_path):
+    bh = weekly(tmp_path)["tracks"]["buy_hold"]
+    assert bh["status"] == "ok"
+    assert bh["fills"] == {"count": 2, "buys": 1, "sells": 1}               # 12-03 and 12-12 are outside the week
+    assert bh["rule_in_force"]["vol_target"] == 0.2                           # changed on 12-08; the 12-14 line is later
+    assert [c["date"] for c in bh["rule_changes"]] == ["2026-12-08"]
+    assert bh["rule_changes"][0]["rule_before"]["vol_target"] == 0.15
+    assert bh["decisions_in_week"] == 4
+    assert bh["missed_runs"]["missed"] == ["2026-12-10"]
+    pe = bh["paper_equity"]
+    assert pe["start"] is None and pe["end"] is None and pe["pnl_usd"] is None and "starting-cash" in pe["why"]
+    fw = bh["forward"]                                                       # base 12-04 (2000), end 12-10 (2040 / 1900)
+    assert fw["source_file"] == "forward/2026-12-11.json" and fw["why"] is None
+    assert (fw["base_date"], fw["end_date"]) == ("2026-12-04", "2026-12-10")
+    assert fw["rule_return"] == pytest.approx(0.02) and fw["spy_return"] == pytest.approx(-0.05)
+
+
+def test_A2_the_second_run_writes_the_same_bytes_and_the_file_has_no_run_time(tmp_path):
+    run(tmp_path, *all_inputs(), out_name="a")
+    run(tmp_path, *all_inputs(), out_name="b")
+    a = (tmp_path / "a" / f"{WEEK}.json").read_bytes()
+    assert a == (tmp_path / "b" / f"{WEEK}.json").read_bytes()
+    doc = json.loads(a)
+    assert list(doc) == sorted(doc) and a.endswith(b"\n")
+    assert {"week", "from_utc", "to_utc", "tracks", "combined", "costs", "sources", "generated_by"} <= set(doc)
+    assert doc["week"] == WEEK and doc["from_utc"] == "2026-12-05T00:00:00Z" and doc["to_utc"] == "2026-12-12T00:00:00Z"
+    assert set(doc["tracks"]) == {"buy_hold", "stock_daytrader", "crypto_trader"}
+    assert not re.search(r"generated_at|run_at|\bnow\b", a.decode()), "no run time in the file"
+    assert {s["name"] for s in doc["sources"]} >= {"paper_ledger", "decisions", "stock_ledger", "forward/2026-12-11.json"}
+    assert all(len(s["sha256"]) == 64 for s in doc["sources"])
+
+
+def test_a_forward_curve_with_no_point_in_the_week_gives_null_and_a_why():
+    f, t, _ = wr.week_range("2026-W50")
+    out = wr.forward_figures("2026-12-04.json", {"last_date": "2026-12-03", "results": [
+        {"current": True, "label": "r", "curve": [["2026-12-03", 2000.0], ["2026-12-04", 2000.0]]}],
+        "benchmark_curve": [["2026-12-03", 2000.0], ["2026-12-04", 2000.0]]}, f, t)
+    assert out["rule_return"] is None and out["spy_return"] is None and "no point inside the week" in out["why"]
+
+
+# ---- A5: a missing or unreadable record --------------------------------------------------------------------------------
+
+def test_A5_a_missing_ledger_makes_that_track_no_record_and_leaves_the_others_whole(tmp_path):
+    args = all_inputs()
+    args[args.index("--stock-ledger") + 1] = tmp_path / "nope.jsonl"
+    code, res, out_dir = run(tmp_path, *args)
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text())
+    assert code == 0
+    st = doc["tracks"]["stock_daytrader"]
+    assert st["status"] == "no_record" and "nope.jsonl" in st["reason"]
+    assert doc["tracks"]["buy_hold"]["status"] == "ok" and doc["costs"]["status"] == "ok"
+    assert doc["combined"]["tracks_counted"] == []
+    assert {a["track"] for a in doc["combined"]["tracks_absent"]} == {"buy_hold", "stock_daytrader", "crypto_trader"}
+    assert doc["combined"]["start_usd"] is None and doc["combined"]["difference_usd"] is None
+
+
+def test_A5_a_ledger_that_fails_its_hash_chain_is_no_record_not_a_guess(tmp_path):
+    bad = tmp_path / "bad.jsonl"
+    lines = (FX / "stock_ledger.jsonl").read_text().splitlines()
+    rec = json.loads(lines[4])
+    rec["payload"]["qty"] = 999                                               # the hash no longer matches
+    lines[4] = json.dumps(rec)
+    bad.write_text("\n".join(lines) + "\n")
+    args = all_inputs()
+    args[args.index("--stock-ledger") + 1] = bad
+    _c, _r, out_dir = run(tmp_path, *args)
+    st = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["stock_daytrader"]
+    assert st["status"] == "no_record" and "fails its hash chain at seq 5" in st["reason"]
+
+
+def test_A5_a_decisions_file_that_is_not_json_makes_buy_hold_no_record(tmp_path):
+    bad = tmp_path / "d.jsonl"
+    bad.write_text('{"date": "2026-12-07"}\nnot json\n')
+    args = all_inputs()
+    args[args.index("--decisions") + 1] = bad
+    _c, _r, out_dir = run(tmp_path, *args)
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text())
+    assert doc["tracks"]["buy_hold"] == {"status": "no_record", "reason": "line 2 is not JSON"}
+    assert doc["tracks"]["stock_daytrader"]["status"] == "ok"
+
+
+def test_A5_with_no_forward_file_the_forward_figures_are_null_with_a_why(tmp_path):
+    empty = tmp_path / "fw"
+    empty.mkdir()
+    args = all_inputs()
+    args[args.index("--forward-dir") + 1] = empty
+    _c, _r, out_dir = run(tmp_path, *args)
+    bh = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["buy_hold"]
+    assert bh["status"] == "ok" and bh["forward"]["rule_return"] is None and bh["forward"]["spy_return"] is None
+    assert "no forward file" in bh["forward"]["why"]
+
+
+def test_A5_with_no_input_option_and_a_repo_that_has_no_such_branches_every_track_is_no_record(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path / "r")], check=True)
+    code, res, out_dir = run(tmp_path, "--repo", tmp_path / "r")
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text())
+    assert code == 0
+    assert [t["status"] for t in doc["tracks"].values()] == ["no_record"] * 3
+    assert doc["costs"]["status"] == "no_record"
+
+
+# ---- A3: the stock day trader ---------------------------------------------------------------------------------------------
+
+def stock(tmp_path):
+    return weekly(tmp_path)["tracks"]["stock_daytrader"]
+
+
+def test_A3_the_stock_trader_figures_from_the_fixture_ledger(tmp_path):
+    st = stock(tmp_path)
+    assert st["status"] == "ok"
+    pot = st["pot"]                                                          # 2000 - 1 (12-04 loss) = 1999 at the start
+    assert pot["equity_start_usd"] == 1999.0 and pot["pot_usd"] == 2000.0
+    assert pot["realized_usd"] == 2.0                                         # -10 + 10 + 2
+    assert pot["equity_end_usd"] == 1998.0 and pot["pnl_usd"] == -1.0         # DDD open, valued at its stop 29 (3 x -1)
+    assert pot["pnl_pct"] == pytest.approx(-1 / 1999 * 100, abs=1e-5) and pot["open_positions_end"] == ["DDD"]
+    assert st["trades"]["entries"] == 4 and st["trades"]["round_trips"] == 3
+    assert (st["trades"]["wins"], st["trades"]["losses"]) == (2, 1)
+    assert st["average_r"]["value"] == pytest.approx((-1 + 2 + 0.5) / 3) and st["average_r"]["trades_counted"] == 3
+    assert st["refusals_by_code"] == {"adapter:adapter": 1, "price_moved": 1}
+    cat = st["trades_by_catalyst"]
+    assert {k: v["trades"] for k, v in cat.items()} == {"earnings": 1, "none": 1, "other": 1, "untagged": 1}
+    assert cat["other"]["realized_usd"] == 2.0                                # the flatten is joined to its entry
+    assert st["days_flat_at_close"]["dates"] == ["2026-12-07", "2026-12-08", "2026-12-09"]
+    assert st["sessions"]["run"] == 4 and st["sessions"]["due"] == 5 and st["sessions"]["missed_dates"] == ["2026-12-10"]
+
+
+def test_A3_a_week_with_no_record_in_it_has_zero_counts_and_a_null_r_with_a_why(tmp_path):
+    code, _r, out_dir = run(tmp_path, "--stock-ledger", FX / "stock_ledger.jsonl", week="2026-W52")
+    st = json.loads((out_dir / "2026-W52.json").read_text())["tracks"]["stock_daytrader"]
+    assert st["status"] == "ok"
+    assert st["trades"]["entries"] == 0 and st["trades"]["round_trips"] == 0 and st["sessions"]["run"] == 0
+    assert st["average_r"]["value"] is None and st["average_r"]["why"] == "no closed trade in the week"
+    assert st["pot"]["pnl_usd"] == 0.0 and st["days_flat_at_close"]["count"] == 0
+
+
+def test_A3_a_stop_sale_of_the_next_week_is_that_weeks_and_not_this_ones(tmp_path):
+    # the 12-14 stop sale of DDD (3 x (25 - 30) = -15) is in 2026-W51: R is (25 - 30) / (30 - 29) = -5
+    code, _r, out_dir = run(tmp_path, "--stock-ledger", FX / "stock_ledger.jsonl", week="2026-W51")
+    st = json.loads((out_dir / "2026-W51.json").read_text())["tracks"]["stock_daytrader"]
+    assert st["trades"]["entries"] == 0 and st["trades"]["round_trips"] == 1 and st["trades"]["losses"] == 1
+    assert st["average_r"]["value"] == -5.0
+    assert st["pot"]["equity_start_usd"] == 1998.0 and st["pot"]["equity_end_usd"] == 1986.0
+
+
+def test_A3_the_weekly_totals_match_the_day_trading_report_for_the_same_days(tmp_path):
+    """Build the day record of each session day with scripts/daytrade_report.py (its real main, the account read
+    stubbed to an empty list) from the same fixture ledger, and compare it with the weekly file."""
+    st = stock(tmp_path)
+    cfg = dtconfig.load()
+    days = st["sessions"]["run_dates"]
+    tot = {"realized": 0.0, "entries": 0, "exits": 0, "wins": 0, "losses": 0}
+    refusals = {}
+    for d in days:
+        out_dir = tmp_path / "days"
+        end = datetime.fromisoformat(d + "T23:00:00+00:00")
+        deps = report_cli.Deps(now=lambda end=end: end, client=NS(get_orders=lambda filter=None: []),
+                               filter_builder=lambda **k: None, spy=lambda day: (_ for _ in ()).throw(ValueError()))
+        report_cli.main(["--date", d, "--ledger", str(FX / "stock_ledger.jsonl"),
+                         "--daily-ledger", str(tmp_path / "none.jsonl"), "--out-dir", str(out_dir)],
+                        env={}, out=io.StringIO(), deps=deps)
+        rec = json.loads((out_dir / f"{d}.json").read_text())
+        assert rec["ledger"]["verified"] is True
+        tot["realized"] += rec["pnl"]["realized_today"]
+        tot["entries"] += rec["trades"]["entries"]
+        tot["exits"] += rec["trades"]["exits"]
+        tot["wins"] += rec["trades"]["wins"]
+        tot["losses"] += rec["trades"]["losses"]
+        for k, v in rec["refusals_by_code"].items():
+            refusals[k] = refusals.get(k, 0) + v
+    assert tot["realized"] == pytest.approx(st["pot"]["realized_usd"])
+    assert tot["entries"] == st["trades"]["entries"] and tot["exits"] == st["trades"]["round_trips"]
+    assert (tot["wins"], tot["losses"]) == (st["trades"]["wins"], st["trades"]["losses"])
+    assert refusals == st["refusals_by_code"]
+    assert cfg.broker == "alpaca_paper_dt"
+
+
+def test_A3_the_week_start_and_end_equity_follow_the_pot_alone(tmp_path):
+    from engine.daytrade import pot
+    recs, _ = wr.parse_ledger((FX / "stock_ledger.jsonl").read_text())
+    cfg = dtconfig.load()
+    s0 = pot.compute(recs, cfg, datetime(2026, 12, 4, 23, 59, tzinfo=UTC))
+    s1 = pot.compute(recs, cfg, datetime(2026, 12, 11, 23, 59, tzinfo=UTC))
+    st = stock(tmp_path)["pot"]
+    assert (st["equity_start_usd"], st["equity_end_usd"]) == (round(s0.equity, 6), round(s1.equity, 6))
+
+
+# ---- the crypto trader: the seam --------------------------------------------------------------------------------------------
+
+def test_the_crypto_track_is_no_record_with_the_fixed_reason_when_no_ledger_is_given(tmp_path):
+    t = weekly(tmp_path)["tracks"]["crypto_trader"]
+    assert t == {"status": "no_record", "reason": "crypto trader's records are not on main (spec 37)"}
+
+
+def test_the_crypto_seam_takes_ledger_lines_and_builds_no_figures_yet(tmp_path):
+    f, t, _ = wr.week_range(WEEK)
+    assert wr.crypto_figures([{"a": 1}, {"b": 2}], f, t)["records_seen"] == 2
+    assert wr.crypto_figures([], f, t)["status"] == "no_record"
+    code, _r, out_dir = run(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
+    assert c["status"] == "no_record" and c["records_seen"] == 1 and "38.4" in c["reason"]
+    code, _r, out_dir = run(tmp_path, "--coin-ledger", tmp_path / "missing.jsonl", out_name="o2")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
+    assert c["status"] == "no_record" and "missing.jsonl" in c["reason"]
+
+
+# ---- A6: the combined view ----------------------------------------------------------------------------------------------------
+
+def test_A6_combined_holds_start_end_difference_beside_spy_and_names_what_was_left_out(tmp_path):
+    c = weekly(tmp_path)["combined"]
+    assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (1999.0, 1998.0, -1.0)
+    assert c["tracks_counted"] == ["stock_daytrader"]
+    assert {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_trader"] == \
+        "crypto trader's records are not on main (spec 37)"
+    assert "starting-cash" in {a["track"]: a["why"] for a in c["tracks_absent"]}["buy_hold"]
+    assert c["spy_return"] == pytest.approx(-0.05) and c["spy_why"] is None
+    assert c["note"] == "A week of paper results is not evidence of an edge (ADR-0037)."
+
+
+def test_A6_combined_sums_every_track_that_has_an_equity_figure():
+    tracks = {"buy_hold": {"status": "ok", "paper_equity": {"start": 100.0, "end": 110.0, "why": None},
+                           "forward": {"spy_return": 0.01}},
+              "stock_daytrader": {"status": "ok", "pot": {"equity_start_usd": 2000.0, "equity_end_usd": 1990.0}},
+              "crypto_trader": {"status": "no_record", "reason": "r"}}
+    c = wr.combined(tracks)
+    assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (2100.0, 2100.0, 0.0)
+    assert c["tracks_counted"] == ["buy_hold", "stock_daytrader"] and c["tracks_absent"] == [
+        {"track": "crypto_trader", "why": "r"}]
+
+
+# paths that may name the weekly file or the script: the script, its helper folder and its page builder
+ALLOWED = ("scripts/weekly_review.py", "scripts/build_weekly_dashboard.py", "scripts/weekly/")
+
+
+def _files(*globs):
+    out = []
+    for g in globs:
+        out += [p for p in ROOT.glob(g) if p.is_file() and "__pycache__" not in p.parts]
+    return sorted(set(out))
+
+
+def _rel(p):
+    return p.relative_to(ROOT).as_posix()
+
+
+def test_A6_nothing_in_engine_scripts_or_workflows_reads_the_weekly_file_or_imports_the_script():
+    files = _files("engine/**/*.py", "scripts/**/*.py", "scripts/**/*.mjs", ".github/workflows/*.yml")
+    assert len(files) > 80
+    pat = re.compile(r"results[/\\]weekly|weekly_review|scripts\.weekly|build_weekly_dashboard|\bweekly[/\\]\d{4}-W")
+    offenders = {}
+    for p in files:
+        r = _rel(p)
+        if r in ALLOWED or r.startswith("scripts/weekly/"):
+            continue
+        hit = sorted({m.group(0) for m in pat.finditer(p.read_text(encoding="utf-8", errors="replace"))})
+        if hit:
+            offenders[r] = hit
+    assert offenders == {}
+
+
+def test_A6_the_ledger_and_the_evidence_bar_modules_never_name_the_weekly_file():
+    for name in ("engine/ledger.py", "engine/ledger_branch.py", "engine/paper_rules.py", "engine/trials.py",
+                 "engine/governor.py", "engine/safety.py", "scripts/loop_decision.py", "scripts/daily_paper_run.py"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert not re.search(r"results[/\\]weekly|weekly_review|\bweekly[/\\]\d{4}-W", text), name
+
+
+# ---- A7: the costs ----------------------------------------------------------------------------------------------------------------
+
+def test_A7_minutes_by_workflow_and_the_tests_runs_from_a_recorded_answer(tmp_path):
+    c = weekly(tmp_path)["costs"]
+    assert c["status"] == "ok" and c["runs"] == 6
+    assert c["minutes_by_workflow"] == {"daily-sim.yml": 5.0, "paper-run.yml": 2.0, "tests.yml": 15.0}
+    assert c["total_minutes"] == 22.0
+    assert c["tests_runs"] == {"count": 3, "average_minutes": 5.0, "why": None}
+    assert c["failed_runs"] == 2                                              # one failure, one timed_out
+    assert c["unmeasured_runs"] == 0
+    assert c["claude_usage"] == {"value": None, "why": "no source the script can read (plan 38 open question 3)"}
+
+
+def test_A7_runs_with_a_missing_time_are_counted_not_guessed_and_pages_are_added_up():
+    page1 = {"workflow_runs": [{"name": "tests", "run_started_at": "2026-12-07T10:00:00Z",
+                                "updated_at": "2026-12-07T10:03:00Z", "conclusion": "success"}]}
+    page2 = {"workflow_runs": [{"name": "tests", "run_started_at": None, "updated_at": "2026-12-07T10:03:00Z",
+                                "conclusion": "failure"}]}
+    c = wr.costs_from_runs([page1, page2], "x")
+    assert c["tests_runs"]["count"] == 2 and c["tests_runs"]["average_minutes"] == 3.0
+    assert c["unmeasured_runs"] == 1 and c["failed_runs"] == 1 and c["minutes_by_workflow"] == {"tests": 3.0}   # no path: the name is the key
+    none = wr.costs_from_runs({"workflow_runs": []}, "x")
+    assert none["tests_runs"]["average_minutes"] is None and "no `tests` run" in none["tests_runs"]["why"]
+    assert wr.costs_from_runs({"message": "Not Found"}, "x")["status"] == "no_record"
+
+
+def test_A7_without_the_option_and_without_a_repo_the_costs_are_null_with_a_why(tmp_path):
+    code, _r, out_dir = run(tmp_path, "--paper-ledger", FX / "paper_ledger.jsonl", "--decisions",
+                            FX / "decisions.jsonl")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["costs"]
+    assert c["status"] == "no_record" and c["reason"] and c["claude_usage"]["value"] is None
+
+
+def test_A7_in_repo_mode_the_costs_are_asked_of_gh_with_a_get_and_pages_of_100(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(cmd, cwd=None):
+        calls.append(cmd)
+        if cmd[0] == "gh":
+            n = int(re.search(r"&page=(\d+)", cmd[-1]).group(1))
+            runs = [{"name": "tests", "run_started_at": "2026-12-07T10:00:00Z", "updated_at": "2026-12-07T10:05:00Z",
+                     "conclusion": "success"}] * (100 if n == 1 else 3)
+            return 0, json.dumps({"total_count": 103, "workflow_runs": runs}), ""
+        return 1, "", "not found"
+    monkeypatch.setattr(wr, "_run", fake)
+    code, _r, out_dir = run(tmp_path, "--repo", tmp_path)
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["costs"]
+    gh = [x for x in calls if x[0] == "gh"]
+    assert c["status"] == "ok" and c["runs"] == 103 and c["tests_runs"]["count"] == 103 and len(gh) == 2
+    assert all(x[:4] == ["gh", "api", "--method", "GET"] for x in gh)
+    assert "created=2026-12-05T00:00:00Z..2026-12-12T00:00:00Z&per_page=100&page=1" in gh[0][-1]
+    assert not any(x[0] == "git" and x[3] in ("fetch", "checkout", "push") for x in calls if len(x) > 3)
+
+
+def test_A7_a_gh_failure_gives_null_and_a_why(tmp_path, monkeypatch):
+    monkeypatch.setattr(wr, "_run", lambda cmd, cwd=None: (1, "", "HTTP 401"))
+    _c, _r, out_dir = run(tmp_path, "--repo", tmp_path)
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["costs"]
+    assert c["status"] == "no_record" and "gh api failed" in c["reason"]
+
+
+# ---- repo mode: git show on remote branches of a throwaway repository -------------------------------------------------------------
+
+def test_repo_mode_reads_the_branches_with_git_show_and_never_fetches_or_checks_out(tmp_path, monkeypatch):
+    import subprocess
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
+                       capture_output=True)
+    git("init", "-q", "-b", "scratch")
+    branches = {"paper-ledger": {"ledger.jsonl": FX / "paper_ledger.jsonl"},
+                "paper-config": {"log/decisions.jsonl": FX / "decisions.jsonl"},
+                "daily-sim": {f"forward/{p.name}": p for p in (FX / "forward").iterdir()},
+                dtconfig.load().ledger_branch: {"ledger.jsonl": FX / "stock_ledger.jsonl"}}
+    for b, files in branches.items():
+        git("checkout", "-q", "--orphan", b)
+        git("rm", "-rfq", "--ignore-unmatch", ".")
+        for rel, src in files.items():
+            dst = repo / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, dst)
+        git("add", "-A")
+        git("commit", "-qm", b)
+        git("update-ref", f"refs/remotes/origin/{b}", "HEAD")
+    git("checkout", "-q", "scratch") if False else None
+    seen = []
+    real = wr._run
+    monkeypatch.setattr(wr, "_run", lambda cmd, cwd=None: (seen.append(cmd), real(cmd, cwd))[1]
+                        if cmd[0] != "gh" else (1, "", "no gh in tests"))
+    code, _r, out_dir = run(tmp_path, "--repo", repo)
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text())
+    assert code == 0
+    assert [doc["tracks"][k]["status"] for k in ("buy_hold", "stock_daytrader")] == ["ok", "ok"]
+    assert doc["tracks"]["stock_daytrader"]["pot"]["equity_end_usd"] == 1998.0
+    assert doc["tracks"]["buy_hold"]["fills"]["count"] == 2
+    srcs = {s["name"]: s for s in doc["sources"]}
+    assert srcs["paper_ledger"]["branch"] == "paper-ledger" and len(srcs["paper_ledger"]["last_commit"]) == 40
+    verbs = {c[3] for c in seen if c[0] == "git"}
+    assert verbs <= {"show", "log", "ls-tree"}, verbs                    # no fetch (not asked), checkout or push
+
+
+# ---- A8: nothing written outside the out dir, no ledger writer imported, imported by nothing ---------------------------------------------
+
+def snapshot(root):
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(Path(root).rglob("*")) if p.is_file()}
+
+
+def test_A8_the_script_writes_only_inside_its_out_dir(tmp_path):
+    tree = tmp_path / "tree"
+    shutil.copytree(FX, tree / "fixtures")
+    (tree / "results").mkdir()
+    (tree / "results" / "keep.txt").write_text("keep")
+    before = snapshot(tree)
+    repo_before = snapshot(ROOT / "results") if (ROOT / "results").exists() else {}
+    args = ["--paper-ledger", tree / "fixtures/paper_ledger.jsonl", "--decisions", tree / "fixtures/decisions.jsonl",
+            "--forward-dir", tree / "fixtures/forward", "--stock-ledger", tree / "fixtures/stock_ledger.jsonl",
+            "--coin-ledger", tree / "fixtures/coin_ledger.jsonl", "--actions-json", tree / "fixtures/actions.json"]
+    out = io.StringIO()
+    assert wr.main(["--week", WEEK, "--out-dir", str(tree / "results" / "weekly"), *map(str, args)], out=out) == 0
+    after = snapshot(tree)
+    new = sorted(set(after) - set(before))
+    assert new == [f"results/weekly/{WEEK}.json"]
+    assert {k: v for k, v in after.items() if k in before} == before          # nothing existing was touched
+    assert not list(tree.rglob("*.tmp")) and not list(tree.rglob("*.head"))
+    assert (snapshot(ROOT / "results") if (ROOT / "results").exists() else {}) == repo_before
+
+
+def _imports(path):
+    names = set()
+    for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(n, ast.Import):
+            names |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom):
+            base = n.module or ""
+            names |= {base} | {f"{base}.{a.name}" for a in n.names}
+    return names
+
+
+LEDGER_WRITERS = ("engine.ledger", "engine.ledger_branch", "engine.safety", "engine.alpaca_adapter", "engine.broker",
+                  "engine.reconcile", "engine.loop_log", "engine.trials", "daytrade_order", "daytrade_flatten",
+                  "daytrade_ledger", "daily_paper_run", "scripts.daily_paper_run", "scripts.daytrade_order",
+                  "scripts.daytrade_ledger", "scripts.daytrade_flatten", "ledger_branch")
+
+
+def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
+    files = [ROOT / "scripts/weekly_review.py", *sorted((ROOT / "scripts/weekly").glob("*.py"))]
+    builder = ROOT / "scripts/build_weekly_dashboard.py"
+    if builder.exists():
+        files.append(builder)
+    assert len(files) >= 3
+    bad = {}
+    for p in files:
+        hit = sorted(m for m in _imports(p) for w in LEDGER_WRITERS if m == w or m.startswith(w + "."))
+        if hit:
+            bad[_rel(p)] = hit
+    assert bad == {}
+    # the day-trading modules it does use are the read-only ones
+    used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
+    assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",
+                    "engine.daytrade.config.load", "engine.daytrade.pot.compute", "engine.daytrade.report.build"} | \
+        {m for m in used if m.startswith(("engine.daytrade.config.", "engine.daytrade.pot.", "engine.daytrade.report."))}
+
+
+def test_A8_the_script_starts_only_read_only_git_and_gh_commands():
+    tree = ast.parse((ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8"))
+    cmds = [[e.value for e in n.args[0].elts if isinstance(e, ast.Constant)]
+            for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_run"
+            and n.args and isinstance(n.args[0], ast.List)]
+    assert cmds
+    git_verbs = {c[i] for c in cmds if c[0] == "git" for i in (1, 2) if c[i] in ("fetch", "show", "log", "ls-tree")}
+    assert git_verbs == {"fetch", "show", "log", "ls-tree"}
+    assert all(c[:4] == ["gh", "api", "--method", "GET"] for c in cmds if c[0] == "gh")
+    # fetch only when --fetch is given
+    src = (ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8")
+    assert "if self.repo and self.a.fetch" in src
+    # the only file writes: the weekly file (write_text, os.replace) and its out dir (mkdir)
+    calls = {n.func.attr for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
+    assert not calls & {"write_bytes", "unlink", "rmtree", "rename", "touch", "symlink_to"}
+
+
+def test_A8_no_engine_trading_or_loop_file_imports_the_script_or_its_helpers():
+    pat = re.compile(r"^\s*(?:from|import)\s+(?:scripts\.)?(?:weekly_review|weekly|build_weekly_dashboard)\b", re.M)
+    files = _files("engine/**/*.py", "scripts/*.py", ".claude/**/*.py")
+    offenders = [_rel(p) for p in files if _rel(p) not in ALLOWED and pat.search(p.read_text(encoding="utf-8"))]
+    assert offenders == []
+    for p in files:
+        if _rel(p) in ALLOWED:
+            continue
+        assert not ({m for m in _imports(p) if m.split(".")[-1] in ("weekly_review", "build_weekly_dashboard")
+                     or m.startswith("scripts.weekly")}), _rel(p)
+
+
+def test_A7_runs_of_one_workflow_file_with_different_display_names_land_in_one_key():
+    def r(name, path):
+        return {"name": name, "path": path, "run_started_at": "2026-12-07T10:00:00Z",
+                "updated_at": "2026-12-07T10:02:00Z", "conclusion": "success"}
+    c = wr.costs_from_runs({"workflow_runs": [r("pr-flow closed PR 1", ".github/workflows/pr-flow.yml"),
+                                              r("pr-flow closed PR 2", ".github/workflows/pr-flow.yml"),
+                                              r("whatever", ".github/workflows/tests.yml")]}, "x")
+    assert c["minutes_by_workflow"] == {"pr-flow.yml": 4.0, "tests.yml": 2.0}
+    assert c["tests_runs"]["count"] == 1

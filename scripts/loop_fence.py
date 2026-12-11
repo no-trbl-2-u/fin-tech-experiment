@@ -86,8 +86,8 @@ FENCED = (
     (".github/workflows/heartbeat.yml", 3),
     (".github/workflows/verify-data.yml", 3),
     (".github/workflows/daytrade-flatten.yml", 3),  # plan/35 chunk 35.7: the day-trading flatten job, owner 2026-12-10
-    (".github/workflows/author-gate.yml", 3),  # ADR-0059: the loop never edits the gate that holds strangers' PRs
-    (".github/trusted-authors.json", 3),  # ADR-0059: nor who counts as trusted
+    (".github/workflows/author-gate.yml", 3),  # ADR-0060: the loop never edits the gate that holds strangers' PRs
+    (".github/trusted-authors.json", 3),  # ADR-0060: nor who counts as trusted
     (".claude/settings.json", 3),
 )
 

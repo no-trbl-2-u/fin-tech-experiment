@@ -38,7 +38,7 @@ A caller treats every exit code but 0 as refused. Exit 2 covers: bad arguments, 
 |---|---|---|
 | 1 | `config/limits.yaml`, `config/paper_rules.yaml`, `config/candidates.yaml` | each exact file |
 | 2 | `CHARTER.md` and `docs/adr/` | the exact file; everything under the directory at any depth |
-| 3 | `.github/workflows/tests.yml`, `paper-run.yml`, `daily-sim.yml`, `heartbeat.yml`, `verify-data.yml`, `daytrade-flatten.yml` (plan/35 chunk 35.7, allowed by the owner 2026-12-10), `author-gate.yml` and `.github/trusted-authors.json` (ADR-0059, the owner 2026-12-11), and `.claude/settings.json` | each exact file |
+| 3 | `.github/workflows/tests.yml`, `paper-run.yml`, `daily-sim.yml`, `heartbeat.yml`, `verify-data.yml`, `daytrade-flatten.yml` (plan/35 chunk 35.7, allowed by the owner 2026-12-10), `author-gate.yml` and `.github/trusted-authors.json` (ADR-0060, the owner 2026-12-11), and `.claude/settings.json` | each exact file |
 | 4 | the branches `paper-ledger`, `paper-config`, `daily-sim` | a branch name, not a path |
 
 A new file under `docs/adr/` is refused like an edit to an old one. ADR-0032: "a new law is the owner's". The loop may open a `[needs-user-call]` row instead.
