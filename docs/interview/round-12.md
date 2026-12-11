@@ -9,9 +9,13 @@ Asked through the question dialog on 2026-12-11, about 11:30 New York time, afte
 | 3 | Write the ADR for daily sessions and open a pull request? | "Yes, write the ADR and open the PR". |
 
 The owner also named the tasks: "Day-trader: Stocks (Paper)", "Day-trader: Flatten (Paper)", "Crypto-trader: Start (Paper)", "Crypto-trader: Flatten (Paper)", "Buy & Hold: Stocks (Paper)" (the daily paper loop), and asked for a weekly review task "eventually".
+| 4 | The daily loop runs twice (cloud and PC). Which stays? | "Keep cloud only" (Claude's favourite). |
+| 5 | Move the cloud loop after the daily simulation? | "Move to 19:30 NY" (Claude's favourite; ADR-0045, Proposed). |
+| 6 | Who creates the two crypto tasks? | "The Crypto session" (Claude's favourite). |
+| 7 | The weekly review task: what now? | "Let's plot it and include a "Weekly" dashboard for all 3 projects, and a "combined weekly" total. With a "retro" section for what went well, what did not, and n suggestions for how we could potentially increase effectiveness (whether that's increased profit, better organization, more performant scripts or testing, less cost consuming AI/scripting/action minutes, etc)". |
 
 ## What follows
 
 - ADR-0055 (Proposed) records answers 2 and 3.
 - A scheduled task takes an exact model id only; the family name was refused. Both tasks are set to the current Opus id.
-- The crypto tasks wait on the crypto paper trader (pull request 238). The weekly task is not built.
+- The crypto tasks wait on the crypto paper trader (pull request 238). The weekly review is plotted as plan spec 38; nothing of it is built.
