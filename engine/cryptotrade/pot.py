@@ -29,6 +29,8 @@ and dt- ids are ignored, and the stock pot ignores these). Quantities and prices
   target_sell  {broker, symbol, client_order_id?, ...}   informational (the session's market sell on a target); the
                 money moves only through the fill that follows.
   flatten_run  {broker, ...}                     informational (the flatten's own summary); no money.
+  (stop_placed, stop_cancelled, target_sell, flatten_run and dry_run are written as kind `note` with that `msg`:
+   engine.ledger accepts only its six kinds; record_kind() reads them back.)
   note         {msg: "safety_latch_set" | "safety_latch_cleared", latch: "halt", ...}   engine.safety's notes.
 
 Day split: the crypto day is the UTC day. realized_today, trades_today and the 3% daily loss stop reset at 00:00 UTC.
@@ -50,6 +52,19 @@ from engine.ledger import Ledger
 BLOCK_UNREADABLE = "ledger_unreadable"
 DUST = Decimal("1e-12")
 ZERO = Decimal(0)
+
+
+# The pot's own events travel as ledger `note` records (engine.ledger.KINDS has no kind of their own), payload
+# {"msg": <one of these>, "broker": "alpaca_paper_cdt", ...}; record_kind() reads them as their msg.
+CDT_NOTES = ("stop_placed", "stop_cancelled", "target_sell", "flatten_run", "dry_run")
+
+
+def record_kind(r):
+    """A ledger record's kind, with a crypto pot note (`msg` in CDT_NOTES) read as its msg."""
+    kind, p = r.get("kind"), r.get("payload")
+    if kind == "note" and isinstance(p, dict) and p.get("msg") in CDT_NOTES:
+        return p["msg"]
+    return kind
 
 
 class CryptoPotError(Exception):
@@ -191,6 +206,8 @@ def compute(records, cfg, now_utc, marks=None):
         if t > now:
             continue
         date = t.date().isoformat()
+        if kind == "note" and p.get("msg") in CDT_NOTES:
+            kind = p["msg"]
         if kind == "note":
             if p.get("latch") != safety.HALT or p.get("broker", cfg.broker) != cfg.broker:
                 continue

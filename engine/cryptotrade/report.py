@@ -27,6 +27,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 from engine.cryptotrade import pot as potmod
+from engine.cryptotrade.pot import record_kind
 
 UTC = timezone.utc
 SCHEMA = 1
@@ -98,7 +99,7 @@ def _trades_and_fees(records, cfg, end):
     for r in records:
         if not _mine(r, cfg) or _when(r["ts_utc"]) > end:
             continue
-        kind, p = r.get("kind"), r["payload"]
+        kind, p = record_kind(r), r["payload"]
         if kind == "order" and p.get("client_order_id"):
             order_info[p["client_order_id"]] = p
         elif kind == "stop_placed":
@@ -197,7 +198,7 @@ def _reconcile(records, cfg, end, broker_orders):
         if _when(r["ts_utc"]) > end:
             later.add(r["payload"].get("client_order_id"))     # sent after the day: neither expected nor extra
             continue
-        p, kind = r["payload"], r.get("kind")
+        p, kind = r["payload"], record_kind(r)
         coid = p.get("client_order_id")
         if kind in ("order", "stop_placed") and coid:
             ledger.setdefault(coid, {"kind": kind, "symbol": p.get("symbol"), "qty": p.get("qty")})
@@ -293,10 +294,10 @@ def build_report(records, cfg, day, marks, spy_closes, btc_closes, broker_orders
     today = [f for f in fills if f["t"].date() == day]
     refusals = {}
     for r in mine:
-        if r.get("kind") == "refusal" and _when(r["ts_utc"]).date() == day:
+        if record_kind(r) == "refusal" and _when(r["ts_utc"]).date() == day:
             k = _reason(r["payload"])
             refusals[k] = refusals.get(k, 0) + 1
-    fills_total = sum(1 for r in mine if r.get("kind") == "fill")
+    fills_total = sum(1 for r in mine if record_kind(r) == "fill")
     pot_usd = float(cfg.pot_usd)
     curve = _pot_curve(records, cfg, start, day, marks, btc_closes)
     pot_dd = _max_dd([pot_usd] + [float(e) for _d, e in curve])

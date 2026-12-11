@@ -21,6 +21,8 @@ def utc(s):
 
 def rec(ts, kind, **p):
     p.setdefault("broker", B)
+    if kind in ("stop_placed", "stop_cancelled", "target_sell", "flatten_run", "dry_run"):   # written as notes
+        p, kind = {"msg": kind, **p}, "note"
     return {"seq": 1, "ts_utc": ts, "kind": kind, "payload": p}
 
 
@@ -187,3 +189,11 @@ def test_from_ledger_fails_closed(tmp_path):
     bad.write_text("not json\n")
     s = pot.from_ledger(str(bad), CFG, NOW)
     assert not s.ok and s.halt_latched and s.entries_blocked and s.block_reasons == [pot.BLOCK_UNREADABLE]
+
+
+def test_pot_events_are_ledger_notes_the_real_ledger_accepts():
+    from engine import ledger as ledger_mod
+    assert set(pot.CDT_NOTES).isdisjoint(ledger_mod.KINDS)
+    r = rec("2026-12-11T13:01:00+00:00", "stop_placed", symbol="BTC/USD", stop_price="49000")
+    assert r["kind"] == "note" and r["kind"] in ledger_mod.KINDS and pot.record_kind(r) == "stop_placed"
+    assert pot.record_kind({"kind": "note", "payload": {"msg": "safety_latch_set"}}) == "note"

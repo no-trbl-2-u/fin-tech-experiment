@@ -22,6 +22,8 @@ D10, D11 = date(2026, 12, 10), date(2026, 12, 11)
 
 def rec(ts, kind, **p):
     p.setdefault("broker", B)
+    if kind in ("stop_placed", "stop_cancelled", "target_sell", "flatten_run", "dry_run"):   # written as notes
+        p, kind = {"msg": kind, **p}, "note"
     return {"seq": 1, "ts_utc": ts, "kind": kind, "payload": p}
 
 
@@ -202,13 +204,6 @@ def test_stage_3_block():
 
 
 # ---- the script -------------------------------------------------------------------------------------------------------
-
-@pytest.fixture(autouse=True)
-def _all_kinds(monkeypatch):
-    """The order script's chunk adds its kinds to engine.ledger.KINDS; here they are allowed so this file stands alone."""
-    monkeypatch.setattr(ledger_mod, "KINDS", tuple(set(ledger_mod.KINDS) | {
-        "stop_placed", "stop_cancelled", "target_sell", "dry_run", "flatten_run"}))
-
 
 def write_ledger(path, recs, head=True):
     prev, lines = ledger_mod.GENESIS, []
