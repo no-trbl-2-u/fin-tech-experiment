@@ -165,4 +165,23 @@ An answer that differs from a default is a new dated entry, not an edit of this 
 
 ## Result
 
-pending
+Run once on 2026-12-11, 18:52 to 19:07 UTC, after PR #238 merged (owner's go: "Runs after 238 merges"), with `python3 scripts/crypto_intraday_run.py --account 2000`. 288 requests. Full figures: `results/intraday/report-I-0002.json`, `results/intraday/manifest-I-0002.json`; six attempt lines in `results/intraday/attempts.jsonl` (intraday list now 12: I-0001 and I-0002).
+
+**The experiment fails.** Every version fails a limb of the charter gate at 1x and at 2x costs, and no Deflated Sharpe reaches 0.95.
+
+- Window replayed: 1,400 UTC days, 2021-02-02 to 2024-12-02 (baseline 2021-02-01; 965 SPY dates). Universe drawn 2026-12-11: 33 of 73 listed coins kept; 20 with 5-minute bars. Eligible coins a day (top 5 by volume): median 5, range 2 to 5; none ever eligible and now inactive.
+- SPY over the window: +69.41%. BTC held (shown beside, gates nothing): +185.80%, largest drop 76.7%.
+
+| Version | Trades (1x) | Win rate | Avg R (90% interval) | Return 1x | Return 2x | Deflated Sharpe |
+|---|---|---|---|---|---|---|
+| CORB-060-1R | 198 | 0.515 | -0.300 (-0.419, -0.184) | -19.14% | -19.80% | 0.000 |
+| CORB-060-2R | 175 | 0.389 | -0.239 (-0.421, -0.058) | -11.93% | -14.82% | 0.006 |
+| CORB-120-1R | 218 | 0.509 | -0.210 (-0.316, -0.101) | -18.57% | -19.30% | 0.000 |
+| CORB-120-2R | 299 | 0.398 | -0.122 (-0.254, 0.016) | -11.83% | -15.00% | 0.019 |
+| CORB-240-1R | 244 | 0.500 | -0.205 (-0.312, -0.099) | -21.40% | about -22% | 0.000 |
+| CORB-240-2R | 332 | 0.392 | -0.122 (-0.242, 0.001) | -17.22% | about -19% | 0.009 |
+
+- Costs: cost per trade 0.26 to 0.39 R at 1x; the fee took 22% to 45% of gross profit.
+- Measured half spread (a first look; never gates, ADR-0044): BTC 5.6 bps and ETH 5.5 bps against the assumed 5; the other 12 measured coins 11 to 67 bps (AAVE 67, BCH 43, DOT 31).
+- BTC and ETH only (beside, never gates): -11% to -18% for every version.
+- Reading: on these past bars the range breakout lost money before and after costs, in every version, while SPY rose and BTC held rose more. This is evidence for the owner's later decisions and starts or stops nothing by itself; the crypto paper stage (spec 37) was built beside this run on the owner's word and is not gated by it (ADR-0056).

@@ -55,7 +55,7 @@ def paired_test(challenger, incumbent, *, m, alpha=0.05, min_lead_ann=0.0, z_bou
     n = len(challenger)
     if n != len(incumbent) or n < MIN_SESSIONS:
         return None
-    if not all(math.isfinite(x) for x in challenger) or not all(math.isfinite(x) for x in incumbent):
+    if not all(map(math.isfinite, challenger)) or not all(map(math.isfinite, incumbent)):
         return None
     if max(challenger) == min(challenger) or max(incumbent) == min(incumbent):
         return None
@@ -64,7 +64,7 @@ def paired_test(challenger, incumbent, *, m, alpha=0.05, min_lead_ann=0.0, z_bou
     if sa <= SD_REL_FLOOR * max(1.0, abs(ma)) or sb <= SD_REL_FLOOR * max(1.0, abs(mb)):
         return None
     a, b = ma / sa, mb / sb
-    cov = sum((x - ma) * (y - mb) for x, y in zip(challenger, incumbent)) / (n - 1)
+    cov = sum([(x - ma) * (y - mb) for x, y in zip(challenger, incumbent)]) / (n - 1)
     r = max(-1.0, min(1.0, cov / (sa * sb)))
     v = 2 - 2 * r + 0.5 * (a * a + b * b - 2 * a * b * r * r)
     if not (v > MIN_V):

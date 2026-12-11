@@ -256,7 +256,7 @@ def test_the_daily_loss_stop_does_not_read_a_dt_loss(env, tmp_path_factory):
     # last_equity; the daily track has lost nothing, so its buy goes through.
     lim = relaxed_limits(daily_loss_stop_usd=100)
     base, with_dt, without = run_pair(env, tmp_path_factory, "a losing round trip", "--submit", limits=lim,
-                                      daily=(), daily_cash=100_000.0)
+                                      seed_kw={"fills": 0}, daily=(), daily_cash=100_000.0)   # 25.11: an empty slice, as the account
     assert without.submitted, "the baseline must send its buy"
     assert [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] in ("order", "refusal")] \
         == [r["kind"] for r in Ledger(base / "p" / "ledger.jsonl") if r["kind"] in ("order", "refusal")]

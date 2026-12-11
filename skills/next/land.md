@@ -91,6 +91,11 @@ node scripts/claims.mjs pr <id> <number>
   next/<need>`), at most two deep; GitHub retargets it later.
 - Review fixes are new commits, never a rewrite. Never
   settle: the owner's settle folds the pending file in.
+- **Before asking the owner to merge:** add the label
+  `full-tests` (`gh api repos/<owner>/<repo>/issues/<number>/labels
+  -f 'labels[]=full-tests'`): a push runs only the tests tied to
+  its changes, and the label runs the full suite on GitHub once
+  (ADR-0057). Every later push runs the full suite too.
 - **In a `/heads-down` package:** commit on `pkg/<slug>`, push
   it, no PR: `/heads-down` opens one PR for the package at the
   end (`skills/heads-down.md` Step 5).

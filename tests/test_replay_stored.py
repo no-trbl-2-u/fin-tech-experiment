@@ -131,18 +131,27 @@ def plant_floor(monkeypatch):
     return moved_figures([ROWS[2]])
 
 
-def test_a_planted_cvar_floor_makes_the_replay_fail(monkeypatch):                                # A5
-    diffs = plant_floor(monkeypatch)
+@pytest.fixture(scope="module")
+def planted():
+    """The replay of the third row with the CVaR floor planted, once (39.4): read-only, and the two tests that
+    start from it still plant the floor again where they replay a second time."""
+    with pytest.MonkeyPatch.context() as mp:
+        return plant_floor(mp)
+
+
+def test_a_planted_cvar_floor_makes_the_replay_fail(planted):                                    # A5
+    diffs = planted
     assert any(k[1] in ("cvar95", "cvar_ratio") for k in diffs), diffs
     assert problems(diffs, [])                                       # its own empty list, not the shipped file
 
 
-def test_a_valid_entry_for_a_moved_figure_is_accepted_while_the_replay_still_differs(monkeypatch):   # A5
-    diffs = plant_floor(monkeypatch)
+def test_a_valid_entry_for_a_moved_figure_is_accepted_while_the_replay_still_differs(planted, monkeypatch):   # A5
+    diffs = planted
     assert diffs
     some = next(p for p in (ROOT / "docs" / "experiments").glob("*.md"))
     entries = [{"row": r, "metric": m, "old": old, "new": new, "file": f"docs/experiments/{some.name}"}
                for (r, m), (old, new) in diffs.items()]
+    plant_floor(monkeypatch)                                          # the floor is in force for the second replay
     assert problems(diffs, []) and moved_figures([ROWS[2]])           # still differs, and fails without entries
     assert problems(diffs, entries) == []
 

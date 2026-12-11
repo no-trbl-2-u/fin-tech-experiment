@@ -1,0 +1,4008 @@
+{
+  "account": {
+    "risk_pct": 0.5,
+    "size": 2000.0
+  },
+  "baseline": "2021-02-01",
+  "btc_held": {
+    "carried_dates": 0,
+    "cvar95": 0.08602037684262515,
+    "gates": false,
+    "max_drawdown": 0.7668092653528407,
+    "metrics": {
+      "cagr": 0.3151725849459397,
+      "cvar95": 0.08602037684262515,
+      "days": 1400,
+      "end": "2024-12-02",
+      "end_equity": 5715.968245763554,
+      "max_drawdown": 0.7668092653528407,
+      "start": "2021-02-01",
+      "start_equity": 2000.0,
+      "total_return": 1.8579841228817768,
+      "volatility": 0.6191828175220455
+    },
+    "symbol": "BTC/USD",
+    "total_return": 1.8579841228817768,
+    "verdict_vs_spy": {
+      "cvar_ok": false,
+      "cvar_ratio": 3.620754525963211,
+      "dd_ratio": 3.130282565063699,
+      "drawdown_ok": false,
+      "gate_pass": false,
+      "label": "tuning-window only, not a pass",
+      "return_ok": true
+    }
+  },
+  "command": "python3 scripts/crypto_intraday_run.py --account 2000",
+  "dry_run": false,
+  "eligible_coins_a_day": {
+    "days": 1400,
+    "max": 5,
+    "median": 5.0,
+    "min": 2,
+    "status": "counted"
+  },
+  "experiment": "I-0002",
+  "experiment_pass": false,
+  "first_5min_date": "2021-01-01",
+  "inactive_ever_eligible": {
+    "count": 0,
+    "symbols": []
+  },
+  "measured_spread": {
+    "assumed_half_spread_bps": 5.0,
+    "coins": {
+      "AAVE/USD": {
+        "days_sampled": 1,
+        "days_served": 1,
+        "median_half_spread_bps": 67.3262788529367,
+        "says": "measured half spread 67.33 bps against the assumed 5",
+        "status": "measured"
+      },
+      "AVAX/USD": {
+        "days_sampled": 20,
+        "days_served": 3,
+        "median_half_spread_bps": 11.02074531294779,
+        "says": "measured half spread 11.02 bps against the assumed 5",
+        "status": "measured"
+      },
+      "BCH/USD": {
+        "days_sampled": 20,
+        "days_served": 20,
+        "median_half_spread_bps": 42.895601642247904,
+        "says": "measured half spread 42.90 bps against the assumed 5",
+        "status": "measured"
+      },
+      "BTC/USD": {
+        "days_sampled": 20,
+        "days_served": 9,
+        "median_half_spread_bps": 5.617776733954523,
+        "says": "measured half spread 5.62 bps against the assumed 5",
+        "status": "measured"
+      },
+      "DOGE/USD": {
+        "days_sampled": 20,
+        "days_served": 11,
+        "median_half_spread_bps": 17.86347712545293,
+        "says": "measured half spread 17.86 bps against the assumed 5",
+        "status": "measured"
+      },
+      "DOT/USD": {
+        "days_sampled": 20,
+        "days_served": 20,
+        "median_half_spread_bps": 31.45607118595195,
+        "says": "measured half spread 31.46 bps against the assumed 5",
+        "status": "measured"
+      },
+      "ETH/USD": {
+        "days_sampled": 20,
+        "days_served": 9,
+        "median_half_spread_bps": 5.462356490116714,
+        "says": "measured half spread 5.46 bps against the assumed 5",
+        "status": "measured"
+      },
+      "GRT/USD": {
+        "days_sampled": 20,
+        "days_served": 20,
+        "median_half_spread_bps": 18.876826041993017,
+        "says": "measured half spread 18.88 bps against the assumed 5",
+        "status": "measured"
+      },
+      "LINK/USD": {
+        "days_sampled": 20,
+        "days_served": 7,
+        "median_half_spread_bps": 21.03204161060327,
+        "says": "measured half spread 21.03 bps against the assumed 5",
+        "status": "measured"
+      },
+      "LTC/USD": {
+        "days_sampled": 20,
+        "days_served": 14,
+        "median_half_spread_bps": 21.73537965681946,
+        "says": "measured half spread 21.74 bps against the assumed 5",
+        "status": "measured"
+      },
+      "SHIB/USD": {
+        "days_sampled": 11,
+        "days_served": 11,
+        "median_half_spread_bps": 18.529956763434043,
+        "says": "measured half spread 18.53 bps against the assumed 5",
+        "status": "measured"
+      },
+      "SOL/USD": {
+        "days_sampled": 20,
+        "days_served": 4,
+        "median_half_spread_bps": 23.17379674166777,
+        "says": "measured half spread 23.17 bps against the assumed 5",
+        "status": "measured"
+      },
+      "SUSHI/USD": {
+        "days_sampled": 20,
+        "days_served": 14,
+        "median_half_spread_bps": 18.268300611497132,
+        "says": "measured half spread 18.27 bps against the assumed 5",
+        "status": "measured"
+      },
+      "UNI/USD": {
+        "days_sampled": 20,
+        "days_served": 12,
+        "median_half_spread_bps": 22.147085195412455,
+        "says": "measured half spread 22.15 bps against the assumed 5",
+        "status": "measured"
+      }
+    },
+    "sample_days_asked": 20,
+    "says": "a first look; it never gates (ADR-0044)",
+    "status": "measured"
+  },
+  "n_attempts": 12,
+  "notes": [
+    "The $10 minimum order notional is the build's default and is unverified: Alpaca's crypto minimum was not read from its docs (confidence 50).",
+    "The 2x run doubles spread and slippage and leaves the fee alone; 4x, the BTC-and-ETH-only runs, BTC held and the measured spread are reported beside the gate and never gate.",
+    "A pass is evidence for a later decision and nothing more; it starts no paper stage."
+  ],
+  "pins": {
+    "data_sha256": {
+      "config/costs.yaml": "9ec8163ba523fa173b762f824f3e3f50a455929dfc867a9413ab29e78068c51b",
+      "data/verified/spy_daily.csv": "d1cc636dfcdc29f12ede4c28687604bf04e73eb2ab892d8f4848fa29725f8c28"
+    },
+    "engine_commit": "6a6d7a14af044564b0e4e0cec3b1c7c95de100d9",
+    "engine_dirty": false,
+    "limits_version": "sha256:98df67cc3399a5fbb0ed317a3d3efe8f28a4db367484a2ba47e632544d946d63"
+  },
+  "probe": {
+    "answer": "served",
+    "at_utc": "2026-12-11T18:52:07Z",
+    "bars": 288,
+    "date": "2024-11-26",
+    "location": "us",
+    "request": "BTC/USD 5Min 2024-11-26",
+    "symbol": "BTC/USD",
+    "timeframe": "5Min"
+  },
+  "reading": "evidence for a later decision, nothing more; a fail closes the question",
+  "replay": {
+    "bad_bars": 0,
+    "coin_days_replayed": 6610,
+    "days": 1400,
+    "median_eligible_coins_a_day": 5.0
+  },
+  "run_date": "2026-12-11",
+  "survivorship": "Survivorship: Alpaca's list misses coins it never listed, and coins it listed and delisted before it recorded them, and many small coins fell to near zero before they went. A long-only rule never meets them, so the result is probably too high (direction: too high; size unknown; confidence 60 on the direction). A coin listed late joins the test only from its first bar, so the list is also tilted toward coins that survived to be listed (same direction). A reused or renamed symbol may join two histories (direction unknown).",
+  "universe": {
+    "bias": "Survivorship: Alpaca's list misses coins it never listed, and coins it listed and delisted before it recorded them, and many small coins fell to near zero before they went. A long-only rule never meets them, so the result is probably too high (direction: too high; size unknown; confidence 60 on the direction). A coin listed late joins the test only from its first bar, so the list is also tilted toward coins that survived to be listed (same direction). A reused or renamed symbol may join two histories (direction unknown).",
+    "coins": 33,
+    "coins_with_bars": 20,
+    "coins_without_bars": [
+      "ADA/USD",
+      "ARB/USD",
+      "BONK/USD",
+      "FIL/USD",
+      "HYPE/USD",
+      "LDO/USD",
+      "ONDO/USD",
+      "PEPE/USD",
+      "POL/USD",
+      "RENDER/USD",
+      "SKY/USD",
+      "TRUMP/USD",
+      "WIF/USD"
+    ],
+    "counts": {
+      "dropped": {
+        "asset_class": 0,
+        "duplicate": 0,
+        "not_coin_usd": 37,
+        "stablecoin": 3
+      },
+      "kept": 33,
+      "kept_active": 33,
+      "kept_inactive": 0,
+      "listed": 73,
+      "stablecoins_dropped": {
+        "USDC": 1,
+        "USDG": 1,
+        "USDT": 1
+      }
+    },
+    "delisted_check": {
+      "inactive_count": 0,
+      "names": [],
+      "served_1day": 0,
+      "served_5min": 0,
+      "served_both": 0,
+      "status": "run",
+      "window": "2020-01-01..2024-12-02"
+    },
+    "file": "universe-crypto-2026-12-11.json",
+    "sha256": "10a26ae0c26c156fe153607376d92a4af903ae72d6a81b73e7951ad74793c143"
+  },
+  "versions": {
+    "CORB-060-1R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.19135561066315354,
+          "avg_r": -0.3003149969254177,
+          "avg_r_interval_90": [
+            -0.4194688241640529,
+            -0.1840684028684533
+          ],
+          "cost_in_r": {
+            "mean": 0.3906538338476306,
+            "median": 0.33265652044976607
+          },
+          "cost_usd": 463.1079323115961,
+          "cvar95": 0.007431422761277713,
+          "fee_share_of_gross_profit": 0.44781724522405303,
+          "fee_usd": 330.7913227963465,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19186810141639576,
+          "net_pnl_usd": -382.71122132630717,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.19226478283036097,
+              "net_pnl_usd": 4.883964923548619,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -0.6211958617963377,
+              "net_pnl_usd": -103.82162904454619,
+              "trades": 29,
+              "win_rate": 0.3793103448275862
+            },
+            "DOGE/USD": {
+              "avg_r": -0.136472882606054,
+              "net_pnl_usd": -35.777649317508626,
+              "trades": 34,
+              "win_rate": 0.5
+            },
+            "DOT/USD": {
+              "avg_r": -0.8839944519138833,
+              "net_pnl_usd": -14.632129993727785,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.4540748733841402,
+              "net_pnl_usd": -60.584088765901036,
+              "trades": 28,
+              "win_rate": 0.5714285714285714
+            },
+            "GRT/USD": {
+              "avg_r": -1.1093479025726536,
+              "net_pnl_usd": -9.094003662117473,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.4347063142930638,
+              "net_pnl_usd": -90.47525189991292,
+              "trades": 30,
+              "win_rate": 0.5
+            },
+            "LTC/USD": {
+              "avg_r": -0.03378152677808509,
+              "net_pnl_usd": -4.3029494027051465,
+              "trades": 26,
+              "win_rate": 0.6538461538461539
+            },
+            "SOL/USD": {
+              "avg_r": -0.2007240236679465,
+              "net_pnl_usd": -41.05630149822408,
+              "trades": 24,
+              "win_rate": 0.4583333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.8331361559940432,
+              "net_pnl_usd": 6.879504980998064,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.1944611470404505,
+              "net_pnl_usd": -34.73068764621063,
+              "trades": 20,
+              "win_rate": 0.6
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.18279365246990048,
+              "return": -0.14234903700601365,
+              "spy_return": 0.2799552071668534,
+              "trades": 165,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.024642903312249748,
+              "return": -0.013857567295526785,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.028123796306366314,
+              "return": -0.02368270824229335,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.024761145175342125,
+              "return": -0.02069861142213769,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 1,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4888,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.19135561066315354,
+          "trades": 198,
+          "trades_by_outcome": {
+            "flat": 9,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 84,
+            "target": 104
+          },
+          "win_rate": 0.5151515151515151
+        },
+        "2x": {
+          "after_tax_return": -0.19795812502663213,
+          "avg_r": -0.37951292218244814,
+          "avg_r_interval_90": [
+            -0.5113625093351022,
+            -0.24789037520537502
+          ],
+          "cost_in_r": {
+            "mean": 0.48743914910015196,
+            "median": 0.36483095284872297
+          },
+          "cost_usd": 498.7403479254575,
+          "cvar95": 0.00727449629321912,
+          "fee_share_of_gross_profit": 0.4194757138792049,
+          "fee_usd": 277.07774257170337,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19795812502663215,
+          "net_pnl_usd": -395.9162500532643,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.15196007792474983,
+              "net_pnl_usd": 3.829494288203043,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -0.7131053103740671,
+              "net_pnl_usd": -78.77530085876658,
+              "trades": 24,
+              "win_rate": 0.3333333333333333
+            },
+            "DOGE/USD": {
+              "avg_r": -0.10452170036882157,
+              "net_pnl_usd": -26.55560979810161,
+              "trades": 30,
+              "win_rate": 0.5333333333333333
+            },
+            "DOT/USD": {
+              "avg_r": -0.9265557008534009,
+              "net_pnl_usd": -15.242625381834113,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.7196750689078267,
+              "net_pnl_usd": -80.049247333112,
+              "trades": 24,
+              "win_rate": 0.4166666666666667
+            },
+            "GRT/USD": {
+              "avg_r": -1.1405919461648404,
+              "net_pnl_usd": -9.283278422248657,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.48187480207807426,
+              "net_pnl_usd": -74.77802478252946,
+              "trades": 24,
+              "win_rate": 0.4583333333333333
+            },
+            "LTC/USD": {
+              "avg_r": -0.16885575520880194,
+              "net_pnl_usd": -23.312526615370746,
+              "trades": 22,
+              "win_rate": 0.5909090909090909
+            },
+            "SOL/USD": {
+              "avg_r": -0.23820497299642768,
+              "net_pnl_usd": -48.36844635431782,
+              "trades": 24,
+              "win_rate": 0.4583333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.785462557706627,
+              "net_pnl_usd": 6.448378303647483,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.30716397476629353,
+              "net_pnl_usd": -49.82906309883387,
+              "trades": 20,
+              "win_rate": 0.6
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.1789710150308106,
+              "return": -0.14385332265577988,
+              "spy_return": 0.2799552071668534,
+              "trades": 142,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.026220713457145762,
+              "return": -0.01627874497484405,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.029539375075222894,
+              "return": -0.025224085172990907,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.026872483132225754,
+              "return": -0.023050706990501824,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4912,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.19795812502663213,
+          "trades": 175,
+          "trades_by_outcome": {
+            "flat": 9,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 72,
+            "target": 93
+          },
+          "win_rate": 0.48
+        },
+        "4x": {
+          "after_tax_return": -0.22253871933471103,
+          "avg_r": -0.5530194892036544,
+          "avg_r_interval_90": [
+            -0.7089657767334749,
+            -0.3956176928098872
+          ],
+          "cost_in_r": {
+            "mean": 0.6431389976693759,
+            "median": 0.31638272727272726
+          },
+          "cost_usd": 534.8963975949933,
+          "cvar95": 0.00741887131749432,
+          "fee_share_of_gross_profit": 0.3811722962391147,
+          "fee_usd": 205.72883095832714,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2024-11-26",
+          "max_drawdown": 0.222538719334711,
+          "net_pnl_usd": -445.0774386694219,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.07135066811352753,
+              "net_pnl_usd": 1.712214084716146,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -1.1328836826600162,
+              "net_pnl_usd": -90.26931214434859,
+              "trades": 18,
+              "win_rate": 0.05555555555555555
+            },
+            "DOGE/USD": {
+              "avg_r": -0.15781640703338032,
+              "net_pnl_usd": -36.39889446075701,
+              "trades": 28,
+              "win_rate": 0.5357142857142857
+            },
+            "DOT/USD": {
+              "avg_r": -1.0116781987324361,
+              "net_pnl_usd": -16.198696110650765,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -1.2342908800771097,
+              "net_pnl_usd": -78.50495542933254,
+              "trades": 16,
+              "win_rate": 0.25
+            },
+            "GRT/USD": {
+              "avg_r": -1.203080033349214,
+              "net_pnl_usd": -9.511216343694404,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.6472764485768004,
+              "net_pnl_usd": -62.257119003935145,
+              "trades": 16,
+              "win_rate": 0.3125
+            },
+            "LTC/USD": {
+              "avg_r": -0.3453158989494596,
+              "net_pnl_usd": -41.8519850477034,
+              "trades": 19,
+              "win_rate": 0.47368421052631576
+            },
+            "SOL/USD": {
+              "avg_r": -0.31316687165339,
+              "net_pnl_usd": -61.99299844658513,
+              "trades": 24,
+              "win_rate": 0.4583333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.6901153611317945,
+              "net_pnl_usd": 5.518458154796786,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.5177778631854851,
+              "net_pnl_usd": -55.32293392192784,
+              "trades": 15,
+              "win_rate": 0.4666666666666667
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.18513753573188524,
+              "return": -0.15932526007059988,
+              "spy_return": 0.2799552071668534,
+              "trades": 110,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.029369933741678282,
+              "return": -0.021105078817348022,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.032365245245364514,
+              "return": -0.028300485086816818,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.031082671508082384,
+              "return": -0.027739347847953177,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4944,
+            "halt": 23,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.22253871933471103,
+          "trades": 143,
+          "trades_by_outcome": {
+            "flat": 9,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 59,
+            "target": 74
+          },
+          "win_rate": 0.38461538461538464
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.15716252977519096,
+          "avg_r": -0.6559441152871013,
+          "avg_r_interval_90": [
+            -0.8269471131856454,
+            -0.476457027251218
+          ],
+          "cost_in_r": {
+            "mean": 0.6335056825066402,
+            "median": 0.6021472610294117
+          },
+          "cost_usd": 280.11807945738195,
+          "cvar95": 0.00407385841879513,
+          "fee_share_of_gross_profit": 0.8434195588640347,
+          "fee_usd": 200.08436690311572,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.16499717768969357,
+          "net_pnl_usd": -314.3250595503819,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.7098311768953864,
+              "net_pnl_usd": -174.6721002176835,
+              "trades": 46,
+              "win_rate": 0.391304347826087
+            },
+            "ETH/USD": {
+              "avg_r": -0.6008595634208542,
+              "net_pnl_usd": -139.65295933269843,
+              "trades": 45,
+              "win_rate": 0.4666666666666667
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.16499717768969357,
+              "return": -0.155559759364172,
+              "spy_return": 0.2799552071668534,
+              "trades": 90,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.0018980270407437058,
+              "return": -0.0018980270407437105,
+              "spy_return": -0.18175292191040227,
+              "trades": 1,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 3,
+            "governor_refused": 2094,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 536,
+            "range_bar_missing": 66,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.15716252977519096,
+          "trades": 91,
+          "trades_by_outcome": {
+            "flat": 4,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 44,
+            "target": 43
+          },
+          "win_rate": 0.42857142857142855
+        },
+        "2x": {
+          "after_tax_return": -0.16274625831958756,
+          "avg_r": -0.78584684894303,
+          "avg_r_interval_90": [
+            -0.9840478381878129,
+            -0.5887064612321037
+          ],
+          "cost_in_r": {
+            "mean": 0.785302727085602,
+            "median": 0.7243037006372236
+          },
+          "cost_usd": 300.3436912179751,
+          "cvar95": 0.00402070523086248,
+          "fee_share_of_gross_profit": 0.7990744443459763,
+          "fee_usd": 166.8576621184871,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.1682373549723113,
+          "net_pnl_usd": -325.4925166391751,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.7886708498925479,
+              "net_pnl_usd": -164.50840423956282,
+              "trades": 38,
+              "win_rate": 0.34210526315789475
+            },
+            "ETH/USD": {
+              "avg_r": -0.783095258274269,
+              "net_pnl_usd": -160.9841123996123,
+              "trades": 39,
+              "win_rate": 0.38461538461538464
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.1682373549723113,
+              "return": -0.16094536969256856,
+              "spy_return": 0.2799552071668534,
+              "trades": 76,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.0021463305987110748,
+              "return": -0.002146330598711055,
+              "spy_return": -0.18175292191040227,
+              "trades": 1,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 3,
+            "governor_refused": 2108,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 536,
+            "range_bar_missing": 66,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.16274625831958756,
+          "trades": 77,
+          "trades_by_outcome": {
+            "flat": 4,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 36,
+            "target": 37
+          },
+          "win_rate": 0.36363636363636365
+        }
+      },
+      "deflated_sharpe": 2.330816831874749e-06,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3128021357831237,
+            "dd_ratio": 0.7832474120917876,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3061968145752652,
+            "dd_ratio": 0.808108215930898,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.000 under 0.95"
+      ]
+    },
+    "CORB-060-2R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.11930709598990963,
+          "avg_r": -0.23925124556721844,
+          "avg_r_interval_90": [
+            -0.420835645933592,
+            -0.058361477069448185
+          ],
+          "cost_in_r": {
+            "mean": 0.3792315973883943,
+            "median": 0.2772293061587051
+          },
+          "cost_usd": 397.35339388471556,
+          "cvar95": 0.007941175399189794,
+          "fee_share_of_gross_profit": 0.3150307850623038,
+          "fee_usd": 283.82373938965264,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.18413383902829283,
+          "net_pnl_usd": -238.61419197981928,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.5990004971160753,
+              "net_pnl_usd": 16.289074895573286,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -0.6763314324989228,
+              "net_pnl_usd": -93.63987400820942,
+              "trades": 24,
+              "win_rate": 0.3333333333333333
+            },
+            "DOGE/USD": {
+              "avg_r": 0.26568756637980545,
+              "net_pnl_usd": 68.58484549603455,
+              "trades": 30,
+              "win_rate": 0.4666666666666667
+            },
+            "DOT/USD": {
+              "avg_r": -0.8839944519138833,
+              "net_pnl_usd": -15.627707668736312,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.18867402558255525,
+              "net_pnl_usd": -7.426205304848803,
+              "trades": 24,
+              "win_rate": 0.4583333333333333
+            },
+            "GRT/USD": {
+              "avg_r": -1.1093479025726536,
+              "net_pnl_usd": -9.806717657578103,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.597908568797869,
+              "net_pnl_usd": -86.77653361286153,
+              "trades": 24,
+              "win_rate": 0.2916666666666667
+            },
+            "LTC/USD": {
+              "avg_r": -0.07663751988872947,
+              "net_pnl_usd": -8.398505419685282,
+              "trades": 22,
+              "win_rate": 0.45454545454545453
+            },
+            "SOL/USD": {
+              "avg_r": -0.16352909513057728,
+              "net_pnl_usd": -37.2086530839032,
+              "trades": 24,
+              "win_rate": 0.375
+            },
+            "SUSHI/USD": {
+              "avg_r": 1.8296386559940432,
+              "net_pnl_usd": 16.051918457150858,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.4934118970404505,
+              "net_pnl_usd": -80.65583407275533,
+              "trades": 20,
+              "win_rate": 0.3
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.18413383902829283,
+              "return": -0.10183693109898706,
+              "spy_return": 0.2799552071668534,
+              "trades": 142,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.02177820572007912,
+              "return": -0.0024070326540513998,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.02812379630593604,
+              "return": -0.020841394479105158,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.016744060439616903,
+              "return": 0.0038362613335083395,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4912,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.11930709598990963,
+          "trades": 175,
+          "trades_by_outcome": {
+            "flat": 20,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 96,
+            "target": 58
+          },
+          "win_rate": 0.38857142857142857
+        },
+        "2x": {
+          "after_tax_return": -0.14819013167698536,
+          "avg_r": -0.3316937426127509,
+          "avg_r_interval_90": [
+            -0.5139732496576955,
+            -0.1396674767641258
+          ],
+          "cost_in_r": {
+            "mean": 0.4921664976683592,
+            "median": 0.3544441134924501
+          },
+          "cost_usd": 460.9043909166702,
+          "cvar95": 0.007978107215686073,
+          "fee_share_of_gross_profit": 0.30984073743786217,
+          "fee_usd": 256.0576293445333,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19476637732564203,
+          "net_pnl_usd": -296.3802633539708,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.5582886493533212,
+              "net_pnl_usd": 14.755218419187107,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -0.844449721515187,
+              "net_pnl_usd": -88.07898568076313,
+              "trades": 21,
+              "win_rate": 0.2857142857142857
+            },
+            "DOGE/USD": {
+              "avg_r": 0.23270412205381363,
+              "net_pnl_usd": 54.21303367743034,
+              "trades": 28,
+              "win_rate": 0.4642857142857143
+            },
+            "DOT/USD": {
+              "avg_r": -0.9265557008534009,
+              "net_pnl_usd": -15.877359285763935,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.35919474540077917,
+              "net_pnl_usd": -18.471165234682367,
+              "trades": 21,
+              "win_rate": 0.47619047619047616
+            },
+            "GRT/USD": {
+              "avg_r": -1.1405919461648404,
+              "net_pnl_usd": -9.762299395433592,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.7622691028676178,
+              "net_pnl_usd": -97.79038762826575,
+              "trades": 21,
+              "win_rate": 0.2857142857142857
+            },
+            "LTC/USD": {
+              "avg_r": -0.18612830901002642,
+              "net_pnl_usd": -24.27695980287165,
+              "trades": 22,
+              "win_rate": 0.45454545454545453
+            },
+            "SOL/USD": {
+              "avg_r": -0.20104727661975652,
+              "net_pnl_usd": -43.787249059307186,
+              "trades": 24,
+              "win_rate": 0.3333333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 1.7809675577066268,
+              "net_pnl_usd": 15.149165770849663,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.570514906248954,
+              "net_pnl_usd": -82.45327513435029,
+              "trades": 19,
+              "win_rate": 0.3157894736842105
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.19476637732564203,
+              "return": -0.12565165417607993,
+              "spy_return": 0.2799552071668534,
+              "trades": 130,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.02267317749667179,
+              "return": -0.004863924736092096,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.029539375079529064,
+              "return": -0.02238974991781939,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.017263405443669992,
+              "return": 0.0014054659474240783,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4924,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.14819013167698536,
+          "trades": 163,
+          "trades_by_outcome": {
+            "flat": 19,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 88,
+            "target": 55
+          },
+          "win_rate": 0.3803680981595092
+        },
+        "4x": {
+          "after_tax_return": -0.1844472971864929,
+          "avg_r": -0.49589585546014975,
+          "avg_r_interval_90": [
+            -0.7099698803989017,
+            -0.2784228661550598
+          ],
+          "cost_in_r": {
+            "mean": 0.6331461893926952,
+            "median": 0.31123748173981963
+          },
+          "cost_usd": 505.4388635450911,
+          "cvar95": 0.00841205738562058,
+          "fee_share_of_gross_profit": 0.2807235205110748,
+          "fee_usd": 194.39872262953244,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.20502012341893097,
+          "net_pnl_usd": -368.8945943729858,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.47686495382781324,
+              "net_pnl_usd": 12.179896158873078,
+              "trades": 3,
+              "win_rate": 0.6666666666666666
+            },
+            "BTC/USD": {
+              "avg_r": -1.3654459423610377,
+              "net_pnl_usd": -105.12331778858162,
+              "trades": 16,
+              "win_rate": 0.1875
+            },
+            "DOGE/USD": {
+              "avg_r": 0.16152609296661968,
+              "net_pnl_usd": 36.079689676668885,
+              "trades": 28,
+              "win_rate": 0.4642857142857143
+            },
+            "DOT/USD": {
+              "avg_r": -1.0116781987324361,
+              "net_pnl_usd": -16.66932842772247,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.8505291739735032,
+              "net_pnl_usd": -37.1116320944307,
+              "trades": 15,
+              "win_rate": 0.4666666666666667
+            },
+            "GRT/USD": {
+              "avg_r": -1.203080033349214,
+              "net_pnl_usd": -9.87919234132261,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "LINK/USD": {
+              "avg_r": -0.8518920696922538,
+              "net_pnl_usd": -79.42873575278846,
+              "trades": 15,
+              "win_rate": 0.3333333333333333
+            },
+            "LTC/USD": {
+              "avg_r": -0.331177734671355,
+              "net_pnl_usd": -38.27327621778777,
+              "trades": 17,
+              "win_rate": 0.47058823529411764
+            },
+            "SOL/USD": {
+              "avg_r": -0.276083639598115,
+              "net_pnl_usd": -57.14000541175053,
+              "trades": 24,
+              "win_rate": 0.3333333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 1.6836253611317944,
+              "net_pnl_usd": 13.778248253957164,
+              "trades": 1,
+              "win_rate": 1.0
+            },
+            "UNI/USD": {
+              "avg_r": -0.8723477260654365,
+              "net_pnl_usd": -87.30694042810075,
+              "trades": 14,
+              "win_rate": 0.2857142857142857
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.20502012341893097,
+              "return": -0.1519568175077789,
+              "spy_return": 0.2799552071668534,
+              "trades": 103,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.02449702811254288,
+              "return": -0.00976139751393379,
+              "spy_return": -0.18175292191040227,
+              "trades": 12,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.03236524525399547,
+              "return": -0.025480066595065076,
+              "spy_return": 0.2617683344756683,
+              "trades": 8,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.018301592460405545,
+              "return": -0.0034399232364091814,
+              "spy_return": 0.28194598352997424,
+              "trades": 13,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 6,
+            "entry_bar_missing": 7,
+            "governor_refused": 4951,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1338,
+            "range_bar_missing": 158,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.1844472971864929,
+          "trades": 136,
+          "trades_by_outcome": {
+            "flat": 18,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 73,
+            "target": 44
+          },
+          "win_rate": 0.375
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.14528156525953329,
+          "avg_r": -0.5910480451002916,
+          "avg_r_interval_90": [
+            -0.8299470232735335,
+            -0.35687782538875634
+          ],
+          "cost_in_r": {
+            "mean": 0.6328190236185604,
+            "median": 0.6030271875218318
+          },
+          "cost_usd": 278.1630097222667,
+          "cvar95": 0.004462618611511005,
+          "fee_share_of_gross_profit": 0.6240902810943713,
+          "fee_usd": 198.68787294456249,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.166083203642541,
+          "net_pnl_usd": -290.5631305190667,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.7692657787567241,
+              "net_pnl_usd": -202.40146247270923,
+              "trades": 45,
+              "win_rate": 0.28888888888888886
+            },
+            "ETH/USD": {
+              "avg_r": -0.4128303114438593,
+              "net_pnl_usd": -88.16166804635746,
+              "trades": 45,
+              "win_rate": 0.37777777777777777
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.166083203642541,
+              "return": -0.14365620268422452,
+              "spy_return": 0.2799552071668534,
+              "trades": 89,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.00189802574667272,
+              "return": -0.001898025746672749,
+              "spy_return": -0.18175292191040227,
+              "trades": 1,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 3,
+            "governor_refused": 2095,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 536,
+            "range_bar_missing": 66,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.14528156525953329,
+          "trades": 90,
+          "trades_by_outcome": {
+            "flat": 7,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 54,
+            "target": 29
+          },
+          "win_rate": 0.3333333333333333
+        },
+        "2x": {
+          "after_tax_return": -0.14598066416612143,
+          "avg_r": -0.6938339396699574,
+          "avg_r_interval_90": [
+            -0.9637737309929967,
+            -0.4307610587330844
+          ],
+          "cost_in_r": {
+            "mean": 0.7853593703022557,
+            "median": 0.7199244929847572
+          },
+          "cost_usd": 289.8580397979427,
+          "cvar95": 0.004146947102710033,
+          "fee_share_of_gross_profit": 0.578289009284236,
+          "fee_usd": 161.03224900616493,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.16529647612637008,
+          "net_pnl_usd": -291.9613283322427,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.9118613377201549,
+              "net_pnl_usd": -201.60962155365849,
+              "trades": 37,
+              "win_rate": 0.24324324324324326
+            },
+            "ETH/USD": {
+              "avg_r": -0.4758065416197599,
+              "net_pnl_usd": -90.35170677858424,
+              "trades": 37,
+              "win_rate": 0.40540540540540543
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.16529647612637008,
+              "return": -0.14414371347456567,
+              "spy_return": 0.2799552071668534,
+              "trades": 73,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.002146330780618966,
+              "return": -0.002146330780618988,
+              "spy_return": -0.18175292191040227,
+              "trades": 1,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 3,
+            "governor_refused": 2111,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 536,
+            "range_bar_missing": 66,
+            "stop_too_tight": 2,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.14598066416612143,
+          "trades": 74,
+          "trades_by_outcome": {
+            "flat": 6,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 43,
+            "target": 25
+          },
+          "win_rate": 0.32432432432432434
+        }
+      },
+      "deflated_sharpe": 0.005922949206666472,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3342585538852968,
+            "dd_ratio": 0.7516744671613865,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.33581308138958327,
+            "dd_ratio": 0.7950788060998962,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.006 under 0.95"
+      ]
+    },
+    "CORB-120-1R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.18574402334357865,
+          "avg_r": -0.20961070606155907,
+          "avg_r_interval_90": [
+            -0.3163287079779222,
+            -0.10103441116284341
+          ],
+          "cost_in_r": {
+            "mean": 0.2618538578151851,
+            "median": 0.16647982149360108
+          },
+          "cost_usd": 414.8367152107752,
+          "cvar95": 0.00866601396054316,
+          "fee_share_of_gross_profit": 0.34347747352766744,
+          "fee_usd": 296.31190847293334,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19221871551827688,
+          "net_pnl_usd": -371.4880466871573,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.2823053121081721,
+              "net_pnl_usd": 16.918125678701088,
+              "trades": 7,
+              "win_rate": 0.7142857142857143
+            },
+            "BTC/USD": {
+              "avg_r": -0.5739072291575833,
+              "net_pnl_usd": -137.47381140499144,
+              "trades": 29,
+              "win_rate": 0.3793103448275862
+            },
+            "DOGE/USD": {
+              "avg_r": 0.14439858469424574,
+              "net_pnl_usd": 53.254518416793,
+              "trades": 44,
+              "win_rate": 0.6363636363636364
+            },
+            "DOT/USD": {
+              "avg_r": -0.872567001190012,
+              "net_pnl_usd": -14.56285267344521,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.47322827550354885,
+              "net_pnl_usd": -89.07604417721971,
+              "trades": 27,
+              "win_rate": 0.4444444444444444
+            },
+            "GRT/USD": {
+              "avg_r": -0.6357765738678628,
+              "net_pnl_usd": -21.012128403034577,
+              "trades": 4,
+              "win_rate": 0.25
+            },
+            "LINK/USD": {
+              "avg_r": -0.24558597501802437,
+              "net_pnl_usd": -50.64148497834542,
+              "trades": 26,
+              "win_rate": 0.5384615384615384
+            },
+            "LTC/USD": {
+              "avg_r": -0.29269692492782423,
+              "net_pnl_usd": -63.33308573782576,
+              "trades": 23,
+              "win_rate": 0.4782608695652174
+            },
+            "SOL/USD": {
+              "avg_r": -0.07877958091004109,
+              "net_pnl_usd": -25.785979752777873,
+              "trades": 37,
+              "win_rate": 0.5135135135135135
+            },
+            "SUSHI/USD": {
+              "avg_r": -0.16893035033254952,
+              "net_pnl_usd": -2.653050674991874,
+              "trades": 2,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.23212503720949856,
+              "net_pnl_usd": -37.1222529800195,
+              "trades": 17,
+              "win_rate": 0.5294117647058824
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.16827845920412715,
+              "return": -0.15548621787921246,
+              "spy_return": 0.2799552071668534,
+              "trades": 158,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.017504748650958312,
+              "return": 0.017723372748062127,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.03694260365313591,
+              "return": -0.028548761406266943,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.035279182382141394,
+              "return": -0.02477807028686274,
+              "spy_return": 0.28194598352997424,
+              "trades": 19,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4372,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.18574402334357865,
+          "trades": 218,
+          "trades_by_outcome": {
+            "flat": 14,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 95,
+            "target": 108
+          },
+          "win_rate": 0.5091743119266054
+        },
+        "2x": {
+          "after_tax_return": -0.1929642416398566,
+          "avg_r": -0.24666335220936247,
+          "avg_r_interval_90": [
+            -0.3569980040679941,
+            -0.1309661920331304
+          ],
+          "cost_in_r": {
+            "mean": 0.3178392270281528,
+            "median": 0.20818690251418145
+          },
+          "cost_usd": 461.7049960124555,
+          "cvar95": 0.008701972293637466,
+          "fee_share_of_gross_profit": 0.31825459095615055,
+          "fee_usd": 256.5026071702248,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19758792989852872,
+          "net_pnl_usd": -385.92848327971325,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.2405157584247927,
+              "net_pnl_usd": 14.398480370663561,
+              "trades": 7,
+              "win_rate": 0.7142857142857143
+            },
+            "BTC/USD": {
+              "avg_r": -0.656516743813398,
+              "net_pnl_usd": -114.35054649170026,
+              "trades": 23,
+              "win_rate": 0.2608695652173913
+            },
+            "DOGE/USD": {
+              "avg_r": 0.10773373226922506,
+              "net_pnl_usd": 39.91304969569034,
+              "trades": 44,
+              "win_rate": 0.6363636363636364
+            },
+            "DOT/USD": {
+              "avg_r": -0.9143281131463346,
+              "net_pnl_usd": -15.16630826456687,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.566406347684549,
+              "net_pnl_usd": -80.8964373201888,
+              "trades": 21,
+              "win_rate": 0.42857142857142855
+            },
+            "GRT/USD": {
+              "avg_r": -0.674570773544395,
+              "net_pnl_usd": -22.141452105097606,
+              "trades": 4,
+              "win_rate": 0.25
+            },
+            "LINK/USD": {
+              "avg_r": -0.25854050764313236,
+              "net_pnl_usd": -50.45083304238398,
+              "trades": 23,
+              "win_rate": 0.5217391304347826
+            },
+            "LTC/USD": {
+              "avg_r": -0.45024744691520263,
+              "net_pnl_usd": -83.46740478966889,
+              "trades": 21,
+              "win_rate": 0.42857142857142855
+            },
+            "SOL/USD": {
+              "avg_r": -0.117086919937358,
+              "net_pnl_usd": -37.6503023058619,
+              "trades": 37,
+              "win_rate": 0.4864864864864865
+            },
+            "SUSHI/USD": {
+              "avg_r": -0.21719616471327793,
+              "net_pnl_usd": -3.4132777091926627,
+              "trades": 2,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.2552602934713707,
+              "net_pnl_usd": -32.70345131740618,
+              "trades": 14,
+              "win_rate": 0.5714285714285714
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.15681018845101538,
+              "return": -0.15308231679673623,
+              "spy_return": 0.2799552071668534,
+              "trades": 138,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.01859482982814851,
+              "return": 0.01190744891091522,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.038917948287105285,
+              "return": -0.030900664285604007,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.03762375715691334,
+              "return": -0.02827698627344033,
+              "spy_return": 0.28194598352997424,
+              "trades": 19,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4392,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.1929642416398566,
+          "trades": 198,
+          "trades_by_outcome": {
+            "flat": 13,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 84,
+            "target": 100
+          },
+          "win_rate": 0.4898989898989899
+        },
+        "4x": {
+          "after_tax_return": -0.22181411739840673,
+          "avg_r": -0.3582406157159857,
+          "avg_r_interval_90": [
+            -0.48463377611309055,
+            -0.23421111301344893
+          ],
+          "cost_in_r": {
+            "mean": 0.4561438021828606,
+            "median": 0.2992800262467192
+          },
+          "cost_usd": 554.0288897950886,
+          "cvar95": 0.00842104303716921,
+          "fee_share_of_gross_profit": 0.3086769382225771,
+          "fee_usd": 213.08735514792642,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2023-12-29",
+          "max_drawdown": 0.22181411739840678,
+          "net_pnl_usd": -443.62823479681356,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.15693665105803387,
+              "net_pnl_usd": 8.856627843132301,
+              "trades": 7,
+              "win_rate": 0.7142857142857143
+            },
+            "BTC/USD": {
+              "avg_r": -0.9581766568635182,
+              "net_pnl_usd": -140.1880509503447,
+              "trades": 21,
+              "win_rate": 0.14285714285714285
+            },
+            "DOGE/USD": {
+              "avg_r": 0.09403640667457228,
+              "net_pnl_usd": 25.490135602784058,
+              "trades": 33,
+              "win_rate": 0.6666666666666666
+            },
+            "DOT/USD": {
+              "avg_r": -1.269903870601589,
+              "net_pnl_usd": -10.001801167822126,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.7940713764131828,
+              "net_pnl_usd": -93.98306782214009,
+              "trades": 19,
+              "win_rate": 0.2631578947368421
+            },
+            "LINK/USD": {
+              "avg_r": -0.3389605911513969,
+              "net_pnl_usd": -53.17837255944224,
+              "trades": 20,
+              "win_rate": 0.5
+            },
+            "LTC/USD": {
+              "avg_r": -0.4874332587658346,
+              "net_pnl_usd": -78.83999541812351,
+              "trades": 19,
+              "win_rate": 0.47368421052631576
+            },
+            "SOL/USD": {
+              "avg_r": -0.16659667489308808,
+              "net_pnl_usd": -49.480894461639,
+              "trades": 36,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.4790406293348302,
+              "net_pnl_usd": -52.302815863218285,
+              "trades": 13,
+              "win_rate": 0.46153846153846156
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.1933946980924718,
+              "return": -0.19339469809247178,
+              "spy_return": 0.2799552071668534,
+              "trades": 128,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.021848609050581346,
+              "return": 0.0003685514842355353,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.042857659817980925,
+              "return": -0.03558880054209024,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4421,
+            "halt": 1193,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.22181411739840673,
+          "trades": 169,
+          "trades_by_outcome": {
+            "flat": 12,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 69,
+            "target": 87
+          },
+          "win_rate": 0.46153846153846156
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.17322686789913466,
+          "avg_r": -0.5381436408954421,
+          "avg_r_interval_90": [
+            -0.695199610237604,
+            -0.37419585404956257
+          ],
+          "cost_in_r": {
+            "mean": 0.4385442451041803,
+            "median": 0.43331453105195017
+          },
+          "cost_usd": 230.38273146781614,
+          "cvar95": 0.004546612725334139,
+          "fee_share_of_gross_profit": 0.774838132297593,
+          "fee_usd": 164.5591768134432,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.1799189374983925,
+          "net_pnl_usd": -346.45373579826935,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.574257160384651,
+              "net_pnl_usd": -193.60552682690275,
+              "trades": 42,
+              "win_rate": 0.40476190476190477
+            },
+            "ETH/USD": {
+              "avg_r": -0.5020301214062333,
+              "net_pnl_usd": -152.8482089713666,
+              "trades": 42,
+              "win_rate": 0.40476190476190477
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.16895788109233537,
+              "return": -0.16528228371856157,
+              "spy_return": 0.2799552071668534,
+              "trades": 76,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.013189531741741933,
+              "return": -0.004899381227223554,
+              "spy_return": -0.18175292191040227,
+              "trades": 5,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.00534620760987223,
+              "return": -0.00464104669377885,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 5,
+            "governor_refused": 1914,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 675,
+            "range_bar_missing": 114,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.17322686789913466,
+          "trades": 84,
+          "trades_by_outcome": {
+            "flat": 9,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 42,
+            "target": 33
+          },
+          "win_rate": 0.40476190476190477
+        },
+        "2x": {
+          "after_tax_return": -0.17754496741010384,
+          "avg_r": -0.6400785086577889,
+          "avg_r_interval_90": [
+            -0.8105713408688926,
+            -0.466344707969125
+          ],
+          "cost_in_r": {
+            "mean": 0.5565368176676468,
+            "median": 0.5245088522983522
+          },
+          "cost_usd": 256.86070625265455,
+          "cvar95": 0.004516752527282904,
+          "fee_share_of_gross_profit": 0.7353787581443668,
+          "fee_usd": 142.70061064976045,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.1828210579954697,
+          "net_pnl_usd": -355.08993482020776,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.6884775258933766,
+              "net_pnl_usd": -195.57389978935862,
+              "trades": 37,
+              "win_rate": 0.2702702702702703
+            },
+            "ETH/USD": {
+              "avg_r": -0.5916794914222012,
+              "net_pnl_usd": -159.51603503084914,
+              "trades": 37,
+              "win_rate": 0.3783783783783784
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17137385935677915,
+              "return": -0.16854414521550443,
+              "spy_return": 0.2799552071668534,
+              "trades": 66,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.013814672356105786,
+              "return": -0.005987124031386681,
+              "spy_return": -0.18175292191040227,
+              "trades": 5,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005445142946277745,
+              "return": -0.004867393584535695,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 5,
+            "governor_refused": 1924,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 675,
+            "range_bar_missing": 114,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.17754496741010384,
+          "trades": 74,
+          "trades_by_outcome": {
+            "flat": 7,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 37,
+            "target": 30
+          },
+          "win_rate": 0.32432432432432434
+        }
+      },
+      "deflated_sharpe": 3.512940435657086e-06,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.36476833073054754,
+            "dd_ratio": 0.7846786952801551,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3662818825432243,
+            "dd_ratio": 0.8065969987253514,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.000 under 0.95"
+      ]
+    },
+    "CORB-120-2R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.11828213451442393,
+          "avg_r": -0.1216075349844896,
+          "avg_r_interval_90": [
+            -0.2537318656095547,
+            0.016422796840027894
+          ],
+          "cost_in_r": {
+            "mean": 0.3081891112951689,
+            "median": 0.22964509940357852
+          },
+          "cost_usd": 679.6451316187982,
+          "cvar95": 0.012353120894595645,
+          "fee_share_of_gross_profit": 0.2666120352184315,
+          "fee_usd": 485.4604918128112,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.18034179426221267,
+          "net_pnl_usd": -236.56426902884775,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.3521724691698604,
+              "net_pnl_usd": 21.688155376884385,
+              "trades": 7,
+              "win_rate": 0.5714285714285714
+            },
+            "BTC/USD": {
+              "avg_r": -0.4225073359489711,
+              "net_pnl_usd": -140.59783960783219,
+              "trades": 46,
+              "win_rate": 0.34782608695652173
+            },
+            "DOGE/USD": {
+              "avg_r": 0.34810030201634484,
+              "net_pnl_usd": 202.10022543556016,
+              "trades": 59,
+              "win_rate": 0.5084745762711864
+            },
+            "DOT/USD": {
+              "avg_r": -0.872567001190012,
+              "net_pnl_usd": -15.454902265057129,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.1266337931947662,
+              "net_pnl_usd": -25.760729952677625,
+              "trades": 43,
+              "win_rate": 0.4186046511627907
+            },
+            "GRT/USD": {
+              "avg_r": -0.6408103653221814,
+              "net_pnl_usd": -22.629552684613586,
+              "trades": 4,
+              "win_rate": 0.25
+            },
+            "LINK/USD": {
+              "avg_r": -0.20723574281719553,
+              "net_pnl_usd": -89.81448635377889,
+              "trades": 44,
+              "win_rate": 0.38636363636363635
+            },
+            "LTC/USD": {
+              "avg_r": -0.6538045408905644,
+              "net_pnl_usd": -128.91900884995331,
+              "trades": 22,
+              "win_rate": 0.22727272727272727
+            },
+            "SOL/USD": {
+              "avg_r": -0.1052878677465947,
+              "net_pnl_usd": -34.191344230384615,
+              "trades": 55,
+              "win_rate": 0.38181818181818183
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.3293208996674505,
+              "net_pnl_usd": 5.914304768771283,
+              "trades": 2,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.10270323523617086,
+              "net_pnl_usd": -8.899090665766243,
+              "trades": 15,
+              "win_rate": 0.4
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.174369750809508,
+              "return": -0.1219522516527406,
+              "spy_return": 0.2799552071668534,
+              "trades": 239,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.016182941021388668,
+              "return": 0.038065051501714464,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.03216579118663054,
+              "return": -0.030521182287984505,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.03216188901247044,
+              "return": -0.002188252693687831,
+              "spy_return": 0.28194598352997424,
+              "trades": 19,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 1,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4289,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 1
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.11828213451442393,
+          "trades": 299,
+          "trades_by_outcome": {
+            "flat": 33,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 160,
+            "target": 105
+          },
+          "win_rate": 0.3979933110367893
+        },
+        "2x": {
+          "after_tax_return": -0.1500353758072155,
+          "avg_r": -0.1439908099055066,
+          "avg_r_interval_90": [
+            -0.28677379075434023,
+            -0.009334939157200258
+          ],
+          "cost_in_r": {
+            "mean": 0.3801855531699425,
+            "median": 0.2703736501996008
+          },
+          "cost_usd": 802.5658772785893,
+          "cvar95": 0.012210251438059863,
+          "fee_share_of_gross_profit": 0.2509837967619598,
+          "fee_usd": 445.8688151656037,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.19307960636118607,
+          "net_pnl_usd": -300.070751614431,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.31031297839232513,
+              "net_pnl_usd": 18.555053223932074,
+              "trades": 7,
+              "win_rate": 0.5714285714285714
+            },
+            "BTC/USD": {
+              "avg_r": -0.4599855894884909,
+              "net_pnl_usd": -149.65101574542834,
+              "trades": 43,
+              "win_rate": 0.37209302325581395
+            },
+            "DOGE/USD": {
+              "avg_r": 0.29064216604148724,
+              "net_pnl_usd": 172.22579458738406,
+              "trades": 59,
+              "win_rate": 0.5084745762711864
+            },
+            "DOT/USD": {
+              "avg_r": -0.9143281131463346,
+              "net_pnl_usd": -15.655590312096455,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.12759894297196492,
+              "net_pnl_usd": -31.966406389162653,
+              "trades": 40,
+              "win_rate": 0.45
+            },
+            "GRT/USD": {
+              "avg_r": -0.679599526168429,
+              "net_pnl_usd": -23.18165632849394,
+              "trades": 4,
+              "win_rate": 0.25
+            },
+            "LINK/USD": {
+              "avg_r": -0.21247837145708015,
+              "net_pnl_usd": -86.01669346654948,
+              "trades": 41,
+              "win_rate": 0.4146341463414634
+            },
+            "LTC/USD": {
+              "avg_r": -0.6872747609189462,
+              "net_pnl_usd": -129.83503222961792,
+              "trades": 21,
+              "win_rate": 0.23809523809523808
+            },
+            "SOL/USD": {
+              "avg_r": -0.1093195358637042,
+              "net_pnl_usd": -39.718922918268255,
+              "trades": 53,
+              "win_rate": 0.37735849056603776
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.2805563352867221,
+              "net_pnl_usd": 4.913266312691084,
+              "trades": 2,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.18918951673221968,
+              "net_pnl_usd": -19.739548348821156,
+              "trades": 15,
+              "win_rate": 0.4
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17695986606664443,
+              "return": -0.14354957546079916,
+              "spy_return": 0.2799552071668534,
+              "trades": 227,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.01678806579649987,
+              "return": 0.032126622087848666,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0341550867472794,
+              "return": -0.03286769352051411,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.03451681041110503,
+              "return": -0.0057862832814566945,
+              "spy_return": 0.28194598352997424,
+              "trades": 19,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 1,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4301,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 1
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.1500353758072155,
+          "trades": 287,
+          "trades_by_outcome": {
+            "flat": 33,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 148,
+            "target": 105
+          },
+          "win_rate": 0.41114982578397213
+        },
+        "4x": {
+          "after_tax_return": -0.19438066189652692,
+          "avg_r": -0.22143866599574255,
+          "avg_r_interval_90": [
+            -0.37421348831297324,
+            -0.07215432339619275
+          ],
+          "cost_in_r": {
+            "mean": 0.48053967328473157,
+            "median": 0.31798599201435973
+          },
+          "cost_usd": 864.7636026979563,
+          "cvar95": 0.012236654600956479,
+          "fee_share_of_gross_profit": 0.2199039007019229,
+          "fee_usd": 332.5984564082668,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.2198826677802475,
+          "net_pnl_usd": -388.7613237930539,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": 0.22659399683725465,
+              "net_pnl_usd": 12.996446687377423,
+              "trades": 7,
+              "win_rate": 0.5714285714285714
+            },
+            "BTC/USD": {
+              "avg_r": -0.6036725771806293,
+              "net_pnl_usd": -141.14788697081556,
+              "trades": 33,
+              "win_rate": 0.3939393939393939
+            },
+            "DOGE/USD": {
+              "avg_r": 0.29036043201009176,
+              "net_pnl_usd": 150.02526437044864,
+              "trades": 55,
+              "win_rate": 0.5272727272727272
+            },
+            "DOT/USD": {
+              "avg_r": -0.9978503370589799,
+              "net_pnl_usd": -16.285445111155408,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "ETH/USD": {
+              "avg_r": -0.35403423454165134,
+              "net_pnl_usd": -66.73379557756704,
+              "trades": 29,
+              "win_rate": 0.4482758620689655
+            },
+            "GRT/USD": {
+              "avg_r": -0.7571778478609242,
+              "net_pnl_usd": -24.578817325114375,
+              "trades": 4,
+              "win_rate": 0.25
+            },
+            "LINK/USD": {
+              "avg_r": -0.32555992748718654,
+              "net_pnl_usd": -86.86597000230194,
+              "trades": 29,
+              "win_rate": 0.41379310344827586
+            },
+            "LTC/USD": {
+              "avg_r": -0.6920032876421842,
+              "net_pnl_usd": -110.24302702364815,
+              "trades": 18,
+              "win_rate": 0.2777777777777778
+            },
+            "SOL/USD": {
+              "avg_r": -0.11964314208695295,
+              "net_pnl_usd": -47.37837735281025,
+              "trades": 48,
+              "win_rate": 0.3958333333333333
+            },
+            "SUSHI/USD": {
+              "avg_r": 0.1830272065252652,
+              "net_pnl_usd": 3.1513746282791293,
+              "trades": 2,
+              "win_rate": 0.5
+            },
+            "UNI/USD": {
+              "avg_r": -0.6318883216425225,
+              "net_pnl_usd": -61.70109011574638,
+              "trades": 13,
+              "win_rate": 0.3076923076923077
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.18411241219041594,
+              "return": -0.16888376099558267,
+              "spy_return": 0.2799552071668534,
+              "trades": 180,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.017997592029903982,
+              "return": 0.02034418038561947,
+              "spy_return": -0.18175292191040227,
+              "trades": 27,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.03812254593905856,
+              "return": -0.0375450298818949,
+              "spy_return": 0.2617683344756683,
+              "trades": 14,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.039210983913245165,
+              "return": -0.012945794641325836,
+              "spy_return": 0.28194598352997424,
+              "trades": 19,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 9,
+            "entry_bar_missing": 13,
+            "governor_refused": 4349,
+            "halt": 0,
+            "no_open_bar": 12,
+            "no_trigger": 1692,
+            "range_bar_missing": 294,
+            "stop_too_tight": 0,
+            "zero_units": 1
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.19438066189652692,
+          "trades": 240,
+          "trades_by_outcome": {
+            "flat": 29,
+            "flat_missing_bar": 1,
+            "gap_stop": 0,
+            "stop": 121,
+            "target": 89
+          },
+          "win_rate": 0.42083333333333334
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.15264238631549398,
+          "avg_r": -0.4257305399134093,
+          "avg_r_interval_90": [
+            -0.6435533388408087,
+            -0.20200081934487585
+          ],
+          "cost_in_r": {
+            "mean": 0.46418338543081367,
+            "median": 0.46467162381473376
+          },
+          "cost_usd": 276.3967225528493,
+          "cvar95": 0.005122796662525461,
+          "fee_share_of_gross_profit": 0.5233122794255802,
+          "fee_usd": 197.42625102921386,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.17584779114437593,
+          "net_pnl_usd": -305.28477263098813,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.6396403088867689,
+              "net_pnl_usd": -227.12753604148628,
+              "trades": 49,
+              "win_rate": 0.2857142857142857
+            },
+            "ETH/USD": {
+              "avg_r": -0.2073643174197713,
+              "net_pnl_usd": -78.15723658950184,
+              "trades": 48,
+              "win_rate": 0.375
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17079601580951626,
+              "return": -0.1529267253865071,
+              "spy_return": 0.2799552071668534,
+              "trades": 89,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.013189538358279811,
+              "return": 0.004999920357374732,
+              "spy_return": -0.18175292191040227,
+              "trades": 5,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0053462020612355405,
+              "return": -0.004641043167887715,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 5,
+            "governor_refused": 1901,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 675,
+            "range_bar_missing": 114,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.15264238631549398,
+          "trades": 97,
+          "trades_by_outcome": {
+            "flat": 12,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 56,
+            "target": 29
+          },
+          "win_rate": 0.32989690721649484
+        },
+        "2x": {
+          "after_tax_return": -0.1534810443723852,
+          "avg_r": -0.47268119230087796,
+          "avg_r_interval_90": [
+            -0.6872036905847154,
+            -0.2278747217561905
+          ],
+          "cost_in_r": {
+            "mean": 0.5647041210531187,
+            "median": 0.5571204684953646
+          },
+          "cost_usd": 299.58836873795644,
+          "cvar95": 0.004796204252427291,
+          "fee_share_of_gross_profit": 0.48407239149435544,
+          "fee_usd": 166.4379990182425,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.17370773719835633,
+          "net_pnl_usd": -306.9620887447705,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.6795050708491616,
+              "net_pnl_usd": -217.01061109953287,
+              "trades": 42,
+              "win_rate": 0.2857142857142857
+            },
+            "ETH/USD": {
+              "avg_r": -0.2658573137525943,
+              "net_pnl_usd": -89.9514776452376,
+              "trades": 42,
+              "win_rate": 0.38095238095238093
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.16749462300192905,
+              "return": -0.15263993238105367,
+              "spy_return": 0.2799552071668534,
+              "trades": 76,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.013814672942608623,
+              "return": 0.0038937178401534656,
+              "spy_return": -0.18175292191040227,
+              "trades": 5,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005445140951484508,
+              "return": -0.004867392010181382,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 2,
+            "entry_bar_missing": 5,
+            "governor_refused": 1914,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 675,
+            "range_bar_missing": 114,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.1534810443723852,
+          "trades": 84,
+          "trades_by_outcome": {
+            "flat": 12,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 46,
+            "target": 26
+          },
+          "win_rate": 0.3333333333333333
+        }
+      },
+      "deflated_sharpe": 0.019458152103477955,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.5199653853029191,
+            "dd_ratio": 0.7361945138619962,
+            "drawdown_ok": true,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.5139517493440785,
+            "dd_ratio": 0.7881930393520693,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.019 under 0.95"
+      ]
+    },
+    "CORB-240-1R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.21397280132645757,
+          "avg_r": -0.2048764390909333,
+          "avg_r_interval_90": [
+            -0.3117264293280675,
+            -0.0989382364714867
+          ],
+          "cost_in_r": {
+            "mean": 0.25970584204752895,
+            "median": 0.22873988728555464
+          },
+          "cost_usd": 506.0615546277722,
+          "cvar95": 0.00947063173468362,
+          "fee_share_of_gross_profit": 0.35784488596140435,
+          "fee_usd": 361.4724832227287,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2022-01-27",
+          "max_drawdown": 0.221204719040162,
+          "net_pnl_usd": -427.94560265291517,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.3328870749266684,
+              "net_pnl_usd": -111.96293142513608,
+              "trades": 38,
+              "win_rate": 0.5263157894736842
+            },
+            "DOGE/USD": {
+              "avg_r": -0.09560901443202262,
+              "net_pnl_usd": -28.03938311830591,
+              "trades": 50,
+              "win_rate": 0.52
+            },
+            "ETH/USD": {
+              "avg_r": -0.46715470163473544,
+              "net_pnl_usd": -151.69140599049183,
+              "trades": 38,
+              "win_rate": 0.39473684210526316
+            },
+            "LINK/USD": {
+              "avg_r": -0.3657720925265117,
+              "net_pnl_usd": -132.95361343642645,
+              "trades": 43,
+              "win_rate": 0.3953488372093023
+            },
+            "LTC/USD": {
+              "avg_r": -0.10090390477939,
+              "net_pnl_usd": -29.48267714281836,
+              "trades": 23,
+              "win_rate": 0.5217391304347826
+            },
+            "SOL/USD": {
+              "avg_r": 0.04064657092294269,
+              "net_pnl_usd": 12.912031772859786,
+              "trades": 37,
+              "win_rate": 0.5945945945945946
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.0061710792042042,
+              "net_pnl_usd": -16.44376294097972,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.28843045504401915,
+              "net_pnl_usd": 29.716139628383377,
+              "trades": 13,
+              "win_rate": 0.7692307692307693
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.20880392618816926,
+              "return": -0.20145685431818927,
+              "spy_return": 0.2799552071668534,
+              "trades": 239,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.01983381941370666,
+              "return": -0.01567347622473414,
+              "spy_return": -0.18175292191040227,
+              "trades": 5,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3720,
+            "halt": 2773,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.21397280132645757,
+          "trades": 244,
+          "trades_by_outcome": {
+            "flat": 23,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 102,
+            "target": 119
+          },
+          "win_rate": 0.5
+        },
+        "2x": {
+          "after_tax_return": -0.22193989959286353,
+          "avg_r": -0.23055055514670184,
+          "avg_r_interval_90": [
+            -0.33638700777393926,
+            -0.12591413080834016
+          ],
+          "cost_in_r": {
+            "mean": 0.26562202331013546,
+            "median": 0.2014069355474899
+          },
+          "cost_usd": 491.656611708609,
+          "cvar95": 0.009281601300017948,
+          "fee_share_of_gross_profit": 0.30539454489133583,
+          "fee_usd": 273.1424558896438,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2023-01-21",
+          "max_drawdown": 0.22193989959286353,
+          "net_pnl_usd": -443.879799185727,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": -0.23780223800868475,
+              "net_pnl_usd": -26.994617516258355,
+              "trades": 14,
+              "win_rate": 0.35714285714285715
+            },
+            "BTC/USD": {
+              "avg_r": -0.5525803682447517,
+              "net_pnl_usd": -116.82931086251634,
+              "trades": 25,
+              "win_rate": 0.4
+            },
+            "DOGE/USD": {
+              "avg_r": -0.04910632409189096,
+              "net_pnl_usd": -17.031631483115014,
+              "trades": 42,
+              "win_rate": 0.5476190476190477
+            },
+            "ETH/USD": {
+              "avg_r": -0.5199449644339617,
+              "net_pnl_usd": -127.66342294550807,
+              "trades": 29,
+              "win_rate": 0.3793103448275862
+            },
+            "LINK/USD": {
+              "avg_r": -0.5039261246088289,
+              "net_pnl_usd": -141.09497631654236,
+              "trades": 34,
+              "win_rate": 0.35294117647058826
+            },
+            "LTC/USD": {
+              "avg_r": -0.21294528323595385,
+              "net_pnl_usd": -40.98477659232625,
+              "trades": 18,
+              "win_rate": 0.5
+            },
+            "SOL/USD": {
+              "avg_r": 0.052021581989666464,
+              "net_pnl_usd": 23.550950417029448,
+              "trades": 49,
+              "win_rate": 0.5918367346938775
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.0500603092515592,
+              "net_pnl_usd": -17.762558915526238,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.20751931472976035,
+              "net_pnl_usd": 20.93054502903617,
+              "trades": 13,
+              "win_rate": 0.7692307692307693
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17459943201060457,
+              "return": -0.17459943201060457,
+              "spy_return": 0.2799552071668534,
+              "trades": 171,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.05007008165394657,
+              "return": -0.04624311010610893,
+              "spy_return": -0.18175292191040227,
+              "trades": 52,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.011650167052388338,
+              "return": -0.011650167052388305,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3738,
+            "halt": 1856,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.22193989959286353,
+          "trades": 226,
+          "trades_by_outcome": {
+            "flat": 31,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 91,
+            "target": 104
+          },
+          "win_rate": 0.4823008849557522
+        },
+        "4x": {
+          "after_tax_return": -0.22009797850133928,
+          "avg_r": -0.3116389677608783,
+          "avg_r_interval_90": [
+            -0.4305690362610158,
+            -0.19875606546128932
+          ],
+          "cost_in_r": {
+            "mean": 0.40873317743250914,
+            "median": 0.2948204565998968
+          },
+          "cost_usd": 567.721486765149,
+          "cvar95": 0.008060193598966843,
+          "fee_share_of_gross_profit": 0.29834606540932695,
+          "fee_usd": 218.35363321410495,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2022-03-02",
+          "max_drawdown": 0.2200979785013393,
+          "net_pnl_usd": -440.19595700267854,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": -0.08008816399286987,
+              "net_pnl_usd": -0.629293397392218,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "BTC/USD": {
+              "avg_r": -0.6781986440142739,
+              "net_pnl_usd": -106.03192842574968,
+              "trades": 20,
+              "win_rate": 0.35
+            },
+            "DOGE/USD": {
+              "avg_r": -0.02207835677777328,
+              "net_pnl_usd": -6.411524282164004,
+              "trades": 35,
+              "win_rate": 0.6
+            },
+            "ETH/USD": {
+              "avg_r": -0.6826861044521211,
+              "net_pnl_usd": -119.8475710721016,
+              "trades": 22,
+              "win_rate": 0.36363636363636365
+            },
+            "LINK/USD": {
+              "avg_r": -0.5767603745858748,
+              "net_pnl_usd": -146.8470046215091,
+              "trades": 32,
+              "win_rate": 0.375
+            },
+            "LTC/USD": {
+              "avg_r": -0.34509721380967456,
+              "net_pnl_usd": -60.23536247916916,
+              "trades": 18,
+              "win_rate": 0.5
+            },
+            "SOL/USD": {
+              "avg_r": 0.05033597966944424,
+              "net_pnl_usd": 14.131901136797934,
+              "trades": 31,
+              "win_rate": 0.6129032258064516
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.1378387693462693,
+              "net_pnl_usd": -18.66672467906098,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.045697034101242796,
+              "net_pnl_usd": 4.34155081767022,
+              "trades": 13,
+              "win_rate": 0.6923076923076923
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.20170639022085982,
+              "return": -0.2017063902208598,
+              "spy_return": 0.2799552071668534,
+              "trades": 161,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.026540169359042354,
+              "return": -0.023038626459214395,
+              "spy_return": -0.18175292191040227,
+              "trades": 13,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3790,
+            "halt": 2649,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.22009797850133928,
+          "trades": 174,
+          "trades_by_outcome": {
+            "flat": 22,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 66,
+            "target": 86
+          },
+          "win_rate": 0.4885057471264368
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.171424550064169,
+          "avg_r": -0.4168219553146456,
+          "avg_r_interval_90": [
+            -0.5501710369136364,
+            -0.2752540728575059
+          ],
+          "cost_in_r": {
+            "mean": 0.44135406043915876,
+            "median": 0.41169492106155037
+          },
+          "cost_usd": 342.6911518090375,
+          "cvar95": 0.005424776147243505,
+          "fee_share_of_gross_profit": 0.6088797445770351,
+          "fee_usd": 244.7793942621327,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.18507494866774388,
+          "net_pnl_usd": -342.8491001283381,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.40461322134714367,
+              "net_pnl_usd": -172.96075081728603,
+              "trades": 62,
+              "win_rate": 0.4838709677419355
+            },
+            "ETH/USD": {
+              "avg_r": -0.42864916634566314,
+              "net_pnl_usd": -169.88834931105205,
+              "trades": 64,
+              "win_rate": 0.4375
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17706587363828746,
+              "return": -0.1731574565545667,
+              "spy_return": 0.2799552071668534,
+              "trades": 113,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.012692879203439826,
+              "return": -0.0011784304164225157,
+              "spy_return": -0.18175292191040227,
+              "trades": 7,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005344888355692947,
+              "return": -0.004739496474695404,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.008055782220214525,
+              "spy_return": 0.28194598352997424,
+              "trades": 3,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 1,
+            "entry_bar_missing": 2,
+            "governor_refused": 1646,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 803,
+            "range_bar_missing": 216,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.171424550064169,
+          "trades": 126,
+          "trades_by_outcome": {
+            "flat": 15,
+            "flat_missing_bar": 0,
+            "gap_stop": 1,
+            "stop": 53,
+            "target": 57
+          },
+          "win_rate": 0.4603174603174603
+        },
+        "2x": {
+          "after_tax_return": -0.17090081989355177,
+          "avg_r": -0.4712223835396533,
+          "avg_r_interval_90": [
+            -0.6229008849907217,
+            -0.3080415045528068
+          ],
+          "cost_in_r": {
+            "mean": 0.4542794014362865,
+            "median": 0.43868313304831646
+          },
+          "cost_usd": 304.3162047447923,
+          "cvar95": 0.004877960160299807,
+          "fee_share_of_gross_profit": 0.5719405425285335,
+          "fee_usd": 169.06464149251804,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.18269679116739168,
+          "net_pnl_usd": -341.8016397871035,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.4862354141631107,
+              "net_pnl_usd": -176.3672429088429,
+              "trades": 45,
+              "win_rate": 0.4222222222222222
+            },
+            "ETH/USD": {
+              "avg_r": -0.4568482052831515,
+              "net_pnl_usd": -165.43439687826057,
+              "trades": 47,
+              "win_rate": 0.425531914893617
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17386215200758545,
+              "return": -0.17074845943468675,
+              "spy_return": 0.2799552071668534,
+              "trades": 79,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.013264995361340908,
+              "return": -0.0025401648383898134,
+              "spy_return": -0.18175292191040227,
+              "trades": 7,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005443455311361639,
+              "return": -0.004964892103825558,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.007363886313019874,
+              "spy_return": 0.28194598352997424,
+              "trades": 3,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 1,
+            "entry_bar_missing": 2,
+            "governor_refused": 1680,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 803,
+            "range_bar_missing": 216,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.17090081989355177,
+          "trades": 92,
+          "trades_by_outcome": {
+            "flat": 14,
+            "flat_missing_bar": 0,
+            "gap_stop": 1,
+            "stop": 39,
+            "target": 38
+          },
+          "win_rate": 0.42391304347826086
+        }
+      },
+      "deflated_sharpe": 4.0071070619429605e-06,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3986361601254298,
+            "dd_ratio": 0.903005879829342,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.3906795244190704,
+            "dd_ratio": 0.9060070470951503,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.000 under 0.95"
+      ]
+    },
+    "CORB-240-2R": {
+      "at_cost": {
+        "1x": {
+          "after_tax_return": -0.17219393740092226,
+          "avg_r": -0.12160706529954365,
+          "avg_r_interval_90": [
+            -0.24186956433360482,
+            0.0011213877367031518
+          ],
+          "cost_in_r": {
+            "mean": 0.27855334143182897,
+            "median": 0.25448597634763476
+          },
+          "cost_usd": 754.0012007608468,
+          "cvar95": 0.0141054374722745,
+          "fee_share_of_gross_profit": 0.2787145273987866,
+          "fee_usd": 538.5719936768006,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2022-05-13",
+          "max_drawdown": 0.22024357256339325,
+          "net_pnl_usd": -344.3878748018443,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": -0.15832501626549159,
+              "net_pnl_usd": -9.378290270354858,
+              "trades": 7,
+              "win_rate": 0.42857142857142855
+            },
+            "BTC/USD": {
+              "avg_r": -0.3049035967699113,
+              "net_pnl_usd": -172.59637476689142,
+              "trades": 56,
+              "win_rate": 0.375
+            },
+            "DOGE/USD": {
+              "avg_r": 0.15163275765048495,
+              "net_pnl_usd": 91.46459429443446,
+              "trades": 62,
+              "win_rate": 0.45161290322580644
+            },
+            "ETH/USD": {
+              "avg_r": -0.23021578557823305,
+              "net_pnl_usd": -108.62398749823637,
+              "trades": 54,
+              "win_rate": 0.3333333333333333
+            },
+            "LINK/USD": {
+              "avg_r": -0.2977249715230587,
+              "net_pnl_usd": -133.28960885404416,
+              "trades": 58,
+              "win_rate": 0.3275862068965517
+            },
+            "LTC/USD": {
+              "avg_r": -0.15613801796543939,
+              "net_pnl_usd": -76.16203500228515,
+              "trades": 30,
+              "win_rate": 0.4
+            },
+            "SOL/USD": {
+              "avg_r": 0.0011636986111249767,
+              "net_pnl_usd": 17.47020253548453,
+              "trades": 50,
+              "win_rate": 0.44
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.0061710792042042,
+              "net_pnl_usd": -18.02740094045445,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.3650844935055576,
+              "net_pnl_usd": 64.75502570050307,
+              "trades": 13,
+              "win_rate": 0.5384615384615384
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17399648437898735,
+              "return": -0.12262558592105088,
+              "spy_return": 0.2799552071668534,
+              "trades": 306,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.05649623545485682,
+              "return": -0.056496235454856825,
+              "spy_return": -0.18175292191040227,
+              "trades": 26,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3632,
+            "halt": 2410,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.17219393740092226,
+          "trades": 332,
+          "trades_by_outcome": {
+            "flat": 67,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 164,
+            "target": 101
+          },
+          "win_rate": 0.39156626506024095
+        },
+        "2x": {
+          "after_tax_return": -0.19359985995588902,
+          "avg_r": -0.16423030030920763,
+          "avg_r_interval_90": [
+            -0.2919851705788322,
+            -0.03664230955002758
+          ],
+          "cost_in_r": {
+            "mean": 0.35496898128703247,
+            "median": 0.3301314653283598
+          },
+          "cost_usd": 835.257084684681,
+          "cvar95": 0.013781103234479638,
+          "fee_share_of_gross_profit": 0.26750437457250253,
+          "fee_usd": 464.0307180306788,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2022-03-02",
+          "max_drawdown": 0.2218964585066338,
+          "net_pnl_usd": -387.19971991177795,
+          "per_coin": {
+            "AVAX/USD": {
+              "avg_r": -0.025828395721925135,
+              "net_pnl_usd": -0.210861713233539,
+              "trades": 1,
+              "win_rate": 0.0
+            },
+            "BTC/USD": {
+              "avg_r": -0.40573310579683514,
+              "net_pnl_usd": -189.70448757588898,
+              "trades": 50,
+              "win_rate": 0.36
+            },
+            "DOGE/USD": {
+              "avg_r": 0.16365803275552054,
+              "net_pnl_usd": 83.53645517250376,
+              "trades": 54,
+              "win_rate": 0.48148148148148145
+            },
+            "ETH/USD": {
+              "avg_r": -0.35606776932752837,
+              "net_pnl_usd": -145.35447637550533,
+              "trades": 49,
+              "win_rate": 0.32653061224489793
+            },
+            "LINK/USD": {
+              "avg_r": -0.34898480343461513,
+              "net_pnl_usd": -147.4021411650881,
+              "trades": 53,
+              "win_rate": 0.3018867924528302
+            },
+            "LTC/USD": {
+              "avg_r": -0.127156467240909,
+              "net_pnl_usd": -47.75699912161756,
+              "trades": 25,
+              "win_rate": 0.44
+            },
+            "SOL/USD": {
+              "avg_r": 0.015330491765552854,
+              "net_pnl_usd": 21.639119951854198,
+              "trades": 47,
+              "win_rate": 0.46808510638297873
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.0500603092515592,
+              "net_pnl_usd": -17.926602875903612,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.28409662242206807,
+              "net_pnl_usd": 55.9802737911012,
+              "trades": 13,
+              "win_rate": 0.5384615384615384
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.19441776294053997,
+              "return": -0.16512187113938837,
+              "spy_return": 0.2799552071668534,
+              "trades": 281,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.03411035435239572,
+              "return": -0.03411035435239573,
+              "spy_return": -0.18175292191040227,
+              "trades": 13,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3670,
+            "halt": 2649,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.19359985995588902,
+          "trades": 294,
+          "trades_by_outcome": {
+            "flat": 59,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 143,
+            "target": 92
+          },
+          "win_rate": 0.3945578231292517
+        },
+        "4x": {
+          "after_tax_return": -0.21092723694299897,
+          "avg_r": -0.23824923704325005,
+          "avg_r_interval_90": [
+            -0.3825959538030363,
+            -0.09036871501501058
+          ],
+          "cost_in_r": {
+            "mean": 0.48695459015524756,
+            "median": 0.43289682080881825
+          },
+          "cost_usd": 919.5172416374145,
+          "cvar95": 0.012663663054929143,
+          "fee_share_of_gross_profit": 0.23627963405224411,
+          "fee_usd": 353.6574150127425,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": "2022-01-07",
+          "max_drawdown": 0.22407015450560575,
+          "net_pnl_usd": -421.85447388599795,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.6312834370637962,
+              "net_pnl_usd": -199.33068250524943,
+              "trades": 37,
+              "win_rate": 0.3783783783783784
+            },
+            "DOGE/USD": {
+              "avg_r": 0.15879775449274044,
+              "net_pnl_usd": 82.44932403830131,
+              "trades": 48,
+              "win_rate": 0.5
+            },
+            "ETH/USD": {
+              "avg_r": -0.5042636647946137,
+              "net_pnl_usd": -149.46643556091735,
+              "trades": 37,
+              "win_rate": 0.35135135135135137
+            },
+            "LINK/USD": {
+              "avg_r": -0.4274416780717783,
+              "net_pnl_usd": -140.28263865599365,
+              "trades": 43,
+              "win_rate": 0.32558139534883723
+            },
+            "LTC/USD": {
+              "avg_r": -0.20047538725406472,
+              "net_pnl_usd": -49.25846551023941,
+              "trades": 18,
+              "win_rate": 0.4444444444444444
+            },
+            "SOL/USD": {
+              "avg_r": 0.009157183996303182,
+              "net_pnl_usd": 13.56114519547546,
+              "trades": 40,
+              "win_rate": 0.475
+            },
+            "SUSHI/USD": {
+              "avg_r": -1.1378387693462693,
+              "net_pnl_usd": -18.705513054150163,
+              "trades": 2,
+              "win_rate": 0.0
+            },
+            "UNI/USD": {
+              "avg_r": 0.12212088025508895,
+              "net_pnl_usd": 39.17879216677529,
+              "trades": 13,
+              "win_rate": 0.5384615384615384
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.2115843253727382,
+              "return": -0.1982299193309256,
+              "spy_return": 0.2799552071668534,
+              "trades": 235,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.015836606925363914,
+              "return": -0.015836606925363927,
+              "spy_return": -0.18175292191040227,
+              "trades": 3,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.2617683344756683,
+              "trades": 0,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.0,
+              "spy_return": 0.28194598352997424,
+              "trades": 0,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 4,
+            "entry_bar_missing": 7,
+            "governor_refused": 3726,
+            "halt": 2834,
+            "no_open_bar": 12,
+            "no_trigger": 2028,
+            "range_bar_missing": 595,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.21092723694299897,
+          "trades": 238,
+          "trades_by_outcome": {
+            "flat": 44,
+            "flat_missing_bar": 0,
+            "gap_stop": 0,
+            "stop": 113,
+            "target": 81
+          },
+          "win_rate": 0.41596638655462187
+        }
+      },
+      "btc_eth_only": {
+        "1x": {
+          "after_tax_return": -0.15542106766976782,
+          "avg_r": -0.3795942980616328,
+          "avg_r_interval_90": [
+            -0.5647387143776904,
+            -0.19362633948123117
+          ],
+          "cost_in_r": {
+            "mean": 0.4463574181016557,
+            "median": 0.41882718616846937
+          },
+          "cost_usd": 368.30263691664504,
+          "cvar95": 0.006747350437430729,
+          "fee_share_of_gross_profit": 0.47040263975278657,
+          "fee_usd": 263.07327104010244,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.1846114161174218,
+          "net_pnl_usd": -310.8421353395356,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.43738517273917316,
+              "net_pnl_usd": -188.07841096382552,
+              "trades": 65,
+              "win_rate": 0.3384615384615385
+            },
+            "ETH/USD": {
+              "avg_r": -0.32267904269738856,
+              "net_pnl_usd": -122.7637243757101,
+              "trades": 66,
+              "win_rate": 0.3181818181818182
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17236546035562672,
+              "return": -0.16168769015458428,
+              "spy_return": 0.2799552071668534,
+              "trades": 118,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.0147963324090571,
+              "return": 0.003598182934714922,
+              "spy_return": -0.18175292191040227,
+              "trades": 7,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005344881952394415,
+              "return": -0.0047394899548253155,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.00864365690977631,
+              "spy_return": 0.28194598352997424,
+              "trades": 3,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 1,
+            "entry_bar_missing": 2,
+            "governor_refused": 1641,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 803,
+            "range_bar_missing": 216,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.15542106766976782,
+          "trades": 131,
+          "trades_by_outcome": {
+            "flat": 30,
+            "flat_missing_bar": 0,
+            "gap_stop": 1,
+            "stop": 66,
+            "target": 34
+          },
+          "win_rate": 0.3282442748091603
+        },
+        "2x": {
+          "after_tax_return": -0.16268204568646827,
+          "avg_r": -0.43235738331561696,
+          "avg_r_interval_90": [
+            -0.6357073513387469,
+            -0.23246080661500865
+          ],
+          "cost_in_r": {
+            "mean": 0.5584520944140805,
+            "median": 0.5238512106098391
+          },
+          "cost_usd": 425.22137491553326,
+          "cvar95": 0.006502519189612471,
+          "fee_share_of_gross_profit": 0.43492949384621504,
+          "fee_usd": 236.23387527022172,
+          "gate_label": "tuning-window only, not a pass",
+          "halt_date": null,
+          "max_drawdown": 0.18976736292881113,
+          "net_pnl_usd": -325.3640913729366,
+          "per_coin": {
+            "BTC/USD": {
+              "avg_r": -0.5271167481197563,
+              "net_pnl_usd": -204.15449288978513,
+              "trades": 60,
+              "win_rate": 0.3333333333333333
+            },
+            "ETH/USD": {
+              "avg_r": -0.3391514507213816,
+              "net_pnl_usd": -121.2095984831515,
+              "trades": 61,
+              "win_rate": 0.3442622950819672
+            }
+          },
+          "per_year": [
+            {
+              "max_drawdown": 0.17680208225215563,
+              "return": -0.1669953268142288,
+              "spy_return": 0.2799552071668534,
+              "trades": 108,
+              "year": 2021
+            },
+            {
+              "max_drawdown": 0.01574989488812937,
+              "return": 0.0022251134273785222,
+              "spy_return": -0.18175292191040227,
+              "trades": 7,
+              "year": 2022
+            },
+            {
+              "max_drawdown": 0.005443449035698295,
+              "return": -0.004964886250375389,
+              "spy_return": 0.2617683344756683,
+              "trades": 3,
+              "year": 2023
+            },
+            {
+              "max_drawdown": 0.0,
+              "return": 0.007950670631820644,
+              "spy_return": 0.28194598352997424,
+              "trades": 3,
+              "year": 2024
+            }
+          ],
+          "skips": {
+            "below_min_notional": 0,
+            "daily_stop": 0,
+            "entry_at_or_below_stop": 1,
+            "entry_bar_missing": 2,
+            "governor_refused": 1651,
+            "halt": 0,
+            "no_open_bar": 6,
+            "no_trigger": 803,
+            "range_bar_missing": 216,
+            "stop_too_tight": 0,
+            "zero_units": 0
+          },
+          "spy_return": 0.6940592069371467,
+          "total_return": -0.16268204568646827,
+          "trades": 121,
+          "trades_by_outcome": {
+            "flat": 29,
+            "flat_missing_bar": 0,
+            "gap_stop": 1,
+            "stop": 58,
+            "target": 33
+          },
+          "win_rate": 0.33884297520661155
+        }
+      },
+      "deflated_sharpe": 0.00889366895804522,
+      "gate": {
+        "1x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.5937235855391116,
+            "dd_ratio": 0.8990822704069685,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        },
+        "2x": {
+          "limbs": {
+            "cvar_ok": true,
+            "cvar_ratio": 0.5800717660223357,
+            "dd_ratio": 0.9058297111121667,
+            "drawdown_ok": false,
+            "gate_pass": false,
+            "label": "tuning-window only, not a pass",
+            "return_ok": false
+          },
+          "pass": false,
+          "present": true
+        }
+      },
+      "passes": false,
+      "reasons": [
+        "a limb failed at 1x",
+        "a limb failed at 2x",
+        "Deflated Sharpe 0.009 under 0.95"
+      ]
+    }
+  },
+  "window": {
+    "end": "2024-12-02",
+    "start": "2021-02-02"
+  }
+}

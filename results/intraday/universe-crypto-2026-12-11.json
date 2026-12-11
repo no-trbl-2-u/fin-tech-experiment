@@ -1,0 +1,92 @@
+{
+  "bias": "Survivorship: Alpaca's list misses coins it never listed, and coins it listed and delisted before it recorded them, and many small coins fell to near zero before they went. A long-only rule never meets them, so the result is probably too high (direction: too high; size unknown; confidence 60 on the direction). A coin listed late joins the test only from its first bar, so the list is also tilted toward coins that survived to be listed (same direction). A reused or renamed symbol may join two histories (direction unknown).",
+  "counts": {
+    "dropped": {
+      "asset_class": 0,
+      "duplicate": 0,
+      "not_coin_usd": 37,
+      "stablecoin": 3
+    },
+    "kept": 33,
+    "kept_active": 33,
+    "kept_inactive": 0,
+    "listed": 73,
+    "stablecoins_dropped": {
+      "USDC": 1,
+      "USDG": 1,
+      "USDT": 1
+    }
+  },
+  "date_drawn": "2026-12-11",
+  "decision": "D?cdt-universe",
+  "delisted_check": {
+    "inactive_count": 0,
+    "names": [],
+    "served_1day": 0,
+    "served_5min": 0,
+    "served_both": 0,
+    "status": "run",
+    "window": "2020-01-01..2024-12-02"
+  },
+  "inactive_symbols": [],
+  "rule": {
+    "asset_class": "crypto",
+    "drawn": "once, then frozen",
+    "duplicate_rule": "a symbol listed twice keeps one line: the active row when either is active, else the inactive one; the other row is counted as a duplicate, whatever the order of the list",
+    "filters_in_order": [
+      "asset_class",
+      "not_coin_usd",
+      "stablecoin",
+      "duplicate"
+    ],
+    "one_line_per_symbol": true,
+    "other_quote_dropped": "a pair quoted in another coin (BTC/USDT, ETH/BTC) is out",
+    "pair": "<COIN>/USD",
+    "source": "Alpaca asset list, read-only",
+    "stablecoins_dropped": [
+      "DAI",
+      "PYUSD",
+      "TUSD",
+      "USDC",
+      "USDG",
+      "USDT"
+    ],
+    "status": "active and inactive"
+  },
+  "sha256": "10a26ae0c26c156fe153607376d92a4af903ae72d6a81b73e7951ad74793c143",
+  "symbols": [
+    "AAVE/USD",
+    "ADA/USD",
+    "ARB/USD",
+    "AVAX/USD",
+    "BAT/USD",
+    "BCH/USD",
+    "BONK/USD",
+    "BTC/USD",
+    "CRV/USD",
+    "DOGE/USD",
+    "DOT/USD",
+    "ETH/USD",
+    "FIL/USD",
+    "GRT/USD",
+    "HYPE/USD",
+    "LDO/USD",
+    "LINK/USD",
+    "LTC/USD",
+    "ONDO/USD",
+    "PAXG/USD",
+    "PEPE/USD",
+    "POL/USD",
+    "RENDER/USD",
+    "SHIB/USD",
+    "SKY/USD",
+    "SOL/USD",
+    "SUSHI/USD",
+    "TRUMP/USD",
+    "UNI/USD",
+    "WIF/USD",
+    "XRP/USD",
+    "XTZ/USD",
+    "YFI/USD"
+  ]
+}

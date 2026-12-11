@@ -48,6 +48,8 @@ ACTIONS = ROOT / ".github" / "actions"
 # reached 6-10 min on CI and runs were cancelled at the limit).
 # tests.yml again on 2026-12-10: the owner allowed running the suite in parallel (pytest-xdist, -n auto) and
 # dropping the run on pushes to main (each pull request is still tested before it merges), to save Actions minutes.
+# tests.yml a third time on 2026-12-11 (ADR-0057, plan/39 chunk 39.2): a push runs only the tests tied to the pull
+# request's changed files (scripts/tests_select.py); with the label `full-tests` every run is the full suite.
 # daytrade-flatten.yml: on 2026-12-10 the owner allowed pinning it here as a sixth trading workflow (plan/35
 # chunk 35.7, ADR-0049: a scheduled job that flattens the day-trading pot before the close). It is not a loop
 # workflow, so the loop's rules below do not read it; its id holds the whole file.
@@ -60,7 +62,7 @@ EXISTING = {
     "daily-sim.yml": "a228d1efa3ee06a335d0d380fdf965fb6e9a2712",
     "heartbeat.yml": "f02bc2bb1269cc302a66e1646bda87197710dd2e",
     "paper-run.yml": "230b8874e73284abe349634d3e6a620752b9b53c",
-    "tests.yml": "e11214de59ca360e193c563fbba2314540d49b73",
+    "tests.yml": "49e59e8f33073d3b6f85308bb5fcfff9f9c86e46",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
 
@@ -1501,3 +1503,37 @@ def test_a6_paper_run_is_scheduled_after_the_daily_sim_and_the_loop_tuesday_to_s
     assert sched == [{"cron": "15 1 * * 2-6"}]
     sim = triggers(load("daily-sim.yml"))["schedule"][0]["cron"]
     assert sim == "10 0 * * 2-6"          # the simulation, then the loop (~00:30 UTC), then the paper run
+
+
+# --- 39.2 (ADR-0057): the tests workflow runs the changed-area selection, the full suite with `full-tests` ---------
+
+def _tests_workflow():
+    import yaml as _yaml
+    return _yaml.safe_load((WORKFLOWS / "tests.yml").read_text(encoding="utf-8"))
+
+
+def test_the_tests_workflow_runs_on_pull_request_events_and_the_full_tests_label_only():
+    wf = _tests_workflow()
+    on = wf.get("on", wf.get(True))
+    assert list(on) == ["pull_request"]
+    assert on["pull_request"]["types"] == ["opened", "synchronize", "reopened", "labeled"]
+    job = wf["jobs"]["tests"]
+    assert job["if"] == "github.event.action != 'labeled' || github.event.label.name == 'full-tests'"
+
+
+def test_the_full_suite_runs_with_the_label_and_the_selection_without_it():
+    steps = _tests_workflow()["jobs"]["tests"]["steps"]
+    full = [s for s in steps if s.get("name") == "full suite"]
+    part = [s for s in steps if s.get("name") == "changed-area tests"]
+    assert len(full) == len(part) == 1
+    assert full[0]["if"] == "contains(github.event.pull_request.labels.*.name, 'full-tests')"
+    assert full[0]["run"] == "python -m pytest -q -n auto tests"
+    assert part[0]["if"] == "${{ !contains(github.event.pull_request.labels.*.name, 'full-tests') }}"
+    assert "scripts/tests_select.py --base" in part[0]["run"]
+    assert '= "ALL" ]; then\n  python -m pytest -q -n auto tests' in part[0]["run"]
+    assert steps[0]["with"]["fetch-depth"] == 0      # the base must be reachable for the diff
+
+
+def test_landing_adds_the_full_tests_label_before_asking_for_a_merge():
+    land = (Path(__file__).resolve().parent.parent / "skills" / "next" / "land.md").read_text(encoding="utf-8")
+    assert "full-tests" in land and "ADR-0057" in land

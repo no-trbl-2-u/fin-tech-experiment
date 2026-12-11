@@ -132,6 +132,15 @@ class Tick:
         return self.t
 
 
+def i0001_bytes():
+    """The six lines of I-0001 as the repository holds them. The real I-0002 run (36.10, 2026-12-11) appended its
+    own six after them; the made-up root starts from I-0001's alone, as the repository did before that run."""
+    raw = (ROOT / "results" / "intraday" / "attempts.jsonl").read_bytes().splitlines(keepends=True)
+    keep = [line for line in raw if json.loads(line).get("run") == "I-0001"]
+    assert len(keep) == 6
+    return b"".join(keep)
+
+
 def make_root(tmp_path, with_attempts=True):
     (tmp_path / "config").mkdir()
     for name in ("limits.yaml", "costs.yaml"):
@@ -144,7 +153,7 @@ def make_root(tmp_path, with_attempts=True):
     (tmp_path / "data" / "verified" / "spy_daily.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     if with_attempts:                                          # the six lines of I-0001, so the run counts 12
         (tmp_path / "results" / "intraday").mkdir(parents=True)
-        shutil.copy(ROOT / "results" / "intraday" / "attempts.jsonl", tmp_path / "results" / "intraday" / "attempts.jsonl")
+        (tmp_path / "results" / "intraday" / "attempts.jsonl").write_bytes(i0001_bytes())
     return tmp_path
 
 
@@ -219,15 +228,34 @@ def test_the_dry_run_reads_bars_from_the_store_36_2_wrote_for_btc_held(tmp_path,
 
 # ---- the real run ---------------------------------------------------------------------------------------------------------
 
-def real(tmp_path, **kw):
-    root = make_root(tmp_path)
-    rc = go(root, *REAL, window=REAL_WINDOW, **kw)
-    return root, rc
+class FinishedRun(NS):
+    """One real run of the made-up root (39.4), done once for the tests that only read what it left, or that
+    start from a copy of it. Its folder is never written to by a test: a test that changes things copies it."""
 
 
-def test_the_real_run_writes_the_universe_manifest_report_six_attempt_lines_and_the_guard(tmp_path, capsys):
-    root, rc = real(tmp_path)
-    assert rc == 0, capsys.readouterr().err
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory):
+    import contextlib
+    import io
+    root = tmp_path_factory.mktemp("finished_real_run")
+    make_root(root)
+    before = digest(root)
+    data, trading, out, err = Data(), Trading(), io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = go(root, *REAL, window=REAL_WINDOW, data=data, trading=trading)
+    return FinishedRun(root=root, rc=rc, before=before, after=digest(root), data=data, trading=trading,
+                       out=out.getvalue(), err=err.getvalue())
+
+
+def copy_of(run, tmp_path):
+    """A private copy of the finished run's folder, for a test that goes on to write in it."""
+    shutil.copytree(run.root, tmp_path, dirs_exist_ok=True)
+    return tmp_path
+
+
+def test_the_real_run_writes_the_universe_manifest_report_six_attempt_lines_and_the_guard(finished):
+    root, rc = finished.root, finished.rc
+    assert rc == 0, finished.err
     res = results_dir(root)
     names = sorted(p.name for p in res.iterdir())
     assert names == ["attempts.jsonl", "manifest-I-0002.json", "report-I-0002.json", "run-I-0002.done",
@@ -238,7 +266,7 @@ def test_the_real_run_writes_the_universe_manifest_report_six_attempt_lines_and_
     assert {d["source"] for d in mine} == {"intraday"} and {d["rule"]["asset_class"] for d in mine} == {"crypto"}
     assert {d["rule"]["cost_multiplier"] for d in mine} == {1} and all(d["returns"] for d in mine)
     assert all(d["window"]["end"] <= "2024-12-02" for d in mine)
-    first6 = (ROOT / "results" / "intraday" / "attempts.jsonl").read_bytes()
+    first6 = i0001_bytes()
     assert (res / "attempts.jsonl").read_bytes().startswith(first6)                      # I-0001's lines are untouched, appended to
     assert not (root / "log").exists()                                                   # the daily registry is not even created
     rep = json.loads((res / "report-I-0002.json").read_text())
@@ -260,13 +288,12 @@ def test_the_real_run_writes_the_universe_manifest_report_six_attempt_lines_and_
     u = crypto_universe.verify_file(res / "universe-crypto-2026-12-11.json")
     assert u["symbols"] == ["BTC/USD", "DOGE/USD", "ETH/USD", "LUNA/USD", "SOL/USD"] and u["inactive_symbols"] == ["LUNA/USD"]
     assert u["counts"]["stablecoins_dropped"] == {"USDT": 1} and u["delisted_check"]["status"] == "run"
-    assert "I-0002" in capsys.readouterr().out
+    assert "I-0002" in finished.out
 
 
-def test_the_real_run_takes_its_data_from_the_probe_the_universe_and_the_store_in_that_order(tmp_path):
-    data, trading = Data(), Trading()
-    root = make_root(tmp_path)
-    assert go(root, *REAL, window=REAL_WINDOW, data=data, trading=trading) == 0
+def test_the_real_run_takes_its_data_from_the_probe_the_universe_and_the_store_in_that_order(finished):
+    data, trading, root = finished.data, finished.trading, finished.root
+    assert finished.rc == 0
     first = data.requests[0]
     assert (first["symbol"], first["timeframe"], first["limit"]) == ("BTC/USD", "5Min", None) and first["start"] == first["end"]
     assert trading.calls == 1                                                         # the one account call: the asset list
@@ -276,8 +303,8 @@ def test_the_real_run_takes_its_data_from_the_probe_the_universe_and_the_store_i
     assert sorted(manifest["no_bars"]) == ["LUNA/USD"]
 
 
-def test_the_report_and_the_attempt_lines_come_from_one_scored_run_at_one_x_half_percent(tmp_path):
-    root, rc = real(tmp_path)
+def test_the_report_and_the_attempt_lines_come_from_one_scored_run_at_one_x_half_percent(finished):
+    root = finished.root
     rep = json.loads((results_dir(root) / "report-I-0002.json").read_text())
     mine = [d for d in attempts.read(results_dir(root) / "attempts.jsonl") if d["run"] == "I-0002"]
     for d in mine:
@@ -290,9 +317,9 @@ def test_the_report_and_the_attempt_lines_come_from_one_scored_run_at_one_x_half
 
 # ---- refuses a second real run ----------------------------------------------------------------------------------------------
 
-def test_a_second_real_run_is_refused_and_touches_nothing(tmp_path, capsys):
-    root, rc = real(tmp_path)
-    assert rc == 0
+def test_a_second_real_run_is_refused_and_touches_nothing(finished, tmp_path, capsys):
+    root = copy_of(finished, tmp_path)
+    assert finished.rc == 0
     before = digest(root)
     capsys.readouterr()
     rc = go(root, *REAL, window=REAL_WINDOW, data=MustNotBeCalled(), trading=MustNotBeCalled())
@@ -319,9 +346,9 @@ def _six_lines():
     return crypto_score.attempt_results(crypto_score.score_experiment(six(), SPY_DOWN, n_attempts=12))
 
 
-def test_a_dry_run_is_not_blocked_by_a_finished_real_run_and_changes_nothing_there(tmp_path):
-    root, rc = real(tmp_path)
-    assert rc == 0
+def test_a_dry_run_is_not_blocked_by_a_finished_real_run_and_changes_nothing_there(finished, tmp_path):
+    root = copy_of(finished, tmp_path)
+    assert finished.rc == 0
     res_before = digest(root)
     assert go(root, *DRY) == 0
     after = digest(root)
@@ -448,12 +475,11 @@ def test_the_crypto_run_does_not_reuse_a_stock_universe_file_and_does_reuse_its_
 
 # ---- no order, no write outside the two folders -------------------------------------------------------------------------------
 
-def test_the_run_writes_only_under_its_two_folders_and_never_touches_config_or_the_daily_registry(tmp_path):
-    root = make_root(tmp_path)
-    before = digest(root)
+def test_the_run_writes_only_under_its_two_folders_and_never_touches_config_or_the_daily_registry(finished):
+    before = finished.before
     assert any(n.startswith("config/") for n in before)
-    assert go(root, *REAL, window=REAL_WINDOW) == 0
-    after = digest(root)
+    assert finished.rc == 0
+    after = finished.after
     changed = sorted(n for n in after if n not in before or after[n] != before[n])
     assert changed and all(n.startswith(("data/intraday/", "results/intraday/")) for n in changed), changed
     assert {n: h for n, h in after.items() if n.startswith(("config/", "data/verified/"))} == \

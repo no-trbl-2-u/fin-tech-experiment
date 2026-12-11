@@ -48,9 +48,10 @@ def test_copy_agrees_with_real_evidence_at_every_point(cell):
         first_copy = bs.first_pass(ok)
         for p in range(eq.shape[0]):
             real_first = None
+            path = eq[p]                      # one array object per path: real_evidence keeps its built curves by identity
             for j in range(1, K + 1):
                 for t in range(1, HORIZON + 1):
-                    real = bs.real_evidence(eq[p], t, j, N)["passed"]
+                    real = bs.real_evidence(path, t, j, N)["passed"]
                     assert bool(ok[p, j - 1, t]) == real, (cell[0], N, p, j, t)
                     seen.add(real)
                     if real and (real_first is None or t < real_first):
@@ -417,16 +418,29 @@ PROC_RECORD = RECORD / "process"
 
 
 @pytest.fixture(scope="module")
-def proc_ci():
+def _proc_ci_both():
+    """The process CI cells at the bar as coded (None) and at 0.90, one pass: the curves and their moments do not
+    hang on the bar, so they are drawn once for both (`bs.run_process_cell_bars`). Returns ({bar: rows}, seconds for both)."""
     import time
     t0 = time.perf_counter()
-    rows = bs.run_process_cells(bs.PROC_CI_CELLS, bs.CI_PATHS, bs.PROC_CI_HORIZON, looks=(bs.PROC_CI_HORIZON,))
-    return rows, time.perf_counter() - t0
+    by_bar = {None: [], 0.90: []}
+    for name, cell in bs.PROC_CI_CELLS.items():
+        rows = bs.run_process_cell_bars(name, *cell, bs.CI_PATHS, bs.PROC_CI_HORIZON, (bs.PROC_CI_HORIZON,), (None, 0.90),
+                                        bs.SEED)
+        for bar, r in rows.items():
+            by_bar[bar].extend(r)
+    return by_bar, time.perf_counter() - t0
 
 
 @pytest.fixture(scope="module")
-def proc_ci_090():
-    return bs.run_process_cells(bs.PROC_CI_CELLS, bs.CI_PATHS, bs.PROC_CI_HORIZON, looks=(bs.PROC_CI_HORIZON,), bar=0.90)
+def proc_ci(_proc_ci_both):
+    by_bar, secs = _proc_ci_both
+    return by_bar[None], secs                     # secs covers both bars: the 30 s bound below is the harder one
+
+
+@pytest.fixture(scope="module")
+def proc_ci_090(_proc_ci_both):
+    return _proc_ci_both[0][0.90]
 
 
 def _proc_outside(row):
