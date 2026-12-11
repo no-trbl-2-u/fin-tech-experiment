@@ -1,0 +1,77 @@
+{
+  "bar_files": {
+    "coins_without_bars": [
+      "ADA/USD",
+      "ARB/USD",
+      "BONK/USD",
+      "FIL/USD",
+      "HYPE/USD",
+      "LDO/USD",
+      "ONDO/USD",
+      "PEPE/USD",
+      "POL/USD",
+      "RENDER/USD",
+      "SKY/USD",
+      "TRUMP/USD",
+      "WIF/USD"
+    ],
+    "count": 20,
+    "sha256": {
+      "AAVE-USD_5min.csv": "05f551d8468a20659a5c2dbe60341022ec0ca65fe63e01011be6d16cf54ad811",
+      "AVAX-USD_5min.csv": "49d6f13b6c56d7e5ff849b85c18ce7bf7bb3551a8f4a14e6b14d5daad1ce5e5e",
+      "BAT-USD_5min.csv": "7b3641656903b2ab4a732891e454a57c1bb4041e6234be4b85509da2b489bbc1",
+      "BCH-USD_5min.csv": "79c206cb9a6fd87b65f652d713e1e8b564a1f0fcac0cb572421190bef8fdf3e1",
+      "BTC-USD_5min.csv": "f07c987fe74f73b1d264f35e6f195dd718f6a862e8ae2a006f5073d0626822ef",
+      "CRV-USD_5min.csv": "7318a68087bbcd42f693d5e7d71bc70af8dd8c930d63b576f559b6a945b9d876",
+      "DOGE-USD_5min.csv": "83d3b699e0d2500e000314be66695ddfab5c2146fc63ade355dd1417a3afb4aa",
+      "DOT-USD_5min.csv": "b25f15182097486228733aad226d06b138dfbe72a004405ccef03d19f75b6a1d",
+      "ETH-USD_5min.csv": "f1fa2823ed29db0088ce2de3b80793a4554831f262aa05f133434eb246382f1e",
+      "GRT-USD_5min.csv": "3934f7d0dcaccdc0e94171b3eeb554fec1114617c79a43ff304123ecd2832122",
+      "LINK-USD_5min.csv": "b7d2402f862e2639fb9bc5f92cb3de6c323b2adc5eebd9e6e0b4cf9f9bcc00ec",
+      "LTC-USD_5min.csv": "77ff542f10350e23965609ece4c46a3e9a3b07b2e0109e29fb30260e81b91693",
+      "PAXG-USD_5min.csv": "25e5b03c2eae7bfbc7acb63f138ee3e650e6fcbd1b0ba75b94013b7e19bc7a2d",
+      "SHIB-USD_5min.csv": "838f1c4160c18cf6a0aa94819a0d97417a40c6622e16c53086fb17301103b41d",
+      "SOL-USD_5min.csv": "cd86405667f5d12229050c8f0eb4e941fbc83c61bdc1707675a4a8e2e081d24b",
+      "SUSHI-USD_5min.csv": "652fc162c98ee90875dbeb50b79da0b6436d4f29e475a046bc31ec9e917e2b6b",
+      "UNI-USD_5min.csv": "e0896b2857bb96c883ebd398c68cfd4f64b77a0bf2e3ed45e31cab0caef9c2cb",
+      "XRP-USD_5min.csv": "0da15f2a0bff2bfe79cc7bf45d822b7c7ee45e161f78313370a874627b5c9b38",
+      "XTZ-USD_5min.csv": "140086a4fc8e5e16aa4e9ddac2ec76d29cea394501322bbb0f448e0539f355d2",
+      "YFI-USD_5min.csv": "c51ad4e7de9777b0135fdecf60479fd82d33d442d409c25c7c58322015bbc59f"
+    }
+  },
+  "baseline": "2021-02-01",
+  "experiment": "I-0002",
+  "first_5min_date": "2021-01-01",
+  "pins": {
+    "data_sha256": {
+      "config/costs.yaml": "9ec8163ba523fa173b762f824f3e3f50a455929dfc867a9413ab29e78068c51b",
+      "data/verified/spy_daily.csv": "d1cc636dfcdc29f12ede4c28687604bf04e73eb2ab892d8f4848fa29725f8c28"
+    },
+    "engine_commit": "6a6d7a14af044564b0e4e0cec3b1c7c95de100d9",
+    "engine_dirty": false,
+    "limits_version": "sha256:98df67cc3399a5fbb0ed317a3d3efe8f28a4db367484a2ba47e632544d946d63"
+  },
+  "probe": {
+    "answer": "served",
+    "at_utc": "2026-12-11T18:52:07Z",
+    "bars": 288,
+    "date": "2024-11-26",
+    "location": "us",
+    "request": "BTC/USD 5Min 2024-11-26",
+    "symbol": "BTC/USD",
+    "timeframe": "5Min"
+  },
+  "requests": {
+    "count": 288,
+    "pages": 837
+  },
+  "universe": {
+    "coins": 33,
+    "file": "universe-crypto-2026-12-11.json",
+    "sha256": "10a26ae0c26c156fe153607376d92a4af903ae72d6a81b73e7951ad74793c143"
+  },
+  "window": {
+    "end": "2024-12-02",
+    "start": "2021-02-02"
+  }
+}
