@@ -115,10 +115,17 @@ class PacedClient:
         self.client, self.pacer, self.retries, self.sleep = client, pacer, retries, sleep
 
     def get_stock_bars(self, req):
+        return self._paced("get_stock_bars", req)
+
+    def get_crypto_bars(self, req):
+        """Spec 36, chunk 36.2: the crypto history call, behind the same pacer and retry as the stock one."""
+        return self._paced("get_crypto_bars", req)
+
+    def _paced(self, method, req):
         for attempt in range(self.retries + 1):
             self.pacer.wait()
             try:
-                res = self.client.get_stock_bars(req)
+                res = getattr(self.client, method)(req)
             except Exception as e:
                 if self.retries == 0:
                     raise
