@@ -1,5 +1,5 @@
 """Spec 37, chunk 37.1 (A1): the CDT-0001 entry fixes the pot, limits, hours, exits, coins, costs and the stage 3
-gate before any crypto paper order, and its "Result" section holds no result yet. Reads two documents only."""
+gate before any crypto paper order, and its "Result" section holds the dry and first sessions only. Reads the entry, the README and the session note."""
 import re
 from pathlib import Path
 
@@ -79,12 +79,17 @@ def test_gross_failure_and_biases():
     assert "Alpaca's venue only" in b and "46%" in b and "AI's" in b and "short month" in b
 
 
-def test_result_holds_no_result_yet():
+def test_result_holds_the_dry_and_first_sessions_and_nothing_later():
+    # 2026-12-11: the dry session and the first live paper session ran (chunk 37.11); the schedule's arming and
+    # the month's record are still to come.
     body = _section("Result")
-    assert body.strip().lower().startswith("pending")
-    assert not re.search(r"\d", re.sub(r"chunk 37\.11, A11|stage 3", "", body))
-    lines = [l for l in body.splitlines() if l.strip().startswith("-") and ":" in l]
-    assert lines and all(l.split(":", 1)[1].strip() in ("", "pending") or "pending" in l for l in lines)
+    head, _, rest = body.partition("- Schedule:")
+    assert "- Dry session:" in head and "- First session with paper orders:" in head
+    assert "pending" not in head.lower()
+    assert "docs/experiments/crypto-sessions/2026-12-11.md" in head
+    assert (ROOT / "docs" / "experiments" / "crypto-sessions" / "2026-12-11.md").is_file()
+    lines = [l for l in rest.splitlines() if l.strip().startswith("-") and ":" in l]
+    assert lines and all("pending" in l for l in lines)
 
 
 def test_registered_in_readme():

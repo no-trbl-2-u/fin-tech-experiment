@@ -107,16 +107,16 @@ No profit line is set. A negative month is reported and is not by itself a failu
 
 ## Result
 
-Pending. No session has run. Nothing below is filled until one has (chunk 37.11, A11).
+Dry session and first live paper session run 2026-12-11 (one session, two parts). Session note: `docs/experiments/crypto-sessions/2026-12-11.md`.
 
 - Dry session:
-  - Date run: pending
-  - Allowance used: pending
-  - Commands run, decisions written, refusals: pending
-  - Notes: pending
+  - Date run: 2026-12-11, 19:22 to 19:53 UTC.
+  - Allowance used: no helper; one Claude session (the owner's chat session, not the scheduled task).
+  - Commands run, decisions written, refusals: ledger pull (no_branch), status and refresh clean; scan, bars and quote all failed (alpaca-py needed its `CryptoFeed` enum, not the string "us"; fixed on main by 02a63fd and PR #243). After the fix: one decision `2026-12-11-1-BTC.json`, written as a plumbing test with no setup (owner's word 19:50 UTC), `buy --dry` gave dry_run, sent false, sized by the position cap (1000 USD); `crypto_flatten.py --dry` gave dry_run. No refusal.
+  - Notes: the first ledger push created `crypto-ledger` (owner allowed the push, 19:53 UTC).
 - First session with paper orders:
-  - Date run: pending
-  - Orders, fills, stops placed, flatten, reconcile: pending
+  - Date run: 2026-12-11, live paper 19:53 to 21:00 UTC on the owner's word ("Test dry buy, then live"). No setup appeared, so no paper order was sent.
+  - Orders, fills, stops placed, flatten, reconcile: none, none, none; nothing to flatten; `crypto_report.py` reconciled true, equity 2000.0. The first paper order is still to come.
 - Schedule:
   - Armed on: pending (waits on the owner's word)
 - Month's record against the gross-failure lines and the stage 3 gate: pending
