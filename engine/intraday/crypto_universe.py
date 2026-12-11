@@ -49,11 +49,11 @@ RULE = {"source": "Alpaca asset list, read-only", "asset_class": ASSET_CLASS, "p
 
 # Same words as the experiment entry I-0002 (docs/experiments/intraday-crypto-test-*.md); a test compares them.
 BIAS_STATEMENT = (
-    "Survivorship bias that remains: coins Alpaca never listed, or listed and delisted before it recorded them, "
-    "are absent, and many small coins fell to near zero before they went. A long-only rule never meets them, so "
-    "the result is probably too high (direction: too high; size unknown; confidence 60 on the direction). A coin "
-    "Alpaca listed late joins the test only from its first bar, so the list is also tilted toward coins that "
-    "survived to be listed (same direction). A reused or renamed symbol may join two histories (direction unknown).")
+    "Survivorship: Alpaca's list misses coins it never listed, and coins it listed and delisted before it recorded "
+    "them, and many small coins fell to near zero before they went. A long-only rule never meets them, so the result "
+    "is probably too high (direction: too high; size unknown; confidence 60 on the direction). A coin listed late "
+    "joins the test only from its first bar, so the list is also tilted toward coins that survived to be listed "
+    "(same direction). A reused or renamed symbol may join two histories (direction unknown).")
 
 
 def _alpaca_assets_request():  # pragma: no cover - needs alpaca-py
