@@ -59,6 +59,12 @@ ZERO = Decimal(0)
 CDT_NOTES = ("stop_placed", "stop_cancelled", "target_sell", "flatten_run", "dry_run")
 
 
+def order_fields(p):
+    """An `order` record's order: the adapter nests it under "order" (as for the stock pot); a flat payload is read as is."""
+    o = p.get("order")
+    return o if isinstance(o, dict) else p
+
+
 def record_kind(r):
     """A ledger record's kind, with a crypto pot note (`msg` in CDT_NOTES) read as its msg."""
     kind, p = r.get("kind"), r.get("payload")
@@ -220,9 +226,10 @@ def compute(records, cfg, now_utc, marks=None):
         if p.get("broker") != cfg.broker:
             continue
         if kind == "order":
-            if p.get("side") not in ("buy", "sell"):
+            o = order_fields(p)
+            if o.get("side") not in ("buy", "sell"):
                 raise CryptoPotError("order record without a side")
-            orders[p.get("client_order_id") or f"seq{r.get('seq')}"] = (date, p["side"])
+            orders[p.get("client_order_id") or f"seq{r.get('seq')}"] = (date, o["side"])
         elif kind == "refusal":
             if p.get("client_order_id"):
                 refused.add(p["client_order_id"])

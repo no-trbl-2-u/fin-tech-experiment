@@ -27,7 +27,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 from engine.cryptotrade import pot as potmod
-from engine.cryptotrade.pot import record_kind
+from engine.cryptotrade.pot import order_fields, record_kind
 
 UTC = timezone.utc
 SCHEMA = 1
@@ -101,7 +101,7 @@ def _trades_and_fees(records, cfg, end):
             continue
         kind, p = record_kind(r), r["payload"]
         if kind == "order" and p.get("client_order_id"):
-            order_info[p["client_order_id"]] = p
+            order_info[p["client_order_id"]] = {**order_fields(p), **{k: v for k, v in p.items() if k != "order"}}
         elif kind == "stop_placed":
             if p.get("client_order_id"):
                 stop_ids.add(p["client_order_id"])
@@ -201,7 +201,8 @@ def _reconcile(records, cfg, end, broker_orders):
         p, kind = r["payload"], record_kind(r)
         coid = p.get("client_order_id")
         if kind in ("order", "stop_placed") and coid:
-            ledger.setdefault(coid, {"kind": kind, "symbol": p.get("symbol"), "qty": p.get("qty")})
+            o = order_fields(p) if kind == "order" else p
+            ledger.setdefault(coid, {"kind": kind, "symbol": o.get("symbol"), "qty": o.get("qty")})
         elif kind == "refusal" and coid:
             refused.add(coid)
         elif kind == "fill" and coid:

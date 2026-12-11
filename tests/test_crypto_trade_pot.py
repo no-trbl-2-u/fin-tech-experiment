@@ -197,3 +197,12 @@ def test_pot_events_are_ledger_notes_the_real_ledger_accepts():
     r = rec("2026-12-11T13:01:00+00:00", "stop_placed", symbol="BTC/USD", stop_price="49000")
     assert r["kind"] == "note" and r["kind"] in ledger_mod.KINDS and pot.record_kind(r) == "stop_placed"
     assert pot.record_kind({"kind": "note", "payload": {"msg": "safety_latch_set"}}) == "note"
+
+
+def test_an_adapter_order_record_nests_the_order_and_still_counts():
+    nested = {"seq": 1, "ts_utc": "2026-12-11T13:00:00+00:00", "kind": "order",
+              "payload": {"broker": B, "client_order_id": "cdt-a", "order": {"symbol": "BTC/USD", "side": "buy",
+                                                                            "qty": 0.01}}}
+    c = pot.compute([nested], cc.load(), datetime(2026, 12, 11, 14, tzinfo=timezone.utc))
+    assert c.ok and c.trades_today == 1
+    assert pot.order_fields(nested["payload"])["side"] == "buy"
