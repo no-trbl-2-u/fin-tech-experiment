@@ -1,19 +1,42 @@
 name: tests
 
+# ADR-0057 (spec 39): a push to a pull request runs only the tests tied to its changed files
+# (scripts/tests_select.py); with the label `full-tests` every run is the full suite. ADR-0050: pull requests
+# only, in parallel.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
   tests:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-tests'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q -n auto tests
+      - name: full suite
+        if: contains(github.event.pull_request.labels.*.name, 'full-tests')
+        run: python -m pytest -q -n auto tests
+      - name: changed-area tests
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'full-tests') }}
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 scripts/tests_select.py --base "$BASE_REF" > selected.txt
+          if [ "$(cat selected.txt)" = "ALL" ]; then
+            python -m pytest -q -n auto tests
+          elif [ -s selected.txt ]; then
+            echo "running $(wc -l < selected.txt) test file(s) tied to this pull request's changes"
+            python -m pytest -q -n auto $(cat selected.txt)
+          else
+            echo "no test is tied to this pull request's changes; the full suite runs with the full-tests label"
+          fi

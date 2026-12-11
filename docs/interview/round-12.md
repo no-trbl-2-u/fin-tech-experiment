@@ -21,4 +21,4 @@ The owner also named the tasks: "Day-trader: Stocks (Paper)", "Day-trader: Flatt
 - ADR-0055 (Proposed) records answers 2 and 3.
 - A scheduled task takes an exact model id only; the family name was refused. Both tasks are set to the current Opus id.
 - The crypto tasks wait on the crypto paper trader (pull request 238). The weekly review is plotted as plan spec 38; nothing of it is built.
-- ADR-0058 (Proposed) records the weekly review.
+- ADR-0059 (Proposed) records the weekly review.

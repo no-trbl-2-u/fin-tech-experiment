@@ -44,8 +44,11 @@ def _pairs(curve):
 def max_drawdown(values):
     peak, worst = values[0], 0.0
     for v in values:
-        peak = max(peak, v)
-        worst = max(worst, (peak - v) / peak)
+        if v > peak:                # what max(peak, v) picks, without the call
+            peak = v
+        d = (peak - v) / peak
+        if d > worst:
+            worst = d
     return worst
 
 
@@ -135,7 +138,8 @@ def window_returns(values, n=SPIKE_WINDOW):
 def ulcer_index(values):
     peak, sq = values[0], 0.0
     for v in values:
-        peak = max(peak, v)
+        if v > peak:
+            peak = v
         sq += ((peak - v) / peak) ** 2
     return math.sqrt(sq / len(values))
 
@@ -190,7 +194,7 @@ def basket_intervals(curve, n=200, block=SPIKE_WINDOW, seed=0, level=0.90, perio
         out = []
         while len(out) < L:
             i = rng.randrange(L)                      # circular blocks: every day drawn equally often (D28)
-            out.extend(rets[(i + k) % L] for k in range(b))
+            out.extend(rets[i:i + b] if i + b <= L else rets[i:] + rets[:i + b - L])    # b <= L: one wrap at most
         v = [vals[0]]
         for r in out[:L]:
             v.append(v[-1] * (1 + r))

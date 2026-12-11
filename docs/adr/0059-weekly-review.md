@@ -1,10 +1,10 @@
-# ADR-0058: A weekly review reads every paper track, shows one dashboard and suggests; it changes nothing
+# ADR-0059: A weekly review reads every paper track, shows one dashboard and suggests; it changes nothing
 
 - Status: Proposed (owner's answers, 2026-12-11: `docs/interview/round-12.md` answer 7, then "Build spec 38 now")
 - Date: 2026-12-11
 - Decided by: owner
 
-The numbers 0056 and 0057 are left for the crypto session's pull requests.
+It was first written as 0058; that number went to the paper-slice ADR on `main` the same day.
 
 ## Context
 

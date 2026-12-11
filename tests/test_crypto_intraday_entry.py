@@ -31,10 +31,13 @@ def test_entry_has_every_heading():
         assert re.search(r"^#+ " + re.escape(h), _text(), re.M), h
 
 
-def test_result_is_empty():
-    body = _section("Result").strip().lower()
-    assert body in ("", "pending"), body
-    assert not re.search(r"\d", body)
+def test_result_is_written_once_after_the_one_run_and_says_it_fails():
+    # Empty until 36.10; the one real run of 2026-12-11 wrote it once (A12).
+    body = _section("Result")
+    assert "**The experiment fails.**" in body
+    assert "results/intraday/report-I-0002.json" in body
+    for v in VERSIONS:
+        assert body.count(f"| {v} |") == 1, v
 
 
 def test_names_all_six_versions_and_the_grid_numbers():
@@ -48,7 +51,8 @@ def test_names_all_six_versions_and_the_grid_numbers():
 def test_floors_are_fixed():
     f = _section("Floors")
     assert "30 full prior UTC days" in f
-    assert "$250,000" in f
+    assert "the 5 with the largest median daily dollar volume" in f and "Top 5 by volume each day" in f
+    assert "The $250,000 floor is not run." in f
     assert "95%" in f and "8,640" in f
     assert "under 3" in f
 

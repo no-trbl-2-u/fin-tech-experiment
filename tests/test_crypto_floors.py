@@ -39,8 +39,9 @@ def summ(bars):
 
 
 def test_the_floors_are_the_specs_numbers():
-    assert (fl.WARMUP_DAYS, fl.MIN_MEDIAN_DOLLAR_VOLUME, fl.MIN_COVERAGE, fl.SLOTS_PER_DAY, fl.MIN_MEDIAN_ELIGIBLE) == \
-        (30, 250_000.0, 0.95, 288, 3)
+    assert (fl.WARMUP_DAYS, fl.TOP_N, fl.MIN_COVERAGE, fl.SLOTS_PER_DAY, fl.MIN_MEDIAN_ELIGIBLE) == \
+        (30, 5, 0.95, 288, 3)
+    assert not hasattr(fl, "MIN_MEDIAN_DOLLAR_VOLUME")     # owner, 2026-12-11: top 5 a day, no fixed dollar floor
     assert fl.WARMUP_DAYS * fl.SLOTS_PER_DAY == 8640
 
 
@@ -63,18 +64,30 @@ def test_warm_up_needs_thirty_full_prior_days():
     assert not fl.check_day(summ(bars_for(window(30))), DAY - timedelta(days=1))["warm"]   # a day earlier: 29 days of history
 
 
-def test_the_dollar_volume_floor_is_the_median_not_the_mean():
+def test_the_ranking_volume_is_the_median_not_the_mean():
     ok, thin = 1000.0, 100.0                                     # $288,000 and $28,800 a day
     days = window()
     mixed = bars_for(days[:14], thin) + bars_for(days[14:], ok)  # 14 thin days, 16 rich: median rich
     assert fl.check_day(summ(mixed), DAY)["median_dollar_volume"] == 288_000.0
     mixed = bars_for(days[:16], thin) + bars_for(days[16:], ok)  # 16 thin, 14 rich: median thin
     r = fl.check_day(summ(mixed), DAY)
-    assert r["median_dollar_volume"] == 28_800.0 and "dollar_volume" in r["reasons"] and not r["eligible"]
-    just_under = 250_000.0 / 288 - 0.01
-    assert "dollar_volume" in fl.check_day(summ(bars_for(days, just_under)), DAY)["reasons"]
-    just_over = 250_000.0 / 288 + 0.01
-    assert fl.check_day(summ(bars_for(days, just_over)), DAY)["eligible"]
+    assert r["median_dollar_volume"] == 28_800.0 and r["eligible"]          # no fixed dollar floor: thin still counts
+
+
+def test_any_volume_above_zero_passes_and_none_does_not():
+    days = window()
+    assert fl.check_day(summ(bars_for(days, 0.01)), DAY)["eligible"]        # $2.88 a day
+    r = fl.check_day(summ(bars_for(days, 0.0)), DAY)
+    assert r["median_dollar_volume"] == 0.0 and r["reasons"] == ["no_volume"] and not r["eligible"]
+
+
+def test_only_the_top_five_by_median_are_eligible_each_day():
+    s = {f"C{i}/USD": summ(bars_for(window(), 100.0 * (i + 1))) for i in range(8)}     # C7 largest .. C0 smallest
+    assert fl.eligible_coins(s, DAY) == ["C7/USD", "C6/USD", "C5/USD", "C4/USD", "C3/USD"]
+    s["GAPPY/USD"] = summ(bars_for(window(), 10**6, slots=100))                      # biggest, but fails coverage
+    s["NEW/USD"] = summ(bars_for(window(10), 10**6))                                # biggest, but not warm
+    assert fl.eligible_coins(s, DAY) == ["C7/USD", "C6/USD", "C5/USD", "C4/USD", "C3/USD"]
+    assert fl.eligible_coins({k: s[k] for k in ("C0/USD", "C1/USD")}, DAY) == ["C1/USD", "C0/USD"]   # fewer than 5: all
 
 
 def test_a_missing_day_counts_as_zero_dollars_in_the_median():
@@ -99,7 +112,7 @@ def test_coverage_is_95_percent_of_the_8640_slots():
 
 def test_a_coin_that_trades_in_bursts_is_not_eligible():
     r = fl.check_day(summ(bars_for(window(), 100000.0, slots=100)), DAY)
-    assert r["median_dollar_volume"] >= 250_000.0 and r["coverage"] < 0.95 and r["reasons"] == ["coverage"]
+    assert r["median_dollar_volume"] >= 1_000_000.0 and r["coverage"] < 0.95 and r["reasons"] == ["coverage"]
 
 
 # ---- A4: nothing of the day itself or later changes anything ------------------------------------------------
@@ -121,11 +134,13 @@ def test_bars_of_any_later_day_change_nothing_either():
     assert fl.eligible_coins({"A/USD": summ(base + later)}, DAY) == fl.eligible_coins({"A/USD": summ(base)}, DAY) == ["A/USD"]
 
 
-def test_a_thin_coin_cannot_be_made_eligible_by_a_later_boom():
+def test_a_thin_coin_cannot_be_lifted_into_the_top_five_by_a_later_boom():
+    rich = {f"R{i}/USD": summ(bars_for([FIRST + timedelta(days=k) for k in range(80)], 1000.0)) for i in range(5)}
     thin = bars_for(window(), 1.0)
     boom = bars_for([DAY + timedelta(days=k) for k in range(40)], 10**9)
-    assert fl.eligible_coins({"A/USD": summ(thin + boom)}, DAY) == []
-    assert fl.eligible_coins({"A/USD": summ(thin + boom)}, DAY + timedelta(days=31)) == ["A/USD"]    # the boom is now earlier data
+    s = {**rich, "A/USD": summ(thin + boom)}
+    assert "A/USD" not in fl.eligible_coins(s, DAY)
+    assert fl.eligible_coins(s, DAY + timedelta(days=31))[0] == "A/USD"    # the boom is now earlier data
 
 
 def test_eligibility_is_decided_without_rank_or_size_today():
@@ -138,8 +153,9 @@ def test_eligibility_is_decided_without_rank_or_size_today():
 
 def test_eligible_coins_come_in_sizing_order_larger_median_first_then_a_to_z():
     s = {"ZED/USD": summ(bars_for(window(), 1000.0)), "ABC/USD": summ(bars_for(window(), 1000.0)),
-         "BIG/USD": summ(bars_for(window(), 9000.0)), "THIN/USD": summ(bars_for(window(), 1.0))}
-    assert fl.eligible_coins(s, DAY) == ["BIG/USD", "ABC/USD", "ZED/USD"]
+         "BIG/USD": summ(bars_for(window(), 9000.0)), "THIN/USD": summ(bars_for(window(), 1.0)),
+         "NONE/USD": summ(bars_for(window(), 0.0))}
+    assert fl.eligible_coins(s, DAY) == ["BIG/USD", "ABC/USD", "ZED/USD", "THIN/USD"]
 
 
 def test_eligibility_is_worked_out_every_day_and_the_count_is_recorded():

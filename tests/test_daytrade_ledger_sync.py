@@ -130,6 +130,7 @@ def test_a_branch_that_moved_after_the_fetch_rejects_the_push_and_is_never_force
 
     def stale(repo, remote):             # b reads the branch, then a pushes before b does
         got = real(repo, remote)
+        monkeypatch.setattr(dl, "_remote_ledger", real)   # a's own push must not re-enter this hook
         add(a, 1)
         run(a, "push")
         return got

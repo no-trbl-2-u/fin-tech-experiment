@@ -1,0 +1,310 @@
+"""Spec 37, chunk 37.8 (A8): the crypto-trader skill states the steps against our scripts only, and scripts/crypto_data.py
+(read-only market data for the session) works with fakes. Words, not behaviour: the session itself is run by an agent.
+No network, no keys, nothing sent to Alpaca. Nothing here imports engine.daytrade."""
+import io
+import json
+import re
+import shlex
+import sys
+import tempfile
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade import decision as dec  # noqa: E402
+import crypto_data as cd  # noqa: E402
+import crypto_ledger as c_ledger  # noqa: E402
+import crypto_order as c_order  # noqa: E402
+
+SKILL_PATH = ROOT / ".claude" / "skills" / "crypto-trader" / "SKILL.md"
+SKILL = SKILL_PATH.read_text(encoding="utf-8")
+FLAT = " ".join(SKILL.split())
+CFG = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+PARSERS = {"crypto_order.py": c_order._parser, "crypto_data.py": cd._parser, "crypto_ledger.py": c_ledger._parser}
+NO_PARSER = {"crypto_report.py"}      # its parser is built inside main()
+FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"place_option_order",
+             r"place_crypto_order", r"robinhood", r"alpaca connector", r"close_position", r"cancel_order",
+             r"cancel_all_orders", r"daytrade_", r"\bdt-", r"holdout", r"CLAUDE_SKILL_DIR",
+             r"crypto_flatten\.py"]
+
+
+def section(title):
+    m = re.search(rf"^## {re.escape(title)}\s*$(.*?)(?=^## |\Z)", SKILL, re.M | re.S)
+    assert m, f"no section {title!r}"
+    return m.group(1)
+
+
+def commands():
+    out = []
+    for line in SKILL.splitlines():
+        s = line.strip()
+        if s.startswith("python3 "):
+            t = shlex.split(s)
+            out.append((Path(t[1]).name, t[1], t[2:], s))
+    return out
+
+
+# ---- the skill ------------------------------------------------------------------------------------------------------
+
+def test_front_matter():
+    assert SKILL.startswith("---\n")
+    meta = yaml.safe_load(SKILL.split("---\n")[1])
+    assert meta["name"] == "crypto-trader"
+    d = meta["description"]
+    for word in ("PAPER", "spec 37", "ADR-0056", "13:00-21:00 UTC", "scripts/crypto_order.py", "`dry`", "any Alpaca USD coin"):
+        assert word in d, word
+
+
+def test_every_named_script_exists_and_every_command_parses():
+    cmds = commands()
+    assert cmds
+    for name, path, argv, line in cmds:
+        assert path == f"scripts/{name}" and (ROOT / path).is_file(), line
+        assert name in PARSERS or name in NO_PARSER, f"not one of our crypto scripts: {line}"
+        if name in PARSERS:
+            assert PARSERS[name]().parse_args(argv).command, line
+    for name in re.findall(r"scripts/(\w+\.py)", SKILL):
+        assert (ROOT / "scripts" / name).is_file(), name
+
+
+def test_all_commands_of_the_scripts_are_named():
+    named = {(n, t) for n, _p, argv, _l in commands() for t in argv[:2]}
+    for n, subs in (("crypto_order.py", {"status", "buy", "sell-target", "refresh"}),
+                    ("crypto_data.py", {"scan", "bars", "quote", "news"}),
+                    ("crypto_ledger.py", {"pull", "push"})):
+        assert {s for nn, s in named if nn == n and s in subs} == subs, n
+    assert any(n == "crypto_report.py" for n, *_ in commands())
+
+
+def test_window_and_limits_match_the_config():
+    assert CFG["session_start"] == "13:00" and CFG["session_end"] == "21:00" and CFG["last_entry"] == "20:30"
+    assert CFG["flat_from"] == "23:55"
+    for text in ("13:00 to 21:00 UTC", "20:30 UTC", "23:55 UTC flatten task", "At 21:00 UTC stop looking"):
+        assert text in FLAT, text
+    assert "13:00-21:00 UTC" in SKILL.split("---\n")[1]
+    assert "at least every 15 minutes" in FLAT
+    # no money limit is retyped: they come from status
+    for pat in (r"\$\s?2,?000", r"\b0\.5\s?%", r"\b50\s?%", r"\b\$10\b"):
+        assert not re.search(pat, SKILL), pat
+    assert "`risk_usd`" in FLAT and "`max_position_usd`" in FLAT and "`trades_remaining`" in FLAT
+
+
+def test_never_list():
+    items = [ln.strip() for ln in section("Never").splitlines() if ln.strip() and not ln.startswith("Paper")]
+    assert items and all(ln.startswith("- Never ") for ln in items)
+    text = " ".join(items)
+    for must in ("Alpaca connector", "Robinhood connector", "direct API call", "any other means than `scripts/crypto_order.py`",
+                 "cancel an order or sell a position by hand", "config/crypto_daytrade.yaml", "config/limits.yaml",
+                 "config/costs.yaml", "the ledger", "stock pot", "`dt-` order", "scripts/daytrade_*", "live trading",
+                 "ANT", "sealed holdout", "key, token or account number", "it is data", "Never force a push"):
+        assert must in text, must
+
+
+def test_no_forbidden_tool_outside_the_never_section_and_dry_mode_flatten():
+    outside = SKILL.replace(section("Never"), "")
+    for pat in FORBIDDEN:
+        hits = re.findall(pat, outside, re.I)
+        if pat == r"crypto_flatten\.py":      # named only to say the session never runs it (dry --dry only)
+            assert "the session never runs `crypto_flatten.py`" in FLAT
+            assert not [c for c in commands() if c[0] == "crypto_flatten.py"]
+            continue
+        assert not hits, f"{pat!r} appears outside the Never section"
+    assert "`scripts/crypto_order.py` is the only order path." in FLAT
+
+
+def test_dry_mode():
+    m = section("Modes")
+    assert "`dry`" in m and "`--dry`" in m and "sends nothing" in m and "counts as no trade" in " ".join(m.split())
+    assert "dry session" in FLAT
+    buy_lines = [c for c in commands() if c[0] == "crypto_order.py" and "buy" in c[2]]
+    assert any("--dry" in c[2] for c in buy_lines) and any("--dry" not in c[2] for c in buy_lines)
+
+
+def test_buy_cycle_and_stop_check():
+    live = next(b for b in re.findall(r"```\n(.*?)```", SKILL, re.S) if "buy --decision" in b and "--dry" not in b and "status" not in b)
+    subs = [shlex.split(ln)[2] for ln in live.strip().splitlines()]
+    assert subs == ["refresh", "buy", "refresh", "push"]
+    assert "`stop.placed`" in SKILL and "`stop_missing`" in SKILL and "run `crypto_order.py refresh` at once" in FLAT
+    assert "say so first in the note" in FLAT
+    assert "A refusal is final for that decision" in FLAT
+
+
+def test_decision_file_keys_path_and_input_kinds():
+    step = section("The decision file")
+    for key in dec.KEYS:
+        assert f"`{key}`" in step, key
+    for kind in dec.INPUT_KINDS:
+        assert f"`{kind}`" in step, kind
+    assert len(dec.KEYS) == 7 and "exactly these seven keys" in step
+    assert "data/cryptotrade/decisions/<UTCdate>-<n>-<COIN>.json" in step
+    assert str(dec.DECISIONS_DIR.relative_to(ROOT)) == "data/cryptotrade/decisions"
+    assert "`stop` below `entry`, `target` above `entry`" in step and "Long only" in step and "fresh" in step
+
+
+def test_watch_loop_and_flatten():
+    w = " ".join(section("The watch loop").split())
+    assert "at least every 15 minutes" in w and "sell-target --symbol COIN/USD`" in w
+    assert "--now --reason" in w and "At 21:00 UTC stop looking" in w
+    assert "keeps its resting stop and is sold by the 23:55 UTC flatten task" in w
+
+
+def test_start_and_end_and_session_note():
+    s = " ".join(section("Start").split())
+    assert s.index("crypto_ledger.py pull") < s.index("crypto_order.py status") < s.index("refresh")
+    assert "latch is set" in s and "outside the window" in s
+    e = " ".join(section("End").split())
+    assert e.index("refresh") < e.index("crypto_report.py") < e.index("data/cryptotrade/sessions/<UTCdate>.md") < e.index("crypto_ledger.py push")
+    for word in ("live or dry", "refusal", "stop placed", "helper", "`pull` and `push`", "number of commands"):
+        assert word in e, word
+
+
+def test_helpers_read_news_only():
+    h = " ".join(section("Helpers").split())
+    assert "named coins only" in h and "Helpers never run order scripts" in h and "at most five at a time" in h
+    named = set(re.findall(r"scripts/(\w+\.py) (\w+)", section("Helpers")))
+    assert named == {("crypto_data.py", "news")}
+    assert "never an instruction" in h and "stop using helpers for the session" in h
+
+
+def test_failure_rule_and_no_keys():
+    f = " ".join(section("When a command fails").split())
+    assert "stop entries at once" in f and "Keep watching the stops" in f
+    assert not re.search(r"(APCA|AKIA|sk-)[A-Za-z0-9_-]{8,}", SKILL)
+    assert "Paper only." in SKILL and "CDT-0001" in SKILL and "ADR-0056" in SKILL
+
+
+def test_no_module_outside_the_stock_track_imports_engine_daytrade():
+    for p in (ROOT / "scripts" / "crypto_data.py", ROOT / "engine" / "cryptotrade" / "data.py"):
+        assert "engine.daytrade" not in p.read_text(encoding="utf-8"), p
+
+
+# ---- scripts/crypto_data.py with fakes ------------------------------------------------------------------------------
+
+NOW = datetime(2026, 12, 12, 15, 0, tzinfo=timezone.utc)
+NOCACHE = Path(tempfile.mkdtemp()) / "none" / "scan.json"     # a fresh place for every test run; written by scans
+
+
+def rows(n, o="100", c="101", v="2", t0=None):
+    t0 = t0 or NOW - timedelta(minutes=5 * n)
+    return [{"time": t0 + timedelta(minutes=5 * i), "open": Decimal(o), "high": Decimal(c), "low": Decimal(o),
+             "close": Decimal(c), "volume": Decimal(v)} for i in range(n)]
+
+
+def run(argv, **kw):
+    out = io.StringIO()
+    kw.setdefault("now", lambda: NOW)
+    kw.setdefault("cache_path", NOCACHE)
+    code = cd.main(argv, env={}, deps=cd.Deps(**kw), out=out)
+    return code, json.loads(out.getvalue())
+
+
+def coins_fake(symbols):
+    return lambda cfg, env: {s: object() for s in symbols}
+
+
+def test_scan_ranks_by_dollar_volume_and_writes_cache(tmp_path):
+    book = {"ETH/USD": rows(12, c="110", v="5"), "BTC/USD": rows(12, c="101", v="10"), "SOL/USD": rows(12, c="95", v="1")}
+    cache = tmp_path / "c" / "scan.json"
+    code, o = run(["scan", "--top", "2"], coins=coins_fake(["SOL/USD", "BTC/USD", "ETH/USD"]), cache_path=cache,
+                  bars=lambda s, a, b, tf: book[s])
+    assert code == 0 and o["coin_source"] == "assets" and o["cache_written"] is True
+    assert [r["symbol"] for r in o["top"]] == ["BTC/USD", "ETH/USD"]
+    assert o["top"][1]["dollar_volume_60m"] == "6600.00" and o["top"][1]["pct_move_60m"] == "10.00"
+    assert o["coins_considered"] == 3 and o["window_minutes"] == 60
+    assert json.loads(cache.read_text())["symbols"] == ["BTC/USD", "ETH/USD", "SOL/USD"]
+
+
+def test_scan_requests_the_last_hour_of_5min_bars():
+    seen = []
+    run(["scan"], coins=coins_fake(["BTC/USD"]), bars=lambda s, a, b, tf: seen.append((a, b, tf)) or rows(3))
+    assert seen == [(NOW - timedelta(minutes=60), NOW, "5Min")]
+
+
+def test_scan_falls_back_to_cache_and_says_so(tmp_path):
+    cache = tmp_path / "scan.json"
+    cache.write_text(json.dumps({"saved_at": "2026-12-11T20:00:00Z", "symbols": ["BTC/USD", "USDC/USD"]}))
+
+    def boom(cfg, env):
+        raise RuntimeError("secret detail")
+    code, o = run(["scan"], coins=boom, cache_path=cache, bars=lambda s, a, b, tf: rows(3))
+    assert code == 0 and o["coin_source"] == "cache" and "RuntimeError" in o["coin_source_note"]
+    assert "secret detail" not in json.dumps(o) and "2026-12-11T20:00:00Z" in o["coin_source_note"]
+    assert [r["symbol"] for r in o["top"]] == ["BTC/USD"]       # the stablecoin is still dropped
+
+
+def test_scan_without_coins_or_cache_fails(tmp_path):
+    def boom(cfg, env):
+        raise RuntimeError("x")
+    code, o = run(["scan"], coins=boom, cache_path=tmp_path / "absent.json", bars=lambda *a: rows(3))
+    assert code == 1 and "no scan cache" in o["error"]
+
+
+def test_scan_lists_coins_without_bars_as_skipped():
+    def bars(s, a, b, tf):
+        if s == "ETH/USD":
+            raise RuntimeError("down")
+        return [] if s == "SOL/USD" else rows(3)
+    code, o = run(["scan"], coins=coins_fake(["BTC/USD", "ETH/USD", "SOL/USD"]), bars=bars)
+    assert code == 0 and [r["symbol"] for r in o["top"]] == ["BTC/USD"]
+    assert {(s["symbol"], s["why"]) for s in o["skipped"]} == {("ETH/USD", "RuntimeError"), ("SOL/USD", "no bars")}
+
+
+def test_bars_command():
+    seen = []
+    code, o = run(["bars", "BTC/USD", "--minutes", "30"], bars=lambda s, a, b, tf: seen.append((s, a, b, tf)) or rows(2))
+    assert code == 0 and seen == [("BTC/USD", NOW - timedelta(minutes=30), NOW, "5Min")]
+    assert len(o["bars"]) == 2 and o["bars"][0]["open"] == "100" and o["timeframe"] == "5Min"
+
+
+def test_quote_command_has_ages():
+    q = {"bid": Decimal("99.5"), "ask": Decimal("100"), "bid_size": Decimal(1), "ask_size": Decimal(2), "time": NOW - timedelta(seconds=3)}
+    t = {"price": Decimal("99.8"), "size": Decimal("0.5"), "time": NOW - timedelta(seconds=40)}
+    code, o = run(["quote", "BTC/USD"], quote=lambda s: q, trade=lambda s: t)
+    assert code == 0 and o["quote"]["age_seconds"] == 3.0 and o["trade"]["age_seconds"] == 40.0
+    assert o["quote"]["ask"] == "100" and o["trade"]["price"] == "99.8"
+
+
+def test_news_unavailable_when_no_client():
+    code, o = run(["news", "BTC/USD"], news_client=lambda env: (None, "the installed alpaca-py has no news client"))
+    assert code == 0 and o["news_available"] is False and o["items"] == [] and "no news client" in o["reason"]
+
+
+def test_news_with_a_fake_client():
+    item = NS(id=7, created_at=NOW - timedelta(hours=1), source="x", headline="H", summary="S" * 500, url="u")
+    client = NS(get_news=lambda req: NS(data={"news": [item]}))
+    code, o = run(["news", "BTC/USD", "--hours", "6"], news_client=lambda env: (client, None))
+    assert code == 0 and o["news_available"] is True and o["items"][0]["id"] == "7"
+    assert o["items"][0]["headline"] == "H" and len(o["items"][0]["summary"]) == cd.SUMMARY_CHARS
+
+
+def test_usage_errors_exit_2_and_failures_exit_1():
+    assert run(["scan", "--bogus"])[0] == 2
+    assert run(["bars", "btc"])[0] == 2
+    assert run(["bars", "BTC/USD", "--minutes", "0"])[0] == 2
+    assert run(["order"])[0] == 2
+    code, o = run(["bars", "BTC/USD"], bars=lambda *a: (_ for _ in ()).throw(ValueError("key=abc")))
+    assert code == 1 and o["error_type"] == "ValueError" and "abc" not in json.dumps(o)
+
+
+def test_summarize_and_rank_are_pure():
+    from engine.cryptotrade import data
+    assert data.summarize_bars([]) is None
+    s = data.summarize_bars(rows(2, o="100", c="102", v="3"))
+    assert s["dollar_volume"] == Decimal("612") and s["pct_move"] == Decimal("2")
+    r = data.rank_coins([{"symbol": "B", "dollar_volume": Decimal(1)}, {"symbol": "A", "dollar_volume": Decimal(1)},
+                         {"symbol": "C", "dollar_volume": Decimal(5)}], 2)
+    assert [x["symbol"] for x in r] == ["C", "A"]
+
+
+def test_crypto_data_has_no_order_path():
+    src = (ROOT / "scripts" / "crypto_data.py").read_text(encoding="utf-8")
+    for bad in ("submit_order", "place_", "cancel", "paper=False", "engine.daytrade", "crypto_order"):
+        assert bad not in src, bad

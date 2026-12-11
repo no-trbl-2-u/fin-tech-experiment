@@ -2,6 +2,8 @@
 
 Made-up series and made-up bars only: no network, no market data, nothing in the holdout.
 """
+import copy
+import hashlib
 import json
 import os
 import random
@@ -416,7 +418,36 @@ def test_the_repos_result_files_count_as_the_audit_did():
     assert c["distinct"] == 44 and c["n"] >= 165
 
 
-def test_run_grid_adds_one_line_per_combination_with_a_series(env):    # noqa: F811
+# ---- the made-up grid is computed once per kind of run (39.4) -------------------------------------
+# The four run_grid tests below each ran the same made-up 12-combination grid, 4 to 5 s a run. The grid is
+# a pure function of its spec and the files it names, so a run with the same content gives the same result;
+# the cache is keyed on that content (file paths replaced by their bytes' hash), hands out a deep copy, and
+# lives only in this module. The command line, the registry and the result file still run for real.
+_GRID_RUNS = {}
+
+
+def _content_key(x):
+    if isinstance(x, dict):
+        return {k: _content_key(v) for k, v in sorted(x.items())}
+    if isinstance(x, (list, tuple)):
+        return [_content_key(v) for v in x]
+    if isinstance(x, str) and os.path.isfile(x):
+        return "file:" + hashlib.sha256(Path(x).read_bytes()).hexdigest()
+    return x
+
+
+@pytest.fixture
+def grid_once(monkeypatch):
+    real = cli.run_grid
+
+    def cached(spec, experiment=None, progress=None, keep_curves=False):
+        key = json.dumps([_content_key(spec), experiment, keep_curves], sort_keys=True, default=str)
+        if key not in _GRID_RUNS:
+            _GRID_RUNS[key] = real(spec, experiment=experiment, progress=progress, keep_curves=keep_curves)
+        return copy.deepcopy(_GRID_RUNS[key])
+    monkeypatch.setattr(cli, "run_grid", cached)
+
+def test_run_grid_adds_one_line_per_combination_with_a_series(env, grid_once):    # noqa: F811
     t, _ = env
     p = t / "trials.jsonl"
     assert cli.main(grid_argv(t) + ["--trials", str(p)]) == 0
@@ -429,13 +460,13 @@ def test_run_grid_adds_one_line_per_combination_with_a_series(env):    # noqa: F
     assert c["distinct"] == 6                                             # 12 minus the cost dial
 
 
-def test_run_grid_without_trials_writes_no_registry(env):    # noqa: F811
+def test_run_grid_without_trials_writes_no_registry(env, grid_once):    # noqa: F811
     t, _ = env
     assert cli.main(grid_argv(t)) == 0
     assert not (t / "trials.jsonl").exists()
 
 
-def test_a_grid_run_whose_registry_cannot_be_appended_leaves_no_result_file(env, capsys):    # noqa: F811
+def test_a_grid_run_whose_registry_cannot_be_appended_leaves_no_result_file(env, capsys, grid_once):    # noqa: F811
     """26.9, A23 (P5-H): the registry lines go in before the result file is written; a failed append is a
     refusal with nothing written, and the rerun counts each combination once."""
     t, _ = env
@@ -458,7 +489,7 @@ def test_a_grid_run_with_a_corrupt_registry_is_refused_and_writes_no_result_file
     assert not (t / "g.json").exists() and p.read_text() == "not json\n"
 
 
-def test_a_failed_result_write_after_the_append_is_counted_once_on_the_rerun(env, monkeypatch, capsys):    # noqa: F811
+def test_a_failed_result_write_after_the_append_is_counted_once_on_the_rerun(env, monkeypatch, capsys, grid_once):    # noqa: F811
     t, _ = env
     p = t / "trials.jsonl"
     real = cli.Path.write_text

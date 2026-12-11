@@ -54,7 +54,7 @@ DAILY_MUST_HAVE = ("scripts/loop_scorecard.py", "scripts/loop_decision.py", "scr
 # Shared or day-trading by design: the adapter takes the pot's broker name (35.4), dt_filter is the daily run's own
 # way of leaving dt- orders out (35.3), and the flatten workflow is the day-trading track's.
 NOT_DAILY = ("engine/alpaca_adapter.py", "engine/dt_filter.py", ".github/workflows/daytrade-flatten.yml")
-# The one named exception (owner, 2026-12-11, plan 38, ADR-0058): the weekly review reads the day-trading pot's
+# The one named exception (owner, 2026-12-11, plan 38, ADR-0059): the weekly review reads the day-trading pot's
 # record to add the week up. It belongs to neither track, it only reads, and a test below pins that. Script
 # subfolders are scanned, so a second reader cannot hide one folder down.
 WEEKLY_READER = ("scripts/weekly/stock_track.py",)

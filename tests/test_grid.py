@@ -15,8 +15,14 @@ from helpers import COSTS_PATH, relaxed_limits
 from synth import weekdays, write_csv
 
 
-@pytest.fixture
-def env(tmp_path):
+# The grid's loss basket redraws every result's curve 200 times (the spec's `loss_bootstrap` n, default 200) and that
+# is more than half the time of a run. Only the `loss_basket` key reads those draws, and no test in this file reads
+# that key, so `env` (used by the tests below) asks for ONE draw. `default_env` keeps the default 200 and carries the
+# one test of the whole CLI run (shape, files, the message), so the default path still runs end to end in this file.
+FAST_BOOT = {"n": 1}
+
+
+def _build_env(tmp_path, boot):
     dates = weekdays(date(2018, 1, 2), 1500)           # about 6 years
     closes = [100 + (i % 200) * 0.3 + i * 0.02 for i in range(len(dates))]
     write_csv(tmp_path / "spy.csv", dates, closes)
@@ -30,9 +36,37 @@ def env(tmp_path):
             "strategies": [{"name": "buyhold"}, {"name": "trend", "months": [3, 6]}],
             "dials": {"max_position_pct": [25, 100], "cost_multiplier": [1, 3]},
             "limits": str(tmp_path / "limits.yaml"), "costs": COSTS_PATH}
+    if boot:
+        spec["loss_bootstrap"] = dict(boot)
     (tmp_path / "spec.yaml").write_text(yaml.safe_dump(spec))
     (tmp_path / "exp" / "0003-grid.md").write_text("- id: 0003\n- status: shakedown\n- grid size: 12\n")
     return tmp_path, dates
+
+
+@pytest.fixture
+def env(tmp_path):
+    return _build_env(tmp_path, FAST_BOOT)
+
+
+@pytest.fixture(scope="module")
+def default_env(tmp_path_factory):
+    """The same data and spec with the default loss bootstrap, built once; read-only for the tests that use it."""
+    return _build_env(tmp_path_factory.mktemp("grid_default_env"), None)
+
+
+@pytest.fixture(scope="module")
+def default_cli_run(default_env):
+    """One run of the CLI on `default_env`: its return code, the text it printed, the output file's text and whether
+    limits.yaml is as it was. The tests that read it parse the text afresh, so none can alter another's view."""
+    import contextlib
+    import io
+    t, _ = default_env
+    before = (t / "limits.yaml").read_text()
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = cli.main(argv(t))
+    return {"rc": rc, "stdout": out.getvalue(), "stderr": err.getvalue(), "json": (t / "g.json").read_text(),
+            "limits_unchanged": (t / "limits.yaml").read_text() == before}
 
 
 def argv(t, out="g.json", exp="0003"):
@@ -40,12 +74,10 @@ def argv(t, out="g.json", exp="0003"):
             "--experiments-dir", str(t / "exp")]
 
 
-def test_runs_counts_attempts_and_json_shape(env, capsys):
-    t, dates = env
-    before = open(t / 'limits.yaml').read()
-    assert cli.main(argv(t)) == 0
-    assert open(t / 'limits.yaml').read() == before
-    r = json.loads((t / "g.json").read_text())
+def test_runs_counts_attempts_and_json_shape(default_cli_run):
+    assert default_cli_run["rc"] == 0
+    assert default_cli_run["limits_unchanged"]
+    r = json.loads(default_cli_run["json"])
     assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # PINS: 18.9
     assert r["meta"]["attempt_count"] == len(r["results"]) == 12
     assert r["dials"]["max_position_pct"] == [25, 100] and r["dials"]["strategy"] == ["buyhold", "trend3", "trend6"]
@@ -102,10 +134,12 @@ def test_unregistered_or_wrong_size_refused(env, capsys):
     assert "REFUSED" in capsys.readouterr().err and not (t / "g.json").exists()
 
 
-def test_refuses_overwrite(env):
-    t, _ = env
-    assert cli.main(argv(t)) == 0
-    assert cli.main(argv(t)) == 2
+def test_refuses_overwrite(default_env, default_cli_run):
+    t, _ = default_env
+    assert default_cli_run["rc"] == 0                    # the first run, made once for this file: it wrote g.json
+    assert (t / "g.json").exists()
+    assert cli.main(argv(t)) == 2                        # a second run to the same output file is refused
+    assert (t / "g.json").read_text() == default_cli_run["json"]     # and the file is as the first run left it
 
 
 def test_expand_and_bad_specs(env):
@@ -123,10 +157,9 @@ def test_verdict_gate():
     assert not grid.verdict({"total_return": 0.9, "max_drawdown": 0.31, "cvar95": 0.01}, b)["gate_pass"]
 
 
-def test_after_tax_column_and_tax_dial(env):
-    t, _ = env
-    assert cli.main(argv(t)) == 0
-    r = json.loads((t / "g.json").read_text())
+def test_after_tax_column_and_tax_dial(default_cli_run):
+    assert default_cli_run["rc"] == 0
+    r = json.loads(default_cli_run["json"])
     rate = yaml.safe_load(open(COSTS_PATH))["short_term_tax_rate"]
     assert r["tax_dial"]["default"] == rate and r["tax_dial"]["min"] == 0.0
     for x in r["results"]:
@@ -336,7 +369,7 @@ def test_each_result_has_the_doubled_run_and_the_output_names_its_costs(env):
     assert json.loads(json.dumps(r["results"][0]["costs_used"])) == base             # 1x: the file as loaded
 
 
-def test_doubled_run_is_not_an_attempt_and_grid_size_is_unchanged(env, monkeypatch):
+def test_doubled_run_is_not_an_attempt_and_grid_size_is_unchanged(env, default_cli_run, monkeypatch):
     t, _ = env
     spec = grid.load_spec(t / "spec.yaml")
     calls, real = [], grid.run
@@ -345,8 +378,8 @@ def test_doubled_run_is_not_an_attempt_and_grid_size_is_unchanged(env, monkeypat
     assert len(calls) == 24                                              # every combination ran twice
     assert r["meta"]["attempt_count"] == r["meta"]["grid_size"] == len(r["results"]) == len(grid.expand(spec)) == 12
     assert cli.GRID_SIZE.search((t / "exp" / "0003-grid.md").read_text()).group(1) == "12"
-    assert cli.main(argv(t)) == 0                                        # the registered size still matches
-    assert json.loads((t / "g.json").read_text())["meta"]["attempt_count"] == 12
+    assert default_cli_run["rc"] == 0                                    # the registered size still matches (the CLI run
+    assert json.loads(default_cli_run["json"])["meta"]["attempt_count"] == 12   # made once for this file, same data)
 
 
 def test_holdout_check_runs_on_the_doubled_run_too(env, monkeypatch):
@@ -495,16 +528,15 @@ def test_fragile_true_false_and_null_in_one_grid(tmp_path):
     assert all(x["costs_used"]["half_spread_bps"] == 50.0 for x in (a, b, c))
 
 
-def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(env, capsys):
-    t, _ = env
-    assert cli.main(argv(t)) == 0
-    r = json.loads((t / "g.json").read_text())
+def test_run_grid_cli_writes_the_new_keys_and_says_how_many_are_fragile(default_cli_run):
+    assert default_cli_run["rc"] == 0
+    r = json.loads(default_cli_run["json"])
     assert set(r) - set(PINS) == {"meta", "dials", "tax_dial", "results", "best"}     # no other new top-level key
     assert r["meta"]["cost_model"] == 2
     assert all(set(NEW_RESULT_KEYS) <= set(x) for x in r["results"])
     assert sorted(r["best"]) == ["by", "combo", "metrics", "verdict_label"]
     n = sum(1 for x in r["results"] if x["fragile"])
-    assert f"at 2x costs: {n} of 12 results fragile" in capsys.readouterr().out
+    assert f"at 2x costs: {n} of 12 results fragile" in default_cli_run["stdout"]
 
 
 def test_no_test_bar_reaches_the_holdout():
@@ -638,6 +670,7 @@ def test_stored_grid_0014_qqq_vol_target_row_reproduces_exactly(tmp_path):
         "benchmark": {"symbol": "SPY", "csv": "data/verified/spy_daily.csv"},
         "window": {"start": "2016-01-04", "end": "2026-12-02"}, "holdout_years": 2, "capital": 2000,
         "limits": "config/limits.yaml", "costs": _costs_without_sell_fees(tmp_path),   # row made before cost model 2
+        "loss_bootstrap": FAST_BOOT,                                         # the compared figures do not read it
         "strategies": [{"name": "buyhold", "vol_target": 0.15}], "dials": {"cost_multiplier": [1]}}, root=ROOT)
     (x,) = grid.run_grid(spec)["results"]
     assert x["combo"] == stored["combo"] == {"cost_multiplier": 1, "strategy": "buyhold", "symbol": "QQQ", "vol_target": 0.15}

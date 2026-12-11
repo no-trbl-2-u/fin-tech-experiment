@@ -92,6 +92,8 @@ This module never runs against a live endpoint: paper=True is the only accepted 
 import inspect
 import math
 import os
+import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -304,6 +306,70 @@ def _safe_order(symbol, side, qty, est_price, asset_class="us_equity"):
                  est_price=_json_safe(est_price), asset_class=_json_safe(asset_class))
 
 
+# -- crypto (spec 37, chunk 37.5): market buy, resting stop-limit sell, market sell, cancel, fractional positions --
+CRYPTO_QTY_PLACES = 9            # Alpaca allows up to 9 decimals of a coin
+CANCEL_TRIES = 5                 # confirm_cancel: how many times the order is re-read
+CANCEL_WAIT_S = 1.0              # confirm_cancel: seconds between reads
+_CRYPTO_SYM = re.compile(r"^[A-Z0-9]{2,10}/(?:%s)$" % "|".join(_QUOTES))
+
+
+@dataclass(frozen=True)
+class CancelConfirm:
+    confirmed: bool                  # True once the order read back canceled (or any other final status)
+    status: str = ""                 # the last status read ("" when it could not be read)
+    tries: int = 0                   # reads made
+    filled_qty: str = "0"            # the order's filled quantity at the last read, as a string
+
+
+def _dec(x, what, positive=True):
+    """x (Decimal, str or int; never a float or bool) as a finite Decimal, or a reason string."""
+    if isinstance(x, bool) or isinstance(x, float) or not isinstance(x, (Decimal, str, int)):
+        return None, f"{what} must be a Decimal, a string or an int (not a float)"
+    try:
+        d = Decimal(x.strip() if isinstance(x, str) else x)
+    except Exception:
+        return None, f"{what} must be a number"
+    if not d.is_finite():
+        return None, f"{what} must be finite"
+    if positive and d <= 0:
+        return None, f"{what} must be above zero"
+    return d, None
+
+
+def _plain(d):
+    """A Decimal as a plain string with no exponent and no trailing zeros ("0.5", "100")."""
+    t = format(d, "f")
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
+def _crypto_qty(qty):
+    d, why = _dec(qty, "qty")
+    if why:
+        return None, why
+    if d != d.quantize(Decimal(1).scaleb(-CRYPTO_QTY_PLACES)):
+        return None, f"qty has more than {CRYPTO_QTY_PLACES} decimals"
+    return d, None
+
+
+def crypto_request_fields(symbol, side, qty, client_order_id, stop_price=None, limit_price=None):
+    """What is sent for a crypto order, as a plain dict of strings (qty and prices are strings). Pure; needs no
+    alpaca-py. type is "market" or, with both prices, "stop_limit"; time_in_force is always "gtc"."""
+    f = {"symbol": symbol, "side": side, "qty": _plain(qty), "type": "market", "time_in_force": "gtc",
+         "client_order_id": client_order_id}
+    if stop_price is not None:
+        f.update(type="stop_limit", stop_price=_plain(stop_price), limit_price=_plain(limit_price))
+    return f
+
+
+def _alpaca_crypto_request(f):
+    """crypto_request_fields() as an alpaca-py MarketOrderRequest or StopLimitOrderRequest."""
+    from alpaca.trading.enums import OrderSide, TimeInForce
+    from alpaca.trading.requests import MarketOrderRequest, StopLimitOrderRequest
+    g = {k: v for k, v in f.items() if k != "type"}
+    g["side"], g["time_in_force"] = OrderSide(g["side"]), TimeInForce(g["time_in_force"])
+    return (StopLimitOrderRequest if f["type"] == "stop_limit" else MarketOrderRequest)(**g)
+
+
 class AlpacaPaperBroker:
     def __init__(self, ledger, limits, deposited_usd, paper=True, client=None,
                  env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH, safety=None, broker_name=BROKER):
@@ -322,6 +388,7 @@ class AlpacaPaperBroker:
         if client is None:
             from alpaca.trading.client import TradingClient  # lazy: not needed in tests
             client = TradingClient(key, secret, paper=True)
+        self._paper_only = True    # set only after the paper-is-True check above (guards every crypto send)
         self._client = client
         self._ledger, self._limits = ledger, limits
         self._deposited = float(deposited_usd)
@@ -972,6 +1039,249 @@ class AlpacaPaperBroker:
         if reasons:
             return self._refuse("broker", reasons, pre, coid)
         return self.submit(Order(symbol, "sell", int(qty), float(est_price)), client_order_id=client_order_id)
+
+    # -- crypto (spec 37, chunk 37.5) ---------------------------------------------------------------------
+    # Crypto orders are market, or stop_limit for the resting stop; gtc only; fractional qty sent as a string;
+    # no bracket or OCO. Paper only: every method below calls _crypto_paper_reason() before anything is sent.
+    # A buy goes through the STOP flag and the governor; a sell and a cancel only reduce risk and bypass both
+    # (as cancel_by_id does), but a sell can be capped by max_qty so it never exceeds what the caller holds.
+    _crypto_builder = None      # tests inject a builder (fields dict -> request); None means _alpaca_crypto_request
+
+    def _crypto_paper_reason(self):
+        if getattr(self, "_paper_only", False) is not True or getattr(self._client, "paper", True) is False:
+            return "paper only: this adapter will not send to a non-paper client"
+        return None
+
+    def _crypto_send(self, order, coid, fields, sent):
+        """Ledger-first send of one crypto order whose checks have passed. Same outcomes as submit():
+        Fill, Pending (also an outcome-unknown send) or Rejection (ended at once by Alpaca)."""
+        self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker,
+                                      "client_order_id": coid, **sent})
+        try:   # building the request sends nothing: a failure here is a plain refusal
+            req = (self._crypto_builder or _alpaca_crypto_request)(fields)
+        except Exception as e:
+            return self._refuse("alpaca", [f"request could not be built: {type(e).__name__}"], order, coid)
+        try:
+            res = self._client.submit_order(order_data=req)
+        except Exception as e:     # D27: Alpaca may have taken it; refresh_pending looks it up
+            self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         "client_order_id": coid, "broker": self._broker})
+            return Pending(None, UNKNOWN)
+        oid, status = str(res.id), str(getattr(res.status, "value", res.status))
+        filled = float(res.filled_qty or 0)
+        if filled <= 0 and _status(status) in ENDED_AT_ONCE:
+            p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
+                 "order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
+                 "order_id": oid, "status": _status(status)}
+            self._ledger.append("refusal", p)
+            return Rejection("alpaca", tuple(p["reasons"]))
+        if filled > 0 and res.filled_avg_price is not None:
+            price = float(res.filled_avg_price)
+            self._ledger.append("fill", {"symbol": order.symbol, "side": order.side, "qty": filled,
+                                         "price": price, "order_id": oid, "client_order_id": coid,
+                                         "status": _status(status), "broker": self._broker})
+            return Fill(order.symbol, order.side, filled, price, 0.0, datetime.now(timezone.utc).date(), 0.0, oid)
+        self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
+                                     "status": status, "client_order_id": coid, "broker": self._broker})
+        return Pending(oid, status)
+
+    def _crypto_checks(self, symbol, qty, client_order_id):
+        """(Decimal qty, reasons) common to every crypto order."""
+        reasons = []
+        if not isinstance(symbol, str) or not _CRYPTO_SYM.match(symbol):
+            reasons.append("symbol must be a crypto pair like BTC/USD")
+        d, why = _crypto_qty(qty)
+        if why:
+            reasons.append(why)
+        if not (isinstance(client_order_id, str) and 0 < len(client_order_id) <= MAX_COID_LEN):
+            reasons.append("client_order_id must be a string of 1 to 128 characters")
+        paper = self._crypto_paper_reason()
+        if paper:
+            reasons.append(paper)
+        return d, reasons
+
+    def submit_crypto_buy(self, symbol, qty, client_order_id, *, est_price, stop_price=None, gov_state=None):
+        """A crypto market buy, gtc, qty a fractional string. Same STOP flag, governor and ledger-first "order"
+        record as submit_bracket. est_price (a positive number, Decimal or string) is the price the governor
+        judges the order at; stop_price (optional) also applies the governor's risk-per-trade limb. gov_state: the
+        pot's own account_state dict, judged instead of the account's (a copy; the account is not read).
+        Returns Pending, Fill or Rejection. Ledger "order" record: sent_as "qty", qty_str, type "market"."""
+        pre = _safe_order(symbol, "buy", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
+        coid = client_order_id if isinstance(client_order_id, str) else None
+        if is_stopped(self._stop_path):   # fail closed; cancels are not affected
+            return self._refuse("stop", ["stop flag is set (or unreadable): no new orders"], pre, coid)
+        d, reasons = self._crypto_checks(symbol, qty, client_order_id)
+        px, why = _dec(est_price, "est_price")
+        if why:
+            reasons.append(why)
+        sp = None
+        if stop_price is not None:
+            sp, why = _dec(stop_price, "stop_price")
+            if why:
+                reasons.append(why)
+            elif px is not None and sp >= px:
+                reasons.append("stop_price must be below est_price")
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid)
+        order = Order(symbol, "buy", float(d), float(px), asset_class="crypto")
+        try:
+            gov = order.to_governor()
+            if sp is not None:
+                gov["stop_price"] = float(sp)
+            state = (self._gov_state({symbol: float(px)}, "buy") if gov_state is None else dict(gov_state))
+            decision = check(gov, state, self._limits)
+        except Exception as e:  # fail closed
+            return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid)
+        if not decision.allowed:
+            return self._refuse("governor", decision.reasons, order, coid)
+        sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
+        return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid), sent)
+
+    def submit_crypto_stop_limit_sell(self, symbol, qty, stop_price, limit_price, client_order_id, max_qty=None):
+        """A resting crypto stop-limit sell, gtc. Refuses (a "refusal" record, nothing sent) a non-crypto symbol,
+        qty <= 0, a stop or limit that is not a positive number, limit_price above stop_price, and, with max_qty,
+        a qty above it. Bypasses the governor and the STOP flag (it only reduces risk). Ledger "order" record:
+        sent_as "stop_limit" with stop_price, limit_price, qty_str. Returns Pending, Fill or Rejection."""
+        pre = _safe_order(symbol, "sell", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
+        coid = client_order_id if isinstance(client_order_id, str) else None
+        d, reasons = self._crypto_checks(symbol, qty, client_order_id)
+        sp, why = _dec(stop_price, "stop_price")
+        if why:
+            reasons.append(why)
+        lp, why = _dec(limit_price, "limit_price")
+        if why:
+            reasons.append(why)
+        if sp is not None and lp is not None and lp > sp:
+            reasons.append("limit_price must not be above stop_price (a sell stop-limit)")
+        reasons += self._max_qty_reason(d, max_qty)
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid)
+        order = Order(symbol, "sell", float(d), float(sp), asset_class="crypto", order_type="stop_limit")
+        sent = {"sent_as": "stop_limit", "type": "stop_limit", "qty_str": _plain(d),
+                "stop_price": _plain(sp), "limit_price": _plain(lp)}
+        return self._crypto_send(order, coid, crypto_request_fields(symbol, "sell", d, coid, sp, lp), sent)
+
+    def submit_crypto_market_sell(self, symbol, qty, client_order_id, max_qty=None):
+        """A crypto market sell, gtc (the target sell and the flatten). Same refusals as the stop-limit sell
+        (symbol, qty, max_qty), no prices. Bypasses the governor and the STOP flag (it only reduces risk).
+        Ledger "order" record: sent_as "qty", type "market", qty_str. Returns Pending, Fill or Rejection."""
+        pre = _safe_order(symbol, "sell", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
+        coid = client_order_id if isinstance(client_order_id, str) else None
+        d, reasons = self._crypto_checks(symbol, qty, client_order_id)
+        reasons += self._max_qty_reason(d, max_qty)
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid)
+        order = Order(symbol, "sell", float(d), None, asset_class="crypto")
+        sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
+        return self._crypto_send(order, coid, crypto_request_fields(symbol, "sell", d, coid), sent)
+
+    @staticmethod
+    def _max_qty_reason(d, max_qty):
+        if max_qty is None or d is None:
+            return []
+        m, why = _dec(max_qty, "max_qty", positive=False)
+        if why:
+            return [why]
+        return [f"qty exceeds max_qty ({_plain(m)}): crypto cannot be sold short"] if d > m else []
+
+    def cancel_order_by_id(self, order_id, prefix=None):
+        """Cancel ONE order by its broker order id. With a prefix, the order is read first and refused (a "refusal"
+        record, nothing sent) unless its client_order_id starts with it. Bypasses the governor and the stop flag.
+        Writes "cancel_requested" and "cancel_result" notes (key order_id, client_order_id when known). Returns
+        CancelResult; ok means Alpaca accepted the cancel, not that the order is canceled: call confirm_cancel."""
+        reasons = []
+        paper = self._crypto_paper_reason()
+        if paper:
+            reasons.append(paper)
+        if not isinstance(order_id, str) or not order_id.strip():
+            reasons.append("order_id must be a non-empty string")
+        coid = None
+        if not reasons and prefix is not None:
+            why = _prefix_reason(prefix)
+            if why:
+                reasons.append(why)
+            else:
+                try:
+                    coid = str(self._client.get_order_by_id(order_id).client_order_id or "")
+                except Exception as ex:
+                    reasons.append(f"order could not be read: {type(ex).__name__}")
+                else:
+                    if not coid.startswith(prefix):
+                        reasons.append("the order does not carry the prefix")
+        if reasons:
+            return self._cancel_refusal(order_id, prefix, reasons)
+        base = {"order_id": order_id, "broker": self._broker, **({"client_order_id": coid} if coid else {})}
+        self._ledger.append("note", {"msg": "cancel_requested", **base})
+        try:
+            self._client.cancel_order_by_id(order_id)
+            result, ok = "cancel accepted", True
+        except Exception as ex:
+            result, ok = f"cancel failed: {type(ex).__name__}", False
+        self._ledger.append("note", {"msg": "cancel_result", "result": result, **base})
+        return CancelResult(ok, order_id, coid, result, () if ok else (result,))
+
+    def confirm_cancel(self, order_id, tries=CANCEL_TRIES, wait_s=CANCEL_WAIT_S, sleep=time.sleep):
+        """Read the order by id until its status is final (canceled, filled, expired, rejected, replaced) or
+        `tries` reads are used, calling sleep(wait_s) between reads. Read errors count as a try. Returns
+        CancelConfirm(confirmed, status, tries, filled_qty); confirmed is True for any final status, so check
+        status == "canceled" (a "filled" stop means the coin is already sold). Writes one "cancel_confirmed" or
+        "cancel_unconfirmed" note. Read only."""
+        status, filled, n = "", "0", 0
+        for i in range(max(1, int(tries))):
+            n = i + 1
+            try:
+                o = self._client.get_order_by_id(order_id)
+                status, filled = _status(o.status), str(o.filled_qty or "0")
+                if status in FINAL_STATUSES:
+                    break
+            except Exception as ex:
+                status = ""
+            if i + 1 < tries:
+                sleep(wait_s)
+        ok = status in FINAL_STATUSES
+        self._ledger.append("note", {"msg": "cancel_confirmed" if ok else "cancel_unconfirmed", "order_id": order_id,
+                                     "status": status, "tries": n, "filled_qty": filled, "broker": self._broker})
+        return CancelConfirm(ok, status, n, filled)
+
+    def crypto_positions_by_prefix(self, prefix, fee_taker_bps=0, since=None, now=None):
+        """Read-only. The prefix's own crypto holdings, from its filled orders, in Decimal:
+        {"BTC/USD": {"gross_qty", "net_qty", "avg_entry_price"}}. gross_qty is buys' filled_qty minus sells'
+        (what Alpaca reports as filled). net_qty is what is actually held: Alpaca takes the buy fee in the coin,
+        so each buy counts filled_qty * (1 - fee_taker_bps/10000) (pass the costs file's fee_taker_bps; 0 means
+        none), rounded down to 9 places; this is the quantity to sell. avg_entry_price is the buys' average.
+        Flat coins are left out; stock symbols (no "/") are ignored. Same window and fail-closed rules as
+        positions_by_prefix: AdapterError on a net short (more than 1e-8 below zero), a filled order with no
+        price, a full page, a read error. The stock positions_by_prefix is unchanged."""
+        fee, why = _dec(fee_taker_bps, "fee_taker_bps", positive=False)
+        if why or fee < 0 or fee >= 10000:
+            raise AdapterError(why or "fee_taker_bps must be from 0 to under 10000")
+        keep = Decimal(1) - fee / Decimal(10000)
+        gross, net, cost, bought = {}, {}, {}, {}
+        for o, _owner, _leg in self._prefix_orders(prefix, since, now):
+            sym = _norm_symbol(o)
+            if "/" not in sym:
+                continue
+            q = Decimal(str(o.filled_qty or 0))
+            if q <= 0:
+                continue
+            if o.filled_avg_price is None:
+                raise AdapterError("a filled order has no average price; positions not computed")
+            if _status(o.side) == "sell":
+                gross[sym] = gross.get(sym, Decimal(0)) - q
+                net[sym] = net.get(sym, Decimal(0)) - q
+            else:
+                gross[sym] = gross.get(sym, Decimal(0)) + q
+                net[sym] = net.get(sym, Decimal(0)) + q * keep
+                bought[sym] = bought.get(sym, Decimal(0)) + q
+                cost[sym] = cost.get(sym, Decimal(0)) + q * Decimal(str(o.filled_avg_price))
+        out, grain = {}, Decimal(1).scaleb(-CRYPTO_QTY_PLACES)
+        for sym in gross:
+            n = net[sym].quantize(grain, rounding=ROUND_DOWN)
+            if n < Decimal("-0.00000001"):
+                raise AdapterError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
+            if n > 0:
+                out[sym] = {"gross_qty": gross[sym], "net_qty": n, "avg_entry_price": cost[sym] / bought[sym]}
+        return out
 
     def cancel_stale(self, max_age_minutes, now=None):
         """Cancel open orders older than the age. Bypasses governor and stop flag (risk-reducing)."""
