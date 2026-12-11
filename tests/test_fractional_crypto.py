@@ -286,7 +286,15 @@ def test_fetch_cli_crypto_writes_csv_and_meta(tmp_path, capsys):
 
 
 def test_fetch_crypto_missing_alpaca_py_is_lazy():
-    assert "alpaca" not in sys.modules
+    # A fresh interpreter: in a shared test worker another test file may already
+    # have imported alpaca, which says nothing about whether these modules are lazy.
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = ("import sys; sys.path[:0] = [%r, %r]; "
+            "import fetch_bars, run_backtest, engine.fetch, engine.alpaca_adapter; "
+            "sys.exit(1 if 'alpaca' in sys.modules else 0)" % (root, os.path.join(root, "scripts")))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=root)
+    assert done.returncode == 0, done.stderr or "importing the fetch path loaded alpaca"
 
 
 # -- Alpaca adapter -----------------------------------------------------------

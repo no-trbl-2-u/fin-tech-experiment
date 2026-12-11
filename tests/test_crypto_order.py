@@ -554,12 +554,15 @@ def test_data_reads_quote_trade_and_bars_through_an_injected_client(monkeypatch,
     class C:
         def get_crypto_latest_quote(self, req, feed=None):
             assert feed == "us"
+            assert getattr(feed, "value", None) == "us"     # alpaca-py's client reads feed.value
             return {"BTC/USD": NS(bid_price=49995.5, ask_price=50000, bid_size=1, ask_size=2, timestamp=t)}
 
         def get_crypto_latest_trade(self, req, feed=None):
+            assert getattr(feed, "value", None) == "us"
             return {"BTC/USD": NS(price=50001, size=0.5, timestamp=t)}
 
         def get_crypto_bars(self, req, feed=None):
+            assert getattr(feed, "value", None) == "us"
             b = NS(timestamp=t, open=1, high=2, low=0.5, close=1.5, volume=10)
             return NS(data={"BTC/USD": [b]})
     q = data.latest_quote("BTC/USD", client=C())
