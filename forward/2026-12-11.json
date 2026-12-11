@@ -1,0 +1,1801 @@
+{
+ "forward_start": "2026-12-03",
+ "last_date": "2026-12-10",
+ "days": 6,
+ "benchmark": "SPY",
+ "benchmark_series": {
+  "symbol": "SPY",
+  "feed": "iex",
+  "adjustment": "all",
+  "dividends": true
+ },
+ "series": {
+  "SPY": {
+   "symbol": "SPY",
+   "feed": "iex",
+   "adjustment": "all",
+   "dividends": true
+  },
+  "QQQ": {
+   "symbol": "QQQ",
+   "feed": "iex",
+   "adjustment": "all",
+   "dividends": true
+  }
+ },
+ "results": [
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold",
+    "vol_target": 0.15
+   },
+   "label": "QQQ hold + vol target 15%",
+   "current": true,
+   "total_return": -0.010598333167312624,
+   "max_drawdown": 0.010598333167312603,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1995.35
+    ],
+    [
+     "2026-12-07",
+     1987.63
+    ],
+    [
+     "2026-12-08",
+     1991.9
+    ],
+    [
+     "2026-12-09",
+     1994.64
+    ],
+    [
+     "2026-12-10",
+     1978.8
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.010633430632249974,
+    "max_drawdown": 0.010633430632249996,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1978.8033336653748,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.25
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "buyhold"
+   },
+   "label": "SPY hold",
+   "current": false,
+   "total_return": -0.04153020022424814,
+   "max_drawdown": 0.041530200224248116,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": false,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1983.41
+    ],
+    [
+     "2026-12-07",
+     1964.38
+    ],
+    [
+     "2026-12-08",
+     1973.75
+    ],
+    [
+     "2026-12-09",
+     1973.86
+    ],
+    [
+     "2026-12-10",
+     1916.94
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.041672235355632914,
+    "max_drawdown": 0.04167223535563289,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1916.9395995515038,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "SPY": 1.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "SPY": 1.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "SPY": 1.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "SPY": 1.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "SPY": 1.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "SPY": 1.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold"
+   },
+   "label": "QQQ hold",
+   "current": false,
+   "total_return": -0.04239337562791878,
+   "max_drawdown": 0.04239337562791877,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": false,
+   "drawdown_ok": false,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1981.41
+    ],
+    [
+     "2026-12-07",
+     1950.5
+    ],
+    [
+     "2026-12-08",
+     1967.58
+    ],
+    [
+     "2026-12-09",
+     1978.57
+    ],
+    [
+     "2026-12-10",
+     1915.21
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.04253373689811235,
+    "max_drawdown": 0.04253373689811235,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": false
+   },
+   "fragile": null,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1915.2132487441625,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 1.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "buyhold",
+    "vol_target": 0.15
+   },
+   "label": "SPY hold + vol target 15%",
+   "current": false,
+   "total_return": -0.010382550056061923,
+   "max_drawdown": 0.010382550056061974,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1995.85
+    ],
+    [
+     "2026-12-07",
+     1991.09
+    ],
+    [
+     "2026-12-08",
+     1993.44
+    ],
+    [
+     "2026-12-09",
+     1993.46
+    ],
+    [
+     "2026-12-10",
+     1979.23
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.010418051098842529,
+    "max_drawdown": 0.010418051098842512,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1979.234899887876,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "SPY": 0.25
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "SPY": 0.25
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "SPY": 0.25
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "SPY": 0.25
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "SPY": 0.25
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "SPY": 0.25
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 26
+   },
+   "label": "QQQ weekly 26",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "SPY",
+    "strategy": "trend_weekly",
+    "weeks": 26
+   },
+   "label": "SPY weekly 26",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "SPY": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "SPY": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "SPY": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "SPY": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "SPY": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "SPY": 0.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "trend_weekly",
+    "weeks": 26,
+    "vol_target": 0.15
+   },
+   "label": "QQQ weekly 26 + vol target 15%",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "tsmom",
+    "months": 12
+   },
+   "label": "QQQ momentum 12m",
+   "current": false,
+   "total_return": -0.04239337562791878,
+   "max_drawdown": 0.04239337562791877,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": false,
+   "drawdown_ok": false,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1981.41
+    ],
+    [
+     "2026-12-07",
+     1950.5
+    ],
+    [
+     "2026-12-08",
+     1967.58
+    ],
+    [
+     "2026-12-09",
+     1978.57
+    ],
+    [
+     "2026-12-10",
+     1915.21
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.04253373689811235,
+    "max_drawdown": 0.04253373689811235,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": false
+   },
+   "fragile": null,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1915.2132487441625,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 1.0
+     }
+    ]
+   ]
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold",
+    "vol_target": 0.1
+   },
+   "label": "QQQ hold + vol target 10%",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "buyhold",
+    "vol_target": 0.2
+   },
+   "label": "QQQ hold + vol target 20%",
+   "current": false,
+   "total_return": -0.010598333167312624,
+   "max_drawdown": 0.010598333167312603,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1995.35
+    ],
+    [
+     "2026-12-07",
+     1987.63
+    ],
+    [
+     "2026-12-08",
+     1991.9
+    ],
+    [
+     "2026-12-09",
+     1994.64
+    ],
+    [
+     "2026-12-10",
+     1978.8
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.010633430632249974,
+    "max_drawdown": 0.010633430632249996,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 1978.8033336653748,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.25
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.25
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "regime",
+    "regimes": [
+     "down-calm",
+     "up-calm"
+    ]
+   },
+   "label": "QQQ regime down-calm+up-calm",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "regime",
+    "regimes": [
+     "up-calm"
+    ]
+   },
+   "label": "QQQ regime up-calm",
+   "current": false,
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": 0.0,
+    "max_drawdown": 0.0,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": 0.0,
+   "start_equity": 2000.0,
+   "end_equity": 2000.0,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "regime",
+    "regimes": [
+     "down-calm",
+     "up-calm",
+     "up-volatile"
+    ]
+   },
+   "label": "QQQ regime down-calm+up-calm+up-volatile",
+   "current": false,
+   "total_return": -0.02097478421853949,
+   "max_drawdown": 0.020974784218539527,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 2,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1981.41
+    ],
+    [
+     "2026-12-07",
+     1958.05
+    ],
+    [
+     "2026-12-08",
+     1958.05
+    ],
+    [
+     "2026-12-09",
+     1958.05
+    ],
+    [
+     "2026-12-10",
+     1958.05
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.021281934156755833,
+    "max_drawdown": 0.021281934156755822,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": -41.94956843707905,
+   "start_equity": 2000.0,
+   "end_equity": 1958.050431562921,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "rule": {
+    "symbol": "QQQ",
+    "strategy": "regime",
+    "regimes": [
+     "up-calm",
+     "up-volatile"
+    ]
+   },
+   "label": "QQQ regime up-calm+up-volatile",
+   "current": false,
+   "total_return": -0.02097478421853949,
+   "max_drawdown": 0.020974784218539527,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 2,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1981.41
+    ],
+    [
+     "2026-12-07",
+     1958.05
+    ],
+    [
+     "2026-12-08",
+     1958.05
+    ],
+    [
+     "2026-12-09",
+     1958.05
+    ],
+    [
+     "2026-12-10",
+     1958.05
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.021281934156755833,
+    "max_drawdown": 0.021281934156755822,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": -41.94956843707905,
+   "start_equity": 2000.0,
+   "end_equity": 1958.050431562921,
+   "weights": [
+    [
+     "2026-12-03",
+     {
+      "QQQ": 1.0
+     }
+    ],
+    [
+     "2026-12-04",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-07",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-08",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-09",
+     {
+      "QQQ": 0.0
+     }
+    ],
+    [
+     "2026-12-10",
+     {
+      "QQQ": 0.0
+     }
+    ]
+   ],
+   "generated": true
+  },
+  {
+   "kind": "ai_trader",
+   "rule": null,
+   "label": "AI trader",
+   "current": false,
+   "total_return": -0.007402418630845453,
+   "max_drawdown": 0.008217873072151563,
+   "benchmark_return": -0.04153020022424814,
+   "benchmark_max_drawdown": 0.041530200224248116,
+   "beats_return": true,
+   "drawdown_ok": true,
+   "fills": 4,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     1990.66
+    ],
+    [
+     "2026-12-08",
+     1998.79
+    ],
+    [
+     "2026-12-09",
+     2001.64
+    ],
+    [
+     "2026-12-10",
+     1985.2
+    ]
+   ],
+   "stressed": {
+    "cost_multiplier": 2,
+    "total_return": -0.007674330465528567,
+    "max_drawdown": 0.008217677552465521,
+    "benchmark_return": -0.041672235355632914,
+    "beats_return": true
+   },
+   "fragile": false,
+   "realised_pnl": -3.5232442525364718,
+   "start_equity": 2000.0,
+   "end_equity": 1985.1951627383091,
+   "decisions": 4
+  }
+ ],
+ "benchmark_curve": [
+  [
+   "2026-12-03",
+   2000.0
+  ],
+  [
+   "2026-12-04",
+   1983.41
+  ],
+  [
+   "2026-12-07",
+   1964.38
+  ],
+  [
+   "2026-12-08",
+   1973.75
+  ],
+  [
+   "2026-12-09",
+   1973.86
+  ],
+  [
+   "2026-12-10",
+   1916.94
+  ]
+ ],
+ "benchmark_result": {
+  "realised_pnl": 0.0,
+  "start_equity": 2000.0,
+  "end_equity": 1916.9395995515038
+ },
+ "ai_trader_note": "1 decision file not replayed: 2026-12-11 (after the last forward day)",
+ "costs_used": {
+  "half_spread_bps": 0.5,
+  "slippage_bps": 1.0,
+  "commission_usd": 0.0,
+  "short_term_tax_rate": 0.24,
+  "crypto": {
+   "fee_taker_bps": 25,
+   "fee_maker_bps": 15,
+   "half_spread_bps": 5,
+   "slippage_bps": 5
+  },
+  "sell_fees": {
+   "sec_fee_rate": 2.06e-05,
+   "taf_per_share": 0.000195,
+   "taf_max_per_trade_usd": 9.79
+  }
+ },
+ "cost_model": 2,
+ "opens": {
+  "SPY": [
+   [
+    "2026-12-03",
+    733.13
+   ],
+   [
+    "2026-12-04",
+    734.21
+   ],
+   [
+    "2026-12-07",
+    724.75
+   ],
+   [
+    "2026-12-08",
+    722.82
+   ],
+   [
+    "2026-12-09",
+    722.53
+   ],
+   [
+    "2026-12-10",
+    718.06
+   ]
+  ],
+  "QQQ": [
+   [
+    "2026-12-03",
+    664.52
+   ],
+   [
+    "2026-12-04",
+    660.75
+   ],
+   [
+    "2026-12-07",
+    646.79
+   ],
+   [
+    "2026-12-08",
+    646.24
+   ],
+   [
+    "2026-12-09",
+    646.54
+   ],
+   [
+    "2026-12-10",
+    646.88
+   ]
+  ],
+  "IWM": [
+   [
+    "2026-12-03",
+    274.8
+   ],
+   [
+    "2026-12-04",
+    277.07
+   ],
+   [
+    "2026-12-07",
+    274.9
+   ],
+   [
+    "2026-12-08",
+    271.94
+   ],
+   [
+    "2026-12-09",
+    270.53
+   ],
+   [
+    "2026-12-10",
+    269.76
+   ]
+  ],
+  "IEF": [
+   [
+    "2026-12-03",
+    90.55
+   ],
+   [
+    "2026-12-04",
+    90.7
+   ],
+   [
+    "2026-12-07",
+    90.865
+   ],
+   [
+    "2026-12-08",
+    91.105
+   ],
+   [
+    "2026-12-09",
+    91.17
+   ],
+   [
+    "2026-12-10",
+    91.19
+   ]
+  ],
+  "BTC/USD": [
+   [
+    "2026-12-03",
+    58861.7165
+   ],
+   [
+    "2026-12-04",
+    52761.34
+   ],
+   [
+    "2026-12-05",
+    45451.3
+   ],
+   [
+    "2026-12-06",
+    43024.6955
+   ],
+   [
+    "2026-12-07",
+    46393.028
+   ],
+   [
+    "2026-12-08",
+    47396.545
+   ],
+   [
+    "2026-12-09",
+    47294.555
+   ],
+   [
+    "2026-12-10",
+    50428.3185
+   ]
+  ]
+ },
+ "baselines": [
+  {
+   "id": "spy-trend",
+   "label": "SPY 10-month trend",
+   "symbols": [
+    "SPY"
+   ],
+   "parameters": {
+    "months": 10
+   },
+   "status": "ran",
+   "total_return": -0.04153020022424814,
+   "max_drawdown": 0.041530200224248116,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1983.41
+    ],
+    [
+     "2026-12-07",
+     1964.38
+    ],
+    [
+     "2026-12-08",
+     1973.75
+    ],
+    [
+     "2026-12-09",
+     1973.86
+    ],
+    [
+     "2026-12-10",
+     1916.94
+    ]
+   ]
+  },
+  {
+   "id": "spy-vol-target",
+   "label": "SPY volatility target 15%",
+   "symbols": [
+    "SPY"
+   ],
+   "parameters": {
+    "target": 0.15,
+    "lookback": 21,
+    "step": 0.25,
+    "max_weight": 1.0
+   },
+   "status": "ran",
+   "total_return": -0.010382550056061923,
+   "max_drawdown": 0.010382550056061974,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1995.85
+    ],
+    [
+     "2026-12-07",
+     1991.09
+    ],
+    [
+     "2026-12-08",
+     1993.44
+    ],
+    [
+     "2026-12-09",
+     1993.46
+    ],
+    [
+     "2026-12-10",
+     1979.23
+    ]
+   ]
+  },
+  {
+   "id": "dual-momentum",
+   "label": "Dual momentum SPY, QQQ, IWM or IEF",
+   "symbols": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "IEF"
+   ],
+   "parameters": {
+    "months": 12
+   },
+   "status": "ran",
+   "total_return": -0.04651851321914735,
+   "max_drawdown": 0.04651851321914739,
+   "fills": 1,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     1991.14
+    ],
+    [
+     "2026-12-07",
+     1959.28
+    ],
+    [
+     "2026-12-08",
+     1952.31
+    ],
+    [
+     "2026-12-09",
+     1966.62
+    ],
+    [
+     "2026-12-10",
+     1906.96
+    ]
+   ]
+  },
+  {
+   "id": "btc-trend",
+   "label": "BTC/USD 200-day trend",
+   "symbols": [
+    "BTC/USD"
+   ],
+   "parameters": {
+    "days": 200
+   },
+   "status": "ran",
+   "total_return": 0.0,
+   "max_drawdown": 0.0,
+   "fills": 0,
+   "refusals": 0,
+   "curve": [
+    [
+     "2026-12-03",
+     2000.0
+    ],
+    [
+     "2026-12-04",
+     2000.0
+    ],
+    [
+     "2026-12-07",
+     2000.0
+    ],
+    [
+     "2026-12-08",
+     2000.0
+    ],
+    [
+     "2026-12-09",
+     2000.0
+    ],
+    [
+     "2026-12-10",
+     2000.0
+    ]
+   ],
+   "max_drawdown_all_days": 0.0,
+   "costs_assumed": true
+  }
+ ],
+ "last_bars": [
+  {
+   "date": "2026-12-09",
+   "close": 724.61,
+   "volume": 905078.0
+  },
+  {
+   "date": "2026-12-10",
+   "close": 703.47,
+   "volume": 1738860.0
+  }
+ ],
+ "shadow": {
+  "rule": {
+   "symbol": "QQQ",
+   "strategy": "buyhold",
+   "vol_target": 0.15
+  },
+  "label": "QQQ hold + vol target 15%",
+  "since": "2026-12-05",
+  "status": "ran",
+  "total_return": -0.010598333167312624,
+  "max_drawdown": 0.010598333167312603,
+  "fills": 1,
+  "refusals": 0,
+  "curve": [
+   [
+    "2026-12-03",
+    2000.0
+   ],
+   [
+    "2026-12-04",
+    1995.35
+   ],
+   [
+    "2026-12-07",
+    1987.63
+   ],
+   [
+    "2026-12-08",
+    1991.9
+   ],
+   [
+    "2026-12-09",
+    1994.64
+   ],
+   [
+    "2026-12-10",
+    1978.8
+   ]
+  ]
+ }
+}
