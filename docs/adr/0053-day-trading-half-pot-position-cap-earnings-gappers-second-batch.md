@@ -1,6 +1,6 @@
 # ADR-0053: The day-trading pot may hold half its equity in one position and may trade a stock whose earnings are already out; one more counted past-data batch is allowed
 
-- Status: Proposed (owner's answers, 2026-12-11, `docs/interview/round-11.md`; becomes Accepted only when the owner sets it)
+- Status: Accepted (owner, 2026-12-11, in chat: "I accept ADR-0052 and ADR-0053"); the answers are in `docs/interview/round-11.md`
 - Date: 2026-12-11
 - Decided by: owner
 
