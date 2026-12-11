@@ -16,6 +16,17 @@ from datetime import timezone
 from decimal import Decimal
 
 FEED = "us"
+
+
+def feed():
+    """The feed as alpaca-py's client takes it: its `CryptoFeed` enum (the client reads `feed.value`; a plain
+    string raised AttributeError on every call, found by the first dry session, 2026-12-11). Without alpaca-py
+    (tests with a fake client) the plain string."""
+    try:
+        from alpaca.data.enums import CryptoFeed
+    except ImportError:  # pragma: no cover - alpaca-py is a runtime dependency
+        return FEED
+    return CryptoFeed(FEED)
 _TIMEFRAME = re.compile(r"^(\d{1,3})(Min|Hour|Day)$")
 _LIMITS = {"Min": 59, "Hour": 23, "Day": 1}
 
@@ -68,7 +79,7 @@ def _get(o, *names):
 
 def latest_quote(symbol, client=None):
     c = client or default_client()
-    res = c.get_crypto_latest_quote(_request("CryptoLatestQuoteRequest", symbol), feed=FEED)
+    res = c.get_crypto_latest_quote(_request("CryptoLatestQuoteRequest", symbol), feed=feed())
     q = _pick(res, symbol)
     return {"symbol": symbol, "bid": _dec(_get(q, "bid_price", "bid"), "bid"),
             "ask": _dec(_get(q, "ask_price", "ask"), "ask"),
@@ -78,7 +89,7 @@ def latest_quote(symbol, client=None):
 
 def latest_trade(symbol, client=None):
     c = client or default_client()
-    res = c.get_crypto_latest_trade(_request("CryptoLatestTradeRequest", symbol), feed=FEED)
+    res = c.get_crypto_latest_trade(_request("CryptoLatestTradeRequest", symbol), feed=feed())
     t = _pick(res, symbol)
     return {"symbol": symbol, "price": _dec(_get(t, "price", "p"), "price"), "size": _dec(_get(t, "size", "s") or 0, "size"),
             "time": _utc(_get(t, "timestamp", "time"), "trade time")}
@@ -90,7 +101,7 @@ def bars(symbol, start, end, timeframe="5Min", client=None):
     if not m or not 1 <= int(m.group(1)) <= _LIMITS[m.group(2)]:
         raise DataError(f"timeframe must look like 1Min, 5Min, 15Min, 1Hour or 1Day, got {timeframe!r}")
     req = _request("CryptoBarsRequest", symbol, start=start, end=end, timeframe=timeframe)
-    res = c.get_crypto_bars(req, feed=FEED)
+    res = c.get_crypto_bars(req, feed=feed())
     data = getattr(res, "data", res)
     rows = _pick(data, symbol)
     return [{"time": _utc(_get(b, "timestamp", "time"), "bar time"),
