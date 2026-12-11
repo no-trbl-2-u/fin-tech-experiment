@@ -130,19 +130,7 @@ def _bootstrap(rs):
     if not rs:
         return None
     rng, n = random.Random(BOOT_SEED), len(rs)
-    bits, k = rng.getrandbits, n.bit_length()
-
-    def resample_mean():
-        # rng.choice(rs) is rs[rng._randbelow(n)]: k bits at a time, drawn again while the number is n or more.
-        # The same draws in the same order, without the call layers; the list is summed as before.
-        out = []
-        for _ in range(n):
-            r = bits(k)
-            while r >= n:
-                r = bits(k)
-            out.append(rs[r])
-        return sum(out) / n
-    means = sorted(resample_mean() for _ in range(BOOT_DRAWS))
+    means = sorted(sum(rng.choice(rs) for _ in range(n)) / n for _ in range(BOOT_DRAWS))
     lo = means[int((1 - BOOT_LEVEL) / 2 * BOOT_DRAWS)]
     hi = means[int((1 + BOOT_LEVEL) / 2 * BOOT_DRAWS) - 1]
     return [lo, hi]
