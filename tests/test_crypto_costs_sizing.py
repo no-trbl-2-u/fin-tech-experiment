@@ -6,6 +6,7 @@ All prices are made up. config/costs.yaml and config/limits.yaml are read throug
 import copy
 import hashlib
 import random
+import subprocess
 import sys
 from datetime import date, time
 from decimal import Decimal
@@ -329,4 +330,6 @@ def test_the_module_writes_no_file_and_imports_no_order_path_or_broker_client():
     text = Path(cs.__file__).read_text()
     for bad in ("alpaca_adapter", "ledger_branch", "open(", "write_text", "log/trials", "import alpaca"):
         assert bad not in text, bad
-    assert "alpaca" not in sys.modules or "alpaca.trading" not in sys.modules
+    # In a fresh interpreter: this process's sys.modules depends on which tests ran first (other tests import alpaca-py).
+    probe = f"import sys; import {cs.__name__}; sys.exit('alpaca.trading' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", probe], cwd=ROOT).returncode == 0

@@ -16,17 +16,6 @@ from datetime import timezone
 from decimal import Decimal
 
 FEED = "us"
-
-
-def feed():
-    """The feed as alpaca-py's client takes it: its `CryptoFeed` enum (the client reads `feed.value`; a plain
-    string raised AttributeError on every call, found by the first dry session, 2026-12-11). Without alpaca-py
-    (tests with a fake client) the plain string."""
-    try:
-        from alpaca.data.enums import CryptoFeed
-    except ImportError:  # pragma: no cover - alpaca-py is a runtime dependency
-        return FEED
-    return CryptoFeed(FEED)
 _TIMEFRAME = re.compile(r"^(\d{1,3})(Min|Hour|Day)$")
 _LIMITS = {"Min": 59, "Hour": 23, "Day": 1}
 
@@ -38,6 +27,17 @@ class DataError(Exception):
 def default_client():  # pragma: no cover - needs alpaca-py
     from alpaca.data.historical.crypto import CryptoHistoricalDataClient
     return CryptoHistoricalDataClient()      # no keys: crypto market data is public
+
+
+def _feed():
+    """The feed as alpaca-py's CryptoFeed enum: alpaca-py builds the path from `feed.value`, so the plain string
+    raises AttributeError. CryptoFeed is a str enum, so it still equals "us". Falls back to the string only when
+    alpaca-py is not installed (a fake client then reads it)."""
+    try:
+        from alpaca.data.enums import CryptoFeed
+    except Exception:  # pragma: no cover - alpaca-py missing
+        return FEED
+    return CryptoFeed(FEED)
 
 
 def _dec(x, what):
@@ -79,7 +79,7 @@ def _get(o, *names):
 
 def latest_quote(symbol, client=None):
     c = client or default_client()
-    res = c.get_crypto_latest_quote(_request("CryptoLatestQuoteRequest", symbol), feed=feed())
+    res = c.get_crypto_latest_quote(_request("CryptoLatestQuoteRequest", symbol), feed=_feed())
     q = _pick(res, symbol)
     return {"symbol": symbol, "bid": _dec(_get(q, "bid_price", "bid"), "bid"),
             "ask": _dec(_get(q, "ask_price", "ask"), "ask"),
@@ -89,7 +89,7 @@ def latest_quote(symbol, client=None):
 
 def latest_trade(symbol, client=None):
     c = client or default_client()
-    res = c.get_crypto_latest_trade(_request("CryptoLatestTradeRequest", symbol), feed=feed())
+    res = c.get_crypto_latest_trade(_request("CryptoLatestTradeRequest", symbol), feed=_feed())
     t = _pick(res, symbol)
     return {"symbol": symbol, "price": _dec(_get(t, "price", "p"), "price"), "size": _dec(_get(t, "size", "s") or 0, "size"),
             "time": _utc(_get(t, "timestamp", "time"), "trade time")}
@@ -101,7 +101,7 @@ def bars(symbol, start, end, timeframe="5Min", client=None):
     if not m or not 1 <= int(m.group(1)) <= _LIMITS[m.group(2)]:
         raise DataError(f"timeframe must look like 1Min, 5Min, 15Min, 1Hour or 1Day, got {timeframe!r}")
     req = _request("CryptoBarsRequest", symbol, start=start, end=end, timeframe=timeframe)
-    res = c.get_crypto_bars(req, feed=feed())
+    res = c.get_crypto_bars(req, feed=_feed())
     data = getattr(res, "data", res)
     rows = _pick(data, symbol)
     return [{"time": _utc(_get(b, "timestamp", "time"), "bar time"),
