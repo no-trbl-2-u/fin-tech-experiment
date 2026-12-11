@@ -133,7 +133,7 @@ def test_a8_one_validated_trade_record_per_round_trip(world):
     for t in rec["trades"]:
         assert shapes.validate("trade", t) == t
     shapes.validate("day", rec["day"])
-    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "missing"} and rec["paper_only"] is True
+    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "passed_over", "missing"} and rec["paper_only"] is True
 
 
 def test_a8_time_in_trade_exit_kind_and_the_two_delays(world):
@@ -432,3 +432,158 @@ def test_main_is_wrapped_by_the_call_log_and_logs_one_line(world, monkeypatch):
     lines = [json.loads(x) for f in (world.tmp / "calls").glob("*.jsonl") for x in f.read_text().splitlines()]
     assert len(lines) == 1 and lines[0]["command"] == "daytrade_analytics" and lines[0]["outcome"] == "written"
     shapes.validate("call", lines[0])
+
+
+# ---- A9: the passed-over candidates, marked hypothetical ----------------------------------------------------------------
+
+def cand(sym, outcome, seen="2026-12-10T15:00:00Z", reason=None, code=None):
+    rec = {"symbol": sym, "seen_utc": seen, "scan_rank": None, "outcome": outcome, "reason": reason,
+           "refusal_code": code}
+    return {"kind": "candidate", "record": shapes.validate("candidate", rec)}
+
+
+def helper_line(sym):
+    return {"kind": "helper", "record": shapes.validate("helper", {
+        "symbol": sym, "verdict": "no_go", "model": "model-x", "seconds": 3.0, "reread_agreed": None})}
+
+
+def write_candidates(w, lines, raw=()):
+    d = w.out / "candidates"
+    d.mkdir(parents=True, exist_ok=True)
+    text = "".join(json.dumps(x, sort_keys=True) + "\n" for x in lines) + "".join(r + "\n" for r in raw)
+    (d / f"{DAY}.jsonl").write_text(text, encoding="utf-8")
+
+
+def passed_table():
+    t = fake_bars_table()
+    # Winter: 09:30 New York is 14:30Z. The opening range is 14:30 to 14:45Z.
+    t["DDD"] = [bar("14:30", 10.0, 10.4, 9.6, 10.0), bar("15:00", 10.5, 10.6, 10.4, 10.5), bar("15:10", 10.5, 11.6, 10.5, 11.0)]
+    t["EEE"] = [bar("14:30", 20.0, 20.4, 19.6, 20.0), bar("16:00", 20.5, 20.6, 20.4, 20.5), bar("16:05", 20.5, 20.5, 19.9, 20.0)]
+    t["GGG"] = [bar("14:30", 30.0, 30.4, 27.6, 30.0), bar("15:00", 30.0, 30.2, 29.9, 30.1), bar("20:40", 30.1, 30.6, 30.0, 30.5)]
+    return t
+
+
+def passed_lines():
+    return [cand("DDD", "skipped", reason="no_setup"), cand("EEE", "refused", code="quote_stale"),
+            cand("GGG", "skipped", reason="time"), cand("AAA", "taken", seen="2026-12-10T14:40:00Z"),
+            cand("FFF", "skipped", reason="spread"), helper_line("DDD")]
+
+
+@pytest.fixture
+def pworld(tmp_path):
+    w = World(tmp_path, bars=Bars(passed_table()))
+    write_candidates(w, passed_lines())
+    return w
+
+
+def test_a9_each_skipped_or_refused_candidate_gets_a_record_marked_hypothetical(pworld):
+    code, res = pworld.run()
+    assert code == 0 and res["passed_over"] == 4
+    rows = pworld.rec()["passed_over"]
+    assert [r["symbol"] for r in rows] == ["DDD", "EEE", "GGG", "FFF"]
+    for r in rows:
+        assert r["hypothetical"] is True and shapes.validate("passed_over", r) == r
+    by = {r["symbol"]: r for r in rows}
+    # DDD: range 9.60 to 10.40, stop 10.00; entry 10.50 (the 15:00 open), risk 0.50, target 11.50 hit at 15:10
+    assert by["DDD"]["exit_kind"] == "target" and by["DDD"]["result_r"] == 2.0 and by["DDD"]["result_pct"] == 9.5238
+    # EEE: stop 20.00, entry 20.50, stopped out at 16:05
+    assert by["EEE"]["exit_kind"] == "stop" and by["EEE"]["result_r"] == -1.0 and by["EEE"]["result_pct"] == -2.439
+    # GGG: stop 29.00, entry 30.00, target 32.00 never touched, flattened at the last close 30.50
+    assert by["GGG"]["exit_kind"] == "flatten" and by["GGG"]["result_r"] == 0.5 and by["GGG"]["result_pct"] == 1.6667
+
+
+def test_a9_a_taken_candidate_is_not_in_the_block_and_a_helper_line_is_not_a_candidate(pworld):
+    pworld.run()
+    assert "AAA" not in [r["symbol"] for r in pworld.rec()["passed_over"]]
+    assert [r["symbol"] for r in pworld.rec()["passed_over"]].count("DDD") == 1
+
+
+def test_a9_nothing_in_the_day_or_the_trades_or_the_pot_changes_with_the_candidates_file(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a = World(tmp_path / "a", bars=Bars(passed_table()))
+    b = World(tmp_path / "b", bars=Bars(passed_table()))
+    write_candidates(b, passed_lines())
+    assert a.run()[0] == 0 and b.run()[0] == 0
+    ra, rb = a.rec(), b.rec()
+    assert ra["passed_over"] == [] and len(rb["passed_over"]) == 4
+    for key in ("schema", "date", "paper_only", "trades", "day"):
+        assert json.dumps(ra[key], sort_keys=True) == json.dumps(rb[key], sort_keys=True)
+    assert rb["day"]["trades"] == len(rb["trades"]) == 3 and rb["day"]["pot_return_pct"] == 0.9
+    assert "passed_over" not in rb["day"] and all("passed_over" not in t for t in rb["trades"])
+
+
+def test_a9_no_candidates_file_is_an_empty_block_and_a_line_in_missing(world):
+    assert world.run()[0] == 0
+    rec = world.rec()
+    assert rec["passed_over"] == []
+    assert {"where": "passed_over", "field": "passed_over", "why": "no candidates file for the day"} in rec["missing"]
+
+
+def test_a9_no_bars_for_a_symbol_is_null_with_a_why_never_a_guess(pworld):
+    pworld.run()
+    rec = pworld.rec()
+    f = {r["symbol"]: r for r in rec["passed_over"]}["FFF"]
+    assert f["result_r"] is None and f["result_pct"] is None and f["hypothetical"] is True
+    why = {(m["where"], m["field"]): m["why"] for m in rec["missing"]}
+    assert why[("passed_over FFF", "result_r")] and why[("passed_over FFF", "result_pct")]
+
+
+def test_a9_a_failing_bars_request_names_only_its_type(tmp_path):
+    w = World(tmp_path, bars=Bars(passed_table(), boom=("DDD",)))
+    write_candidates(w, passed_lines())
+    assert w.run()[0] == 0
+    rec = w.rec()
+    d = {r["symbol"]: r for r in rec["passed_over"]}["DDD"]
+    assert d["result_r"] is None
+    assert {"where": "passed_over DDD", "field": "result_r",
+            "why": "the bars could not be read (ConnectionError)"} in rec["missing"]
+    assert "secret-looking" not in w.path.read_text(encoding="utf-8")
+
+
+def test_a9_a_bad_line_is_left_out_with_a_why_and_the_rest_still_count(tmp_path):
+    w = World(tmp_path, bars=Bars(passed_table()))
+    write_candidates(w, [cand("DDD", "skipped", reason="time")], raw=["not json", json.dumps(
+        {"kind": "candidate", "record": {"symbol": "EEE"}})])
+    assert w.run()[0] == 0
+    rec = w.rec()
+    assert [r["symbol"] for r in rec["passed_over"]] == ["DDD"]
+    assert {"where": "candidates line 2", "field": "passed_over", "why": "the line is not a valid candidate record"} in rec["missing"]
+    assert any(m["where"] == "candidates line 3" for m in rec["missing"])
+
+
+def test_a9_a_stop_not_below_the_entry_gives_null_not_a_trade(tmp_path):
+    t = passed_table()
+    t["DDD"] = [bar("14:30", 10.0, 10.4, 9.6, 10.0), bar("15:00", 9.9, 10.0, 9.8, 9.9)]    # entry 9.90 is under the stop 10.00
+    w = World(tmp_path, bars=Bars(t))
+    write_candidates(w, [cand("DDD", "skipped", reason="time")])
+    assert w.run()[0] == 0
+    (r,) = w.rec()["passed_over"]
+    assert r["result_r"] is None and r["hypothetical"] is True
+
+
+def test_a9_the_block_is_the_same_bytes_on_a_second_run(pworld):
+    pworld.run()
+    first = pworld.path.read_bytes()
+    pworld.run(now=datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+    assert pworld.path.read_bytes() == first
+
+
+def test_a9_the_candidates_file_is_read_only_and_nothing_is_written_outside_the_results_folder(pworld, monkeypatch):
+    from engine.daytrade import calllog
+    cfile = pworld.out / "candidates" / f"{DAY}.jsonl"
+    before, mtime = cfile.read_bytes(), cfile.stat().st_mtime_ns
+    monkeypatch.setattr(calllog, "CALLS_DIR", pworld.tmp / "calls")
+    rec = Recorder(monkeypatch)
+    code, _ = pworld.run()
+    monkeypatch.undo()
+    assert code == 0 and cfile.read_bytes() == before and cfile.stat().st_mtime_ns == mtime
+    assert not [p for p in rec.paths if p.is_relative_to(ROOT)]
+    assert [p for p in rec.paths if p == cfile or p.is_relative_to(pworld.out / "candidates")] == []
+    assert sorted(x.name for x in pworld.out.rglob("*.json")) == [f"{DAY}.json"]
+
+
+def test_a9_only_the_passed_over_symbols_are_asked_for_beyond_the_day(pworld):
+    pworld.run()
+    asked = {c[0] for c in pworld.bars.calls}
+    assert {"DDD", "EEE", "GGG", "FFF"} <= asked and "SPY" in asked

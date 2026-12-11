@@ -14,6 +14,12 @@ track's own results folder):
   day      the day's record (DAY shape): the session window (the first entry time to the flat-by time), SPY's return
            over that window beside the pot's return the same day, and the number of trades. The pot's figure is
            engine.daytrade.report's own `realized_today_pct_of_pot`, not worked out a second way here.
+  passed_over  one record for every candidate of the day's candidates file (results/daytrade/candidates/<DATE>.jsonl,
+           read only) whose outcome was skipped or refused (PASSED_OVER shape, `hypothetical` always true): what the
+           skill's opening-range exit rule (stop at the range midpoint, target at twice the risk, flat by the flat-by
+           time) would have made on the day's 1-minute bars from the minute it was seen. A taken candidate is not in it.
+           It is a prompt for a question, never a result: it is in no pot, profit, R average or trade count, and `day`,
+           `trades` and the pot figure are the same bytes with or without the candidates file.
   missing  one line for every figure left null: where, which field, and why (a source that was not there). The shapes
            have no room for a reason, so it travels in the file beside them, not inside a record.
 
@@ -72,6 +78,8 @@ def _parser():
     ap = _Parser(prog="daytrade_analytics.py", description=__doc__.split("\n")[0])
     ap.add_argument("--date", default=None, help="the New York date (default: today)")
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
+    ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
+                                                           "candidates/ folder beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
                                                                      "its analytics/ subfolder")
     return ap
@@ -291,6 +299,91 @@ def _trade(tr, bars_of, window_end, miss):
         "spread_at_entry": spread})
 
 
+# ---- the passed-over candidates (A9) ---------------------------------------------------------------------------------------
+
+RANGE_END = time(9, 45)            # the opening range is the first three 5-minute bars: 09:30 to 09:45 New York
+REWARD_TO_RISK = 2.0               # the skill's target: the entry plus twice the risk
+MIN_RISK_PCT = 0.05                # the skill skips a stop within about 0.05% of the entry
+
+
+def _cent_down(x):
+    return math.floor(x * 100 + 1e-9) / 100
+
+
+def _cent(x):
+    return round(x + 1e-12, 2)
+
+
+def _read_candidates(path, miss):
+    """The candidate records of the day's file, in file order; [] (with a why in `miss`) when the file is not there."""
+    where = "passed_over"
+    p = Path(path)
+    if not p.is_file():
+        miss.add(where, "passed_over", "no candidates file for the day")
+        return []
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as e:
+        miss.add(where, "passed_over", f"the candidates file could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("kind") != "candidate":
+                continue                                  # a helper line is not a candidate
+            out.append(shapes.validate("candidate", row.get("record")))
+        except (ValueError, TypeError, shapes.ShapeError):
+            miss.add(f"candidates line {n}", "passed_over", "the line is not a valid candidate record")
+    return out
+
+
+def _hypothetical(c, bars_of, day, w_start, w_end, miss):
+    """One validated PASSED_OVER record for a skipped or refused candidate. Null with a why when it cannot be worked out."""
+    sym = c["symbol"]
+    where = f"passed_over {sym}"
+
+    def null(why):
+        miss.add(where, "result_r", why)
+        miss.add(where, "result_pct", why)
+        return shapes.validate("passed_over", {"symbol": sym, "hypothetical": True, "exit_kind": "other",
+                                               "result_r": None, "result_pct": None})
+    bars, why = bars_of(sym)
+    if why is not None:
+        return null(why)
+    seen = report.parse_ts(c["seen_utc"])
+    if seen is None:
+        return null("the candidate's seen time is unreadable")
+    o_start = datetime.combine(day, time(9, 30), tzinfo=NY).astimezone(UTC)
+    o_end = datetime.combine(day, RANGE_END, tzinfo=NY).astimezone(UTC)
+    rng = [b for b in bars if o_start <= b[0] < o_end]
+    if not rng:
+        return null("no bar of the symbol covers the opening range")
+    at = max(seen.replace(second=0, microsecond=0), w_start)
+    after = [b for b in bars if at <= b[0] < w_end]
+    if not after:
+        return null("no bar of the symbol after it was seen, inside the session window")
+    entry = after[0][1]
+    stop = _cent_down((max(b[2] for b in rng) + min(b[3] for b in rng)) / 2)
+    risk = entry - stop
+    if risk <= EPS or risk / entry * 100 < MIN_RISK_PCT:
+        return null("the rule would not have entered: the stop is not below the entry by enough")
+    target = _cent(entry + REWARD_TO_RISK * risk)
+    kind, exit_px = "flatten", after[-1][4]
+    for b in after:                                   # the stop wins when one bar touches both
+        if b[3] <= stop:
+            kind, exit_px = "stop", stop
+            break
+        if b[2] >= target:
+            kind, exit_px = "target", target
+            break
+    return shapes.validate("passed_over", {
+        "symbol": sym, "hypothetical": True, "exit_kind": kind, "result_r": round((exit_px - entry) / risk, 4),
+        "result_pct": round((exit_px / entry - 1) * 100, 4)})
+
+
 # ---- the file ------------------------------------------------------------------------------------------------------------
 
 def _close_from(spy_bars):
@@ -300,7 +393,7 @@ def _close_from(spy_bars):
     return time(13, 0) if spy_bars[-1][0].astimezone(NY).time() < time(13, 0) else time(16, 0)
 
 
-def build(records, cfg, day, deps):
+def build(records, cfg, day, deps, candidates_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     end = report.day_end(day)
@@ -339,8 +432,14 @@ def build(records, cfg, day, deps):
         "date": day.isoformat(), "window_start_utc": _iso(w_start), "window_end_utc": _iso(w_end),
         "benchmark_symbol": BENCHMARK, "benchmark_return_pct": bench, "pot_return_pct": pot_pct,
         "trades": len(trades)})
+    # The passed-over block is worked out last and only appended: it reads no figure above and none above reads it.
+    passed = []
+    if candidates_path is not None:
+        for c in _read_candidates(candidates_path, miss):
+            if c["outcome"] in ("skipped", "refused"):
+                passed.append(_hypothetical(c, bars_of, day, w_start, w_end, miss))
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "missing": miss.rows}
+            "passed_over": passed, "missing": miss.rows}
 
 
 def _write_atomic(path, text):
@@ -366,13 +465,14 @@ def run(a, d, env):
         return {"ok": False, "error": "ledger_unverified", "ledger": _shown(a.ledger)}, 1
     deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(env), config_path=d.config_path,
                 limits_path=d.limits_path)
-    rec = build(records, cfg, day, deps)
+    cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl")
     out_dir = Path(a.out_dir) / SUBFOLDER
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "missing": len(rec["missing"])}, 0
 
 
 @logged("daytrade_analytics", subcommands=())
