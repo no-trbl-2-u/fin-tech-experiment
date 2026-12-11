@@ -3,14 +3,16 @@
 - id: I-0002 (the second entry on the separate intraday list; it takes no number of the daily register)
 - date written: 2026-12-11, before any crypto bar is fetched or seen
 - status: not run. Nothing is built yet: plan spec 36 builds it (chunk 36.1 writes this entry; 36.10 is the one run).
-- law: ADR-0053 (Proposed, owner's answers of 2026-12-11, `docs/interview/round-11.md`); ADR-0047 (Accepted: the intraday list, past data only, the Deflated Sharpe in the pass mark); ADR-0039 (the holdout)
+- law: ADR-0054 (Proposed, owner's answers of 2026-12-11, `docs/interview/round-11-crypto.md`); ADR-0047 (Accepted: the intraday list, past data only, the Deflated Sharpe in the pass mark); ADR-0039 (the holdout)
 - grid size: 6 versions, 6 attempts on the intraday list
 - runs in all: 6 versions x 2 cost levels (1x, 2x) = 12 gated runs; plus 6 runs at 4x costs, 6 runs on BTC/USD and ETH/USD only (each at 1x and 2x), and a measured-spread sample, all reported beside and none an attempt. Only the 6 versions at 1x are attempts.
 - attempt count so far: intraday list 6 before this run (I-0001), 12 after it. The daily count (171, `docs/experiments/README.md`) does not move and is not summed with this one (ADR-0047 term 3).
-- source of the idea: the owner's request of 2026-12-11 to add crypto to the day-trading track (`docs/interview/round-11.md`, ADR-0053 item 1), and the stock rule of I-0001 (`docs/experiments/intraday-orb-test-2026-12-08.md`) moved to a day that has no opening bell
+- source of the idea: the owner's request of 2026-12-11 to add crypto to the day-trading track (`docs/interview/round-11-crypto.md`, ADR-0054 item 1), and the stock rule of I-0001 (`docs/experiments/intraday-orb-test-2026-12-08.md`) moved to a day that has no opening bell
 - where the rule comes from: our own reading of I-0001's range breakout, with the range placed at the start of the UTC day. No outside pack is run, installed, imported or copied.
 
 Everything above "Result" is fixed now. It is not changed after the first run. A changed rule, dial, floor, cost or pass mark is a new dated entry with new attempt lines.
+
+Amended once, 2026-12-11, before the first run (no attempt line written, no return of the rule seen): the dollar-volume floor, on the owner's answer (see Floors).
 
 ## Hypothesis
 
@@ -49,7 +51,7 @@ The ranges are 4%, 8% and 17% of the day. They are longer than I-0001's (1% to 8
 
 ## The universe, and its bias
 
-- Source: Alpaca's asset list with `asset_class=crypto`, active and inactive, drawn once and frozen with its date and sha256 in its own file `results/intraday/universe-crypto-<date>.json`; a second draw is refused. A coin is in if its symbol is `<COIN>/USD`. Stablecoins (`USDT`, `USDC`, `DAI`, `TUSD`, `PYUSD`, `USDG`) are dropped as untradable ranges, each counted. Pairs quoted in another coin (`BTC/USDT`) are out: the owner asked for coins priced in US dollars (ADR-0053 item 3).
+- Source: Alpaca's asset list with `asset_class=crypto`, active and inactive, drawn once and frozen with its date and sha256 in its own file `results/intraday/universe-crypto-<date>.json`; a second draw is refused. A coin is in if its symbol is `<COIN>/USD`. Stablecoins (`USDT`, `USDC`, `DAI`, `TUSD`, `PYUSD`, `USDG`) are dropped as untradable ranges, each counted. Pairs quoted in another coin (`BTC/USDT`) are out: the owner asked for coins priced in US dollars (ADR-0054 item 3).
 - Window: the first date Alpaca serves 5-minute BTC/USD bars plus 30 days of warm-up, to 2024-12-02. The first date is expected in 2021 (confidence 65); the intake probe records the real one. The window is short next to I-0001's, so every figure carries a wide interval and the year table splits by calendar year.
 
 ### Survivorship statement (fixed text; the universe file and the result repeat it word for word)
@@ -65,11 +67,13 @@ How the test handles it, since it cannot fix it:
 
 ## Floors
 
-Fixed now, from earlier data only; they are guesses set before any bar is seen (confidence 40) and are not tuned:
+Fixed now, from earlier data only (confidence 40, not tuned):
 
 - A coin is eligible on a UTC day if it has at least 30 full prior UTC days of 5-minute bars (warm-up);
-- its median daily dollar volume (close x volume, summed over the day's bars) over those 30 days is at least $250,000;
-- at least 95% of the 8,640 five-minute slots of those 30 days have a bar (a gap fills nothing, so a coin that trades in bursts cannot honour a stop).
+- at least 95% of the 8,640 five-minute slots of those 30 days have a bar (a gap fills nothing, so a coin that trades in bursts cannot honour a stop);
+- of the coins that pass both and traded at all, the 5 with the largest median daily dollar volume (close x volume, summed over the day's bars, a day with no bar counting as zero) over those 30 days are eligible that day.
+
+Amendment of 2026-12-11, before the first run. The entry first set a floor of $250,000 median daily dollar volume. The dry run of chunk 36.9 (read-only, 2024-11-04 to 2024-11-08) found no coin eligible: Alpaca's own venue reports far less than the whole market (October and November 2024, median dollars a day: XRP about $204k, BTC about $188k, ETH about $98k, DOGE about $43k, every other coin $16k or under). Asked through the question dialog, the owner chose "Top 5 by volume each day" (`docs/interview/round-11-crypto.md`, question 7). Only those volumes were seen to set this, and no return of the rule; the dry run's one figure besides was BTC held over that week. The $250,000 floor is not run. After the change the dry run was run again to prove the pipeline trades (three coins, BTC, ETH and AAVE, one week): every version failed the gate on that week; nothing was changed after it, and that week counts for nothing.
 
 Eligibility is counted every day. If the median number of eligible coins a day is under 3, the run stops before any version is run, and a `[needs-user-call]` row is written in `plan/AUDIT.md`; the floors are not then changed to fit.
 
@@ -92,7 +96,7 @@ Eligibility is counted every day. If the median number of eligible coins a day i
 
 The stock pot's rules as they stand are the defaults. The owner did not ask about the crypto pot's limits (round 11, "Not asked"), so each is a default, changeable without redoing the build:
 
-- Virtual pot $2,000 (the owner's answer, ADR-0053 item 4), apart from the stock pot and the daily sleeve; its equity, cash, latches and loss stop are its own.
+- Virtual pot $2,000 (the owner's answer, ADR-0054 item 4), apart from the stock pot and the daily sleeve; its equity, cash, latches and loss stop are its own.
 - Risk per trade 0.5% of pot equity; position cap 25% of pot equity (ADR-0051: the caps follow the pot, no dollar ceiling). Quantity is fractional, from the stop distance, floored to 8 decimals, then cut to the cap and to cash. An order under a minimum notional of $10 (Alpaca's crypto minimum, to be checked in chunk 36.5; confidence 50) buys nothing and is counted.
 - No daily trade cap (ADR-0052, `max_trades_per_day: null`). The governor's `max_orders_per_day: 50` stays, as in I-0001.
 - Daily loss stop 3% of equity, reset at 00:00 UTC. De-risk at 15% below the peak, halt at 22% below it (`config/limits.yaml`, ADR-0038). A halt is not cleared in the replay; the report gives the halt date.
@@ -128,7 +132,7 @@ Per version, at 1x, 2x and 4x: trades; trades by outcome (target, stop, flat by 
 
 ## Owner questions this entry depends on
 
-Numbered as in plan spec 36. Answered by the owner on 2026-12-11 (round 11, ADR-0053): test on past data first; a 24-hour day ending at 00:00 UTC; any coin Alpaca trades against USD; its own pot; the pot is $2,000.
+Numbered as in plan spec 36. Answered by the owner on 2026-12-11 (round 11, ADR-0054): test on past data first; a 24-hour day ending at 00:00 UTC; any coin Alpaca trades against USD; its own pot; the pot is $2,000.
 
 Open, with the default this entry takes until the owner says otherwise:
 
@@ -143,10 +147,10 @@ An answer that differs from a default is a new dated entry, not an edit of this 
 ## Known biases (written before the run)
 
 - Survivorship in the universe (above): likely too high, size not known.
-- The bars are Alpaca's own crypto venue data. Its volume may be under the whole market's, so the floors stay low; a bar's high or low may be a print that could not have been traded at the size of a $500 position, so a target may look reached when it was not (direction: too high; size not known).
+- The bars are Alpaca's own crypto venue data. Its volume is far under the whole market's, so the floor is a rank (top 5 a day), not a dollar amount; a bar's high or low may be a print that could not have been traded at the size of a $500 position, so a target may look reached when it was not (direction: too high; size not known).
 - The cost assumption is a guess (spread and slippage 5 bps each, confidence 40). The 2x and 4x runs bracket it upward only; the fee is documented. The measured-spread line is the first look and does not gate.
 - The window is about 3.8 years (one boom, one bear, one recovery), so every figure has a wide interval.
-- The floors, the range lengths and the 23:30 trigger limit are ours, set before any bar is seen. This tests our reading of a range breakout on a UTC day.
+- The floors, the range lengths and the 23:30 trigger limit are ours, set before any return of the rule is seen (the top-5 rank after one look at the venue's volumes, above). This tests our reading of a range breakout on a UTC day.
 - Bars are 5 minutes, so the order of a stop and a target inside one bar is not known. The stop is taken first (conservative).
 - No delisting returns, halts, exchange outages or stablecoin depegs are modelled. A coin with missing bars is treated as in "The rule".
 - The pot's $500 cap and $10 minimum notional bite harder at $2,000 than on a larger account.

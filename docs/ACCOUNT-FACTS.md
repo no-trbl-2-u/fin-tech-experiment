@@ -104,3 +104,13 @@ Consequences for the engine: shorting is impossible with fractional shares (ADR-
 - Q4: $2,000 equity minimum confirmed; paper shorting documented; borrow fees not simulated on paper.
 - Q3 and ADR-0013 (unattended orders): Alpaca's own risk notice asks for monitoring and alerts; the MCP server tells users to review LLM actions. No broker rule requires per-order approval.
 - ADR-0010 (crypto, options on paper): crypto and options are supported; crypto state eligibility unverified.
+
+### Crypto order sizes (read 2026-12-11, chunk 37.4)
+
+| Fact | Source | Quote | Confidence |
+|---|---|---|---|
+| Each crypto asset record carries `min_order_size` (BTC/USD "0.0001"), `min_trade_increment` (BTC/USD "0.0001") and `price_increment` (BTC/USD "1"); all crypto is fractionable with per-asset precision | https://docs.alpaca.markets/us/docs/crypto-trading (page "Crypto Spot Trading"), read 2026-12-11 by the lead | the asset fields above, read from the page's example | 85 |
+| An order must not exceed $200,000 notional | same | page limit on order size | 85 |
+| Order types market, limit, stop_limit; time in force gtc or ioc; no margin, no shorting | same | page's order tables | 85 |
+
+Alpaca's page gives sizes per asset (a coin's minimum and increment), not one dollar minimum. `min_order_notional_usd` ($10) in `config/crypto_daytrade.yaml` is our own floor, not Alpaca's. The engine reads each coin's `min_order_size`, `min_trade_increment` and `price_increment` from the asset list at run time (`engine/cryptotrade/coins.py`).

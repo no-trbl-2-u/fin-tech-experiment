@@ -1,0 +1,25 @@
+# The crypto day-trading paper pot's limits (spec 37, chunk 37.2; ADR-0056, Proposed; owner's answers of 2026-12-11,
+# docs/interview/round-11-crypto.md questions 9 to 13). Read by engine/cryptotrade/config.py, whose validator refuses a
+# missing key, an unknown key and a risk above the charter's. Drawdown numbers (daily loss stop, de-risk, halt) are NOT
+# here: the loader reads them from config/limits.yaml. Fees are NOT here: they are config/costs.yaml's crypto section.
+# Times are UTC wall-clock, quoted so YAML keeps them as text. The crypto day is the UTC day (ADR-0054 item 2).
+
+pot_usd: 2000                 # ADR-0056 item 5: its own virtual $2,000, apart from the stock pot and the daily sleeve.
+risk_per_trade_pct: 0.5       # ADR-0056 item 5 (Q13): % of the pot's equity at risk a trade. Never above limits.yaml's.
+max_position_pct: 50          # ADR-0056 item 5 (Q13): one coin at most 50% of the pot's equity.
+max_trades_per_day: null      # ADR-0056 item 5: no daily cap. A positive integer sets a cap.
+long_only: true               # CHARTER.md s2: no shorting. Only true is accepted.
+
+session_start: "13:00"        # ADR-0056 item 2 (Q10): the busiest 8 hours on Alpaca's venue, 13:00 to 21:00 UTC.
+session_end: "21:00"
+last_entry: "20:30"           # D?cpt-clock (proposed): no new entry in the session's last 30 minutes.
+flat_from: "23:55"            # ADR-0056 item 3: the flatten acts from 23:55 UTC, so the pot is flat by 00:00 UTC.
+
+stop_limit_band_pct: 1.0      # D?cpt-exits (proposed): the resting stop-limit's limit price is the stop less 1%.
+min_order_notional_usd: 10    # D?cdt-min-notional-unverified: Alpaca's crypto minimum, to be read in chunk 37.4 (confidence 50).
+quantity_decimals: 9          # Alpaca crypto quantities carry up to 9 decimals; floored, never rounded up.
+
+broker: alpaca_paper_cdt      # Spec 37 decision 1: the ledger's broker name (the stock pot's is alpaca_paper_dt).
+client_order_id_prefix: "cdt-"   # Spec 37 decision 1: every crypto pot order id starts with this.
+ledger_branch: crypto-ledger  # Spec 37 decision 1: the pot's own ledger branch.
+stablecoins: [DAI, PYUSD, TUSD, USDC, USDG, USDT]   # Spec 37 decision 4: not coins to trade (as plan 36's universe).

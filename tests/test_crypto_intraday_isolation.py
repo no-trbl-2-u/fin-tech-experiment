@@ -1,4 +1,4 @@
-"""Spec 36, chunk 36.8 (A10, ADR-0047 applied, ADR-0053): the daily loop, the dashboards, the paper run, the day-trading scripts
+"""Spec 36, chunk 36.8 (A10, ADR-0047 applied, ADR-0054): the daily loop, the dashboards, the paper run, the day-trading scripts
 and the workflows read nothing of the crypto test, and its attempt lines stay off the daily registry.
 
 Static reading of the daily-path and day-trading files and of every workflow (no `data/intraday/crypto` path, no

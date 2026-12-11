@@ -2,9 +2,14 @@
 
 The floors are fixed in the spec before any bar is seen (confidence 40: guesses, not tuned):
 - WARMUP_DAYS: a coin needs at least 30 full prior UTC days of 5-minute bars (its first bar is on or before day - 30);
-- MIN_MEDIAN_DOLLAR_VOLUME: the median daily dollar volume (close x volume summed over the day's bars) over those 30
-  days is at least $250,000 (a day with no bar counts as zero);
-- MIN_COVERAGE: at least 95% of the 8,640 five-minute slots of those 30 days have a bar.
+- MIN_COVERAGE: at least 95% of the 8,640 five-minute slots of those 30 days have a bar;
+- TOP_N: of the coins that clear the two floors above and traded at all (median daily dollar volume above zero over
+  those 30 days; close x volume summed over the day's bars, a day with no bar counting as zero), the 5 with the
+  largest median are eligible that day.
+
+The owner chose the top-5 rule on 2026-12-11 (question dialog) in place of the spec's fixed $250,000 a day, after the
+dry run found that on Alpaca's own venue no coin reached it (late 2024 medians: XRP about $204k, BTC about $188k, ETH
+about $98k, every other coin under $50k). `docs/experiments/intraday-crypto-test-2026-12-11.md` records the change.
 
 Only days before `day` are read: a summary dated `day` or later is ignored by every function here, so a bar of
 the day itself, or of any later day, cannot change a coin's eligibility. Eligibility is worked out every day. A
@@ -21,8 +26,8 @@ from datetime import timedelta
 from engine.intraday import crypto_intake as intake
 
 WARMUP_DAYS = 30
-MIN_MEDIAN_DOLLAR_VOLUME = 250_000.0
 MIN_COVERAGE = 0.95
+TOP_N = 5                                            # owner, 2026-12-11: the 5 largest by prior median dollar volume
 SLOTS_PER_DAY = intake.SLOTS                         # 288
 MIN_MEDIAN_ELIGIBLE = 3
 
@@ -52,8 +57,8 @@ def check_day(summary, day):
     reasons = []
     if not warm:
         reasons.append("warm_up")
-    if median < MIN_MEDIAN_DOLLAR_VOLUME:
-        reasons.append("dollar_volume")
+    if median <= 0:
+        reasons.append("no_volume")
     if coverage < MIN_COVERAGE:
         reasons.append("coverage")
     return {"eligible": not reasons, "warm": warm, "median_dollar_volume": median, "coverage": coverage,
@@ -61,13 +66,14 @@ def check_day(summary, day):
 
 
 def eligible_coins(summaries, day):
-    """The symbols eligible on `day`, in sizing order: larger median dollar volume first, then A to Z."""
+    """The symbols eligible on `day`: of the coins that clear check_day, the TOP_N with the largest median dollar
+    volume over the 30 prior days, in sizing order (larger median first, then A to Z)."""
     got = []
     for sym, summary in summaries.items():
         r = check_day(summary, day)
         if r["eligible"]:
             got.append((-r["median_dollar_volume"], sym))
-    return [sym for _m, sym in sorted(got)]
+    return [sym for _m, sym in sorted(got)[:TOP_N]]
 
 
 def eligibility_by_day(summaries, days):

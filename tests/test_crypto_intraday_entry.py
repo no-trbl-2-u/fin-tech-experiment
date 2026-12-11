@@ -48,7 +48,8 @@ def test_names_all_six_versions_and_the_grid_numbers():
 def test_floors_are_fixed():
     f = _section("Floors")
     assert "30 full prior UTC days" in f
-    assert "$250,000" in f
+    assert "the 5 with the largest median daily dollar volume" in f and "Top 5 by volume each day" in f
+    assert "The $250,000 floor is not run." in f
     assert "95%" in f and "8,640" in f
     assert "under 3" in f
 

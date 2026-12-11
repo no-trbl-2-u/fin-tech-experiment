@@ -1,0 +1,563 @@
+"""Spec 37, chunk 37.6 (A6): scripts/crypto_order.py is the only way a crypto paper order is sent. Fake client, data
+and clock: no network, no keys, nothing is ever sent to Alpaca. The real adapter runs on the fake client and writes a
+real ledger."""
+import ast
+import io
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from engine import alpaca_adapter as aa  # noqa: E402
+from engine import ledger as ledger_mod  # noqa: E402
+from engine.cryptotrade import coins as coinlist  # noqa: E402
+from engine.cryptotrade import config as cconfig  # noqa: E402
+import crypto_order as cli  # noqa: E402
+
+UTC = timezone.utc
+ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
+NOW = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+SPEC = coinlist.CoinSpec(Decimal("0.000001"), Decimal("0.000001"), Decimal("0.1"))
+FINAL = ("filled", "canceled", "expired", "rejected", "replaced")
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def advance(self, seconds):
+        self.t += timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock(NOW)
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return c.t if tz else c.t.replace(tzinfo=None)
+
+    monkeypatch.setattr(ledger_mod, "datetime", Frozen)
+    return c
+
+
+class Client:
+    """Stands in for TradingClient: keeps orders, fills a market order at once, leaves a stop-limit open."""
+
+    def __init__(self):
+        self.orders, self.submitted, self.cancelled = {}, [], []
+        self.reject_stop = self.reject_market_sell = self.raise_on_cancel = False
+        self.buy_price = "50000"
+        self.n = 0
+
+    def submit_order(self, order_data):
+        self.submitted.append(dict(order_data))
+        self.n += 1
+        oid, f = f"o-{self.n}", order_data
+        market = f["type"] == "market"
+        status, filled = "accepted", "0"
+        if market and not (f["side"] == "sell" and self.reject_market_sell):
+            status, filled = "filled", f["qty"]
+        if (not market and self.reject_stop) or (market and f["side"] == "sell" and self.reject_market_sell):
+            status = "rejected"
+        o = NS(id=oid, client_order_id=f["client_order_id"], side=NS(value=f["side"]), filled_qty=filled,
+               filled_avg_price=self.buy_price if filled != "0" else None, status=NS(value=status),
+               symbol=f["symbol"], asset_class=NS(value="crypto"), qty=f["qty"], type=NS(value=f["type"]),
+               legs=None, group_id=None, group_role=None, stop_price=f.get("stop_price"),
+               limit_price=f.get("limit_price"))
+        self.orders[oid] = o
+        return o
+
+    def get_orders(self, filter=None):
+        return list(self.orders.values())
+
+    def get_order_by_id(self, oid, filter=None):
+        return self.orders[oid]
+
+    def get_order_by_client_id(self, coid):
+        return next(o for o in self.orders.values() if o.client_order_id == coid)
+
+    def cancel_order_by_id(self, oid):
+        self.cancelled.append(oid)
+        if self.raise_on_cancel or self.orders[oid].status.value in FINAL:
+            raise RuntimeError("cannot cancel")
+        self.orders[oid].status = NS(value="canceled")
+
+    def stops(self):
+        return [o for o in self.orders.values() if o.type.value == "stop_limit"]
+
+
+class World:
+    def __init__(self, tmp, clock):
+        self.tmp, self.clock = tmp, clock
+        self.ledger_path = tmp / "cdt-ledger.jsonl"
+        self.client = Client()
+        self.quote_answer = None
+        self.trade_price = Decimal("50000")
+        self.coins_answer = {"BTC/USD": SPEC}
+        self.built = 0
+        self.deps = cli.Deps(now=lambda: self.clock.t, quote=self._quote, trade=self._trade, coins=self._coins,
+                             make_broker=self._broker, sleep=lambda s: None, polls=3, poll_wait=0,
+                             stop_path=tmp / "NOSTOP")
+
+    def _quote(self, symbol):
+        if isinstance(self.quote_answer, Exception):
+            raise self.quote_answer
+        return self.quote_answer or self.good_quote()
+
+    def good_quote(self, bid="49995", ask="50000", age=2):
+        return {"symbol": "BTC/USD", "bid": Decimal(bid), "ask": Decimal(ask), "time": self.clock.t - timedelta(seconds=age)}
+
+    def _trade(self, symbol):
+        return {"symbol": symbol, "price": self.trade_price, "time": self.clock.t - timedelta(seconds=3)}
+
+    def _coins(self, cfg):
+        if isinstance(self.coins_answer, Exception):
+            raise self.coins_answer
+        return self.coins_answer
+
+    def _broker(self, ledger, limits, cfg, stop_path):
+        self.built += 1
+        br = aa.AlpacaPaperBroker(ledger, limits, cfg.pot_usd, paper=True, client=self.client, env=ENV,
+                                  stop_path=stop_path, broker_name=cfg.broker)
+        br._crypto_builder = lambda f: dict(f)
+        br._filter_builder = lambda **k: NS(**k)
+        return br
+
+    def decision(self, name="decision.json", **over):
+        d = {"symbol": "BTC/USD", "entry": 50000, "stop": 49000.37, "target": 52000,
+             "reason": "Reclaimed the hourly high on rising volume; stop under the last higher low.",
+             "inputs": [{"kind": "bars", "ref": "BTC/USD 5Min",
+                         "time": (self.clock.t - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")}],
+             "written_at": (self.clock.t - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        d.update(over)
+        p = self.tmp / name
+        p.write_text(json.dumps(d), encoding="utf-8")
+        return p
+
+    def run(self, *args, tick=10, env=None):
+        self.clock.advance(tick)
+        buf = io.StringIO()
+        code = cli.main(["--ledger", str(self.ledger_path), *args], env=dict(ENV if env is None else env),
+                        out=buf, deps=self.deps)
+        return code, json.loads(buf.getvalue()), buf.getvalue()
+
+    def buy(self, *extra, **over):
+        code, out, _ = self.run("buy", "--decision", str(self.decision(**over)), *extra)
+        return code, out
+
+    def records(self):
+        return list(ledger_mod.Ledger(self.ledger_path)) if self.ledger_path.exists() else []
+
+    def kinds(self):
+        return [r["kind"] for r in self.records()]
+
+    def msgs(self):
+        return [r["payload"].get("msg") for r in self.records() if r["kind"] == "note"]
+
+    def notes(self, msg):
+        return [r["payload"] for r in self.records() if r["kind"] == "note" and r["payload"].get("msg") == msg]
+
+    def config(self, **over):
+        c = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+        c.update(over)
+        p = self.tmp / "cfg.yaml"
+        p.write_text(yaml.safe_dump(c), encoding="utf-8")
+        self.deps.config_path = p
+
+
+@pytest.fixture
+def world(tmp_path, clock):
+    return World(tmp_path, clock)
+
+
+def test_happy_buy_decision_first_then_order_fill_and_the_stop_at_the_held_quantity(world):
+    code, out = world.buy()
+    assert code == 0 and out["outcome"] == "filled" and out["stop_missing"] is False
+    assert out["client_order_id"].startswith("cdt-2026-12-11-1-") and len(out["client_order_id"].split("-")[-1]) == 8
+    kinds = world.kinds()
+    assert kinds[0] == "decision" and kinds.index("decision") < kinds.index("order")
+    buy, stop = world.client.submitted
+    assert buy["type"] == "market" and buy["side"] == "buy" and buy["qty"] == "0.010003" and buy["time_in_force"] == "gtc"
+    # held = 0.010003 less the 0.25% coin fee, floored to the increment; prices floored to the 0.1 grid
+    assert stop["type"] == "stop_limit" and stop["side"] == "sell" and stop["qty"] == "0.009977"
+    assert stop["stop_price"] == "49000.3" and stop["limit_price"] == "48510.2"
+    placed = world.notes("stop_placed")
+    assert len(placed) == 1 and placed[0]["broker"] == "alpaca_paper_cdt" and placed[0]["qty"] == "0.009977"
+    assert placed[0]["order_id"] == out["stop"]["order_id"]
+    assert all(r["payload"].get("broker") == "alpaca_paper_cdt" for r in world.records() if r["kind"] != "refusal")
+    dec_rec = [r for r in world.records() if r["kind"] == "decision"][0]["payload"]
+    assert dec_rec["client_order_id"] == out["client_order_id"] and dec_rec["decision"]["symbol"] == "BTC/USD"
+
+
+def test_a_second_buy_of_a_held_coin_is_refused(world):
+    assert world.buy()[0] == 0
+    code, out = world.buy()
+    assert code == 1 and "already_held" in out["codes"]
+
+
+def test_dry_sends_nothing_and_writes_a_note(world):
+    code, out = world.buy("--dry")
+    assert code == 0 and out["outcome"] == "dry_run" and out["sent"] is False
+    assert world.client.submitted == [] and world.built == 0
+    assert world.kinds() == ["note"] and world.msgs() == ["dry_run"]
+
+
+def _no_send(world, code, out, want):
+    assert code == 1 and out["outcome"] == "refused" and out["sent"] is False and want in out["codes"], out
+    assert world.client.submitted == [] and world.built == 0
+    assert "order" not in world.kinds() and "decision" not in world.kinds()
+    ref = [r for r in world.records() if r["kind"] == "refusal"]
+    assert ref and want in ref[-1]["payload"]["codes"] and out["record_written"] is True
+
+
+def test_refusal_decision_missing(world):
+    code, out, _ = world.run("buy", "--decision", str(world.tmp / "nope.json"))
+    _no_send(world, code, out, "decision_missing")
+
+
+def test_refusal_decision_invalid_and_bad_levels(world):
+    code, out = world.buy(extra="x")
+    _no_send(world, code, out, "decision_invalid")
+    code, out = world.buy(stop=50500)
+    _no_send(world, code, out, "bad_levels")
+    code, out = world.buy(symbol="BTCUSD")
+    _no_send(world, code, out, "decision_invalid")
+
+
+@pytest.mark.parametrize("hh,mm", [(12, 59), (20, 30), (22, 0)])
+def test_refusal_outside_the_entry_window(world, hh, mm):
+    world.clock.t = datetime(2026, 12, 11, hh, mm, tzinfo=UTC) - timedelta(seconds=10)
+    code, out = world.buy()
+    _no_send(world, code, out, "outside_entry_window")
+
+
+def test_entry_window_edges_are_open(world):
+    world.clock.t = datetime(2026, 12, 11, 20, 29, 40, tzinfo=UTC)
+    assert world.buy("--dry")[0] == 0
+
+
+def test_refusal_halt_latch(world):
+    world.clock.t = NOW - timedelta(hours=1)
+    ledger_mod.Ledger(world.ledger_path).append("note", {"msg": "safety_latch_set", "latch": "halt",
+                                                         "broker": "alpaca_paper_cdt"})
+    world.clock.t = NOW
+    code, out = world.buy()
+    assert code == 1 and "latch" in out["codes"] and world.client.submitted == []
+
+
+def test_refusal_trades_cap(world):
+    world.config(max_trades_per_day=1)
+    assert world.buy()[0] == 0
+    world.client.orders.clear()
+    ledger_mod.Ledger(world.ledger_path).append("refusal", {"broker": "alpaca_paper_cdt", "client_order_id": "x"})
+    code, out = world.buy(symbol="BTC/USD")
+    assert code == 1 and "max_trades" in out["codes"]
+
+
+def test_refusal_coin_not_tradable_or_coin_list_unreadable(world):
+    world.coins_answer = {}
+    code, out = world.buy()
+    _no_send(world, code, out, "not_tradable")
+    world.coins_answer = RuntimeError("boom")
+    code, out = world.buy()
+    _no_send(world, code, out, "not_tradable")
+
+
+def test_refusal_quote_stale_crossed_unavailable_and_far_ask(world):
+    world.quote_answer = world.good_quote(age=61)
+    _no_send(world, *world.buy(), "quote_stale")
+    world.quote_answer = world.good_quote(bid="50010", ask="50000")
+    _no_send(world, *world.buy(), "quote_crossed")
+    world.quote_answer = RuntimeError("down")
+    _no_send(world, *world.buy(), "quote_unavailable")
+    # entry 50000, stop 49000.37: the risk is 999.63; 10% of it is 99.963
+    world.quote_answer = world.good_quote(bid="50100", ask="50100")
+    _no_send(world, *world.buy(), "price_moved")
+    world.quote_answer = world.good_quote(bid="50090", ask="50099")
+    assert world.buy("--dry")[0] == 0
+
+
+def test_refusal_sizing_gives_zero(world):
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("1"), Decimal("0.000001"), Decimal("0.1"))}
+    code, out = world.buy()
+    _no_send(world, code, out, "below_min_order_size")
+
+
+def test_refusal_governor(world, tmp_path):
+    lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text(encoding="utf-8"))
+    lim["blocked_symbols"] = ["BTC"]
+    p = tmp_path / "limits.yaml"
+    p.write_text(yaml.safe_dump(lim), encoding="utf-8")
+    world.deps.limits_path = p
+    code, out = world.buy()
+    _no_send(world, code, out, "governor")
+
+
+def test_refusal_ledger_unreadable(world):
+    world.ledger_path.write_text("not json\n", encoding="utf-8")
+    code, out = world.buy()
+    assert code == 1 and out["outcome"] == "refused" and "ledger_unreadable" in out["codes"]
+    assert world.client.submitted == []
+
+
+def test_refusal_config_unreadable(world):
+    world.deps.config_path = world.tmp / "missing.yaml"
+    code, out = world.buy()
+    assert code == 1 and "config_unreadable" in out["codes"] and world.client.submitted == []
+
+
+def test_refusal_stop_flag_from_the_adapter(world):
+    (world.tmp / "NOSTOP").write_text("x")
+    code, out = world.buy()
+    assert code == 1 and "adapter_refused" in out["codes"] and world.client.submitted == []
+    assert world.kinds().count("decision") == 1      # the decision is on record even though the adapter refused
+
+
+def test_stop_cannot_be_placed_is_loud_and_exit_1(world):
+    world.client.reject_stop = True
+    code, out = world.buy()
+    assert code == 1 and out["outcome"] == "filled" and out["stop_missing"] is True and "STOP MISSING" in out["loud"]
+    assert out["stop"]["placed"] is False and world.notes("stop_placed") == []
+
+
+def test_stop_send_raising_is_flagged_missing_and_not_resent(world):
+    real = world.client.submit_order
+
+    def boom(order_data):
+        if order_data["type"] == "stop_limit":
+            raise TimeoutError("net")
+        return real(order_data)
+    world.client.submit_order = boom
+    code, out = world.buy()
+    assert code == 1 and out["stop_missing"] is True and out["stop"].get("unknown") is True
+
+
+def test_buy_that_is_not_filled_yet_is_pending_and_refresh_places_the_stop(world):
+    real = world.client.submit_order
+    state = {"first": True}
+
+    def slow(order_data):
+        o = real(order_data)
+        if state["first"]:
+            state["first"] = False
+            o.status, o.filled_qty, o.filled_avg_price = NS(value="accepted"), "0", None
+        return o
+    world.client.submit_order = slow
+    code, out = world.buy()
+    assert code == 0 and out["outcome"] == "pending" and len(world.client.submitted) == 1
+    o = world.client.orders["o-1"]
+    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.010003", "50000"
+    code, out, _ = world.run("refresh")
+    assert code == 0 and out["fills"] and out["stops"][0]["action"] == "placed"
+    assert world.client.submitted[-1]["qty"] == "0.009977" and len(world.notes("stop_placed")) == 1
+
+
+def test_sell_target_cancels_the_stop_confirms_then_sells(world):
+    assert world.buy()[0] == 0
+    world.trade_price = Decimal("52000")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 0 and out["outcome"] == "sold", out
+    assert world.client.cancelled == ["o-2"] and world.client.orders["o-2"].status.value == "canceled"
+    sell = world.client.submitted[-1]
+    assert sell["side"] == "sell" and sell["type"] == "market" and sell["qty"] == "0.009977"
+    seq = world.msgs()
+    assert seq.index("stop_cancelled") < seq.index("target_sell")
+    fills = [r["payload"] for r in world.records() if r["kind"] == "fill"]
+    assert fills[-1]["side"] == "sell" and fills[-1]["client_order_id"] == out["client_order_id"]
+    order_recs = [r for r in world.records() if r["kind"] == "order"]
+    assert order_recs[-1]["payload"]["order"]["side"] == "sell"
+
+
+def test_sell_target_below_the_target_does_nothing(world):
+    assert world.buy()[0] == 0
+    n, n_rec = len(world.client.submitted), len(world.records())
+    world.trade_price = Decimal("51999")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 0 and out["outcome"] == "below_target"
+    assert len(world.client.submitted) == n and world.client.cancelled == [] and len(world.records()) == n_rec
+
+
+def test_sell_target_when_the_stop_already_filled(world):
+    assert world.buy()[0] == 0
+    stop = world.client.orders["o-2"]
+    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009977", "49000"
+    world.trade_price = Decimal("52000")
+    n = len(world.client.submitted)
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 0 and out["outcome"] == "stop_filled" and len(world.client.submitted) == n
+    sells = [r["payload"] for r in world.records() if r["kind"] == "fill" and r["payload"]["side"] == "sell"]
+    assert len(sells) == 1 and sells[0]["price"] == 49000.0
+    assert all(Decimal(q["qty"]) < Decimal("0.000001") for q in out["pot"]["positions"])
+
+
+def test_sell_target_does_not_sell_when_the_cancel_is_not_confirmed(world):
+    assert world.buy()[0] == 0
+    world.client.raise_on_cancel = True            # the stop stays "accepted"
+    world.trade_price = Decimal("52000")
+    n = len(world.client.submitted)
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 1 and "stop_not_canceled" in out["codes"] and len(world.client.submitted) == n
+
+
+def test_sell_target_now_needs_a_reason_and_sells_below_target(world):
+    assert world.buy()[0] == 0
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now")
+    assert code == 1 and "reason_missing" in out["codes"]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "momentum faded")
+    assert code == 0 and out["outcome"] == "sold" and out["early"] is True
+    assert world.notes("target_sell")[0]["reason"] == "momentum faded"
+
+
+def test_sell_target_of_a_coin_not_held_is_refused(world):
+    code, out, _ = world.run("sell-target", "--symbol", "ETH/USD", "--now", "--reason", "x")
+    assert code == 1 and "not_held" in out["codes"]
+
+
+def test_sell_target_market_sell_refused_puts_the_stop_back(world):
+    assert world.buy()[0] == 0
+    world.client.reject_market_sell = True
+    world.trade_price = Decimal("52000")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 1 and out["outcome"] == "refused" and out["stop"]["placed"] is True
+    assert out["stop_missing"] is False and len(world.client.stops()) == 2
+    assert world.client.submitted[-1]["type"] == "stop_limit"
+
+
+def test_refresh_replaces_a_missing_stop_and_leaves_a_live_one(world):
+    assert world.buy()[0] == 0
+    n = len(world.client.submitted)
+    code, out, _ = world.run("refresh")
+    assert code == 0 and out["stops"][0]["action"] == "live" and len(world.client.submitted) == n
+    world.client.orders["o-2"].status = NS(value="canceled")      # Alpaca no longer has the stop
+    code, out, _ = world.run("refresh")
+    assert code == 0 and out["stops"][0]["action"] == "placed" and out["stop_missing"] is False
+    new = world.client.submitted[-1]
+    assert new["type"] == "stop_limit" and new["qty"] == "0.009977" and new["stop_price"] == "49000.3"
+    assert len(world.notes("stop_placed")) == 2
+
+
+def test_refresh_reports_a_stop_that_cannot_be_replaced(world):
+    assert world.buy()[0] == 0
+    world.client.orders["o-2"].status = NS(value="canceled")
+    world.client.reject_stop = True
+    code, out, _ = world.run("refresh")
+    assert code == 1 and out["stop_missing"] is True and "STOP MISSING" in out["loud"]
+
+
+def test_refresh_writes_a_stop_fill(world):
+    assert world.buy()[0] == 0
+    stop = world.client.orders["o-2"]
+    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009977", "49000"
+    code, out, _ = world.run("refresh")
+    assert code == 0 and any(f["side"] == "sell" for f in out["fills"]) and all(Decimal(q["qty"]) < Decimal("0.000001") for q in out["pot"]["positions"])
+
+
+def test_status_reports_the_pot_and_writes_nothing(world):
+    code, out, _ = world.run("status")
+    assert code == 0 and Decimal(out["cash"]) == 2000 and out["in_session"] is True and out["entry_allowed"] is True
+    assert out["now_utc"].endswith("Z") and out["risk_usd"] == "10.0" and out["max_position_usd"] == "1000.0"
+    assert set(out["latches"]) == {"daily_loss_stop", "derisk", "halt"} and out["positions"] == []
+    assert not world.ledger_path.exists()
+    assert world.buy()[0] == 0
+    n = len(world.records())
+    code, out, _ = world.run("status")
+    pos = out["positions"][0]
+    assert pos["symbol"] == "BTC/USD" and Decimal(pos["qty"]) == Decimal("0.010003") * Decimal("0.9975") and pos["mark"] == "50000"
+    assert len(world.records()) == n
+    world.clock.t = datetime(2026, 12, 11, 22, 0, tzinfo=UTC)
+    _, out, _ = world.run("status")
+    assert out["in_session"] is False and out["entry_allowed"] is False
+
+
+def test_usage_errors_exit_2(world):
+    assert world.run("buy")[0] == 2
+    assert world.run("sell-target")[0] == 2
+    assert world.run("nothing")[0] == 2
+
+
+def test_output_never_carries_the_keys(world):
+    code, out, raw = world.run("status")
+    world.buy()
+    for cmd in (("refresh",), ("status",)):
+        _, _, raw = world.run(*cmd)
+        assert all(v not in raw for v in ENV.values())
+    assert all(v not in world.ledger_path.read_text(encoding="utf-8") for v in ENV.values())
+
+
+def test_a_broker_that_cannot_be_built_is_a_refusal(world):
+    def bad(*a):
+        raise aa.AdapterError("no keys")
+    world.deps.make_broker = bad
+    code, out = world.buy()
+    assert code == 1 and "broker_unavailable" in out["codes"] and "decision" not in world.kinds()
+
+
+# ---- the cannot-do-wrong static tests --------------------------------------------------------------------------------------
+
+def _tree():
+    return ast.parse((ROOT / "scripts" / "crypto_order.py").read_text(encoding="utf-8"))
+
+
+def test_nothing_imports_the_stock_track():
+    for p in (ROOT / "scripts" / "crypto_order.py", ROOT / "engine" / "cryptotrade" / "data.py"):
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.ImportFrom):
+                assert not (n.module or "").startswith("engine.daytrade") and not (
+                    n.module == "engine" and any(a.name == "daytrade" for a in n.names)), p
+            if isinstance(n, ast.Import):
+                assert not any(a.name.startswith("engine.daytrade") for a in n.names), p
+
+
+def test_script_is_paper_only_and_never_calls_cancel_stale_or_the_stock_methods():
+    src = (ROOT / "scripts" / "crypto_order.py").read_text(encoding="utf-8")
+    assert "paper=True" in src and "paper=False" not in src and "paper=paper" not in src
+    for word in ("BASE_URL", "base_url", "api.alpaca.markets"):
+        assert word not in src
+    names = {n.attr for n in ast.walk(_tree()) if isinstance(n, ast.Attribute)} | \
+            {n.id for n in ast.walk(_tree()) if isinstance(n, ast.Name)}
+    assert not names & {"cancel_stale", "submit_bracket", "sell_by_prefix", "cancel_by_id", "submit_order",
+                        "close_position", "close_all_positions", "cancel_orders"}
+
+
+def test_ledger_kinds_are_the_closed_set_so_crypto_records_are_notes(world):
+    assert world.buy()[0] == 0
+    assert set(world.kinds()) <= set(ledger_mod.KINDS) and "stop_placed" not in world.kinds()
+
+
+# ---- engine/cryptotrade/data.py -------------------------------------------------------------------------------------------
+
+def test_data_reads_quote_trade_and_bars_through_an_injected_client(monkeypatch):
+    from engine.cryptotrade import data
+    monkeypatch.setattr(data, "request_factory", lambda kind, symbol, **kw: (kind, symbol, kw))
+    t = datetime(2026, 12, 11, 14, 0, tzinfo=UTC)
+
+    class C:
+        def get_crypto_latest_quote(self, req, feed=None):
+            assert feed == "us"
+            return {"BTC/USD": NS(bid_price=49995.5, ask_price=50000, bid_size=1, ask_size=2, timestamp=t)}
+
+        def get_crypto_latest_trade(self, req, feed=None):
+            return {"BTC/USD": NS(price=50001, size=0.5, timestamp=t)}
+
+        def get_crypto_bars(self, req, feed=None):
+            b = NS(timestamp=t, open=1, high=2, low=0.5, close=1.5, volume=10)
+            return NS(data={"BTC/USD": [b]})
+    q = data.latest_quote("BTC/USD", client=C())
+    assert q["bid"] == Decimal("49995.5") and q["ask"] == Decimal("50000") and q["time"] == t
+    assert data.latest_trade("BTC/USD", client=C())["price"] == Decimal("50001")
+    bars = data.bars("BTC/USD", t - timedelta(hours=1), t, "5Min", client=C())
+    assert bars[0]["close"] == Decimal("1.5")
+    with pytest.raises(data.DataError):
+        data.bars("BTC/USD", t, t, "7Weeks", client=C())
+    with pytest.raises(data.DataError):
+        data.latest_quote("ETH/USD", client=C())

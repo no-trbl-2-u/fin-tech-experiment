@@ -1,0 +1,856 @@
+"""The ONE way a crypto day-trading paper order is sent (spec 37, chunk 37.6, A6; ADR-0056, ADR-0049).
+
+  python3 scripts/crypto_order.py [--ledger PATH] status
+  python3 scripts/crypto_order.py [--ledger PATH] buy --decision decision.json [--dry]
+  python3 scripts/crypto_order.py [--ledger PATH] sell-target --symbol BTC/USD [--now --reason TEXT]
+  python3 scripts/crypto_order.py [--ledger PATH] refresh
+
+Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
+decision record, sends a market buy to the Alpaca PAPER endpoint, follows it to the fill and places the coin's resting
+stop-limit sell; it fails closed: anything it cannot read or check is a refusal. Long only, fractional coins, UTC. The
+AI session is told to place an order by no other means. Alpaca has no bracket for crypto, so there is no target order:
+the session calls `sell-target` when the price is there.
+
+  status       the pot's state as JSON (cash, equity, positions with quantity, average entry and resting stop, latches,
+               risk_usd, max_position_usd, the UTC clock, in_session, entry_allowed). Writes nothing.
+  buy          refuses, sends nothing, writes a `refusal` record, prints the reasons and exits 1 when: the decision is
+               missing or invalid; it is outside the entry window; a latch is set or the trades cap is reached; the coin
+               is already held or is not on Alpaca's tradable list; the latest quote is over 60 s old, crossed, or its
+               ask is more than 10% of the risk (entry - stop) above the entry; sizing gives nothing; the governor
+               refuses; anything cannot be read. Otherwise the `decision` record goes into the ledger FIRST (client
+               order id `cdt-<UTC date>-<n>-<uuid8>`), then the market buy is sent and followed (bounded polls) until
+               it fills; the adapter writes the `order` and `fill` records; the resting stop-limit sell for the HELD
+               quantity (net of the coin fee, floored to the coin's increment) goes out and `stop_placed` is written.
+               If the stop cannot be placed the output says `stop_missing: true` and the exit is 1. --dry does all
+               but the sends and writes a `dry_run` note (it counts as no trade).
+  sell-target  for a held coin: reads the latest trade; at or above the decision's target (or with --now and a
+               --reason: the session's own call to leave early) it cancels the resting stop, confirms the cancel, writes
+               `stop_cancelled`, then sells the held quantity at market (`target_sell`, then the adapter's records) and
+               follows the fill. A stop that turns out filled is recorded and nothing is sold. If the market sell is
+               refused, the stop is put back.
+  refresh      asks Alpaca about the ledger's open orders and writes their fills (buys, stops, sells); for every held
+               coin with no live resting stop, places one (`stop_placed`), adopting a live one the ledger lacks.
+
+Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or
+a failure (an unprotected position is always 1); 2 a usage error or an unexpected error.
+Output is one JSON object on stdout. A client exception is named by its type only; keys are never read here, put in a
+record or printed. There is no option for an account, an endpoint or real money: the broker is built with paper=True
+and the ledger path is the one argument. `cancel_stale` is never called: it would cancel a resting stop.
+"""
+import argparse
+import dataclasses
+import json
+import os
+import sys
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import ROUND_FLOOR, Decimal
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from engine import envkeys, governor  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker  # noqa: E402
+from engine.broker import Fill, Pending, Rejection  # noqa: E402
+from engine.cryptotrade import coins as coinlist  # noqa: E402
+from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade import data as cdata  # noqa: E402
+from engine.cryptotrade import decision as dec  # noqa: E402
+from engine.cryptotrade import pot  # noqa: E402
+from engine.ledger import Ledger  # noqa: E402
+
+UTC = timezone.utc
+DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"      # data/cryptotrade/ is git-ignored
+SOURCE = "crypto_order"
+ASK_TOLERANCE_OF_RISK = Decimal("0.10")    # the ask may sit this share of the risk above the entry
+QUOTE_MAX_AGE_SECONDS = 60
+TRADE_MAX_AGE_SECONDS = 120                # a target sell needs a trade price no older than this
+POLLS = 15                                 # follow an order up to POLLS reads, POLL_WAIT_S apart (about 30 s)
+POLL_WAIT_S = 2.0
+STALE_MINUTES = 30
+FINAL = ("filled", "canceled", "expired", "rejected", "replaced")
+
+
+class UsageError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise UsageError(f"usage: {message}")
+
+
+def _parser():
+    ap = _Parser(prog="crypto_order.py", description=__doc__.split("\n")[0])
+    ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file")
+    sub = ap.add_subparsers(dest="command", required=True, parser_class=_Parser)
+    sub.add_parser("status")
+    b = sub.add_parser("buy")
+    b.add_argument("--decision", required=True, help="the decision record: a JSON file")
+    b.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
+    s = sub.add_parser("sell-target")
+    s.add_argument("--symbol", required=True, help="the held coin, like BTC/USD")
+    s.add_argument("--now", action="store_true", help="sell now, below the target (needs --reason)")
+    s.add_argument("--reason", help="why the session leaves early (with --now)")
+    sub.add_parser("refresh")
+    return ap
+
+
+# ---- what is injected in tests, and what is real ---------------------------------------------------------------------
+
+def default_broker(ledger, limits, cfg, stop_path, env=None):
+    """The paper broker for the pot: paper=True always, the config's broker name in every record. Keys come from the
+    environment inside the adapter, which refuses without a pair and never stores or prints them."""
+    return AlpacaPaperBroker(ledger, limits, cfg.pot_usd, paper=True, stop_path=stop_path, broker_name=cfg.broker,
+                             env=env)
+
+
+@dataclass
+class Deps:
+    now: object = None            # () -> aware datetime
+    quote: object = None          # (symbol) -> engine.cryptotrade.data.latest_quote's dict
+    trade: object = None          # (symbol) -> engine.cryptotrade.data.latest_trade's dict
+    coins: object = None          # (cfg) -> {symbol: CoinSpec}
+    make_broker: object = None    # (ledger, limits, cfg, stop_path) -> a broker
+    sleep: object = None
+    polls: int = POLLS
+    poll_wait: float = POLL_WAIT_S
+    config_path: object = cconfig.CONFIG_PATH
+    limits_path: object = cconfig.LIMITS_PATH
+    costs_path: object = cconfig.COSTS_PATH
+    stop_path: object = DEFAULT_STOP_PATH
+
+
+def _fill_deps(d, env):
+    def real_coins(cfg):  # pragma: no cover - needs alpaca-py and keys
+        from alpaca.trading.client import TradingClient
+        key, secret = envkeys.resolve(env)
+        if not key or not secret:
+            raise RuntimeError("no keys")
+        return coinlist.fetch_coins(TradingClient(key, secret, paper=True), cfg)
+
+    return dataclasses.replace(
+        d, now=d.now or (lambda: datetime.now(UTC)), quote=d.quote or cdata.latest_quote,
+        trade=d.trade or cdata.latest_trade, coins=d.coins or real_coins,
+        make_broker=d.make_broker or (lambda ledger, limits, cfg, stop_path:
+                                      default_broker(ledger, limits, cfg, stop_path, env)),
+        sleep=d.sleep or time.sleep)
+
+
+# ---- small helpers -----------------------------------------------------------------------------------------------------
+
+def _stamp(t):
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _ensure_dir(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+
+
+def _dec(x):
+    return x if isinstance(x, Decimal) else Decimal(str(x))
+
+
+def _floor_to(x, step):
+    return (_dec(x) / step).to_integral_value(rounding=ROUND_FLOOR) * step
+
+
+def _plain(x):
+    return format(_dec(x), "f")
+
+
+class Reasons:
+    """The refusal's reasons, each a stable code and a sentence."""
+
+    def __init__(self):
+        self.items = []
+
+    def add(self, code, message):
+        self.items.append((code, message))
+
+    def __bool__(self):
+        return bool(self.items)
+
+    @property
+    def codes(self):
+        out = []
+        for c, _ in self.items:
+            if c not in out:
+                out.append(c)
+        return out
+
+    @property
+    def messages(self):
+        return [f"{c}: {m}" for c, m in self.items]
+
+
+def _write(ledger, kind, payload, ledger_path):
+    """Append one record. True when it is on disk. Never raises: a ledger that cannot be written is reported."""
+    try:
+        _ensure_dir(ledger_path)
+        ledger.append(kind, payload)
+        return True
+    except Exception:
+        return False
+
+
+def _note(ledger, msg, payload, ledger_path):
+    """A crypto-pot record kept as a ledger `note` with payload msg (the ledger's kinds are closed): stop_placed,
+    stop_cancelled, target_sell, dry_run."""
+    return _write(ledger, "note", {"msg": msg, **payload}, ledger_path)
+
+
+def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
+    """Write the refusal record (best effort) and return (result, 1). Sends nothing."""
+    payload = {"source": SOURCE, "broker": broker, "command": a.command, "dry": bool(getattr(a, "dry", False)),
+               "reasons": reasons.messages, "codes": reasons.codes,
+               "decision": decision.record() if decision is not None else (getattr(err, "obj", None))}
+    if decision is None and getattr(err, "text", None) is not None:
+        payload["decision_text"] = err.text
+    payload.update({k: v for k, v in extra.items() if k in ("symbol",)})
+    written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
+    res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
+           "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
+           "fetched_at": _stamp(now), **extra}
+    return res, 1
+
+
+def _pot_summary(s, marks=None):
+    marks = marks or {}
+    return {"ok": s.ok, "reason": s.reason, "as_of": _stamp(s.as_of), "session_date": s.session_date,
+            "broker": s.broker, "pot_usd": s.pot_usd, "cash": s.cash, "equity": s.equity,
+            "equity_basis": s.equity_basis,
+            "positions": [{"symbol": p.symbol, "qty": p.qty, "avg_entry": p.avg_entry, "stop": p.stop,
+                           "mark": marks.get(p.symbol)} for p in s.positions],
+            "realized_today": s.realized_today, "realized_total": s.realized_total, "unrealized": s.unrealized,
+            "trades_today": s.trades_today, "orders_today": s.orders_today,
+            "loss_today_usd": s.loss_today_usd, "daily_loss_limit_usd": s.daily_loss_limit_usd,
+            "peak_equity": s.peak_equity, "drawdown_pct": s.drawdown_pct,
+            "latches": s.latches, "entries_blocked": s.entries_blocked, "block_reasons": list(s.block_reasons),
+            "risk_usd": s.risk_usd, "max_position_usd": s.max_position_usd,
+            "latch_note_pending": bool(s.latch_notes()), "warnings": list(s.warnings)}
+
+
+def _write_latch_notes(ledger, state, ledger_path):
+    """Put a latch the pot has tripped into the ledger (engine.safety's own note shape)."""
+    if state is None or not state.ok:
+        return
+    for kind, payload in state.latch_notes():
+        _write(ledger, kind, payload, ledger_path)
+
+
+def _load_config(d):
+    try:
+        cfg = cconfig.load(d.config_path, d.limits_path, d.costs_path)
+        limits = governor.load_limits(d.limits_path)
+        # The pot's own caps, as the stock pot does (ADR-0053): config/limits.yaml is not edited.
+        limits = {**limits, "max_position_pct": cfg.max_position_pct, "risk_per_trade_pct": cfg.risk_per_trade_pct}
+    except (cconfig.CryptoTradeConfigError, governor.LimitsError, OSError) as e:
+        return None, None, f"{type(e).__name__}: {e}"[:300]
+    return cfg, limits, None
+
+
+def _gov_state(s):
+    """The account_state dict engine.governor.check wants, for the pot alone (not the whole account)."""
+    g = {"equity": max(0.0, float(s.equity)), "cash": float(s.cash),
+         "positions": {p.symbol: float(p.qty) for p in s.positions},
+         "cumulative_loss_usd": max(0.0, float(s.pot_usd - s.equity)),
+         "today_loss_usd": float(s.loss_today_usd), "orders_today": int(s.orders_today),
+         "derisk": bool(s.derisk), "halt_latched": bool(s.halt_latched)}
+    if s.peak_equity and s.peak_equity > 0:
+        g["peak_equity"] = float(s.peak_equity)
+    return g
+
+
+def _clock_fields(cfg, now):
+    t = now.astimezone(UTC).time().replace(microsecond=0)
+    return {"now_utc": _stamp(now), "in_session": cfg.in_session(t), "entry_allowed": cfg.entry_allowed(t),
+            "session": {"start": f"{cfg.session_start:%H:%M}", "last_entry": f"{cfg.last_entry:%H:%M}",
+                        "end": f"{cfg.session_end:%H:%M}", "flat_from": f"{cfg.flat_from:%H:%M}"}}
+
+
+def _spec_for(d, cfg, symbol):
+    """(CoinSpec or None, error text or None) from Alpaca's tradable list."""
+    try:
+        coins = d.coins(cfg)
+    except Exception as e:
+        return None, f"the coin list could not be read ({type(e).__name__})"
+    spec = coins.get(symbol)
+    return spec, None if spec is not None else f"{symbol} is not on Alpaca's tradable USD coin list"
+
+
+def _build_broker(d, ledger, limits, cfg):
+    return d.make_broker(ledger, limits, cfg, d.stop_path)
+
+
+def _records(ledger, cfg):
+    return [r for r in ledger if isinstance(r.get("payload"), dict) and r["payload"].get("broker") == cfg.broker]
+
+
+def _coid_summary(ledger, coid):
+    """What the ledger says of one order: filled quantity (Decimal), average price, whether it is final, its status."""
+    qty = notional = Decimal(0)
+    final, status = False, None
+    for r in ledger:
+        p = r["payload"]
+        if not isinstance(p, dict) or p.get("client_order_id") != coid:
+            continue
+        if r["kind"] == "fill":
+            q, px = Decimal(str(p["qty"])), Decimal(str(p["price"]))
+            qty, notional = qty + q, notional + q * px
+            status = p.get("status", status)
+            if p.get("status") == "filled":
+                final = True
+        elif r["kind"] == "note" and p.get("msg") == "order_final":
+            final, status = True, p.get("status")
+        elif r["kind"] == "refusal":
+            final, status = True, "refused"
+    return {"qty": qty, "price": (notional / qty) if qty > 0 else None, "final": final, "status": status}
+
+
+def _follow(broker, ledger, coid, d):
+    """Poll one order until it is final or the polls are used. Returns _coid_summary of it."""
+    s = _coid_summary(ledger, coid)
+    for i in range(max(0, d.polls)):
+        if s["final"]:
+            break
+        d.sleep(d.poll_wait)
+        try:
+            broker.refresh_pending(STALE_MINUTES, now=d.now())
+        except Exception:
+            pass
+        s = _coid_summary(ledger, coid)
+    return s
+
+
+def _held_qty(broker, cfg, state, sym, spec, now):
+    """(quantity to sell, the pot's own quantity): the least of the pot's ledger and Alpaca's own fills for the prefix
+    (net of the coin fee), floored to the coin's increment."""
+    p = state.positions_by_symbol().get(sym)
+    pot_q = p.qty if p is not None else None
+    adapter_q = None
+    try:
+        adapter_q = broker.crypto_positions_by_prefix(cfg.client_order_id_prefix, str(cfg.fee_taker_bps),
+                                                      now=now).get(sym, {}).get("net_qty")
+    except Exception:
+        adapter_q = None
+    cands = [q for q in (pot_q, adapter_q) if q is not None]
+    if not cands:
+        return Decimal(0), pot_q
+    step = spec.min_trade_increment if spec is not None else Decimal(1).scaleb(-cfg.quantity_decimals)
+    return _floor_to(min(cands), step), pot_q
+
+
+def _is_dust(p, spec, cfg):
+    """A position below the coin's minimum order after flooring to its increment (what a floored stop sale leaves
+    behind): nothing can be sold or protected."""
+    if spec is None:
+        return False
+    return _floor_to(p.qty, spec.min_trade_increment) < spec.min_order_size
+
+
+def _live_stops(broker, cfg, sym, now):
+    """The sell stop orders still open at Alpaca for `sym` under the prefix. Raises when Alpaca cannot be read."""
+    return [o for o in broker.open_orders_by_prefix(cfg.client_order_id_prefix, now=now)
+            if o["symbol"] == sym and o["side"] == "sell" and (o.get("type") or "") in ("stop_limit", "stop")]
+
+
+def _stop_levels(ledger, cfg, sym):
+    """(stop, parent coid) for a coin: the latest decision record's stop (the plan), else the last stop_placed."""
+    stop = parent = None
+    for r in _records(ledger, cfg):
+        p = r["payload"]
+        if r["kind"] == "decision" and isinstance(p.get("decision"), dict) and p["decision"].get("symbol") == sym:
+            stop, parent = Decimal(repr(float(p["decision"]["stop"]))), p.get("client_order_id")
+        elif r["kind"] == "note" and p.get("msg") == "stop_placed" and p.get("symbol") == sym and p.get("stop_price") is not None:
+            stop = stop if stop is not None else Decimal(str(p["stop_price"]))
+    return stop, parent
+
+
+def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_path, coid=None):
+    """Place the resting stop-limit sell for what the pot holds. Returns a dict: placed, plus why not when not."""
+    now = d.now()
+    out = {"placed": False, "symbol": sym, "parent_client_order_id": parent}
+    try:
+        stop_f = coinlist.floor_price(stop, spec.price_increment)
+        lim = Decimal(repr(cfg.stop_limit_price(float(stop_f))))
+        limit_f = min(coinlist.floor_price(lim, spec.price_increment), stop_f)
+    except (ValueError, ArithmeticError) as e:
+        return {**out, "reason": f"stop or limit price unusable ({type(e).__name__})"}
+    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    out.update(stop_price=stop_f, limit_price=limit_f, qty=qty)
+    if pot_q is None or qty <= 0 or qty < spec.min_order_size:
+        return {**out, "reason": f"nothing to protect: the held quantity {qty} is below the coin's minimum order"}
+    coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
+    out["client_order_id"] = coid
+    try:
+        res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q)
+    except Exception as e:
+        return {**out, "reason": f"the stop send raised {type(e).__name__}: it may exist; run refresh, "
+                                 "do not send it again", "unknown": True}
+    if isinstance(res, Rejection):
+        return {**out, "reason": f"{res.source}: " + "; ".join(res.reasons)}
+    if isinstance(res, Fill):
+        return {**out, "placed": True, "filled": True, "order_id": res.order_id}
+    if isinstance(res, Pending) and res.status == UNKNOWN:
+        return {**out, "reason": "the stop send raised: Alpaca may have it. Run refresh; do not send it again",
+                "unknown": True}
+    rec = {"broker": cfg.broker, "client_order_id": coid, "parent_client_order_id": parent, "symbol": sym,
+           "stop_price": _plain(stop_f), "limit_price": _plain(limit_f), "qty": _plain(qty),
+           "order_id": res.order_id}
+    if not _note(ledger, "stop_placed", rec, ledger_path):
+        return {**out, "placed": True, "order_id": res.order_id, "record_written": False,
+                "reason": "the stop is at Alpaca but stop_placed could not be written: run refresh"}
+    return {**out, "placed": True, "order_id": res.order_id, "record_written": True}
+
+
+# ---- status ----------------------------------------------------------------------------------------------------------------
+
+def _status(a, d):
+    now = d.now()
+    cfg, _limits, err = _load_config(d)
+    if cfg is None:
+        return {"command": "status", "ok": False, "entries_blocked": True, "error": "config_unreadable",
+                "reason": err, "fetched_at": _stamp(now)}, 1
+    state = pot.from_ledger(a.ledger, cfg, now)
+    marks = {}
+    for p in state.positions:                 # a mark is best effort: status still answers without one
+        try:
+            marks[p.symbol] = d.trade(p.symbol)["price"]
+        except Exception:
+            pass
+    if marks and state.ok:
+        state = pot.from_ledger(a.ledger, cfg, now, marks)
+    out = _pot_summary(state, marks)
+    out.update(command="status", max_trades_per_day=cfg.max_trades_per_day, fetched_at=_stamp(now),
+               **_clock_fields(cfg, now))
+    return out, 0 if state.ok else 1
+
+
+# ---- buy -------------------------------------------------------------------------------------------------------------------
+
+def _decision_code(err):
+    return "bad_levels" if any(p.startswith("levels:") for p in err.problems) else "decision_invalid"
+
+
+def _check_pot(state, cfg, reasons):
+    if "max_trades_per_day" in state.block_reasons:
+        reasons.add("max_trades", f"{state.trades_today} of {cfg.max_trades_per_day} trades are taken today")
+    if state.halt_latched:
+        reasons.add("latch", "the drawdown halt is latched: no new entry until the owner clears it")
+    if state.daily_loss_stop:
+        reasons.add("latch", f"daily_loss_stop: today's loss of ${state.loss_today_usd:.2f} is at the limit "
+                             f"(${state.daily_loss_limit_usd:.2f}); no new entry today")
+
+
+def _check_quote(q, dd, now, reasons):
+    """Refuse a quote that is missing, stale, crossed or has moved away from the decision. Returns the ask when usable."""
+    try:
+        bid, ask, qt = _dec(q["bid"]), _dec(q["ask"]), q["time"]
+        age = (now - qt).total_seconds()
+    except Exception:
+        reasons.add("quote_unavailable", "the quote has no usable bid, ask and time")
+        return None
+    if bid <= 0 or ask <= 0:
+        reasons.add("quote_unavailable", "the quote has no usable bid and ask")
+        return None
+    if ask < bid:
+        reasons.add("quote_crossed", f"the book is crossed (bid {bid}, ask {ask})")
+        return None
+    if age > QUOTE_MAX_AGE_SECONDS or age < -QUOTE_MAX_AGE_SECONDS:
+        reasons.add("quote_stale", f"the quote is {age:.0f} s old (the limit is {QUOTE_MAX_AGE_SECONDS} s)")
+        return None
+    tol = (dd.entry - dd.stop) * ASK_TOLERANCE_OF_RISK
+    if ask > dd.entry + tol:
+        reasons.add("price_moved", f"the ask {ask} is more than {tol} above the decision's entry {dd.entry} "
+                                   "(10% of the risk)")
+    if ask >= dd.target:
+        reasons.add("price_moved", f"the ask {ask} is at or above the target {dd.target}")
+    if bid <= dd.stop:
+        reasons.add("price_moved", f"the bid {bid} is at or below the stop {dd.stop}")
+    return ask
+
+
+def _buy(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r = Reasons()
+        r.add("config_unreadable", cfg_err)
+        ledger = Ledger(a.ledger) if Path(a.ledger).exists() else None
+        return _refusal(a, ledger, cconfig.FIXED["broker"], r, now)
+    ledger = Ledger(a.ledger)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r = Reasons()
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no order")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    try:
+        return _buy_checked(a, d, now, cfg, limits, ledger, state)
+    finally:
+        _write_latch_notes(ledger, state, a.ledger)
+
+
+def _buy_checked(a, d, now, cfg, limits, ledger, state):
+    r = Reasons()
+    dd, derr = None, None
+    try:
+        dd = dec.load(a.decision, now)
+    except dec.DecisionMissing as e:
+        derr = e
+        r.add("decision_missing", "there is no decision record at that path: write it first")
+    except dec.DecisionError as e:
+        derr = e
+        for p in e.problems:
+            r.add(_decision_code(e) if p.startswith("levels:") else "decision_invalid", p)
+    t = now.astimezone(UTC).time()
+    if not cfg.entry_allowed(t):
+        r.add("outside_entry_window", f"it is {t:%H:%M:%S} UTC; entries run from {cfg.session_start:%H:%M} until "
+                                      f"{cfg.last_entry:%H:%M} UTC")
+    _check_pot(state, cfg, r)
+    if dd is not None and dd.symbol in state.positions_by_symbol():
+        r.add("already_held", f"{dd.symbol} is already held: one position a coin (its stop covers the whole of it)")
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd, err=derr)
+
+    spec, why = _spec_for(d, cfg, dd.symbol)
+    if spec is None:
+        r.add("not_tradable", why)
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    try:
+        q = d.quote(dd.symbol)
+        if not isinstance(q, dict):
+            raise TypeError("quote")
+    except Exception as e:
+        r.add("quote_unavailable", f"no quote for {dd.symbol} ({type(e).__name__}); no order without one")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    ask = _check_quote(q, dd, now, r)
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    basis = max(dd.entry, ask)        # risk is judged from the dearer of the plan and the price the buy will meet
+    f = Decimal(str(cfg.derisk_exposure_factor)) if state.derisk else Decimal(1)
+    sized_cfg = dataclasses.replace(cfg, risk_per_trade_pct=float(Decimal(str(cfg.risk_per_trade_pct)) * f),
+                                    max_position_pct=float(Decimal(str(cfg.max_position_pct)) * f))
+    qty, decided = dec.size_order(basis, dd.stop, state.equity, state.cash, sized_cfg, spec)
+    if qty <= 0:
+        r.add(decided, f"sizing gives no order ({decided}): risk ${state.risk_usd:.2f}, cap "
+                       f"${state.max_position_usd:.2f}, cash ${state.cash:.2f}, basis {basis}, stop {dd.stop}")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    gs = _gov_state(state)
+    order = {"symbol": dd.symbol, "asset_class": "crypto", "side": "buy", "qty": float(qty),
+             "est_price": float(basis), "order_type": "market", "stop_price": float(dd.stop)}
+    verdict = governor.check(order, gs, limits)
+    if not verdict.allowed:
+        for w in verdict.reasons:
+            r.add("governor", w)
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+
+    coid = f"{cfg.client_order_id_prefix}{state.session_date}-{state.trades_today + 1}-{uuid.uuid4().hex[:8]}"
+    shown = {"command": "buy", "dry": bool(a.dry), "symbol": dd.symbol, "client_order_id": coid, "qty": qty,
+             "entry": dd.entry, "stop": dd.stop, "target": dd.target, "basis": basis, "decided_by": decided,
+             "risk_usd": state.risk_usd, "notional_usd": qty * basis, "fetched_at": _stamp(now)}
+    body = {"broker": cfg.broker, "client_order_id": coid, "decision": dd.record(), "qty": _plain(qty),
+            "decided_by": decided, "basis": _plain(basis),
+            "quote": {"bid": _plain(q["bid"]), "ask": _plain(q["ask"]), "time": _stamp(q["time"])},
+            "pot": {"session_date": state.session_date, "cash": _plain(state.cash), "equity": _plain(state.equity),
+                    "trades_today": state.trades_today}}
+
+    if a.dry:
+        if not _note(ledger, "dry_run", body, a.ledger):
+            r.add("ledger_write_failed", "the dry_run note could not be written")
+            return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+        return {**shown, "outcome": "dry_run", "sent": False, "record_written": True, "reasons": [], "codes": []}, 0
+
+    try:
+        broker = _build_broker(d, ledger, limits, cfg)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    if not _write(ledger, "decision", body, a.ledger):         # the decision first; no record, no order
+        r.add("ledger_write_failed", "the decision record could not be written to the ledger; no order sent")
+        return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+    try:
+        res = broker.submit_crypto_buy(dd.symbol, qty, coid, est_price=basis, stop_price=dd.stop, gov_state=gs)
+    except Exception as e:
+        # Something raised after the order may have been sent. Do not retry: look it up with `refresh`.
+        r.add("send_failed", f"the send raised {type(e).__name__}; the order may have been sent: run refresh, "
+                             "do not send again")
+        res_out, _ = _refusal(a, ledger, cfg.broker, r, now, decision=dd)
+        res_out.update(shown, outcome="unknown", sent=None)
+        return res_out, 1
+    if isinstance(res, Rejection):
+        for w in res.reasons:
+            r.add("adapter_refused", f"{res.source}: {w}")
+        return {**shown, "outcome": "refused", "sent": False, "reasons": r.messages, "codes": r.codes,
+                "record_written": True}, 1
+    unknown = isinstance(res, Pending) and res.status == UNKNOWN
+    s = _follow(broker, ledger, coid, d)
+    out = {**shown, "sent": True, "order_id": getattr(res, "order_id", None), "record_written": True,
+           "reasons": [], "codes": [], "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"]}
+    if unknown and s["qty"] <= 0 and not s["final"]:
+        return {**out, "outcome": "pending", "outcome_unknown": True, "stop_missing": False,
+                "note": "the send call raised: Alpaca may have the order. Run refresh; do not send it again."}, 1
+    if s["qty"] <= 0:
+        if s["final"]:
+            return {**out, "outcome": "not_filled", "stop_missing": False,
+                    "note": f"the order ended {s['status']} with nothing filled"}, 1
+        return {**out, "outcome": "pending", "stop_missing": False,
+                "note": "the buy is not filled yet: run refresh (it writes the fill and places the stop)"}, 0
+    if not s["final"]:
+        return {**out, "outcome": "pending", "stop_missing": True,
+                "note": "part of the buy filled and the rest is open: no stop is placed until it settles. "
+                        "Run refresh; it places the stop for what is held"}, 1
+    state2 = pot.from_ledger(a.ledger, cfg, d.now())
+    stop = _place_stop(broker, ledger, cfg, spec, state2, dd.symbol, dd.stop, coid, d, a.ledger,
+                       coid=f"{coid}-stop")
+    out.update(outcome="filled", stop=stop, stop_missing=not stop["placed"])
+    if not stop["placed"]:
+        out.update(loud="STOP MISSING: the coin is held with no resting stop. Place one with refresh, or sell it "
+                        "with sell-target --now. " + str(stop.get("reason")))
+        return out, 1
+    return out, 0
+
+
+# ---- sell-target -----------------------------------------------------------------------------------------------------------
+
+def _target_of(ledger, cfg, sym):
+    """The target of the latest decision record for `sym`, or None."""
+    target = None
+    for r in _records(ledger, cfg):
+        p = r["payload"]
+        if r["kind"] == "decision" and isinstance(p.get("decision"), dict) and p["decision"].get("symbol") == sym:
+            target = Decimal(repr(float(p["decision"]["target"])))
+    return target
+
+
+def _sell_target(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        return {"command": "sell-target", "outcome": "failed", "sent": False, "error": "config_unreadable",
+                "reason": cfg_err, "fetched_at": _stamp(now)}, 1
+    ledger = Ledger(a.ledger)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    sym, r = a.symbol, Reasons()
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no order")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym)
+    if a.now and not (a.reason and a.reason.strip()):
+        r.add("reason_missing", "--now needs --reason: the session's words for leaving early")
+    if not a.now and a.reason:
+        r.add("usage", "--reason goes with --now")
+    pos = state.positions_by_symbol().get(sym)
+    if pos is None:
+        r.add("not_held", f"{sym} is not held by the pot")
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym)
+    target = _target_of(ledger, cfg, sym)
+    price, tr_err = None, None
+    try:
+        tr = d.trade(sym)
+        age = (now - tr["time"]).total_seconds()
+        if age > TRADE_MAX_AGE_SECONDS or age < -TRADE_MAX_AGE_SECONDS:
+            tr_err = f"the latest trade is {age:.0f} s old (the limit is {TRADE_MAX_AGE_SECONDS} s)"
+        else:
+            price = _dec(tr["price"])
+    except Exception as e:
+        tr_err = f"no latest trade ({type(e).__name__})"
+    if not a.now:
+        if target is None:
+            r.add("no_target", f"no decision record with a target for {sym}")
+        if price is None:
+            r.add("trade_unavailable", tr_err)
+        if r:
+            return _refusal(a, ledger, cfg.broker, r, now, symbol=sym)
+        if price < target:
+            return {"command": "sell-target", "symbol": sym, "outcome": "below_target", "sent": False,
+                    "price": price, "target": target, "fetched_at": _stamp(now)}, 0
+    spec, _why = _spec_for(d, cfg, sym)
+    try:
+        broker = _build_broker(d, ledger, limits, cfg)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym)
+    base = {"command": "sell-target", "symbol": sym, "price": price, "target": target, "early": bool(a.now),
+            "fetched_at": _stamp(now)}
+
+    try:             # first write what Alpaca already did (a stop that filled), so the pot's quantity is true
+        broker.refresh_pending(STALE_MINUTES, now=now)
+    except Exception:
+        pass
+    state = pot.from_ledger(a.ledger, cfg, d.now())
+    held = state.positions_by_symbol().get(sym)
+    if state.ok and (held is None or _is_dust(held, spec, cfg)):
+        return {**base, "outcome": "stop_filled", "sent": False, "note": "the coin is already sold (its resting "
+                "stop filled); nothing more to sell", "pot": _pot_summary(state)}, 0
+    try:
+        stops = _live_stops(broker, cfg, sym, now)
+    except Exception as e:
+        r.add("stops_unreadable", f"Alpaca's open orders could not be read ({type(e).__name__}); no sell")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym)
+    stop_parent, stop_levels = None, _stop_levels(ledger, cfg, sym)[0]
+    for s in stops:                                           # cancel, then confirm, every live stop: never sell over one
+        cr = broker.cancel_order_by_id(s["order_id"], prefix=cfg.client_order_id_prefix)
+        conf = broker.confirm_cancel(s["order_id"], sleep=d.sleep)
+        if conf.status == "filled":                           # the stop sold the coin first: record it and stop
+            try:
+                broker.refresh_pending(STALE_MINUTES, now=d.now())
+            except Exception:
+                pass
+            return {**base, "outcome": "stop_filled", "sent": False, "order_id": s["order_id"],
+                    "client_order_id": s["client_order_id"], "note": "the resting stop had already filled; nothing "
+                    "more to sell", "pot": _pot_summary(pot.from_ledger(a.ledger, cfg, d.now()))}, 0
+        if conf.status != "canceled":
+            r.add("stop_not_canceled", f"the stop {s['order_id']} is {conf.status or 'unreadable'} after the cancel "
+                                       f"({cr.result}); no sell, the coin may still be protected")
+            return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, stop_missing=False)
+        _note(ledger, "stop_cancelled", {"broker": cfg.broker, "symbol": sym, "order_id": s["order_id"],
+                                          "client_order_id": s["client_order_id"], "reason": "sell-target"}, a.ledger)
+        stop_parent = s["client_order_id"]
+
+    state = pot.from_ledger(a.ledger, cfg, d.now())
+    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    if qty <= 0:
+        r.add("zero_qty", f"nothing to sell: the held quantity floors to {qty}")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, unprotected=bool(stops))
+    coid = f"{cfg.client_order_id_prefix}{state.session_date}-sell-{uuid.uuid4().hex[:8]}"
+    _note(ledger, "target_sell", {"broker": cfg.broker, "client_order_id": coid, "symbol": sym, "qty": _plain(qty),
+                                   "price": None if price is None else _plain(price),
+                                   "target": None if target is None else _plain(target), "early": bool(a.now),
+                                   "reason": a.reason if a.now else "target reached",
+                                   "cancelled_stop": stop_parent}, a.ledger)
+    try:
+        res = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=pot_q)
+    except Exception as e:
+        return {**base, "outcome": "unknown", "sent": None, "client_order_id": coid, "unprotected": bool(stops),
+                "reasons": [f"send_failed: the send raised {type(e).__name__}; the sell may have been sent: run "
+                            "refresh, do not send again"], "codes": ["send_failed"]}, 1
+    if isinstance(res, Rejection):
+        out = {**base, "outcome": "refused", "sent": False, "client_order_id": coid,
+               "reasons": [f"adapter_refused: {res.source}: {w}" for w in res.reasons], "codes": ["adapter_refused"]}
+        if stops and stop_levels is not None and spec is not None:     # put the protection back
+            st = _place_stop(broker, ledger, cfg, spec, pot.from_ledger(a.ledger, cfg, d.now()), sym, stop_levels,
+                             stop_parent, d, a.ledger)
+            out.update(stop=st, stop_missing=not st["placed"], unprotected=not st["placed"])
+        return out, 1
+    unknown = isinstance(res, Pending) and res.status == UNKNOWN
+    s = _follow(broker, ledger, coid, d)
+    out = {**base, "sent": True, "client_order_id": coid, "qty": qty, "order_id": getattr(res, "order_id", None),
+           "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"],
+           "cancelled_stop": stop_parent}
+    if unknown and s["qty"] <= 0 and not s["final"]:
+        return {**out, "outcome": "unknown", "outcome_unknown": True, "note": "the sell raised: run refresh"}, 1
+    if s["final"] and s["qty"] > 0:
+        out["outcome"] = "sold"
+        out["pot"] = _pot_summary(pot.from_ledger(a.ledger, cfg, d.now()))
+        return out, 0
+    if s["final"]:
+        return {**out, "outcome": "not_filled", "unprotected": bool(stops),
+                "note": f"the sell ended {s['status']} with nothing filled; the stop was cancelled: run refresh "
+                        "to put it back"}, 1
+    return {**out, "outcome": "pending", "note": "the sell is not filled yet: run refresh"}, 0
+
+
+# ---- refresh ---------------------------------------------------------------------------------------------------------------
+
+def _refresh(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        return {"command": "refresh", "outcome": "failed", "error": "config_unreadable", "reason": cfg_err,
+                "fetched_at": _stamp(now)}, 1
+    ledger = Ledger(a.ledger)
+    try:
+        _ensure_dir(a.ledger)
+        broker = _build_broker(d, ledger, limits, cfg)
+        before = sum(1 for _ in ledger)
+        fu = broker.refresh_pending(STALE_MINUTES, now=now)      # never cancel_stale: it would cancel a resting stop
+    except Exception as e:
+        return {"command": "refresh", "outcome": "failed", "error_type": type(e).__name__,
+                "fetched_at": _stamp(now)}, 1
+    new = [rec for rec in ledger if rec["seq"] > before]
+    state = pot.from_ledger(a.ledger, cfg, d.now())
+    _write_latch_notes(ledger, state, a.ledger)
+    stops, missing = [], False
+    if state.ok and state.positions:
+        spec_all = {}
+        try:
+            spec_all = d.coins(cfg)
+        except Exception:
+            pass
+        for p in state.positions:
+            item = {"symbol": p.symbol}
+            try:
+                live = _live_stops(broker, cfg, p.symbol, now)
+            except Exception as e:
+                stops.append({**item, "action": "unknown", "reason": f"open orders unreadable ({type(e).__name__})"})
+                missing = True
+                continue
+            if live:
+                s = live[0]
+                if not any(r["payload"].get("msg") == "stop_placed" and r["payload"].get("order_id") == s["order_id"]
+                           for r in ledger if r["kind"] == "note"):    # a live stop the ledger lacks: adopt it
+                    _note(ledger, "stop_placed", {
+                        "broker": cfg.broker, "client_order_id": s["client_order_id"], "symbol": p.symbol,
+                        "stop_price": _plain(s["stop_price"]), "limit_price": None if s["limit_price"] is None
+                        else _plain(s["limit_price"]), "qty": _plain(s["qty"]), "order_id": s["order_id"],
+                        "adopted": True}, a.ledger)
+                    stops.append({**item, "action": "adopted", "order_id": s["order_id"]})
+                else:
+                    stops.append({**item, "action": "live", "order_id": s["order_id"]})
+                continue
+            spec = spec_all.get(p.symbol)
+            if _is_dust(p, spec, cfg):
+                stops.append({**item, "action": "dust", "qty": p.qty})
+                continue
+            stop, parent = _stop_levels(ledger, cfg, p.symbol)
+            if spec is None or stop is None:
+                stops.append({**item, "action": "missing", "reason": "no coin spec or no stop level on record"})
+                missing = True
+                continue
+            res = _place_stop(broker, ledger, cfg, spec, pot.from_ledger(a.ledger, cfg, d.now()), p.symbol, stop,
+                              parent, d, a.ledger)
+            stops.append({**item, "action": "placed" if res["placed"] else "missing", **res})
+            missing = missing or not res["placed"]
+    final = pot.from_ledger(a.ledger, cfg, d.now())
+    new = [rec for rec in ledger if rec["seq"] > before]
+    fills = [{"seq": rec["seq"], "symbol": rec["payload"].get("symbol"), "side": rec["payload"].get("side"),
+              "qty": rec["payload"].get("qty"), "price": rec["payload"].get("price"),
+              "client_order_id": rec["payload"].get("client_order_id")} for rec in new if rec["kind"] == "fill"]
+    brief = [{"seq": rec["seq"], "kind": rec["kind"], "msg": rec["payload"].get("msg"),
+              "client_order_id": rec["payload"].get("client_order_id")} for rec in new]
+    out = {"command": "refresh", "outcome": "refreshed", "updated": list(fu.updated),
+           "still_open": list(fu.still_open), "stale": list(fu.stale),
+           "errors": [{"client_order_id": c, "error_type": t} for c, t in fu.errors], "fills": fills,
+           "stops": stops, "stop_missing": missing, "new_records": brief, "pot": _pot_summary(final),
+           "fetched_at": _stamp(now)}
+    if missing:
+        out["loud"] = "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
+    return out, 1 if missing or not final.ok else 0
+
+
+# ---- main ------------------------------------------------------------------------------------------------------------------
+
+def main(argv=None, env=None, out=None, deps=None):
+    out = sys.stdout if out is None else out
+    try:
+        a = _parser().parse_args(argv)
+        env = os.environ if env is None else env
+        d = _fill_deps(deps or Deps(), env)
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell-target": _sell_target}[a.command]
+        result, code = handler(a, d)
+    except UsageError as e:
+        result, code = {"error": str(e)}, 2
+    except Exception as e:     # a client's message may echo request details: the type only
+        result, code = {"error": "unexpected error", "error_type": type(e).__name__}, 2
+    print(json.dumps(result, allow_nan=False, default=str), file=out)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
