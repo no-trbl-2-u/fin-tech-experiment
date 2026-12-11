@@ -56,6 +56,16 @@ No profit line is set. A negative month is reported, and is not by itself a fail
 - Holdout (2024-12-03 to 2026-12-02): not touched and not named by any step.
 - Limits files used: `config/daytrade.yaml` and `config/limits.yaml` as they stand on the day of each session; a change to either is noted in this entry.
 
+## Change on 2026-12-11 (ADR-0051, `docs/interview/round-10.md`)
+
+Written before the first session. What changed, and why: the owner's answers of round 10.
+
+- **No dry session first.** The first session (2026-12-11) sends paper orders from the open. Stage 1 above did not run; the allowance is measured on that session instead. The gross-failure lines above apply from this first day.
+- **The caps follow the pot.** Risk a trade and the position cap are 0.5% and 25% of the pot's equity now (the share $10 and $500 are of $2,000), with no dollar ceiling, up and down (`engine/daytrade/pot.py`). `config/daytrade.yaml` is unchanged: its dollars are the caps of a pot at its starting size. "Any trade that passed a limit of the pot" is read against these caps.
+- **Helpers.** The session may start read-only helpers that run only `news` and `filings` for a candidate (`.claude/skills/day-trader/SKILL.md`, Helpers). Counted each day: helpers started, their verdicts, answers used, and their commands.
+- **The ledger travels.** `scripts/daytrade_ledger.py pull` and `push` carry the pot's ledger on the branch `daytrade-ledger` between the session and the flatten task. Counted each day: each pull and push outcome. A `diverged` pull or a refused push is a failure of the plumbing and is reported first.
+- **Armed for one day.** A one-time task starts the session at 09:15 New York time and a one-time task runs the flatten from 15:44 (it waits for 15:50). How to stop them: the owner disables or deletes the two scheduled tasks ("fin-tech day-trader session 2026-12-11", "fin-tech day-trader flatten 2026-12-11") in the Claude app before they fire. The schedule for every market day (A17) is not armed.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.

@@ -242,14 +242,34 @@ def test_derisk_off_at_ten_percent_below_peak_and_not_before(tmp_path):
     assert run(1100.02, "b").derisk is False         # 9.9995%
     assert run(1100.00, "c").derisk is True          # 1799.99, 10.0005%: stays on
     s = run(1100.01, "d")
-    assert s.effective_max_position_usd == 500 and s.effective_risk_usd == 10
+    # ADR-0051: the caps follow the pot. Equity 1800.00 of a 2000 pot: 0.9 of $500 and of $10.
+    assert s.effective_max_position_usd == 450 and s.effective_risk_usd == 9
 
 
 def test_derisk_halves_the_pots_caps(tmp_path):
     s = pot.from_ledger(loss_ledger(tmp_path, 700.00), CFG, NOW)
     f = CFG.derisk_exposure_factor
-    assert s.derisk and s.effective_max_position_usd == CFG.max_position_usd * f
-    assert s.effective_risk_usd == CFG.risk_usd * f
+    grow = s.equity / CFG.pot_usd                    # 1700.00 / 2000 (ADR-0051)
+    assert s.derisk and s.effective_max_position_usd == pytest.approx(CFG.max_position_usd * grow * f, abs=1e-6)
+    assert s.effective_risk_usd == pytest.approx(CFG.risk_usd * grow * f, abs=1e-6)
+
+
+def test_the_caps_grow_with_the_pot_and_have_no_dollar_ceiling(tmp_path):
+    # ADR-0051 ("reinvesting any earnings"): a fresh pot has the config's caps; a pot that has earned has more.
+    fresh = pot.from_ledger(tmp_path / "none.jsonl", CFG, NOW)
+    assert fresh.effective_max_position_usd == CFG.max_position_usd and fresh.effective_risk_usd == CFG.risk_usd
+    won = one_trade("2026-12-08", "14:40", "dt-1", 1000.00, 1200.00, "target")           # +200.00: equity 2200.00
+    s = pot.from_ledger(write_ledger(tmp_path / "w", won), CFG, NOW)
+    assert s.equity == 2200 and not s.derisk
+    assert s.effective_max_position_usd == 550 and s.effective_risk_usd == 11
+    assert s.effective_max_position_usd > CFG.max_position_usd and s.effective_risk_usd > CFG.risk_usd
+    big = one_trade("2026-12-08", "14:40", "dt-1", 1000.00, 3000.00, "target")           # equity 4000.00: twice the pot
+    s = pot.from_ledger(write_ledger(tmp_path / "b", big), CFG, NOW)
+    assert s.effective_max_position_usd == 1000 and s.effective_risk_usd == 20
+    # never above the governor's own lines on the same equity (limits.yaml), which size_order also applies
+    lim = governor.load_limits(dt.LIMITS_PATH)
+    assert s.effective_max_position_usd <= s.equity * lim["max_position_pct"] / 100
+    assert s.effective_risk_usd <= s.equity * lim["risk_per_trade_pct"] / 100
 
 
 def test_halt_at_exactly_twenty_two_percent_below_peak(tmp_path):

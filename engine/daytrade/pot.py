@@ -328,14 +328,17 @@ def compute(records, cfg=None, now=None, marks=None):
     if n >= cfg.max_trades_per_day:
         reasons.append("max_trades_per_day")
     f = cfg.derisk_exposure_factor if derisk else 1.0
+    # ADR-0051: the caps follow the pot. The config's dollars ($10 risk, $500 a position) are the caps of a pot at
+    # its starting size; the pot's equity now, as a share of that, scales both, up and down. No dollar ceiling.
+    grow = max(0.0, equity) / pot_usd if pot_usd > 0 else 0.0
     return PotState(
         ok=True, reason=None, as_of=now, session_date=today, broker=cfg.broker, pot_usd=pot_usd, cash=cash,
         positions=tuple(positions), realized_total=round(realized_total, 8), realized_today=round(realized_today, 8),
         unrealized=round(unrealized, 8), equity=equity, equity_basis=basis, peak_equity=peak, drawdown_pct=dd_now,
         trades_today=n, trades_remaining=max(0, cfg.max_trades_per_day - n), orders_today=len(sent_today),
         loss_today_usd=loss_today, daily_loss_limit_usd=limit, daily_loss_stop=stop_today, derisk=derisk,
-        halt_latched=halt, halt_note_standing=halt_note, effective_max_position_usd=cfg.max_position_usd * f,
-        effective_risk_usd=cfg.risk_usd * f, entries_blocked=bool(reasons), block_reasons=reasons,
+        halt_latched=halt, halt_note_standing=halt_note, effective_max_position_usd=round(cfg.max_position_usd * grow * f, 8),
+        effective_risk_usd=round(cfg.risk_usd * grow * f, 8), entries_blocked=bool(reasons), block_reasons=reasons,
         closed_trades=closed, warnings=warnings, _halt_detail=halt_detail)
 
 
