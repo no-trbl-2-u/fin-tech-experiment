@@ -1,8 +1,9 @@
-# ADR-0053: Crypto joins the day-trading track: tested on past bars first, a 24-hour day, any USD coin, its own $2,000 pot
+# ADR-0054: Crypto joins the day-trading track: tested on past bars first, a 24-hour day, any USD coin, its own $2,000 pot
 
 - Status: Proposed (owner's answers, 2026-12-11)
 - Date: 2026-12-11
-- Decided by: owner (round 11, `docs/interview/round-11.md`)
+- Decided by: owner (round 11, `docs/interview/round-11-crypto.md`)
+- Number: written as 0053 (pull request 233); moved to 0054 on 2026-12-11 because the owner's Accepted stock-pot ADR also took 0053 (`plan/pending/crypto-floor-top5.md`, D?adr-0054)
 
 ## Context
 

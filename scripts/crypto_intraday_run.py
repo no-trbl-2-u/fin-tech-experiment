@@ -85,7 +85,7 @@ say = stock.say
 def _guard_once(results):
     for n in FINAL_NAMES:
         if (results / n).exists():
-            raise RunRefused(f"{results / n} exists: this test is run once (ADR-0053, {EXPERIMENT}); a rerun after a "
+            raise RunRefused(f"{results / n} exists: this test is run once (ADR-0054, {EXPERIMENT}); a rerun after a "
                              f"defect is a new dated entry, decided by the owner")
     path = results / ATTEMPTS_NAME
     if path.exists() and any(d["run"] == EXPERIMENT for d in attempts.read(path)):
