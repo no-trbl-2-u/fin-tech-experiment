@@ -1,0 +1,9 @@
+{
+  "about": "Who the loop trusts. Agents read an issue (and a comment on it) only when its author is listed here; a pull request from anyone else waits for the owner's approving review (author-gate) and never gets auto-merge from pr-review. Logins as the REST API gives them: a GitHub App is <slug>[bot]. Read from the default branch only, never from a pull request.",
+  "owner": "no-trbl-2-u",
+  "logins": [
+    "no-trbl-2-u",
+    "github-actions[bot]",
+    "claude[bot]"
+  ]
+}

@@ -1,0 +1,77 @@
+name: author-gate
+run-name: author-gate PR ${{ github.event.pull_request.number }}
+
+# The repository may be public. A pull request by the owner or by Claude's own accounts
+# (.github/trusted-authors.json) passes at once and merges as before (tests, pr-review, auto-merge).
+# A pull request by anyone else fails here until the owner has approved its newest commit:
+# approve it, then re-run this check (or merge it by hand). pr-review never approves, and it holds a
+# stranger's pull request (scripts/pr_review_input.py), so automation never merges one.
+#
+# `author-gate` is a required check on main (branch protection), beside `tests`.
+#
+# pull_request_target runs this file from the default branch, never the pull request's copy, so a
+# stranger cannot edit the gate in the pull request that it guards. It never checks out the pull
+# request's code: it reads the allowlist from the default branch and the rest through the API.
+# There is no pull_request_review trigger on purpose: that event runs the pull request's own copy of
+# a workflow file. A new push after the approval fails the gate again until the owner approves again.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: author-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  author-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/trusted-authors.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Trusted author, or the owner approved the newest commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")"
+          author="$(jq -r '.user.login // "" | ascii_downcase' <<<"$pull")"
+          head="$(jq -r '.head.sha' <<<"$pull")"
+          owner="$(jq -r '.owner | ascii_downcase' .github/trusted-authors.json)"
+          if jq -e --arg a "$author" '[.logins[] | ascii_downcase] | index($a) != null' .github/trusted-authors.json >/dev/null && [ -n "$author" ]; then
+            echo "author-gate: pass, $author is in .github/trusted-authors.json"
+            exit 0
+          fi
+          # The owner's latest review that is not a plain comment must be an approval of the newest commit.
+          verdict="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews?per_page=100" \
+            | jq -r --arg o "$owner" --arg h "$head" '
+                [ add // [] | .[]
+                  | select((.user.login | ascii_downcase) == $o)
+                  | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") ]
+                | last
+                | if . == null then "none"
+                  elif .state == "APPROVED" and .commit_id == $h then "approved"
+                  elif .state == "APPROVED" then "stale"
+                  else (.state | ascii_downcase) end')"
+          case "$verdict" in
+            approved)
+              echo "author-gate: pass, the owner approved $head"
+              exit 0 ;;
+            stale)
+              echo "::error::author-gate: the owner approved an older commit; a new push needs a new approval" ;;
+            *)
+              echo "::error::author-gate: a pull request from outside .github/trusted-authors.json waits for the owner's approving review (now: $verdict). Approve it, then re-run this check." ;;
+          esac
+          exit 1
