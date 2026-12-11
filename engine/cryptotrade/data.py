@@ -111,3 +111,37 @@ def _request(kind, symbol, **kw):
 
 
 request_factory = None     # tests inject: (kind, symbol, **kw) -> a plain request stand-in
+
+
+# ---- the session's scan (chunk 37.8): pure ranking of coins by the last hour's 5-minute bars ----------------------
+
+def summarize_bars(rows):
+    """{"bars", "dollar_volume", "pct_move", "last_close", "last_bar_time"} for one coin's bars (oldest first, as
+    bars() returns), or None when there are none. Dollar volume is the sum of close x volume; the move is the last
+    close against the first open, in percent."""
+    if not rows:
+        return None
+    first_open, last_close = rows[0]["open"], rows[-1]["close"]
+    if first_open <= 0:
+        return None
+    return {"bars": len(rows), "dollar_volume": sum((r["close"] * r["volume"] for r in rows), Decimal(0)),
+            "pct_move": (last_close - first_open) / first_open * 100, "last_close": last_close,
+            "last_bar_time": rows[-1]["time"]}
+
+
+def rank_coins(summaries, top):
+    """The `top` summaries (a list of dicts with a "symbol") by dollar volume, largest first; ties by symbol."""
+    return sorted(summaries, key=lambda s: (-s["dollar_volume"], s["symbol"]))[:max(0, top)]
+
+
+def news_client(env):  # pragma: no cover - needs alpaca-py and keys
+    """(client, None), or (None, why) when this alpaca-py has no news client or there is no key pair in env."""
+    try:
+        from alpaca.data.historical.news import NewsClient
+    except Exception:
+        return None, "the installed alpaca-py has no news client"
+    from engine import envkeys
+    key, secret = envkeys.resolve(env)
+    if not key or not secret:
+        return None, "no Alpaca key pair in the environment (news needs one; market data does not)"
+    return NewsClient(key, secret), None
