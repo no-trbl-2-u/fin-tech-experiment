@@ -355,6 +355,8 @@ def test_a_dry_buy_a_status_and_a_report_write_only_inside_their_own_folders(tmp
     ROOT_TREES = (ROOT / "log", ROOT / "results", ROOT / "config", ROOT / "data")
     skip = (ROOT / "results" / "daytrade", ROOT / "data" / "daytrade")
     before = snapshot(*ROOT_TREES, skip=skip)
+    from engine.daytrade import calllog                  # the wrapped scripts also log their run (spec 40.2)
+    monkeypatch.setattr(calllog, "CALLS_DIR", tmp_path / "calls")
     rec = WriteRecorder(monkeypatch)
     out = io.StringIO()
     assert order_cli.main(["--ledger", str(ledger), "status"], env={}, out=out, deps=odeps) in (0, 1)

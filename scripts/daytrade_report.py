@@ -38,6 +38,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import envkeys  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 from engine.daytrade import report  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 
@@ -230,6 +231,7 @@ def run(a, d, env):
     return out, 0 if rec["ok"] else 1
 
 
+@logged("daytrade_report", subcommands=())
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:

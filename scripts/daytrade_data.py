@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import envkeys  # noqa: E402
 from engine.daytrade import data  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 
 ENV_FILE = ROOT / ".env"
 SEC_UA_MISSING = ("SEC_USER_AGENT is not set: SEC requires a User-Agent that names who is asking (an app name and a "
@@ -73,6 +74,7 @@ def _run(a, ctx):
     return data.filings(ctx, a.symbol, a.days)
 
 
+@logged("daytrade_data", subcommands=('clock', 'scan', 'bars', 'quote', 'news', 'filings'))
 def main(argv=None, env=None, context_factory=None, out=None):
     out = sys.stdout if out is None else out
     try:

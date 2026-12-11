@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import ledger as ledger_mod  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 
 DEFAULT_LEDGER = ROOT / "data" / "daytrade" / "ledger.jsonl"      # data/daytrade/ is git-ignored
 BRANCH = dtconfig.FIXED["ledger_branch"]
@@ -193,6 +194,7 @@ def push(a, repo):
     return {**out, "outcome": "pushed", "pushed": True, "commit": new, "why": why}, 0
 
 
+@logged("daytrade_ledger", subcommands=('pull', 'push'))
 def main(argv=None, out=None, repo=None):
     out = out or sys.stdout
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -1210,3 +1210,45 @@ def test_31_6_a15_step_7_passes_the_three_prediction_flags_on_every_line_and_say
     assert "on every line" in text and "before the result exists" in text and "never edited" in text
     assert "`beats_before`" in text and "`beats_benchmark`" in text and "all three or none" in text
     assert "gates nothing" in text and "evidence bar alone decides a change" in text
+
+
+# ---- 40.8: the loop writes its stamp and its session trace (plan/40, A12) ---------------------------
+
+def stamp_trace_point():
+    line = line_starting("- **Stamp and session trace (plan spec 40, chunk 40.8).**")
+    assert " ".join(line.split()) in step("Report")[1]
+    return " ".join(line.split())
+
+
+def test_40_8_the_two_commands_exist_and_use_only_options_the_scripts_have():
+    text = stamp_trace_point()
+    for name in ("session_stamp.py", "session_trace.py"):
+        src = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        cmd = re.search(rf"`cd <main> && PY scripts/{re.escape(name)}([^`]*)`", text)
+        assert cmd, name
+        flags = re.findall(r"--[a-z-]+", cmd.group(1))
+        assert "--out" in flags
+        for flag in flags:
+            assert f'"{flag}"' in src, f"{name} has no {flag}"
+    assert "--skill" in text and "--config <pc>/paper_rules.yaml" in text
+
+
+def test_40_8_the_records_go_beside_the_days_page_on_paper_config():
+    text = stamp_trace_point()
+    assert "<pc>/log/YYYY-MM-DD.stamp.json" in text and "<pc>/log/YYYY-MM-DD.trace.json" in text
+    assert "push `paper-config`" in text and "and nothing else" in text
+    assert "before step 11 clears up" in text
+    assert "git push origin main" not in text and "--author" not in text
+
+
+def test_40_8_a_failure_never_stops_the_loop_or_changes_a_decision():
+    text = stamp_trace_point()
+    assert "never stops the loop, never changes a decision or a rule" in text
+    assert "always exit 0" in text and "never guess" in text and "`unknown`" in text
+    assert "counts and times only" in text
+
+
+def test_40_8_hard_limits_and_branches_are_unchanged():
+    limits = section("Hard limits")
+    assert "Push only to the `paper-config` branch, and to one `idea/<date>` branch" in limits
+    assert "Never to `main`" in limits

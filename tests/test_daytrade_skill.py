@@ -16,6 +16,9 @@ from engine.daytrade import decision as dec  # noqa: E402
 import daytrade_data as dsk_data  # noqa: E402
 import daytrade_ledger as dsk_ledger  # noqa: E402
 import daytrade_order as dsk_order  # noqa: E402
+import daytrade_analytics as dsk_analytics  # noqa: E402
+import session_stamp as dsk_stamp  # noqa: E402
+import session_trace as dsk_trace  # noqa: E402
 
 SKILL_PATH = ROOT / ".claude" / "skills" / "day-trader" / "SKILL.md"
 SKILL = SKILL_PATH.read_text(encoding="utf-8")
@@ -26,9 +29,10 @@ FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"
              r"place_crypto_order", r"robinhood", r"trader-broker", r"(?<![\w-])trader-(?:scanner|news|analyst|entry|exit|budget|risk|broker|alerts|timemachine|pelosi)", r"CLAUDE_SKILL_DIR",
              r"alpaca connector", r"close_position", r"cancel_order", r"cancel_all_orders",
              r"(?<![\w/])(?:scan|entry|exit|size|check|news|facts|broker|alerts|timemachine)\.py"]
-ORDER_SUBS = {"status", "buy", "refresh"}
+ORDER_SUBS = {"status", "buy", "refresh", "candidates"}
 DATA_SUBS = {"clock", "scan", "bars", "quote", "news", "filings"}
 LEDGER_SUBS = {"pull", "push"}
+RECORD_SCRIPTS = {"daytrade_analytics.py", "session_stamp.py", "session_trace.py"}     # spec 40, A16
 
 
 def section(title):
@@ -64,6 +68,9 @@ def test_every_command_is_one_of_ours_and_parses():
     cmds = commands()
     assert cmds
     for name, path, argv, line in cmds:
+        if name in RECORD_SCRIPTS:      # parsed by their own tests below
+            assert path == f"scripts/{name}", line
+            continue
         assert path == f"scripts/{name}" and name in PARSERS, f"not one of our three scripts: {line}"
         args = PARSERS[name]().parse_args(argv)       # exits through the scripts' own error class on an unknown command or flag
         assert args.command, line
@@ -72,7 +79,7 @@ def test_every_command_is_one_of_ours_and_parses():
 def test_all_commands_of_both_scripts_are_named():
     subs = ORDER_SUBS | DATA_SUBS | LEDGER_SUBS
     used = {(n, argv[argv.index(next(t for t in argv if not t.startswith("-") and t in subs))])
-            for n, _p, argv, _l in commands()}
+            for n, _p, argv, _l in commands() if n in PARSERS}
     assert {s for n, s in used if n == "daytrade_order.py"} == ORDER_SUBS
     assert {s for n, s in used if n == "daytrade_data.py"} == DATA_SUBS
     assert {s for n, s in used if n == "daytrade_ledger.py"} == LEDGER_SUBS
@@ -192,3 +199,124 @@ def test_earnings_already_out_may_trade_and_every_decision_is_tagged_by_catalyst
         assert tag in FLAT
     for word in ("a halt", "an offering", "a deal", "a legal or regulatory item"):     # still skipped
         assert word in FLAT
+
+
+def test_candidates_section_tells_when_to_record_and_with_which_codes():
+    from engine import analytics_shapes as shapes
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    for code in shapes.SKIP_REASONS:                     # the closed list, every code named
+        assert f"`{code}`" in c
+    assert "and no other word" in c and "refused and writes nothing" in c
+    for outcome in shapes.OUTCOMES:
+        assert f"`--outcome {outcome}`" in c
+    assert "when its fate is known, not before" in c
+    assert "first of the `codes` of a refused `buy`" in c
+    assert "A taken or refused candidate has no `--reason`" in c
+
+
+def test_helper_answers_are_recorded_with_the_mapped_verdict():
+    from engine import analytics_shapes as shapes
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    assert "`go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable`" in c
+    assert set(shapes.HELPER_VERDICTS) == {"go", "no_go", "unclear"}
+    for opt in ("--helper-verdict", "--helper-model", "--helper-seconds", "--helper-reread-agreed"):
+        assert f"`{opt}`" in c
+
+
+def test_candidates_add_never_blocks_or_precedes_a_buy_and_is_not_a_decision():
+    c = " ".join(section("Candidates and helper answers (spec 40, A7)").split())
+    assert "never comes before a `buy` and never holds one up" in c
+    assert "not a reason to stop entering" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot or `buy`" in c
+    assert "Nothing in it is a rule, a limit or evidence of an edge." in c
+
+
+def test_candidates_commands_use_only_real_options_and_the_closed_list():
+    from engine import analytics_shapes as shapes
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "daytrade_order.py" and argv[0] == "candidates"]
+    assert len(seen) >= 4
+    outcomes = set()
+    for argv, line in seen:
+        a = PARSERS["daytrade_order.py"]().parse_args(argv)
+        assert a.candidates_command == "add" and a.symbol and a.outcome in shapes.OUTCOMES, line
+        outcomes.add(a.outcome)
+        if a.outcome == "skipped":
+            assert a.reason in shapes.SKIP_REASONS, line
+        if a.helper_verdict is not None:
+            assert a.helper_verdict in shapes.HELPER_VERDICTS, line
+    assert outcomes == set(shapes.OUTCOMES)
+
+
+def test_every_hard_limit_line_is_still_there():
+    for line in ("Never use any other order tool:", "Never cancel an order or sell a position by hand.",
+                 "Never retry a refused `buy` with changed numbers",
+                 "Never let a helper write a decision file, run `scripts/daytrade_order.py`",
+                 "Never put a key, token or account number in a file, a command or the note."):
+        assert line in FLAT
+
+
+# ---- spec 40, A16: the records that end a session -----------------------------------------------------------------------
+
+RECORDS = "End-of-session records (spec 40, A16)"
+
+
+def record_commands():
+    return [(n, argv, line) for n, _p, argv, line in commands() if n in RECORD_SCRIPTS]
+
+
+def test_record_commands_exist_and_use_only_real_options(tmp_path, monkeypatch):
+    seen = {n: [] for n in RECORD_SCRIPTS}
+    for n, argv, line in record_commands():
+        seen[n].append((argv, line))
+    assert all(len(v) == 1 for v in seen.values()), seen         # each of the three is named once
+    (argv, line), = seen["daytrade_analytics.py"]
+    a = dsk_analytics._parser().parse_args(argv)                 # an unknown option raises the script's own usage error
+    assert a.date and "--ledger" not in argv and "--out-dir" not in argv      # the script's own defaults are the track's folders
+    monkeypatch.chdir(ROOT)                                      # the two always-exit-0 scripts really run on the skill's lines
+    for name, main, extra in (("session_stamp.py", dsk_stamp.main, []),
+                              ("session_trace.py", dsk_trace.main, ["--projects-dir", str(tmp_path), "--session-id", "none"])):
+        (argv, line), = seen[name]
+        out = Path(argv[argv.index("--out") + 1])
+        assert out.parts[:2] == ("results", "daytrade"), line
+        argv = argv[:argv.index("--out")] + ["--out", str(tmp_path / out.name)] + extra
+        assert main(argv) == 0, line
+        assert (tmp_path / out.name).is_file(), line
+
+
+def test_records_live_in_the_tracks_results_folder_where_the_weekly_reader_looks():
+    from weekly import stock_track
+    c = " ".join(section(RECORDS).split())
+    for sub in ("analytics", "calls", "candidates", "stamps", "traces"):
+        assert f"`{sub}/DATE." in c, sub
+    cmds = {n: line for n, _a, line in record_commands()}
+    assert "--out results/daytrade/stamps/2026-12-11.json" in cmds["session_stamp.py"]
+    assert "--out results/daytrade/traces/2026-12-11.json" in cmds["session_trace.py"]
+    assert stock_track.RESULTS_DIR == "results/daytrade"
+    assert (stock_track.STAMPS_SUB, stock_track.TRACES_SUB) == ("stamps", "traces")
+    assert "The weekly review reads each of these folders by default." in c
+
+
+def test_records_never_stop_delay_or_block_the_session():
+    c = " ".join(section(RECORDS).split())
+    assert "never stops the session, never delays or blocks a `buy` or the flatten" in c
+    for word in ("no analytics today", "no stamp today", "no trace today"):
+        assert f'"{word}"' in c
+    assert "Never guess a model id or a task name." in c and "Leave out the flag of any value you do not know" in c
+    assert "It sends nothing, places no order and does not touch the ledger's branch" in c
+    assert "after the post-close `pull`, `refresh`, `status` and `push` of step 11" in c
+    assert "before the session note of step 13 is final" in c
+    assert "among the files the session lands by its pull request" in c and "never the ledger" in c
+
+
+def test_dry_session_writes_no_records_and_says_so():
+    c = " ".join(section(RECORDS).split())
+    assert "The dry session writes none of the three files above" in c
+    assert '"dry session: no records written"' in c
+
+
+def test_records_section_adds_no_order_command_and_no_forbidden_word():
+    s = section(RECORDS)
+    assert "daytrade_order.py" not in s and "buy --decision" not in s
+    assert not re.search(r"holdout", SKILL, re.I)
+    assert "Never put a key, token or account number" in FLAT
+    assert not re.search(r"(?m)^\s*python3 scripts/(?!(?:daytrade_analytics|session_stamp|session_trace)\.py)", s)

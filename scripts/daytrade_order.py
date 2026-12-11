@@ -3,6 +3,9 @@
   python3 scripts/daytrade_order.py [--ledger PATH] status
   python3 scripts/daytrade_order.py [--ledger PATH] buy --decision decision.json [--dry]
   python3 scripts/daytrade_order.py [--ledger PATH] refresh
+  python3 scripts/daytrade_order.py candidates add --symbol SYMBOL --outcome taken|skipped|refused
+        [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
+        [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
 
 Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
 decision record and sends one bracket (entry, stop, target) to the Alpaca PAPER endpoint, and it fails closed:
@@ -23,6 +26,12 @@ by no other means.
   refresh  asks Alpaca about the orders still open in the ledger and writes their fills (the entry, and the stop or
            target leg when one fills); prints what changed. Run it before `buy` and after a position may have
            exited.
+
+  candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
+           results/daytrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A7). A pure local file
+           append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change what `buy`,
+           `status` or `refresh` do. A bad record (an unknown reason code, a missing refusal code, a field outside the
+           shape) is refused with a JSON error, exit 1, and nothing is written.
 
 Exit codes: 0 an order was sent, a dry run completed, or a read command worked; 1 a refusal or a failure that sent
 nothing (or may have sent: see `send_failed`); 2 a usage error or an unexpected error.
@@ -46,9 +55,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
+from engine import analytics_shapes  # noqa: E402
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, BracketOrder  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
+from engine.daytrade import candidates as dtcandidates  # noqa: E402
 from engine.daytrade import decision as dec  # noqa: E402
 from engine.daytrade import pot  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -81,6 +93,19 @@ def _parser():
     b.add_argument("--decision", required=True, help="the decision record: a JSON file")
     b.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
     sub.add_parser("refresh")
+    c = sub.add_parser("candidates")
+    csub = c.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
+    ca = csub.add_parser("add")
+    ca.add_argument("--symbol", required=True)
+    ca.add_argument("--outcome", required=True, help="taken, skipped or refused")
+    ca.add_argument("--reason", default=None, help="skipped only: a reason code from the closed list")
+    ca.add_argument("--refusal-code", default=None, help="refused only: the order script's code")
+    ca.add_argument("--scan-rank", type=int, default=None)
+    ca.add_argument("--seen-utc", default=None, help="UTC time like 2026-12-11T14:45:00Z; default now")
+    ca.add_argument("--helper-verdict", default=None, help="go, no_go or unclear")
+    ca.add_argument("--helper-model", default=None)
+    ca.add_argument("--helper-seconds", type=float, default=None)
+    ca.add_argument("--helper-reread-agreed", choices=("yes", "no"), default=None)
     return ap
 
 
@@ -101,6 +126,7 @@ class Deps:
     config_path: object = dtconfig.CONFIG_PATH
     limits_path: object = dtconfig.LIMITS_PATH
     stop_path: object = DEFAULT_STOP_PATH
+    candidates_dir: object = None     # where `candidates add` writes; default engine.daytrade.candidates.CANDIDATES_DIR
 
 
 def _fill_deps(d, env):
@@ -122,7 +148,7 @@ def _fill_deps(d, env):
         return data.quote(ctx(), symbol)
     return Deps(now=d.now or (lambda: datetime.now(UTC)), clock=d.clock or real_clock, quote=d.quote or real_quote,
                 make_broker=d.make_broker or default_broker, config_path=d.config_path, limits_path=d.limits_path,
-                stop_path=d.stop_path)
+                stop_path=d.stop_path, candidates_dir=d.candidates_dir)
 
 
 # ---- small helpers -----------------------------------------------------------------------------------------------------
@@ -501,15 +527,51 @@ def _refresh(a, d):
             "new_records": brief, "pot": _pot_summary(state), "fetched_at": _stamp(now)}, 0
 
 
+# ---- candidates add --------------------------------------------------------------------------------------------------------
+
+def _candidates_add(a, d):
+    """Append one checked candidate (and helper) record. Touches no broker, key, ledger, config, pot or limit."""
+    now = d.now()
+    seen = a.seen_utc if a.seen_utc is not None else _stamp(now)
+    candidate = {"symbol": a.symbol, "seen_utc": seen, "scan_rank": a.scan_rank, "outcome": a.outcome,
+                 "reason": a.reason, "refusal_code": a.refusal_code}
+    helper = None
+    given = [a.helper_verdict, a.helper_model, a.helper_seconds]
+    if any(x is not None for x in given + [a.helper_reread_agreed]):
+        helper = {"symbol": a.symbol, "verdict": a.helper_verdict, "model": a.helper_model,
+                  "seconds": a.helper_seconds,
+                  "reread_agreed": None if a.helper_reread_agreed is None else a.helper_reread_agreed == "yes"}
+    fail = {"command": "candidates", "outcome": "invalid", "error": "candidate_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        if helper is not None and helper["seconds"] is not None and not _finite(helper["seconds"]):
+            raise analytics_shapes.ShapeError("helper.seconds: must be a finite number")
+        lines = dtcandidates.build(candidate, helper)
+        date = lines[0]["record"]["seen_utc"][:10]
+    except analytics_shapes.ShapeError as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = dtcandidates.append(lines, d.candidates_dir or dtcandidates.CANDIDATES_DIR, date)
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "candidates", "outcome": "recorded", "written": True, "file": shown, "lines": len(lines),
+            "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
+@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'candidates'))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
         a = _parser().parse_args(argv)
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
-        handler = {"buy": _buy, "status": _status, "refresh": _refresh}[a.command]
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "candidates": _candidates_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

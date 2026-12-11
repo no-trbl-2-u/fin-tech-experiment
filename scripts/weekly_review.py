@@ -1,4 +1,4 @@
-"""The week's paper results of the three tracks, added up in one file (plan 38, chunks 38.2, 38.3, 38.5).
+"""The week's paper results of the three tracks, added up in one file (plan 38, chunks 38.2, 38.3, 38.4, 38.5).
 
   python3 scripts/weekly_review.py --week YYYY-Www [--out-dir results/weekly] [--repo DIR] [--fetch]
 
@@ -15,7 +15,11 @@ Where the records come from. With --repo (the default when no input option is gi
   --decisions FILE       the daily loop's decisions              (branch paper-config, log/decisions.jsonl)
   --forward-dir DIR      the daily simulation's forward files    (branch daily-sim, forward/YYYY-MM-DD.json)
   --stock-ledger FILE    the stock day trader's pot ledger       (its own ledger branch)
-  --coin-ledger FILE   the crypto trader's ledger (spec 37; its figures are chunk 38.4, not built here)
+  --coin-ledger FILE     the crypto trader's pot ledger          (its own ledger branch)
+  --stock-results-dir D  the stock day trader's results folder: analytics/, calls/ and candidates/ (plan 40, 40.9);
+                         default: the track's own folder in the repo, when the records are read from a repo
+  --stock-stamps-dir D   the stock day trader's stamps, one <DATE>.json each (default: stamps/ in the results folder)
+  --stock-trace-dir D    the stock day trader's session traces, one <DATE>.json each (default: traces/ in the results folder)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -38,15 +42,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.weekly import stock_track  # noqa: E402  (the stock day trader's figures, one folder down)
+from scripts.weekly import analytics_blocks, coin_track, stock_track  # noqa: E402  (the pots' figures, one folder down)
 
 UTC = timezone.utc
 SCHEMA = 1
 DEFAULT_OUT_DIR = ROOT / "results" / "weekly"
 HOLDOUT_FIRST, HOLDOUT_LAST = date(2024, 12, 3), date(2026, 12, 2)   # sealed; paper records start after it
 NOT_EVIDENCE = "A week of paper results is not evidence of an edge (ADR-0037)."
-CRYPTO_REASON = "crypto trader's records are not on main (spec 37)"
 CLAUDE_USAGE_WHY = "no source the script can read (plan 38 open question 3)"
+NO_COIN_RECORDS = "this track writes no stamp, call log, trace, candidates or trade analytics yet (plan 40 chunk 40.7)"
+NO_LOOP_RECORDS = "this track writes no stamp or trace yet (plan 40 chunk 40.8); it sends no order and scans no candidate"
 GENESIS = "0" * 64
 TESTS_FILE = "tests.yml"       # .github/workflows/tests.yml defines the `tests` job
 FAILED = ("failure", "timed_out", "startup_failure")
@@ -82,7 +87,10 @@ def _parser():
     ap.add_argument("--forward-dir", default=None)
     ap.add_argument("--stock-ledger", default=None)
     ap.add_argument("--stock-results-dir", default=None,
-                    help="accepted for the day records folder; the figures are worked from the ledger alone")
+                    help="the stock day trader's results folder (analytics/, calls/, candidates/ inside it); the money "
+                         "figures are worked from the ledger alone")
+    ap.add_argument("--stock-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
+    ap.add_argument("--stock-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--coin-ledger", default=None)
     ap.add_argument("--actions-json", default=None)
     return ap
@@ -118,6 +126,14 @@ def weekdays(from_utc, to_utc):
     while d < to_utc.date():
         if d.weekday() < 5:
             out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def all_days(from_utc, to_utc):
+    out, d = [], from_utc.date()
+    while d < to_utc.date():
+        out.append(d.isoformat())
         d += timedelta(days=1)
     return out
 
@@ -316,6 +332,7 @@ def buy_hold(src, f_utc, t_utc):
     due = weekdays(f_utc, t_utc)
     out = {
         "status": "ok",
+        "analytics": analytics_blocks.not_recorded(NO_LOOP_RECORDS),
         "rule_in_force": upto[-1].get("rule_after") if upto else None,
         "rule_in_force_why": None if upto else "no decision line before the end of the week",
         "rule_changes": changes,
@@ -355,26 +372,33 @@ def stock_trader(src, f_utc, t_utc):
         figs = stock_track.figures(recs, cfg, f_utc, t_utc, weekdays(f_utc, t_utc))
     except Exception as e:
         return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
-    return {"status": "ok", **figs}
+    try:
+        ana = stock_track.analytics(all_days(f_utc, t_utc), stock_track.results_dir(src.a.stock_results_dir, src.repo),
+                                    src.a.stock_stamps_dir, src.a.stock_trace_dir)
+    except Exception as e:     # the analytics never take the money figures down with them
+        ana = analytics_blocks.not_recorded(f"the session records cannot be read: {type(e).__name__}")
+    return {"status": "ok", **figs, "analytics": ana}
 
 
-# ---- track 3: the crypto trader (spec 37; chunk 38.4 builds the figures) -------------------------------------------
-
-def crypto_figures(lines, f_utc, t_utc):
-    """SEAM for chunk 38.4: the crypto trader's week from its ledger lines. Not built here: it counts the lines it was
-    handed and says the figures are not built, so the weekly file never carries a made-up number for this track."""
-    return {"status": "no_record", "reason": "the crypto trader's figures are not built yet (plan 38 chunk 38.4)",
-            "records_seen": len(lines)}
-
+# ---- track 3: the crypto trader (spec 37; chunk 38.4) ---------------------------------------------------------------
 
 def crypto_trader(src, f_utc, t_utc):
-    if not src.a.coin_ledger:
-        return _no_record(CRYPTO_REASON)
     try:
-        txt, _ = src.text("coin_ledger", src.a.coin_ledger, None, None)
-        return crypto_figures(parse_lines(txt), f_utc, t_utc)
+        cfg = coin_track.load_config()
+        branch, path = coin_track.branch_and_path(cfg)
+        txt, _ = src.text("coin_ledger", src.a.coin_ledger, branch, path)
+        recs, err = parse_ledger(txt)
+        if err:
+            raise ReadError(err)
     except ReadError as e:
         return _no_record(str(e))
+    except Exception as e:
+        return _no_record(f"the crypto trader's config cannot be read: {type(e).__name__}")
+    try:
+        figs = coin_track.figures(recs, cfg, f_utc, t_utc, all_days(f_utc, t_utc))
+    except Exception as e:
+        return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
+    return {"status": "ok", **figs, "analytics": analytics_blocks.not_recorded(NO_COIN_RECORDS)}
 
 
 # ---- combined -----------------------------------------------------------------------------------------------------
@@ -385,7 +409,7 @@ def combined(tracks):
     for name, t in tracks.items():
         if t.get("status") != "ok":
             absent.append({"track": name, "why": t.get("reason", "no record")})
-        elif name == "stock_daytrader":
+        elif name in ("stock_daytrader", "crypto_trader"):
             counted.append(name)
             start += t["pot"]["equity_start_usd"]
             end += t["pot"]["equity_end_usd"]
@@ -496,12 +520,17 @@ def build(a):
     name = f"{iso[0]}-W{iso[1]:02d}"
     refuse_holdout(f, t)
     src = Sources(a)
-    fetch_note = src.fetch([BUY_HOLD_BRANCH, DECISIONS_BRANCH, FORWARD_BRANCH,
-                            stock_track.branch_and_path()[0]])
+    branches = [BUY_HOLD_BRANCH, DECISIONS_BRANCH, FORWARD_BRANCH, stock_track.branch_and_path()[0]]
+    try:
+        branches.append(coin_track.branch_and_path()[0])
+    except Exception:       # a config that will not load is told by the track itself, as no_record
+        pass
+    fetch_note = src.fetch(branches)
     tracks = {"buy_hold": buy_hold(src, f, t), "stock_daytrader": stock_trader(src, f, t),
               "crypto_trader": crypto_trader(src, f, t)}
     doc = {"week": name, "from_utc": f.strftime("%Y-%m-%dT%H:%M:%SZ"), "to_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "tracks": tracks, "combined": combined(tracks), "costs": costs(src, f, t),
+           "small_sample": analytics_blocks.small_sample(),
            "sources": sorted(src.used, key=lambda s: s["name"]),
            "generated_by": {"script": "scripts/weekly_review.py", "plan": "38", "schema": SCHEMA,
                             "fetch_note": fetch_note}}

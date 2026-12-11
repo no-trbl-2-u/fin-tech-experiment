@@ -53,6 +53,7 @@ from engine import governor  # noqa: E402
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
 
@@ -349,6 +350,7 @@ def _act(a, d, now, cfg, broker, ledger, res):
 
 # ---- main ------------------------------------------------------------------------------------------------------------
 
+@logged("daytrade_flatten", subcommands=())
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
