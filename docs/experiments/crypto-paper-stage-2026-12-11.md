@@ -110,10 +110,10 @@ No profit line is set. A negative month is reported and is not by itself a failu
 Pending. No session has run. Nothing below is filled until one has (chunk 37.11, A11).
 
 - Dry session:
-  - Date run: pending
-  - Allowance used: pending
-  - Commands run, decisions written, refusals: pending
-  - Notes: pending
+  - Date run: 2026-12-11, 20:58:49 to 21:00:19 UTC (task run by hand, late)
+  - Allowance used: not known
+  - Commands run, decisions written, refusals: 12 script commands (ledger pull and push, status x3, refresh x2, scan, report, flatten --dry, two --help); 0 decisions written; 0 refusals; 0 dry buys
+  - Notes: started after the 20:30 UTC last entry, so `entry_allowed` was false and the dry `buy` path was not exercised. Pull, status, refresh, scan, flatten --dry, report and push all exited 0; pot flat at $2,000, reconciled. See `docs/experiments/crypto-sessions/2026-12-11.md`.
 - First session with paper orders:
   - Date run: pending
   - Orders, fills, stops placed, flatten, reconcile: pending
