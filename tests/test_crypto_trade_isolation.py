@@ -137,9 +137,23 @@ def test_the_name_pattern_does_not_flag_plan_36_or_the_daily_crypto_sleeve():
         assert pot_mentions(ok) == [], ok
 
 
+# The daily run's account filter must name the pot's client order id prefix to take its orders out (37.10): only that.
+PREFIX_ONLY = {"engine/dt_filter.py"}
+PREFIX_MENTION = re.compile(r"[\"']cdt-")
+
+
 @pytest.mark.parametrize("path", other_files(), ids=rel)
 def test_other_tracks_read_nothing_of_the_crypto_pot(path):
-    assert pot_mentions(path.read_text(encoding="utf-8")) == []
+    found = pot_mentions(path.read_text(encoding="utf-8"))
+    if rel(path) in PREFIX_ONLY:
+        found = [(n, line) for n, line in found if CRYPTO_POT_NAMES.search(PREFIX_MENTION.sub("", line))]
+    assert found == []
+
+
+def test_the_daily_run_takes_the_crypto_pot_orders_out():
+    from engine import dt_filter
+    assert CRYPTO_PREFIX in dt_filter.PREFIXES and STOCK_PREFIX in dt_filter.PREFIXES
+    assert dt_filter.CRYPTO_PREFIX == CRYPTO_PREFIX
 
 
 def imported_modules(source):

@@ -1,4 +1,10 @@
-"""The account as the daily paper run must see it: with the day-trading track's orders taken out (35.3, A3).
+"""The account as the daily paper run must see it: with the day-trading tracks' orders taken out (35.3, A3; 37.10).
+
+Spec 37 adds a second day-trading pot, crypto, in the same account, its ids starting "cdt-": by default both
+prefixes ("dt-", "cdt-") are taken out. Alpaca takes a crypto buy's fee in the coin (and may post it at the end of
+the day), so a crypto pot buy's quantity may be up to the taker fee share (config/costs.yaml) above what the account
+holds; a remainder inside that slack counts as nothing left. Cash is taken out at the fills' gross amounts: a posted
+crypto fee can leave the daily run's cash off by that fee, which its reconcile reports (a report only).
 
 ADR-0048 puts a second track's paper orders in the same Alpaca paper account. Their client order ids start
 with "dt-". The daily run reconciles, sizes and limit-checks against the account, so what the other track did
@@ -30,6 +36,8 @@ from types import SimpleNamespace
 from engine.alpaca_adapter import AdapterError, _norm_symbol, _status
 
 PREFIX = "dt-"
+CRYPTO_PREFIX = "cdt-"              # spec 37: the crypto day-trading pot's orders, in the same paper account
+PREFIXES = (PREFIX, CRYPTO_PREFIX)  # what the daily run takes out by default
 PAGE = 500            # Alpaca's largest page of orders
 MAX_PAGES = 40        # 20,000 orders: more than this is not read, so the run stops rather than guess
 OPEN_ORDERS_PAGE = 50   # the adapter's open-order page: a list this long is returned whole so that it fails
@@ -49,7 +57,17 @@ def _query(real, **kw):
 
 
 def _is_dt(order, prefix):
+    """Whether `order` is another track's: its client order id starts with `prefix` (a string or a tuple)."""
     return str(getattr(order, "client_order_id", None) or "").startswith(prefix)
+
+
+def _crypto_fee_share():
+    """The crypto taker fee as a share (config/costs.yaml, crypto.fee_taker_bps): Alpaca takes a crypto buy's fee in
+    the coin, so the account may hold up to this share less than a crypto pot buy's filled quantity."""
+    import yaml
+    from pathlib import Path
+    c = yaml.safe_load((Path(__file__).resolve().parent.parent / "config" / "costs.yaml").read_text(encoding="utf-8"))
+    return float(c["crypto"]["fee_taker_bps"]) / 10000
 
 
 def _walk(order):
@@ -72,8 +90,9 @@ class Activity:
 
     def __init__(self):
         self.qty, self.cash, self.qty_before, self.cash_before, self.fills = {}, 0.0, {}, 0.0, 0
+        self.slack = {}   # crypto pot buys: the coin fee Alpaca may have taken from the account's quantity
 
-    def add(self, order, today):
+    def add(self, order, today, fee_share=0.0):
         filled = float(getattr(order, "filled_qty", None) or 0)
         if filled <= _EPS:
             return
@@ -84,19 +103,26 @@ class Activity:
         sign = 1.0 if _status(order.side) == "buy" else -1.0
         sym, flow = _norm_symbol(order), -sign * filled * float(px)
         self.qty[sym] = self.qty.get(sym, 0.0) + sign * filled
+        if fee_share and sign > 0:
+            self.slack[sym] = self.slack.get(sym, 0.0) + filled * fee_share
         self.cash += flow
         d = _date(getattr(order, "filled_at", None))
         if d is not None and d < today:
             self.qty_before[sym] = self.qty_before.get(sym, 0.0) + sign * filled
             self.cash_before += flow
 
+    def left(self, sym, q):
+        """`q` of `sym` once a crypto pot coin fee's remainder (within the slack) counts as nothing."""
+        return 0.0 if abs(q) <= self.slack.get(sym, 0.0) + _EPS else q
+
     def key(self):
         return (self.fills, tuple(sorted((s, round(q, 9)) for s, q in self.qty.items())), round(self.cash, 6))
 
 
 class ExcludeDayTrading:
-    def __init__(self, client, prefix=PREFIX, today=None):
+    def __init__(self, client, prefix=PREFIXES, today=None):
         self._inner, self._prefix = client, prefix
+        self._fee_share = None
         self._real = type(client).__module__.split(".")[0] == "alpaca"
         self._today = today or datetime.now(timezone.utc).date()
 
@@ -121,8 +147,9 @@ class ExcludeDayTrading:
                     seen.add(key)
             for o in fresh:
                 if _is_dt(o, self._prefix):
+                    fee = self._crypto_fee() if _is_dt(o, CRYPTO_PREFIX) else 0.0
                     for part in _walk(o):
-                        act.add(part, self._today)
+                        act.add(part, self._today, fee)
             if len(page) < PAGE:
                 return act
             stamps = [getattr(o, "submitted_at", None) for o in page]
@@ -130,6 +157,11 @@ class ExcludeDayTrading:
                 raise AdapterError("orders could not be paged to take the day-trading track out")
             until = min(stamps)
         raise AdapterError(f"more than {MAX_PAGES * PAGE} orders: not all read, the day-trading track not taken out")
+
+    def _crypto_fee(self):
+        if self._fee_share is None:
+            self._fee_share = _crypto_fee_share()
+        return self._fee_share
 
     def _read(self, *reads):
         """The results of `reads` and the dt- activity, the activity read before and after and equal: an order
@@ -155,14 +187,17 @@ class ExcludeDayTrading:
                 out.append(p)
                 continue
             held = float(p.qty) - act.qty[sym]
-            if held < -_EPS:
+            slack = act.slack.get(sym, 0.0)
+            if slack and abs(held) <= slack + _EPS:   # the crypto pot's coin fee, taken or not yet: nothing left
+                held = 0.0
+            if held < -(slack + _EPS):
                 raise AdapterError(f"day-trading orders hold more {sym} than the account does")
             if abs(held) > _EPS:               # nothing left once the dt- shares are out: not listed
                 q = copy.copy(p)
                 q.qty = str(round(held, 9))
                 out.append(q)
         for sym, q in act.qty.items():
-            if sym not in listed and abs(q) > _EPS:
+            if sym not in listed and abs(act.left(sym, q)) > _EPS:   # a coin fee's remainder is nothing
                 raise AdapterError(f"day-trading orders hold {sym} that the account does not list")
         return out
 
@@ -175,6 +210,7 @@ class ExcludeDayTrading:
         def value(qty):
             total = 0.0
             for sym, q in qty.items():
+                q = act.left(sym, q)
                 if abs(q) > _EPS:
                     if sym not in price:
                         raise AdapterError(f"no price for day-trading position {sym}")
@@ -196,6 +232,6 @@ class ExcludeDayTrading:
         return [part for o in rows if not _is_dt(o, self._prefix) for part in _walk(o)]
 
 
-def exclude_daytrade(client, prefix=PREFIX, today=None):
+def exclude_daytrade(client, prefix=PREFIXES, today=None):
     """The trading client as the daily run should read it. `today` is the run's UTC date."""
     return ExcludeDayTrading(client, prefix, today)

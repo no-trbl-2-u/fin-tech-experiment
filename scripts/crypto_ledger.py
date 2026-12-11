@@ -5,11 +5,11 @@
 
 The pot's ledger (`data/cryptotrade/ledger.jsonl`) is git-ignored and a cloud session's disk is thrown away, so the
 trading session and the flatten task, which run in different sessions, meet on the branch `crypto-ledger`
-(`engine/cryptotrade/config.py`: `FIXED["ledger_branch"]`, which `config/crypto_daytrade.yaml` must equal), in the one
+(`engine/cryptotrade/config.py`: `FIXED["ledger_branch"]`, which the pot's config file must equal), in the one
 file `ledger.jsonl`. Plain code, git only: it never talks to Alpaca, reads no key and sends no order. It is the
-same program as `scripts/daytrade_ledger.py` with the crypto pot's branch and path; it is copied, not shared, because
-a module outside engine/daytrade may not import engine.daytrade (tests/test_daytrade_order.py) and the stock script
-imports its config.
+same program as the stock pot's ledger script (spec 35) with the crypto pot's branch and path; it is copied, not
+shared, because a module outside the stock pot's code may not import it (tests/test_daytrade_order.py) and the stock
+script imports its config.
 
   pull   fetch the branch and bring the local file up to it. Nothing on the branch yet: nothing is written
          ("no_branch"). Local file missing or empty, or the branch's file a strict extension of it: the local file
