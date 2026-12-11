@@ -12,7 +12,7 @@ The steps follow the day-trader-skill pack (MIT licence): scan, news, analyst, e
 ## Modes
 
 - **Live paper (default).** `buy` is called as written below.
-- **`dry`** (the dry session, chunk 35.10). Every step runs as in live mode, including the writing of each decision file, but every `buy` carries `--dry`. A dry `buy` sends nothing and counts as no trade, so `trades_remaining` does not fall: call `buy --dry` at most as many times as `max_trades_per_day` in `status`. Say "dry session" at the top of the note.
+- **`dry`** (the dry session, chunk 35.10). Every step runs as in live mode, including the writing of each decision file, but every `buy` carries `--dry`. A dry `buy` sends nothing and counts as no trade, so `trades_remaining` does not fall: call `buy --dry` at most as many times as `max_trades_per_day` in `status` (null means no cap: use judgement, a few calls). Say "dry session" at the top of the note.
 
 ## The only tools
 

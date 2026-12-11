@@ -26,7 +26,8 @@ from engine.daytrade import pot  # noqa: E402
 import daytrade_order as cli  # noqa: E402
 
 UTC = timezone.utc
-CFG = dtconfig.load()
+import dataclasses as _dc
+CFG = _dc.replace(dtconfig.load(), max_trades_per_day=3)  # the tests assume a cap of 3 (the live config has none, ADR-0051)
 LIMITS = governor.load_limits(ROOT / "config" / "limits.yaml")
 ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
 NOW = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)          # Thursday 10:00 New York (winter time), inside the window
@@ -111,6 +112,11 @@ class World:
         self.broker_boom = None
         self.deps = cli.Deps(now=lambda: self.clock.t, clock=self._clock, quote=self._quote,
                              make_broker=self._broker, stop_path=self.stop_path)
+        import yaml as _y
+        _c = _y.safe_load((ROOT / "config" / "daytrade.yaml").read_text(encoding="utf-8"))
+        _c["max_trades_per_day"] = 3
+        (self.tmp / "daytrade_cap3.yaml").write_text(_y.safe_dump(_c), encoding="utf-8")
+        self.deps.config_path = self.tmp / "daytrade_cap3.yaml"
 
     def _clock(self):
         if isinstance(self.clock_answer, Exception):

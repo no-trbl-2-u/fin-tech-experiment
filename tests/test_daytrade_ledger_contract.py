@@ -18,7 +18,8 @@ from engine.daytrade import pot
 from engine.ledger import Ledger
 
 ROOT = Path(__file__).resolve().parent.parent
-CFG = dtconfig.load()
+import dataclasses as _dc
+CFG = _dc.replace(dtconfig.load(), max_trades_per_day=3)  # tests assume a cap of 3 (live config has none, ADR-0051)
 LIMITS = governor.load_limits(ROOT / "config" / "limits.yaml")
 ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
 PREFIX = CFG.client_order_id_prefix

@@ -11,7 +11,8 @@ from engine.daytrade import pot
 
 ROOT = Path(__file__).resolve().parent.parent
 LIMITS = governor.load_limits(ROOT / "config" / "limits.yaml")
-CFG = dt.load()
+import dataclasses as _dc
+CFG = _dc.replace(dt.load(), max_trades_per_day=3)  # tests assume a cap of 3 (live config has none, ADR-0051)
 B = CFG.broker
 
 
@@ -101,6 +102,13 @@ def test_three_round_trips_give_exact_numbers(tmp_path):
     assert not s.daily_loss_stop and not s.derisk and not s.halt_latched
     # three trades taken: the limit blocks a fourth entry, and says why
     assert s.entries_blocked and s.block_reasons == ["max_trades_per_day"]
+
+
+def test_no_cap_never_blocks_on_trade_count(tmp_path):
+    p = write_ledger(tmp_path / "dt.jsonl", three_round_trips(), True)
+    s = pot.from_ledger(p, _dc.replace(CFG, max_trades_per_day=None), utc(f"{DAY}T21:00:00"), None)
+    assert s.trades_today == 3 and s.trades_remaining is None
+    assert not s.entries_blocked and "max_trades_per_day" not in s.block_reasons
 
 
 def test_cash_agrees_with_the_daily_slice_arithmetic(tmp_path):
@@ -434,3 +442,4 @@ def test_the_pots_own_leg_names_are_not_accepted_on_the_wire(tmp_path, leg):
     buy = fill(at("14:41"), "dt-1", "AAA", "buy", 1, 20.0, "x")
     buy[2]["leg"] = leg
     assert_halted(state(tmp_path, held + [buy]))
+

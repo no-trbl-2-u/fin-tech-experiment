@@ -39,7 +39,7 @@ class DayTradeConfigError(ValueError):
 class DayTradeConfig:
     pot_usd: float
     risk_per_trade_pct: float
-    max_trades_per_day: int
+    max_trades_per_day: int | None  # None = no daily cap (ADR-0051)
     max_position_usd: float
     long_only: bool
     whole_shares: bool
@@ -125,8 +125,8 @@ def load(path=CONFIG_PATH, limits_path=LIMITS_PATH):
     for k in ("pot_usd", "risk_per_trade_pct", "max_position_usd"):
         if not _num(d[k]):
             raise DayTradeConfigError(f"{k} must be a positive number")
-    if not _int(d["max_trades_per_day"]):
-        raise DayTradeConfigError("max_trades_per_day must be a positive integer")
+    if d["max_trades_per_day"] is not None and not _int(d["max_trades_per_day"]):
+        raise DayTradeConfigError("max_trades_per_day must be a positive integer, or null for no cap")
     for k in ("long_only", "whole_shares"):
         if d[k] is not True:
             raise DayTradeConfigError(f"{k} must be true (long only, whole shares)")
