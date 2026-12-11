@@ -183,3 +183,12 @@ def test_helpers_only_read_news_and_filings_and_decide_nothing():
     assert "good for 30 minutes" in h and "the symbol is unread" in h
     assert "stop using helpers for the session" in h
     assert "Never let a helper write a decision file, run `scripts/daytrade_order.py`" in FLAT
+
+
+def test_earnings_already_out_may_trade_and_every_decision_is_tagged_by_catalyst():
+    assert "an earnings report still to come today or in the next session" in FLAT
+    assert "already out before the open" in FLAT and "does not skip the symbol (ADR-0053)" in FLAT
+    for tag in ("`catalyst: earnings`", "`catalyst: none`", "`catalyst: other`"):
+        assert tag in FLAT
+    for word in ("a halt", "an offering", "a deal", "a legal or regulatory item"):     # still skipped
+        assert word in FLAT

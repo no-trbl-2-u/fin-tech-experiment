@@ -220,6 +220,10 @@ def _load_config(d):
     try:
         cfg = dtconfig.load(d.config_path, d.limits_path)
         limits = governor.load_limits(d.limits_path)
+        # ADR-0053: the day-trading pot's position cap is its own (config/daytrade.yaml: max_position_usd as a share
+        # of pot_usd), not the daily track's max_position_pct. config/limits.yaml is not edited; every other limit
+        # of it (risk a trade, the daily loss stop, orders a day, the drawdown stops) is used as it stands.
+        limits = {**limits, "max_position_pct": cfg.max_position_usd / cfg.pot_usd * 100}
     except (dtconfig.DayTradeConfigError, governor.LimitsError, OSError) as e:
         return None, None, f"{type(e).__name__}: {e}"[:300]
     return cfg, limits, None
