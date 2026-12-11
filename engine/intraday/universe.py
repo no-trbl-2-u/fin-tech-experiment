@@ -184,6 +184,15 @@ def folder_of(root):
     return Path(root).joinpath(*FOLDER)
 
 
+CRYPTO_PREFIX = "universe-crypto-"                # the crypto test's own file (spec 36, 36.3) shares this folder and glob
+
+
+def stock_files(folder):
+    """The stock universe files of `folder`: `universe-*.json`, not the crypto test's `universe-crypto-*.json`."""
+    folder = Path(folder)
+    return sorted(p for p in folder.glob("universe-*.json") if not p.name.startswith(CRYPTO_PREFIX)) if folder.exists() else []
+
+
 def check_draw(root=None, out_dir=None):
     """Raise UniverseError for a folder outside results/intraday/ or a universe file already there. Pure: no
     key, no client. The command runs this first, so a refusal never reads a key or builds a client."""
@@ -191,7 +200,7 @@ def check_draw(root=None, out_dir=None):
     folder = folder_of(root)
     if out_dir is not None and Path(os.path.realpath(out_dir)) != Path(os.path.realpath(folder)):
         raise UniverseError(f"the output folder must be {folder} (results/intraday/)")
-    existing = sorted(folder.glob("universe-*.json")) if folder.exists() else []
+    existing = stock_files(folder)
     if existing:
         raise UniverseError(f"{existing[0]} already exists: the universe is drawn once and never redrawn")
     return folder
