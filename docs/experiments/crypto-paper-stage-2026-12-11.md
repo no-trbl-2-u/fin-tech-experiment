@@ -107,16 +107,20 @@ No profit line is set. A negative month is reported and is not by itself a failu
 
 ## Result
 
-Pending. No session has run. Nothing below is filled until one has (chunk 37.11, A11).
+Dry session and first live paper session run 2026-12-11 (one session, two parts). Session note: `docs/experiments/crypto-sessions/2026-12-11.md`.
 
 - Dry session:
-  - Date run: 2026-12-11, 20:58:49 to 21:00:19 UTC (task run by hand, late)
-  - Allowance used: not known
-  - Commands run, decisions written, refusals: 12 script commands (ledger pull and push, status x3, refresh x2, scan, report, flatten --dry, two --help); 0 decisions written; 0 refusals; 0 dry buys
-  - Notes: started after the 20:30 UTC last entry, so `entry_allowed` was false and the dry `buy` path was not exercised. Pull, status, refresh, scan, flatten --dry, report and push all exited 0; pot flat at $2,000, reconciled. See `docs/experiments/crypto-sessions/2026-12-11.md`.
+  - Date run: 2026-12-11, 19:22 to 19:53 UTC.
+  - Allowance used: no helper; one Claude session (the owner's chat session, not the scheduled task).
+  - Commands run, decisions written, refusals: ledger pull (no_branch), status and refresh clean; scan, bars and quote all failed (alpaca-py needed its `CryptoFeed` enum, not the string "us"; fixed on main by 02a63fd and PR #243). After the fix: one decision `2026-12-11-1-BTC.json`, written as a plumbing test with no setup (owner's word 19:50 UTC), `buy --dry` gave dry_run, sent false, sized by the position cap (1000 USD); `crypto_flatten.py --dry` gave dry_run. No refusal.
+  - Notes: the first ledger push created `crypto-ledger` (owner allowed the push, 19:53 UTC).
 - First session with paper orders:
-  - Date run: pending
-  - Orders, fills, stops placed, flatten, reconcile: pending
+  - Date run: 2026-12-11, live paper 19:53 to 21:00 UTC on the owner's word ("Test dry buy, then live"). No setup appeared, so no paper order was sent.
+  - Orders, fills, stops placed, flatten, reconcile: none, none, none; nothing to flatten; `crypto_report.py` reconciled true, equity 2000.0. The first paper order is still to come.
 - Schedule:
   - Armed on: pending (waits on the owner's word)
 - Month's record against the gross-failure lines and the stage 3 gate: pending
+
+## Records per session from 2026-12-11 (plan 40, A11 and A16, crypto trader)
+
+Added with the skill's sections "Candidates and helper answers" and "End-of-session records". Nothing here changes a trading rule, a limit or an order path: `buy`, `status`, `refresh` and `sell-target` of `scripts/crypto_order.py` and every line of `scripts/crypto_flatten.py` work as before. From a live session on, these files exist for each session day `DATE` (the UTC date), all in the track's own folder `results/cryptotrade/`: `analytics/DATE.json` (written by `scripts/crypto_analytics.py`: each trade's time in trade, exit kind, furthest move for and against in R, quote age and delays; passed-over candidates marked hypothetical; BTC/USD over the config's 13:00 to 21:00 UTC window beside the pot's own day; the day's fees), `calls/DATE.jsonl` (one line for each pot script run, written by the scripts themselves, names only), `candidates/DATE.jsonl` (each coin looked at and what became of it, with the helper answers, written through `crypto_order.py candidates add`), `stamps/DATE.json` (the commit, the skill and config hashes, the model id and task name when known) and `traces/DATE.json` (counts and times from the session's own transcript; never a message or a tool's output). The weekly review reads all five folders by default. A command that fails is said in the note as "no analytics today", "no stamp today" or "no trace today" and never stops the session or holds up a `buy`, a `sell-target` or the flatten. The dry session writes no analytics, stamp or trace; the call-log and candidate lines its scripts wrote as it ran stay. The scheduled tasks' prompts are not covered by this entry; they are changed separately. These records are data about what the session did, not a rule, a limit or evidence of an edge.

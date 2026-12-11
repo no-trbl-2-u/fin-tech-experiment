@@ -54,6 +54,7 @@ from engine.broker import Pending, Rejection  # noqa: E402
 from engine.cryptotrade import coins as ccoins  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.cryptotrade.calllog import logged  # noqa: E402
 
 UTC = timezone.utc
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"      # data/cryptotrade/ is git-ignored
@@ -371,6 +372,7 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
 
 # ---- main ------------------------------------------------------------------------------------------------------------
 
+@logged("crypto_flatten", subcommands=())
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:

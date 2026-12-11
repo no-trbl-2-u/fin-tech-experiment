@@ -39,6 +39,7 @@ from engine import envkeys  # noqa: E402
 from engine.cryptotrade import coins as coinlist  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data  # noqa: E402
+from engine.cryptotrade.calllog import logged  # noqa: E402
 
 UTC = timezone.utc
 CACHE_PATH = ROOT / "data" / "cryptotrade" / "scan_coins.json"
@@ -219,6 +220,7 @@ def cmd_news(a, d, env, now):
 COMMANDS = {"scan": cmd_scan, "bars": cmd_bars, "quote": cmd_quote, "news": cmd_news}
 
 
+@logged("crypto_data", subcommands=("scan", "bars", "quote", "news"))
 def main(argv=None, env=None, deps=None, out=None):
     out = sys.stdout if out is None else out
     d = deps or Deps()

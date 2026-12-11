@@ -20,6 +20,10 @@ Where the records come from. With --repo (the default when no input option is gi
                          default: the track's own folder in the repo, when the records are read from a repo
   --stock-stamps-dir D   the stock day trader's stamps, one <DATE>.json each (default: stamps/ in the results folder)
   --stock-trace-dir D    the stock day trader's session traces, one <DATE>.json each (default: traces/ in the results folder)
+  --coin-results-dir D   the crypto trader's results folder: analytics/, calls/ and candidates/ (plan 40, 40.7);
+                         default: the track's own folder in the repo, when the records are read from a repo
+  --coin-stamps-dir D    the crypto trader's stamps, one <DATE>.json each (default: stamps/ in the results folder)
+  --coin-trace-dir D     the crypto trader's session traces, one <DATE>.json each (default: traces/ in the results folder)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -50,7 +54,6 @@ DEFAULT_OUT_DIR = ROOT / "results" / "weekly"
 HOLDOUT_FIRST, HOLDOUT_LAST = date(2024, 12, 3), date(2026, 12, 2)   # sealed; paper records start after it
 NOT_EVIDENCE = "A week of paper results is not evidence of an edge (ADR-0037)."
 CLAUDE_USAGE_WHY = "no source the script can read (plan 38 open question 3)"
-NO_COIN_RECORDS = "this track writes no stamp, call log, trace, candidates or trade analytics yet (plan 40 chunk 40.7)"
 NO_LOOP_RECORDS = "this track writes no stamp or trace yet (plan 40 chunk 40.8); it sends no order and scans no candidate"
 GENESIS = "0" * 64
 TESTS_FILE = "tests.yml"       # .github/workflows/tests.yml defines the `tests` job
@@ -92,6 +95,11 @@ def _parser():
     ap.add_argument("--stock-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
     ap.add_argument("--stock-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--coin-ledger", default=None)
+    ap.add_argument("--coin-results-dir", default=None,
+                    help="the crypto trader's results folder (analytics/, calls/, candidates/ inside it); the money "
+                         "figures are worked from the ledger alone")
+    ap.add_argument("--coin-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
+    ap.add_argument("--coin-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--actions-json", default=None)
     return ap
 
@@ -398,7 +406,12 @@ def crypto_trader(src, f_utc, t_utc):
         figs = coin_track.figures(recs, cfg, f_utc, t_utc, all_days(f_utc, t_utc))
     except Exception as e:
         return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
-    return {"status": "ok", **figs, "analytics": analytics_blocks.not_recorded(NO_COIN_RECORDS)}
+    try:
+        ana = coin_track.analytics(all_days(f_utc, t_utc), coin_track.results_dir(src.a.coin_results_dir, src.repo),
+                                   src.a.coin_stamps_dir, src.a.coin_trace_dir)
+    except Exception as e:     # the analytics never take the money figures down with them
+        ana = analytics_blocks.not_recorded(f"the session records cannot be read: {type(e).__name__}")
+    return {"status": "ok", **figs, "analytics": ana}
 
 
 # ---- combined -----------------------------------------------------------------------------------------------------

@@ -46,10 +46,10 @@
     "start_date": "2026-12-11",
     "end_date": "2026-12-11",
     "dates": 1,
-    "start_close": 46490.8775,
-    "end_close": 46490.8775,
+    "start_close": 46405.8,
+    "end_close": 46405.8,
     "final_usd": 2000.0,
-    "return_pct": 0.0,
+    "return_pct": -0.0,
     "max_drawdown_pct": 0.0
   },
   "stage_3": {
@@ -65,5 +65,5 @@
     "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0037)."
   },
   "warnings": [],
-  "generated_at": "2026-12-11T21:00:10.755581+00:00"
+  "generated_at": "2026-12-11T21:01:36.053163+00:00"
 }
