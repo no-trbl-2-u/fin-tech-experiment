@@ -20,3 +20,10 @@ data/intraday/
 data/daytrade/
 data/intraday/crypto/
 data/cryptotrade/
+# the crypto pot's session records (plan 40.7): ignored so a flatten run leaves nothing untracked;
+# the trading session lands its day's five files on purpose with `git add -f`
+results/cryptotrade/calls/
+results/cryptotrade/candidates/
+results/cryptotrade/analytics/
+results/cryptotrade/stamps/
+results/cryptotrade/traces/

@@ -1,0 +1,480 @@
+"""Each crypto trade's analytics after the day (plan spec 40, chunk 40.7, A11). Read only; no order of any kind.
+
+  python3 scripts/crypto_analytics.py [--date YYYY-MM-DD] [--ledger PATH] [--out-dir DIR]
+
+It reads the crypto pot's ledger (read only; its hash chain is checked first) and the day's one-minute coin bars
+(Alpaca's public crypto data, no key), and writes ONE file, `<out-dir>/analytics/<DATE>.json` (default out-dir:
+results/cryptotrade, the track's own results folder). DATE is the UTC date, the crypto day. The file is the stock
+track's, with the crypto track's own windows and baseline:
+
+  trades   one record per round trip ENTERED on the UTC day (engine.analytics_shapes TRADE): symbol, client_order_id,
+           seconds_in_trade, exit_kind (stop, target, flatten, other, or open), mfe_r and mae_r (the furthest the
+           one-minute bars went for and against the entry fill, in R = entry fill less the resting stop, on bar prices,
+           before fees), quote_age_seconds and spread_at_entry (from the quote the order script recorded with the
+           decision), decision_to_order_seconds and order_to_fill_seconds. The round trips, their entry and exit times,
+           exit kinds and stops are the day report's own (engine.cryptotrade.report); this script matches them to the
+           decision and order records by client order id and works out nothing of its own about money.
+  day      the day's record (DAY shape): the session window from the config (session_start to session_end, UTC),
+           BTC/USD's return over that window beside the pot's return the same day, and the number of trades. The pot's
+           figure is the report's own realized profit and loss of the day (after fees) over the config's pot, the same
+           formula the stock track uses.
+  passed_over  one record for every candidate of the day's candidates file (results/cryptotrade/candidates/<DATE>.jsonl,
+           read only) whose outcome was skipped or refused (PASSED_OVER shape, `hypothetical` always true): what a fixed
+           rule would have made on the day's one-minute bars. The rule: enter at the open of the first bar from the
+           minute the coin was seen, inside the entry window; stop at the lowest low of the 60 minutes before it;
+           target at the entry plus twice the risk; leave at the flat-from time (the config's) at the latest; the stop
+           wins when one bar touches both. The figures are after the config's taker fee on both legs (the buy's fee is
+           taken in the coin). It is a prompt for a question, never a result: it is in no pot, profit, R average or trade
+           count, and `day`, `trades` and the pot figure are the same bytes with or without the candidates file.
+  missing  one line for every figure left null: where, which field, and why (a source that was not there).
+  fees, notes  the day's fees in dollars (the report's), the taker fee rate used for the hypothetical figures, and the
+           notes that say what the numbers are and are not: the shapes have no field for a fee, so it sits beside them.
+
+The file holds no run time: the same ledger and the same bars give the same bytes. It never touches the ledger, writes
+nothing outside `<out-dir>/analytics/`, imports no order path and calls no broker. Bars come in through `deps.bars`
+(the real one asks Alpaca's public crypto data API, which needs no key). A date inside the sealed window of 2024-12-03
+to 2026-12-02 is refused.
+
+A missing record never stops a session: an error prints one JSON line with an `error` key and exits non-zero, and the
+ledger is untouched. Exit codes: 0 written; 1 the ledger is unverified or unreadable, or the config is unreadable;
+2 a usage error or an unexpected error. Output is one JSON object on stdout.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from engine import analytics_shapes as shapes  # noqa: E402
+from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade import data as cdata  # noqa: E402
+from engine.cryptotrade import report  # noqa: E402
+from engine.cryptotrade.calllog import logged  # noqa: E402
+from engine.ledger import Ledger  # noqa: E402
+
+UTC = timezone.utc
+SCHEMA = 1
+DEFAULT_OUT_DIR = ROOT / "results" / "cryptotrade"                # the crypto track's own results folder
+DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"   # the file the order script writes (git-ignored)
+SUBFOLDER = "analytics"
+HOLDOUT = (date(2024, 12, 3), date(2026, 12, 2))                  # sealed: never read or scored
+BENCHMARK = "BTC/USD"
+EPS = 1e-12
+LOOKBACK_MINUTES = 60              # the hypothetical stop: the lowest low of the hour before the coin was seen
+REWARD_TO_RISK = 2.0
+MIN_RISK_PCT = 0.05                # a stop within about 0.05% of the entry is too tight to enter (as the stock rule)
+OUTCOME_TO_EXIT = {"target": "target", "stop": "stop", "flatten": "flatten", "manual": "other", "open": "open"}
+
+
+class UsageError(Exception):
+    pass
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise UsageError(f"usage: {message}")
+
+
+def _parser():
+    ap = _Parser(prog="crypto_analytics.py", description=__doc__.split("\n")[0])
+    ap.add_argument("--date", default=None, help="the UTC date (default: today)")
+    ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
+    ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
+                                                           "candidates/ folder beside analytics/)")
+    ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
+                                                                     "its analytics/ subfolder")
+    return ap
+
+
+# ---- the one market-data door ----------------------------------------------------------------------------------------
+
+def _real_bars():   # pragma: no cover - needs alpaca-py and the network (crypto data needs no key)
+    """(symbol, start_utc, end_utc) -> [{"time", "open", "high", "low", "close"}] of one-minute coin bars."""
+    def bars(symbol, start, end):
+        return cdata.bars(symbol, start, end, "1Min")
+    return bars
+
+
+@dataclass
+class Deps:
+    now: object = None              # () -> aware datetime
+    bars: object = None             # (symbol, start_utc, end_utc) -> list of bar dicts (time, open, high, low, close)
+    config_path: object = cconfig.CONFIG_PATH
+    limits_path: object = cconfig.LIMITS_PATH
+    costs_path: object = cconfig.COSTS_PATH
+
+
+# ---- small helpers -----------------------------------------------------------------------------------------------------
+
+def _iso(t):
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _shown(path):
+    p = Path(path)
+    try:
+        return p.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return p.name
+
+
+def _ts(x):
+    """An aware UTC datetime from a datetime or an ISO text; None when it has no zone or cannot be read."""
+    try:
+        t = x if isinstance(x, datetime) else datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t.astimezone(UTC) if t.tzinfo else None
+
+
+def _day(a, now):
+    today = now.astimezone(UTC).date()
+    if a.date is None:
+        return today
+    try:
+        d = date.fromisoformat(a.date)
+    except ValueError:
+        raise UsageError("usage: --date must be YYYY-MM-DD")
+    if d > today:
+        raise UsageError("usage: --date is in the future")
+    if HOLDOUT[0] <= d <= HOLDOUT[1]:
+        raise UsageError("usage: that date is inside the sealed 2024-12-03 to 2026-12-02 window and is never read")
+    return d
+
+
+def _clean_bars(rows):
+    """Bars (start, open, high, low, close) with a zone-aware time and finite positive prices, ascending."""
+    out = []
+    for b in rows or ():
+        try:
+            t = _ts(b["time"])
+            o, h, l, c = (float(b[k]) for k in ("open", "high", "low", "close"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if t is None or not all(math.isfinite(x) for x in (o, h, l, c)) or min(o, h, l, c) <= 0 or h < l:
+            continue
+        out.append((t, o, h, l, c))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def _number(x):
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else None
+
+
+def _num_of(x):
+    """A float from a decimal string or number; None when it is neither."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+class _Missing:
+    """The figures left null, each with its why (kept in the order they were found)."""
+
+    def __init__(self):
+        self.rows = []
+
+    def add(self, where, field, why):
+        self.rows.append({"where": where, "field": field, "why": why})
+
+
+# ---- the day's records, matched to the report's round trips --------------------------------------------------------------
+
+def _by_order(records, cfg, end):
+    """{client_order_id: (decision, order)}: the ledger's decision and order records of the pot, each as
+    (written time, payload). Only the pot's own records, up to `end`."""
+    decisions, orders = {}, {}
+    for r in records:
+        p = r.get("payload")
+        t = _ts(r.get("ts_utc"))
+        if not isinstance(p, dict) or p.get("broker") != cfg.broker or t is None or t > end:
+            continue
+        coid = p.get("client_order_id")
+        if not coid:
+            continue
+        if r.get("kind") == "decision":
+            decisions[coid] = (t, p)
+        elif r.get("kind") == "order":
+            orders[coid] = (t, p)
+    return decisions, orders
+
+
+def _first_buy_fill(records, cfg, end):
+    """{client_order_id: time of its first buy fill}, from the fill's own filled_at when it has one."""
+    out = {}
+    for r in records:
+        p = r.get("payload")
+        if r.get("kind") != "fill" or not isinstance(p, dict) or p.get("broker") != cfg.broker or p.get("side") != "buy":
+            continue
+        t = _ts(p["filled_at"]) if p.get("filled_at") else _ts(r.get("ts_utc"))
+        if t is None or t > end:
+            continue
+        coid = p.get("client_order_id")
+        if coid and (coid not in out or t < out[coid]):
+            out[coid] = t
+    return out
+
+
+def _excursions(bars, entry_px, stop, start, end):
+    """((mfe_r, mae_r), None) over the bars that start in [start's minute, end], or (None, why)."""
+    risk = None if entry_px is None or stop is None else entry_px - stop
+    if risk is None or risk <= EPS:
+        return None, "no_stop"
+    lo_t = start.replace(second=0, microsecond=0)
+    seen = [b for b in bars if lo_t <= b[0] <= end]
+    if not seen:
+        return None, "no_bars"
+    hi, lo = max(b[2] for b in seen), min(b[3] for b in seen)
+    return (round(max(0.0, hi - entry_px) / risk, 4), round(min(0.0, lo - entry_px) / risk, 4)), None
+
+
+def _trade(row, decisions, orders, fills, bars_of, day_end, miss):
+    """One validated TRADE record from one of the day report's trade rows."""
+    coid, sym = row["client_order_id"], row["symbol"]
+    where = f"trade {coid}"
+    entry_t, exit_t = _ts(row["entry_time"]), _ts(row["exit_time"]) if row["exit_time"] else None
+    exit_kind = OUTCOME_TO_EXIT.get(row["outcome"], "other")
+    sec_in = None if exit_t is None else round((exit_t - entry_t).total_seconds(), 3)
+    if sec_in is None:
+        miss.add(where, "seconds_in_trade", "the position is not closed in the ledger")
+    dec = decisions.get(coid)
+    order = orders.get(coid)
+    written = None
+    if dec is not None:
+        d = dec[1].get("decision")
+        written = _ts(d.get("written_at")) if isinstance(d, dict) else None
+    d2o = None if written is None or order is None else round((order[0] - written).total_seconds(), 3)
+    if d2o is None:
+        miss.add(where, "decision_to_order_seconds", "the decision or order record, or its written_at, is not there")
+    first_fill = fills.get(coid)
+    o2f = None if first_fill is None or order is None else round((first_fill - order[0]).total_seconds(), 3)
+    if o2f is not None and o2f < 0:
+        o2f = None
+        miss.add(where, "order_to_fill_seconds", "the fill's own time is before the order record was written")
+    elif o2f is None:
+        miss.add(where, "order_to_fill_seconds", "the entry order or its fill is not in the ledger")
+    quote = dec[1].get("quote") if dec is not None else None
+    quote = quote if isinstance(quote, dict) else {}
+    qt = _ts(quote.get("time")) if quote.get("time") else None
+    age = None if dec is None or qt is None else round((dec[0] - qt).total_seconds(), 3)
+    if age is None:
+        miss.add(where, "quote_age_seconds", "the decision record holds no quote time")
+    bid, ask = _num_of(quote.get("bid")), _num_of(quote.get("ask"))
+    spread = round(ask - bid, 8) if bid is not None and ask is not None and ask >= bid else None
+    if spread is None:
+        miss.add(where, "spread_at_entry", "the decision record holds no usable bid and ask")
+    mfe = mae = None
+    bars, why = bars_of(sym)
+    if why is None:
+        ex, why = _excursions(bars, _number(row["entry_price"]), _number(row["stop"]), entry_t, exit_t or day_end)
+        if ex is not None:
+            mfe, mae = ex
+    if why is not None:
+        why = {"no_stop": "no stop on record for the trade, so R is not defined",
+               "no_bars": "no bar of the coin covers the time in the trade"}.get(why, why)
+        miss.add(where, "mfe_r", why)
+        miss.add(where, "mae_r", why)
+    return shapes.validate("trade", {
+        "symbol": sym, "client_order_id": coid, "seconds_in_trade": sec_in, "exit_kind": exit_kind, "mfe_r": mfe,
+        "mae_r": mae, "quote_age_seconds": age, "decision_to_order_seconds": d2o, "order_to_fill_seconds": o2f,
+        "spread_at_entry": spread})
+
+
+# ---- the passed-over candidates ------------------------------------------------------------------------------------------
+
+def _read_candidates(path, miss):
+    """The candidate records of the day's file, in file order; [] (with a why in `miss`) when the file is not there."""
+    where = "passed_over"
+    p = Path(path)
+    if not p.is_file():
+        miss.add(where, "passed_over", "no candidates file for the day")
+        return []
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as e:
+        miss.add(where, "passed_over", f"the candidates file could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            if not isinstance(row, dict) or row.get("kind") != "candidate":
+                continue                                  # a helper line is not a candidate
+            out.append(shapes.validate("candidate", row.get("record")))
+        except (ValueError, TypeError, shapes.ShapeError):
+            miss.add(f"candidates line {n}", "passed_over", "the line is not a valid candidate record")
+    return out
+
+
+def _hypothetical(c, cfg, bars_of, day, miss):
+    """One validated PASSED_OVER record for a skipped or refused candidate. Null with a why when it cannot be worked out."""
+    sym = c["symbol"]
+    where = f"passed_over {sym}"
+
+    def null(why):
+        miss.add(where, "result_r", why)
+        miss.add(where, "result_pct", why)
+        return shapes.validate("passed_over", {"symbol": sym, "hypothetical": True, "exit_kind": "other",
+                                               "result_r": None, "result_pct": None})
+    bars, why = bars_of(sym)
+    if why is not None:
+        return null(why)
+    seen = _ts(c["seen_utc"])
+    if seen is None:
+        return null("the candidate's seen time is unreadable")
+    first = datetime.combine(day, cfg.session_start, tzinfo=UTC)
+    last = datetime.combine(day, cfg.last_entry, tzinfo=UTC)
+    flat = datetime.combine(day, cfg.flat_from, tzinfo=UTC)
+    at = seen.replace(second=0, microsecond=0)
+    if not first <= at < last:
+        return null("the coin was seen outside the entry window, where the rule enters nothing")
+    back = [b for b in bars if at - timedelta(minutes=LOOKBACK_MINUTES) <= b[0] < at]
+    if not back:
+        return null("no bar of the coin in the hour before it was seen")
+    after = [b for b in bars if at <= b[0] < flat]
+    if not after:
+        return null("no bar of the coin after it was seen, before the flat-from time")
+    entry = after[0][1]
+    stop = min(b[3] for b in back)
+    risk = entry - stop
+    if risk <= EPS or risk / entry * 100 < MIN_RISK_PCT:
+        return null("the rule would not have entered: the stop is not below the entry by enough")
+    target = entry + REWARD_TO_RISK * risk
+    kind, exit_px = "flatten", after[-1][4]
+    for b in after:                                   # the stop wins when one bar touches both
+        if b[3] <= stop:
+            kind, exit_px = "stop", stop
+            break
+        if b[2] >= target:
+            kind, exit_px = "target", target
+            break
+    keep = (1 - cfg.fee_taker_bps / 10000) ** 2       # the buy's fee is taken in the coin, the sell's from the proceeds
+    pnl = keep * exit_px - entry                      # per coin bought, after both fees
+    return shapes.validate("passed_over", {
+        "symbol": sym, "hypothetical": True, "exit_kind": kind, "result_r": round(pnl / risk, 4),
+        "result_pct": round(pnl / entry * 100, 4)})
+
+
+# ---- the file ------------------------------------------------------------------------------------------------------------
+
+def build(records, cfg, day, deps, candidates_path=None):
+    """The day's analytics file as a dict, and the list of figures left null."""
+    miss = _Missing()
+    day_start = datetime.combine(day, time.min, tzinfo=UTC)
+    day_end = day_start + timedelta(days=1) - timedelta(microseconds=1)
+    w_start = datetime.combine(day, cfg.session_start, tzinfo=UTC)
+    w_end = datetime.combine(day, cfg.session_end, tzinfo=UTC)
+    cache = {}
+
+    def bars_of(symbol):
+        if symbol not in cache:
+            try:
+                cache[symbol] = (_clean_bars(deps.bars(symbol, day_start, day_start + timedelta(days=1))), None)
+            except Exception as e:     # a client's message may echo request details: the type only
+                cache[symbol] = ([], f"the bars could not be read ({type(e).__name__})")
+        return cache[symbol]
+
+    # the day report's own code works the round trips and the money; the account is never read (broker_orders=None)
+    rep = report.build_report(records, cfg, day, {}, {}, {}, None)
+    decisions, orders = _by_order(records, cfg, day_end)
+    fills = _first_buy_fill(records, cfg, day_end)
+    rows = [r for r in rep["trades"] if _ts(r["entry_time"]).date() == day]
+    trades = [_trade(r, decisions, orders, fills, bars_of, day_end, miss) for r in rows]
+
+    bars, why = bars_of(BENCHMARK)
+    inside = [b for b in bars if w_start <= b[0] < w_end]
+    if inside:
+        bench = round((inside[-1][4] / inside[0][1] - 1) * 100, 4)
+    else:
+        bench = None
+        miss.add("day", "benchmark_return_pct", why or "no BTC/USD bar inside the session window")
+    realized = rep["pot"]["realized_today"]
+    pot_pct = None if realized is None else round(realized / cfg.pot_usd * 100, 6)
+    if pot_pct is None:
+        miss.add("day", "pot_return_pct", "the pot could not be computed from the ledger")
+    daymeta = shapes.validate("day", {
+        "date": day.isoformat(), "window_start_utc": _iso(w_start), "window_end_utc": _iso(w_end),
+        "benchmark_symbol": BENCHMARK, "benchmark_return_pct": bench, "pot_return_pct": pot_pct,
+        "trades": len(trades)})
+    # The passed-over block is worked out last and only appended: it reads no figure above and none above reads it.
+    passed = []
+    if candidates_path is not None:
+        for c in _read_candidates(candidates_path, miss):
+            if c["outcome"] in ("skipped", "refused"):
+                passed.append(_hypothetical(c, cfg, bars_of, day, miss))
+    return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
+            "passed_over": passed, "missing": miss.rows,
+            "fees": {"usd": rep["fees"]["usd"], "taker_bps": cfg.fee_taker_bps},
+            "notes": ["pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the "
+                      "config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close "
+                      "inside the session window. They sit beside each other, not like for like.",
+                      "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the "
+                      "config's taker fee on both legs, and is in no pot, profit, R average or trade count."]}
+
+
+def _write_atomic(path, text):
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def run(a, d):
+    now = d.now()
+    day = _day(a, now)
+    try:
+        cfg = cconfig.load(d.config_path, d.limits_path, d.costs_path)
+    except (cconfig.CryptoTradeConfigError, OSError) as e:
+        return {"ok": False, "error": "config_unreadable", "reason": f"{type(e).__name__}: {e}"[:300]}, 1
+    try:
+        led = Ledger(a.ledger)
+        ok, _bad = led.verify()
+        records = list(led) if ok else []
+    except Exception as e:
+        return {"ok": False, "error": "ledger_unreadable", "error_type": type(e).__name__}, 1
+    if not ok:
+        return {"ok": False, "error": "ledger_unverified", "ledger": _shown(a.ledger)}, 1
+    deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(), config_path=d.config_path,
+                limits_path=d.limits_path, costs_path=d.costs_path)
+    cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    try:
+        rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl")
+    except Exception as e:     # a record the pot cannot make sense of: named by its type only
+        return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
+    out_dir = Path(a.out_dir) / SUBFOLDER
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{day.isoformat()}.json"
+    _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
+    return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "missing": len(rec["missing"])}, 0
+
+
+@logged("crypto_analytics", subcommands=())
+def main(argv=None, env=None, out=None, deps=None):
+    out = sys.stdout if out is None else out
+    try:
+        a = _parser().parse_args(argv)
+        d = deps or Deps()
+        d = Deps(now=d.now or (lambda: datetime.now(UTC)), bars=d.bars, config_path=d.config_path,
+                 limits_path=d.limits_path, costs_path=d.costs_path)
+        result, code = run(a, d)
+    except UsageError as e:
+        result, code = {"error": str(e)}, 2
+    except Exception as e:     # a client's message may echo request details: the type only
+        result, code = {"error": "unexpected error", "error_type": type(e).__name__}, 2
+    print(json.dumps(result, allow_nan=False, default=str), file=out)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

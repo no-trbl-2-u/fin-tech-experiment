@@ -38,6 +38,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import ledger as ledger_mod  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade.calllog import logged  # noqa: E402
 
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"      # data/cryptotrade/ is git-ignored
 BRANCH = cconfig.FIXED["ledger_branch"]
@@ -194,6 +195,7 @@ def push(a, repo):
     return {**out, "outcome": "pushed", "pushed": True, "commit": new, "why": why}, 0
 
 
+@logged("crypto_ledger", subcommands=("pull", "push"))
 def main(argv=None, out=None, repo=None):
     out = out or sys.stdout
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -27,6 +27,7 @@ from engine import envkeys  # noqa: E402
 from engine.cryptotrade import config as cc  # noqa: E402
 from engine.cryptotrade import report  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.cryptotrade.calllog import logged  # noqa: E402
 
 UTC = timezone.utc
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"
@@ -175,6 +176,7 @@ def run(a, d, env):
             "stage_3": rep["stage_3"], "warnings": warnings}, 0
 
 
+@logged("crypto_report", subcommands=())
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
