@@ -112,8 +112,13 @@ def test_calendar_refuses_a_non_session():
             clock.session_close(d)
 
 
-def test_calendar_early_close_list_over_a_year():
+def test_calendar_early_close_list_over_a_year(monkeypatch):
     pytest.importorskip("exchange_calendars")
+    # early_closes() asks clock._calendar for a fresh XNYS calendar once per session (~250 builds); build the one
+    # calendar that covers the whole year and hand it back every time. Same XNYS data, same early_closes/session_close code.
+    real = clock._calendar
+    cal, pd = real(date(2019, 1, 1), date(2019, 12, 31))
+    monkeypatch.setattr(clock, "_calendar", lambda first, last: (cal, pd))
     got = clock.early_closes(date(2019, 1, 1), date(2019, 12, 31))
     assert got == [date(2019, 7, 3), date(2019, 11, 29), date(2019, 12, 24)]
 
