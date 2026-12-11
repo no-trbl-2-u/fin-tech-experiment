@@ -437,3 +437,11 @@ def test_every_hard_limit_line_is_still_there():
                  "Never force a push of the ledger, and never run a command that writes the ledger from 23:50 UTC"):
         assert line in FLAT
     assert "A refusal is final for that decision" in FLAT and "`scripts/crypto_order.py` is the only order path." in FLAT
+
+
+def test_the_days_records_are_ignored_and_landed_by_name_with_add_f():
+    """Plan 40.7: a flatten run leaves nothing untracked; the trading session lands its five files on purpose."""
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    for sub in ("calls", "candidates", "analytics", "stamps", "traces"):
+        assert f"results/cryptotrade/{sub}/" in ignore
+    assert "add the day's five files by name with `git add -f`, never a whole folder" in FLAT
