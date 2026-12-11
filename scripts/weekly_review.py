@@ -16,6 +16,10 @@ Where the records come from. With --repo (the default when no input option is gi
   --forward-dir DIR      the daily simulation's forward files    (branch daily-sim, forward/YYYY-MM-DD.json)
   --stock-ledger FILE    the stock day trader's pot ledger       (its own ledger branch)
   --coin-ledger FILE     the crypto trader's pot ledger          (its own ledger branch)
+  --stock-results-dir D  the stock day trader's results folder: analytics/, calls/ and candidates/ (plan 40, 40.9);
+                         default: the track's own folder in the repo, when the records are read from a repo
+  --stock-stamps-dir D   the stock day trader's stamps, one <DATE>.json each (no stored home yet: named by option)
+  --stock-trace-dir D    the stock day trader's session traces, one <DATE>.json each (the same)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -38,7 +42,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.weekly import coin_track, stock_track  # noqa: E402  (the two pots' figures, one folder down)
+from scripts.weekly import analytics_blocks, coin_track, stock_track  # noqa: E402  (the pots' figures, one folder down)
 
 UTC = timezone.utc
 SCHEMA = 1
@@ -46,6 +50,8 @@ DEFAULT_OUT_DIR = ROOT / "results" / "weekly"
 HOLDOUT_FIRST, HOLDOUT_LAST = date(2024, 12, 3), date(2026, 12, 2)   # sealed; paper records start after it
 NOT_EVIDENCE = "A week of paper results is not evidence of an edge (ADR-0037)."
 CLAUDE_USAGE_WHY = "no source the script can read (plan 38 open question 3)"
+NO_COIN_RECORDS = "this track writes no stamp, call log, trace, candidates or trade analytics yet (plan 40 chunk 40.7)"
+NO_LOOP_RECORDS = "this track writes no stamp or trace yet (plan 40 chunk 40.8); it sends no order and scans no candidate"
 GENESIS = "0" * 64
 TESTS_FILE = "tests.yml"       # .github/workflows/tests.yml defines the `tests` job
 FAILED = ("failure", "timed_out", "startup_failure")
@@ -81,7 +87,10 @@ def _parser():
     ap.add_argument("--forward-dir", default=None)
     ap.add_argument("--stock-ledger", default=None)
     ap.add_argument("--stock-results-dir", default=None,
-                    help="accepted for the day records folder; the figures are worked from the ledger alone")
+                    help="the stock day trader's results folder (analytics/, calls/, candidates/ inside it); the money "
+                         "figures are worked from the ledger alone")
+    ap.add_argument("--stock-stamps-dir", default=None, help="stamps, <DATE>.json each (no stored home yet)")
+    ap.add_argument("--stock-trace-dir", default=None, help="session traces, <DATE>.json each (no stored home yet)")
     ap.add_argument("--coin-ledger", default=None)
     ap.add_argument("--actions-json", default=None)
     return ap
@@ -323,6 +332,7 @@ def buy_hold(src, f_utc, t_utc):
     due = weekdays(f_utc, t_utc)
     out = {
         "status": "ok",
+        "analytics": analytics_blocks.not_recorded(NO_LOOP_RECORDS),
         "rule_in_force": upto[-1].get("rule_after") if upto else None,
         "rule_in_force_why": None if upto else "no decision line before the end of the week",
         "rule_changes": changes,
@@ -362,7 +372,12 @@ def stock_trader(src, f_utc, t_utc):
         figs = stock_track.figures(recs, cfg, f_utc, t_utc, weekdays(f_utc, t_utc))
     except Exception as e:
         return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
-    return {"status": "ok", **figs}
+    try:
+        ana = stock_track.analytics(all_days(f_utc, t_utc), stock_track.results_dir(src.a.stock_results_dir, src.repo),
+                                    src.a.stock_stamps_dir, src.a.stock_trace_dir)
+    except Exception as e:     # the analytics never take the money figures down with them
+        ana = analytics_blocks.not_recorded(f"the session records cannot be read: {type(e).__name__}")
+    return {"status": "ok", **figs, "analytics": ana}
 
 
 # ---- track 3: the crypto trader (spec 37; chunk 38.4) ---------------------------------------------------------------
@@ -383,7 +398,7 @@ def crypto_trader(src, f_utc, t_utc):
         figs = coin_track.figures(recs, cfg, f_utc, t_utc, all_days(f_utc, t_utc))
     except Exception as e:
         return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
-    return {"status": "ok", **figs}
+    return {"status": "ok", **figs, "analytics": analytics_blocks.not_recorded(NO_COIN_RECORDS)}
 
 
 # ---- combined -----------------------------------------------------------------------------------------------------
@@ -515,6 +530,7 @@ def build(a):
               "crypto_trader": crypto_trader(src, f, t)}
     doc = {"week": name, "from_utc": f.strftime("%Y-%m-%dT%H:%M:%SZ"), "to_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "tracks": tracks, "combined": combined(tracks), "costs": costs(src, f, t),
+           "small_sample": analytics_blocks.small_sample(),
            "sources": sorted(src.used, key=lambda s: s["name"]),
            "generated_by": {"script": "scripts/weekly_review.py", "plan": "38", "schema": SCHEMA,
                             "fetch_note": fetch_note}}

@@ -187,3 +187,30 @@ def test_the_crypto_trader_figures_and_fees_reach_the_page(tmp_path):
     html = (out_dir / f"weekly-{WEEK}.html").read_text(encoding="utf-8")
     assert '"fees_paid_usd": 22.85' in html or '"fees_paid_usd":22.85' in html
     assert 'tile("Fees paid", t.fees_paid_usd' in TEMPLATE.read_text(encoding="utf-8")
+
+
+# ---- plan 40, chunk 40.9 (A13, A14): the agent, decisions, trades and what-changed blocks on the page ----------------------
+
+def test_A13_the_page_draws_the_four_blocks_the_hypothetical_label_and_the_count_under_an_average(tmp_path, weekly_file):
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    for fn in ("agentView", "decisionsView", "tradesView", "changedView", "analyticsView"):
+        assert f"function {fn}(" in html
+    assert "hypothetical" in html and "Not recorded" in html and "n = " in html
+    assert "small_sample" in html and "prefers-reduced-motion" in html
+    code, text, out_dir = build(tmp_path, weekly_file, good_retro())
+    assert code == 0, text
+    page = (out_dir / f"weekly-{WEEK}.html").read_text(encoding="utf-8")
+    assert '"analytics"' in page and '"small_sample"' in page
+    assert not re.search(r"""(?:src|href)\s*=\s*["']https?:|url\(\s*["']?https?:|@import|fetch\(|XMLHttpRequest""", page)
+
+
+def test_A13_a_retro_may_use_a_figure_of_the_new_blocks_and_not_one_they_lack(tmp_path, weekly_file):
+    w = json.loads(weekly_file.read_text(encoding="utf-8"))
+    w["tracks"]["stock_daytrader"]["analytics"]["agent"] = {"calls": {"count": 777}, "trace": None, "why": {}}
+    weekly_file.write_text(json.dumps(w), encoding="utf-8")
+    r = good_retro()
+    r["went_well"] = ["The agent made 777 script calls."]
+    assert build(tmp_path, weekly_file, r)[0] == 0
+    r["went_well"] = ["The agent made 778 script calls."]
+    code, text, _ = build(tmp_path, weekly_file, r, name="out2")
+    assert code == 2 and "778" in text

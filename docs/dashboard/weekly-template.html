@@ -37,6 +37,7 @@ h3{font-size:14px;margin:0 0 6px;color:var(--mute);font-weight:600;text-transfor
 .tile .big{font-size:clamp(26px,6vw,34px);font-weight:750;line-height:1.1;margin-top:2px;font-variant-numeric:tabular-nums}
 .tile .sub{color:var(--mute);font-size:13px;margin-top:2px}
 .tile .why{color:var(--mute);font-size:12px;margin-top:4px}
+.tile .few{color:var(--warn);font-size:12px;font-weight:600;margin-top:2px}
 .tile.unk .big{font-size:20px;color:var(--mute);font-weight:600}
 .card .tiles{grid-template-columns:repeat(3,1fr);gap:6px;margin:0}.card .tile{padding:8px 10px}.card .tile .big{font-size:20px}
 .pos{color:var(--good)}.neg{color:var(--bad)}
@@ -51,6 +52,11 @@ svg .tr{fill:var(--track)}
 svg .fa{fill:var(--a)}svg .fb{fill:var(--b)}svg .fg{fill:var(--good)}svg .fr{fill:var(--bad)}svg .fw{fill:var(--warn)}
 svg .ax{stroke:var(--mute);stroke-width:1}
 .dot{fill:var(--track);stroke:var(--b);stroke-width:1.5}.dot.on{fill:var(--a);stroke:var(--a)}.dot.miss{fill:none;stroke:var(--bad);stroke-width:2}
+.under{font-size:17px;margin:22px 0 8px;padding-top:8px;border-top:1px solid var(--rule)}
+.card.hyp{border:2px dashed var(--warn)}
+.badge{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--warn);
+  border:1.5px solid var(--warn);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.card ul{margin:0;padding-left:20px}.card li{margin:0 0 4px}
 .panel .norec{background:var(--card);border:1px dashed var(--b);border-radius:12px;padding:18px;font-size:18px}
 .note{margin:14px 0 0;padding:10px 14px;border-left:4px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
@@ -126,13 +132,18 @@ function mins(v){return v.toFixed(1)+" min";}
 function sg(v){return v>0?"pos":(v<0?"neg":"");}
 
 /* A figure is {value, why}; a null value shows "not known" and says why in plain text and as a tooltip. */
-function tile(label, v, fmt, sub, why, sign){
+function tile(label, v, fmt, sub, why, sign, few){
   if(!isNum(v)){
     var w = why || "no reason given";
     return '<div class="tile unk" title="'+esc(w)+'"><div class="lab">'+esc(label)+'</div><div class="big">'+NK+'</div><div class="why">'+esc(w)+'</div></div>';
   }
   return '<div class="tile"><div class="lab">'+esc(label)+'</div><div class="big '+(sign?sg(v):"")+'">'+esc(fmt(v))+'</div>'+
-    (sub?'<div class="sub">'+esc(sub)+'</div>':'')+'</div>';
+    (sub?'<div class="sub">'+esc(sub)+'</div>':'')+(few?'<div class="few">'+esc(few)+'</div>':'')+'</div>';
+}
+/* An average always shows the count it rests on; below the file's stated count it says so (plan 40 A14). */
+function nOf(n, tooFew){
+  var line=(W.small_sample&&W.small_sample.line)||"too few trades to say";
+  return [isNum(n)?"n = "+n:"n not known", tooFew?line:null];
 }
 function card(title, body, cap){
   return '<div class="card"><h3>'+esc(title)+'</h3>'+body+(cap?'<p class="cap">'+esc(cap)+'</p>':'')+'</div>';
@@ -173,6 +184,117 @@ function chips(list){
 }
 function entries(o){return Object.keys(o||{}).sort().map(function(k){return [k,o[k]];});}
 
+function minTrades(){return (W.small_sample&&W.small_sample.min_trades)||30;}
+function isTooFew(n){return !isNum(n)||n<minTrades();}
+function secs(v){return v.toFixed(1)+" s";}
+function r2(v){return v.toFixed(2);}
+function hm(v){return v>=3600?(v/3600).toFixed(1)+" h":(v/60).toFixed(0)+" min";}
+function why(a,k){return (a&&a.why&&a.why[k])||"not recorded";}
+function notRec(title, w){return card(title, '<p class="unk" title="'+esc(w)+'"><strong>Not recorded:</strong> '+esc(w)+'</p>');}
+function obars(o, cls, aria, fmt){
+  var rows=entries(o).map(function(e){return {label:e[0],value:e[1],cls:cls,text:fmt?fmt(e[1]):String(e[1])};});
+  return rows.length?bars(rows,{aria:aria}):'<p class="empty">none</p>';
+}
+
+function agentView(a, an){
+  if(!a) return notRec("Agent", why(an,"agent"));
+  var c=a.calls, t=a.trace, h='';
+  h+='<div class="tiles">';
+  h+=c?tile("Script calls", c.count, num, c.failed+" failed, "+(c.total_ms/1000).toFixed(1)+" s"):tile("Script calls", null, num, null, (a.why||{}).calls);
+  if(t&&t.tool_calls){
+    h+=tile("Tool calls", t.tool_calls_total, num, t.failed_calls+" failed")+
+       tile("Tokens out", t.tokens_total.out, num, "in "+num(t.tokens_total["in"])+", cache read "+num(t.tokens_total.cache_read))+
+       tile("Helpers", t.helpers.count, num)+
+       tile("Session time", t.wall_seconds, hm, t.traced+" of "+t.sessions+" traced")+
+       tile("Longest wait", t.model_wait?t.model_wait.longest_seconds:null, secs, "model, result to next call", "no wait recorded")+
+       tile("Compactions", t.compactions, num);
+  }else h+=tile("Session trace", null, num, null, (a.why||{}).trace||(t&&t.why));
+  h+='</div><div class="charts">';
+  if(c) h+=card("Script calls by command", obars(Object.keys(c.by_command).reduce(function(o,k){o[k]=c.by_command[k].count;return o;},{}),"fa","script calls by command"),
+      Object.keys(c.outcomes).map(function(k){return k+" "+c.outcomes[k];}).join(", "));
+  if(t&&t.tool_calls){
+    h+=card("Tool calls by tool", obars(t.tool_calls,"fa","tool calls by tool"));
+    h+=card("Time per tool, seconds", obars(Object.keys(t.tool_times).reduce(function(o,k){o[k]=t.tool_times[k].total_seconds;return o;},{}),"fb","seconds per tool",secs));
+    h+=card("Tokens by model", obars(Object.keys(t.tokens).reduce(function(o,k){o[k]=t.tokens[k]["in"]+t.tokens[k].out;return o;},{}),"fa","tokens in and out by model",num),
+      "in plus out; "+t.helpers.count+" helper(s) not included");
+  }
+  return h+'</div>';
+}
+
+function decisionsView(d, an){
+  if(!d) return notRec("Decisions", why(an,"decisions"));
+  var h='<div class="charts">', c=d.candidates, hp=d.helpers, po=d.passed_over;
+  if(c){
+    h+=card("Candidates by outcome", bars([{label:"Taken",value:c.taken,cls:"fg",text:String(c.taken)},{label:"Skipped",value:c.skipped,cls:"fb",text:String(c.skipped)},
+      {label:"Refused",value:c.refused,cls:"fw",text:String(c.refused)}],{aria:"candidates by outcome"}), c.seen+" seen, "+c.symbols+" symbols");
+    h+=card("Skipped, by reason", obars(c.skipped_by_reason,"fb","skipped by reason"));
+    if(c.refused) h+=card("Refused, by order code", obars(c.refused_by_code,"fw","refused by code"));
+  }else h+=notRec("Candidates", d.candidates_why);
+  if(hp){
+    h+=card("Helper answers", obars(hp.by_verdict,"fa","helper verdicts"),
+      hp.answers+" answers; own re-read agreed "+hp.reread_agreed+", differed "+hp.reread_disagreed+", not checked "+hp.reread_unknown);
+  }
+  if(po){
+    h+='<div class="card hyp"><h3>Passed over <span class="badge">hypothetical</span></h3>'+
+      '<div class="tiles">'+tile("What-if, mean R", po.mean_result_r.mean, r2, nOf(po.mean_result_r.count)[0], po.mean_result_r.why, true,
+        po.mean_result_r.count!=null&&po.mean_result_r.mean!=null&&po.mean_result_r.too_few?nOf(po.mean_result_r.count,true)[1]:null)+
+      tile("Passed over", po.count, num)+'</div>'+obars(po.by_exit_kind,"fw","what-if exits by kind")+
+      '<p class="cap">'+esc(po.label)+'</p></div>';
+  }else h+=notRec("Passed over (hypothetical)", d.passed_over_why||"not recorded");
+  return h+'</div>';
+}
+
+function tradesView(t, an){
+  if(!t) return notRec("Trades", why(an,"trades"));
+  var f=t.figures||{}, h='<div class="tiles">';
+  function ft(k, fmt, label){
+    var x=f[k]||{}, n=nOf(x.count, x.too_few);
+    return tile(label, x.mean, fmt, (isNum(x.max)?"largest "+fmt(x.max)+", ":"")+n[0], x.why, k==="mfe_r"||k==="mae_r", isNum(x.mean)?n[1]:null);
+  }
+  h+=tile("Trades", t.count, num, t.closed+" closed", null, false, t.too_few?(W.small_sample&&W.small_sample.line)||"too few trades to say":null)+
+    ft("mfe_r",r2,"Furthest for, R")+ft("mae_r",r2,"Furthest against, R")+ft("seconds_in_trade",hm,"Time in trade")+
+    ft("quote_age_seconds",secs,"Quote age")+ft("decision_to_order_seconds",secs,"Decision to order")+
+    ft("order_to_fill_seconds",secs,"Order to fill")+ft("spread_at_entry",function(v){return v.toFixed(3);},"Spread at entry");
+  h+='</div><div class="charts">';
+  h+=card("Exits by kind", obars(t.exit_kinds,"fa","exits by kind"));
+  var rows=[];
+  (t.days||[]).forEach(function(d){
+    var l=String(d.date).slice(5);
+    if(isNum(d.benchmark_return_pct)) rows.push({label:l+" "+(d.benchmark_symbol||"bench"),value:d.benchmark_return_pct,cls:"fb",text:pctPoints(d.benchmark_return_pct)});
+    if(isNum(d.pot_return_pct)) rows.push({label:l+" pot",value:d.pot_return_pct,cls:d.pot_return_pct<0?"fr":"fg",text:pctPoints(d.pot_return_pct)});
+  });
+  h+=card("Benchmark beside the pot, by day", rows.length?bars(rows,{aria:"benchmark beside the pot by day"}):unknown("no day figure in the file"),
+    "the pot's figure is the day's realized profit over the pot, not like for like");
+  return h+'</div>';
+}
+
+function changedView(w, an){
+  if(!w) return notRec("What changed", why(an,"what_changed"));
+  var out='', n=w.dates.length, W0=Math.max(360,n*52+16);
+  var chg={}; (w.changes||[]).forEach(function(c){chg[c.to_date]=true;});
+  var svg='';
+  w.dates.forEach(function(d,i){
+    var x=26+i*52;
+    svg+='<circle class="dot '+(chg[d]?"miss":"on")+'" cx="'+x+'" cy="16" r="9"></circle><text class="m" x="'+x+'" y="42" text-anchor="middle">'+esc(d.slice(5))+'</text>';
+  });
+  out+='<svg viewBox="0 0 '+W0+' 48" role="img" aria-label="stamped days; a ring marks a day that differs from the one before">'+svg+'</svg>';
+  var lines=(w.changes||[]).map(function(c){
+    var what=c.what==="skill"?"skill text changed":c.what==="config"?"config changed":c.what==="model"?"model "+c.before+" to "+c.after:
+      c.what==="task"?"task "+c.before+" to "+c.after:"new commit";
+    return '<li>'+esc(c.from_date.slice(5)+" to "+c.to_date.slice(5)+": "+what)+'</li>';
+  });
+  out+=lines.length?'<ul>'+lines.join("")+'</ul>':'<p class="empty">nothing differs between the stamped days</p>';
+  return card("What changed", out, w.note);
+}
+
+function analyticsView(an){
+  if(!an) return "";
+  if(!an.agent&&!an.decisions&&!an.trades&&!an.what_changed)
+    return '<h2 class="under">Session records</h2><div class="charts">'+notRec("Agent, decisions, trades, what changed", why(an,"agent"))+'</div>';
+  return '<h2 class="under">Agent</h2>'+agentView(an.agent,an)+'<h2 class="under">Decisions</h2>'+decisionsView(an.decisions,an)+
+    '<h2 class="under">Trades, in detail</h2>'+tradesView(an.trades,an)+'<h2 class="under">What changed</h2><div class="charts">'+changedView(an.what_changed,an)+'</div>';
+}
+
 function noRecord(t){return '<div class="norec"><strong>No record:</strong> '+esc(t.reason||"no reason given")+'</div>';}
 
 function potView(t){
@@ -183,7 +305,8 @@ function potView(t){
     tile("Profit / loss %", pot.pnl_pct, pctPoints, null, why, true)+
     tile("Trades opened", tr.entries, num)+
     tile("Wins / losses", isNum(tr.wins)&&isNum(tr.losses)?tr.wins:null, function(){return tr.wins+" / "+tr.losses;}, tr.round_trips!=null?tr.round_trips+" closed":null, "no trade count in the file")+
-    tile("Average R", ar.value, function(v){return v.toFixed(2);}, null, ar.why, true);
+    tile("Average R", ar.value, function(v){return v.toFixed(2);}, nOf(ar.trades_counted, isTooFew(ar.trades_counted))[0], ar.why, true,
+      isNum(ar.value)?nOf(ar.trades_counted, isTooFew(ar.trades_counted))[1]:null);
   if(isNum(t.fees_paid_usd)) h+=tile("Fees paid", t.fees_paid_usd, usd);
   h+='</div><div class="charts">';
   h+=card("Pot, start vs end", bars([{label:"Start",value:pot.equity_start_usd,cls:"fb",text:isNum(pot.equity_start_usd)?usd(pot.equity_start_usd):""},
@@ -199,7 +322,7 @@ function potView(t){
       isNum(ses.run)&&isNum(ses.due)?ses.run+" of "+ses.due+" due":"");
   var op=t.pot&&t.pot.open_positions_end;
   h+=card("Open at the end", chips(op));
-  return h+'</div>';
+  return h+'</div>'+analyticsView(t.analytics);
 }
 
 function buyHoldView(t){
@@ -222,7 +345,7 @@ function buyHoldView(t){
   var rule=t.rule_in_force;
   h+=card("Rule in force", rule?'<p>'+esc([rule.symbol,rule.strategy].filter(Boolean).join(" ")+(isNum(rule.vol_target)?" , vol target "+(rule.vol_target*100).toFixed(0)+"%":""))+'</p>':unknown(t.rule_in_force_why),
       (t.rule_changes&&t.rule_changes.length)?t.rule_changes.length+" change(s) this week":"no change this week");
-  return h+'</div>';
+  return h+'</div>'+analyticsView(t.analytics);
 }
 
 function combinedView(c, costs){

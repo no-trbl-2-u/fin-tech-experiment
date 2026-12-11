@@ -708,3 +708,256 @@ def test_A7_runs_of_one_workflow_file_with_different_display_names_land_in_one_k
                                               r("whatever", ".github/workflows/tests.yml")]}, "x")
     assert c["minutes_by_workflow"] == {"pr-flow.yml": 4.0, "tests.yml": 2.0}
     assert c["tests_runs"]["count"] == 1
+
+
+# ---- plan 40, chunk 40.9 (A13, A14, A15): the agent, decisions, trades and what-changed blocks -------------------------------
+
+from engine import analytics_shapes as shapes  # noqa: E402
+from scripts.weekly import analytics_blocks, stock_track  # noqa: E402
+
+FXS = shapes.FIXTURES
+
+
+def _w(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _jl(rows):
+    return "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
+
+
+def _trade(i, **kw):
+    return {**FXS["trade"], "client_order_id": f"id-{i}", **kw}
+
+
+def _cand(**kw):
+    return {"kind": "candidate", "record": {**FXS["candidate"], **kw}}
+
+
+def records(tmp_path, passed=True, many=0):
+    """A results folder, a stamps folder and a trace folder made from engine.analytics_shapes.FIXTURES."""
+    res, stamps, traces = tmp_path / "res", tmp_path / "stamps", tmp_path / "traces"
+    po = [FXS["passed_over"], {**FXS["passed_over"], "symbol": "CCC", "exit_kind": "target", "result_r": 2.0,
+                               "result_pct": 1.0}]
+    t1 = [_trade(1), _trade(2, exit_kind="stop", mfe_r=0.2, mae_r=-1.0, quote_age_seconds=None, seconds_in_trade=600.0)]
+    t1 += [_trade(100 + i) for i in range(many)]
+    env1 = {"schema": 1, "date": "2026-12-08", "paper_only": True, "trades": t1,
+            "day": {**FXS["day"], "date": "2026-12-08"}, "missing": []}
+    if passed:
+        env1["passed_over"] = po
+    env2 = {"schema": 1, "date": "2026-12-09", "paper_only": True,
+            "trades": [_trade(3, exit_kind="open", seconds_in_trade=None, mfe_r=None, mae_r=None)],
+            "day": {**FXS["day"], "date": "2026-12-09", "benchmark_return_pct": None}, "missing": []}
+    _w(res / "analytics" / "2026-12-08.json", json.dumps(env1))
+    _w(res / "analytics" / "2026-12-09.json", json.dumps(env2))
+    _w(res / "calls" / "2026-12-08.jsonl", _jl([FXS["call"], {**FXS["call"], "exit": 1, "outcome": "refused", "ms": 500}]))
+    _w(res / "candidates" / "2026-12-08.jsonl", _jl([
+        _cand(), _cand(symbol="BBB", outcome="taken", reason=None),
+        _cand(symbol="CCC", outcome="refused", reason=None, refusal_code="cap_exceeded"),
+        {"kind": "helper", "record": FXS["helper"]},
+        {"kind": "helper", "record": {**FXS["helper"], "verdict": "go", "reread_agreed": False, "seconds": 10.0}}]))
+    _w(stamps / "2026-12-08.json", json.dumps(FXS["stamp"]))
+    _w(stamps / "2026-12-09.json", json.dumps({"stamp": {**FXS["stamp"], "skill_sha256": "c" * 64, "model": "model-z",
+                                                         "commit": "f" * 40}}))
+    _w(traces / "2026-12-08.json", json.dumps(FXS["trace"]))
+    _w(traces / "2026-12-09.json", json.dumps({"status": "no_record", "reason": "no transcript found",
+                                               **{k: v for k, v in FXS["trace"].items() if k not in ("status", "reason")}}))
+    return ["--stock-results-dir", res, "--stock-stamps-dir", stamps, "--stock-trace-dir", traces]
+
+
+def stock_ana(tmp_path, *extra):
+    return weekly(tmp_path, *extra)["tracks"]["stock_daytrader"]["analytics"]
+
+
+def test_A13_the_agent_block_holds_the_call_log_and_the_trace_totals(tmp_path):
+    a = stock_ana(tmp_path, *records(tmp_path))["agent"]
+    c = a["calls"]
+    assert (c["count"], c["failed"], c["total_ms"], c["days"]) == (2, 1, 2500, 1)
+    assert c["by_command"]["order"] == {"count": 2, "failed": 1, "total_ms": 2500, "longest_ms": 2000}
+    assert c["outcomes"] == {"refused": 1, "sent": 1}
+    t = a["trace"]
+    assert (t["sessions"], t["traced"], t["no_record"]) == (2, 1, 1) and t["no_record_reasons"] == ["no transcript found"]
+    assert t["tool_calls"] == {"Bash": 12, "Read": 4} and t["tool_calls_total"] == 16
+    assert t["tokens"]["model-x"] == FXS["trace"]["tokens"]["model-x"] and t["tokens_total"]["out"] == 500
+    assert t["helpers"] == {"count": 1, "by_model": {"model-y": {"count": 1, "in": 200, "out": 100}}}
+    assert (t["failed_calls"], t["compactions"], t["wall_seconds"]) == (1, 0, 3600.0)
+    assert t["model_wait"]["longest_seconds"] == 20.0 and t["longest_idle_seconds"] == 120.0
+    assert t["tool_times"]["Bash"] == {"count": 12, "total_seconds": 30.0, "longest_seconds": 9.0}
+
+
+def test_A13_the_decisions_block_counts_candidates_by_outcome_and_reason_and_the_helper_answers(tmp_path):
+    d = stock_ana(tmp_path, *records(tmp_path))["decisions"]
+    assert d["candidates"] == {"seen": 3, "symbols": 3, "taken": 1, "skipped": 1, "refused": 1,
+                               "skipped_by_reason": {"spread": 1}, "refused_by_code": {"cap_exceeded": 1}, "days": 1}
+    assert d["helpers"]["answers"] == 2 and d["helpers"]["by_verdict"] == {"go": 1, "no_go": 1}
+    assert (d["helpers"]["reread_agreed"], d["helpers"]["reread_disagreed"], d["helpers"]["reread_unknown"]) == (1, 1, 0)
+    assert d["helpers"]["seconds_total"] == 51.5 and d["helpers"]["seconds_longest"] == 41.5
+
+
+def test_A13_the_trades_block_holds_exits_the_figures_with_their_counts_and_the_days_pair(tmp_path):
+    t = stock_ana(tmp_path, *records(tmp_path))["trades"]
+    assert (t["count"], t["closed"]) == (3, 2) and t["exit_kinds"] == {"stop": 1, "target": 1, "flatten": 0,
+                                                                        "other": 0, "open": 1}
+    f = t["figures"]
+    assert f["mfe_r"]["mean"] == 0.9 and f["mfe_r"]["max"] == 1.6 and f["mfe_r"]["count"] == 2
+    assert f["mae_r"]["mean"] == -0.7 and f["quote_age_seconds"]["count"] == 2 and f["quote_age_seconds"]["mean"] == 1.2
+    assert f["seconds_in_trade"]["mean"] == 1200.0 and f["order_to_fill_seconds"]["count"] == 3
+    assert [d["date"] for d in t["days"]] == ["2026-12-08", "2026-12-09"]
+    assert t["days"][0]["benchmark_return_pct"] == 0.3 and t["days"][0]["pot_return_pct"] == 0.1
+    assert t["days"][1]["benchmark_return_pct"] is None
+
+
+def test_A13_the_what_changed_block_compares_stamped_days_and_copies_no_hash(tmp_path):
+    ana = stock_ana(tmp_path, *records(tmp_path))
+    w = ana["what_changed"]
+    assert w["days_stamped"] == 2 and w["compared"] == 1
+    assert [(c["what"], c.get("before"), c.get("after")) for c in w["changes"]] == [
+        ("skill", None, None), ("model", "model-x", "model-z"), ("commit", None, None)]
+    assert (w["skill_changes"], w["config_changes"], w["model_changes"], w["commit_changes"]) == (1, 0, 1, 1)
+    text = json.dumps(w)
+    assert "c" * 12 not in text and "a" * 12 not in text and "f" * 12 not in text
+
+
+def test_A13_a_track_with_no_such_records_gets_each_block_as_null_with_a_why(tmp_path):
+    ana = stock_ana(tmp_path)           # no folder named, and the run is not reading a repo
+    for b in ("agent", "decisions", "trades", "what_changed"):
+        assert ana[b] is None and ana["why"][b]
+    assert "--stock-stamps-dir" in ana["why"]["what_changed"] and "--stock-trace-dir" in ana["why"]["agent"]
+    assert ana["sources"]["analytics"] == {"dates": [], "sha256": None, "unreadable": 0}
+
+
+def test_A13_crypto_and_buy_hold_have_no_such_records_yet_and_say_so(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    for name, chunk in (("crypto_trader", "40.7"), ("buy_hold", "40.8")):
+        a = w["tracks"][name]["analytics"]
+        assert [a[b] for b in ("agent", "decisions", "trades", "what_changed")] == [None] * 4
+        assert all(chunk in why for why in a["why"].values())
+
+
+def test_A13_a_track_with_no_record_has_no_analytics_to_show(tmp_path):
+    w = weekly(tmp_path)                # the crypto ledger is not given: that track is no_record
+    assert w["tracks"]["crypto_trader"]["status"] == "no_record" and "analytics" not in w["tracks"]["crypto_trader"]
+
+
+def test_A13_a_missing_key_or_one_bad_file_is_absent_not_fatal(tmp_path):
+    opts = records(tmp_path, passed=False)
+    res = Path(opts[1])
+    _w(res / "calls" / "2026-12-10.jsonl", "not json\n" + json.dumps({**FXS["call"], "stray": 1}) + "\n")
+    _w(res / "analytics" / "2026-12-10.json", "{broken")
+    ana = stock_ana(tmp_path, *opts)
+    d = ana["decisions"]
+    assert d["passed_over"] is None and "plan 40 chunk 40.6" in d["passed_over_why"]
+    assert ana["agent"]["calls"]["count"] == 2           # the bad lines are skipped
+    assert ana["sources"]["calls"]["unreadable"] == 2 and ana["sources"]["analytics"]["unreadable"] == 1
+    assert ana["sources"]["calls"]["dates"] == ["2026-12-08", "2026-12-10"]
+
+
+def test_A13_a_record_outside_the_shape_is_skipped_and_counted(tmp_path):
+    opts = records(tmp_path)
+    res = Path(opts[1])
+    env = json.loads((res / "analytics" / "2026-12-09.json").read_text())
+    env["trades"] += [{"symbol": "ZZZ", "extra": 1}]
+    _w(res / "analytics" / "2026-12-09.json", json.dumps(env))
+    ana = stock_ana(tmp_path, *opts)
+    assert ana["trades"]["count"] == 3 and ana["sources"]["analytics"]["unreadable"] == 1
+
+
+def test_A13_hypothetical_passed_over_results_are_shown_apart_and_never_added_to_anything(tmp_path):
+    with_po = weekly(tmp_path, *records(tmp_path / "a"))
+    without = weekly(tmp_path / "b", *records(tmp_path / "b", passed=False))
+    po = with_po["tracks"]["stock_daytrader"]["analytics"]["decisions"]["passed_over"]
+    assert po["hypothetical"] is True and "hypothetical" in po["label"] and po["count"] == 2
+    assert po["mean_result_r"]["mean"] == 0.5 and po["mean_result_r"]["count"] == 2
+    assert po["by_exit_kind"] == {"stop": 1, "target": 1} and po["symbols"] == ["BBB", "CCC"]
+    # the trades block, the agent block, the pot and the combined view are the same with and without them
+    for key in ("trades", "agent", "what_changed"):
+        assert (with_po["tracks"]["stock_daytrader"]["analytics"][key]
+                == without["tracks"]["stock_daytrader"]["analytics"][key])
+    a, b = with_po["tracks"]["stock_daytrader"], without["tracks"]["stock_daytrader"]
+    for key in ("pot", "trades", "average_r", "trades_by_catalyst", "sessions"):
+        assert a[key] == b[key]
+    assert with_po["combined"] == without["combined"]
+    assert with_po["tracks"]["buy_hold"] == without["tracks"]["buy_hold"]
+
+    def where(node, path=()):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k == "hypothetical":
+                    yield path
+                yield from where(v, path + (k,))
+        elif isinstance(node, list):
+            for x in node:
+                yield from where(x, path)
+    assert set(where(with_po)) == {("tracks", "stock_daytrader", "analytics", "decisions", "passed_over")}
+
+
+def test_A14_every_average_carries_its_count_and_too_few_below_the_stated_count(tmp_path):
+    w = weekly(tmp_path, *records(tmp_path))
+    assert w["small_sample"]["min_trades"] == 30 and w["small_sample"]["line"] == "too few trades to say"
+    t = w["tracks"]["stock_daytrader"]["analytics"]["trades"]
+    assert t["too_few"] is True
+    for f in t["figures"].values():
+        assert f["too_few"] is (f["count"] < 30) and isinstance(f["count"], int)
+    assert w["tracks"]["stock_daytrader"]["average_r"]["trades_counted"] >= 0
+    assert w["tracks"]["stock_daytrader"]["analytics"]["decisions"]["passed_over"]["mean_result_r"]["too_few"] is True
+
+
+def test_A14_at_the_stated_count_the_too_few_flag_goes_down(tmp_path):
+    t = stock_ana(tmp_path, *records(tmp_path, many=30))["trades"]
+    assert t["count"] == 33 and t["closed"] == 32 and t["too_few"] is False
+    assert t["figures"]["mfe_r"]["count"] == 32 and t["figures"]["mfe_r"]["too_few"] is False
+    assert t["figures"]["quote_age_seconds"]["count"] == 32 and t["figures"]["quote_age_seconds"]["too_few"] is False
+    assert t["figures"]["spread_at_entry"]["count"] == 33
+
+
+def test_A13_two_runs_on_the_same_records_write_the_same_bytes_and_no_run_time(tmp_path):
+    opts = records(tmp_path)
+    c1, _, d1 = run(tmp_path, *all_inputs(), *opts, out_name="o1")
+    c2, _, d2 = run(tmp_path, *all_inputs(), *opts, out_name="o2")
+    assert c1 == c2 == 0
+    b1, b2 = (d1 / f"{WEEK}.json").read_bytes(), (d2 / f"{WEEK}.json").read_bytes()
+    assert b1 == b2
+    text = b1.decode()
+    assert str(tmp_path) not in text            # no folder of the run is written into the file
+    assert not re.search(r"generated_at|run_at|now_utc", text)
+
+
+def test_A13_the_default_folder_is_the_tracks_own_results_folder_of_the_repo_read():
+    assert stock_track.results_dir(None, None) is None
+    assert stock_track.results_dir(None, "/some/repo") == Path("/some/repo/results/daytrade")
+    assert stock_track.results_dir("/x", "/some/repo") == Path("/x")
+
+
+def test_A13_the_blocks_module_reads_and_writes_no_file_and_takes_the_records_it_is_handed():
+    src = (ROOT / "scripts" / "weekly" / "analytics_blocks.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert not called & {"open", "read_text", "write_text", "mkdir", "unlink", "iterdir", "glob", "run"}
+    imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    imported |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    assert imported <= {"statistics", "engine"}
+
+
+def test_A15_the_stock_reader_is_the_only_file_that_names_the_tracks_analytics_folders():
+    folders = re.compile(r"""sub\(["'](?:analytics|calls|candidates)["']\)""")
+    users = {p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts").rglob("*.py")
+             if folders.search(p.read_text(encoding="utf-8"))}
+    assert users == {"scripts/weekly/stock_track.py"}
+    text = (ROOT / "scripts" / "weekly_review.py").read_text(encoding="utf-8")
+    assert "results/daytrade" not in text and not re.search(r"""["'](?:calls|candidates)["']""", text)
+
+
+def test_A15_the_stock_reader_opens_nothing_for_writing(tmp_path):
+    src = (ROOT / "scripts" / "weekly" / "stock_track.py").read_text(encoding="utf-8")
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
+    assert not called & {"open", "write_text", "write_bytes", "mkdir", "unlink", "rename", "append"}
+    # and reading leaves the folder as it was
+    opts = records(tmp_path)
+    before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file())
+    run(tmp_path, *all_inputs(), *opts)
+    after = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")
+                   if p.is_file() and "out" not in p.relative_to(tmp_path).parts[:1])
+    assert after == before
