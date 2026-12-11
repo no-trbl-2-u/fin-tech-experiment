@@ -21,7 +21,7 @@ from engine.cryptotrade import pot as potmod
 from engine.cryptotrade import report
 
 UTC = timezone.utc
-SESSION_KINDS = ("decision", "order", "fill", "refusal", "dry_run")   # record_kind() reads a dry run note as its msg
+SESSION_KINDS = ("decision", "order", "fill", "refusal")   # a dry run is not a session: it is dated apart (CDT-0001)
 
 
 def branch_and_path(cfg=None):
@@ -66,7 +66,7 @@ def figures(records, cfg, from_utc, to_utc, due_days):
         day_recs[day.isoformat()] = report.build_report(records, cfg, day, {}, {}, {}, None)
         entries += potmod.compute(records, cfg, datetime.combine(day, time.max, tzinfo=UTC)).trades_today
 
-    # sessions run: UTC dates with a decision, order, fill, refusal or dry run in the week
+    # sessions run: UTC dates with a decision, order, fill or refusal in the week; a dry run alone is not one
     run_days = set()
     for r in records:
         t = _ts(r)

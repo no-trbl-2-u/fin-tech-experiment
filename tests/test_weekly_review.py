@@ -311,11 +311,11 @@ def test_A4_the_crypto_trader_figures_with_fees_from_the_fixture_ledger(tmp_path
     assert (c["trades"]["wins"], c["trades"]["losses"], c["trades"]["flat"]) == (1, 1, 0)
     assert c["average_r"]["trades_counted"] == 2 and c["average_r"]["value"] == pytest.approx(0.3725, abs=1e-4)
     assert c["refusals_by_code"] == {"daily_loss_stop": 2, "quote_stale": 1}
-    assert c["days_flat_at_close"] == {"count": 3, "of_sessions_run": 4,
-                                       "dates": ["2026-12-07", "2026-12-08", "2026-12-09"]}
+    # 12-09 holds only a dry-run note: a dry run is not a session, so the day is neither run nor flat
+    assert c["days_flat_at_close"] == {"count": 2, "of_sessions_run": 3, "dates": ["2026-12-07", "2026-12-08"]}
     s = c["sessions"]
-    assert s["run"] == 4 and s["due"] == 7 and s["run_dates"] == ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-11"]
-    assert s["missed_dates"] == ["2026-12-05", "2026-12-06", "2026-12-10"]    # the stock pot's 12-10 record is not its
+    assert s["run"] == 3 and s["due"] == 7 and s["run_dates"] == ["2026-12-07", "2026-12-08", "2026-12-11"]
+    assert s["missed_dates"] == ["2026-12-05", "2026-12-06", "2026-12-09", "2026-12-10"]    # the stock pot's 12-10 record is not its
 
 
 def test_A4_the_weekly_figures_match_the_pots_own_state_and_day_reports(tmp_path):
@@ -374,7 +374,7 @@ def test_A4_a_ledger_that_holds_only_a_dry_run_is_ok_with_the_pot_unchanged(tmp_
     d = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["crypto_trader"]
     assert code == 0 and d["status"] == "ok"
     assert d["pot"]["equity_start_usd"] == d["pot"]["equity_end_usd"] == 2000.0 and d["fees_paid_usd"] == 0.0
-    assert d["trades"]["entries"] == 0 and d["sessions"]["run"] == 1 and d["days_flat_at_close"]["count"] == 1
+    assert d["trades"]["entries"] == 0 and d["sessions"]["run"] == 0 and d["days_flat_at_close"]["count"] == 0   # a dry run is no session
 
 
 def test_A5_a_missing_or_unreadable_crypto_record_is_no_record_with_a_reason_and_leaves_the_rest(tmp_path):
