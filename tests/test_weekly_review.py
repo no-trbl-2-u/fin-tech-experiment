@@ -87,7 +87,7 @@ def test_the_first_week_after_the_holdout_is_allowed(tmp_path):
 # ---- A2: the buy-and-hold track ---------------------------------------------------------------------------------------
 
 def test_fixture_ledgers_are_whole_chains():
-    for name in ("paper_ledger.jsonl", "stock_ledger.jsonl", "crypto_ledger.jsonl"):
+    for name in ("paper_ledger.jsonl", "stock_ledger.jsonl", "coin_ledger.jsonl"):
         recs, err = wr.parse_ledger((FX / name).read_text(encoding="utf-8"))
         assert err is None and recs, name
         assert recs[0]["prev_hash"] == GENESIS and all(r["hash"] == _hash(r) for r in recs)
@@ -119,7 +119,7 @@ def test_A2_the_second_run_writes_the_same_bytes_and_the_file_has_no_run_time(tm
     assert list(doc) == sorted(doc) and a.endswith(b"\n")
     assert {"week", "from_utc", "to_utc", "tracks", "combined", "costs", "sources", "generated_by"} <= set(doc)
     assert doc["week"] == WEEK and doc["from_utc"] == "2026-12-05T00:00:00Z" and doc["to_utc"] == "2026-12-12T00:00:00Z"
-    assert set(doc["tracks"]) == {"buy_hold", "stock_daytrader", "crypto_daytrader"}
+    assert set(doc["tracks"]) == {"buy_hold", "stock_daytrader", "crypto_trader"}
     assert not re.search(r"generated_at|run_at|\bnow\b", a.decode()), "no run time in the file"
     assert {s["name"] for s in doc["sources"]} >= {"paper_ledger", "decisions", "stock_ledger", "forward/2026-12-11.json"}
     assert all(len(s["sha256"]) == 64 for s in doc["sources"])
@@ -145,7 +145,7 @@ def test_A5_a_missing_ledger_makes_that_track_no_record_and_leaves_the_others_wh
     assert st["status"] == "no_record" and "nope.jsonl" in st["reason"]
     assert doc["tracks"]["buy_hold"]["status"] == "ok" and doc["costs"]["status"] == "ok"
     assert doc["combined"]["tracks_counted"] == []
-    assert {a["track"] for a in doc["combined"]["tracks_absent"]} == {"buy_hold", "stock_daytrader", "crypto_daytrader"}
+    assert {a["track"] for a in doc["combined"]["tracks_absent"]} == {"buy_hold", "stock_daytrader", "crypto_trader"}
     assert doc["combined"]["start_usd"] is None and doc["combined"]["difference_usd"] is None
 
 
@@ -283,7 +283,7 @@ def test_A3_the_week_start_and_end_equity_follow_the_pot_alone(tmp_path):
 # ---- the crypto trader: the seam --------------------------------------------------------------------------------------------
 
 def test_the_crypto_track_is_no_record_with_the_fixed_reason_when_no_ledger_is_given(tmp_path):
-    t = weekly(tmp_path)["tracks"]["crypto_daytrader"]
+    t = weekly(tmp_path)["tracks"]["crypto_trader"]
     assert t == {"status": "no_record", "reason": "crypto trader's records are not on main (spec 37)"}
 
 
@@ -291,11 +291,11 @@ def test_the_crypto_seam_takes_ledger_lines_and_builds_no_figures_yet(tmp_path):
     f, t, _ = wr.week_range(WEEK)
     assert wr.crypto_figures([{"a": 1}, {"b": 2}], f, t)["records_seen"] == 2
     assert wr.crypto_figures([], f, t)["status"] == "no_record"
-    code, _r, out_dir = run(tmp_path, "--crypto-ledger", FX / "crypto_ledger.jsonl")
-    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_daytrader"]
+    code, _r, out_dir = run(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
     assert c["status"] == "no_record" and c["records_seen"] == 1 and "38.4" in c["reason"]
-    code, _r, out_dir = run(tmp_path, "--crypto-ledger", tmp_path / "missing.jsonl", out_name="o2")
-    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_daytrader"]
+    code, _r, out_dir = run(tmp_path, "--coin-ledger", tmp_path / "missing.jsonl", out_name="o2")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text())["tracks"]["crypto_trader"]
     assert c["status"] == "no_record" and "missing.jsonl" in c["reason"]
 
 
@@ -305,7 +305,7 @@ def test_A6_combined_holds_start_end_difference_beside_spy_and_names_what_was_le
     c = weekly(tmp_path)["combined"]
     assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (1999.0, 1998.0, -1.0)
     assert c["tracks_counted"] == ["stock_daytrader"]
-    assert {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_daytrader"] == \
+    assert {a["track"]: a["why"] for a in c["tracks_absent"]}["crypto_trader"] == \
         "crypto trader's records are not on main (spec 37)"
     assert "starting-cash" in {a["track"]: a["why"] for a in c["tracks_absent"]}["buy_hold"]
     assert c["spy_return"] == pytest.approx(-0.05) and c["spy_why"] is None
@@ -316,11 +316,11 @@ def test_A6_combined_sums_every_track_that_has_an_equity_figure():
     tracks = {"buy_hold": {"status": "ok", "paper_equity": {"start": 100.0, "end": 110.0, "why": None},
                            "forward": {"spy_return": 0.01}},
               "stock_daytrader": {"status": "ok", "pot": {"equity_start_usd": 2000.0, "equity_end_usd": 1990.0}},
-              "crypto_daytrader": {"status": "no_record", "reason": "r"}}
+              "crypto_trader": {"status": "no_record", "reason": "r"}}
     c = wr.combined(tracks)
     assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (2100.0, 2100.0, 0.0)
     assert c["tracks_counted"] == ["buy_hold", "stock_daytrader"] and c["tracks_absent"] == [
-        {"track": "crypto_daytrader", "why": "r"}]
+        {"track": "crypto_trader", "why": "r"}]
 
 
 # paths that may name the weekly file or the script: the script, its helper folder and its page builder
@@ -479,7 +479,7 @@ def test_A8_the_script_writes_only_inside_its_out_dir(tmp_path):
     repo_before = snapshot(ROOT / "results") if (ROOT / "results").exists() else {}
     args = ["--paper-ledger", tree / "fixtures/paper_ledger.jsonl", "--decisions", tree / "fixtures/decisions.jsonl",
             "--forward-dir", tree / "fixtures/forward", "--stock-ledger", tree / "fixtures/stock_ledger.jsonl",
-            "--crypto-ledger", tree / "fixtures/crypto_ledger.jsonl", "--actions-json", tree / "fixtures/actions.json"]
+            "--coin-ledger", tree / "fixtures/coin_ledger.jsonl", "--actions-json", tree / "fixtures/actions.json"]
     out = io.StringIO()
     assert wr.main(["--week", WEEK, "--out-dir", str(tree / "results" / "weekly"), *map(str, args)], out=out) == 0
     after = snapshot(tree)

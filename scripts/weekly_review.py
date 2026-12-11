@@ -15,7 +15,7 @@ Where the records come from. With --repo (the default when no input option is gi
   --decisions FILE       the daily loop's decisions              (branch paper-config, log/decisions.jsonl)
   --forward-dir DIR      the daily simulation's forward files    (branch daily-sim, forward/YYYY-MM-DD.json)
   --stock-ledger FILE    the stock day trader's pot ledger       (its own ledger branch)
-  --crypto-ledger FILE   the crypto trader's ledger (spec 37; its figures are chunk 38.4, not built here)
+  --coin-ledger FILE   the crypto trader's ledger (spec 37; its figures are chunk 38.4, not built here)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -83,7 +83,7 @@ def _parser():
     ap.add_argument("--stock-ledger", default=None)
     ap.add_argument("--stock-results-dir", default=None,
                     help="accepted for the day records folder; the figures are worked from the ledger alone")
-    ap.add_argument("--crypto-ledger", default=None)
+    ap.add_argument("--coin-ledger", default=None)
     ap.add_argument("--actions-json", default=None)
     return ap
 
@@ -152,7 +152,7 @@ class Sources:
     def __init__(self, a):
         self.a = a
         named = any(getattr(a, k) for k in ("paper_ledger", "decisions", "forward_dir", "stock_ledger",
-                                              "crypto_ledger", "actions_json"))
+                                              "coin_ledger", "actions_json"))
         self.repo = a.repo if a.repo else (None if named else str(ROOT))
         self.used = []
 
@@ -368,10 +368,10 @@ def crypto_figures(lines, f_utc, t_utc):
 
 
 def crypto_trader(src, f_utc, t_utc):
-    if not src.a.crypto_ledger:
+    if not src.a.coin_ledger:
         return _no_record(CRYPTO_REASON)
     try:
-        txt, _ = src.text("crypto_ledger", src.a.crypto_ledger, None, None)
+        txt, _ = src.text("coin_ledger", src.a.coin_ledger, None, None)
         return crypto_figures(parse_lines(txt), f_utc, t_utc)
     except ReadError as e:
         return _no_record(str(e))
@@ -499,7 +499,7 @@ def build(a):
     fetch_note = src.fetch([BUY_HOLD_BRANCH, DECISIONS_BRANCH, FORWARD_BRANCH,
                             stock_track.branch_and_path()[0]])
     tracks = {"buy_hold": buy_hold(src, f, t), "stock_daytrader": stock_trader(src, f, t),
-              "crypto_daytrader": crypto_trader(src, f, t)}
+              "crypto_trader": crypto_trader(src, f, t)}
     doc = {"week": name, "from_utc": f.strftime("%Y-%m-%dT%H:%M:%SZ"), "to_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "tracks": tracks, "combined": combined(tracks), "costs": costs(src, f, t),
            "sources": sorted(src.used, key=lambda s: s["name"]),

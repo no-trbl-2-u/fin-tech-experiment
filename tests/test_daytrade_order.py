@@ -949,6 +949,10 @@ def test_nothing_in_the_daily_path_imports_the_day_trading_track():
         rel = p.relative_to(ROOT)
         if rel.parts[:2] == ("engine", "daytrade") or rel.name.startswith("daytrade_"):
             continue
+        # The one named reader (owner, 2026-12-11, plan 38, ADR-0059): the weekly review reads the pot's record
+        # and belongs to neither track; tests/test_daytrade_isolation.py pins that it only reads.
+        if rel.as_posix() == "scripts/weekly/stock_track.py":
+            continue
         if _imports_daytrade(p):
             offenders.append(str(rel))
     assert offenders == []
