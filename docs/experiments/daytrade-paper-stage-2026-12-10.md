@@ -70,6 +70,8 @@ Written before the first session. What changed, and why: the owner's answers of 
 
 - **Half the pot a position, and earnings already out may trade (ADR-0053, round 11; written 2026-12-11 before the first session).** `config/daytrade.yaml` `max_position_usd` is 1000 (was 500); the order script uses the pot's own share for the position line and `config/limits.yaml` is unchanged. The skill no longer skips a stock whose earnings are out before the open, and every decision's reason starts with a catalyst tag. Counted each day: decisions by catalyst tag. If this change was not on `main` when the session started, the session ran the older rule and its note says which commit it ran.
 
+- Later on 2026-12-11 the owner asked for both tasks to run every market day (ADR-0055, Proposed; `docs/interview/round-12.md`). To stop: switch off "Day-trader: Stocks (Paper)" and "Day-trader: Flatten (Paper)" in the Claude app's scheduled tasks, session first.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.
