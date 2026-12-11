@@ -430,9 +430,10 @@ def test_a_good_buy_is_sized_recorded_and_sent_as_one_bracket(world):
     assert s.trades_today == 1 and s.trades_remaining == 2
 
 
-def test_a7_through_the_script_a_19_80_stop_is_25_shares(world):
+def test_a7_through_the_script_a_19_80_stop_is_50_shares(world):
+    # A7 read 25 shares under the $500 cap; with half the pot (ADR-0053) the risk line binds: $10 / $0.20 = 50
     code, out = world.buy(stop=19.80)
-    assert code == 0 and out["qty"] == 25
+    assert code == 0 and out["qty"] == 50
 
 
 def test_the_n_in_the_client_order_id_counts_the_days_trades(world):
@@ -593,20 +594,35 @@ def test_refuses_when_the_sized_quantity_is_zero(world):
     refused(code, out, world, "zero_qty")
 
 
-def test_refuses_when_the_position_would_pass_500_dollars(world):
-    world.quote_answer = good_quote(bid=599.9, ask=600.0)
-    code, out = world.buy(entry=600.0, stop=599.0, target=620.0)
+def test_refuses_when_the_position_would_pass_half_the_pot(world):
+    # ADR-0053: the day-trading pot's cap is half the pot ($1,000 at its starting size), not limits.yaml's 25%
+    world.quote_answer = good_quote(bid=1199.9, ask=1200.0)
+    code, out = world.buy(entry=1200.0, stop=1199.0, target=1240.0)
     refused(code, out, world, "position_cap")
-    seed_trade(world, "dt-2026-12-10-1-x", sym="BBB", qty=24, px=20.0, stop=19.9, target=22.0)   # $480 held
+    seed_trade(world, "dt-2026-12-10-1-x", sym="BBB", qty=49, px=20.0, stop=19.9, target=22.0)   # $980 held
     world.quote_answer = good_quote(bid=19.99, ask=20.0)
     code, out = world.buy(symbol="BBB")
-    refused(code, out, world, "position_cap")                    # room for 1 share at $20 is 0.. 25 - 24 = 1
+    refused(code, out, world, "position_cap")                    # the pot is under 2,000: half of it is 49 shares in all
+
+
+def test_a_share_price_between_a_quarter_and_half_the_pot_now_fits(world):
+    world.quote_answer = good_quote(bid=599.9, ask=600.0)        # refused under the old 25% line
+    code, out = world.buy(entry=600.0, stop=599.0, target=620.0)
+    assert code == 0 and out["qty"] == 1
+
+
+def test_limits_yaml_is_not_edited_and_only_the_position_line_is_the_pots_own():
+    from engine import governor as gov
+    base = gov.load_limits(dtconfig.LIMITS_PATH)
+    _cfg, lim, err = cli._load_config(cli.Deps(config_path=dtconfig.CONFIG_PATH, limits_path=dtconfig.LIMITS_PATH))
+    assert err is None and base["max_position_pct"] == 25 and lim["max_position_pct"] == 50
+    assert {k: v for k, v in lim.items() if k != "max_position_pct"} == {k: v for k, v in base.items() if k != "max_position_pct"}
 
 
 def test_a_held_position_in_the_symbol_leaves_only_the_rest_of_the_cap(world):
     seed_trade(world, "dt-2026-12-10-1-x", sym="BBB", qty=20, px=20.0, stop=19.9, target=22.0)   # $400 held
     code, out = world.buy(symbol="BBB", stop=19.80)
-    assert code == 0 and out["qty"] == 4          # the pot is at 1,998: the governor's 25% is 499.50, 24 shares in all
+    assert code == 0 and out["qty"] == 29         # the pot is at 1,998: half of it is 999.00, 49 shares in all (ADR-0053)
 
 
 def test_refuses_when_the_pots_cash_is_short(world):

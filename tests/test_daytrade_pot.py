@@ -250,8 +250,8 @@ def test_derisk_off_at_ten_percent_below_peak_and_not_before(tmp_path):
     assert run(1100.02, "b").derisk is False         # 9.9995%
     assert run(1100.00, "c").derisk is True          # 1799.99, 10.0005%: stays on
     s = run(1100.01, "d")
-    # ADR-0051: the caps follow the pot. Equity 1800.00 of a 2000 pot: 0.9 of $500 and of $10.
-    assert s.effective_max_position_usd == 450 and s.effective_risk_usd == 9
+    # ADR-0051: the caps follow the pot. Equity 1800.00 of a 2000 pot: 0.9 of $1,000 (ADR-0053) and of $10.
+    assert s.effective_max_position_usd == 900 and s.effective_risk_usd == 9
 
 
 def test_derisk_halves_the_pots_caps(tmp_path):
@@ -269,14 +269,14 @@ def test_the_caps_grow_with_the_pot_and_have_no_dollar_ceiling(tmp_path):
     won = one_trade("2026-12-08", "14:40", "dt-1", 1000.00, 1200.00, "target")           # +200.00: equity 2200.00
     s = pot.from_ledger(write_ledger(tmp_path / "w", won), CFG, NOW)
     assert s.equity == 2200 and not s.derisk
-    assert s.effective_max_position_usd == 550 and s.effective_risk_usd == 11
+    assert s.effective_max_position_usd == 1100 and s.effective_risk_usd == 11
     assert s.effective_max_position_usd > CFG.max_position_usd and s.effective_risk_usd > CFG.risk_usd
     big = one_trade("2026-12-08", "14:40", "dt-1", 1000.00, 3000.00, "target")           # equity 4000.00: twice the pot
     s = pot.from_ledger(write_ledger(tmp_path / "b", big), CFG, NOW)
-    assert s.effective_max_position_usd == 1000 and s.effective_risk_usd == 20
-    # never above the governor's own lines on the same equity (limits.yaml), which size_order also applies
+    assert s.effective_max_position_usd == 2000 and s.effective_risk_usd == 20
+    # the position cap is the pot's own share (ADR-0053: half); the risk line is still limits.yaml's
     lim = governor.load_limits(dt.LIMITS_PATH)
-    assert s.effective_max_position_usd <= s.equity * lim["max_position_pct"] / 100
+    assert s.effective_max_position_usd == s.equity * CFG.max_position_usd / CFG.pot_usd
     assert s.effective_risk_usd <= s.equity * lim["risk_per_trade_pct"] / 100
 
 

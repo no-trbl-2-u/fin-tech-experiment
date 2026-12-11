@@ -68,6 +68,8 @@ Written before the first session. What changed, and why: the owner's answers of 
 
 - **No daily trade cap (ADR-0052, pull request 230, another session the same night).** `max_trades_per_day` is null. The line above that the limits include "trades a day" no longer applies; entries end with the entry window, cash, the daily loss stop, a latch or the governor's limit on orders a day. Counted each day as before: decisions, orders and fills by half hour.
 
+- **Half the pot a position, and earnings already out may trade (ADR-0053, round 11; written 2026-12-11 before the first session).** `config/daytrade.yaml` `max_position_usd` is 1000 (was 500); the order script uses the pot's own share for the position line and `config/limits.yaml` is unchanged. The skill no longer skips a stock whose earnings are out before the open, and every decision's reason starts with a catalyst tag. Counted each day: decisions by catalyst tag. If this change was not on `main` when the session started, the session ran the older rule and its note says which commit it ran.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.
