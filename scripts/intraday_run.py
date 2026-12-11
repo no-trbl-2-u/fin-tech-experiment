@@ -692,7 +692,7 @@ def _probe(ctx):
 
 def _universe(ctx, a):
     results = universe.folder_of(ctx["root"])
-    existing = sorted(results.glob("universe-*.json")) if results.exists() else []
+    existing = universe.stock_files(results)           # not the crypto test's universe-crypto-*.json (spec 36)
     if existing:
         u = universe.verify_file(existing[0])
         say(f"universe: {existing[0].name} (drawn {u['date_drawn']}, {len(u['symbols'])} symbols), reused", ctx["pacer"])
