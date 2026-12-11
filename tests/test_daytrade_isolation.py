@@ -40,7 +40,7 @@ NOW = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)          # Thursday 10:00 New Yo
 # What the daily track is made of (agents.md, plan 35 decision 6): the loop, the evidence bar, the forward simulation,
 # the dashboards, the daily paper run, its skills and its workflows. The day-trading files are left out by name.
 DAILY_GLOBS = (
-    "scripts/*.py", "scripts/*.mjs",
+    "scripts/*.py", "scripts/*.mjs", "scripts/**/*.py",
     "engine/*.py",
     ".claude/skills/daily-loop/*.md", ".claude/skills/checkin-dashboard/*.md",
     ".claude/skills/pr-review/*.md", ".claude/skills/fin-tech-interview/*.md",
@@ -54,6 +54,10 @@ DAILY_MUST_HAVE = ("scripts/loop_scorecard.py", "scripts/loop_decision.py", "scr
 # Shared or day-trading by design: the adapter takes the pot's broker name (35.4), dt_filter is the daily run's own
 # way of leaving dt- orders out (35.3), and the flatten workflow is the day-trading track's.
 NOT_DAILY = ("engine/alpaca_adapter.py", "engine/dt_filter.py", ".github/workflows/daytrade-flatten.yml")
+# The one named exception (owner, 2026-12-11, plan 38, ADR-0058): the weekly review reads the day-trading pot's
+# record to add the week up. It belongs to neither track, it only reads, and a test below pins that. Script
+# subfolders are scanned, so a second reader cannot hide one folder down.
+WEEKLY_READER = ("scripts/weekly/stock_track.py",)
 
 DAYTRADE_NAMES = re.compile(
     r"results\s*[/\\]\s*daytrade|data\s*[/\\]\s*daytrade|engine[./\\]daytrade|config[/\\]daytrade|daytrade-ledger"
@@ -83,7 +87,7 @@ def rel(p):
 
 
 def daily_files():
-    skip = set(NOT_DAILY)
+    skip = set(NOT_DAILY) | set(WEEKLY_READER)
     return [p for p in resolve(DAILY_GLOBS) if rel(p) not in skip and not p.name.startswith("daytrade_")]
 
 
@@ -117,6 +121,33 @@ def test_no_daily_file_names_the_day_trading_results_code_config_or_branch():
         if hit:
             offenders[rel(p)] = hit
     assert offenders == {}
+
+
+def test_the_weekly_reader_is_the_only_exception_and_it_only_reads():
+    # Every Python file under a scripts subfolder is in the daily list, except the one named reader.
+    nested = {rel(p) for p in ROOT.glob("scripts/**/*.py") if p.parent != ROOT / "scripts"
+              and "__pycache__" not in p.parts}
+    daily = {rel(p) for p in daily_files()}
+    assert nested - daily == set(WEEKLY_READER)
+    for name in WEEKLY_READER:
+        path = ROOT / name
+        assert path.is_file(), name
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        writers = {"engine.ledger_branch", "engine.daytrade.order", "engine.alpaca_adapter", "engine.broker",
+                   "subprocess", "shutil"}
+        assert sorted(m for m in imports_of(path) if m in writers or m.split(".")[-1].startswith("daytrade_")) == []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Call):
+                f = n.func
+                called = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")
+                assert called not in ("write_text", "write_bytes", "append", "unlink", "rename", "replace_file",
+                                      "mkdir", "_write_head"), (name, called, n.lineno)
+                if called == "open":
+                    mode = n.args[1].value if len(n.args) > 1 and isinstance(n.args[1], ast.Constant) else "r"
+                    for k in n.keywords:
+                        if k.arg == "mode" and isinstance(k.value, ast.Constant):
+                            mode = k.value.value
+                    assert set(mode) <= set("rbt"), (name, mode, n.lineno)
 
 
 def test_no_daily_python_file_imports_the_day_trading_package_or_scripts():
