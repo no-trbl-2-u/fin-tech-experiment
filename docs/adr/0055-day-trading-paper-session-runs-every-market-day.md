@@ -1,6 +1,6 @@
 # ADR-0055: The day-trading paper session and its flatten run every market day from scheduled tasks
 
-- Status: Proposed (owner's answer, 2026-12-11: "Make both daily", then "Yes, write the ADR and open the PR"; `docs/interview/round-12.md`)
+- Status: Accepted (owner, 2026-12-11, in chat: "I accept ADR-0055"; asked as "Make both daily", then "Yes, write the ADR and open the PR"; `docs/interview/round-12.md`)
 - Date: 2026-12-11
 - Decided by: owner
 
