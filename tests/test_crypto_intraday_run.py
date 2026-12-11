@@ -132,6 +132,15 @@ class Tick:
         return self.t
 
 
+def i0001_bytes():
+    """The six lines of I-0001 as the repository holds them. The real I-0002 run (36.10, 2026-12-11) appended its
+    own six after them; the made-up root starts from I-0001's alone, as the repository did before that run."""
+    raw = (ROOT / "results" / "intraday" / "attempts.jsonl").read_bytes().splitlines(keepends=True)
+    keep = [line for line in raw if json.loads(line).get("run") == "I-0001"]
+    assert len(keep) == 6
+    return b"".join(keep)
+
+
 def make_root(tmp_path, with_attempts=True):
     (tmp_path / "config").mkdir()
     for name in ("limits.yaml", "costs.yaml"):
@@ -144,7 +153,7 @@ def make_root(tmp_path, with_attempts=True):
     (tmp_path / "data" / "verified" / "spy_daily.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
     if with_attempts:                                          # the six lines of I-0001, so the run counts 12
         (tmp_path / "results" / "intraday").mkdir(parents=True)
-        shutil.copy(ROOT / "results" / "intraday" / "attempts.jsonl", tmp_path / "results" / "intraday" / "attempts.jsonl")
+        (tmp_path / "results" / "intraday" / "attempts.jsonl").write_bytes(i0001_bytes())
     return tmp_path
 
 
@@ -257,7 +266,7 @@ def test_the_real_run_writes_the_universe_manifest_report_six_attempt_lines_and_
     assert {d["source"] for d in mine} == {"intraday"} and {d["rule"]["asset_class"] for d in mine} == {"crypto"}
     assert {d["rule"]["cost_multiplier"] for d in mine} == {1} and all(d["returns"] for d in mine)
     assert all(d["window"]["end"] <= "2024-12-02" for d in mine)
-    first6 = (ROOT / "results" / "intraday" / "attempts.jsonl").read_bytes()
+    first6 = i0001_bytes()
     assert (res / "attempts.jsonl").read_bytes().startswith(first6)                      # I-0001's lines are untouched, appended to
     assert not (root / "log").exists()                                                   # the daily registry is not even created
     rep = json.loads((res / "report-I-0002.json").read_text())
