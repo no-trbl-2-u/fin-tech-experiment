@@ -487,7 +487,7 @@ def test_heartbeat_watch_job_shape_and_check_job_unchanged():
     assert watch["steps"][0]["with"] == {"fetch-depth": 0}
     text = (ROOT / ".github/workflows/heartbeat.yml").read_text()
     check = text[text.index("\n  check:\n"):text.index("\n  watch:\n")]
-    assert hashlib.sha1(check.encode()).hexdigest() == "2390f80d51bc2aa2c8a4a6f0f3d88d20fcc09853"
+    assert hashlib.sha1(check.encode()).hexdigest() == "7814304d4d63a0110940b2f57d9ddea71aff05cb"  # ADR-0059: alert lookup by the bot author
     assert json.dumps(watch).count("run_alarm.py stale") == 1 and "--max-days" in json.dumps(watch)
 
 

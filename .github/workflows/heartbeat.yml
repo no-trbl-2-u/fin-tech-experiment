@@ -62,7 +62,7 @@ jobs:
           if [ "$DAYS" -ge 0 ]; then WHAT="$DAYS days"; else WHAT="$MAX_AGE_DAYS+ days (no ledger)"; fi
           TITLE="heartbeat: no paper run in $WHAT"
           BODY="$DETAIL PAPER_RUN_ACTIVE is true, so a run was expected within $MAX_AGE_DAYS days. Check the paper-run workflow (disabled? failing? secrets missing?). Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          N=$(gh issue list --state open --search "heartbeat: no paper run in:title" --json number,title \
+          N=$(gh issue list --author app/github-actions --state open --search "heartbeat: no paper run in:title" --json number,title \
                 --jq '[.[] | select(.title | startswith("heartbeat: no paper run"))][0].number // empty')
           if [ -n "$N" ]; then
             gh issue edit "$N" --title "$TITLE"
@@ -133,7 +133,7 @@ jobs:
             if [ "$RC" != "0" ]; then exit "$RC"; fi
             TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
             KEY="$(printf '%s' "$TITLE" | grep -o 'ak-[0-9a-f]\{8\}' | head -n 1)"
-            N="$(gh issue list --state open --search "$KEY in:title" --json number,title \
+            N="$(gh issue list --author app/github-actions --state open --search "$KEY in:title" --json number,title \
                    --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
             if [ -n "$N" ]; then
               gh issue comment "$N" --body-file "$RUNNER_TEMP/alert-body.txt"
