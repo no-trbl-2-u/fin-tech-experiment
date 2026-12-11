@@ -1,0 +1,47 @@
+{
+ "total_count": 6,
+ "workflow_runs": [
+  {
+   "conclusion": "success",
+   "name": "tests",
+   "path": ".github/workflows/tests.yml",
+   "run_started_at": "2026-12-07T10:00:00Z",
+   "updated_at": "2026-12-07T10:04:00Z"
+  },
+  {
+   "conclusion": "failure",
+   "name": "tests",
+   "path": ".github/workflows/tests.yml",
+   "run_started_at": "2026-12-08T10:00:00Z",
+   "updated_at": "2026-12-08T10:06:00Z"
+  },
+  {
+   "conclusion": "success",
+   "name": "tests",
+   "path": ".github/workflows/tests.yml",
+   "run_started_at": "2026-12-09T10:00:00Z",
+   "updated_at": "2026-12-09T10:05:00Z"
+  },
+  {
+   "conclusion": "success",
+   "name": "daily-sim run A",
+   "path": ".github/workflows/daily-sim.yml",
+   "run_started_at": "2026-12-08T21:00:00Z",
+   "updated_at": "2026-12-08T21:03:00Z"
+  },
+  {
+   "conclusion": "success",
+   "name": "paper-run",
+   "path": ".github/workflows/paper-run.yml",
+   "run_started_at": "2026-12-08T23:45:00Z",
+   "updated_at": "2026-12-08T23:47:00Z"
+  },
+  {
+   "conclusion": "timed_out",
+   "name": "daily-sim run B",
+   "path": ".github/workflows/daily-sim.yml",
+   "run_started_at": "2026-12-09T21:00:00Z",
+   "updated_at": "2026-12-09T21:02:00Z"
+  }
+ ]
+}
