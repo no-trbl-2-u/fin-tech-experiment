@@ -1,0 +1,238 @@
+name: daytrade-flatten
+
+# Spec 35, chunk 35.7 (A10, A11; ADR-0049 decision 5). Cancels every open dt- order and sells every dt- position of the
+# day-trading pot on the Alpaca PAPER account before the close, whether or not a Claude session is alive. The daily
+# track's orders and shares are never touched (the script works by the dt- client order id only).
+#
+# Scheduled runs do nothing unless the owner sets repository variable DAYTRADE_FLATTEN_ACTIVE=true. Manual runs are a
+# dry run (nothing sent) unless "dry" is switched off. Disabling the workflow in GitHub is the kill switch (ADR-0022).
+#
+# The cron times are UTC, which has no daylight-saving time, so each flat-by time has a slot for both states of New York
+# time, and the script (scripts/daytrade_flatten.py) decides whether it is time, from Alpaca's market clock and the
+# config's flat-by time (config/daytrade.yaml): 15:50 on a 16:00 close, 12:50 on a 13:00 close.
+#   normal close, flat by 15:50 New York:  19:50, 19:53, 19:56 UTC in summer (EDT), 20:50, 20:53, 20:56 UTC in winter (EST)
+#   early close,  flat by 12:50 New York:  16:50, 16:53, 16:56 UTC in summer,       17:50, 17:53, 17:56 UTC in winter
+# The three tries a slot cover a late or dropped start; a run in the wrong state, too early or on a day with no
+# early close, sends nothing: the script says "too_early", "market_closed" or (after the bell, read-only) "flat".
+# A run that starts after the flat-by time and before the close flattens; running again does nothing.
+# The "near the close" step below only saves the runner's time on the slots that cannot be right; it is not the rule.
+on:
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Dry run: print what would be cancelled and sold, send nothing (off = send to the PAPER account)"
+        required: false
+        default: true
+        type: boolean
+  schedule:
+    - cron: "50,53,56 19,20 * * 1-5"
+    - cron: "50,53,56 16,17 * * 1-5"
+
+# One run at a time, and the same group as every other writer of the day-trading ledger: two jobs must never append to it.
+concurrency:
+  group: daytrade-ledger
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ran: ${{ steps.keys.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the run is wanted and the Alpaca paper secrets are present
+        id: keys
+        env:
+          IS_SCHEDULE: ${{ github.event_name == 'schedule' }}
+          ACTIVE: ${{ vars.DAYTRADE_FLATTEN_ACTIVE }}
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
+        run: |
+          NY="$(TZ=America/New_York date +%H%M)"
+          NEAR=false
+          if [ "$NY" -ge 1245 ] && [ "$NY" -le 1305 ]; then NEAR=true; fi
+          if [ "$NY" -ge 1545 ] && [ "$NY" -le 1605 ]; then NEAR=true; fi
+          if [ "$IS_SCHEDULE" = "true" ] && [ "$ACTIVE" != "true" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: scheduled run skipped: repository variable DAYTRADE_FLATTEN_ACTIVE is not true."
+          elif [ "$IS_SCHEDULE" = "true" ] && [ "$NEAR" != "true" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: skipped: it is $NY in New York, not near a flat-by time (the script is the rule; this only saves time)."
+          elif [ -z "$APCA_API_KEY_ID" ] || [ -z "$APCA_API_SECRET_KEY" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "ERROR: repository secrets ALPACA_API_KEY / ALPACA_API_SECRET are not set. Nothing was run."
+            if [ "$IS_SCHEDULE" = "true" ]; then exit 1; fi
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Run wanted; Alpaca paper secrets are present (values not shown)."
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.keys.outputs.present == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        if: steps.keys.outputs.present == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Fetch the pot's ledger from the daytrade-ledger branch (if any)
+        if: steps.keys.outputs.present == 'true'
+        run: |
+          mkdir -p data/daytrade
+          # Exit 2 is "no such branch" and the only fallback; any other failure stops the step.
+          RC=0
+          git ls-remote --exit-code --heads origin daytrade-ledger >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for daytrade-ledger failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
+            git fetch --no-tags origin daytrade-ledger
+            if git cat-file -e origin/daytrade-ledger:ledger.jsonl 2>/dev/null; then
+              git show origin/daytrade-ledger:ledger.jsonl > data/daytrade/ledger.jsonl
+              cp data/daytrade/ledger.jsonl data/daytrade/remote-ledger.jsonl
+              echo "Loaded $(wc -l < data/daytrade/ledger.jsonl) existing ledger records."
+            fi
+          else
+            echo "No daytrade-ledger branch yet; starting a new ledger."
+          fi
+          touch data/daytrade/ledger.jsonl     # a green run always uploads a ledger file, empty when nothing happened
+
+      - name: Flatten the pot
+        if: steps.keys.outputs.present == 'true'
+        env:
+          APCA_API_KEY_ID: ${{ secrets.ALPACA_API_KEY }}
+          APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry }}
+        run: |
+          if [ "$DRY" = "true" ]; then MODE="--dry"; else MODE=""; fi
+          python scripts/daytrade_flatten.py --ledger data/daytrade/ledger.jsonl $MODE
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.keys.outputs.present == 'true'
+        with:
+          name: daytrade-ledger
+          path: data/daytrade/
+          retention-days: 7
+          if-no-files-found: error
+
+  persist-ledger:
+    needs: run
+    # always(), so a run that failed after it sent orders still saves its ledger records.
+    if: always() && needs.run.outputs.ran == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # this job only: pushes the daytrade-ledger branch, never main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: code
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before it uploaded
+        with:
+          name: daytrade-ledger
+          path: incoming
+
+      - name: Check the run left a ledger
+        id: have
+        env:
+          RUN_RESULT: ${{ needs.run.result }}
+        run: |
+          if [ "$RUN_RESULT" = "success" ] && [ ! -e incoming/ledger.jsonl ]; then
+            echo "ERROR: the run succeeded but its ledger artifact is missing; the ledger was not saved."
+            exit 1
+          fi
+          if [ -s incoming/ledger.jsonl ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "The run left no ledger records; nothing to save."
+          fi
+
+      - name: Update the daytrade-ledger branch (append-only)
+        if: steps.have.outputs.present == 'true'
+        run: |
+          set -e
+          cd code
+          RC=0
+          git ls-remote --exit-code --heads origin daytrade-ledger >/dev/null || RC=$?
+          if [ "$RC" != "0" ] && [ "$RC" != "2" ]; then
+            echo "ERROR: git ls-remote for daytrade-ledger failed (exit $RC); the branch check did not run."
+            exit 1
+          fi
+          if [ "$RC" = "0" ]; then
+            git fetch --no-tags origin daytrade-ledger
+            git worktree add -B daytrade-ledger ../ledger-branch origin/daytrade-ledger
+          else
+            git worktree add --detach ../ledger-branch
+            git -C ../ledger-branch checkout --orphan daytrade-ledger
+            git -C ../ledger-branch rm -rf --quiet . || true
+          fi
+          set +e
+          python -m engine.ledger_branch ../ledger-branch/ledger.jsonl ../incoming/ledger.jsonl
+          RC=$?
+          set -e
+          if [ "$RC" = "3" ]; then echo "Nothing new to record."; exit 0; fi
+          if [ "$RC" != "0" ]; then echo "Ledger update REFUSED; branch left untouched."; exit 1; fi
+          cp ../incoming/ledger.jsonl ../ledger-branch/ledger.jsonl
+          cd ../ledger-branch
+          git config user.name "daytrade-flatten[bot]"
+          git config user.email "daytrade-flatten@users.noreply.github.com"
+          git add ledger.jsonl
+          git commit --quiet -m "daytrade-ledger: flatten run ${GITHUB_RUN_ID}"
+          git push origin HEAD:daytrade-ledger
+
+  alert:
+    # One GitHub issue for a failed flatten (a position or an order left open, or a run that could not do its job);
+    # a later failure while it is open adds a comment. Fixed words only, never text from a log.
+    needs: [run, persist-ledger]
+    if: >-
+      always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled'
+      || needs.persist-ledger.result == 'failure' || needs.persist-ledger.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write          # this job only: opens or comments on the alert issue
+    steps:
+      - name: Open an issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_RESULT: ${{ needs.run.result }}
+          PERSIST_RESULT: ${{ needs.persist-ledger.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -e
+          KEY="daytrade-flatten-failed"
+          TITLE="[$KEY] The day-trading flatten failed: check the paper account for open dt- orders and positions"
+          {
+            echo "The flatten job did not finish clean (flatten run: $RUN_RESULT, ledger save: $PERSIST_RESULT)."
+            echo
+            echo "Look at the run: $RUN_URL"
+            echo
+            echo "Its output says which: an order or position left open (outcome left_open or left_after_close), the"
+            echo "STOP flag set, a ledger that fails its check, or a clock or account that could not be read."
+            echo "Nothing is retried by hand here; fix the cause, then run the workflow again (a second run does nothing"
+            echo "when the pot is flat). Paper account only."
+          } > "$RUNNER_TEMP/alert-body.txt"
+          N="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "$KEY in:title" --json number,title \
+                 --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
+          if [ -n "$N" ]; then
+            gh issue comment "$N" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/alert-body.txt"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/alert-body.txt"
+          fi

@@ -5,6 +5,7 @@ repo root. The second is the proof: it copies the repo to a temporary folder, ad
 runs every test file that names a plan file against the copy. A test that assumed the live file was empty would fail there.
 The live files are never touched.
 """
+import importlib.util
 import os
 import re
 import shutil
@@ -57,6 +58,7 @@ def test_the_plan_reading_tests_pass_with_rows_added_to_the_live_plan_files(tmp_
         target.write_text(text + MADE_UP[name], encoding="utf-8", newline="\n")
     files = [str(copy / "tests" / p.name) for p in plan_reading_tests()]
     assert files
-    r = subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", *files], cwd=copy,
+    parallel = ["-n", "4"] if importlib.util.find_spec("xdist") else []     # same tests, same copy; only run side by side
+    r = subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", "-p", "no:cacheprovider", *parallel, *files], cwd=copy,
                        capture_output=True, text=True, timeout=600, env={**os.environ, "FIN_PLAN_COPY_RUN": "1"})
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]

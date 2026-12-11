@@ -2,3 +2,4 @@
 # exchange_calendars when present, so install the runtime set too.
 -r requirements.txt
 pytest>=8
+pytest-xdist>=3.8

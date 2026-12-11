@@ -1,0 +1,792 @@
+"""Spec 35, chunk 35.7 (A10, A11): a job flattens the pot before the close without the session.
+
+Fake clients only: no network, no keys, nothing is ever sent to Alpaca. The real adapter runs on a stateful fake
+account (orders, legs, positions) and writes a real ledger; the clock, the market clock and the sleep are injected.
+"""
+import ast
+import json
+import re
+import subprocess
+import sys
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from engine import alpaca_adapter as aa  # noqa: E402
+from engine import governor, ledger as ledger_mod  # noqa: E402
+from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade import pot  # noqa: E402
+import daytrade_flatten as fl  # noqa: E402
+
+UTC = timezone.utc
+CFG = dtconfig.load()
+ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
+DAY = (2026, 12, 10)                                 # a Thursday; New York winter time, UTC-5
+WORKFLOW = ROOT / ".github" / "workflows" / "daytrade-flatten.yml"
+
+
+class Clock:
+    def __init__(self):
+        self.t = datetime(*DAY, 20, 50, tzinfo=UTC)       # 15:50 New York
+
+    def at(self, hh, mm=0, day=DAY):
+        """Set the clock to a New York wall-clock time (winter: UTC-5)."""
+        self.t = datetime(*day, hh + 5, mm, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock()
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return c.t if tz else c.t.replace(tzinfo=None)
+
+    monkeypatch.setattr(ledger_mod, "datetime", Frozen)
+    return c
+
+
+# ---- a stateful fake Alpaca account --------------------------------------------------------------------------------
+
+def _order(coid, oid, symbol, side, qty, status="new", filled=0, avg=None, typ="market", legs=None, group=None,
+           role=None, stop=None, limit=None):
+    return NS(id=oid, client_order_id=coid, status=NS(value=status), side=NS(value=side), qty=str(qty),
+              filled_qty=str(filled), filled_avg_price=None if avg is None else str(avg), symbol=symbol,
+              legs=legs, group_id=group, group_role=role, type=typ, stop_price=stop, limit_price=limit,
+              order_class="simple", asset_class="us_equity")
+
+
+class Account:
+    """Stands in for alpaca's TradingClient and holds the account's state: what is open, what is held. A leg holds
+    its shares: a sell that is not covered by the shares no open leg holds raises, as Alpaca refuses it."""
+
+    def __init__(self):
+        self.orders = []              # top-level orders (their legs nested)
+        self.positions = {}           # the account's position per symbol (every track's)
+        self.submitted, self.cancelled, self.requests = [], [], []
+        self.cancel_polls = 0         # a cancel stays pending_cancel for this many get_orders(filter) reads
+        self.cancel_boom = None
+        self.list_boom = None
+        self.sell_mode = "fill"       # fill | pending | raise
+        self.sell_price = 21.0
+        self._n = 0
+        self._pending = {}
+
+    # -- seeding
+    def daily_order(self, symbol="SPY", qty=3, coid=None):
+        o = _order(coid or str(uuid.uuid4()), f"d-{len(self.orders)}", symbol, "buy", qty, typ="limit")
+        self.orders.append(o)
+        return o
+
+    def bracket(self, symbol="AAA", qty=20, avg=20.0, n=1, filled=True, stop=19.5, target=21.0):
+        """An open dt- bracket: the entry filled (or still open) and its two legs open."""
+        coid = f"dt-2026-12-10-{n}-{uuid.uuid4()}"
+        oid = f"p-{symbol}-{n}"
+        legs = [_order(f"leg-s-{oid}", f"s-{oid}", symbol, "sell", qty, status="held", typ="stop", group=oid,
+                       role="stop_loss", stop=stop),
+                _order(f"leg-t-{oid}", f"t-{oid}", symbol, "sell", qty, status="new", typ="limit", group=oid,
+                       role="take_profit", limit=target)]
+        o = _order(coid, oid, symbol, "buy", qty, status="filled" if filled else "new",
+                   filled=qty if filled else 0, avg=avg if filled else None, legs=legs, group=oid)
+        self.orders.append(o)
+        if filled:
+            self.positions[symbol] = self.positions.get(symbol, 0) + qty
+        return o
+
+    def held_by_legs(self, symbol):
+        return sum(float(leg.qty) for o in self.orders for leg in (o.legs or [])
+                   if leg.symbol == symbol and str(leg.status.value) not in aa.FINAL_STATUSES)
+
+    # -- the client interface the adapter uses
+    def get_account(self):
+        return NS(equity="2000", cash="2000", last_equity="2000")
+
+    def get_all_positions(self):
+        return [NS(symbol=s, qty=str(q), asset_class="us_equity", current_price="20") for s, q in self.positions.items()
+                if q]
+
+    def _tick(self):
+        if self.cancel_polls:
+            self.cancel_polls -= 1
+            if not self.cancel_polls:
+                for o in self._pending.values():
+                    o.status = NS(value="canceled")
+                self._pending = {}
+
+    def _open(self, o):
+        return str(o.status.value) not in aa.FINAL_STATUSES
+
+    def get_orders(self, filter=None):
+        if self.list_boom:
+            raise self.list_boom
+        if filter is not None:
+            self._tick()
+            return list(self.orders)
+        out = []
+        for o in self.orders:
+            if self._open(o):
+                out.append(o)
+            out += [x for x in (o.legs or []) if self._open(x)]
+        return out
+
+    def _find(self, oid):
+        for o in self.orders:
+            if o.id == oid:
+                return o, None
+            for leg in o.legs or []:
+                if leg.id == oid:
+                    return leg, o
+        return None, None
+
+    def cancel_order_by_id(self, oid):
+        if self.cancel_boom:
+            raise self.cancel_boom
+        self.cancelled.append(oid)
+        o, parent = self._find(oid)
+        targets = [o] + list(o.legs or [])
+        for t in targets:
+            if self._open(t):
+                if self.cancel_polls:
+                    t.status = NS(value="pending_cancel")
+                    self._pending[t.id] = t
+                else:
+                    t.status = NS(value="canceled")
+
+    def get_order_by_client_id(self, coid):
+        for o in self.orders:
+            if o.client_order_id == coid:
+                return o
+        raise KeyError(coid)
+
+    def submit_order(self, order_data):
+        _tag, f = order_data
+        self.submitted.append(f)
+        sym, qty = f["symbol"], f["qty"]
+        free = self.positions.get(sym, 0) - self.held_by_legs(sym)
+        if self.sell_mode == "raise" or qty > free + 1e-9:
+            raise RuntimeError("insufficient qty available")
+        self._n += 1
+        if self.sell_mode == "pending":
+            o = _order(f["client_order_id"], f"x-{self._n}", sym, "sell", qty, status="accepted")
+        else:
+            o = _order(f["client_order_id"], f"x-{self._n}", sym, "sell", qty, status="filled", filled=qty,
+                       avg=self.sell_price)
+            self.positions[sym] -= qty
+        self.orders.append(o)
+        return o
+
+
+def open_clock(close="16:00", day="2026-12-10"):
+    return {"is_open": True, "market_day": True, "date": day, "open": "09:30", "close": close,
+            "early_close": close != "16:00", "now_ny": "x"}
+
+
+class World:
+    def __init__(self, tmp_path, clock):
+        self.tmp, self.clock = tmp_path, clock
+        self.ledger_path = tmp_path / "dt-ledger.jsonl"
+        self.acct = Account()
+        self.clock_answer = open_clock()
+        self.built = 0
+        self.sleeps = []
+        self.broker_boom = None
+        self.stop_path = tmp_path / "NOSTOP"
+        self.deps = fl.Deps(now=lambda: self.clock.t, clock=self._clock, make_broker=self._broker,
+                            sleep=self.sleeps.append, stop_path=self.stop_path)
+
+    def _clock(self):
+        if isinstance(self.clock_answer, Exception):
+            raise self.clock_answer
+        return self.clock_answer
+
+    def _broker(self, ledger, limits, cfg, stop_path):
+        self.built += 1
+        if self.broker_boom:
+            raise self.broker_boom
+        br = aa.AlpacaPaperBroker(ledger, limits, cfg.pot_usd, paper=True, client=self.acct, env=ENV,
+                                  stop_path=stop_path, broker_name=cfg.broker,
+                                  request_builder=lambda o, c: ("SELL", aa.request_fields(o, c)))
+        br._filter_builder = lambda **k: NS(**k)
+        br._nested_builder = lambda: None
+        return br
+
+    def seed_ledger(self, o, qty=None, avg=20.0, filled=True):
+        """The ledger records the real adapter writes for a filled bracket entry (what the session left behind)."""
+        led = ledger_mod.Ledger(self.ledger_path)
+        qty = qty or int(float(o.qty))
+        led.append("order", {"order": {"symbol": o.symbol, "side": "buy", "qty": qty, "est_price": avg,
+                                       "order_type": "market", "asset_class": "us_equity"},
+                             "broker": CFG.broker, "client_order_id": o.client_order_id, "sent_as": "bracket",
+                             "stop_price": 19.5, "target_price": 21.0})
+        if filled:
+            led.append("fill", {"symbol": o.symbol, "side": "buy", "qty": float(qty), "price": avg,
+                                "order_id": o.id, "client_order_id": o.client_order_id, "status": "filled",
+                                "broker": CFG.broker})
+
+    def run(self, *args):
+        import io
+        buf = io.StringIO()
+        code = fl.main(list(args) + ["--ledger", str(self.ledger_path)], env=ENV, out=buf, deps=self.deps)
+        return code, json.loads(buf.getvalue())
+
+    def records(self):
+        return list(ledger_mod.Ledger(self.ledger_path))
+
+
+@pytest.fixture
+def world(tmp_path, clock):
+    return World(tmp_path, clock)
+
+
+def two_tracks(world):
+    """A dt- bracket (AAA, 20 shares) and, beside it, the daily track's order and shares in the same account."""
+    o = world.acct.bracket("AAA", 20)
+    world.seed_ledger(o)
+    world.acct.positions["SPY"] = 7                  # the daily track's shares
+    world.acct.daily_order("SPY", 3)                 # the daily track's open order
+    return o
+
+
+# ---- A10: cancels every open dt- order and sells every dt- position ------------------------------------------------
+
+def test_a_bracket_is_cancelled_and_its_shares_are_sold(world):
+    o = two_tracks(world)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and out["sent"] is True
+    assert set(world.acct.cancelled) == {leg.id for leg in o.legs}      # the entry filled: its two legs are open
+    assert len(world.acct.submitted) == 1
+    sent = world.acct.submitted[0]
+    assert (sent["symbol"], sent["side"], sent["qty"]) == ("AAA", "sell", 20)
+    assert re.fullmatch(r"dt-2026-12-10-f-1-[0-9a-f-]{36}", sent["client_order_id"])
+    assert out["left"] == {"orders": [], "order_ids": [], "positions": {}}
+
+
+def test_the_cancels_land_before_the_sell_is_sent(world):
+    """The open legs hold the shares: the fake account refuses a sell while they are open (as Alpaca does)."""
+    two_tracks(world)
+    world.acct.cancel_polls = 12                                 # the cancels take twelve looks to land
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert len(world.sleeps) >= 1 and all(s == fl.SETTLE_SECONDS for s in world.sleeps)
+    assert len(world.acct.submitted) == 1
+
+
+def test_every_open_dt_order_is_cancelled_a_standalone_one_and_a_bracket_that_never_filled(world):
+    world.acct.bracket("AAA", 10, n=1, filled=False)             # entry still open, legs held
+    plain = _order("dt-2026-12-10-2-zzz", "plain-1", "BBB", "buy", 5, typ="limit")
+    world.acct.orders.append(plain)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert "plain-1" in world.acct.cancelled and "p-AAA-1" in world.acct.cancelled
+    assert world.acct.submitted == []                            # nothing was held, nothing to sell
+    assert all(not world.acct._open(o) for o in world.acct.orders)
+
+
+def test_every_dt_position_is_sold_one_sell_each_with_its_own_id(world):
+    for n, (sym, q) in enumerate([("AAA", 20), ("BBB", 12)], start=1):
+        world.seed_ledger(world.acct.bracket(sym, q, n=n))
+    code, out = world.run()
+    assert code == 0
+    sold = {(s["symbol"], s["side"], s["qty"]) for s in world.acct.submitted}
+    assert sold == {("AAA", "sell", 20), ("BBB", "sell", 12)}
+    assert len({s["client_order_id"] for s in world.acct.submitted}) == 2
+    assert world.acct.positions == {"AAA": 0, "BBB": 0}
+
+
+def test_only_the_dt_part_of_a_symbol_the_daily_track_also_holds_is_sold(world):
+    world.seed_ledger(world.acct.bracket("AAA", 20))
+    world.acct.positions["AAA"] += 5                             # the daily track holds 5 more of the same symbol
+    code, _out = world.run()
+    assert code == 0 and world.acct.submitted[0]["qty"] == 20
+    assert world.acct.positions["AAA"] == 5
+
+
+# ---- A10: touches nothing else --------------------------------------------------------------------------------------
+
+def test_the_daily_tracks_orders_and_shares_are_untouched(world):
+    two_tracks(world)
+    daily = [o for o in world.acct.orders if not o.client_order_id.startswith("dt-")]
+    code, _out = world.run()
+    assert code == 0
+    assert [o.id for o in daily] and not set(world.acct.cancelled) & {o.id for o in daily}
+    assert all(s["symbol"] == "AAA" for s in world.acct.submitted)
+    assert world.acct.positions["SPY"] == 7
+    assert all(str(o.status.value) == "new" for o in daily)
+
+
+def test_an_order_without_the_prefix_is_never_cancelled_even_if_a_broker_lists_it(world):
+    class Liar:
+        """A broker that wrongly lists a foreign order and a foreign leg as the pot's."""
+        def __init__(self):
+            self.cancelled = []
+
+        def open_orders_by_prefix(self, prefix, since=None, now=None):
+            base = {"symbol": "SPY", "side": "sell", "qty": 1.0, "filled_qty": 0.0, "status": "new", "type": "limit",
+                    "role": None, "stop_price": None, "limit_price": None}
+            return [{**base, "order_id": "f-1", "client_order_id": "daily-1", "parent_client_order_id": "daily-1",
+                     "is_leg": False},
+                    {**base, "order_id": "f-2", "client_order_id": "leg-x", "parent_client_order_id": "daily-1",
+                     "is_leg": True}]
+
+        def positions_by_prefix(self, prefix, since=None, now=None):
+            return {}
+
+        def cancel_by_id(self, *a, **k):
+            self.cancelled.append(a)
+            raise AssertionError("must not be called")
+
+        def refresh_pending(self, *a, **k):
+            return NS(updated=[], still_open=[], stale=[], errors=[])
+    liar = Liar()
+    world.deps.make_broker = lambda *a: liar
+    code, out = world.run()
+    assert code == 1 and liar.cancelled == [] and out["skipped_foreign"] == ["f-1", "f-2"]
+    assert out["outcome"] == "left_open"
+
+
+def test_the_prefix_the_script_uses_is_the_configs(world):
+    seen = []
+
+    class Spy:
+        def open_orders_by_prefix(self, prefix, since=None, now=None):
+            seen.append(prefix)
+            return []
+
+        def positions_by_prefix(self, prefix, since=None, now=None):
+            seen.append(prefix)
+            return {}
+    world.deps.make_broker = lambda *a: Spy()
+    assert world.run()[0] == 0 and set(seen) == {"dt-"}
+
+
+# ---- A10: writes the ledger ----------------------------------------------------------------------------------------
+
+def test_the_results_are_written_to_the_ledger_and_the_pot_reads_them(world):
+    two_tracks(world)
+    code, out = world.run()
+    assert code == 0 and out["record_written"] is True
+    recs = world.records()
+    kinds = [(r["kind"], r["payload"].get("msg")) for r in recs]
+    assert ("note", "cancel_requested") in kinds and ("note", "cancel_result") in kinds
+    sells = [r for r in recs if r["kind"] == "fill" and r["payload"]["side"] == "sell"]
+    assert len(sells) == 1 and sells[0]["payload"]["qty"] == 20 and sells[0]["payload"]["price"] == 21.0
+    assert sells[0]["payload"]["broker"] == "alpaca_paper_dt"
+    run_note = [r for r in recs if r["payload"].get("msg") == "flatten_run"]
+    assert len(run_note) == 1 and run_note[0]["payload"]["outcome"] == "flattened"
+    assert run_note[0]["payload"]["sold"][0]["symbol"] == "AAA"
+    assert ledger_mod.Ledger(world.ledger_path).verify() == (True, None)
+    state = pot.from_ledger(str(world.ledger_path), CFG, world.clock.t)
+    assert state.ok and not state.positions and state.closed_trades[-1]["leg"] == "flatten"
+    assert round(state.realized_total, 2) == 20.0                # 20 shares bought at 20.00, sold at 21.00
+
+
+def test_a_sell_that_has_not_filled_yet_is_recorded_and_left_open_so_the_run_fails(world):
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open" and "left_open" in out["codes"]
+    assert out["left"]["orders"] == ["x-1"] and out["left"]["positions"] == {"AAA": 20.0}
+    assert any(r["payload"].get("msg") == "flatten_run" for r in world.records())
+
+
+# ---- A10: exits non-zero when anything is left ---------------------------------------------------------------------
+
+def test_a_failing_sell_leaves_the_position_and_exits_non_zero(world):
+    two_tracks(world)
+    world.acct.sell_mode = "raise"
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open"
+    assert out["left"]["positions"] == {"AAA": 20.0}
+    assert out["left"]["orders"] == []                           # the cancels did land
+    assert "AAA" in json.dumps(out["sell_failed"]) or out["sent"] is not None
+
+
+def test_a_cancel_that_fails_leaves_the_order_and_exits_non_zero(world):
+    two_tracks(world)
+    world.acct.cancel_boom = RuntimeError("secret detail that must not be printed")
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open"
+    assert out["cancel_failed"] and "secret detail" not in json.dumps(out)
+    assert out["left"]["orders"]
+
+
+def test_a_sell_the_adapter_refuses_is_reported_and_exits_non_zero(world):
+    two_tracks(world)
+    world.deps.stop_path = world.tmp / "NOSTOP"                  # not set: the refusal comes from the governor
+    limits_boom = {}
+
+    class RefusingBroker:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+        def sell_by_prefix(self, *a, **k):
+            limits_boom["called"] = True
+            return aa.Rejection("governor", ("refused for the test",))
+    real = world._broker
+    world.deps.make_broker = lambda *a: RefusingBroker(real(*a))
+    code, out = world.run()
+    assert limits_boom == {"called": True} and code == 1
+    assert out["sell_failed"][0]["reasons"] == ["governor: refused for the test"]
+    assert out["left"]["positions"] == {"AAA": 20.0}
+
+
+def test_orders_that_cannot_be_read_stop_the_run_before_anything_is_cancelled(world):
+    two_tracks(world)
+    world.acct.list_boom = RuntimeError("boom")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["read_failed"] and out["sent"] is False
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_a_full_page_of_orders_is_a_failed_read_not_a_partial_flatten(world, monkeypatch):
+    two_tracks(world)
+    monkeypatch.setattr(aa, "ORDERS_PAGE_MAX", 2)
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["read_failed"]
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_the_stop_flag_stops_the_flatten_and_leaves_the_bracket_legs_in_place(world):
+    two_tracks(world)
+    world.stop_path.write_text("stop")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["stop_flag"] and out["sent"] is False
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+    assert world.records()[-1]["kind"] == "fill"                 # nothing written
+
+
+def test_a_ledger_that_fails_its_hash_check_stops_the_flatten_before_anything_is_sent(world):
+    two_tracks(world)
+    lines = world.ledger_path.read_text().splitlines()
+    lines[0] = lines[0].replace('"est_price":20.0', '"est_price":20.5')
+    world.ledger_path.write_text("\n".join(lines) + "\n")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["ledger_unreadable"]
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_a_broker_that_cannot_be_built_is_a_failure_that_sent_nothing(world):
+    two_tracks(world)
+    world.broker_boom = RuntimeError("no keys")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["broker_unavailable"] and "no keys" not in json.dumps(out)
+
+
+# ---- A10: safe to run twice ------------------------------------------------------------------------------------------
+
+def test_a_second_run_does_nothing(world):
+    two_tracks(world)
+    assert world.run()[0] == 0
+    sent_before = (list(world.acct.cancelled), list(world.acct.submitted))
+    records_before = len(world.records())
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "nothing_to_do" and out["sent"] is False
+    assert (world.acct.cancelled, world.acct.submitted) == sent_before
+    assert len(world.records()) == records_before                # not even a note
+
+
+def test_a_run_on_an_empty_pot_does_nothing(world):
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "nothing_to_do"
+    assert world.acct.cancelled == [] and world.acct.submitted == [] and not world.ledger_path.exists()
+
+
+# ---- A10: --dry --------------------------------------------------------------------------------------------------------
+
+def test_dry_prints_what_it_would_do_and_sends_and_writes_nothing(world):
+    two_tracks(world)
+    before = world.ledger_path.read_bytes()
+    code, out = world.run("--dry")
+    assert code == 0 and out["outcome"] == "dry_run" and out["dry"] is True and out["sent"] is False
+    assert [c["order_id"] for c in out["found"]["would_cancel"]] == ["s-p-AAA-1", "t-p-AAA-1"]
+    assert out["found"]["would_sell"] == [{"symbol": "AAA", "qty": 20.0}]
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+    assert world.ledger_path.read_bytes() == before
+
+
+def test_dry_does_not_wait_for_the_flat_by_time_and_says_so(world, clock):
+    two_tracks(world)
+    clock.at(11, 0)
+    code, out = world.run("--dry")
+    assert code == 0 and out["outcome"] == "dry_run" and "time_gate_ignored" in out
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_dry_names_what_would_stop_the_real_run(world):
+    two_tracks(world)
+    world.stop_path.write_text("stop")
+    code, out = world.run("--dry")
+    assert code == 0 and out["would_refuse"] == ["stop_flag"]
+
+
+def test_dry_on_a_closed_day_still_does_nothing(world):
+    world.clock_answer = {**open_clock(), "market_day": False, "is_open": False}
+    code, out = world.run("--dry")
+    assert code == 0 and out["outcome"] == "market_closed" and world.built == 0
+
+
+# ---- A10: the flat-by time and early closes -----------------------------------------------------------------------------
+
+def test_before_the_flat_by_time_it_does_nothing(world, clock):
+    two_tracks(world)
+    clock.at(15, 49)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "too_early" and out["flat_by"] == "15:50" and out["close"] == "16:00"
+    assert world.built == 0 and world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_at_the_flat_by_time_it_flattens(world, clock):
+    two_tracks(world)
+    clock.at(15, 50)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+
+
+def test_just_before_the_close_it_still_flattens(world, clock):
+    two_tracks(world)
+    clock.at(15, 59)
+    assert world.run()[1]["outcome"] == "flattened"
+
+
+def test_on_an_early_close_it_flattens_at_12_50_and_not_before(world, clock):
+    two_tracks(world)
+    world.clock_answer = open_clock("13:00")
+    clock.at(12, 49)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "too_early" and out["flat_by"] == "12:50" and out["early_close"] is True
+    assert world.acct.cancelled == []
+    clock.at(12, 50)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+
+
+def test_on_an_early_close_day_the_normal_flat_by_time_is_too_late_not_the_trigger(world, clock):
+    """At 15:50 on a 13:00 close the market is shut: it sends nothing, and fails if anything is still there."""
+    two_tracks(world)
+    world.clock_answer = {**open_clock("13:00"), "is_open": False}
+    clock.at(15, 50)
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_after_close"
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_the_flat_by_time_is_read_from_the_config_not_retyped(world, clock, tmp_path):
+    two_tracks(world)
+    text = (ROOT / "config" / "daytrade.yaml").read_text().replace('flat_by: "15:50"', 'flat_by: "15:30"')
+    p = tmp_path / "dt.yaml"
+    p.write_text(text)
+    world.deps.config_path = p
+    clock.at(15, 30)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and out["flat_by"] == "15:30"
+
+
+def test_after_the_close_it_sends_nothing_and_fails_loudly_if_anything_is_left(world, clock):
+    two_tracks(world)
+    world.clock_answer = {**open_clock(), "is_open": False}
+    clock.at(16, 5)
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_after_close" and out["left"]["positions"] == {"AAA": 20.0}
+    assert world.acct.cancelled == [] and world.acct.submitted == []
+
+
+def test_after_the_close_with_nothing_left_it_is_a_clean_exit(world, clock):
+    world.clock_answer = {**open_clock(), "is_open": False}
+    clock.at(16, 5)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flat" and world.acct.submitted == []
+
+
+# ---- A10: on a day the market is closed it does nothing --------------------------------------------------------------
+
+def test_on_a_closed_day_it_does_nothing_at_all(world):
+    two_tracks(world)
+    world.clock_answer = {**open_clock(), "market_day": False, "is_open": False, "close": None, "open": None}
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "market_closed"
+    assert world.built == 0 and world.acct.cancelled == [] and world.acct.submitted == []
+    assert all(r["kind"] != "note" for r in world.records())     # nothing but the seeded order and fill
+
+
+# ---- the clock it cannot read -------------------------------------------------------------------------------------------
+
+def test_an_unreadable_clock_is_a_failure_that_sends_nothing(world):
+    two_tracks(world)
+    world.clock_answer = RuntimeError("secret detail that must not be printed")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["clock_unreadable"] and "secret detail" not in json.dumps(out)
+    assert world.built == 0 and world.acct.submitted == []
+
+
+def test_a_clock_that_answers_for_another_day_is_a_failure(world):
+    two_tracks(world)
+    world.clock_answer = open_clock(day="2026-12-09")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["clock_wrong_day"] and world.acct.submitted == []
+
+
+@pytest.mark.parametrize("close", [None, "14:00", "16:30"])
+def test_a_close_that_is_neither_16_00_nor_13_00_is_a_failure(world, close):
+    two_tracks(world)
+    world.clock_answer = {**open_clock(), "close": close}
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["unknown_close"] and world.acct.submitted == []
+
+
+def test_a_market_that_is_not_open_between_flat_by_and_close_is_a_failure(world):
+    two_tracks(world)
+    world.clock_answer = {**open_clock(), "is_open": False}      # 15:50 and the clock says shut (a halt)
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["market_not_open"] and world.acct.submitted == []
+
+
+def test_a_config_that_cannot_be_read_is_a_failure(world, tmp_path):
+    world.deps.config_path = tmp_path / "missing.yaml"
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["config_unreadable"] and world.built == 0
+
+
+# ---- paper only, no flag for an account, no network -------------------------------------------------------------------
+
+@pytest.mark.parametrize("flag", [["--paper", "false"], ["--live"], ["--base-url", "https://api.alpaca.markets"],
+                                  ["--account", "x"], ["--force"], ["--now", "2026-12-10T20:50:00Z"]])
+def test_there_is_no_flag_for_a_live_account_or_to_skip_the_clock(world, flag):
+    two_tracks(world)
+    code, out = world.run(*flag)
+    assert code == 2 and "error" in out and world.acct.submitted == [] and world.built == 0
+
+
+def test_the_script_cannot_be_pointed_at_a_live_account():
+    src = (ROOT / "scripts" / "daytrade_flatten.py").read_text(encoding="utf-8")
+    assert "paper=True" in src and "paper=False" not in src and "paper=paper" not in src
+    for word in ("BASE_URL", "base_url", "api.alpaca.markets"):
+        assert word not in src, word
+    assert not re.search(r"\blive\b", src, re.IGNORECASE)
+    opts = {o for a in fl._parser()._actions for o in a.option_strings}
+    assert opts == {"-h", "--help", "--ledger", "--dry"}
+
+
+def test_the_broker_is_built_with_paper_true_and_the_configs_broker_name(monkeypatch, tmp_path):
+    seen = {}
+
+    class Rec:
+        def __init__(self, *a, **k):
+            seen["args"], seen["kw"] = a, k
+    monkeypatch.setattr(fl, "AlpacaPaperBroker", Rec)
+    led = ledger_mod.Ledger(tmp_path / "l.jsonl")
+    fl.default_broker(led, governor.load_limits(ROOT / "config" / "limits.yaml"), CFG, tmp_path / "STOP")
+    assert seen["kw"]["paper"] is True and seen["kw"]["broker_name"] == "alpaca_paper_dt"
+    assert "client" not in seen["kw"] and seen["args"][0] is led
+
+
+def test_the_script_names_only_the_two_order_methods_it_needs():
+    tree = ast.parse((ROOT / "scripts" / "daytrade_flatten.py").read_text(encoding="utf-8"))
+    names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    assert {"cancel_by_id", "sell_by_prefix"} <= names
+    assert not names & {"submit", "submit_bracket", "cancel_stale", "cancel_order_by_id", "submit_order"}
+
+
+def test_importing_the_script_does_not_import_alpaca_py():
+    code = "import sys; sys.path.insert(0, 'scripts'); import daytrade_flatten; assert 'alpaca' not in sys.modules"
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_the_default_ledger_is_in_a_git_ignored_folder():
+    rel = fl.DEFAULT_LEDGER.relative_to(ROOT)
+    assert subprocess.run(["git", "check-ignore", "-q", str(rel)], cwd=ROOT).returncode == 0
+
+
+def test_an_unexpected_error_prints_its_type_only_and_exits_2(world):
+    def boom():
+        raise ValueError("secret detail that must not be printed")
+    world.deps.now = boom
+    code, out = world.run()
+    assert code == 2 and out == {"error": "unexpected error", "error_type": "ValueError"}
+
+
+# ---- A11: the workflow -------------------------------------------------------------------------------------------------
+
+def _wf():
+    return WORKFLOW.read_text(encoding="utf-8")
+
+
+def test_the_workflow_exists_and_runs_the_script_on_a_schedule_on_weekdays():
+    t = _wf()
+    assert "name: daytrade-flatten" in t and "scripts/daytrade_flatten.py" in t
+    crons = re.findall(r'^\s*- cron:\s*"([^"]+)"', t, re.M)
+    assert crons and all(c.split()[2:] == ["*", "*", "1-5"] for c in crons)
+
+
+def test_the_cron_covers_the_flat_by_time_in_both_winter_and_summer_time_on_both_kinds_of_close():
+    """Every flat-by time (15:50 normal, 12:50 early) must have a cron slot before the close in EST and in EDT."""
+    t = _wf()
+    slots = set()
+    for c in re.findall(r'^\s*- cron:\s*"([^"]+)"', t, re.M):
+        mins, hours = c.split()[0], c.split()[1]
+        for h in hours.split(","):
+            for m in mins.split(","):
+                slots.add((int(h), int(m)))
+    for flat_by, close, name in [((15, 50), (16, 0), "normal"), ((12, 50), (13, 0), "early")]:
+        for offset, season in [(5, "EST"), (4, "EDT")]:
+            utc = [(h * 60 + m) for h, m in slots
+                   if flat_by[0] * 60 + flat_by[1] <= h * 60 + m - offset * 60 < close[0] * 60 + close[1]]
+            assert utc, f"no cron slot between flat-by and close on a {name} close in {season}"
+
+
+def test_the_flat_by_times_the_cron_assumes_are_the_configs():
+    assert CFG.flat_by_for() .strftime("%H:%M") == "15:50"
+    assert CFG.flat_by_for(dtconfig.EARLY_CLOSE).strftime("%H:%M") == "12:50"
+
+
+def test_the_workflow_is_gated_by_a_repository_variable_and_a_manual_run_is_a_dry_run_by_default():
+    t = _wf()
+    assert "vars.DAYTRADE_FLATTEN_ACTIVE" in t
+    m = re.search(r"workflow_dispatch:.*?\n  schedule:", t, re.S)
+    assert m and re.search(r"dry:.*?default: true", m.group(0), re.S)
+
+
+def test_the_workflow_pushes_the_daytrade_ledger_branch_and_nothing_else():
+    t = _wf()
+    assert "git push origin HEAD:daytrade-ledger" in t
+    pushes = re.findall(r"git push[^\n]*", t)
+    assert pushes == ["git push origin HEAD:daytrade-ledger"]
+    assert "paper-ledger" not in t and "paper-config" not in t and "daily-sim" not in t
+    assert "python -m engine.ledger_branch" in t
+
+
+def test_the_workflow_opens_one_issue_on_failure_and_comments_on_the_open_one_after():
+    t = _wf()
+    assert "gh issue create" in t and "gh issue comment" in t and "gh issue list" in t
+    assert "issues: write" in t
+    assert t.count("issues: write") == 1                           # on the alert job only
+
+
+def test_the_workflow_keeps_its_secrets_on_the_step_and_its_permissions_minimal():
+    t = _wf()
+    head = t.split("\njobs:")[0]
+    assert "secrets." not in head and "contents: read" in head
+    assert t.count("contents: write") == 1                         # the persist job only
+    assert "ALPACA_API_KEY" in t and "ALPACA_API_SECRET" in t
+    assert re.search(r"^concurrency:\s*\n\s+group: daytrade-ledger\s*\n\s+cancel-in-progress: false", t, re.M)
+
+
+def test_the_workflow_script_step_passes_the_dry_flag_only_when_asked():
+    t = _wf()
+    assert re.search(r'--dry', t) and "inputs.dry" in t
+    assert "--live" not in t and "--paper" not in t
+
+
+def test_the_workflow_passes_workflow_lint():
+    r = subprocess.run(["node", "scripts/workflow-lint.mjs"], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

@@ -2,8 +2,6 @@ name: tests
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -18,4 +16,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest -q tests
+      - run: python -m pytest -q -n auto tests

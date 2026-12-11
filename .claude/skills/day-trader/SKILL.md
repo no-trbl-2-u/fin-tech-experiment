@@ -1,0 +1,85 @@
+---
+name: day-trader
+description: Run one day-trading PAPER session for fin-tech-experiment (spec 35, ADR-0048, ADR-0049) - scan, read news and filings, pick up to a few long entries on IEX prices, write a decision file for each, send it only through scripts/daytrade_order.py, watch the day, write the session note. Use when a scheduled task or the owner asks for the day-trader session. Pass `dry` for the dry session (no order is sent).
+---
+
+# Day-trader session (spec 35, ADR-0049)
+
+One session covers one market day, on the day-trading pot's own virtual money in the paper account. Read `CLAUDE.md` first. Nothing here is evidence of an edge: the stage checks plumbing and gross failure (ADR-0037, ADR-0048).
+
+The steps follow the day-trader-skill pack (MIT licence): scan, news, analyst, entry, exit, budget, risk, broker, alerts. They are written here in our own words and run on our tools only. The pack's code is not run. Its timemachine step is not used (plan 29 is the past-data test). Its alerts step is replaced by the watch step below.
+
+## Modes
+
+- **Live paper (default).** `buy` is called as written below.
+- **`dry`** (the dry session, chunk 35.10). Every step runs as in live mode, including the writing of each decision file, but every `buy` carries `--dry`. A dry `buy` sends nothing and counts as no trade, so `trades_remaining` does not fall: call `buy --dry` at most as many times as `max_trades_per_day` in `status`. Say "dry session" at the top of the note.
+
+## The only tools
+
+Inputs, read-only:
+
+```
+python3 scripts/daytrade_data.py clock
+python3 scripts/daytrade_data.py scan --top 10
+python3 scripts/daytrade_data.py bars AAPL --timeframe 5Min --limit 40
+python3 scripts/daytrade_data.py bars AAPL --timeframe 1Min --limit 60
+python3 scripts/daytrade_data.py quote AAPL
+python3 scripts/daytrade_data.py news AAPL --hours 24
+python3 scripts/daytrade_data.py filings AAPL --days 7
+```
+
+Orders and the pot, the only order path:
+
+```
+python3 scripts/daytrade_order.py status
+python3 scripts/daytrade_order.py refresh
+python3 scripts/daytrade_order.py buy --decision data/daytrade/decisions/2026-12-10-1-AAPL.json
+```
+
+`scripts/daytrade_order.py` is the only order path. Each command prints one JSON object. Exit 0 worked, 1 refused or failed, 2 usage error.
+
+## Never
+
+- Never use any other order tool: no Alpaca connector order, cancel or close tool, no Robinhood tool, no broker skill of the pack, no direct API call.
+- Never cancel an order or sell a position by hand. Alpaca holds each stop and target, and the flatten job closes the day.
+- Never read prices, news or filings from another source: no Yahoo, no pack script, no web search, no Alpaca connector data tool. The output of `scripts/daytrade_data.py` is the record.
+- Never retry a refused `buy` with changed numbers to get past a check, and never edit the ledger, `config/daytrade.yaml` or `config/limits.yaml`.
+- Never put a key, token or account number in a file, a command or the note.
+
+## Steps
+
+1. **Open.** Run `clock`. If `market_day` is false, write the note ("no session") and stop. Run `refresh`, then `status`. Read the limits from this `status` output and nowhere else: `trades_remaining`, `entries_blocked` and `block_reasons`, `latches`, `effective_risk_usd`, `effective_max_position_usd`, `cash` and the `entry_window` (`first`, `last`, `flat_by`). Do not quote them from memory or from this file.
+2. **A position is open at the start.** Leave it. Do not sell or cancel. Do not buy that symbol again. Note it. A position that was opened on an earlier day means the flatten job failed: say so first in the note. It counts against the trade and cash limits already, because `status` reads them.
+3. **Scan.** Before the open, run `scan --top 10` and list the candidates (gap, relative volume, price). Scan again later in the session if fewer than the allowed trades are taken. The scan is on IEX volume, which is a small part of the market's: treat volume as a ranking, not a count of shares traded.
+4. **News and filings.** For each candidate you may trade, run `news` and `filings`. A headline is a lead, not a fact: a filing outranks it. Skip the symbol for a halt, an offering, a deal, a legal or regulatory item, an earnings report today or in the next session, or no way to read what the item says. Cite what you read (headline id, filing id and time) in the decision.
+5. **Entry.** Wait for a 5-minute bar to close: the bar that started within the last five minutes is not closed, ignore it. The opening-range setup uses the first three 5-minute bars (09:30 to 09:45); its trigger is the first closed bar after them whose close is above the range high, so it cannot trigger before 09:45. A level setup (a close above a named level such as the prior day's high) may trigger from the first minute of the entry window. Take only a long. Look at the volume of the trigger bar against the range bars and at the 1-minute bars for a bar that is being rejected. Enter only inside the entry window and only while `status` shows `trades_remaining` above zero and `entries_blocked` false.
+6. **Exit plan.** Before sizing, set the stop and the target. Stop: the opening-range midpoint, or the range low for a wider stop, rounded down to the cent. Target: the entry plus twice the risk (entry minus stop), rounded to the cent. Skip the trade if the stop is within about 0.05% of the entry (too tight for the spread) or the target is above a level that has just stopped the price, or the reward is under the risk. Take the entry from a fresh `quote` (its ask), to the cent.
+7. **Size and risk check.** Do not size by hand. `buy` sizes from the stop, runs the pot's limits and the governor, and refuses what does not fit. A refusal is final for that decision: a refused `buy` is not retried with a different entry, stop, target or symbol to get past the check that refused it. A new setup later, written fresh from new bars, is a new decision.
+8. **Decision file.** Write one JSON object before every `buy`, to `data/daytrade/decisions/DATE-N-SYMBOL.json`, with exactly these fields: `symbol`, `entry`, `stop`, `target`, `reason`, `inputs`, `written_at`.
+   - Prices are JSON numbers in whole cents with `stop` < `entry` < `target`.
+   - `reason` is the AI's reason in words: the setup, the bar that triggered it, the news or filing read and what it said, and why the stop is where it is.
+   - `inputs` lists what was read, each as `{"kind", "ref", "time"}`; kind is one of `bars`, `quote`, `news`, `filing`, `scan`, `clock`. Include at least the bars, the quote, and the news and filing checks you made.
+   - `written_at` is the instant of writing, in UTC with a zone. The record is for one order: write it, then run the cycle below at once.
+9. **Order cycle.** Run `refresh` before and after every `buy`. In the dry session the `buy` line carries `--dry`.
+
+   ```
+   python3 scripts/daytrade_order.py refresh
+   python3 scripts/daytrade_order.py buy --decision data/daytrade/decisions/2026-12-10-1-AAPL.json
+   python3 scripts/daytrade_order.py refresh
+   ```
+
+   Dry session form:
+
+   ```
+   python3 scripts/daytrade_order.py refresh
+   python3 scripts/daytrade_order.py buy --decision data/daytrade/decisions/2026-12-10-1-AAPL.json --dry
+   python3 scripts/daytrade_order.py refresh
+   ```
+
+   Read `outcome`, `codes` and `reasons` from the `buy` output. `outcome: unknown` or `send_failed` means the order may have left: run `refresh` and `status` before anything else, and enter nothing new until `status` shows what the pot holds.
+10. **Watch.** Until the entry window closes, repeat: wait for the next 5-minute bar, run `refresh` then `status`, look at held symbols and at new candidates. After a position may have exited, run `refresh`. Do not act on a held position: its stop and target are Alpaca's. Poll no faster than once a minute.
+11. **Stop entering** when the `entry_window` `last` time has passed, `trades_remaining` is zero, a latch is set, or `entries_blocked` is true. Keep running `refresh` and `status` about every 15 minutes until after `flat_by`, then run both once more. Whatever is still open then is reported, not handled by hand.
+12. **When a command fails.** A non-zero exit from `daytrade_data.py`, a failed `refresh` or a `status` with `ok` false: stop entering at once. Keep running `refresh` and `status` when they work. Do not work around the failure with another tool. Write it in the note with the command, the exit code and the `error` or `codes` text. If `status` cannot be read after two tries, end the session with the report.
+13. **Write the session note** to `data/daytrade/sessions/DATE.md` and give the same text as the last message. State: dry or live; start and end time; each candidate considered with the one-line reason it was taken or skipped; each decision file path and the `buy` outcome and codes; each refusal as given; positions at the end and `status` figures at the end; each failure; the number of commands run. The ledger, not the note, is the record of orders and fills.
+
+Paper only. The pot is virtual, the account is the paper account, and nothing here moves money or touches a live account.

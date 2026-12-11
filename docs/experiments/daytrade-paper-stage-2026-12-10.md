@@ -1,0 +1,75 @@
+# Day-trading experiment DT-0001: the AI day-trader paper stage, plumbing and gross-failure check
+
+- id: DT-0001 (the first entry on the day-trading paper list; it takes no number of the daily register and no line of the intraday list)
+- date written: 2026-12-10, before any session has run and before any order has been sent
+- status: not run. Chunks 35.1 to 35.9 of plan 35 are built; 35.10 runs the dry session and, on the owner's word, the first session with paper orders; 35.11 arms the schedule, also on the owner's word (`docs/interview/round-9.md`).
+- law: ADR-0048 and ADR-0049 (Accepted by the owner, 2026-12-10), the owner's answers in `docs/interview/round-8.md` and `round-9.md`, spec `plan/35-ai-day-trading-paper-stage.md`.
+- kind: a paper run, not a backtest. Attempt count: none. The daily count (171, `docs/experiments/README.md`) and the intraday list (plan 29) do not move, and no rule of the daily loop changes (ADR-0048 item 4).
+- the method: the day-trader-skill pack's steps (MIT licence), written in our words in `.claude/skills/day-trader/SKILL.md` and run by Claude on our data and order scripts. Nothing of the pack is installed in the repo or run. Where the pack reads Yahoo, Alpaca's free IEX data and SEC EDGAR are read instead (ADR-0049 item 6).
+
+Everything above "Result" is fixed now. A changed rule, limit, window or pass mark is a new dated entry.
+
+## Hypothesis
+
+Run on live IEX prices, news and filings for a month of market days, the pipeline of a scheduled Claude session, one refusing order script, bracket orders held by Alpaca, a flatten job and a daily record sends and records every order, fill, refusal and flatten without a mismatch and without a breach of the pot's limits. This is a claim about plumbing. It would be wrong if any order left by another path, any limit was passed, a position stayed open overnight, or a day's record did not reconcile.
+
+The AI's profit and loss is reported and is not tested for an edge: a month of one AI on a $2,000 pot cannot show one (ADR-0037, ADR-0049 evidence: no public AI agent beat buy-and-hold after costs over six months or more; plan 29's result for the fixed rule says nothing about this AI).
+
+## What will run
+
+- **Pot:** its own virtual $2,000 inside the existing Alpaca paper account (ADR-0049 item 1). Limits are read from `config/daytrade.yaml` and `config/limits.yaml`, never retyped here: risk a trade, trades a day, position cap, entry window, flat-by time, and the charter's drawdown stops read against the pot.
+- **Session:** one scheduled Claude session each market day, over the whole regular session (owner, round 9, answer 3), on the owner's Claude allowance (ADR-0009). Long only, whole shares, one bracket (entry, stop, target) per trade.
+- **Orders:** only `scripts/daytrade_order.py`. It sizes from the stop, runs the pot's limits and the governor, writes the decision record first and sends. Orders carry a `dt-` client order id.
+- **Flatten:** `scripts/daytrade_flatten.py`, run by `.github/workflows/daytrade-flatten.yml`, closes what is left before the close and does not need the session.
+- **Report:** `scripts/daytrade_report.py` writes the day's record under `results/daytrade/` and reconciles the pot's ledger with the account's `dt-` orders.
+- **Stages, each waiting on the owner's word:**
+  1. Dry session (A15, chunk 35.10): the whole procedure with `buy --dry`; nothing is sent.
+  2. First session with paper orders (A16): after Claude reports the dry session and the owner says go (round 9, answer 1).
+  3. The schedule (A17, chunk 35.11): after Claude reports the allowance the dry session used and the owner says go (round 9, answer 2).
+
+## Metric
+
+Counted and reported, none of them scored against a gate:
+
+- Per market day: decisions written, orders sent, refusals (each with its code), fills, exits by stop, by target and by flatten; the pot's profit and loss; SPY's return the same day.
+- Count of decisions, orders and fills by half hour of the session, and the running count of fills (round 9: "collect data on frequency of trades").
+- Reconcile: orders in the account held by neither track's ledger; cash or position mismatch of the pot against the account; any day the daily paper run's reconcile differs with day-trading orders present.
+- Allowance: the session's length, its count of commands and the share of the owner's Claude allowance it used, as the owner reads it from the account (measured in the dry session; reported before the schedule is armed).
+- Process: sessions that failed or ended early, flatten runs that left a position, positions open at the next day's start.
+
+## Pass/fail numbers
+
+Gross-failure lines (ADR-0037 reads gross failure, not an edge). Any one of these found in the record is a failure of the plumbing and stops the stage until the owner decides:
+
+- Any order in the account with a `dt-` id that the pot's ledger does not hold, or any order from this track sent by a path other than `scripts/daytrade_order.py`.
+- Any position of the pot held past the close, or a flatten that exits non-zero without an issue opened.
+- Any trade that passed a limit of the pot (risk a trade, position cap, trades a day) or an entry sent while a latch was set.
+- The daily paper run's reconcile, slice or limits changed by the presence of day-trading orders.
+- The pot's drawdown reaching the charter's halt line (`CHARTER.md` s4, ADR-0038), read from `config/limits.yaml`.
+
+No profit line is set. A negative month is reported, and is not by itself a failure of the plumbing. The numbers of the owner's later look (for example any line for stopping a track that loses) are the owner's to set and are not set here.
+
+## Data window
+
+- Data: Alpaca's free real-time IEX bars, quotes and news, and SEC EDGAR filings, read at the time of each session and stamped with their fetch time. No past data, no SIP, no Yahoo.
+- Window: from the first session with paper orders (date not set; it waits on the owner's word) for at least a month of market days, then the owner's call. The dry session is dated separately and is not in the window.
+- Holdout (2024-12-03 to 2026-12-02): not touched and not named by any step.
+- Limits files used: `config/daytrade.yaml` and `config/limits.yaml` as they stand on the day of each session; a change to either is noted in this entry.
+
+## Result
+
+Pending. No session has run. Nothing below is filled until one has.
+
+- Dry session (A15):
+  - Date run: pending
+  - Allowance used: pending
+  - Commands run, decisions written, refusals: pending
+  - Notes: pending
+- First session with paper orders (A16):
+  - Date run: pending
+  - Orders, fills, flatten, reconcile: pending
+- Schedule (A17):
+  - Armed on: pending (waits on the owner's word)
+  - How to stop it: pending (written in chunk 35.11 with the scheduled task: the owner disables the scheduled task, and the flatten job's repository variable stops the flatten and with it the track's orders)
+- Month's record against the gross-failure lines: pending
+- Notes: pending
