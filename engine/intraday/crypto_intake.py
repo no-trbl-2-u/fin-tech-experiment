@@ -23,6 +23,9 @@ Rules:
 - alpaca-py is imported lazily, only when a real request or client is built. Crypto history needs no key. A
   provider's error text is never repeated (only the exception type).
 - Output only inside <root>/data/intraday/crypto/ (symlinks resolved). Nothing here imports an order path.
+- Past quotes (36.7, reported only): measure_spread asks, for each coin, for the quotes of up to 20 sample days spread over the
+  days the coin was eligible (one request a day: the first 1,000 quotes from 12:00 UTC) and reports the median half spread in
+  bps beside the assumed 5. A coin with no quotes says so (no number); nothing here gates and nothing is written.
 """
 import csv
 import hashlib
@@ -31,6 +34,7 @@ import json
 import math
 import os
 import re
+import statistics
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -49,6 +53,9 @@ FOLDER = ("data", "intraday", "crypto")
 MANIFEST = "manifest.json"
 HEADER_5MIN = ("datetime", "open", "high", "low", "close", "volume")
 _SYMBOL = re.compile(r"[A-Z0-9]{1,10}/USD")   # used with fullmatch: "BTC/USD\n" does not pass
+QUOTE_SAMPLE_DAYS = 20                       # past-quote sample: days a coin (36.7)
+QUOTE_HOUR = 12                              # each sample day's request starts at 12:00 UTC and ends before 13:00
+QUOTE_LIMIT = 1000                           # quotes read from it
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -399,3 +406,85 @@ def run_intake(symbols, start, end, client=None, request_builder=None, root=None
         _write_manifest(folder, manifest)
     return {"probe": rec, "first_5min_date": dict(first), "files": dict(manifest["files"]),
             "no_bars": dict(manifest["no_bars"])}
+
+
+# ---- past quotes: the measured half spread (reported only) ---------------------------------------------
+
+def _alpaca_quotes_request(symbol, day, limit=QUOTE_LIMIT):  # pragma: no cover - needs alpaca-py
+    from alpaca.data.requests import CryptoQuoteRequest
+    assert day <= CUTOFF
+    start = datetime.combine(day, time(QUOTE_HOUR), tzinfo=timezone.utc)
+    return CryptoQuoteRequest(symbol_or_symbols=symbol, start=start, end=start + timedelta(hours=1, seconds=-1),
+                              limit=limit)
+
+
+def sample_days(days, n=QUOTE_SAMPLE_DAYS):
+    """`n` days spread evenly over the sorted distinct `days` (first and last included); all of them when fewer."""
+    days = sorted(set(days))
+    if n < 1:
+        raise IntakeError("the sample needs at least one day")
+    if len(days) <= n:
+        return days
+    if n == 1:
+        return [days[len(days) // 2]]
+    return [days[round(i * (len(days) - 1) / (n - 1))] for i in range(n)]
+
+
+def _half_spreads_bps(quotes):
+    """Half spread in bps of each usable quote (bid over 0, ask not under bid, both finite); the count dropped."""
+    out, dropped = [], 0
+    for q in quotes:
+        try:
+            bid, ask = float(q.bid_price), float(q.ask_price)
+        except (AttributeError, TypeError, ValueError):
+            dropped += 1
+            continue
+        if not (math.isfinite(bid) and math.isfinite(ask) and bid > 0 and ask >= bid):
+            dropped += 1
+            continue
+        out.append((ask - bid) / 2 / ((ask + bid) / 2) * 10_000)
+    return out, dropped
+
+
+def measure_spread(client, coin_days, request_builder=None, n_days=QUOTE_SAMPLE_DAYS):
+    """The measured half spread of each coin from past quotes, a sample of `n_days` of the days it was eligible.
+
+    `coin_days` is {symbol: [dates]}. Returns {"status", "sample_days_asked", "coins": {symbol: record}}; a record is
+    {"status": "measured", "median_half_spread_bps", "days_sampled", "days_served", "quotes", "dropped_quotes"}, or
+    {"status": "no_quotes", ...} (none served on any sampled day: no number), or {"status": "refused", "error_type"}
+    (the client raised: the type only). The status of the whole is "measured" if any coin was, else "no past quotes
+    served". A day after 2024-12-02 is refused before any call. Nothing is written and nothing gates."""
+    build = request_builder or _alpaca_quotes_request
+    coins = {}
+    for sym in sorted(coin_days):
+        if not isinstance(sym, str) or not _SYMBOL.fullmatch(sym):
+            raise IntakeError("symbol: must be <COIN>/USD, capital letters or digits then /USD")
+        days = sample_days(coin_days[sym], n_days)
+        for d in days:
+            if not isinstance(d, date) or isinstance(d, datetime) or d > CUTOFF:
+                raise IntakeError(f"quote day {d}: must be a date on or before {CUTOFF} (ADR-0039)")
+        coins[sym] = days
+    out, medians_ok = {}, 0
+    for sym, days in coins.items():
+        rec = {"status": "no_quotes", "median_half_spread_bps": None, "days_sampled": len(days), "days_served": 0,
+               "quotes": 0, "dropped_quotes": 0}
+        per_day = []
+        for d in days:
+            try:
+                res = client.get_crypto_quotes(build(sym, d))
+                got = res.data.get(sym, []) if hasattr(res, "data") else res[sym]
+            except Exception as e:                       # the type only: a message may echo request details
+                rec = {"status": "refused", "error_type": type(e).__name__, "median_half_spread_bps": None,
+                       "days_sampled": len(days), "days_served": 0, "quotes": 0, "dropped_quotes": 0}
+                per_day = []
+                break
+            hs, dropped = _half_spreads_bps(got)
+            rec["dropped_quotes"] += dropped
+            if hs:
+                per_day.append(statistics.median(hs))
+                rec["quotes"] += len(hs)
+        if per_day:
+            rec.update(status="measured", median_half_spread_bps=statistics.median(per_day), days_served=len(per_day))
+            medians_ok += 1
+        out[sym] = rec
+    return {"status": "measured" if medians_ok else "no past quotes served", "sample_days_asked": n_days, "coins": out}

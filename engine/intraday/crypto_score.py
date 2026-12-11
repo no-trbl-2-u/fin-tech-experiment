@@ -23,17 +23,21 @@ A run is a dict (one version, one scope, one cost multiplier, one risk setting):
 The pot's equity is read at the end of each SPY date's UTC day. A day with no SPY date (a weekend) adds its profit or loss to
 the next SPY date's return. A trade after the last SPY date is refused (the window ends on a SPY date).
 
+36.7 adds the report (`build_report`, `report_lines`): every figure the entry lists beside the gate, the survivorship statement
+and the measured-spread line, from the scored experiment plus what the run script knows (the eligible coins a day, the coins ever
+eligible and now inactive, the past-quote sample). It writes nothing; the run script writes the file.
+
 BTC/USD held on the same dates is the second line, `held_line`: reported with its return, largest drop and CVaR95, never part
 of the pass mark.
 """
-import csv
 import math
+import statistics
 from bisect import bisect_left
-from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 
-from engine import holdout, overfit
-from engine.intraday import attempts, crypto_sim, score, sim
+from engine import metrics, overfit
+from engine.intraday import attempts, crypto_intake, crypto_sim, crypto_universe, score, sim
 
 RUN = "I-0002"
 GATE_RISK = score.GATE_RISK
@@ -93,23 +97,50 @@ def _curve(run):
     return out
 
 
-def _figures(run):
+def _figures(run, curve, bcurve):
     rows = [_trade_pnl(r, run["costs"]) for r in run["trades"]]
     n = len(rows)
     outcomes = {o: sum(1 for r in run["trades"] if r["trade"].outcome == o) for o in sim.OUTCOMES}
     rs = [r[4] for r in rows if r[4] is not None]
     gp = sum((r[1] for r in rows if r[1] > 0), Decimal(0))
+    net = float(sum((r[0] for r in rows), Decimal(0)))
+    cost_r = []                                     # each trade's costs in units of its risk (units x (entry - stop))
+    for rec, r in zip(run["trades"], rows):
+        risk = sim._dec(rec["trade"].entry) - sim._dec(rec["trade"].stop)
+        if risk > 0 and r[3] > 0:
+            cost_r.append(float(r[2] / (_trade_units(rec) * risk)))
+    halt = run.get("halt_date")
     return {
         "trades": n, "outcomes": outcomes,
         "win_rate": (sum(1 for r in rows if r[0] > 0) / n) if n else None,
         "avg_r": float(sum(rs) / len(rs)) if rs else None,
         "avg_r_interval_90": score._bootstrap([float(x) for x in rs]),
-        "net_pnl_usd": float(sum((r[0] for r in rows), Decimal(0))),
+        "net_pnl_usd": net,
         "cost_usd": float(sum((r[2] for r in rows), Decimal(0))),
         "fee_usd": float(sum((r[5] for r in rows), Decimal(0))),
         "fee_share_of_gross_profit": float(sum((r[5] for r in rows), Decimal(0)) / gp) if gp > 0 else None,
+        "cost_in_r": {"mean": statistics.fmean(cost_r), "median": statistics.median(cost_r)} if cost_r else None,
+        "per_coin": _per_coin(run, rows),
+        "years": score._year_table(run, curve, bcurve),
+        "halt_date": halt.isoformat() if halt is not None else None,
+        "after_tax_return": metrics.after_tax_return(curve[0][1], curve[-1][1], net, score.TAX_RATE),
         "skips": {k: run["skips"].get(k) for k in SKIP_KEYS},
     }
+
+
+def _trade_units(rec):
+    return sim._decimal(rec["shares"], "quantity")
+
+
+def _per_coin(run, rows):
+    """{symbol: trades, net P&L, win rate, average R} over the run's trades."""
+    by = {}
+    for rec, r in zip(run["trades"], rows):
+        by.setdefault(rec["symbol"], []).append(r)
+    return {sym: {"trades": len(rs), "net_pnl_usd": float(sum((r[0] for r in rs), Decimal(0))),
+                  "win_rate": sum(1 for r in rs if r[0] > 0) / len(rs),
+                  "avg_r": float(sum(x[4] for x in rs if x[4] is not None) / max(1, sum(1 for x in rs if x[4] is not None)))}
+            for sym, rs in sorted(by.items())}
 
 
 def score_run(run, spy_bars):
@@ -122,7 +153,7 @@ def score_run(run, spy_bars):
     out = dict(run["settings"].result_header())
     out["attempt"] = bool(out["attempt"] and run["scope"] == "all")        # a beside run is never an attempt
     out.update({"version": run["version"], "scope": run["scope"], "verdict": ver, "strategy": sm, "benchmark": bm,
-                "daily_returns": score._returns(curve), "figures": _figures(run)})
+                "daily_returns": score._returns(curve), "figures": _figures(run, curve, bcurve)})
     if out["attempt"]:
         c = run["costs"]
         out.update({
@@ -137,27 +168,28 @@ def score_run(run, spy_bars):
 
 # ---- BTC held, beside ------------------------------------------------------------------------------------------
 
-def day_closes(paths):
-    """{UTC date: close of that day's last bar} from stored 5-minute files (`datetime,open,high,low,close,volume`,
-    `datetime` a UTC 'YYYY-MM-DD HH:MM'). `paths` is one path or several (a file per coin or per day). A date after
-    2024-12-02 is refused: nothing sealed is read."""
-    if isinstance(paths, (str, bytes)) or hasattr(paths, "__fspath__"):
-        paths = [paths]
+def day_closes(source, symbol=HELD_SYMBOL):
+    """{UTC date: close of that day's last bar} of the stored 5-minute store of 36.2.
+
+    `source` is the store's folder (`data/intraday/crypto/`: the coin's `<COIN>-USD_5min.csv` with its `.meta.json`), or a
+    path to one such csv, or a list of paths. Every file is read with `crypto_intake.load_5min`: the sha256 of the meta file,
+    the grid, ascending times, finite positive prices and the 2024-12-02 cutoff are all checked, and any failure is a
+    ScoreError. Nothing sealed is read."""
+    if isinstance(source, (str, bytes)) or hasattr(source, "__fspath__"):
+        source = [source]
+    paths = []
+    for item in source:
+        paths.append(crypto_intake.path_of(symbol, item) if Path(item).is_dir() else item)
     last = {}
     for path in paths:
-        with open(path, newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                try:
-                    when = datetime.strptime(row["datetime"], "%Y-%m-%d %H:%M")
-                    close = float(row["close"])
-                except (KeyError, ValueError, TypeError):
-                    raise ScoreError(f"{path}: a bar row is not datetime and close") from None
-                if when.date() > holdout.TUNING_END:
-                    raise ScoreError(f"{path}: a bar dated {when.date()} is after {holdout.TUNING_END}")
-                if not math.isfinite(close) or close <= 0:
-                    raise ScoreError(f"{path}: close must be a positive number")
-                if when.date() not in last or when > last[when.date()][0]:
-                    last[when.date()] = (when, close)
+        try:
+            rows = crypto_intake.load_5min(path)
+        except crypto_intake.IntakeError as e:
+            raise ScoreError(str(e)) from None
+        for r in rows:
+            d = r.dt.date()
+            if d not in last or r.dt > last[d][0]:
+                last[d] = (r.dt, r.close)
     return {d: c for d, (_, c) in last.items()}
 
 
@@ -279,3 +311,138 @@ def attempt_results(result):
 
 def report(result):
     return score.report(result)
+
+
+# ---- the report (36.7, A9) ---------------------------------------------------------------------------------------
+
+# (key in the report, words the entry's "Reported beside the gate" paragraph uses for it); a test holds both ends.
+REPORT_FIGURES = (
+    ("trades_by_outcome", "trades by outcome"), ("win_rate", "win rate"), ("avg_r", "average r per trade"),
+    ("avg_r_interval_90", "90% bootstrap interval"), ("cost_in_r", "the cost in r"),
+    ("fee_share_of_gross_profit", "fee share of gross profit"), ("per_coin", "a table per coin"),
+    ("per_year", "a table by calendar year"), ("eligible_coins_a_day", "the eligible coins a day"),
+    ("skips", "skip count"), ("halt_date", "the halt date"), ("btc_held", "the btc held line"),
+    ("btc_eth_only", "the btc-and-eth-only run"), ("inactive_ever_eligible", "now inactive"),
+    ("measured_spread", "the measured-spread line"), ("after_tax_return", "after-tax return"),
+    ("survivorship", "the survivorship statement"))
+COST_LEVELS = (1, 2, 4)
+NOTES = (
+    "The $10 minimum order notional is the build's default and is unverified: Alpaca's crypto minimum was not read from its "
+    "docs (confidence 50).",
+    "The 2x run doubles spread and slippage and leaves the fee alone; 4x, the BTC-and-ETH-only runs, BTC held and the "
+    "measured spread are reported beside the gate and never gate.",
+    "A pass is evidence for a later decision and nothing more; it starts no paper stage.",
+)
+
+
+def _spy_return(run):
+    return run["benchmark"]["total_return"] if run.get("benchmark") else None
+
+
+def _run_figures(r):
+    """What the report holds for one scored run (one version at one cost level and scope)."""
+    f, s = r["figures"], r["strategy"]
+    return {
+        "trades": f["trades"], "trades_by_outcome": f["outcomes"], "win_rate": f["win_rate"], "avg_r": f["avg_r"],
+        "avg_r_interval_90": f["avg_r_interval_90"], "cost_in_r": f["cost_in_r"],
+        "fee_share_of_gross_profit": f["fee_share_of_gross_profit"], "net_pnl_usd": f["net_pnl_usd"],
+        "cost_usd": f["cost_usd"], "fee_usd": f["fee_usd"], "per_coin": f["per_coin"], "per_year": f["years"],
+        "skips": f["skips"], "halt_date": f["halt_date"], "after_tax_return": f["after_tax_return"],
+        "total_return": s["total_return"] if s else None, "spy_return": _spy_return(r),
+        "max_drawdown": s["max_drawdown"] if s else None, "cvar95": s["cvar95"] if s else None,
+        "gate_label": r["verdict"]["label"] if r.get("verdict") else None,
+    }
+
+
+def _eligible_line(counts):
+    if not counts:
+        return {"status": "not given", "days": 0, "median": None, "min": None, "max": None}
+    v = sorted(counts.values())
+    return {"status": "counted", "days": len(v), "median": statistics.median(v), "min": v[0], "max": v[-1]}
+
+
+def _spread_line(measured, assumed_bps):
+    """The measured-spread line: each coin's measured median half spread beside the assumed one, or the plain statement that
+    none was measured. A coin with no past quotes carries no number."""
+    if not measured or not measured.get("coins"):
+        return {"status": "not measured", "assumed_half_spread_bps": assumed_bps, "coins": {},
+                "says": "no past quotes were measured: the assumed half spread of %g bps stands, unchecked" % assumed_bps}
+    coins = {}
+    for sym, rec in sorted(measured["coins"].items()):
+        if rec.get("status") == "measured" and rec.get("median_half_spread_bps") is not None:
+            coins[sym] = {"status": "measured", "median_half_spread_bps": rec["median_half_spread_bps"],
+                          "days_served": rec["days_served"], "days_sampled": rec["days_sampled"],
+                          "says": "measured half spread %.2f bps against the assumed %g" % (rec["median_half_spread_bps"],
+                                                                                           assumed_bps)}
+        else:
+            coins[sym] = {"status": rec.get("status", "no_quotes"), "median_half_spread_bps": None,
+                          "days_sampled": rec.get("days_sampled"),
+                          "says": "no past quotes served: no number" + (f" ({rec['error_type']})" if rec.get("error_type") else "")}
+    return {"status": measured.get("status", "measured"), "assumed_half_spread_bps": assumed_bps, "coins": coins,
+            "sample_days_asked": measured.get("sample_days_asked"), "says": "a first look; it never gates (ADR-0044)"}
+
+
+def build_report(result, *, eligible_counts, inactive_ever_eligible, measured_spread, assumed_half_spread_bps):
+    """The report of the experiment: every figure the entry lists beside the gate, per version, plus the survivorship statement.
+
+    `result` is `score_experiment`'s. `eligible_counts` is {ISO date: eligible coins that day} (crypto_floors.eligible_counts).
+    `inactive_ever_eligible` is {"symbols": [...], "count": n} (crypto_floors.inactive_ever_eligible). `measured_spread` is
+    `crypto_intake.measure_spread`'s answer, or None when no quote sample was taken. Pure; returns plain JSON-able data."""
+    gate_key = lambda m: f"{GATE_RISK}%/{m}x"             # noqa: E731
+    versions = {}
+    for name, v in result["versions"].items():
+        at = {f"{m}x": _run_figures(v["runs"][gate_key(m)]) for m in COST_LEVELS if gate_key(m) in v["runs"]}
+        side = {k.split("/", 1)[1]: _run_figures(r) for k, r in sorted(v["btc_eth_only"].items())}
+        versions[name] = {"passes": v["passes"], "reasons": v["reasons"], "deflated_sharpe": v["deflated_sharpe"],
+                          "gate": {k: {"present": g["present"], "pass": g["pass"], "limbs": g["limbs"]}
+                                   for k, g in v["gate"].items()},
+                          "at_cost": at, "btc_eth_only": side}
+    held = result.get("btc_held")
+    inactive = inactive_ever_eligible or {"symbols": [], "count": None}
+    return score.report({
+        "experiment": RUN, "n_attempts": result["n_attempts"], "experiment_pass": result["experiment_pass"],
+        "reading": "evidence for a later decision, nothing more; a fail closes the question",
+        "survivorship": crypto_universe.BIAS_STATEMENT,
+        "versions": versions,
+        "btc_held": held if held is not None else {"status": "not computed", "gates": False},
+        "eligible_coins_a_day": _eligible_line(eligible_counts),
+        "inactive_ever_eligible": {"count": inactive.get("count"), "symbols": list(inactive.get("symbols", []))},
+        "measured_spread": _spread_line(measured_spread, assumed_half_spread_bps),
+        "notes": list(NOTES)})
+
+
+def _pct(x):
+    return "n/a" if x is None else f"{x * 100:+.2f}%"
+
+
+def _num(x, fmt="{:.2f}"):
+    return "n/a" if x is None else fmt.format(x)
+
+
+def report_lines(rep):
+    """The report as plain text lines (what the run prints). Every figure of `build_report` that fits a line is here."""
+    out = [f"{rep['experiment']}: attempts counted {rep['n_attempts']}; experiment {'passes' if rep['experiment_pass'] else 'fails'}",
+           rep["survivorship"]]
+    e = rep["eligible_coins_a_day"]
+    out.append(f"eligible coins a day: median {e['median']}, range {e['min']} to {e['max']} over {e['days']} days; "
+               f"ever eligible and now inactive: {rep['inactive_ever_eligible']['count']}")
+    h = rep["btc_held"]
+    out.append("BTC held: " + (f"return {_pct(h['total_return'])}, largest drop {_num(h['max_drawdown'], '{:.3f}')}, "
+                               f"CVaR95 {_num(h['cvar95'], '{:.4f}')}" if h.get("metrics") else "not computed"))
+    for name, v in rep["versions"].items():
+        out.append(f"{name}: {'PASSES' if v['passes'] else 'fails'} ({'; '.join(v['reasons']) or 'all limbs, both costs, bar met'}); "
+                   f"Deflated Sharpe {_num(v['deflated_sharpe'], '{:.3f}')}")
+        for k, f in v["at_cost"].items():
+            out.append(f"  {k}: trades {f['trades']}, outcomes {f['trades_by_outcome']}, win rate {_num(f['win_rate'], '{:.3f}')}, "
+                       f"avg R {_num(f['avg_r'], '{:+.3f}')} (90% {f['avg_r_interval_90'] and [round(x, 3) for x in f['avg_r_interval_90']]}), "
+                       f"cost in R {f['cost_in_r'] and round(f['cost_in_r']['mean'], 3)}, fee share of gross profit "
+                       f"{_num(f['fee_share_of_gross_profit'], '{:.3f}')}, return {_pct(f['total_return'])} vs SPY {_pct(f['spy_return'])}, "
+                       f"after tax {_pct(f['after_tax_return'])}, halt {f['halt_date'] or 'none'}")
+        for k, f in v["btc_eth_only"].items():
+            out.append(f"  BTC and ETH only {k}: trades {f['trades']}, return {_pct(f['total_return'])}")
+    m = rep["measured_spread"]
+    out.append(f"measured spread ({m['status']}): {m['says']}")
+    for sym, c in m["coins"].items():
+        out.append(f"  {sym}: {c['says']}")
+    out += [f"note: {n}" for n in rep["notes"]]
+    return out

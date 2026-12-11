@@ -4,14 +4,14 @@ BTC held and the BTC-and-ETH-only run beside without letting them gate. All numb
 import json
 import random
 from collections import namedtuple
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from engine import overfit
-from engine.intraday import attempts, crypto_score, crypto_sim, sim
+from engine.intraday import attempts, crypto_intake, crypto_score, crypto_sim, sim
 
 Spy = namedtuple("Spy", "date close")
 ZERO = crypto_sim.CryptoCosts(Decimal(0), Decimal(0), Decimal(0), 1)
@@ -230,36 +230,45 @@ def test_attempt_results_feed_attempt_lines_with_run_i_0002():
 
 # ---- BTC held ----
 
-def _write_bars(path, rows):
-    path.write_text("datetime,open,high,low,close,volume\n" + "".join(f"{t},{c},{c},{c},{c},1\n" for t, c in rows))
+def _store(folder, rows, symbol="BTC/USD", write=True):
+    """A fake store written by 36.2's own writer (`crypto_intake._write_5min`: csv, meta file with its sha256)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    bars = [crypto_intake.Bar(datetime.strptime(t, "%Y-%m-%d %H:%M"), c, c, c, c, 1.0) for t, c in rows]
+    path = crypto_intake.path_of(symbol, folder)
+    crypto_intake._write_5min(bars, path, symbol, [], datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc))
+    return path
 
 
-def test_day_closes_take_the_last_bar_of_each_utc_day(tmp_path):
-    p = tmp_path / "btc.csv"
-    _write_bars(p, [("2024-01-01 00:00", 10), ("2024-01-01 23:55", 12), ("2024-01-01 12:00", 11), ("2024-01-02 00:00", 13)])
-    assert crypto_score.day_closes(p) == {date(2024, 1, 1): 12.0, date(2024, 1, 2): 13.0}
-    q = tmp_path / "btc2.csv"
-    _write_bars(q, [("2024-01-02 23:55", 15)])
-    assert crypto_score.day_closes([p, q])[date(2024, 1, 2)] == 15.0
+def test_day_closes_take_the_last_bar_of_each_utc_day_of_the_store_36_2_writes(tmp_path):
+    _store(tmp_path, [("2024-01-01 00:00", 10.0), ("2024-01-01 12:00", 11.0), ("2024-01-01 23:55", 12.0),
+                      ("2024-01-02 00:00", 13.0)])
+    assert crypto_score.day_closes(tmp_path) == {date(2024, 1, 1): 12.0, date(2024, 1, 2): 13.0}
+    assert crypto_score.day_closes(crypto_intake.path_of("BTC/USD", tmp_path)) == crypto_score.day_closes(tmp_path)
+    other = tmp_path / "second"
+    _store(other, [("2024-01-02 23:55", 15.0)])
+    assert crypto_score.day_closes([tmp_path, other])[date(2024, 1, 2)] == 15.0
 
 
 def test_a_bar_after_the_tuning_end_is_refused(tmp_path):
-    p = tmp_path / "btc.csv"
-    _write_bars(p, [("2024-12-02 23:55", 10), ("2024-12-03 00:00", 11)])
+    _store(tmp_path, [("2024-12-02 23:55", 10.0), ("2024-12-03 00:00", 11.0)])
     with pytest.raises(crypto_score.ScoreError, match="2024-12-03"):
-        crypto_score.day_closes(p)
-    _write_bars(p, [("2024-12-02 23:55", 10)])
-    assert crypto_score.day_closes(p) == {date(2024, 12, 2): 10.0}
+        crypto_score.day_closes(tmp_path)
+    _store(tmp_path / "ok", [("2024-12-02 23:55", 10.0)])
+    assert crypto_score.day_closes(tmp_path / "ok") == {date(2024, 12, 2): 10.0}
 
 
-def test_bad_rows_are_refused(tmp_path):
-    p = tmp_path / "btc.csv"
-    p.write_text("datetime,open,high,low,close,volume\nnot a time,1,1,1,1,1\n")
-    with pytest.raises(crypto_score.ScoreError):
-        crypto_score.day_closes(p)
-    _write_bars(p, [("2024-01-01 00:00", -1)])
-    with pytest.raises(crypto_score.ScoreError):
-        crypto_score.day_closes(p)
+def test_a_file_the_intake_would_refuse_is_refused(tmp_path):
+    path = _store(tmp_path, [("2024-01-01 00:00", 10.0), ("2024-01-01 00:05", 11.0)])
+    path.write_text(path.read_text().replace("11", "12"))               # edited after the meta file's hash was taken
+    with pytest.raises(crypto_score.ScoreError, match="sha256"):
+        crypto_score.day_closes(tmp_path)
+    for rows in ([("2024-01-01 00:00", -1.0)], [("2024-01-01 00:03", 1.0)]):   # a negative price; off the 5-minute grid
+        with pytest.raises(crypto_score.ScoreError):
+            crypto_score.day_closes(_store(tmp_path / "bad", rows))
+    with pytest.raises(crypto_score.ScoreError, match="meta file"):                # a bare csv with no meta file
+        bare = tmp_path / "bare.csv"
+        bare.write_text("datetime,open,high,low,close,volume\n2024-01-01 00:00,1,1,1,1,1\n")
+        crypto_score.day_closes(bare)
 
 
 def test_btc_held_starts_with_the_same_money_and_carries_a_missing_date():
