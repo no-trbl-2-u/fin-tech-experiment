@@ -76,6 +76,25 @@ The brief for each helper, with the coin filled in, and nothing more:
 
 What the session does with an answer: a `pass` is a lead, not a decision; read the items yourself before citing them. An answer is good for 30 minutes from its `fetched_at`. No answer, a late one, one that is not the one JSON object, or one naming another command: the coin is unread; read it yourself or skip it. If a helper ran any other command, stop using helpers for the session and say so first in the note. Count each helper's commands in the note.
 
+## Candidates and helper answers (spec 40, A11)
+
+Each coin you looked at is recorded as data, once, with `candidates add`. It appends one checked line to `results/cryptotrade/candidates/DATE.jsonl`. It is a local file append: it sends nothing, reads no key and does not touch the ledger, the pot or `buy`. `DATE` is the UTC date of the session.
+
+```
+python3 scripts/crypto_order.py candidates add --symbol BTC/USD --outcome taken --scan-rank 1
+python3 scripts/crypto_order.py candidates add --symbol ETH/USD --outcome skipped --reason no_setup --scan-rank 4
+python3 scripts/crypto_order.py candidates add --symbol SOL/USD --outcome refused --refusal-code price_moved --scan-rank 2
+python3 scripts/crypto_order.py candidates add --symbol XRP/USD --outcome skipped --reason halt --scan-rank 5 --helper-verdict no_go --helper-model small-model --helper-seconds 41.5 --helper-reread-agreed yes
+```
+
+- Record a candidate when its fate is known, not before: `--outcome taken` after the `buy` came back with an order sent (in the dry session, after a dry `buy`); `--outcome skipped` with `--reason` the moment you drop the coin; `--outcome refused` with `--refusal-code` set to the first of the `codes` of a refused `buy`. A taken or refused candidate has no `--reason`; a skipped one has no `--refusal-code`.
+- `--reason` is one of exactly these codes, and no other word: `halt`, `legal`, `spread`, `no_setup`, `helper_unreadable`, `cap`, `time`. Pick the nearest one: a halt, a hack, an exploit or a delisting (`halt`), a legal or regulatory item (`legal`), a spread too wide (`spread`), no setup (`no_setup`), a helper answer that could not be read (`helper_unreadable`), a limit of the pot or the trade count (`cap`), the time of day (`time`). The closed list also holds `offering`, `deal` and `earnings_to_come`; they do not fit a coin, so do not use them. A code outside the list is refused and writes nothing.
+- `--scan-rank` is the coin's place in the `scan --top 10` list (1 is the first), left out when it did not come from the scan.
+- Record each helper's answer in the same call as its coin's candidate line, with all of `--helper-verdict`, `--helper-model` and `--helper-seconds`. The verdict is `go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable` or an answer you cannot use. `--helper-model` is the model the helper ran on. `--helper-seconds` is the time from starting the helper to its answer. `--helper-reread-agreed` is `yes` when your own read of its `items` agreed with its verdict, `no` when it did not, and left out when you did not re-read them.
+- A bad record is refused with a JSON error and exit 1, and nothing is written. Fix the option once and run it again; if it fails again, say so in the note and go on.
+- `candidates add` never comes before a `buy` and never holds one up: run it after the order cycle of a taken coin, and never wait on it. A failure of `candidates add` is not a reason to stop entering, and it is not a failure in the sense of the section "When a command fails".
+- A candidate is a record of what happened; it is not a decision. Nothing in it is a rule, a limit or evidence of an edge.
+
 ## The decision file
 
 Write one JSON object before every `buy`, to `data/cryptotrade/decisions/<UTCdate>-<n>-<COIN>.json` (for example `2026-12-12-1-BTC.json`), with exactly these seven keys: `symbol` (like `BTC/USD`), `entry`, `stop`, `target`, `reason`, `inputs`, `written_at`.
@@ -114,6 +133,25 @@ At 21:00 UTC stop looking. A position left open keeps its resting stop and is so
 2. Run `crypto_report.py` and read its output.
 3. Write the session note to `data/cryptotrade/sessions/<UTCdate>.md` and give the same text as the last message. State: live or dry; start and end time (UTC); the coins looked at and why each was taken or skipped; each decision file path with the `buy` outcome and codes, and what became of it; each refusal as given; each stop placed; the final `status` (cash, equity, positions); each failure; each helper (coin, verdict, used or not); each `pull` and `push` outcome; the number of commands run, helpers included. The ledger, not the note, is the record of orders and fills.
 4. Run `crypto_ledger.py push`.
+
+## End-of-session records (spec 40, A11)
+
+At the end of a live session the day's records are written. Do this after the `refresh`, `status` and `crypto_report.py` of the section "End" (or after the session's last order step when it ends sooner), and before the session note of that section is final. It sends nothing, places no order and does not touch the ledger's branch: the analytics script only reads the ledger. `DATE` is the UTC date of the session.
+
+```
+python3 scripts/crypto_analytics.py --date 2026-12-12
+python3 scripts/session_stamp.py --skill .claude/skills/crypto-trader/SKILL.md --config config/crypto_daytrade.yaml --model MODEL_ID --task TASK_NAME --started-utc 2026-12-12T13:00:00Z --ended-utc 2026-12-12T21:00:00Z --out results/cryptotrade/stamps/2026-12-12.json
+python3 scripts/session_trace.py --out results/cryptotrade/traces/2026-12-12.json
+```
+
+- Run them in that order, the trace last, so that it counts the whole session. Each prints its result and the stamp and the trace always exit 0.
+- Where each record lives, all inside the track's own results folder `results/cryptotrade/`, one file for each `DATE`: `analytics/DATE.json` (written by the analytics script), `calls/DATE.jsonl` and `candidates/DATE.jsonl` (appended by the scripts as the session ran), `stamps/DATE.json` and `traces/DATE.json`. The weekly review reads each of these folders by default.
+- For the stamp: `--model` is the model id your own system prompt names, `--task` is the scheduled task's name only when the run's prompt gives it, `--started-utc` is the UTC time of the session's first command only if you noted it, and `--ended-utc` is the UTC time now. Leave out the flag of any value you do not know: the stamp then says `unknown`, or null for a time. Never guess a model id or a task name.
+- Land the five files of the day (analytics, calls, candidates, stamp, trace) with whatever else the session lands beside its note, as the scheduled task's prompt says. Add nothing else from `results/` or `data/`, and never the ledger.
+- A failure of any of these commands, a file that is missing, or a command that prints an error never stops the session, never delays or blocks a `buy`, a `sell-target` or the flatten, changes no decision and no rule, and is not retried in a loop. Run each at most twice. Write "no analytics today", "no stamp today" or "no trace today" with the reason in the note, and go on. A trace with `status` `no_record` is still a record: keep the file.
+- In the note, say which of the five records were written and which were not, in one line.
+- The dry session writes none of the three files above: a dry `buy` sends nothing, so no trade exists to measure and a stamp would make the day look like a live one. Say "dry session: no records written" in that line of the note. The candidates and call-log lines the scripts wrote as the session ran stay as they are.
+- These records are data about what the session did. They are not a rule, a limit, a decision or evidence of an edge.
 
 ## When a command fails
 

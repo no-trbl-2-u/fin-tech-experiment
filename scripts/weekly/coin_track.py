@@ -14,13 +14,19 @@ No write function of the ledger is imported, no file is opened for writing, and 
 is built with broker_orders=None, and no price series is fetched (marks, SPY and BTC closes are left empty, so an
 open coin is valued at its resting stop, the conservative figure). Nothing here sends, cancels or changes an order.
 """
+import hashlib
+import json
 from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
 
+from engine import analytics_shapes as shapes
+from scripts.weekly import analytics_blocks
 from engine.cryptotrade import config as cconfig
 from engine.cryptotrade import pot as potmod
 from engine.cryptotrade import report
 
 UTC = timezone.utc
+RESULTS_DIR = "results/cryptotrade"   # the track's own results folder; analytics/, calls/, candidates/, stamps/ and traces/ sit in it
 SESSION_KINDS = ("decision", "order", "fill", "refusal")   # a dry run is not a session: it is dated apart (CDT-0001)
 
 
@@ -123,3 +129,158 @@ def figures(records, cfg, from_utc, to_utc, due_days):
                      "missed_dates": [x for x in due_days if x not in run_days],
                      "note": "Due = every day of the week (the session runs daily, UTC)."},
     }
+
+
+# ---- the session records (plan 40, chunk 40.7, A11): the same blocks as the stock reader, from the track's own folders ----
+
+HINT_STAMP = " (no results folder is known, so the default stamps/ folder in it is not read; name a folder with --coin-stamps-dir)"
+HINT_TRACE = " (no results folder is known, so the default traces/ folder in it is not read; name a folder with --coin-trace-dir)"
+STAMPS_SUB = "stamps"      # <results folder>/stamps/<DATE>.json: where the crypto-trader skill writes the session's stamp
+TRACES_SUB = "traces"      # <results folder>/traces/<DATE>.json: where it writes the session trace
+
+
+def results_dir(option, repo):
+    """The track's results folder: the option when given, else <repo>/results/cryptotrade when a repo is read, else None."""
+    if option:
+        return Path(option)
+    return (Path(repo) / RESULTS_DIR) if repo else None
+
+
+class _Reader:
+    """Reads one folder of per-day files named <DATE><suffix>. Never raises: a file that cannot be read or does not fit
+    its shape is counted as unreadable and skipped."""
+
+    def __init__(self, folder, dates, suffix):
+        self.folder, self.suffix = (Path(folder) if folder else None), suffix
+        self.dates = list(dates)
+        self.unreadable = 0
+        self.found = []          # the dates that have a file
+        self._h = hashlib.sha256()
+
+    def files(self):
+        if self.folder is None or not self.folder.is_dir():
+            return []
+        out = []
+        for d in self.dates:
+            p = self.folder / f"{d}{self.suffix}"
+            if p.is_file():
+                out += [(d, p)]
+        return out
+
+    def texts(self):
+        out = []
+        for d, p in self.files():
+            try:
+                txt = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                self.unreadable += 1
+                continue
+            self.found += [d]
+            self._h.update(f"{d}{self.suffix}\0".encode() + txt.encode("utf-8") + b"\0")
+            out += [(d, txt)]
+        return out
+
+    def json_files(self):
+        out = {}
+        for d, txt in self.texts():
+            try:
+                out[d] = json.loads(txt)
+            except ValueError:
+                self.unreadable += 1
+        return out
+
+    def jsonl_files(self):
+        out = {}
+        for d, txt in self.texts():
+            rows = []
+            for line in (x for x in txt.splitlines() if x.strip()):
+                try:
+                    rows += [json.loads(line)]
+                except ValueError:
+                    self.unreadable += 1
+            out[d] = rows
+        return out
+
+    def info(self):
+        return {"dates": sorted(self.found), "unreadable": self.unreadable,
+                "sha256": self._h.hexdigest() if self.found else None}
+
+    def why(self, what, hint=""):
+        if self.folder is None:
+            return f"no folder given for the {what}{hint}"
+        if not self.folder.is_dir():
+            return f"the {what} folder is not there"
+        return f"no {what} file for a day of the week"
+
+
+def _ok(kind, rec, rd):
+    try:
+        return shapes.validate(kind, rec)
+    except shapes.ShapeError:
+        rd.unreadable += 1
+        return None
+
+
+def _checked(kind, rows, rd):
+    return [r for r in (_ok(kind, x, rd) for x in rows) if r is not None]
+
+
+def _stamp_of(obj):
+    return obj.get("stamp") if isinstance(obj, dict) and isinstance(obj.get("stamp"), dict) else obj
+
+
+def analytics(days, results_folder, stamps_dir, trace_dir):
+    """The week's analytics blocks for the crypto pot's track (analytics_blocks.build). `days` are the UTC dates
+    (YYYY-MM-DD) of the week; `results_folder` holds analytics/<DATE>.json, calls/<DATE>.jsonl and
+    candidates/<DATE>.jsonl; `stamps_dir` and `trace_dir` hold <DATE>.json (a stamp, and a session trace); each defaults
+    to stamps/ and traces/ inside the results folder, where the crypto-trader skill writes them, and a missing one is
+    null with a reason. Reads only; the shapes are engine.analytics_shapes."""
+    base = Path(results_folder) if results_folder else None
+    stamps_dir = stamps_dir or (base / STAMPS_SUB if base else None)
+    trace_dir = trace_dir or (base / TRACES_SUB if base else None)
+    sub = (lambda n: base / n) if base else (lambda n: None)
+    ra = _Reader(sub("analytics"), days, ".json")
+    rc = _Reader(sub("calls"), days, ".jsonl")
+    rk = _Reader(sub("candidates"), days, ".jsonl")
+    rs = _Reader(stamps_dir, days, ".json")
+    rt = _Reader(trace_dir, days, ".json")
+
+    env = {d: v for d, v in ra.json_files().items() if isinstance(v, dict)}
+    trades, day_recs, passed = [], [], None
+    for d in sorted(env):
+        e = env[d]
+        trades += _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra)
+        day = e.get("day")
+        if isinstance(day, dict):
+            ok = _ok("day", day, ra)
+            day_recs += [ok] if ok else []
+        po = e.get("passed_over")
+        if isinstance(po, dict):
+            po = po.get("records")
+        if isinstance(po, list):
+            passed = (passed or []) + po
+    calls = {d: _checked("call", rows, rc) for d, rows in rc.jsonl_files().items()}
+    cand, helpers = {}, {}
+    for d, rows in rk.jsonl_files().items():
+        cand[d], helpers[d] = [], []
+        for x in rows:
+            if isinstance(x, dict) and x.get("kind") in ("candidate", "helper") and isinstance(x.get("record"), dict):
+                ok = _ok(x["kind"], x["record"], rk)
+                if ok:
+                    (cand if x["kind"] == "candidate" else helpers)[d] += [ok]
+            else:
+                rk.unreadable += 1
+    traces = {d: t for d, t in ((d, _ok("trace", v, rt)) for d, v in rt.json_files().items()) if t}
+    stamps = {d: s for d, s in ((d, _ok("stamp", _stamp_of(v), rs)) for d, v in rs.json_files().items()) if s}
+
+    read = {
+        "trades": trades, "days": day_recs, "passed_over": passed, "calls": calls, "candidates": cand,
+        "helpers": helpers, "traces": traces, "stamps": stamps,
+        "why": {"calls": rc.why("call log"), "trace": rt.why("session trace", HINT_TRACE),
+                "candidates": rk.why("candidates"),
+                "passed_over": "no passed_over key in the day's analytics files (crypto_analytics.py writes one)",
+                "trades": ra.why("trade analytics"), "stamps": rs.why("stamp", HINT_STAMP)},
+        "sources": {"analytics": ra.info(), "calls": rc.info(), "candidates": rk.info(), "stamps": rs.info(),
+                    "trace": rt.info()},
+    }
+    return analytics_blocks.build(read)

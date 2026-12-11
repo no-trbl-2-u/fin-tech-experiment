@@ -29,7 +29,8 @@ SKILL = SKILL_PATH.read_text(encoding="utf-8")
 FLAT = " ".join(SKILL.split())
 CFG = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
 PARSERS = {"crypto_order.py": c_order._parser, "crypto_data.py": cd._parser, "crypto_ledger.py": c_ledger._parser}
-NO_PARSER = {"crypto_report.py"}      # its parser is built inside main()
+NO_PARSER = {"crypto_report.py",      # its parser is built inside main()
+             "crypto_analytics.py", "session_stamp.py", "session_trace.py"}   # spec 40, A11: the end-of-session records (checked below)
 FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"place_option_order",
              r"place_crypto_order", r"robinhood", r"alpaca connector", r"close_position", r"cancel_order",
              r"cancel_all_orders", r"daytrade_", r"\bdt-", r"holdout", r"CLAUDE_SKILL_DIR",
@@ -308,3 +309,131 @@ def test_crypto_data_has_no_order_path():
     src = (ROOT / "scripts" / "crypto_data.py").read_text(encoding="utf-8")
     for bad in ("submit_order", "place_", "cancel", "paper=False", "engine.daytrade", "crypto_order"):
         assert bad not in src, bad
+
+
+# ---- spec 40, A11: candidates and the records that end a session ----------------------------------------------------------
+
+CANDIDATES = "Candidates and helper answers (spec 40, A11)"
+RECORDS = "End-of-session records (spec 40, A11)"
+RECORD_SCRIPTS = {"crypto_analytics.py", "session_stamp.py", "session_trace.py"}
+
+
+def test_candidates_section_tells_when_to_record_and_with_which_codes():
+    from engine import analytics_shapes as shapes
+    c = " ".join(section(CANDIDATES).split())
+    used = ("halt", "legal", "spread", "no_setup", "helper_unreadable", "cap", "time")
+    for code in used:                                       # the codes that fit a coin, each named
+        assert f"`{code}`" in c and code in shapes.SKIP_REASONS
+    for code in set(shapes.SKIP_REASONS) - set(used):       # the rest of the closed list is named only to say do not use it
+        assert f"`{code}`" in c
+    assert "do not use them" in c
+    assert "and no other word" in c and "refused and writes nothing" in c
+    for outcome in shapes.OUTCOMES:
+        assert f"`--outcome {outcome}`" in c
+    assert "when its fate is known, not before" in c
+    assert "first of the `codes` of a refused `buy`" in c
+    assert "A taken or refused candidate has no `--reason`" in c
+    assert "`go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable`" in c
+    for opt in ("--helper-verdict", "--helper-model", "--helper-seconds", "--helper-reread-agreed"):
+        assert f"`{opt}`" in c
+
+
+def test_candidates_add_never_blocks_or_precedes_a_buy_and_is_not_a_decision():
+    c = " ".join(section(CANDIDATES).split())
+    assert "never comes before a `buy` and never holds one up" in c
+    assert "not a reason to stop entering" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot or `buy`" in c
+    assert "Nothing in it is a rule, a limit or evidence of an edge." in c
+    assert "results/cryptotrade/candidates/DATE.jsonl" in c
+
+
+def test_candidates_commands_use_only_real_options_and_the_closed_list():
+    from engine import analytics_shapes as shapes
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "crypto_order.py" and argv[0] == "candidates"]
+    assert len(seen) >= 4
+    outcomes = set()
+    for argv, line in seen:
+        a = PARSERS["crypto_order.py"]().parse_args(argv)
+        assert a.candidates_command == "add" and a.symbol.endswith("/USD") and a.outcome in shapes.OUTCOMES, line
+        outcomes.add(a.outcome)
+        if a.outcome == "skipped":
+            assert a.reason in shapes.SKIP_REASONS, line
+        if a.helper_verdict is not None:
+            assert a.helper_verdict in shapes.HELPER_VERDICTS, line
+    assert outcomes == set(shapes.OUTCOMES)
+
+
+def record_commands():
+    return [(n, argv, line) for n, _p, argv, line in commands() if n in RECORD_SCRIPTS]
+
+
+def test_record_commands_exist_and_use_only_real_options(tmp_path, monkeypatch):
+    import crypto_analytics as analytics
+    import session_stamp as stamp_cli
+    import session_trace as trace_cli
+    seen = {n: [] for n in RECORD_SCRIPTS}
+    for n, argv, line in record_commands():
+        seen[n].append((argv, line))
+    assert all(len(v) == 1 for v in seen.values()), seen         # each of the three is named once
+    (argv, line), = seen["crypto_analytics.py"]
+    a = analytics._parser().parse_args(argv)                      # an unknown option raises the script's own usage error
+    assert a.date and "--ledger" not in argv and "--out-dir" not in argv      # the script's own defaults are the track's folders
+    monkeypatch.chdir(ROOT)                                       # the two always-exit-0 scripts really run on the skill's lines
+    for name, main, extra in (("session_stamp.py", stamp_cli.main, []),
+                              ("session_trace.py", trace_cli.main, ["--projects-dir", str(tmp_path), "--session-id", "none"])):
+        (argv, line), = seen[name]
+        out = Path(argv[argv.index("--out") + 1])
+        assert out.parts[:2] == ("results", "cryptotrade"), line
+        argv = argv[:argv.index("--out")] + ["--out", str(tmp_path / out.name)] + extra
+        assert main(argv) == 0, line
+        assert (tmp_path / out.name).is_file(), line
+
+
+def test_records_live_in_the_tracks_results_folder_where_the_weekly_reader_looks():
+    from weekly import coin_track
+    c = " ".join(section(RECORDS).split())
+    for sub in ("analytics", "calls", "candidates", "stamps", "traces"):
+        assert f"`{sub}/DATE." in c, sub
+    cmds = {n: line for n, _a, line in record_commands()}
+    assert "--out results/cryptotrade/stamps/2026-12-12.json" in cmds["session_stamp.py"]
+    assert "--out results/cryptotrade/traces/2026-12-12.json" in cmds["session_trace.py"]
+    assert "--skill .claude/skills/crypto-trader/SKILL.md --config config/crypto_daytrade.yaml" in cmds["session_stamp.py"]
+    assert coin_track.RESULTS_DIR == "results/cryptotrade"
+    assert (coin_track.STAMPS_SUB, coin_track.TRACES_SUB) == ("stamps", "traces")
+    assert "The weekly review reads each of these folders by default." in c
+
+
+def test_records_never_stop_delay_or_block_the_session():
+    c = " ".join(section(RECORDS).split())
+    assert "never stops the session, never delays or blocks a `buy`, a `sell-target` or the flatten" in c
+    for word in ("no analytics today", "no stamp today", "no trace today"):
+        assert f'"{word}"' in c
+    assert "Never guess a model id or a task name." in c and "Leave out the flag of any value you do not know" in c
+    assert "It sends nothing, places no order and does not touch the ledger's branch" in c
+    assert "after the `refresh`, `status` and `crypto_report.py` of the section \"End\"" in c
+    assert "and never the ledger" in c
+
+
+def test_dry_session_writes_no_records_and_says_so():
+    c = " ".join(section(RECORDS).split())
+    assert "The dry session writes none of the three files above" in c
+    assert '"dry session: no records written"' in c
+
+
+def test_records_section_adds_no_order_command_and_no_forbidden_word():
+    s = section(RECORDS)
+    assert "crypto_order.py" not in s and "buy --decision" not in s
+    for title in (CANDIDATES, RECORDS):
+        assert not re.search(r"holdout|daytrade_|\bdt-|mcp__", section(title), re.I), title
+    assert not re.search(r"(?m)^\s*python3 scripts/(?!(?:crypto_analytics|session_stamp|session_trace)\.py)", s)
+    assert "Never put a key, token or account number" in FLAT
+
+
+def test_every_hard_limit_line_is_still_there():
+    for line in ("Never use any other order or data tool:", "Never cancel an order or sell a position by hand;",
+                 "Never touch the stock pot:", "Never touch live trading, money or ANT.",
+                 "Never put a key, token or account number in a file, a command or the note.",
+                 "Never let a helper write a decision file, run an order or ledger script",
+                 "Never force a push of the ledger, and never run a command that writes the ledger from 23:50 UTC"):
+        assert line in FLAT
+    assert "A refusal is final for that decision" in FLAT and "`scripts/crypto_order.py` is the only order path." in FLAT

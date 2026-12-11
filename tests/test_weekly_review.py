@@ -827,12 +827,11 @@ def test_A13_a_track_with_no_such_records_gets_each_block_as_null_with_a_why(tmp
     assert ana["sources"]["analytics"] == {"dates": [], "sha256": None, "unreadable": 0}
 
 
-def test_A13_crypto_and_buy_hold_have_no_such_records_yet_and_say_so(tmp_path):
+def test_A13_buy_hold_has_no_such_records_yet_and_says_so(tmp_path):
     w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
-    for name, chunk in (("crypto_trader", "40.7"), ("buy_hold", "40.8")):
-        a = w["tracks"][name]["analytics"]
-        assert [a[b] for b in ("agent", "decisions", "trades", "what_changed")] == [None] * 4
-        assert all(chunk in why for why in a["why"].values())
+    a = w["tracks"]["buy_hold"]["analytics"]
+    assert [a[b] for b in ("agent", "decisions", "trades", "what_changed")] == [None] * 4
+    assert all("40.8" in why for why in a["why"].values())
 
 
 def test_A13_a_track_with_no_record_has_no_analytics_to_show(tmp_path):
@@ -960,7 +959,7 @@ def test_A15_the_stock_reader_is_the_only_file_that_names_the_tracks_analytics_f
     folders = re.compile(r"""sub\(["'](?:analytics|calls|candidates)["']\)""")
     users = {p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts").rglob("*.py")
              if folders.search(p.read_text(encoding="utf-8"))}
-    assert users == {"scripts/weekly/stock_track.py"}
+    assert users == {"scripts/weekly/stock_track.py", "scripts/weekly/coin_track.py"}      # one reader for each track
     text = (ROOT / "scripts" / "weekly_review.py").read_text(encoding="utf-8")
     assert "results/daytrade" not in text and not re.search(r"""["'](?:calls|candidates)["']""", text)
 
@@ -977,3 +976,127 @@ def test_A15_the_stock_reader_opens_nothing_for_writing(tmp_path):
     after = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")
                    if p.is_file() and "out" not in p.relative_to(tmp_path).parts[:1])
     assert after == before
+
+
+# ---- plan 40, chunk 40.7 (A11, A13): the crypto trader's analytics, read from its own folders ----------------------------------
+
+from scripts.weekly import coin_track  # noqa: E402
+
+
+def coin_records(tmp_path, **kw):
+    """The same fixture folders, named for the crypto track's options."""
+    return [o.replace("--stock-", "--coin-") if isinstance(o, str) else o for o in records(tmp_path, **kw)]
+
+
+def coin_ana(tmp_path, *extra):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *extra)
+    assert w["tracks"]["crypto_trader"]["status"] == "ok"
+    return w["tracks"]["crypto_trader"]["analytics"]
+
+
+def test_A11_the_crypto_trader_blocks_are_filled_from_its_own_records(tmp_path):
+    a = coin_ana(tmp_path, *coin_records(tmp_path))
+    assert a["agent"]["calls"]["count"] == 2 and a["agent"]["trace"]["traced"] == 1
+    assert a["decisions"]["candidates"]["seen"] == 3 and a["decisions"]["helpers"]["answers"] == 2
+    assert a["trades"]["count"] == 3 and a["trades"]["closed"] == 2
+    assert a["what_changed"]["days_stamped"] == 2 and a["what_changed"]["model_changes"] == 1
+    assert a["why"] == {} and a["sources"]["analytics"]["dates"] == ["2026-12-08", "2026-12-09"]
+    assert a["min_trades"] == 30 and a["trades"]["too_few"] is True
+
+
+def test_A11_the_crypto_trader_without_records_is_null_with_a_why_and_its_money_figures_stay(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    t = w["tracks"]["crypto_trader"]
+    for b in ("agent", "decisions", "trades", "what_changed"):
+        assert t["analytics"][b] is None and t["analytics"]["why"][b]
+    assert "--coin-stamps-dir" in t["analytics"]["why"]["what_changed"] and "--coin-trace-dir" in t["analytics"]["why"]["agent"]
+    assert t["analytics"]["sources"]["analytics"] == {"dates": [], "sha256": None, "unreadable": 0}
+    assert t["pot"]["pot_usd"] and "sessions" in t
+
+
+def test_A11_a_folder_with_no_file_for_the_week_says_so(tmp_path):
+    for sub in ("calls", "analytics", "traces"):
+        (tmp_path / "res" / sub).mkdir(parents=True)
+    a = coin_ana(tmp_path, "--coin-results-dir", tmp_path / "res")
+    assert a["agent"] is None and "no call log file for a day of the week" in a["why"]["agent"]
+    assert a["trades"] is None and "no trade analytics file" in a["why"]["trades"]
+
+
+def test_A11_the_default_folder_is_the_crypto_tracks_own_results_folder_of_the_repo_read():
+    assert coin_track.results_dir(None, None) is None
+    assert coin_track.results_dir(None, "/some/repo") == Path("/some/repo/results/cryptotrade")
+    assert coin_track.results_dir("/x", "/some/repo") == Path("/x")
+    assert coin_track.RESULTS_DIR == "results/cryptotrade" and (coin_track.STAMPS_SUB, coin_track.TRACES_SUB) == ("stamps", "traces")
+
+
+def test_A11_stamps_and_traces_default_to_stamps_and_traces_inside_the_results_folder(tmp_path):
+    opts = coin_records(tmp_path)
+    named = coin_ana(tmp_path, *opts)
+    res = tmp_path / "res"
+    shutil.copytree(tmp_path / "stamps", res / "stamps")
+    shutil.copytree(tmp_path / "traces", res / "traces")
+    shutil.rmtree(tmp_path / "stamps")
+    shutil.rmtree(tmp_path / "traces")
+    default = coin_ana(tmp_path, "--coin-results-dir", res)
+    assert default["what_changed"] == named["what_changed"] and default["agent"] == named["agent"]
+
+
+def test_A11_the_two_tracks_read_only_their_own_folders(tmp_path):
+    for n in ("s", "c", "s2"):
+        (tmp_path / n).mkdir()
+    s_opts = records(tmp_path / "s")
+    both = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *s_opts, *coin_records(tmp_path / "c", passed=False))
+    s, c = both["tracks"]["stock_daytrader"]["analytics"], both["tracks"]["crypto_trader"]["analytics"]
+    assert s["decisions"]["passed_over"] is not None and c["decisions"]["passed_over"] is None
+    alone = weekly(tmp_path / "s2", "--coin-ledger", FX / "coin_ledger.jsonl", *s_opts)
+    assert alone["tracks"]["stock_daytrader"]["analytics"] == s           # a crypto folder changes nothing of the stock blocks
+
+
+def test_A11_hypothetical_passed_over_results_of_the_crypto_trader_are_apart_and_add_to_nothing(tmp_path):
+    for n in ("a", "b"):
+        (tmp_path / n).mkdir()
+    ledger = ("--coin-ledger", FX / "coin_ledger.jsonl")
+    with_po = weekly(tmp_path / "a", *ledger, *coin_records(tmp_path / "a"))
+    without = weekly(tmp_path / "b", *ledger, *coin_records(tmp_path / "b", passed=False))
+    a, b = with_po["tracks"]["crypto_trader"], without["tracks"]["crypto_trader"]
+    assert a["analytics"]["decisions"]["passed_over"]["hypothetical"] is True
+    for key in ("trades", "agent", "what_changed"):
+        assert a["analytics"][key] == b["analytics"][key]
+    for key in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert a[key] == b[key]
+    assert with_po["combined"] == without["combined"]
+
+
+def test_A11_a_record_outside_the_shape_is_skipped_and_counted(tmp_path):
+    opts = coin_records(tmp_path)
+    res = Path(opts[1])
+    env = json.loads((res / "analytics" / "2026-12-09.json").read_text())
+    env["trades"] += [{"symbol": "ZZZ", "extra": 1}]
+    _w(res / "analytics" / "2026-12-09.json", json.dumps(env))
+    a = coin_ana(tmp_path, *opts)
+    assert a["trades"]["count"] == 3 and a["sources"]["analytics"]["unreadable"] == 1
+
+
+def test_A11_the_crypto_reader_opens_nothing_for_writing_and_reading_leaves_the_folder_as_it_was(tmp_path):
+    src = (ROOT / "scripts" / "weekly" / "coin_track.py").read_text(encoding="utf-8")
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
+    assert not called & {"open", "write_text", "write_bytes", "mkdir", "unlink", "rename", "append"}
+    opts = coin_records(tmp_path)
+    before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file())
+    run(tmp_path, *all_inputs(), "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    after = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")
+                   if p.is_file() and "out" not in p.relative_to(tmp_path).parts[:1])
+    assert after == before
+
+
+def test_A11_the_weekly_script_names_nothing_of_the_pot_and_two_runs_give_the_same_bytes(tmp_path):
+    text = (ROOT / "scripts" / "weekly_review.py").read_text(encoding="utf-8")
+    assert "results/cryptotrade" not in text and "engine.cryptotrade" not in text
+    opts = coin_records(tmp_path)
+    extra = ("--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    c1, _, d1 = run(tmp_path, *all_inputs(), *extra, out_name="o1")
+    c2, _, d2 = run(tmp_path, *all_inputs(), *extra, out_name="o2")
+    assert c1 == c2 == 0
+    assert (d1 / f"{WEEK}.json").read_bytes() == (d2 / f"{WEEK}.json").read_bytes()
+    assert str(tmp_path) not in (d1 / f"{WEEK}.json").read_text()

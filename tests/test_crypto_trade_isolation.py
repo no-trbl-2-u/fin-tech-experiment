@@ -59,7 +59,7 @@ def rel(p):
 # (engine/daytrade, scripts/daytrade_*.py), the dashboards, plan 36's run (engine/intraday/*, scripts/crypto_intraday_*.py,
 # scripts/intraday_*.py), the skills of the other tracks and every workflow.
 CRYPTO_POT_SCRIPTS = ("scripts/crypto_order.py", "scripts/crypto_flatten.py", "scripts/crypto_ledger.py",
-                      "scripts/crypto_report.py", "scripts/crypto_data.py")
+                      "scripts/crypto_report.py", "scripts/crypto_data.py", "scripts/crypto_analytics.py")
 OTHER_GLOBS = ("scripts/*.py", "scripts/*.mjs", "scripts/cloud/*", "engine/*.py", "engine/daytrade/*.py",
                "engine/intraday/*.py", ".claude/skills/*/*.md", ".github/workflows/*.yml")
 OTHER_MUST_HAVE = ("scripts/daily_paper_run.py", "scripts/build_dashboard.py", "scripts/export_curves.py",
@@ -79,7 +79,8 @@ WEEKLY_COIN_READER = ("scripts/weekly/coin_track.py",)
 SKILL_OF_THE_POT = ".claude/skills/crypto-trader/"       # the crypto pot's own skill, left out of the stock side
 
 CRYPTO_POT_GLOBS = ("engine/cryptotrade/*.py", "scripts/crypto_order.py", "scripts/crypto_flatten.py",
-                    "scripts/crypto_ledger.py", "scripts/crypto_report.py", "scripts/crypto_data.py")
+                    "scripts/crypto_ledger.py", "scripts/crypto_report.py", "scripts/crypto_data.py",
+                    "scripts/crypto_analytics.py")
 CRYPTO_POT_MUST_HAVE = ("engine/cryptotrade/pot.py", "engine/cryptotrade/config.py", "engine/cryptotrade/decision.py",
                         "engine/cryptotrade/report.py", "engine/cryptotrade/coins.py", "engine/cryptotrade/data.py",
                         "scripts/crypto_order.py", "scripts/crypto_flatten.py", "scripts/crypto_ledger.py",
