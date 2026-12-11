@@ -28,7 +28,7 @@ def test_shipped_file_holds_the_owners_numbers():
     c = dt.load(YAML, LIMITS)
     assert c.pot_usd == 2000
     assert c.risk_per_trade_pct == 0.5
-    assert c.max_trades_per_day == 3
+    assert c.max_trades_per_day is None  # ADR-0051: no cap
     assert c.max_position_usd == 500
     assert c.long_only is True and c.whole_shares is True
     assert c.entry_open == time(9, 35)
@@ -160,3 +160,11 @@ def test_a_bad_limits_file_is_refused(tmp_path):
     p.write_text("mode: paper\n", encoding="utf-8")
     with pytest.raises(dt.DayTradeConfigError):
         dt.load(YAML, p)
+
+
+def test_cap_may_be_null_or_a_positive_integer(tmp_path):
+    d = raw()
+    d["max_trades_per_day"] = None
+    assert dt.load(write(tmp_path, d), LIMITS).max_trades_per_day is None
+    d["max_trades_per_day"] = 5
+    assert dt.load(write(tmp_path, d), LIMITS).max_trades_per_day == 5

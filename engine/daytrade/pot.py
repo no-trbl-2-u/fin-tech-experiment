@@ -89,7 +89,7 @@ class PotState:
     peak_equity: float
     drawdown_pct: float
     trades_today: int
-    trades_remaining: int
+    trades_remaining: int | None  # None = no daily cap
     orders_today: int
     loss_today_usd: float
     daily_loss_limit_usd: float
@@ -135,7 +135,7 @@ def _failed(cfg, now, reason):
         ok=False, reason=reason, as_of=now, session_date=now.astimezone(NY).date().isoformat(),
         broker=cfg.broker, pot_usd=float(cfg.pot_usd), cash=0.0, positions=(), realized_total=0.0,
         realized_today=0.0, unrealized=0.0, equity=0.0, equity_basis="flat", peak_equity=float(cfg.pot_usd),
-        drawdown_pct=100.0, trades_today=cfg.max_trades_per_day, trades_remaining=0, orders_today=0,
+        drawdown_pct=100.0, trades_today=cfg.max_trades_per_day or 0, trades_remaining=0, orders_today=0,
         loss_today_usd=float(cfg.pot_usd), daily_loss_limit_usd=0.0, daily_loss_stop=True, derisk=True,
         halt_latched=True, halt_note_standing=False, effective_max_position_usd=0.0, effective_risk_usd=0.0,
         entries_blocked=True, block_reasons=[BLOCK_UNREADABLE], warnings=[reason])
@@ -325,7 +325,7 @@ def compute(records, cfg=None, now=None, marks=None):
         reasons.append("halt")
     if stop_today:
         reasons.append("daily_loss_stop")
-    if n >= cfg.max_trades_per_day:
+    if cfg.max_trades_per_day is not None and n >= cfg.max_trades_per_day:
         reasons.append("max_trades_per_day")
     f = cfg.derisk_exposure_factor if derisk else 1.0
     # ADR-0051: the caps follow the pot. The config's dollars ($10 risk, $500 a position) are the caps of a pot at
@@ -335,7 +335,7 @@ def compute(records, cfg=None, now=None, marks=None):
         ok=True, reason=None, as_of=now, session_date=today, broker=cfg.broker, pot_usd=pot_usd, cash=cash,
         positions=tuple(positions), realized_total=round(realized_total, 8), realized_today=round(realized_today, 8),
         unrealized=round(unrealized, 8), equity=equity, equity_basis=basis, peak_equity=peak, drawdown_pct=dd_now,
-        trades_today=n, trades_remaining=max(0, cfg.max_trades_per_day - n), orders_today=len(sent_today),
+        trades_today=n, trades_remaining=None if cfg.max_trades_per_day is None else max(0, cfg.max_trades_per_day - n), orders_today=len(sent_today),
         loss_today_usd=loss_today, daily_loss_limit_usd=limit, daily_loss_stop=stop_today, derisk=derisk,
         halt_latched=halt, halt_note_standing=halt_note, effective_max_position_usd=round(cfg.max_position_usd * grow * f, 8),
         effective_risk_usd=round(cfg.risk_usd * grow * f, 8), entries_blocked=bool(reasons), block_reasons=reasons,
