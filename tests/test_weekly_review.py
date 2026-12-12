@@ -1235,3 +1235,84 @@ def test_35_25_the_weekly_page_draws_the_sells_and_says_hypothetical():
     html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
     assert "function soldEarlyView(" in html and "an.sold_early" in html
     assert "Sold early" in html and "hypothetical" in html.split("function soldEarlyView(")[1][:1500].lower()
+
+
+# ---- plan 37, chunk 37.13 (A?cpt-sold-early): the crypto week's early sales, both columns and the paired buys ------------------------
+
+def _coin_sold(sym="BTC/USD", real=-2.0, real_r=-0.2, hyp=20.0, hyp_r=2.0, rep=10.0, rep_r=2.0, **over):
+    row = _sold(sym, real, real_r, hyp, hyp_r, rep, rep_r, client_order_id="cdt-2026-12-08-sell-x", stop=49000.0,
+                target=52000.0, avg_entry=50000.0)
+    row["replacement"].pop("cash_for")
+    row.update(over)
+    return row
+
+
+def _coin_with_sold(opts, **by_day):
+    res = Path(opts[opts.index("--coin-results-dir") + 1])
+    for day, rows in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["sold_early"] = rows
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_37_13_the_crypto_week_shows_the_count_of_early_sales_and_the_sum_of_each_column_marked_hypothetical(tmp_path):
+    opts = coin_records(tmp_path)
+    _coin_with_sold(opts, **{"08": [_coin_sold(), _coin_sold("ETH/USD", real=-1.0, real_r=-0.1, hyp=-5.0, hyp_r=-0.5,
+                                                             rep=4.0, rep_r=1.0)],
+                             "09": [_coin_sold("SOL/USD", real=3.0, real_r=0.3, hyp=1.5, hyp_r=0.15, rep=0.5, rep_r=0.05)]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 3 and d["days"] == 2 and d["unreadable"] == 0 and d["why"] is None and d["hypothetical"] is True
+    assert (d["realized_usd"], d["realized_r"]) == (0.0, 0.0)
+    assert (d["hypothetical_usd"], d["hypothetical_r"]) == (16.5, 1.65)
+    assert (d["replacement_usd"], d["replacement_r"]) == (14.5, 3.05)
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (3, 3, 3)
+    assert [i["date"] for i in d["items"]] == ["2026-12-08", "2026-12-08", "2026-12-09"]
+
+
+def test_37_13_a_null_figure_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = coin_records(tmp_path)
+    nulled = _coin_sold(hyp=None, hyp_r=None)
+    nulled["replacement"] = {**nulled["replacement"], "symbol": None, "result_usd": None, "result_r": None,
+                             "why": "no buy of the pot was filled after the sale that day"}
+    _coin_with_sold(opts, **{"08": [_coin_sold(), nulled]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 2 and d["hypothetical_usd"] == 20.0 and d["replacement_usd"] == 10.0
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (2, 1, 1)
+
+
+def test_37_13_day_files_without_the_key_are_null_with_a_reason_and_an_empty_list_is_a_count_of_zero(tmp_path):
+    opts = coin_records(tmp_path)
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] is None and d["realized_usd"] is None and d["items"] == [] and "no sold_early key" in d["why"]
+    _coin_with_sold(opts, **{"08": [], "09": []})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 0 and d["why"] is None and d["realized_usd"] is None
+
+
+def test_37_13_no_results_folder_is_null_with_a_reason_not_zero(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    d = w["tracks"]["crypto_trader"]["analytics"]["sold_early"]
+    assert d["count"] is None and d["why"]
+
+
+def test_37_13_a_row_that_is_not_a_sale_record_is_counted_unreadable_and_left_out(tmp_path):
+    opts = coin_records(tmp_path)
+    _coin_with_sold(opts, **{"08": [_coin_sold(), "text", {"symbol": "X"}, _coin_sold(hypothetical=False),
+                                    _coin_sold(realized_usd="9")]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 1 and d["unreadable"] == 4
+
+
+def test_37_13_early_sales_move_no_other_figure_of_the_crypto_week(tmp_path):
+    opts = coin_records(tmp_path)
+    w0 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    before = w0["tracks"]["crypto_trader"]
+    _coin_with_sold(opts, **{"08": [_coin_sold()]})
+    w1 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    after = w1["tracks"]["crypto_trader"]
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades"):
+        assert after["analytics"][k] == before["analytics"][k], k
+    for k in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert after[k] == before[k], k
+    assert w1["combined"] == w0["combined"]
