@@ -152,6 +152,24 @@ At each check of the watch loop, after its `refresh`, the session logs one estim
 - A failure of the command, or a refusal, never stops, delays or blocks a `buy`, a `sell-target` or the flatten, changes no decision, and is not retried in a loop. At each check, run it at most twice. It is not a failure in the sense of the section "When a command fails". Say in the note that no estimate was written, with the reason, and go on.
 - The dry session does not run it: it holds nothing and a dry day would look like a live one in the file.
 
+## Shadow book (record only)
+
+The owner asked to compare what would have been if the session made its own decisions and trades with the actual trades. The shadow book is that comparison: a hypothetical, paper-on-paper book kept with `crypto_shadow.py`. It sends no order, cancels nothing, reads no key and writes no ledger record. At each check of the watch loop, after the estimate, the session MAY record what it would do by its own judgment alone, free of every trading rule. It is not required to trade in it.
+
+```
+python3 scripts/crypto_shadow.py buy --symbol ETH/USD --usd AMOUNT --reason "range break on volume"
+python3 scripts/crypto_shadow.py sell --symbol ETH/USD --reason "momentum faded"
+python3 scripts/crypto_shadow.py status
+```
+
+- In the shadow book the session is free of all trading rules: any Alpaca USD coin, any size up to the shadow cash, any time, no stop and no target needed, and it sells when it wants (`sell` takes `--qty` for part of a holding; the default is the whole holding). It is long only, with no leverage. A buy or sale fills at the coin's latest trade price less the taker fee; no spread or slippage is modelled.
+- The first command of a UTC day starts the day's book with the real pot's equity read from its ledger, all in cash. Nothing carries over from an earlier day. The book is the file `results/cryptotrade/shadow/DATE.jsonl` (`DATE` is the UTC date).
+- The command refuses (it prints its codes and writes nothing) only when the price cannot be read, the amount is not above zero or with its fee exceeds the shadow cash, the symbol is not like `ETH/USD`, the reason is empty, nothing of the coin is held in the shadow book, the quantity is above the holding, or the ledger cannot be read for the day's start.
+- Nothing real is bought, sold or cancelled because of the shadow book, and no real decision is changed to match it. It feeds no rule and no limit. It is data about what the session thought, not evidence of an edge.
+- A failure or a refusal of the command never stops, delays or blocks a `buy`, a `sell-target` or the flatten, and is not retried in a loop. It is not a failure in the sense of the section "When a command fails". Say in the note that no shadow line was written, with the reason, and go on.
+- At the end, before the analytics of the section "End-of-session records (spec 40, A11)", run `crypto_shadow.py status` and put its figures in the session note: the shadow cash, holdings and equity, the shadow result and the pot's result beside it, and the difference. The analytics script then carries the day's shadow block into the day file.
+- The dry session does not run it.
+
 ## End-of-session records (spec 40, A11)
 
 At the end of a live session the day's records are written. Do this after the `refresh`, `status` and `crypto_report.py` of the section "End" (or after the session's last order step when it ends sooner), and before the session note of that section is final. It sends nothing, places no order and does not touch the ledger's branch: the analytics script only reads the ledger. `DATE` is the UTC date of the session.
@@ -163,7 +181,7 @@ python3 scripts/session_trace.py --out results/cryptotrade/traces/2026-12-12.jso
 ```
 
 - Run them in that order, the trace last, so that it counts the whole session. Each prints its result and the stamp and the trace always exit 0.
-- Where each record lives, all inside the track's own results folder `results/cryptotrade/`, one file for each `DATE`: `analytics/DATE.json` (written by the analytics script), `calls/DATE.jsonl` and `candidates/DATE.jsonl` (appended by the scripts as the session ran), `stamps/DATE.json` and `traces/DATE.json`. The weekly review reads each of these folders by default.
+- Where each record lives, all inside the track's own results folder `results/cryptotrade/`, one file for each `DATE`: `analytics/DATE.json` (written by the analytics script), `calls/DATE.jsonl` and `candidates/DATE.jsonl` (appended by the scripts as the session ran), `shadow/DATE.jsonl` (the shadow book, read by the analytics script, which carries its figures into the day's file; it is not landed itself), `stamps/DATE.json` and `traces/DATE.json`. The weekly review reads each of these folders by default.
 - For the stamp: `--model` is the model id your own system prompt names, `--task` is the scheduled task's name only when the run's prompt gives it, `--started-utc` is the UTC time of the session's first command only if you noted it, and `--ended-utc` is the UTC time now. Leave out the flag of any value you do not know: the stamp then says `unknown`, or null for a time. Never guess a model id or a task name.
 - Land the five files of the day (analytics, calls, candidates, stamp, trace) with whatever else the session lands beside its note, as the scheduled task's prompt says. Add nothing else from `results/` or `data/`, and never the ledger. These five folders are git-ignored, so a run that only flattens leaves nothing untracked: add the day's five files by name with `git add -f`, never a whole folder.
 - A failure of any of these commands, a file that is missing, or a command that prints an error never stops the session, never delays or blocks a `buy`, a `sell-target` or the flatten, changes no decision and no rule, and is not retried in a loop. Run each at most twice. Write "no analytics today", "no stamp today" or "no trace today" with the reason in the note, and go on. A trace with `status` `no_record` is still a record: keep the file.

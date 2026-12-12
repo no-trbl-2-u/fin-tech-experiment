@@ -29,8 +29,9 @@ SKILL = SKILL_PATH.read_text(encoding="utf-8")
 FLAT = " ".join(SKILL.split())
 CFG = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
 import crypto_estimate as c_estimate  # noqa: E402
+import crypto_shadow as c_shadow  # noqa: E402
 PARSERS = {"crypto_order.py": c_order._parser, "crypto_data.py": cd._parser, "crypto_ledger.py": c_ledger._parser,
-           "crypto_estimate.py": c_estimate._parser}
+           "crypto_estimate.py": c_estimate._parser, "crypto_shadow.py": c_shadow._parser}
 NO_PARSER = {"crypto_report.py",      # its parser is built inside main()
              "crypto_analytics.py", "session_stamp.py", "session_trace.py"}   # spec 40, A11: the end-of-session records (checked below)
 FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"place_option_order",
@@ -74,7 +75,7 @@ def test_every_named_script_exists_and_every_command_parses():
         assert name in PARSERS or name in NO_PARSER, f"not one of our crypto scripts: {line}"
         if name in PARSERS:
             a = PARSERS[name]().parse_args(argv)
-            assert getattr(a, "command", None) or a.best, line
+            assert getattr(a, "command", None) or getattr(a, "cmd", None) or getattr(a, "best", None), line
     for name in re.findall(r"scripts/(\w+\.py)", SKILL):
         assert (ROOT / "scripts" / name).is_file(), name
 
@@ -577,3 +578,61 @@ def test_the_skill_says_a_dust_row_is_a_fee_remainder_not_a_held_position():
     assert "not sold, not protected, not counted as held" in FLAT
     assert "the coin may be bought as any other" in FLAT and "the estimate leaves dust out" in FLAT
     assert FLAT.index("Do not buy that coin again") < FLAT.index("a fee remainder, not a position")
+
+
+# ---- plan 37.17: the record-only shadow book ---------------------------------------------------------------------------------
+
+SHADOW_SECTION = "Shadow book (record only)"
+
+
+def shadow_commands():
+    return [(argv, line) for n, _p, argv, line in commands() if n == "crypto_shadow.py"]
+
+
+def test_the_shadow_commands_parse_with_the_real_options_and_cover_buy_sell_and_status():
+    seen = shadow_commands()
+    assert sorted(c_shadow._parser().parse_args(argv).cmd for argv, _l in seen) == ["buy", "sell", "status"]
+    for argv, line in seen:
+        a = c_shadow._parser().parse_args(argv)
+        assert "--ledger" not in argv and "--out-dir" not in argv, line
+        if a.cmd != "status":
+            assert re.fullmatch(r"[A-Z0-9]{1,10}/USD", a.symbol), line
+
+
+def test_the_shadow_section_follows_the_estimates_section_and_keeps_the_numbering():
+    assert SKILL.index("## " + ESTIMATES) < SKILL.index("## " + SHADOW_SECTION) < SKILL.index("## End-of-session records")
+    assert "1. Run `crypto_order.py refresh`, then `status`." in SKILL and "4. Run `crypto_ledger.py push`." in SKILL
+
+
+def test_the_shadow_text_says_hypothetical_free_of_every_rule_and_never_a_real_order():
+    e = " ".join(section(SHADOW_SECTION).split())
+    for text in ("after the estimate", "MAY record what it would do by its own judgment alone, free of every trading rule",
+                 "It is not required to trade in it", "sends no order", "cancels nothing", "reads no key",
+                 "writes no ledger record", "Nothing real is bought, sold or cancelled because of the shadow book",
+                 "no real decision is changed to match it", "long only, with no leverage",
+                 "results/cryptotrade/shadow/DATE.jsonl", "paper-on-paper", "any Alpaca USD coin"):
+        assert text in e, text
+
+
+def test_a_failure_of_the_shadow_command_never_blocks_or_delays_a_real_command():
+    e = " ".join(section(SHADOW_SECTION).split())
+    assert "never stops, delays or blocks a `buy`, a `sell-target` or the flatten" in e
+    assert "is not retried in a loop" in e and "not a failure in the sense of the section \"When a command fails\"" in e
+    assert "stop entries" not in e and "dry session does not run it" in e
+
+
+def test_the_shadow_status_is_run_before_the_analytics_and_goes_into_the_note():
+    e = " ".join(section(SHADOW_SECTION).split())
+    assert "run `crypto_shadow.py status` and put its figures in the session note" in e
+    assert "before the analytics" in e
+    assert "`shadow/DATE.jsonl`" in " ".join(section("End-of-session records (spec 40, A11)").split())
+
+
+def test_the_shadow_section_adds_no_order_command_no_forbidden_word_no_clock_time_and_no_limit_number():
+    s = section(SHADOW_SECTION)
+    assert "crypto_order.py" not in s and "buy --decision" not in s and "sell-target --symbol" not in s
+    assert not re.search(r"holdout|daytrade_|\bdt-|mcp__|cancel_order|close_position", s, re.I)
+    assert not re.search(r"(?m)^\s*python3 scripts/(?!crypto_shadow\.py)", s)
+    bare = s.replace("(spec 40, A11)", "")                  # the name of another section is not a number of ours
+    assert not re.search(r"\b\d\d:\d\d\b|\$\s?\d|\b\d+(?:\.\d+)?\s?%|\b\d{2,}\b", bare)
+    assert [n for n, *_ in commands() if n == "crypto_shadow.py"] == ["crypto_shadow.py"] * 3
