@@ -21,7 +21,7 @@ All three at once. Reported, not gated: rolling-21-day CVaR95, Ulcer index, wors
 | 1. Backtest | Rules only, costs included, no AI | Daily bars in `data/raw/`, `config/limits.yaml`, `config/costs.yaml`, SPY as benchmark | Tuning: all available history minus the newest 2 years. Holdout: the newest 2 years, used once on the finalist the owner picks. | `CHARTER.md` s5; ADR-0011, 0019, 0024, 0025 |
 | 2. AI on paper | AI proposes paper trades inside a session; the governor checks them | Live and later data | Data after the model's training cutoff only | `CHARTER.md` s5; ADR-0020 |
 | 3. Paper trading | Full system, live prices, virtual $2,000. A plumbing and gross-failure check, not an edge test (ADR-0037) | Alpaca paper account, free IEX data | At least 1 month | `CHARTER.md` s3, s5; ADR-0006, 0022, 0024, 0037 |
-| 4. Small live stake | $500, broker statement matches the ledger | Real account | Not set | `CHARTER.md` s5; ADR-0006 |
+| 4. Live stake | $2,000 a track, broker statement matches the ledger | Real account | Not set | `CHARTER.md` s5; ADR-0064 |
 
 Stage 4 needs the owner to arm live trading and is blocked on Q6 and Q11 (`CHARTER.md` s4, s9).
 
@@ -87,7 +87,8 @@ Limits (position, per-trade risk, daily stop 3% per ADR-0038) are locked per exp
 | Failed gate | Back one stage (paper fail goes to backtest, live fail goes to paper). The failure counts as an attempt. Not tuned around. Paper rule changes follow the ADR-0036 evidence bar. | ADR-0025; `CHARTER.md` s5 |
 | Same strategy fails the same stage again and again | A reason to revisit that rule | ADR-0025 |
 | No pass 3 months after signing | Forced re-scope by a new ADR | `CHARTER.md` s6; ADR-0021 |
-| Live loss of $125 on the first $500 | Back to paper | `CHARTER.md` s4; ADR-0021 |
+| A live track 22% below its peak ($440 on a fresh $2,000) | That track back to paper | `CHARTER.md` s4; ADR-0064 |
+| A live track worth less than half the money put into it | That track ends for good | `CHARTER.md` s4; ADR-0064 |
 | $2,000 total real losses | Experiment ends | `CHARTER.md` s4; ADR-0005 |
 
 ## Status today

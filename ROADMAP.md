@@ -93,6 +93,6 @@ Stages:
 1. **Historical backtest, rules only.** No AI in the loop. Costs included. Compared with buy and hold. The most recent data is held back and used once. Every attempt is counted; the 50-per-check-in cap is lifted (ADR-0030, supersedes ADR-0024's cap). Newest 2 years held out in a sealed file (ADR-0025, ADR-0039). The gate adds CVaR95 at most 0.75x SPY's (ADR-0035).
 2. **AI component, post-cutoff data only.** A model already knows what happened before its training cutoff, and date fences in the prompt do not reliably stop that. AI decisions are scored only on data after the cutoff and on live data.
 3. **Paper trading.** The full system on live prices with simulated money for at least 1 month (ADR-0006). A plumbing and gross-failure check: at least 30 paper fills, drawdown at most 0.75x SPY, return shortfall inside the tracking-error CI (ADR-0037). The daily loop changes rules only past the ADR-0036 evidence bar.
-4. **Small live stake.** $500, unattended once the owner arms it (ADR-0013). The broker statement is reconciled with the log.
+4. **Live stake.** $2,000 a track, each track after its own gate (ADR-0064), unattended once the owner arms it (ADR-0013). The broker statement is reconciled with the log.
 
 A failed gate sends the work back a stage or triggers the kill criteria. It is not tuned around.

@@ -15,7 +15,7 @@ Follow `docs/interview/RULES.md` for how to ask. This file says what to ask, in 
 
 ## Who picks
 
-- **Owner's money, risk and values** (how much, which assets, how much loss, what success means): give options in a logical order, with trade-offs and what the research found. No favourite. Claude is not a licensed adviser.
+- **Owner's money, risk and values** (how much, which assets, how much loss, what success means): give options in a logical order, with trade-offs and what the research found. Mark a favourite with reason, confidence and what would change it (owner, round 16; RULES 12). Claude is not a licensed adviser.
 - **Engineering and process** (where it runs, tooling, approval mechanics, build order, test method): give a favourite with reason, confidence and what would change it.
 - If a question is both, split it.
 
