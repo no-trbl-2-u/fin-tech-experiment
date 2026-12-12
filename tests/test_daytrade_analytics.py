@@ -133,7 +133,7 @@ def test_a8_one_validated_trade_record_per_round_trip(world):
     for t in rec["trades"]:
         assert shapes.validate("trade", t) == t
     shapes.validate("day", rec["day"])
-    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "passed_over", "missing"} and rec["paper_only"] is True
+    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "passed_over", "departures", "missing"} and rec["paper_only"] is True
 
 
 def test_a8_time_in_trade_exit_kind_and_the_two_delays(world):

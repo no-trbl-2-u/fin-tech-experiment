@@ -237,6 +237,19 @@ def what_changed_block(stamps, why):
             if len(dates) > 1 else "Only one stamped day in the week, so nothing to compare."}, None
 
 
+# ---- departures from the skill (plan 35, chunk 35.22; ADR-0062 item 6) -------------------------------------------------------
+
+def departures_block(by_day, unreadable, why):
+    """The week's departures: their count and their text, in day order. `by_day` is {date: [records]} from the day
+    analytics files' `departures` key, each record already checked; None when no day file carried the key. It feeds no
+    other block and no figure."""
+    if by_day is None:
+        return {"count": None, "days": 0, "unreadable": unreadable, "items": [], "why": why}
+    items = [{"date": d, **rec} for d in sorted(by_day) for rec in by_day[d]]
+    return {"count": len(items), "days": len([d for d in by_day if by_day[d]]), "unreadable": unreadable,
+            "items": items, "why": None}
+
+
 # ---- the whole ---------------------------------------------------------------------------------------------------
 
 def build(read):

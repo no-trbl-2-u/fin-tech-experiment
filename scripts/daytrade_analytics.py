@@ -20,6 +20,10 @@ track's own results folder):
            time) would have made on the day's 1-minute bars from the minute it was seen. A taken candidate is not in it.
            It is a prompt for a question, never a result: it is in no pot, profit, R average or trade count, and `day`,
            `trades` and the pot figure are the same bytes with or without the candidates file.
+  departures  the lines of the day's departures file (results/daytrade/departures/<DATE>.jsonl, read only; ADR-0062
+           item 6): each is {time, step, did, why}, copied as written, in file order. No file is an empty list and no
+           missing row (a day with no departure is the usual day); a line that is not a record is left out and has a
+           missing row. They feed no figure, rule or limit.
   missing  one line for every figure left null: where, which field, and why (a source that was not there). The shapes
            have no room for a reason, so it travels in the file beside them, not inside a record.
 
@@ -48,6 +52,7 @@ sys.path.insert(0, str(ROOT))
 from engine import analytics_shapes as shapes  # noqa: E402
 from engine import envkeys  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
+from engine.daytrade import departures as dtdepartures  # noqa: E402
 from engine.daytrade import pot as potmod  # noqa: E402
 from engine.daytrade import report  # noqa: E402
 from engine.daytrade.calllog import logged  # noqa: E402
@@ -80,6 +85,8 @@ def _parser():
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
     ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
                                                            "candidates/ folder beside analytics/)")
+    ap.add_argument("--departures-dir", default=None, help="the day's departures files (read only; default: the "
+                                                           "departures/ folder beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
                                                                      "its analytics/ subfolder")
     return ap
@@ -393,7 +400,29 @@ def _close_from(spy_bars):
     return time(13, 0) if spy_bars[-1][0].astimezone(NY).time() < time(13, 0) else time(16, 0)
 
 
-def build(records, cfg, day, deps, candidates_path=None):
+def _read_departures(path, miss):
+    """The day's departure records, in file order. A missing file is no departure; a bad line is a `missing` row."""
+    if not path.is_file():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        miss.add("departures", "departures", f"the departures file could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for n, line in enumerate((x for x in text.splitlines() if x.strip()), 1):
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            obj = None
+        if dtdepartures.check_line(obj):
+            out.append({k: obj[k] for k in dtdepartures.FIELDS})
+        else:
+            miss.add(f"departures line {n}", "departures", "the line is not a valid departure record")
+    return out
+
+
+def build(records, cfg, day, deps, candidates_path=None, departures_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     end = report.day_end(day)
@@ -438,8 +467,9 @@ def build(records, cfg, day, deps, candidates_path=None):
         for c in _read_candidates(candidates_path, miss):
             if c["outcome"] in ("skipped", "refused"):
                 passed.append(_hypothetical(c, bars_of, day, w_start, w_end, miss))
+    departures = _read_departures(departures_path, miss) if departures_path is not None else []
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "missing": miss.rows}
+            "passed_over": passed, "departures": departures, "missing": miss.rows}
 
 
 def _write_atomic(path, text):
@@ -466,13 +496,15 @@ def run(a, d, env):
     deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(env), config_path=d.config_path,
                 limits_path=d.limits_path)
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
-    rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl")
+    ddir = Path(a.departures_dir) if a.departures_dir else Path(a.out_dir) / "departures"
+    rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl",
+                departures_path=ddir / f"{day.isoformat()}.jsonl")
     out_dir = Path(a.out_dir) / SUBFOLDER
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "departures": len(rec["departures"]), "missing": len(rec["missing"])}, 0
 
 
 @logged("daytrade_analytics", subcommands=())

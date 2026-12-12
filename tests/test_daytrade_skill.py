@@ -29,7 +29,7 @@ FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"
              r"place_crypto_order", r"robinhood", r"trader-broker", r"(?<![\w-])trader-(?:scanner|news|analyst|entry|exit|budget|risk|broker|alerts|timemachine|pelosi)", r"CLAUDE_SKILL_DIR",
              r"alpaca connector", r"close_position", r"cancel_order", r"cancel_all_orders",
              r"(?<![\w/])(?:scan|entry|exit|size|check|news|facts|broker|alerts|timemachine)\.py"]
-ORDER_SUBS = {"status", "buy", "refresh", "candidates"}
+ORDER_SUBS = {"status", "buy", "refresh", "candidates", "departures"}
 DATA_SUBS = {"clock", "scan", "bars", "quote", "news", "filings"}
 LEDGER_SUBS = {"pull", "push"}
 RECORD_SCRIPTS = {"daytrade_analytics.py", "session_stamp.py", "session_trace.py"}     # spec 40, A16
