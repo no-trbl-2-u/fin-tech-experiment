@@ -28,7 +28,7 @@ These rules are general. Nothing here is about finance. The evidence behind each
 ### Decisions
 
 11. **Give a favourite, with the reason, a confidence level and what would change it.** A bare "recommended" tag is not enough. The favourite goes first in the option list with "(Recommended)" on its label, and the reason goes in its description.
-12. **Do not give a favourite when the decision is about the owner's own money, risk or values, or when the question asks for a fact about the owner.** Say in the question that there is no favourite and why. Lay out the options in a logical order (smallest to largest, least to most risk). Every option still says what the evidence shows and what that answer would change in the project, so the owner is never choosing blind.
+12. **Give a favourite on the owner's own money, risk and values too** (owner, round 16, 2026-12-12; until then these got none). Same form as rule 11: the reason, a confidence level and what would change it. Lay the other options out in a logical order (smallest to largest, least to most risk). Every option still says what the evidence shows and what that answer would change in the project, so the owner is never choosing blind. A question that asks for a fact about the owner gets no favourite.
 13. **For a hard-to-reverse decision, ask for the owner's first instinct in plain chat before showing the options.** A marked favourite pulls answers toward it; asking first keeps the owner's own view on the record.
 14. **Neutral wording.** No adjectives that praise or condemn an option. No "because" clauses that suggest the answer.
 
@@ -72,3 +72,5 @@ These rules are general. Nothing here is about finance. The evidence behind each
 - 2026-12-12, round 15: the owner typed their own rule into a dialog and asked "does that make sense?". What worked: a two-row table in chat with one dollar example for each reading, then the readings as options in the next bundle.
 - 2026-12-12, round 15: rule 13 (first instinct in plain chat) and rule 5 (the dialog for every question) pull apart. Here the owner had stated the instinct unprompted, so no chat question was needed.
 - 2026-12-12, round 15: the play-back and the pre-mortem made a fourth dialog, past rule 10's "about three". The stop conditions of rule 23 were parked (Q-R15-2), not asked.
+- 2026-12-12, round 16: the owner settled the round 15 conflict: a marked favourite, with evidence, on money questions too. Rule 12 is rewritten above. The owner's global copy (`~/.claude/interview-rules.md`) cannot be reached from a cloud session and is now out of step.
+- 2026-12-12, round 16: every option carried a number from a simulation run for the round. What worked: run the numbers for each option before the dialog, so the trade-off lines are in the same units. The numbers shown were not rebuilt by a second agent before the dialog; say so in the notes.

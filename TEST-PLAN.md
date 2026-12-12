@@ -87,7 +87,7 @@ Limits (position, per-trade risk, daily stop 3% per ADR-0038) are locked per exp
 | Failed gate | Back one stage (paper fail goes to backtest, live fail goes to paper). The failure counts as an attempt. Not tuned around. Paper rule changes follow the ADR-0036 evidence bar. | ADR-0025; `CHARTER.md` s5 |
 | Same strategy fails the same stage again and again | A reason to revisit that rule | ADR-0025 |
 | No pass 3 months after signing | Forced re-scope by a new ADR | `CHARTER.md` s6; ADR-0021 |
-| A live track 25% below the money put into it ($500 on $2,000) | That track back to paper | `CHARTER.md` s4; ADR-0064 |
+| A live track 22% below its peak ($440 on a fresh $2,000) | That track back to paper | `CHARTER.md` s4; ADR-0064 |
 | A live track worth less than half the money put into it | That track ends for good | `CHARTER.md` s4; ADR-0064 |
 | $2,000 total real losses | Experiment ends | `CHARTER.md` s4; ADR-0005 |
 

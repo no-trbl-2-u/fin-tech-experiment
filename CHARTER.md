@@ -7,7 +7,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 | Field | Value | Source |
 |---|---|---|
 | Goal | Find a strategy that beats the S&P 500 in simulation and paper trading before any real money moves. In the owner's words: "I'm not trading a dime until we beat the index funds". | ADR-0007, ADR-0018 |
-| The two AI tracks | The stock day trader and the crypto day trader may get real money after the paper stage alone (s5 stage 3), without first beating the S&P 500. The goal above still binds the daily ETF track. | ADR-0064 |
+| The two AI tracks | The stock day trader and the crypto day trader may get real money after the paper stage alone (s5 stage 3) with one more condition, the paper pot worth at least its starting $2,000 at the end of the month that passes, without first beating the S&P 500. The goal above still binds the daily ETF track. | ADR-0064 |
 | Benchmark | An S&P 500 fund (SPY). The S&P 500 test is the only yardstick; the savings-account goal of ADR-0002 is superseded. | ADR-0018 |
 | Meaning of "beat" | After costs, over the same dates: return at least the fund's (0 points behind); largest drop at most 75% of the fund's largest drop (the ceiling); and CVaR95 of daily returns (mean of the worst 5% of days) at most 75% of the fund's. Also reported, not gated: rolling 21-day CVaR95, Ulcer index, worst 21-day return, time under water, Calmar. | ADR-0019, ADR-0035 |
 | The money | Spare. Never needed back. Losing all of it would affect nothing else. | ADR-0002 |
@@ -51,7 +51,7 @@ All live in `config/limits.yaml`, which the risk governor reads. The first three
 | Drawdown halt | At 22% below the equity peak, all buys are blocked until the owner clears it. Sells still allowed. | ADR-0038 |
 | Experiment-wide stop | None. Nothing adds the three tracks' losses together. Until the code changes, `config/limits.yaml` still carries the old $2,000 stop and the governor enforces it for each pot. | ADR-0064 |
 | Track end | A live track worth less than half the money put into it (under $1,000 on $2,000) ends for good. The other tracks carry on. | ADR-0064 |
-| Track stop | A live track 25% below the money put into it ($500 on $2,000) goes back to paper. | ADR-0064 |
+| Track stop | A live track 22% below its peak ($440 on a fresh $2,000) goes back to paper. This is the drawdown halt of this section; on a live track it ends the live run and is not a pause. | ADR-0064, ADR-0038 |
 | Order check | The risk governor, plain code outside the AI, checks every order and fails closed. | ADR-0013 |
 | Live trading | Unattended once armed. Armed by the owner only. Not armed. | ADR-0013 |
 | Kill switch | Disabling the workflow in GitHub; also the `config/STOP` flag. | ADR-0022 |
@@ -98,7 +98,7 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 
 - Maximum order size and orders per day: stand-ins in `config/limits.yaml`.
 - Real-money broker, live keys, live runtime, SMS service, taxes for filing (Q6, Q10 filing side, Q11).
-- How a track returns to real money after a track stop (Q-R15-1). Early-warning signs for a software or broker fault and for a track that went live on luck (Q-R15-2). Which track is "best" for the top-up, and what a "month" is (Q-R15-3).
+- How a track returns to real money after a track stop (Q-R15-1). Early-warning signs for a software or broker fault and for a track that went live on luck (Q-R15-2). Which track is "best" for the top-up, and what a "month" is (Q-R15-3). How a top-up moves a live track's peak (Q-R16-1).
 
 ## 10. Signature
 
