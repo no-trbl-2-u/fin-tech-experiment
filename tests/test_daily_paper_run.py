@@ -1309,3 +1309,104 @@ def test_25_32_the_shipped_paper_rules_file_carries_a_floor_of_one_dollar():
 def test_25_32_a_bad_floor_is_refused(env, bad):
     rules, t = _dust_env(env, bad)
     assert go(env, "--rules", str(rules), trading=t) == 2
+
+
+# --- 31.9 (A?start-cash-repair): the one-time repair of a ledger with fills and no starting-cash note -----------
+
+class RepairTrading(FakeTrading):
+    """A broker with its own order list: coid -> (symbol, side, filled_qty, filled_avg_price). It may send nothing."""
+    def __init__(self, orders, cash):
+        super().__init__(equity=100_000.0)
+        self.acct.cash = str(cash)
+        self.by_coid = orders
+        self.asked = []
+
+    def get_order_by_client_id(self, coid):
+        self.asked.append(coid)
+        if coid not in self.by_coid:
+            raise KeyError(coid)
+        sym, side, q, px = self.by_coid[coid]
+        return NS(id=f"id-{coid}", symbol=sym, side=NS(value=side), filled_qty=str(q),
+                  filled_avg_price=None if px is None else str(px), status=NS(value="filled"))
+
+    def submit_order(self, order_data):
+        raise AssertionError("the repair sent an order")
+
+    def cancel_order_by_id(self, *a, **k):
+        raise AssertionError("the repair cancelled an order")
+
+
+def _repair_ledger(env, note=False):
+    (env / "p").mkdir(exist_ok=True)
+    led = Ledger(env / "p" / "ledger.jsonl")
+    if note:
+        led.append("note", {"msg": "starting_cash", "usd": 2000.0, "broker": "alpaca_paper", "account_usd": 100_000.0})
+    for coid in ("o0", "o1"):
+        led.append("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 1.0}, "broker": "alpaca_paper",
+                             "client_order_id": coid})
+        led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0, "broker": "alpaca_paper",
+                            "client_order_id": coid})
+
+
+def _good_repair_broker():
+    return RepairTrading({"o0": ("SPY", "buy", 1.0, 100.0), "o1": ("SPY", "buy", 1.0, 100.0)}, cash="99800.00")
+
+
+def test_a31_9_the_repair_flag_writes_the_note_sends_no_order_and_reads_no_bars(env, capsys):
+    _repair_ledger(env)
+    t = _good_repair_broker()
+
+    class NoBars:
+        def get_stock_bars(self, req):
+            raise AssertionError("the repair fetched bars")
+    assert go(env, "--repair-starting-cash", trading=t, data=NoBars()) == 0
+    (n,) = _notes(env, "starting_cash")
+    assert n["repair"] is True and n["fills_checked"] == 2 and n["account_usd"] == 100_000.0 and n["usd"] == 2000.0
+    assert t.submitted == [] and "no order sent" in capsys.readouterr().out
+    assert [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")].count("order") == 2     # none added
+
+
+def test_a31_9_after_the_repair_the_next_run_reconciles_ok(env, capsys):
+    _repair_ledger(env)
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 0
+    capsys.readouterr()
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 2.0, 100.0)])
+    t.acct.cash = "99800.00"
+    assert go(env, trading=t, data=FlatData(100.0)) == 0
+    assert _recs(env)[-1]["ok"] is True and "reconcile: ok, 2 paper fills" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("orders,cash", [
+    ({"o0": ("SPY", "buy", 1.0, 101.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),      # wrong price
+    ({"o0": ("SPY", "buy", 2.0, 100.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),      # wrong quantity
+    ({"o0": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),                                         # no answer for o1
+])
+def test_a31_9_an_unmatched_fill_refuses_exit_2_and_writes_nothing(env, capsys, orders, cash):
+    _repair_ledger(env)
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    t = RepairTrading(orders, cash)
+    assert go(env, "--repair-starting-cash", trading=t) == 2
+    assert "REFUSED" in capsys.readouterr().err and _notes(env, "starting_cash") == []
+    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before and t.submitted == []
+
+
+def test_a31_9_the_repair_refuses_when_a_note_exists_or_there_is_no_fill(env, capsys):
+    _repair_ledger(env, note=True)
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 2
+    assert len(_notes(env, "starting_cash")) == 1
+    (env / "p" / "ledger.jsonl").unlink()
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 2
+    assert _notes(env, "starting_cash") == []
+
+
+def test_a31_9_the_repair_cannot_be_combined_with_submit(env, capsys):
+    _repair_ledger(env)
+    t = _good_repair_broker()
+    assert go(env, "--repair-starting-cash", "--submit", trading=t) == 2
+    assert _notes(env, "starting_cash") == [] and t.submitted == []
+
+
+def test_a31_9_a_normal_run_does_not_repair(env):
+    _repair_ledger(env)
+    assert go(env, trading=Strict(equity=100_000.0)) in (0, 2)
+    assert _notes(env, "starting_cash") == []

@@ -8,6 +8,9 @@ It compares them with the broker's and returns a Report. The report is appended 
 ledger as kind "reconcile" unless record=False. Read-only against the broker. The record carries
 "fills", the number of fill records it was rebuilt from (31.2); a record written before that has none.
 
+A repair (31.9, D?start-cash-repair): repair_starting_cash writes the starting-cash note on a ledger that has
+fills and no note, once, only when every fill is matched by the broker's own fill list (see its docstring).
+
 A slice (24.21, S5-E): the ledger holds the fills of a small slice (say $2,000) of a bigger account (say
 $100,000), so the broker's cash is the account's. With the account's cash at the start (the argument
 account_starting_cash, or "account_usd" on the starting_cash note) the broker's cash is read as the slice's:
@@ -15,6 +18,7 @@ broker cash less account_starting_cash plus the slice's starting cash. Without i
 """
 import math
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 
 
 @dataclass
@@ -142,3 +146,135 @@ def reconcile_broker(ledger, broker, tolerance, starting_cash=None, **kw):
         starting_cash = getattr(broker, "starting_cash", None)
     return reconcile(ledger, broker.positions(), broker.cash(), tolerance,
                      starting_cash=starting_cash, **kw)
+
+
+# --- 31.9 (A?start-cash-repair): a one-time repair of a ledger with fills and no starting-cash note ---------------
+REPAIR_QTY_TOLERANCE = Decimal("0.000001")     # shares: the same default as reconcile's qty_tolerance
+REPAIR_PRICE_TOLERANCE = Decimal("0.0001")     # USD a share: a hundredth of a cent, for the average of partial fills
+
+
+@dataclass
+class RepairResult:
+    ok: bool
+    reasons: list = field(default_factory=list)    # why it refused; empty when ok
+    fills_checked: int = 0
+    account_usd: Decimal = None                    # the account's cash worked back to before the first fill
+
+
+def _dec(v):
+    """Decimal of a finite number (never of a bool), else None."""
+    if type(v) is bool or v is None:
+        return None
+    try:
+        d = Decimal(str(v))
+    except (InvalidOperation, ValueError):
+        return None
+    return d if d.is_finite() else None
+
+
+def _plain_symbol(s):
+    return str(s).replace("/", "")
+
+
+def slice_order_ids(ledger, broker):
+    """The client order ids the broker is asked about for a repair: every fill's, and every `order` record's of
+    this broker that has not ended without reaching it (a `refusal`, or an `order_final` of status not_received).
+    The caller reads each from the broker and passes them to repair_starting_cash."""
+    ids, ended, filled = [], set(), set()
+    for r in ledger:
+        p = r["payload"]
+        coid = p.get("client_order_id")
+        if p.get("broker") != broker or not coid:
+            continue
+        if r["kind"] == "refusal" or (r["kind"] == "note" and p.get("msg") == "order_final"
+                                      and p.get("status") == "not_received"):
+            ended.add(coid)
+        elif r["kind"] in ("order", "fill"):
+            if coid not in ids:
+                ids.append(coid)
+            if r["kind"] == "fill":
+                filled.add(coid)
+    return [c for c in ids if c not in ended or c in filled]
+
+
+def repair_starting_cash(ledger, broker_orders, broker_cash, usd, broker=None, record=True):
+    """Write the starting-cash note on a ledger that has fills and no note (D142 keeps a note from being guessed;
+    this is its one exception, D?start-cash-repair). It writes only when every fill of `broker` in the ledger is
+    matched by the broker's own list: broker_orders maps each client order id to {"symbol", "side", "qty",
+    "price"}, the order's cumulative fill at the broker (qty 0 and price None when nothing filled). The ledger's
+    fills of one order add up to that order's fill (quantity within 1e-6 share, price within 0.0001 USD). Any
+    ledger fill with no client order id or no broker order, any broker fill the ledger lacks (an order of the slice
+    that filled more or other than its fills say), any slice order the broker gave no answer for, a note already
+    there (for this broker or none), no fill at all, or a broker cash that is not a finite number, refuses and
+    writes nothing. The note is `starting_cash` with usd (the slice's), the broker tag, account_usd (the broker's
+    cash worked back to before the first fill: cash now, plus what the fills spent, less what they returned, plus
+    fees), `repair: true` and `fills_checked`. Money is Decimal. Sends nothing to the broker; the caller reads it."""
+    why = []
+    for r in ledger:
+        p = r["payload"]
+        if r["kind"] == "note" and p.get("msg") == "starting_cash" and p.get("broker") in (None, broker):
+            why.append("a starting-cash note already exists: nothing to repair")
+            break
+    cash = _dec(broker_cash)
+    if cash is None:
+        why.append("the broker's cash is not a finite number")
+    usd_d = _dec(usd)
+    if usd_d is None or usd_d <= 0:
+        why.append("the slice's starting cash is not a positive number")
+    fills = [r["payload"] for r in ledger if r["kind"] == "fill" and (broker is None or r["payload"].get("broker") == broker)]
+    if not fills:
+        why.append("the ledger has no fill: D142's normal path writes the note")
+    if why:
+        return RepairResult(False, why)
+    by_order, spent = {}, Decimal(0)
+    for p in fills:
+        coid = p.get("client_order_id")
+        q, px = _dec(p.get("qty")), _dec(p.get("price"))
+        fee = _dec(p.get("fee", 0) or 0)
+        mult = _dec(p.get("multiplier", 1) or 1)
+        if not coid or q is None or px is None or fee is None or mult is None or p.get("side") not in ("buy", "sell"):
+            why.append(f"a ledger fill is unreadable or has no client order id ({p.get('symbol')} {p.get('side')})")
+            continue
+        e = by_order.setdefault(coid, {"symbol": _plain_symbol(p.get("symbol")), "side": p["side"], "qty": Decimal(0),
+                                       "notional": Decimal(0), "n": 0, "mixed": False})
+        if (e["symbol"], e["side"]) != (_plain_symbol(p.get("symbol")), p["side"]):
+            e["mixed"] = True
+        e["qty"] += q
+        e["notional"] += q * px
+        e["n"] += 1
+        sign = 1 if p["side"] == "buy" else -1
+        spent += sign * q * mult * px + fee
+    ids = set(slice_order_ids(ledger, broker)) | set(by_order)
+    for coid in sorted(ids):
+        b = broker_orders.get(coid) if isinstance(broker_orders, dict) else None
+        e = by_order.get(coid)
+        if b is None:
+            why.append(f"the broker gave no answer for order {coid}")
+            continue
+        bq = _dec(b.get("qty"))
+        bp = _dec(b.get("price")) if b.get("price") is not None else None
+        if bq is None or bq < 0 or (bq > 0 and (bp is None or bp <= 0)):
+            why.append(f"order {coid}: the broker's fill is not readable")
+            continue
+        if e is None:
+            if bq > 0:
+                why.append(f"order {coid}: the broker filled {bq} and the ledger has no fill for it")
+            continue
+        if e["mixed"] or (e["symbol"], e["side"]) != (_plain_symbol(b.get("symbol")), str(b.get("side")).lower()):
+            why.append(f"order {coid}: symbol or side differs from the broker's")
+        elif abs(e["qty"] - bq) > REPAIR_QTY_TOLERANCE:
+            why.append(f"order {coid}: the ledger's fills add up to {e['qty']}, the broker's to {bq}")
+        elif e["qty"] > 0 and abs(e["notional"] / e["qty"] - bp) > REPAIR_PRICE_TOLERANCE:
+            why.append(f"order {coid}: the ledger's average price is {e['notional'] / e['qty']:.6f}, the broker's {bp}")
+    if why:
+        return RepairResult(False, why)
+    acct = cash + spent
+    if acct <= 0:
+        return RepairResult(False, [f"the account's cash worked back is {acct}, not a positive number"])
+    if record:
+        note = {"msg": "starting_cash", "usd": float(usd_d), "account_usd": float(acct), "repair": True,
+                "fills_checked": len(fills)}
+        if broker:
+            note["broker"] = broker
+        ledger.append("note", note)
+    return RepairResult(True, [], len(fills), acct)
