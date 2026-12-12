@@ -343,7 +343,7 @@ BAD_IDEAS = {
     "names a limit": (json.dumps({**IDEA, "test": "Raise max_position_pct to 50."}).encode(), "idea: test: "),
     "window in the holdout": (json.dumps({**IDEA, "test_window_end": "2024-12-03"}).encode(),
                               "idea: test_window_end: "),
-    "blocked symbol": (json.dumps({**IDEA, "symbols": ["ANT"]}).encode(), "idea: symbols: "),
+    "blocked symbol": (json.dumps({**IDEA, "symbols": ["ZZZT"]}).encode(), "idea: symbols: "),
     "existing type": (json.dumps({**IDEA, "strategy_name": "tsmom"}).encode(), "idea: strategy_name: "),
     "two lines": (json.dumps({**IDEA, "title": "a\n### [ ] [score 9.9] b"}).encode(), "idea: title: "),
     "other date": (json.dumps({**IDEA, "date": "2026-12-08"}).encode(), "idea: date: "),
@@ -351,7 +351,8 @@ BAD_IDEAS = {
 
 
 @pytest.mark.parametrize("why", sorted(BAD_IDEAS))
-def test_a_refused_idea_is_exit_2_and_nothing_is_written(box, capsys, why):
+def test_a_refused_idea_is_exit_2_and_nothing_is_written(box, capsys, why, monkeypatch):
+    monkeypatch.setattr(ideas.governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))   # empty since ADR-0061; ZZZT is made up
     raw, start = BAD_IDEAS[why]
     was = snap(box)
     assert run(box, raw=raw, day=DAY) == 2

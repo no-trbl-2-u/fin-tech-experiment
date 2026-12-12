@@ -6,7 +6,7 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 |---|---|---|
 | [0001](0001-research-is-reference-not-decisions.md) | Research is reference material, not decisions | Accepted |
 | [0002](0002-goal-small-steady-gains.md) | The goal is small, steady gains | Accepted; yardstick superseded by 0018 |
-| [0003](0003-anthropic-shares-off-limits.md) | The owner's Anthropic shares are off limits | Accepted |
+| [0003](0003-anthropic-shares-off-limits.md) | The owner's Anthropic shares are off limits | Superseded by ADR-0061 |
 | [0004](0004-build-against-alpaca-practice-account.md) | Build and test against Alpaca's practice account first | Accepted |
 | [0005](0005-budget-and-permanent-stop.md) | Budget $2,000, refills at the owner's discretion, permanent stop at $2,000 lost | Accepted |
 | [0006](0006-first-live-stake.md) | First live stake $500, after at least one month of paper trading | Accepted |
@@ -63,3 +63,5 @@ One file per decision. Copy `0000-template.md`, take the next number, and set th
 | [0058](0058-paper-slice-compounds-from-its-own-equity.md) | The daily paper slice is a $2,000 starting stake that compounds: orders are sized from the slice's own equity; changes ADR-0024 | Proposed (owner's answer, 2026-12-11) |
 | [0059](0059-weekly-review.md) | A weekly review: a script adds up the week for the three paper tracks and the running costs, a scheduled session builds one page with a combined view, a retro and at most 5 suggestions; it changes nothing | Proposed (owner's answers, 2026-12-11) |
 | [0060](0060-public-repo-trusted-authors.md) | The repository can go public: agents read only the owner's and Claude's issues, and a pull request from anyone else waits for the owner's approval (`author-gate`) | Proposed (owner's answer, 2026-12-11) |
+| [0061](0061-ant-trades-like-any-other-stock.md) | ANT trades like any other stock; no symbol is blocked by name; supersedes ADR-0003 | Accepted (owner, 2026-12-12) |
+| [0062](0062-day-trader-may-sell-by-its-own-judgment.md) | The stock day trader may sell a position by its own judgment, to free cash for a trade it judges better | Proposed (owner's answer, 2026-12-12) |

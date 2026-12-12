@@ -38,7 +38,7 @@ One person: the owner. Spare money, about one hour a week once runs are weekly (
 
 **Later, and only by the owner's ADR:** the live adapter, a real-money broker, live keys, the first $500 stake (`CHARTER.md` s2, s3, s9).
 
-**Never:** news trading (ADR-0012). Any trade in ANT (ADR-0003). Shorting, until a buy-only strategy passes stage 1 (ADR-0010). An agent placing a real order or moving money.
+**Never:** news trading (ADR-0012). Shorting, until a buy-only strategy passes stage 1 (ADR-0010). An agent placing a real order or moving money.
 
 ## Stack
 

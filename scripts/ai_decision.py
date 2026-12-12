@@ -11,7 +11,7 @@ Exit 2: refused; one line on stderr naming the field; nothing written. The sessi
         not a session, or a field is bad.
 
 The script stamps `written_at` itself, from its own clock, and there is no flag to set the time,
-to overwrite, or to skip a check. A symbol must be SPY, the symbol of the rule in use (--rules) or a candidate's (--candidates); ANT is always refused. The decision file is never
+to overwrite, or to skip a check. A symbol must be SPY, the symbol of the rule in use (--rules) or a candidate's (--candidates); a symbol in governor.ALWAYS_BLOCKED (empty since ADR-0061) is always refused. The decision file is never
 written by hand.
 
 Paper only: the file is the only output. No market data, no outside call, no order.

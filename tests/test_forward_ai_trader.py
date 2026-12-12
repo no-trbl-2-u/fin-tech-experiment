@@ -234,9 +234,11 @@ def test_a_file_that_is_not_a_decision_gives_no_entry_and_a_note(tmp_path):
     assert refused(tmp_path, folder).startswith("decision log refused: notes.txt: file")
 
 
-def test_the_blocked_symbol_is_refused_before_any_bar_is_read(tmp_path):
+def test_the_blocked_symbol_is_refused_before_any_bar_is_read(tmp_path, monkeypatch):
+    from engine import ai_trader
+    monkeypatch.setattr(ai_trader, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))   # empty since ADR-0061; ZZZT is made up
     fwd = setup(tmp_path)
-    blocked = "".join(("A", "N", "T"))
+    blocked = "ZZZT"
     note = refused(tmp_path, log(tmp_path, (fwd[1], {blocked: 0.1})))
     assert note.startswith(f"decision log refused: {fwd[1].isoformat()}.json: targets: {blocked}: always blocked")
 

@@ -65,7 +65,7 @@ What a later reader of the candidates file does with the words is outside this m
 1. **Malformed.** Not a JSON object; a field missing (`<field>: missing`); a field that is not one of the nine (`unknown fields: [...]`); a field of the wrong type, form or length, as in the table and under "Text".
 2. **A type that already exists.** A `strategy_name` in `engine.paper_rules.STRATEGIES` (today `buyhold`, `trend`, `trend_weekly`, `tsmom`, `regime`). What the allowed rules can already express is a rule change for the loop to make, not an idea. The set is read when `check` runs, so a type added later is refused from then on.
 3. **A test that reaches the holdout.** A `test_window_end` after 2024-12-02. Tests run on the tuning window only; the holdout (2024-12-03 to 2026-12-02) stays sealed.
-4. **A blocked symbol.** A symbol in `engine.governor.ALWAYS_BLOCKED` (today `ANT`: `CHARTER.md` s2, ADR-0003).
+4. **A blocked symbol.** A symbol in `engine.governor.ALWAYS_BLOCKED` (empty since ADR-0061, which superseded ADR-0003; the mechanism stays, so no real symbol is refused today).
 5. **A symbol of the wrong shape.** Each symbol is put through `engine.paper_rules.check`, the check the paper bot uses: one US equity ticker, capitals only, 5 letters at most. The shape is not copied into this module.
 6. **Words that name a limit, the governor or the holdout.** See the next section.
 
@@ -104,7 +104,7 @@ Both work on strings. Neither opens a file.
 
 ## Not covered
 
-- **Scope the charter sets that this code does not screen.** Only the block list and the phrases above are enforced. An idea that proposes shorting, leverage, options, crypto, news or other non-price data, or a paid data source, passes this check when its fields are well formed (`CHARTER.md` s2 and s3 decide those; the plan asks the code for the block list and the word screen only). `ANT` written in a text field, not in `symbols`, also passes. These are for review at `/oversight`.
+- **Scope the charter sets that this code does not screen.** Only the block list and the phrases above are enforced. An idea that proposes shorting, leverage, options, crypto, news or other non-price data, or a paid data source, passes this check when its fields are well formed (`CHARTER.md` s2 and s3 decide those; the plan asks the code for the block list and the word screen only). A blocked symbol written in a text field, not in `symbols`, also passes. These are for review at `/oversight`.
 - Whether the idea is new in substance. Only the name is compared with `STRATEGIES`. A rule the four types can already express, filed under a new name, passes.
 - Whether an earlier idea used the same `strategy_name`. `engine/idea.py` does not know; the runner does, from the ideas log ("Filing an idea"). Two ideas with the same `title` and different names are both filed.
 - Whether `date` is a trading day, or after the last idea. `engine/idea.py` takes any real date; `scripts/loop_idea.py` refuses one after today's New York date ("Filing an idea").
@@ -238,7 +238,7 @@ Made-up records built in the test; no network, no git, no broker call, no model 
 
 - The format: the example above is accepted and returned as the same object; the nine fields; each field missing; an unknown field; a record that is not an object.
 - Each field refused by name: bad dates; a title, rule, evidence, test or source that is empty, not a string, has a line break, a tab, a zero-width space, a line separator, a space at an end, half a surrogate pair, or is one character over its limit, and one at its limit accepted; `source` `null` accepted; `evidence` without a digit; `strategy_name` in the wrong form or too long.
-- A1, the refusals the plan names: every name in `STRATEGIES`, and one added to it inside the test; a `test_window_end` the day after 2024-12-02, later ones, and that day itself accepted; `ANT` among the symbols; symbols of the wrong shape, repeated, none, too many, not a list; a limit key, the governor and the holdout, each in each string field; every phrase the code screens for, in its plain form, in capitals and with other joins; a key the governor gains inside the test; `model` and `harmed` accepted; the rewordings this section says pass, passing.
+- A1, the refusals the plan names: every name in `STRATEGIES`, and one added to it inside the test; a `test_window_end` the day after 2024-12-02, later ones, and that day itself accepted; a made-up blocked symbol (`ZZZT`, which the test puts in `ALWAYS_BLOCKED` itself) among the symbols; symbols of the wrong shape, repeated, none, too many, not a list; a limit key, the governor and the holdout, each in each string field; every phrase the code screens for, in its plain form, in capitals and with other joins; a key the governor gains inside the test; `model` and `harmed` accepted; the rewordings this section says pass, passing.
 - Text is data: shell and markup text is returned unchanged; a refusal's message does not repeat it; the module's source imports nothing that runs a process or opens a file.
 - Serialisation: the field order, the bytes, the same string for any key order, the round trip, non-ASCII text kept, and each kind of bad input to `loads`.
 - This file names every screened phrase and every length limit the code holds.

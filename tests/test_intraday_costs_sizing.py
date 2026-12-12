@@ -161,7 +161,9 @@ def test_latch_fields_reach_the_governor():
 
 
 def test_blocked_symbol_is_refused():
-    assert plan(20.00, 19.50, symbol="ANT").skip == sim.GOVERNOR_REFUSED
+    blocked = dict(LIMITS, blocked_symbols=["ZZZT"])             # ADR-0061: the real file blocks nothing; ZZZT is made up
+    assert plan(20.00, 19.50, symbol="ZZZT", limits=blocked).skip == sim.GOVERNOR_REFUSED
+    assert plan(20.00, 19.50, symbol="ANT").skip is None         # ANT is an ordinary stock now
 
 
 def test_tally_counts_the_order_skips():

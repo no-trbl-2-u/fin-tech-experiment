@@ -164,11 +164,12 @@ def test_full_tie_on_both_ranks_cannot_happen_so_gap_then_symbol_decides():
     assert names(scan_day(DAY, list(spec), build(spec), blocked=())) == ["AAA", "BBB", "CCC"]
 
 
-def test_blocked_symbols_never_taken():
+def test_blocked_symbols_never_taken(monkeypatch):
+    monkeypatch.setattr(scan.governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))   # empty since ADR-0061; ZZZT is made up
     spec = known_spec()
-    spec["ANT"] = dict(day_open=12.0, bar=12.0, vol=9_000_000)      # would win: huge gap and volume
+    spec["ZZZT"] = dict(day_open=12.0, bar=12.0, vol=9_000_000)     # would win: huge gap and volume
     got = scan_day(DAY, list(spec), build(spec), blocked=())
-    assert "ANT" not in names(got)                                    # ALWAYS_BLOCKED holds with an empty list
+    assert "ZZZT" not in names(got)                                   # ALWAYS_BLOCKED holds with an empty list
     got2 = scan_day(DAY, list(spec), build(spec), blocked=["bbb"])
     assert "BBB" not in names(got2)
 
@@ -176,7 +177,18 @@ def test_blocked_symbols_never_taken():
 def test_blocked_list_is_read_from_limits_yaml():
     from pathlib import Path
     limits = Path(scan.__file__).resolve().parent.parent.parent / "config" / "limits.yaml"
-    assert "ANT" in scan.blocked_from_limits(limits)
+    assert scan.blocked_from_limits(limits) == []                     # ADR-0061: the real file blocks nothing
+
+
+def test_blocked_list_is_read_from_a_limits_file_that_names_one(tmp_path):
+    import yaml
+    from pathlib import Path
+    real = Path(scan.__file__).resolve().parent.parent.parent / "config" / "limits.yaml"
+    d = yaml.safe_load(real.read_text(encoding="utf-8"))
+    d["blocked_symbols"] = ["ZZZT"]
+    p = tmp_path / "limits.yaml"
+    p.write_text(yaml.safe_dump(d), encoding="utf-8")
+    assert scan.blocked_from_limits(p) == ["ZZZT"]
 
 
 def test_blocked_is_required():

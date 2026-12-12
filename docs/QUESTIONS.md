@@ -27,5 +27,5 @@ A question stays here until an ADR or the charter settles it.
 | Q2 | Is Robinhood the right broker? | ADR-0004 (accepted): build against Alpaca's practice account first. |
 | Q3 | Approval mode | ADR-0013 (accepted): unattended from the start. |
 | Q5 | Is crypto in scope, and through which venue? | ADR-0010 (accepted): paper only at first, on Alpaca. |
-| Q1 | How are the Anthropic shares kept out of the bot's reach? | Owner gave the symbol ANT (2026-12-02). Governor blocks ANT and options on ANT (`config/limits.yaml`). The bot is never connected to the account holding the shares (ADR-0004). |
+| Q1 | How are the Anthropic shares kept out of the bot's reach? | Owner gave the symbol ANT (2026-12-02). Governor blocks ANT and options on ANT (`config/limits.yaml`). The bot is never connected to the account holding the shares (ADR-0004). Superseded 2026-12-12 by ADR-0061: ANT is no longer blocked; the shares stay at a broker this system has no order path to. |
 | Q8 | Which yardstick rules? | ADR-0018 (accepted): S&P 500 only. |

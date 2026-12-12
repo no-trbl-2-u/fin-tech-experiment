@@ -260,7 +260,8 @@ def test_a_refusal_is_counted_with_its_reasons_and_never_retried():
 
 
 def test_a_blocked_symbol_is_refused_by_the_governor():
-    assert plan(100.0, 98.4, symbol="ANT/USD").skip == cs.GOVERNOR_REFUSED
+    blocked = dict(LIMITS, blocked_symbols=["ZZZT"])             # ADR-0061: the real file blocks nothing; ZZZT is made up
+    assert plan(100.0, 98.4, symbol="ZZZT/USD", limits=blocked).skip == cs.GOVERNOR_REFUSED
 
 
 def test_a_derisked_pot_is_held_to_the_halved_cap():

@@ -11,10 +11,9 @@ armed: false                  # live is refused unless this is exactly true (own
 allow_short: false            # ADR-0010: shorting excluded for now
 allowed_asset_classes: [us_equity, crypto, us_option]   # ADR-0010
 
-# ADR-0003: owner's Anthropic shares are off limits. Owner gave the symbol: ANT
-# (Alpaca: "Anthropic, PBC Class A Common Stock", NASDAQ, checked 2026-12-02).
-# Matching is case-insensitive; option contracts on a blocked underlying are blocked too.
-blocked_symbols: [ANT]
+# ADR-0061 (owner, 2026-12-12) lifted ADR-0003's block on ANT: no symbol is blocked by name.
+# A symbol listed here is refused, and so are option contracts on it. Matching is case-insensitive.
+blocked_symbols: []
 
 max_position_pct: 100         # SHAKEDOWN ONLY: lets a single-ETF strategy hold 100%
 max_order_usd: 100000        # SHAKEDOWN ONLY: no order-size cap, so re-entry after growth is not refused

@@ -129,7 +129,7 @@ def _check_targets(t, symbols):
         if not isinstance(sym, str) or not sym.isascii() or not sym.isalpha() or not sym.isupper() or len(sym) > 5:
             raise AITraderError("targets", f"{sym!r}: a symbol is one US equity ticker, capitals only, at most 5")
         if sym in ALWAYS_BLOCKED:
-            raise AITraderError("targets", f"{sym}: always blocked (CHARTER.md s2, ADR-0003)")
+            raise AITraderError("targets", f"{sym}: always blocked (governor.ALWAYS_BLOCKED)")
         try:
             finite = not isinstance(share, (int, float)) or math.isfinite(share)
         except OverflowError:                   # a whole number too big for a float
@@ -151,8 +151,8 @@ def _check_targets(t, symbols):
 def check(decision, symbols=None, name=None):
     """Return `decision` if it is a valid decision file's object, else raise AITraderError.
 
-    `symbols`: the allowed set (`allowed_symbols`); None skips that one check (ANT is refused
-    either way). `name`: the file's name; when given, `session` must match it.
+    `symbols`: the allowed set (`allowed_symbols`); None skips that one check (a symbol in
+    governor.ALWAYS_BLOCKED, empty since ADR-0061, is refused either way). `name`: the file's name; when given, `session` must match it.
     """
     d = decision
     if not isinstance(d, dict):

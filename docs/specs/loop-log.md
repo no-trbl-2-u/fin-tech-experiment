@@ -932,7 +932,7 @@ With the flag, and a log that can be scored, `results` has one more entry, after
 - The earliest possible fill is at the open of the second forward day. The targets for session D are answered at the close of the session before D and fill at D's open, and the first forward day has no close before it in the run. A decision file for the first forward day (2026-12-03) is never used.
 - A day with no file holds. A file with `targets` `{}` sells everything. Before the first replayed file the account is cash, so the curve starts flat at 2000.
 - `series` and `opens` take in each symbol the replay loads, like a rule's symbol. Most are there already: the writer only allows SPY, the rule in use and the candidates.
-- The forward simulation does not apply the writer's allowed-symbols list again (`load_dir` is called without it). The candidates change over time, and a file written last month may name a symbol that is no longer one; refusing it would drop the whole log. A symbol needs bars, nothing more. ANT is refused by `load_dir` whatever the list.
+- The forward simulation does not apply the writer's allowed-symbols list again (`load_dir` is called without it). The candidates change over time, and a file written last month may name a symbol that is no longer one; refusing it would drop the whole log. A symbol needs bars, nothing more. A symbol in `governor.ALWAYS_BLOCKED` (empty since ADR-0061) is refused by `load_dir` whatever the list.
 
 ```json
 {"kind": "ai_trader", "rule": null, "label": "AI trader", "current": false, "...": "...",
@@ -954,7 +954,7 @@ A bad log never costs the rules their results. In each case below there is no AI
 |---|---|
 | The folder is not there | `decision log refused: dir: <folder> is not a folder` |
 | The folder is empty | `no decision file in the folder` |
-| `load_dir` refuses a file (a bad field, a late `written_at`, ANT, an entry that is not `YYYY-MM-DD.json`) | `decision log refused: <file>: <field>: <what>`, the `AITraderError`'s own message. One bad file drops the whole log: no file is skipped. |
+| `load_dir` refuses a file (a bad field, a late `written_at`, a blocked symbol, an entry that is not `YYYY-MM-DD.json`) | `decision log refused: <file>: <field>: <what>`, the `AITraderError`'s own message. One bad file drops the whole log: no file is skipped. |
 | No forward days | `no forward days yet` |
 | There are files, and none can be replayed (for example only one for the first forward day) | `no decision file can be replayed yet: ` and the list below |
 | A symbol of a replayed file has no bars file that can be read | `<SYMBOL>: no bars file that can be read` |

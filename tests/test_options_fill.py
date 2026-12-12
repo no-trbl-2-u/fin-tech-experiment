@@ -100,13 +100,14 @@ def test_each_fill_point(tmp_path, fp, move):
     assert fill_price(10.0, "buy", fp, 0.063) == pytest.approx(10 * (1 + move))
 
 
-def test_an_ant_option_is_refused_by_the_governor(tmp_path):
-    b, led = mk(tmp_path)
+def test_an_option_on_a_blocked_symbol_is_refused_by_the_governor(tmp_path):
+    # ADR-0061: nothing real is blocked; the test blocks the made-up ZZZT through the limits dict
+    b, led = mk(tmp_path, limits=relaxed_limits(blocked_symbols=["ZZZT"]))
     run_to(b, 22)
-    for sym in ("ANT240315C00100000", "ANT   240315P00100000"):
+    for sym in ("ZZZT240315C00100000", "ZZZT  240315P00100000"):
         r = b.submit(Order(sym, "buy", 1, est_price=1.0, asset_class="us_option", signal_date=DAYS[21]))
         assert isinstance(r, Rejection) and r.source == "governor"
-        assert any("ADR-0003" in x for x in r.reasons)
+        assert any("blocked" in x for x in r.reasons)
     assert b.positions() == {} and b.cash() == 100_000
 
 
