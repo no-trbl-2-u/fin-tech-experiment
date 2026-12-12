@@ -447,6 +447,65 @@ def test_a_sell_that_fills_in_two_parts_over_50_seconds_is_followed_and_the_run_
     assert not [r for r in world.records() if r["payload"].get("msg") == "flatten_alert"]
 
 
+def _reads_fail_after_the_sell(world, fails):
+    """After a sell is sent the account's order listing raises for the next `fails` reads (None: every read)."""
+    n = {"i": 0}
+    orig = world.acct.get_orders
+
+    def get_orders(filter=None):
+        if world.acct.submitted:
+            n["i"] += 1
+            if fails is None or n["i"] <= fails:
+                raise RuntimeError("boom")
+        return orig(filter)
+    world.acct.get_orders = get_orders
+
+
+def test_one_failed_read_in_the_follow_is_counted_and_the_sells_are_still_followed(world):
+    """31.9: a transient read error must not abort the follow; the run still ends on a successful read."""
+    o = world.acct.bracket("DAL", 3)
+    world.seed_ledger(o)
+    world.acct.sell_mode = "drip"
+    world.acct.drip = [(20, 1), (50, 3)]
+    _reads_fail_after_the_sell(world, 1)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and out["follow_read_errors"] >= 1, out["outcome"]
+    assert out["left"] == {"orders": [], "order_ids": [], "positions": {}}
+    assert sum(world.sleeps) >= 50
+
+
+def test_a_follow_that_never_reads_says_failed_with_its_own_code_never_flat(world, clock):
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    _reads_fail_after_the_sell(world, None)
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "failed" and "follow_read_failed" in out["codes"]
+    assert out["sent"] is True and out["sold"] and out["follow_read_errors"] >= 2
+    assert out["left"] is None and "flattened" not in json.dumps(out["outcome"])
+    assert clock.t.astimezone(fl.NY).time() >= dtconfig.REGULAR_CLOSE      # it kept trying until the window ended
+    assert len(world.sleeps) < 400                                          # and the loop is bounded
+    note = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_run"][-1]
+    assert note["outcome"] == "failed"
+
+
+def test_a_follow_whose_last_reads_fail_judges_by_the_last_successful_read(world):
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    n = {"i": 0}
+    orig = world.acct.get_orders
+
+    def get_orders(filter=None):
+        if world.acct.submitted:
+            n["i"] += 1
+            if n["i"] >= 3:
+                raise RuntimeError("boom")
+        return orig(filter)
+    world.acct.get_orders = get_orders
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open" and out["left"]["orders"]
+    assert out["follow_read_errors"] >= 1
+
+
 def test_the_follow_stops_at_the_close_and_then_it_judges(world, clock):
     """Window's end: a sell that never fills is followed until the close (16:00), not for ever, then left_open."""
     two_tracks(world)
