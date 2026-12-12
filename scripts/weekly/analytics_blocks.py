@@ -299,6 +299,56 @@ def sold_early_block(by_day, unreadable, why):
             "n_replacement": n_rep, "items": items, "why": None, "note": note}
 
 
+# ---- the crypto estimates (37.15) ---------------------------------------------------------------------------------
+
+def _num_or_none(x):
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
+def _count(x):
+    return isinstance(x, int) and not isinstance(x, bool) and x >= 0
+
+
+def estimates_ok(blk):
+    """True when a day file's `estimates` block has the fields this block reads."""
+    if not isinstance(blk, dict) or not isinstance(blk.get("recorded"), bool) or not isinstance(blk.get("held"), list):
+        return False
+    if not all(_count(blk.get(k)) for k in ("checks", "coins", "best_named")):
+        return False
+    return all(isinstance(h, dict) and isinstance(h.get("symbol"), str) and _num_or_none(h.get("result_usd"))
+               and _num_or_none(h.get("result_r")) for h in blk["held"])
+
+
+def estimates_block(by_day, unreadable, why):
+    """The week's estimates, worked from the day files' `estimates` blocks alone (the raw lines are never read): the
+    count of checks, the count of coins estimated (a coin counts once for each day), the count of checks that named a
+    best other candidate, and the sums of each coin's last result in dollars and in R, each with the count it rests on.
+    A null result is left out of its sum and counted. `by_day` is {date: block} of the blocks already checked; None when
+    no day file carried the key. A week with no estimates file is null with a reason ("not recorded"), never zero.
+    Record-only: it feeds no other block and no rule."""
+    note = ("A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule "
+            "and no limit, and the session acts on none of it.")
+    nulls = {k: None for k in ("checks", "coins", "best_named", "sum_usd", "sum_r", "n_usd", "n_r")}
+    if by_day is None:
+        return {**nulls, "days": 0, "unreadable": unreadable, "record_only": True, "items": [], "why": why, "note": note}
+    rec = {d: b for d, b in by_day.items() if b["recorded"]}
+    if not rec:
+        return {**nulls, "days": 0, "unreadable": unreadable, "record_only": True, "items": [], "note": note,
+                "why": "not recorded: no day of the week has an estimates file"}
+    items = [{"date": d, **{k: h.get(k) for k in ("symbol", "at_utc", "result_usd", "result_r", "unavailable")}}
+             for d in sorted(rec) for h in rec[d]["held"]]
+
+    def total(key, nd):
+        v = [i[key] for i in items if i[key] is not None]
+        return (round(sum(v), nd) if v else None), len(v)
+    su, n_usd = total("result_usd", 2)
+    sr, n_r = total("result_r", 4)
+    return {"checks": sum(b["checks"] for b in rec.values()), "coins": sum(b["coins"] for b in rec.values()),
+            "best_named": sum(b["best_named"] for b in rec.values()), "days": len(rec), "sum_usd": su, "n_usd": n_usd,
+            "sum_r": sr, "n_r": n_r, "unreadable": unreadable, "record_only": True, "items": items, "why": None,
+            "note": note}
+
+
 # ---- the whole ---------------------------------------------------------------------------------------------------
 
 def build(read):

@@ -209,7 +209,7 @@ def test_one_validated_trade_record_per_round_trip_in_the_files_shape(world):
     shapes.validate("day", rec["day"])
     for p in rec["passed_over"]:
         shapes.validate("passed_over", p)
-    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "passed_over", "sold_early", "missing", "fees", "notes"}
+    assert set(rec) == {"schema", "date", "paper_only", "trades", "day", "passed_over", "sold_early", "estimates", "missing", "fees", "notes"}
     assert rec["paper_only"] is True and rec["date"] == DAY
 
 
