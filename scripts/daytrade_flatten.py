@@ -241,19 +241,28 @@ def _window_end(res, now):
 def _follow(broker, d, prefix, res):
     """Follow the sells just sent to a final state (filled, cancelled, rejected) or to the window's end, whichever is
     first. Done when no dt- order is open: whatever is held then is not going to be sold by an order that is
-    still working, so the run can judge. Returns the last (orders, positions). The tries are bounded by the window as
-    well as by the clock, so a clock that stands still cannot make this wait for ever."""
+    still working, so the run can judge. Returns the last successful (orders, positions), or None when no look
+    succeeded. A look that fails is counted (res["follow_read_errors"]) and tried again on the next tick, inside the
+    same budget: the sells are still followed. The tries are bounded by the window as well as by the clock, so a
+    clock that stands still cannot make this wait for ever."""
     end = _window_end(res, d.now())
     budget = max((end - d.now()).total_seconds(), 0.0)      # what a stand-still clock may still wait in all
     waited = 0.0
+    snap = None
+    res["follow_read_errors"] = 0
     while True:
         now = d.now()
         try:
             broker.refresh_pending(STALE_MINUTES, now=now)
         except Exception:
             pass
-        snap = _read(broker, prefix, now)
-        if not snap[0] or now >= end or waited >= budget:
+        try:
+            snap = _snapshot(broker, prefix, now)
+            if not snap[0]:
+                break
+        except Exception:
+            res["follow_read_errors"] += 1
+        if now >= end or waited >= budget:
             break
         step = min(FOLLOW_SECONDS, (end - now).total_seconds())
         d.sleep(step)
@@ -396,10 +405,18 @@ def _act(a, d, now, cfg, broker, ledger, res):
     _cancel(broker, d, prefix, now, res)
     orders, positions = _read(broker, prefix, now)
     _sell(broker, prefix, now, cfg, positions, session_date, res)
-    orders, positions = _follow(broker, d, prefix, res)
-    res["left"] = _left(orders, positions)
+    snap = _follow(broker, d, prefix, res)
     res["sent"] = bool(res["cancelled"] or res["sold"])
-    res["outcome"] = "left_open" if (orders or positions) else "flattened"
+    if snap is None:      # not one look succeeded: nothing is known about what is left, so never "flattened"
+        res["outcome"] = "failed"
+        res["left"] = None
+        res["reasons"].append("follow_read_failed: the account's dt- orders and positions could not be read after the "
+                              f"sells were sent ({res['follow_read_errors']} tries); sells may still be open")
+        res["codes"].append("follow_read_failed")
+    else:
+        orders, positions = snap
+        res["left"] = _left(orders, positions)
+        res["outcome"] = "left_open" if (orders or positions) else "flattened"
     note = {"msg": "flatten_run", "source": SOURCE, "broker": cfg.broker, "date": session_date,
             "outcome": res["outcome"], "cancelled": res["cancelled"], "already_closed": res["already_closed"],
             "cancel_failed": res["cancel_failed"],

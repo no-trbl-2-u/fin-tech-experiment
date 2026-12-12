@@ -1366,6 +1366,27 @@ def test_a31_9_the_repair_flag_writes_the_note_sends_no_order_and_reads_no_bars(
     assert [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")].count("order") == 2     # none added
 
 
+def test_a31_9_the_repair_with_an_explicit_dry_run_checks_everything_and_writes_nothing(env, capsys):
+    """25.32: --dry-run means nothing is written; the repair says what it WOULD write and exits 0."""
+    _repair_ledger(env)
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    t = _good_repair_broker()
+    assert go(env, "--repair-starting-cash", "--dry-run", trading=t) == 0
+    text = capsys.readouterr().out
+    assert "dry run" in text and "would write" in text and "starting-cash note written" not in text
+    assert _notes(env, "starting_cash") == [] and len(list(Ledger(env / "p" / "ledger.jsonl"))) == before
+    assert t.submitted == []
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 0       # the workflow's call: it writes
+    assert len(_notes(env, "starting_cash")) == 1
+
+
+def test_a31_9_the_repair_with_an_explicit_dry_run_still_refuses_what_it_would_refuse(env, capsys):
+    _repair_ledger(env)
+    t = RepairTrading({"o0": ("SPY", "buy", 1.0, 101.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00")
+    assert go(env, "--repair-starting-cash", "--dry-run", trading=t) == 2
+    assert "REFUSED" in capsys.readouterr().err and _notes(env, "starting_cash") == []
+
+
 def test_a31_9_after_the_repair_the_next_run_reconciles_ok(env, capsys):
     _repair_ledger(env)
     assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 0
