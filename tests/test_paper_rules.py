@@ -214,3 +214,14 @@ def test_mu3_paper_rules_57_a_trend_rule_with_no_months_builds_and_labels_ten_mo
     assert pr.build(rule).months == 10
     assert pr.label(rule) == "SPY trend 10m"
     assert pr.build({**rule, "months": 3}).months == 3             # and a given months is read
+
+
+@pytest.mark.parametrize("floor", [0.75, 0.99, 0, 0.0, -1, 100.5, True, float("nan"), "1"])
+def test_25_32_a_min_order_usd_outside_one_to_one_hundred_is_refused(floor):
+    with pytest.raises(pr.RulesError, match="min_order_usd"):
+        pr.check({**BASE, "min_order_usd": floor})
+
+
+@pytest.mark.parametrize("floor", [1, 1.0, 2.5, 100])
+def test_25_32_a_min_order_usd_from_one_to_one_hundred_is_accepted(floor):
+    assert pr.check({**BASE, "min_order_usd": floor})["min_order_usd"] == floor

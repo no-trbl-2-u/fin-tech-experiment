@@ -335,6 +335,7 @@ def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.
     if sum(targets.values()) > 1 + 1e-9:
         raise ValueError("weights sum above 1 (no leverage)")
     whole = (not fractional) and asset_class == "us_equity"
+    min_notional = max(min_notional, MIN_NOTIONAL_USD)     # a floor never goes under the broker's own $1 minimum
     orders = []
     for sym in sorted(set(targets) | set(positions)):
         px = prices.get(sym)

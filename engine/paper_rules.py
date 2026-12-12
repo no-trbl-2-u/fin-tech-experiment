@@ -8,7 +8,7 @@ Live trading never reads it (owner arms live by ADR).
     months: 10                 # trend / tsmom only
     weeks: 26                  # trend_weekly only
     regimes: [up-calm]         # regime only, required: hold while the symbol's own regime tag is one of these
-    min_order_usd: 1.0         # optional, 0 < x <= 100: the paper run sends no order under this notional (25.32)
+    min_order_usd: 1.0         # optional, 1 <= x <= 100 (never under the broker's $1 minimum): the paper run sends no order under this notional (25.32)
     vol_target: 0.15           # optional, 0 < x <= 2 (VolTarget, Moreira & Muir 2017); not on a pair
     set_on: 2026-12-04
     set_by: claude
@@ -128,8 +128,8 @@ def check(r, strict=True):
             raise RulesError("vol_target: not allowed on a crypto pair (its volatility is not scaled for 7-day bars)")
     if "min_order_usd" in r:
         v = r["min_order_usd"]
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 < v <= 100:
-            raise RulesError("min_order_usd must be a number above 0 and at most 100 (dollars of notional)")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 1 <= v <= 100:
+            raise RulesError("min_order_usd must be a number from 1 to 100 (dollars of notional; the broker's own minimum is $1)")
     if not isinstance(r["set_on"], date):
         raise RulesError("set_on must be a date")
     return r
