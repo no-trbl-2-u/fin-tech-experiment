@@ -231,7 +231,7 @@ def test_every_departures_command_in_the_skill_parses_with_the_three_options():
 
 def test_the_departures_file_is_landed_with_the_days_files_and_the_hand_rule_is_unchanged():
     assert "`departures/DATE.jsonl`" in sk.FLAT and "the day's departures file when there is one" in sk.FLAT
-    assert "Never cancel an order or sell a position by hand" in sk.FLAT       # another chunk changes this rule, not this one
+    assert sk.NEVER_SELL in sk.FLAT       # chunk 35.24 rewrote this rule: only `sell` may sell, nothing may cancel
 
 
 def test_the_record_shape_is_pinned():
