@@ -1,0 +1,9 @@
+---
+date: 2026-12-12
+---
+
+## Decisions
+- **D?adr-0064-proposed** · 2026-12-12 · ADR-0064 is Proposed from the owner's round 15 answers: $2,000 of real money a track, each track live on its own gate (the two AI tracks on the paper stage alone), a 25% track stop, a track end under half the money put in, no experiment-wide stop, $800 a month to the best passing track, no ceiling. `CHARTER.md` s1, s3, s4, s5 and s9 are edited in the same pull request, so its merge is the owner's signature. *Why:* the charter's $500 and $2,000 were set for one track; there are three. Queue as `[needs-user-call]`: only the owner sets Accepted.
+- **D?track-stop-against-money-in** · 2026-12-12 · The track stop and the track end are measured against the money put into the track, not against its peak: a track at $3,000 on $2,000 put in reaches the track stop only at $1,500. The 15% de-risk and 22% halt of ADR-0038, from the peak, fire first. *Why:* the owner's words were "25% of money put in" and "50% of total invested". Claude's reading, confidence 75. Queue as `[needs-user-call]`.
+- **D?money-rules-not-built** · 2026-12-12 · Nothing in ADR-0064 is built, and no chunk is plotted for it yet. `config/limits.yaml` keeps `permanent_stop_usd: 2000` and the governor keeps enforcing it for each pot. The track stop, the track end, a ledger of money put in, the top-up test and its monthly report need a spec once the ADR is Accepted and Q-R15-1 to Q-R15-3 are answered. *Why:* a limit is the owner's, and three of the rules are still open questions. Queue as `[needs-user-call]`.
+- **D?paper-pots-keep-old-stops** · 2026-12-12 · The three paper pots are not changed to the new stops. They keep the 3% daily stop, the 15% de-risk, the 22% halt and the per-pot $2,000 stop. *Why:* ADR-0064 is about real money; mirroring it in paper was not asked. Queue as `[needs-user-call]`.

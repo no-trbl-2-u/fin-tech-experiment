@@ -59,3 +59,9 @@ Plain meanings, added the first time a term comes up.
 | Idle cash | The part of the sleeve a rule is not holding in anything. |
 | Turnover | How often a rule trades. More trades mean more costs and, in a taxable account, more tax. |
 | Sleeve | The virtual $2,000 the engine trades inside the $100,000 paper account (ADR-0024). |
+| Track | One of the three lines of trading, each with its own money: the daily ETF loop, the stock day trader, the crypto day trader (ADR-0064). |
+| Money put in | A track's starting $2,000 plus every top-up paid into it. Gains and losses do not change it (ADR-0064). |
+| Track stop | A live track 25% below the money put into it goes back to paper: $500 on $2,000 (ADR-0064). |
+| Track end | A live track worth less than half the money put into it ends for good (ADR-0064). |
+| Top-up | New money the owner adds to a track: $800 a month to the best track that passes the top-up test (ADR-0064). |
+| SPY money | What a track's money put in would be worth, on the same dates, held in SPY. The top-up test compares a track's value with 75% of it (ADR-0064). |

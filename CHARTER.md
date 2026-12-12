@@ -7,6 +7,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 | Field | Value | Source |
 |---|---|---|
 | Goal | Find a strategy that beats the S&P 500 in simulation and paper trading before any real money moves. In the owner's words: "I'm not trading a dime until we beat the index funds". | ADR-0007, ADR-0018 |
+| The two AI tracks | The stock day trader and the crypto day trader may get real money after the paper stage alone (s5 stage 3), without first beating the S&P 500. The goal above still binds the daily ETF track. | ADR-0064 |
 | Benchmark | An S&P 500 fund (SPY). The S&P 500 test is the only yardstick; the savings-account goal of ADR-0002 is superseded. | ADR-0018 |
 | Meaning of "beat" | After costs, over the same dates: return at least the fund's (0 points behind); largest drop at most 75% of the fund's largest drop (the ceiling); and CVaR95 of daily returns (mean of the worst 5% of days) at most 75% of the fund's. Also reported, not gated: rolling 21-day CVaR95, Ulcer index, worst 21-day return, time under water, Calmar. | ADR-0019, ADR-0035 |
 | The money | Spare. Never needed back. Losing all of it would affect nothing else. | ADR-0002 |
@@ -29,9 +30,10 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 
 | Field | Value | Source |
 |---|---|---|
-| Budget | $2,000. Refills at the owner's discretion. | ADR-0005 |
+| Budget | $2,000 for each of the three tracks (daily ETF loop, stock day trader, crypto day trader), $6,000 at the start. Each track keeps its own gains and losses. No ceiling on the total put in. | ADR-0064 |
+| Top-up | The owner may pay $800 a month, in total, into the best live track whose last 1 month passes both tests: return after costs at or above SPY's; and not worth less than 75% of the same money held in SPY for more than 3 days in a row, nor on more than half the days. | ADR-0064 |
 | Paper size | A virtual $2,000 inside the Alpaca paper account. | ADR-0024 |
-| First live stake | $500, after at least 1 month of paper trading and a passed gate. | ADR-0006 |
+| Live stake | $2,000 a track, when that track has passed its own gate and at least 1 month of paper trading. Tracks may go live at different times. | ADR-0064, ADR-0006 |
 | AI usage | About half of the owner's weekly Claude allowance. | ADR-0009 |
 | Data and hosting | Free only (IEX data, GitHub Actions). Paid data or hosting needs a new ADR. | ADR-0009, ADR-0022 |
 | Reports | Return before tax and after tax. The tax rate is a dashboard dial, starting at 24%. | ADR-0025 |
@@ -47,8 +49,9 @@ All live in `config/limits.yaml`, which the risk governor reads. The first three
 | Daily loss stop | 3% of equity. When hit, new buys are blocked for the day; sells still allowed. | ADR-0038 |
 | De-risk | At 15% below the equity peak, exposure is cut to 50% until equity is back within 10% of the peak. | ADR-0038 |
 | Drawdown halt | At 22% below the equity peak, all buys are blocked until the owner clears it. Sells still allowed. | ADR-0038 |
-| Permanent stop | $2,000 total real losses, ever, ends the experiment. It latches until the owner clears it. | ADR-0005, ADR-0038 |
-| Live-stake stop | $125 lost on the first $500 stake sends trading back to paper. | ADR-0021 |
+| Experiment-wide stop | None. Nothing adds the three tracks' losses together. Until the code changes, `config/limits.yaml` still carries the old $2,000 stop and the governor enforces it for each pot. | ADR-0064 |
+| Track end | A live track worth less than half the money put into it (under $1,000 on $2,000) ends for good. The other tracks carry on. | ADR-0064 |
+| Track stop | A live track 25% below the money put into it ($500 on $2,000) goes back to paper. | ADR-0064 |
 | Order check | The risk governor, plain code outside the AI, checks every order and fails closed. | ADR-0013 |
 | Live trading | Unattended once armed. Armed by the owner only. Not armed. | ADR-0013 |
 | Kill switch | Disabling the workflow in GitHub; also the `config/STOP` flag. | ADR-0022 |
@@ -62,7 +65,7 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 | 1. Backtest | Rules only, costs included, all available history. Newest 2 years held back, used once on the finalist the owner picks. No attempt cap; the attempt count is reported. | ADR-0011, ADR-0019, ADR-0025, ADR-0030 |
 | 2. AI on paper | Scored on data after the model's training cutoff only. | ADR-0020 |
 | 3. Paper trading | At least 1 month on live prices. A plumbing and gross-failure check, not an edge test: at least 30 paper fills, drawdown at most 75% of SPY's on the same dates, return shortfall inside the tracking-error interval. | ADR-0006, ADR-0037 |
-| 4. Small live stake | $500. Broker statement matches the ledger. | ADR-0006 |
+| 4. Live stake | $2,000 a track. Broker statement matches the ledger. | ADR-0064 |
 | A failed gate | Back one stage. The failure counts as an attempt. | ADR-0025 |
 
 ## 6. Kill criteria and review
@@ -95,6 +98,7 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 
 - Maximum order size and orders per day: stand-ins in `config/limits.yaml`.
 - Real-money broker, live keys, live runtime, SMS service, taxes for filing (Q6, Q10 filing side, Q11).
+- How a track returns to real money after a track stop (Q-R15-1). Early-warning signs for a software or broker fault and for a track that went live on luck (Q-R15-2). Which track is "best" for the top-up, and what a "month" is (Q-R15-3).
 
 ## 10. Signature
 
