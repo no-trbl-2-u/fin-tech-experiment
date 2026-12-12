@@ -28,7 +28,9 @@ SKILL_PATH = ROOT / ".claude" / "skills" / "crypto-trader" / "SKILL.md"
 SKILL = SKILL_PATH.read_text(encoding="utf-8")
 FLAT = " ".join(SKILL.split())
 CFG = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
-PARSERS = {"crypto_order.py": c_order._parser, "crypto_data.py": cd._parser, "crypto_ledger.py": c_ledger._parser}
+import crypto_estimate as c_estimate  # noqa: E402
+PARSERS = {"crypto_order.py": c_order._parser, "crypto_data.py": cd._parser, "crypto_ledger.py": c_ledger._parser,
+           "crypto_estimate.py": c_estimate._parser}
 NO_PARSER = {"crypto_report.py",      # its parser is built inside main()
              "crypto_analytics.py", "session_stamp.py", "session_trace.py"}   # spec 40, A11: the end-of-session records (checked below)
 FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"place_option_order",
@@ -71,7 +73,8 @@ def test_every_named_script_exists_and_every_command_parses():
         assert path == f"scripts/{name}" and (ROOT / path).is_file(), line
         assert name in PARSERS or name in NO_PARSER, f"not one of our crypto scripts: {line}"
         if name in PARSERS:
-            assert PARSERS[name]().parse_args(argv).command, line
+            a = PARSERS[name]().parse_args(argv)
+            assert getattr(a, "command", None) or a.best, line
     for name in re.findall(r"scripts/(\w+\.py)", SKILL):
         assert (ROOT / "scripts" / name).is_file(), name
 
@@ -495,3 +498,74 @@ def test_the_days_records_are_ignored_and_landed_by_name_with_add_f():
     for sub in ("calls", "candidates", "analytics", "stamps", "traces"):
         assert f"results/cryptotrade/{sub}/" in ignore
     assert "add the day's five files by name with `git add -f`, never a whole folder" in FLAT
+
+
+# ---- plan 37, A?cpt-estimate-cmd: the record-only estimate at each check -----------------------------------------------------
+
+ESTIMATES = "Estimates (record only)"
+
+
+def estimate_commands():
+    return [(argv, line) for n, _p, argv, line in commands() if n == "crypto_estimate.py"]
+
+
+def test_the_estimate_commands_parse_with_the_real_options_and_cover_both_forms():
+    seen = estimate_commands()
+    assert len(seen) == 2
+    forms = set()
+    for argv, line in seen:
+        a = c_estimate._parser().parse_args(argv)
+        assert a.reason and "--ledger" not in argv, line
+        if a.best == "none":
+            assert (a.entry, a.stop, a.target) == (None, None, None), line
+            forms.add("none")
+        else:
+            assert re.fullmatch(r"[A-Z0-9]{1,10}/USD", a.best) and a.entry and a.stop and a.target, line
+            assert float(a.stop) < float(a.entry) < float(a.target), line
+            forms.add("coin")
+    assert forms == {"none", "coin"}
+
+
+def test_the_estimate_is_run_after_each_refresh_in_the_watch_loop():
+    w = " ".join(section("The watch loop").split())
+    assert w.index("`crypto_order.py refresh`") < w.index("crypto_estimate.py")
+    assert 'section "Estimates (record only)"' in w
+    assert "never stops a buy, a sell or the flatten" in w or "never stops, delays or blocks" in w
+    assert ("## " + ESTIMATES) in SKILL
+
+
+def test_the_estimate_text_says_record_only_and_the_session_acts_on_none_of_it():
+    e = " ".join(section(ESTIMATES).split())
+    for text in ("sends nothing", "cancels nothing", "reads no key", "writes no ledger record",
+                 "results/cryptotrade/estimates/DATE.jsonl",
+                 "It is record only: it feeds no rule and no limit",
+                 "the session acts on none of it",
+                 "no `buy` and no `sell-target --now` is made because of it",
+                 "acting on it would need a new ADR",
+                 "not the session's decision and not evidence of an edge"):
+        assert text in e, text
+    assert "`--best none`" in e and "stop < entry < target" in e
+    assert "not held" in e and "not a stablecoin" in e
+
+
+def test_a_failure_of_the_estimate_never_blocks_or_delays_and_is_not_retried_in_a_loop():
+    e = " ".join(section(ESTIMATES).split())
+    assert "never stops, delays or blocks a `buy`, a `sell-target` or the flatten" in e
+    assert "is not retried in a loop" in e and "run it at most twice" in e
+    assert "not a failure in the sense of the section \"When a command fails\"" in e
+    assert "stop entries" not in e
+    assert "dry session does not run it" in e
+
+
+def test_the_estimate_section_adds_no_order_command_and_no_forbidden_word():
+    s = section(ESTIMATES)
+    assert "crypto_order.py" not in s and "buy --decision" not in s and "sell-target --symbol" not in s
+    assert not re.search(r"holdout|daytrade_|\bdt-|mcp__|cancel_order|close_position", s, re.I)
+    assert not re.search(r"(?m)^\s*python3 scripts/(?!crypto_estimate\.py)", s)
+    # no limit number or clock time is retyped in the text
+    assert not re.search(r"\b\d\d:\d\d\b|\$\s?\d|\b\d+(?:\.\d+)?\s?%", s)
+
+
+def test_the_never_list_and_the_only_order_path_are_unchanged_by_the_estimate():
+    assert "`scripts/crypto_order.py` is the only order path." in FLAT
+    assert [n for n, *_ in commands() if n == "crypto_estimate.py"] == ["crypto_estimate.py"] * 2

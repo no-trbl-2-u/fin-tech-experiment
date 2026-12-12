@@ -225,7 +225,7 @@ def test_every_crypto_pot_script_main_is_wrapped():
     scripts = sorted(p for p in (ROOT / "scripts").glob("crypto_*.py") if not p.stem.startswith("crypto_intraday_"))
     names = {p.stem for p in scripts}
     assert {"crypto_data", "crypto_flatten", "crypto_ledger", "crypto_order", "crypto_report",
-            "crypto_analytics"} <= names
+            "crypto_analytics", "crypto_estimate"} <= names
     for p in scripts:
         mod = importlib.import_module(p.stem)
         assert getattr(mod.main, "__calllog__", None) == p.stem, p.stem
@@ -238,7 +238,7 @@ def test_the_past_data_scripts_of_plan_36_are_not_this_tracks_and_are_left_alone
 
 
 def test_the_decorator_sits_directly_above_main_in_each_wrapped_script():
-    for name in ("crypto_data", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_order"):
+    for name in ("crypto_data", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_order", "crypto_estimate"):
         src = (ROOT / "scripts" / f"{name}.py").read_text(encoding="utf-8").splitlines()
         i = next(n for n, line in enumerate(src) if line.startswith("def main("))
         assert src[i - 1].startswith("@") and "logged(" in src[i - 1], name
