@@ -367,6 +367,14 @@ def _decision_code(err):
     return "bad_levels" if any(p.startswith("levels:") for p in err.problems) else "decision_invalid"
 
 
+def _fit_one_share(basis, stop, risk_usd):
+    """(lowest stop, highest entry) in whole cents that allow one share at this risk: the stop no further below
+    the basis than the risk, or the basis no higher above the stop than the risk. Rounded the safe way."""
+    cent = Decimal("0.01")
+    return ((basis - risk_usd).quantize(cent, rounding="ROUND_CEILING"),
+            (stop + risk_usd).quantize(cent, rounding="ROUND_FLOOR"))
+
+
 def _buy(a, d):
     now = d.now()
     cfg, limits, cfg_err = _load_config(d)
@@ -425,7 +433,11 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
     sized = {"qty": sz.qty, "basis": float(sz.basis), "risk_usd": float(sz.risk_usd), "cap_usd": float(sz.cap_usd),
              "risk_qty": sz.risk_qty, "cap_qty": sz.cap_qty, "cash_qty": sz.cash_qty,
              "float_backoff": sz.float_backoff, "notional_usd": float(sz.notional)}
-    say = {"zero_qty": f"${sz.risk_usd:.2f} at risk allows no whole share at ${sz.basis - dd.stop} from the stop",
+    lo_stop, hi_basis = _fit_one_share(sz.basis, dd.stop, sz.risk_usd)
+    say = {"zero_qty": f"${sz.risk_usd:.2f} at risk allows no whole share at ${sz.basis - dd.stop} from the stop; "
+                       f"one share fits with a stop distance of at most ${sz.risk_usd:.2f} "
+                       f"(a stop of ${lo_stop} or higher at ${sz.basis}) or an entry of at most ${hi_basis} "
+                       f"(at the stop ${dd.stop}), at the pot's risk right now",
            "position_cap": f"no room for a share under the ${sz.cap_usd:.2f} position cap "
                            f"({held:g} already held in {dd.symbol})",
            "cash_short": f"the pot's cash (${gs['cash']:.2f}) buys no share at ${sz.basis}"}

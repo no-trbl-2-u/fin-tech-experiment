@@ -320,3 +320,18 @@ def test_records_section_adds_no_order_command_and_no_forbidden_word():
     assert not re.search(r"holdout", SKILL, re.I)
     assert "Never put a key, token or account number" in FLAT
     assert not re.search(r"(?m)^\s*python3 scripts/(?!(?:daytrade_analytics|session_stamp|session_trace)\.py)", s)
+
+
+def _step(n):
+    m = re.search(rf"^{n}\. (.*?)(?=^\d+\. |\n## |\Z)", SKILL, re.M | re.S)
+    assert m, f"no step {n}"
+    return " ".join(m.group(1).split())
+
+
+def test_sizing_step_runs_status_in_the_same_step_as_the_buy():
+    """A?dt-size-fresh: record 14 of 2026-12-11 read a risk of $9.87 as $10 from an earlier `status`."""
+    step = _step(7)
+    assert "`status`" in step and "`buy`" in step
+    assert "same step as the `buy`" in step
+    assert "never use a figure from an earlier `status`" in step
+    assert "`zero_qty`" in step and "one share" in step
