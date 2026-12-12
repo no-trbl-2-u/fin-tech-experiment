@@ -233,7 +233,8 @@ def test_only_the_injected_bars_are_asked_and_only_for_symbols_of_the_day(tmp_pa
 
 KEY = re.compile(r"sold_early")
 ALLOWED = {"scripts/daytrade_analytics.py", "scripts/weekly/stock_track.py", "scripts/weekly/analytics_blocks.py",
-           "docs/dashboard/weekly-template.html"}
+           "docs/dashboard/weekly-template.html",
+           "scripts/crypto_analytics.py", "scripts/weekly/coin_track.py"}     # the crypto twin's (37.13): same key, own files
 
 
 def test_no_module_outside_the_analytics_and_the_weekly_reader_names_the_key():
