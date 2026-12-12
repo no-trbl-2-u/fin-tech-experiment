@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      repair_starting_cash:
+        description: "ONE-TIME repair (31.9): write the starting-cash note on a ledger with fills and none, only when every fill matches the broker. Sends no order; leave submit off. Never on the schedule"
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "15 1 * * 2-6"      # 01:15 UTC Tuesday to Saturday = the Monday to Friday session, after the daily loop (ADR-0030, plan/20); gated by vars.PAPER_RUN_ACTIVE
 
@@ -114,12 +119,16 @@ jobs:
           APCA_API_SECRET_KEY: ${{ secrets.ALPACA_API_SECRET }}
           EXPERIMENT: ${{ inputs.experiment || vars.PAPER_EXPERIMENT }}
           SUBMIT: ${{ inputs.submit || (github.event_name == 'schedule' && vars.PAPER_RUN_ACTIVE == 'true') }}
+          REPAIR: ${{ github.event_name == 'workflow_dispatch' && inputs.repair_starting_cash == true }}
         run: |
           case "$EXPERIMENT" in
             [0-9][0-9][0-9][0-9]) ;;
             *) echo "experiment must be four digits"; exit 1 ;;
           esac
-          if [ "$SUBMIT" = "true" ]; then MODE="--submit"; else MODE="--dry-run"; fi
+          if [ "$REPAIR" = "true" ]; then
+            if [ "$SUBMIT" = "true" ]; then echo "the repair sends no order: leave submit off"; exit 1; fi
+            MODE="--repair-starting-cash"
+          elif [ "$SUBMIT" = "true" ]; then MODE="--submit"; else MODE="--dry-run"; fi
           python scripts/daily_paper_run.py --experiment "$EXPERIMENT" $MODE \
             --rules config/paper_rules.yaml --ledger results/paper/ledger.jsonl
 
