@@ -1281,7 +1281,7 @@ def test_cancel_by_id_of_a_leg_is_allowed_through_its_parent(tmp_path):
     assert r.ok and c.cancelled == ["l-tp"] and r.client_order_id == COID
 
 
-@pytest.mark.parametrize("oid", ["o-9", "nope", "o-8", "p-1", "", None, 5])
+@pytest.mark.parametrize("oid", ["o-9", "nope", "o-8", "", None, 5])
 def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tmp_path, oid):
     c = book(BracketClient())
     br, led = bbuild(tmp_path, client=c)
@@ -1291,6 +1291,48 @@ def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tm
     recs = list(led)
     assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
     assert recs[0]["payload"]["action"] == "cancel"
+
+
+@pytest.mark.parametrize("status", ["filled", "canceled", "expired", "rejected"])
+def test_cancel_by_id_of_an_order_found_in_a_final_status_is_already_closed_not_a_refusal(tmp_path, status):
+    """35.23: the partner leg was closed by the broker before the lookup; nothing is sent, nothing failed."""
+    c = book(BracketClient())
+    c.all_orders[0] = parent(legs=[stop_leg(status), target_leg("new")])
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-stop", DT, now=NOW)
+    assert r.ok and r.result == "already_closed" and r.reasons == () and r.client_order_id == COID
+    assert c.cancelled == []                                     # nothing was sent
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert notes[-1]["msg"] == "cancel_result" and notes[-1]["result"] == "already_closed"
+    assert notes[-1]["status"] == status and notes[-1]["leg_order_id"] == "l-stop"
+    assert "refusal" not in bracket_kinds(led)
+
+
+def test_cancel_by_id_of_a_replaced_order_found_in_the_lookup_stays_a_refusal(tmp_path):
+    c = book(BracketClient())
+    c.all_orders[0] = parent(legs=[stop_leg("replaced"), target_leg("new")])
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-stop", DT, now=NOW)
+    assert not r.ok and r.reasons and c.cancelled == [] and bracket_kinds(led) == ["refusal"]
+
+
+def test_a_refused_cancel_whose_status_read_says_replaced_stays_a_failure(tmp_path):
+    c = book(BracketClient())
+    _refusing(c, "replaced")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
+
+
+def test_a_refused_cancel_whose_status_read_is_of_another_order_stays_a_failure(tmp_path):
+    """35.27: the read must be of the order asked about, whatever status some other order has."""
+    c = book(BracketClient())
+    c.cancel_boom = RuntimeError("order is not cancelable")
+    c.by_id["l-tp"] = ao("leg-zzz", "zzz", status="filled", qty="10")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
+    assert [x["payload"] for x in led if x["kind"] == "note"][-1]["result"] == "cancel failed: RuntimeError"
 
 
 def test_cancel_by_id_refuses_a_bad_prefix_and_reads_nothing(tmp_path):
@@ -1317,6 +1359,44 @@ def test_cancel_by_id_records_a_failed_cancel(tmp_path):
     assert not r.ok and r.result == "cancel failed: ConnectionError"
     notes = [x["payload"] for x in led if x["kind"] == "note"]
     assert notes[-1]["result"] == "cancel failed: ConnectionError"
+
+
+def _refusing(c, status):
+    """A client whose cancel raises (Alpaca's 422) and whose read of the leg says `status`."""
+    c.cancel_boom = RuntimeError("order is not cancelable")
+    c.by_id["l-tp"] = ao("leg-tp", "l-tp", status=status, qty="10")
+
+
+@pytest.mark.parametrize("status", ["canceled", "filled", "expired", "rejected"])
+def test_a_refused_cancel_of_a_leg_the_broker_already_closed_is_already_closed_not_a_failure(tmp_path, status):
+    """A?dt-cancel-sibling: records 26, 30 and 34 of 2026-12-11 (the parent's cancel took the leg first)."""
+    c = book(BracketClient())
+    _refusing(c, status)
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert r.ok and r.result == "already_closed" and r.reasons == () and r.client_order_id == COID
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert notes[-1]["msg"] == "cancel_result" and notes[-1]["result"] == "already_closed"
+    assert notes[-1]["status"] == status and notes[-1]["leg_order_id"] == "l-tp"
+    assert "cancel failed" not in json.dumps(notes)
+
+
+@pytest.mark.parametrize("status", ["new", "held", "accepted", "pending_cancel"])
+def test_a_refused_cancel_of_a_leg_still_open_stays_a_failure(tmp_path, status):
+    c = book(BracketClient())
+    _refusing(c, status)
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError" and r.reasons == ("cancel failed: RuntimeError",)
+    assert [x["payload"] for x in led if x["kind"] == "note"][-1]["result"] == "cancel failed: RuntimeError"
+
+
+def test_a_refused_cancel_whose_status_cannot_be_read_stays_a_failure(tmp_path):
+    c = book(BracketClient())
+    c.cancel_boom = RuntimeError("order is not cancelable")             # by_id is empty: the read raises KeyError
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
 
 
 def sell_book(c):

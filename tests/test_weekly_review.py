@@ -666,6 +666,7 @@ def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
     # the day-trading modules it does use are the read-only ones
     used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
     assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",
+                    "engine.daytrade.departures", "engine.daytrade.departures.check_line",   # 35.22: a pure record check
                     "engine.daytrade.config.load", "engine.daytrade.pot.compute", "engine.daytrade.report.build"} | \
         {m for m in used if m.startswith(("engine.daytrade.config.", "engine.daytrade.pot.", "engine.daytrade.report."))}
 
@@ -888,7 +889,8 @@ def test_A13_hypothetical_passed_over_results_are_shown_apart_and_never_added_to
         elif isinstance(node, list):
             for x in node:
                 yield from where(x, path)
-    assert set(where(with_po)) == {("tracks", "stock_daytrader", "analytics", "decisions", "passed_over")}
+    assert set(where(with_po)) == {("tracks", "stock_daytrader", "analytics", "decisions", "passed_over"),
+                                   ("tracks", "stock_daytrader", "analytics", "sold_early")}      # 35.25: its own marked block
 
 
 def test_A14_every_average_carries_its_count_and_too_few_below_the_stated_count(tmp_path):
@@ -1100,3 +1102,317 @@ def test_A11_the_weekly_script_names_nothing_of_the_pot_and_two_runs_give_the_sa
     assert c1 == c2 == 0
     assert (d1 / f"{WEEK}.json").read_bytes() == (d2 / f"{WEEK}.json").read_bytes()
     assert str(tmp_path) not in (d1 / f"{WEEK}.json").read_text()
+
+
+# ---- plan 35, chunk 35.22 (A?dt-departure-log): the week's departures, their count and their text -------------------------------
+
+DEP1 = {"time": "2026-12-08T14:50:00Z", "step": "6 Exit plan", "did": "stop at the range low", "why": "midpoint too tight"}
+DEP2 = {"time": "2026-12-09T15:05:00Z", "step": "5 Entry", "did": "entered at 09:50", "why": "level setup"}
+
+
+def _with_departures(opts, **by_day):
+    res = Path(opts[opts.index("--stock-results-dir") + 1])
+    for day, lines in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["departures"] = lines
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_35_22_the_week_shows_the_departures_count_and_text_in_day_order(tmp_path):
+    opts = records(tmp_path)
+    _with_departures(opts, **{"09": [DEP2], "08": [DEP1, {**DEP1, "why": "second\nline"}]})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 3 and d["unreadable"] == 0 and d["days"] == 2
+    assert d["items"][0] == {"date": "2026-12-08", **DEP1} and d["items"][2] == {"date": "2026-12-09", **DEP2}
+    assert d["items"][1]["why"] == "second\nline"
+    assert d["why"] is None
+
+
+def test_35_22_analytics_with_no_departure_is_a_count_of_zero_and_old_files_without_the_key_are_not_recorded(tmp_path):
+    opts = records(tmp_path)
+    d = stock_ana(tmp_path, *opts)["departures"]                  # the fixture files carry no `departures` key
+    assert d["count"] is None and d["items"] == [] and "no departures key" in d["why"]
+    _with_departures(opts, **{"08": [], "09": []})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 0 and d["items"] == [] and d["why"] is None
+
+
+def test_35_22_a_line_that_is_not_a_departure_record_is_counted_unreadable_and_not_shown(tmp_path):
+    opts = records(tmp_path)
+    _with_departures(opts, **{"08": [DEP1, {**DEP1, "why": ""}, "text", {**DEP1, "extra": 1}]})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 1 and d["unreadable"] == 3 and [i["why"] for i in d["items"]] == ["midpoint too tight"]
+
+
+def test_35_22_departures_move_no_other_figure_of_the_week(tmp_path):
+    opts = records(tmp_path)
+    before = stock_ana(tmp_path, *opts)
+    _with_departures(opts, **{"08": [DEP1]})
+    after = stock_ana(tmp_path, *opts)
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades"):
+        assert after[k] == before[k], k
+
+
+def test_35_22_the_weekly_page_draws_the_departures():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function departuresView(" in html and "an.departures" in html
+    assert "Departures from the skill" in html
+
+
+# ---- plan 35, chunk 35.25 (A?dt-sell-analytics): the week's sells, both columns and the replacements -----------------------------
+
+def _sold(sym="AAA", real=-2.0, real_r=-0.2, hyp=20.0, hyp_r=2.0, rep=10.0, rep_r=2.0, **over):
+    row = {"symbol": sym, "client_order_id": "dt-2026-12-08-s-1-x", "quantity": 20, "sell_time_utc": "2026-12-08T15:10:00Z",
+           "sell_price": 19.9, "realized_usd": real, "realized_r": real_r, "stop": 19.5, "target": 21.0, "avg_entry": 20.0,
+           "hypothetical": True, "hypothetical_exit_kind": "target", "hypothetical_exit_price": 21.0,
+           "hypothetical_usd": hyp, "hypothetical_r": hyp_r,
+           "replacement": {"paired": "by time", "cash_for": "BBB", "symbol": "BBB", "client_order_id": "b1",
+                           "result_usd": rep, "result_r": rep_r, "why": None}}
+    row.update(over)
+    return row
+
+
+def _with_sold(opts, **by_day):
+    res = Path(opts[opts.index("--stock-results-dir") + 1])
+    for day, rows in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["sold_early"] = rows
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_35_25_the_week_shows_the_count_of_sells_and_the_sum_of_each_column_marked_hypothetical(tmp_path):
+    opts = records(tmp_path)
+    _with_sold(opts, **{"08": [_sold(), _sold("CCC", real=-1.0, real_r=-0.1, hyp=-5.0, hyp_r=-0.5, rep=4.0, rep_r=1.0)],
+                        "09": [_sold("DDD", real=3.0, real_r=0.3, hyp=1.5, hyp_r=0.15, rep=0.5, rep_r=0.05)]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 3 and d["days"] == 2 and d["unreadable"] == 0 and d["why"] is None
+    assert d["hypothetical"] is True
+    assert (d["realized_usd"], d["realized_r"]) == (0.0, 0.0)
+    assert (d["hypothetical_usd"], d["hypothetical_r"]) == (16.5, 1.65)
+    assert (d["replacement_usd"], d["replacement_r"]) == (14.5, 3.05)
+    assert [i["date"] for i in d["items"]] == ["2026-12-08", "2026-12-08", "2026-12-09"]
+
+
+def test_35_25_a_null_figure_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = records(tmp_path)
+    nulled = _sold(hyp=None, hyp_r=None)
+    nulled["replacement"] = {**nulled["replacement"], "symbol": None, "result_usd": None, "result_r": None,
+                             "why": "no buy of the pot was filled after the sell that day"}
+    _with_sold(opts, **{"08": [_sold(), nulled]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 2 and d["hypothetical_usd"] == 20.0 and d["replacement_usd"] == 10.0
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (2, 1, 1)
+
+
+def test_35_25_day_files_without_the_key_are_null_with_a_reason_and_an_empty_list_is_a_count_of_zero(tmp_path):
+    opts = records(tmp_path)
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] is None and d["realized_usd"] is None and d["items"] == [] and "no sold_early key" in d["why"]
+    _with_sold(opts, **{"08": [], "09": []})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 0 and d["why"] is None and d["realized_usd"] is None
+
+
+def test_35_25_a_row_that_is_not_a_sold_record_is_counted_unreadable_and_left_out(tmp_path):
+    opts = records(tmp_path)
+    _with_sold(opts, **{"08": [_sold(), "text", {"symbol": "X"}, _sold(hypothetical=False), _sold(realized_usd="9")]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 1 and d["unreadable"] == 4
+
+
+def test_35_25_sells_move_no_other_figure_of_the_week(tmp_path):
+    opts = records(tmp_path)
+    before = stock_ana(tmp_path, *opts)
+    _with_sold(opts, **{"08": [_sold()]})
+    after = stock_ana(tmp_path, *opts)
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades", "departures"):
+        assert after[k] == before[k], k
+
+
+def test_35_25_the_weekly_page_draws_the_sells_and_says_hypothetical():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function soldEarlyView(" in html and "an.sold_early" in html
+    assert "Sold early" in html and "hypothetical" in html.split("function soldEarlyView(")[1][:1500].lower()
+
+
+# ---- plan 37, chunk 37.13 (A?cpt-sold-early): the crypto week's early sales, both columns and the paired buys ------------------------
+
+def _coin_sold(sym="BTC/USD", real=-2.0, real_r=-0.2, hyp=20.0, hyp_r=2.0, rep=10.0, rep_r=2.0, **over):
+    row = _sold(sym, real, real_r, hyp, hyp_r, rep, rep_r, client_order_id="cdt-2026-12-08-sell-x", stop=49000.0,
+                target=52000.0, avg_entry=50000.0)
+    row["replacement"].pop("cash_for")
+    row.update(over)
+    return row
+
+
+def _coin_with_sold(opts, **by_day):
+    res = Path(opts[opts.index("--coin-results-dir") + 1])
+    for day, rows in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["sold_early"] = rows
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_37_13_the_crypto_week_shows_the_count_of_early_sales_and_the_sum_of_each_column_marked_hypothetical(tmp_path):
+    opts = coin_records(tmp_path)
+    _coin_with_sold(opts, **{"08": [_coin_sold(), _coin_sold("ETH/USD", real=-1.0, real_r=-0.1, hyp=-5.0, hyp_r=-0.5,
+                                                             rep=4.0, rep_r=1.0)],
+                             "09": [_coin_sold("SOL/USD", real=3.0, real_r=0.3, hyp=1.5, hyp_r=0.15, rep=0.5, rep_r=0.05)]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 3 and d["days"] == 2 and d["unreadable"] == 0 and d["why"] is None and d["hypothetical"] is True
+    assert (d["realized_usd"], d["realized_r"]) == (0.0, 0.0)
+    assert (d["hypothetical_usd"], d["hypothetical_r"]) == (16.5, 1.65)
+    assert (d["replacement_usd"], d["replacement_r"]) == (14.5, 3.05)
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (3, 3, 3)
+    assert [i["date"] for i in d["items"]] == ["2026-12-08", "2026-12-08", "2026-12-09"]
+
+
+def test_37_13_a_null_figure_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = coin_records(tmp_path)
+    nulled = _coin_sold(hyp=None, hyp_r=None)
+    nulled["replacement"] = {**nulled["replacement"], "symbol": None, "result_usd": None, "result_r": None,
+                             "why": "no buy of the pot was filled after the sale that day"}
+    _coin_with_sold(opts, **{"08": [_coin_sold(), nulled]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 2 and d["hypothetical_usd"] == 20.0 and d["replacement_usd"] == 10.0
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (2, 1, 1)
+
+
+def test_37_13_day_files_without_the_key_are_null_with_a_reason_and_an_empty_list_is_a_count_of_zero(tmp_path):
+    opts = coin_records(tmp_path)
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] is None and d["realized_usd"] is None and d["items"] == [] and "no sold_early key" in d["why"]
+    _coin_with_sold(opts, **{"08": [], "09": []})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 0 and d["why"] is None and d["realized_usd"] is None
+
+
+def test_37_13_no_results_folder_is_null_with_a_reason_not_zero(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    d = w["tracks"]["crypto_trader"]["analytics"]["sold_early"]
+    assert d["count"] is None and d["why"]
+
+
+def test_37_13_a_row_that_is_not_a_sale_record_is_counted_unreadable_and_left_out(tmp_path):
+    opts = coin_records(tmp_path)
+    _coin_with_sold(opts, **{"08": [_coin_sold(), "text", {"symbol": "X"}, _coin_sold(hypothetical=False),
+                                    _coin_sold(realized_usd="9")]})
+    d = coin_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 1 and d["unreadable"] == 4
+
+
+def test_37_13_early_sales_move_no_other_figure_of_the_crypto_week(tmp_path):
+    opts = coin_records(tmp_path)
+    w0 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    before = w0["tracks"]["crypto_trader"]
+    _coin_with_sold(opts, **{"08": [_coin_sold()]})
+    w1 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    after = w1["tracks"]["crypto_trader"]
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades"):
+        assert after["analytics"][k] == before["analytics"][k], k
+    for k in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert after[k] == before[k], k
+    assert w1["combined"] == w0["combined"]
+
+
+# ---- plan 37, chunk 37.15 (A?cpt-estimate-review): the crypto week's estimates, from the day files alone ------------------------------
+
+def _cer_day(checks=3, coins=2, best=1, held=None, recorded=True, **over):
+    held = held if held is not None else [
+        {"symbol": "BTC/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": 10.0, "result_r": 0.5, "unavailable": None},
+        {"symbol": "ETH/USD", "at_utc": "2026-12-08T13:30:00Z", "result_usd": -4.0, "result_r": -0.2, "unavailable": None}]
+    blk = {"recorded": recorded, "checks": checks, "coins": coins, "best_named": best, "held": held,
+           "why": None if recorded else "no estimates file for the day", "note": "record only"}
+    blk.update(over)
+    return blk
+
+
+def _cer_with(opts, **by_day):
+    res = Path(opts[opts.index("--coin-results-dir") + 1])
+    for day, blk in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["estimates"] = blk
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_37_15_the_crypto_week_adds_up_the_day_files_estimates_with_the_count_each_rests_on(tmp_path):
+    opts = coin_records(tmp_path)
+    _cer_with(opts, **{"08": _cer_day(), "09": _cer_day(checks=2, coins=1, best=2, held=[
+        {"symbol": "SOL/USD", "at_utc": "2026-12-09T15:00:00Z", "result_usd": 1.5, "result_r": 0.15, "unavailable": None}])})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert (d["checks"], d["coins"], d["best_named"], d["days"]) == (5, 3, 3, 2)
+    assert (d["sum_usd"], d["n_usd"], d["sum_r"], d["n_r"]) == (7.5, 3, 0.45, 3)
+    assert d["why"] is None and d["unreadable"] == 0 and d["record_only"] is True
+    assert [(i["date"], i["symbol"]) for i in d["items"]] == [("2026-12-08", "BTC/USD"), ("2026-12-08", "ETH/USD"),
+                                                              ("2026-12-09", "SOL/USD")]
+
+
+def test_37_15_a_null_result_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = coin_records(tmp_path)
+    held = [{"symbol": "BTC/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": 10.0, "result_r": None, "unavailable": None},
+            {"symbol": "ETH/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": None, "result_r": None,
+             "unavailable": "OSError"}]
+    _cer_with(opts, **{"08": _cer_day(held=held)})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert (d["sum_usd"], d["n_usd"], d["sum_r"], d["n_r"], d["coins"]) == (10.0, 1, None, 0, 2)
+
+
+def test_37_15_a_week_with_no_estimates_is_not_recorded_never_zero(tmp_path):
+    opts = coin_records(tmp_path)
+    d = coin_ana(tmp_path, *opts)["estimates"]           # day files without the key
+    assert d["checks"] is None and d["sum_usd"] is None and d["items"] == [] and "no estimates key" in d["why"]
+    _cer_with(opts, **{"08": _cer_day(0, 0, 0, held=[], recorded=False), "09": _cer_day(0, 0, 0, held=[], recorded=False)})
+    d = coin_ana(tmp_path, *opts)["estimates"]           # the key, but no day had an estimates file
+    assert d["checks"] is None and d["coins"] is None and d["best_named"] is None and d["sum_usd"] is None
+    assert d["days"] == 0 and "not recorded" in d["why"]
+    _cer_with(opts, **{"08": _cer_day(0, 0, 0, held=[])})  # a file with no check in it is a recorded zero
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert d["checks"] == 0 and d["why"] is None and d["days"] == 1
+
+
+def test_37_15_no_results_folder_is_null_with_a_reason_not_zero(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    d = w["tracks"]["crypto_trader"]["analytics"]["estimates"]
+    assert d["checks"] is None and d["why"]
+
+
+def test_37_15_a_malformed_estimates_block_is_counted_unreadable_and_left_out(tmp_path):
+    opts = coin_records(tmp_path)
+    _cer_with(opts, **{"08": _cer_day(), "09": "text"})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert d["checks"] == 3 and d["unreadable"] == 1
+    _cer_with(opts, **{"09": _cer_day(held=[{"symbol": "X", "result_usd": "9", "result_r": None}])})
+    assert coin_ana(tmp_path, *opts)["estimates"]["unreadable"] == 1
+    _cer_with(opts, **{"09": _cer_day(checks=True)})
+    assert coin_ana(tmp_path, *opts)["estimates"]["unreadable"] == 1
+
+
+def test_37_15_estimates_move_no_other_figure_of_the_crypto_week(tmp_path):
+    opts = coin_records(tmp_path)
+    w0 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    before = w0["tracks"]["crypto_trader"]
+    _cer_with(opts, **{"08": _cer_day()})
+    w1 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    after = w1["tracks"]["crypto_trader"]
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades", "sold_early"):
+        assert after["analytics"][k] == before["analytics"][k], k
+    for k in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert after[k] == before[k], k
+    assert w1["combined"] == w0["combined"]
+
+
+def test_37_15_the_weekly_reader_does_not_open_the_raw_estimates_folder():
+    text = (ROOT / "scripts" / "weekly" / "coin_track.py").read_text(encoding="utf-8")
+    assert not re.search(r"""sub\(["']estimates["']\)|ESTIMATES_SUB|estimates/""", text)
+    assert "estimates_block" in text
+
+
+def test_37_15_the_weekly_page_draws_the_estimates_and_says_record_only():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function estimatesView(" in html and "an.estimates" in html and "Estimates" in html
+    body = html.split("function estimatesView(")[1][:1800].lower()
+    assert "record only" in body and "not recorded" in body

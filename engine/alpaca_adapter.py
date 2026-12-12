@@ -75,7 +75,9 @@ Rules (fail closed):
   with side sell and leg "stop_loss" or "take_profit", client_order_id the parent's) once each, and closes the
   order with one "order_final" note only when the entry and both legs are final.
   cancel_by_id(order_id, prefix): cancels one open order, only when its client_order_id (a leg's parent's)
-  starts with the prefix; any other order is refused and nothing is sent. Bypasses governor and stop flag.
+  starts with the prefix; any other order is refused and nothing is sent. Bypasses governor and stop flag. A cancel
+  Alpaca refuses is followed by a read of the order's status: a final one (the other leg's cancel took it) is the
+  result "already_closed" and ok, not "cancel failed"; one still open, or a status that cannot be read, stays a failure.
   open_orders_by_prefix and positions_by_prefix read the account's orders from `since` (default LOOKBACK_DAYS
   days back) in ONE request of at most ORDERS_PAGE_MAX orders, legs nested. A full page raises AdapterError
   (fail closed: a partial list is never returned); so does a read error, a net short, or a filled order
@@ -107,12 +109,15 @@ from engine.stop import is_stopped
 
 DEFAULT_STOP_PATH = Path(__file__).resolve().parent.parent / "config" / "STOP"
 FINAL_STATUSES = ("filled", "canceled", "expired", "rejected", "replaced")
+# A cancel finds the order "already closed" only in these: a replaced order has a live successor, so it is not one.
+CLOSED_STATUSES = tuple(x for x in FINAL_STATUSES if x != "replaced")
 BROKER = "alpaca_paper"
 _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
 OPEN_ORDERS_PAGE = 50     # alpaca-py get_orders() returns at most 50 by default; a full page fails closed
 UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send call that raised (D27)
 ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
+ALREADY_CLOSED = "already_closed"   # cancel_by_id: Alpaca refused the cancel because the order was already final
 ENDED_AT_ONCE = ("rejected", "canceled", "expired")   # a final status that, with nothing filled, is a rejection
 NOT_RECEIVED = "not_received"        # order_final status: a send that raised, and Alpaca has no such order
 ORDERS_PAGE_MAX = 500     # alpaca-py GetOrdersRequest.limit maximum; a full page fails closed (chunk 35.4)
@@ -225,7 +230,7 @@ class CancelResult:
     ok: bool
     order_id: object = None
     client_order_id: object = None     # the prefixed order's id (for a leg, its parent's)
-    result: str = ""                   # "cancel accepted" | "cancel failed: <type>" | "" when refused
+    result: str = ""                   # "cancel accepted" | "already_closed" | "cancel failed: <type>" | "" when refused
     reasons: tuple = ()                # why it was refused (nothing was sent)
 
 
@@ -993,18 +998,45 @@ class AlpacaPaperBroker:
         if order_id not in mine:
             return self._cancel_refusal(order_id, prefix, ["no order with that id carries the prefix"])
         o, owner, leg = mine[order_id]
-        if _status(o.status) in FINAL_STATUSES:
-            return self._cancel_refusal(order_id, prefix, ["the order is not open"])
         key = "leg_order_id" if leg else "order_id"    # a leg's id must not stand for its parent's in the ledger
+        seen = _status(o.status)
+        if seen in FINAL_STATUSES:
+            if seen not in CLOSED_STATUSES:    # replaced: a live successor exists, so this is not a clean close
+                return self._cancel_refusal(order_id, prefix, ["the order is not open"])
+            # The broker closed it before we looked (the partner leg's cancel took it): nothing to cancel, not a failure.
+            self._ledger.append("note", {"msg": "cancel_result", "result": ALREADY_CLOSED, key: order_id,
+                                         "client_order_id": owner, "broker": self._broker, "status": seen})
+            e = self._open_orders().get(owner)
+            if e is not None:
+                try:
+                    self._refresh_one(owner, e)
+                except Exception:
+                    pass
+            return CancelResult(True, order_id, owner, ALREADY_CLOSED, ())
         self._ledger.append("note", {"msg": "cancel_requested", key: order_id,
                                      "client_order_id": owner, "broker": self._broker})
+        status_read = None
         try:
             self._client.cancel_order_by_id(order_id)
             result, ok = "cancel accepted", True
         except Exception as ex:
             result, ok = f"cancel failed: {type(ex).__name__}", False
-        self._ledger.append("note", {"msg": "cancel_result", "result": result, key: order_id,
-                                     "client_order_id": owner, "broker": self._broker})
+            # A refused cancel of a leg the broker has already closed (the other leg's cancel took it) is not a
+            # failure: read the order's status to tell the two apart. A read that fails, or a status that is
+            # still open, leaves the failure as it is.
+            try:
+                got = self._client.get_order_by_id(order_id)
+                # the read must be of the order asked about, else it says nothing about it
+                status_read = _status(got.status) if str(getattr(got, "id", None)) == order_id else None
+            except Exception:
+                status_read = None
+            if status_read in CLOSED_STATUSES:
+                result, ok = ALREADY_CLOSED, True
+        note = {"msg": "cancel_result", "result": result, key: order_id, "client_order_id": owner,
+                "broker": self._broker}
+        if result == ALREADY_CLOSED:
+            note["status"] = status_read
+        self._ledger.append("note", note)
         e = self._open_orders().get(owner)
         if e is not None:
             try:   # record any fill and the final status of an order this ledger follows

@@ -742,3 +742,32 @@ def test_mu3_strategies_110_vol_target_built_without_a_lookback_looks_back_21_re
     wk = Context(NOW, False, True)
     assert v.scale(daily(calm[:22]), wk) == 1.0            # 22 closes: 21 returns, enough
     assert v.scale(daily(calm[:21]), wk) == 0.0            # 21 closes: 20 returns, one short
+
+
+def test_25_32_a_floor_above_the_order_skips_it_and_a_liquidation_is_not_blocked_by_it():
+    skipped = []
+    # a $2.80 sell (the 2026-12-09 shape) under a $5 floor is skipped and reported
+    q = 0.0280
+    o = weights_to_orders({"SPY": 1.0}, {"SPY": 9.950248 + q}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6),
+                          min_notional=5.0, on_skip=skipped.append)
+    assert o == [] and skipped[0]["side"] == "sell" and 2.7 < skipped[0]["notional"] < 2.9
+    # the same order under the $1 floor is sent
+    o = weights_to_orders({"SPY": 1.0}, {"SPY": 9.950248 + q}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6),
+                          min_notional=1.0)
+    assert [x.side for x in o] == ["sell"]
+    # closing a whole position of $2.80 (target 0) is sent under a $5 floor: skipping it would leave the exit undone
+    skipped.clear()
+    o = weights_to_orders({"SPY": 0.0}, {"SPY": q}, 1000.0, {"SPY": 100.0}, date(2020, 1, 6),
+                          min_notional=5.0, on_skip=skipped.append)
+    assert [(x.side, x.qty) for x in o] == [("sell", q)] and skipped == []
+
+
+def test_25_32_a_floor_under_the_brokers_one_dollar_minimum_is_clamped_to_it():
+    """A $0.75 order is never formed: a min_notional below $1 is raised to $1 (the adapter would refuse the order)."""
+    for floor in (0.5, 0.0, -3.0):
+        skipped = []
+        o = weights_to_orders({"SPY": 0.0}, {"SPY": 0.0015}, 2000.0, {"SPY": 500.0}, date(2020, 1, 6),
+                              min_notional=floor, on_skip=skipped.append)
+        assert o == [] and len(skipped) == 1 and abs(skipped[0]["notional"] - 0.75) < 1e-9
+        o = weights_to_orders({"SPY": 0.5}, {"SPY": 0.0}, 2000.0, {"SPY": 500.0}, date(2020, 1, 6), min_notional=floor)
+        assert o and o[0].qty * 500.0 >= 1.0

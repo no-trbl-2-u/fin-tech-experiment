@@ -327,6 +327,7 @@ def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.
 
     fractional=True (default): qty rounded down to 6 decimals; orders under `min_notional`
     dollars are skipped and reported as on_skip({"symbol", "side", "qty", "notional", "reason"}).
+    A `min_notional` above $1 (the paper run's floor, 25.32) does not skip a sale of the whole holding (target 0).
     fractional=False: whole shares, as before (no minimum-notional skip).
     asset_class is stamped on every Order (crypto is always fractional)."""
     if not all(isinstance(w, (int, float)) and math.isfinite(w) and 0 <= w <= 1 for w in targets.values()):
@@ -334,6 +335,7 @@ def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.
     if sum(targets.values()) > 1 + 1e-9:
         raise ValueError("weights sum above 1 (no leverage)")
     whole = (not fractional) and asset_class == "us_equity"
+    min_notional = max(min_notional, MIN_NOTIONAL_USD)     # a floor never goes under the broker's own $1 minimum
     orders = []
     for sym in sorted(set(targets) | set(positions)):
         px = prices.get(sym)
@@ -354,7 +356,10 @@ def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.
         if not delta:
             continue
         qty = abs(delta)
-        if not whole and qty * px < min_notional:
+        # 25.32: a floor above the broker's $1 minimum never blocks closing a whole position (target 0), which the
+        # rule says to exit; the broker's own $1 minimum still applies to it.
+        floor = MIN_NOTIONAL_USD if liquidate and min_notional > MIN_NOTIONAL_USD else min_notional
+        if not whole and qty * px < floor:
             info = {"symbol": sym, "side": "buy" if delta > 0 else "sell", "qty": qty,
                     "notional": qty * px, "reason": f"notional under ${min_notional:g}"}
             log.warning("skipped order %s", info)

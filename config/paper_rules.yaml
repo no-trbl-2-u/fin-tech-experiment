@@ -7,3 +7,4 @@ vol_target: 0.15
 set_on: 2026-12-04
 set_by: claude
 reason: "risk-reduction rule, fails return limb; 0016 supporting only; Sharpe 1.09 is an upper bound (95% interval 0.41 to 1.76)"
+min_order_usd: 1.0

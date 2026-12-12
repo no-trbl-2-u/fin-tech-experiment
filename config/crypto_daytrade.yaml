@@ -22,4 +22,5 @@ quantity_decimals: 9          # Alpaca crypto quantities carry up to 9 decimals;
 broker: alpaca_paper_cdt      # Spec 37 decision 1: the ledger's broker name (the stock pot's is alpaca_paper_dt).
 client_order_id_prefix: "cdt-"   # Spec 37 decision 1: every crypto pot order id starts with this.
 ledger_branch: crypto-ledger  # Spec 37 decision 1: the pot's own ledger branch.
+scan_top: 25                  # D?cpt-scan-wide: how many coins `crypto_data.py scan` lists (a width, not a limit; the scan reads every coin's bars).
 stablecoins: [DAI, PYUSD, TUSD, USDC, USDG, USDT]   # Spec 37 decision 4: not coins to trade (as plan 36's universe).

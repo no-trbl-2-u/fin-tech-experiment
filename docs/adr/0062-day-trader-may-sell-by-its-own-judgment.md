@@ -1,6 +1,6 @@
 # ADR-0062: The stock day trader may sell a position by its own judgment, to free cash for a trade it judges better
 
-- Status: Proposed (owner's answer in chat, 2026-12-12: "Free judgment"; Accepted only when the owner says so after reading this file)
+- Status: Accepted (owner, 2026-12-12, in chat: "approve the ADR (but have the agent log it's logic for any behavior outside the rule within the analytics)"; asked which rule, the owner chose "The skill's whole procedure")
 - Date: 2026-12-12
 - Decided by: owner
 
@@ -23,6 +23,7 @@ What stays fixed:
 3. **What the sold trade did next is recorded.** The day's analytics follow each sold position to the flat-by time on the same bars and record what holding would have given, marked hypothetical, beside what the replacing trade gave. This gates nothing; it is how the owner sees whether selling helped.
 4. **Paper only, the pot's limits unchanged.** Risk a trade, the position cap, the entry window, the daily loss stop, the latches, the governor and the flatten all apply as before. A sell is never a short: it sells at most what the pot holds.
 5. **The gross-failure lines of DT-0001 stand**, with one changed: an order "sent by a path other than `scripts/daytrade_order.py`" still fails the stage; a `sell` through that script does not.
+6. **Every departure from the skill is logged with its reasoning (the owner's condition of acceptance).** Whenever the session does anything other than what a step of `.claude/skills/day-trader/SKILL.md` says (an entry, a sizing, an exit, a timing, a skipped or added step, not only a sell), it records at that moment which step, what it did instead and why, and the record lands in the day's analytics (`results/daytrade/analytics/DATE.json`) and in the weekly review's count. Logging is not permission: the hard limits of the skill and of this ADR (one order path, paper only, the pot's limits, no order tool but the script) may not be departed from, and a breach of one is still a gross failure of DT-0001 whether logged or not.
 
 ## Options considered
 
@@ -41,7 +42,7 @@ What stays fixed:
 
 - The session can keep trading after the cash is used. More trades, more records, more spread paid.
 - The skill's "never sell by hand" becomes "sell only with `daytrade_order.py sell`". The flatten and the wrap-up are unchanged.
-- Built as chunks of plan 35 (the `sell` command, the skill text, the analytics of a sold trade), held until this ADR is Accepted.
+- Built as chunks of plan 35 (the `sell` command, the skill text, the analytics of a sold trade, the departure log). Until they are built and on `main`, the session still cannot sell.
 - The crypto day trader is not changed by this ADR.
 - DT-0001 gets a dated change before the first session that may sell.
 

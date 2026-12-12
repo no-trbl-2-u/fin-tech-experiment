@@ -29,9 +29,11 @@ FORBIDDEN = [r"yahoo", r"mcp__", r"place_stock_order", r"place_equity_order", r"
              r"place_crypto_order", r"robinhood", r"trader-broker", r"(?<![\w-])trader-(?:scanner|news|analyst|entry|exit|budget|risk|broker|alerts|timemachine|pelosi)", r"CLAUDE_SKILL_DIR",
              r"alpaca connector", r"close_position", r"cancel_order", r"cancel_all_orders",
              r"(?<![\w/])(?:scan|entry|exit|size|check|news|facts|broker|alerts|timemachine)\.py"]
-ORDER_SUBS = {"status", "buy", "refresh", "candidates"}
+ORDER_SUBS = {"status", "buy", "refresh", "sell", "candidates", "departures"}
 DATA_SUBS = {"clock", "scan", "bars", "quote", "news", "filings"}
 LEDGER_SUBS = {"pull", "push"}
+NEVER_SELL = ("Never cancel an order, and never sell a position by any path but the `sell` command of "
+              "`scripts/daytrade_order.py` (section \"Selling a position\").")
 RECORD_SCRIPTS = {"daytrade_analytics.py", "session_stamp.py", "session_trace.py"}     # spec 40, A16
 
 
@@ -128,7 +130,7 @@ def test_refresh_before_and_after_every_buy():
 
 
 def test_no_hand_cancel_or_sell_and_flatten_is_named():
-    assert "Never cancel an order or sell a position by hand" in FLAT
+    assert NEVER_SELL in FLAT
     assert "Alpaca holds each stop and target" in FLAT and "flatten job closes the day" in FLAT
 
 
@@ -248,7 +250,7 @@ def test_candidates_commands_use_only_real_options_and_the_closed_list():
 
 
 def test_every_hard_limit_line_is_still_there():
-    for line in ("Never use any other order tool:", "Never cancel an order or sell a position by hand.",
+    for line in ("Never use any other order tool:", NEVER_SELL,
                  "Never retry a refused `buy` with changed numbers",
                  "Never let a helper write a decision file, run `scripts/daytrade_order.py`",
                  "Never put a key, token or account number in a file, a command or the note."):
@@ -320,3 +322,167 @@ def test_records_section_adds_no_order_command_and_no_forbidden_word():
     assert not re.search(r"holdout", SKILL, re.I)
     assert "Never put a key, token or account number" in FLAT
     assert not re.search(r"(?m)^\s*python3 scripts/(?!(?:daytrade_analytics|session_stamp|session_trace)\.py)", s)
+
+
+def _step(n):
+    m = re.search(rf"^{n}\. (.*?)(?=^\d+\. |\n## |\Z)", SKILL, re.M | re.S)
+    assert m, f"no step {n}"
+    return " ".join(m.group(1).split())
+
+
+def test_sizing_step_runs_status_in_the_same_step_as_the_buy():
+    """A?dt-size-fresh: record 14 of 2026-12-11 read a risk of $9.87 as $10 from an earlier `status`."""
+    step = _step(7)
+    assert "`status`" in step and "`buy`" in step
+    assert "same step as the `buy`" in step
+    assert "never use a figure from an earlier `status`" in step
+    assert "`zero_qty`" in step and "one share" in step
+
+
+EXPERIMENT = ROOT / "docs" / "experiments" / "daytrade-paper-stage-2026-12-10.md"
+NOTE_LINE = "no session note: the session did not wrap up"
+
+
+def _experiment_section(title_start):
+    text = EXPERIMENT.read_text(encoding="utf-8")
+    m = re.search(rf"^## {re.escape(title_start)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert m, f"no section {title_start!r}"
+    return " ".join(m.group(1).split())
+
+
+def test_the_session_arms_its_own_wake_up_and_never_ends_a_turn_on_a_background_wait():
+    """A?dt-wrap-up, part one (the skill): the session of 2026-12-11 went idle at 15:40 and never wrapped up."""
+    step = _step(11)
+    assert "Before waiting past the `entry_window` `last` time, arm your own wake-up" in step
+    assert "for 10 minutes after the close" in step
+    assert "Never end a turn on a background wait" in step
+    assert "the steps after the close do not run" in step
+    assert "daytrade/record-DATE" in step and "never open a second pull request" in step
+    assert NEVER_SELL in FLAT
+
+
+def test_the_flatten_tasks_post_close_step_lands_the_record_from_the_ledger_alone():
+    """A?dt-wrap-up, part two (the flatten task's prompt text, recorded in the experiment, applied on the owner's word)."""
+    c = _experiment_section("2026-12-12: the wrap-up")
+    assert "`python3 scripts/daytrade_ledger.py pull`" in c
+    assert "`python3 scripts/daytrade_report.py --date DATE`" in c
+    assert f'"{NOTE_LINE}"' in c
+    assert "`docs/experiments/daytrade-sessions/DATE.md`" in c and "not on any branch" in c
+    assert "daytrade/record-DATE" in c
+    assert "Applied only on the owner's word" in c and "not applied" in c
+    for cmd in re.findall(r"`python3 scripts/([\w.]+)", c):
+        assert cmd in {"daytrade_ledger.py", "daytrade_report.py"}, cmd
+    assert not re.search(r"daytrade_order\.py|daytrade_flatten\.py", c)
+
+
+def test_the_owners_answer_on_the_first_flatten_pass_is_recorded_once_and_no_result_line_moves():
+    text = EXPERIMENT.read_text(encoding="utf-8")
+    c = _experiment_section("2026-12-12: the owner's answer")
+    assert "not counted as a gross failure of DT-0001" in c
+    assert "repaired defect" in c and "exit 1" in c and "52 seconds" in c
+    assert text.count("not counted as a gross failure of DT-0001") == 1
+    result = text.split("\n## Result\n", 1)[1]
+    assert result.startswith("\nPending. No session has run. Nothing below is filled until one has.")
+    assert result.count(": pending") >= 8
+
+
+# ---- 35.24 (A?dt-sell-skill, ADR-0062): when and how the session may sell ---------------------------------------------------
+
+SELLING = "Selling a position (ADR-0062)"
+
+
+def _selling():
+    return " ".join(section(SELLING).split())
+
+
+def test_the_session_may_sell_by_its_own_judgment_and_sell_is_the_only_path():
+    c = _selling()
+    assert "may sell a whole position before its stop or target by its own judgment (ADR-0062)" in c
+    assert "free cash tied up in a stalled trade for a better one" in c
+    assert "`sell` is the only path" in c
+    assert 'python3 scripts/daytrade_order.py sell --symbol AAPL --reason "' in section(SELLING)
+    assert "--input bars" in section(SELLING) and "--cash-for" in c
+    assert "never cancels an order or sells any other way" in c
+    assert "the skill's other \"never cancel, never sell by hand\" rules stand" in c
+
+
+def test_the_sell_command_in_the_skill_parses_with_the_real_flags():
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "daytrade_order.py" and argv[0] == "sell"]
+    assert seen
+    for argv, line in seen:
+        a = PARSERS["daytrade_order.py"]().parse_args(argv)
+        assert a.symbol and a.reason and a.input, line
+        assert all(len(i) == 3 and i[0] in dec.INPUT_KINDS for i in a.input), line
+        assert a.qty is None, line          # a whole position only: the skill never passes --qty
+
+
+def test_a_sell_is_the_whole_position_and_the_reason_says_what_it_did_and_what_the_cash_is_for():
+    c = _selling()
+    assert "The whole position only" in c and "never `--qty`" in c
+    assert "`--reason` is in words" in c
+    assert "what the position has done" in c and "what the cash is for" in c
+    assert "`--cash-for`" in c and '"none yet"' in c
+
+
+def test_every_sell_refusal_code_is_explained_and_none_is_worked_around():
+    c = _selling()
+    for code in ("decision_invalid", "market_closed", "outside_session", "flatten_hold", "latch", "stop_flag",
+                 "no_position", "qty_not_whole", "not_whole_position", "position_mismatch", "order_open",
+                 "quote_unavailable", "quote_crossed", "quote_stale", "no_risk_basis", "governor",
+                 "leg_cancel_failed", "leg_cancel_unconfirmed"):
+        assert f"`{code}`" in c, code
+    assert "Do not work around a refusal" in c
+
+
+def test_an_unprotected_outcome_is_said_first_and_the_position_is_looked_at_again():
+    c = _selling()
+    assert "`unprotected`" in c and "`position_unprotected`" in c
+    assert "has NO stop" in c and "say so first in the note" in c
+    assert "run `refresh` and `status`" in c
+    assert "run `sell` again for the rest" in c
+    assert "enter nothing new until `status` shows what the pot holds" in c
+    assert "the flatten sells what is left" in c
+
+
+def test_a_sell_is_not_a_departure_but_a_departure_in_how_it_is_done_is_logged():
+    c = _selling()
+    assert "A sell is not a departure from the skill" in c
+    assert "`departures add`" in c and "how a sell is done" in c
+
+
+def test_the_hard_limits_and_the_gross_failure_lines_stand_for_a_sell():
+    c = _selling()
+    assert "ADR-0062 item 4" in c and "ADR-0062 item 5" in c
+    for word in ("the pot's limits", "risk a trade", "long only", "the session times", "latches"):
+        assert word in c, word
+    assert "never a short" in c
+    assert "`status` fields" in c
+    assert "gross-failure lines of DT-0001 stand" in c
+    assert "five minutes before `flat_by`" in c       # a sell writes the ledger, so the flatten's hold applies
+
+
+def test_the_old_blanket_sentence_is_gone_and_the_edited_steps_allow_only_sell():
+    assert "Never cancel an order or sell a position by hand." not in FLAT
+    assert "Do not sell or cancel." not in FLAT and "Do not act on a held position" not in FLAT
+    assert "cancel an order or sell a position by hand" not in FLAT
+    assert "only through `sell`" in _step(2) and "Do not cancel" in _step(2)
+    assert "except by `sell`" in _step(10)
+
+
+def test_the_dt0001_change_of_2026_12_12_allows_sell_and_proposes_the_task_prompt_sentence():
+    c = _experiment_section("Change on 2026-12-12 (ADR-0062, the session may sell")
+    assert "from the first session after this lands" in c
+    assert "`python3 scripts/daytrade_order.py sell`" in c
+    assert "decision record" in c and "the position's result so far in dollars and in R" in c
+    assert "`departures add`" in c and "`results/daytrade/departures/DATE.jsonl`" in c
+    assert '"Day-trader: Stocks (Paper)"' in c and '"Never cancel or sell by hand."' in c
+    assert f'"{PROPOSED_TASK_SENTENCE}"' in c
+    assert "Applied only on the owner's word" in c and "not applied" in c
+    assert "sent by a path other than `scripts/daytrade_order.py`" in c and "does not" in c
+    text = EXPERIMENT.read_text(encoding="utf-8")
+    result = text.split("\n## Result\n", 1)[1]
+    assert result.startswith("\nPending. No session has run. Nothing below is filled until one has.")
+
+
+PROPOSED_TASK_SENTENCE = ("Never cancel an order, and never sell by any path but the sell command of "
+                          "scripts/daytrade_order.py, as the skill's section Selling a position says.")

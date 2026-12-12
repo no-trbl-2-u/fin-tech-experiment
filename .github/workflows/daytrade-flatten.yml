@@ -198,7 +198,8 @@ jobs:
 
   alert:
     # One GitHub issue for a failed flatten (a position or an order left open, or a run that could not do its job);
-    # a later failure while it is open adds a comment. Fixed words only, never text from a log.
+    # a later failure while it is open adds a comment (the key is the same every day). Fixed words only, never text
+    # from a log: scripts/daytrade_alerts.py builds the issue from the flatten_alert record in the ledger.
     needs: [run, persist-ledger]
     if: >-
       always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled'
@@ -209,26 +210,47 @@ jobs:
       contents: read
       issues: write          # this job only: opens or comments on the alert issue
     steps:
-      - name: Open an issue, or comment on the open one
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true     # absent when the run failed before it uploaded
+        with:
+          name: daytrade-ledger
+          path: incoming
+
+      - name: Build the alert (scripts/daytrade_alerts.py; the same key every day)
+        id: build
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_RESULT: ${{ needs.run.result }}
           PERSIST_RESULT: ${{ needs.persist-ledger.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # Fixed reason words only, never text from a log. The flatten_alert record the script wrote (if it got that far)
+          # adds the outcome and counts; the reasons make the alert certain when it did not.
+          FLAGS=""
+          if [ "$RUN_RESULT" = "failure" ]; then FLAGS="$FLAGS --reason run-failed"; fi
+          if [ "$RUN_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason run-cancelled"; fi
+          if [ "$PERSIST_RESULT" = "failure" ] || [ "$PERSIST_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason ledger-not-saved"; fi
+          set +e
+          python3 scripts/daytrade_alerts.py --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
+            $FLAGS --experiment DT-0001 --run-url "$RUN_URL" \
+            --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
+          RC=$?
           set -e
-          KEY="daytrade-flatten-failed"
-          TITLE="[$KEY] The day-trading flatten failed: check the paper account for open dt- orders and positions"
-          {
-            echo "The flatten job did not finish clean (flatten run: $RUN_RESULT, ledger save: $PERSIST_RESULT)."
-            echo
-            echo "Look at the run: $RUN_URL"
-            echo
-            echo "Its output says which: an order or position left open (outcome left_open or left_after_close), the"
-            echo "STOP flag set, a ledger that fails its check, or a clock or account that could not be read."
-            echo "Nothing is retried by hand here; fix the cause, then run the workflow again (a second run does nothing"
-            echo "when the pot is flat). Paper account only."
-          } > "$RUNNER_TEMP/alert-body.txt"
+          if [ "$RC" != "0" ] && [ "$RC" != "10" ]; then exit "$RC"; fi
+
+      - name: Open an issue, or comment on the open one with the same key
+        if: steps.build.outputs.has_alert == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ steps.build.outputs.alert_key }}
+        run: |
+          set -e
+          TITLE="$(cat "$RUNNER_TEMP/alert-title.txt")"
           N="$(gh issue list --author app/github-actions --repo "$GITHUB_REPOSITORY" --state open --search "$KEY in:title" --json number,title \
                  --jq "[.[] | select(.title | contains(\"[$KEY]\"))][0].number // empty")"
           if [ -n "$N" ]; then

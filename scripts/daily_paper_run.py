@@ -23,6 +23,11 @@ exit code. The first submit run writes the slice's starting-cash note (2,000 USD
 Orders whose client order id starts with "dt-" (the day-trading track's, ADR-0048, 35.3) are taken out of every
 account read the run makes (engine.dt_filter): the run never counts, sells or cancels one, and with none in the
 account it reads exactly what it always read.
+--repair-starting-cash (31.9) is a one-time repair, never with --submit and never on the schedule: it reads the
+broker's order for each order in the ledger and its cash, and writes the starting-cash note (`repair: true`) on a
+ledger that has fills and no note only when every fill matches the broker's; otherwise it refuses (exit 2) and
+writes nothing. It sends no order and fetches no bars. With an explicit --dry-run it does every check, prints what it
+would write and writes nothing (exit 0; a refusal is still exit 2); the workflow passes no mode flag with it.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -45,7 +50,7 @@ from engine.dt_filter import exclude_daytrade  # noqa: E402
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
-from engine.reconcile import reconcile, record_starting_cash  # noqa: E402
+from engine.reconcile import reconcile, record_starting_cash, repair_starting_cash, slice_order_ids  # noqa: E402
 from engine.safety import Safety  # noqa: E402
 from engine.slice import ledger_fills, slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
@@ -244,6 +249,46 @@ def reconcile_with_broker(ledger, broker, submit, out):
     return rep
 
 
+def repair_run(a, limits, trading_client, env, order_builder, now, out):
+    """31.9 (A?start-cash-repair): the one-time repair. Reads the broker's own order for every order of the ledger
+    (by client order id) and its cash, and writes the slice's starting-cash note only when every ledger fill is
+    matched by them (engine.reconcile.repair_starting_cash). Sends, cancels and changes no order; writes at most
+    the one note. A refusal writes nothing and exits 2 through Refused."""
+    if a.submit:
+        raise Refused("--repair-starting-cash sends no order: it cannot be combined with --submit")
+    Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
+    ledger = Ledger(a.ledger)
+    kw = {"client": trading_client, "env": env, "stop_path": a.stop_path}
+    if order_builder is not None:
+        kw["request_builder"] = order_builder
+    try:
+        broker = AlpacaPaperBroker(ledger, limits, a.deposited_usd, **kw)
+    except AdapterError as e:
+        raise Refused(str(e))
+    broker._client = client = exclude_daytrade(broker._client, today=now.date())   # as run() reads the account
+    found = {}
+    for coid in slice_order_ids(ledger, PAPER_BROKER):
+        try:
+            o = client.get_order_by_client_id(coid)
+        except Exception as e:                      # no answer: left out, so the repair refuses (type only)
+            out(f"repair: order {coid} could not be read from the broker ({type(e).__name__})")
+            continue
+        found[coid] = {"symbol": str(o.symbol), "side": str(getattr(o.side, "value", o.side)).lower().rsplit(".", 1)[-1],
+                       "qty": o.filled_qty or 0, "price": o.filled_avg_price}
+    dry = bool(getattr(a, "dry_run", False))        # only an explicit --dry-run: the workflow passes no mode flag
+    res = repair_starting_cash(ledger, found, broker.cash(), VIRTUAL_EQUITY_USD, broker=PAPER_BROKER, record=not dry)
+    if not res.ok:
+        raise Refused("starting-cash repair refused, nothing written: " + "; ".join(res.reasons))
+    if dry:
+        out(f"repair: dry run, nothing written; it would write the starting-cash note (repair: true): "
+            f"{res.fills_checked} fill(s) matched the broker, account cash before the first fill {res.account_usd}; "
+            "no order sent")
+        return 0
+    out(f"repair: starting-cash note written (repair: true), {res.fills_checked} fill(s) matched the broker, "
+        f"account cash before the first fill {res.account_usd}; no order sent")
+    return 0
+
+
 def run(a, data_client=None, trading_client=None, request_builder=None, order_builder=None,
         env=None, now=None, out=print):
     now = now or datetime.now(timezone.utc)
@@ -265,6 +310,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     limits = load_limits(a.limits)
     if limits.get("mode") != "paper":
         raise Refused("limits mode is not 'paper'; this script is paper only")
+    if getattr(a, "repair_starting_cash", False):      # 31.9: no bars, no sizing, no order
+        return repair_run(a, limits, trading_client, env, order_builder, now, out)
 
     bars = recent_bars(a.symbol, now.date(), a.lookback_days, a.feed, data_client, request_builder, env, now=now)
     gate = ClockGate(bars)
@@ -337,7 +384,11 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             positions.pop(sym, None)
     price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out,
                          open_sells=broker.open_sell_positions(prices))
-    orders = weights_to_orders(targets, positions, equity, prices, last.date)
+    # 25.32 (D?paper-dust-floor): no order under the floor; each one left out is said, and kept in the decision.
+    floor = float(rules.get("min_order_usd", paper_rules.MIN_ORDER_USD)) if rules else paper_rules.MIN_ORDER_USD
+    skipped_small = []
+    orders = weights_to_orders(targets, positions, equity, prices, last.date, min_notional=floor,
+                               on_skip=skipped_small.append)
     submit = bool(a.submit)
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
@@ -346,6 +397,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
         out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
+    for x in skipped_small:
+        out(f"  skipped_small: {x['side']} {x['qty']:.6f} {x['symbol']} (about ${x['notional']:.2f}, "
+            f"under the ${floor:g} floor): not sent")
     def write_decision():
         # D61: written after the repeat guard, so a refused run leaves none. `dry_run: false` means the run
         # was allowed to send; the orders it sent are the `order` records after it.
@@ -353,7 +407,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
                                    "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
                                    "rules": paper_rules.label(rules) if rules else None,
                                    "signal_date": last.date.isoformat(), "dry_run": not submit,
-                                   "intended_orders": [o.to_payload() for o in orders]})
+                                   "intended_orders": [o.to_payload() for o in orders],
+                                   "skipped_small": [{"symbol": x["symbol"], "side": x["side"], "qty": x["qty"],
+                                                      "notional": round(x["notional"], 2)}
+                                                     for x in skipped_small]})
     if not submit:
         write_decision()
         out("dry run: nothing sent")
@@ -418,6 +475,9 @@ def main(argv=None, **injected):
                     help="with --submit: cancel paper orders still open after --stale-minutes (off by default)")
     ap.add_argument("--experiments-dir", default=str(ROOT / "docs" / "experiments"))
     ap.add_argument("--limits", default=str(ROOT / "config" / "limits.yaml"))
+    ap.add_argument("--repair-starting-cash", action="store_true",
+                    help="one-time: write the starting-cash note on a ledger with fills and none, only when every "
+                         "fill matches the broker's own (31.9); sends no order")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="default: print intended orders, send nothing")
     mode.add_argument("--submit", action="store_true", help="send orders to the Alpaca PAPER endpoint")

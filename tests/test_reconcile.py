@@ -292,3 +292,171 @@ def test_mu3_reconcile_47_one_share_in_the_ledger_and_none_at_the_broker_is_a_di
     rep = reconcile(led, {}, 1900.0, 0.5, record=False)
     assert not rep.ok
     assert rep.differences == [{"item": "position:SPY", "ledger": 1.0, "broker": 0.0, "diff": -1.0}]
+
+
+# --- 31.9 (A?start-cash-repair): a ledger with fills and no starting-cash note is repaired once -----------------
+
+from decimal import Decimal  # noqa: E402
+
+from engine.reconcile import repair_starting_cash  # noqa: E402
+
+PB = "alpaca_paper"
+
+
+def _fills_ledger(tmp_path, note=False, fills=((("o1", "SPY", "buy", 2.0, 100.0)), ("o2", "SPY", "sell", 1.0, 110.0))):
+    led = Ledger(tmp_path / "l.jsonl")
+    if note:
+        record_starting_cash(led, 2000.0, broker=PB, account_usd=100_000.0)
+    for coid, sym, side, q, px in fills:
+        led.append("order", {"order": {"symbol": sym, "side": side, "qty": q}, "broker": PB, "client_order_id": coid})
+        led.append("fill", {"symbol": sym, "side": side, "qty": q, "price": px, "broker": PB,
+                            "client_order_id": coid, "order_id": "id-" + coid})
+    return led
+
+
+def _broker_orders(*rows):
+    return {c: {"symbol": s, "side": sd, "qty": q, "price": p} for c, s, sd, q, p in rows}
+
+
+GOOD = _broker_orders(("o1", "SPY", "buy", 2.0, 100.0), ("o2", "SPY", "sell", 1.0, 110.0))
+# the ledger spent 2 * 100 and took back 1 * 110, so the slice's cash fell by 90; the account holds 99_910 now
+ACCOUNT_NOW = 99_910.0
+
+
+def _notes(led):
+    return [r["payload"] for r in led if r["kind"] == "note" and r["payload"].get("msg") == "starting_cash"]
+
+
+def test_a31_9_the_repair_writes_the_note_when_every_fill_matches(tmp_path):
+    led = _fills_ledger(tmp_path)
+    res = repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)
+    assert res.ok and res.reasons == [] and res.fills_checked == 2
+    (n,) = _notes(led)
+    assert n["repair"] is True and n["fills_checked"] == 2 and n["broker"] == PB
+    assert n["usd"] == 2000.0 and n["account_usd"] == 100_000.0     # 99_910 + 200 - 110, before the first fill
+
+
+def test_a31_9_after_a_repair_reconcile_on_the_same_data_reads_ok(tmp_path):
+    led = _fills_ledger(tmp_path)
+    assert not reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False).ok     # before: no note
+    repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)
+    rep = reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False)
+    assert rep.ok and rep.fills == 2
+
+
+def test_a31_9_after_a_repair_a_real_mismatch_still_shows(tmp_path):
+    led = _fills_ledger(tmp_path)
+    repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)
+    rep = reconcile(led, {"SPY": 2.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False)
+    assert not rep.ok and rep.differences[0]["item"] == "position:SPY"
+
+
+@pytest.mark.parametrize("what,orders", [
+    ("wrong price", _broker_orders(("o1", "SPY", "buy", 2.0, 100.5), ("o2", "SPY", "sell", 1.0, 110.0))),
+    ("wrong quantity", _broker_orders(("o1", "SPY", "buy", 3.0, 100.0), ("o2", "SPY", "sell", 1.0, 110.0))),
+    ("wrong side", _broker_orders(("o1", "SPY", "sell", 2.0, 100.0), ("o2", "SPY", "sell", 1.0, 110.0))),
+    ("wrong symbol", _broker_orders(("o1", "QQQ", "buy", 2.0, 100.0), ("o2", "SPY", "sell", 1.0, 110.0))),
+    ("a ledger fill the broker has no order for", _broker_orders(("o1", "SPY", "buy", 2.0, 100.0))),
+    ("the broker order did not fill", _broker_orders(("o1", "SPY", "buy", 0.0, None), ("o2", "SPY", "sell", 1.0, 110.0))),
+])
+def test_a31_9_an_unmatched_fill_refuses_and_writes_nothing(tmp_path, what, orders):
+    led = _fills_ledger(tmp_path)
+    before = len(list(led))
+    res = repair_starting_cash(led, orders, ACCOUNT_NOW, 2000.0, broker=PB)
+    assert not res.ok and res.reasons, what
+    assert len(list(led)) == before and _notes(led) == []
+
+
+def _with_unfilled_o3(tmp_path):
+    led = _fills_ledger(tmp_path)
+    led.append("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 1.0}, "broker": PB, "client_order_id": "o3"})
+    return led
+
+
+def test_a31_9_a_slice_order_that_never_filled_is_fine(tmp_path):
+    led = _with_unfilled_o3(tmp_path)
+    quiet = dict(GOOD, o3={"symbol": "SPY", "side": "buy", "qty": 0.0, "price": None})
+    assert repair_starting_cash(led, quiet, ACCOUNT_NOW, 2000.0, broker=PB).ok
+
+
+def test_a31_9_an_extra_broker_fill_on_a_slice_order_refuses(tmp_path):
+    led = _with_unfilled_o3(tmp_path)
+    before = len(list(led))
+    extra = dict(GOOD, o3={"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 99.0})
+    res = repair_starting_cash(led, extra, ACCOUNT_NOW, 2000.0, broker=PB)
+    assert not res.ok and len(list(led)) == before and _notes(led) == []
+
+
+def test_a31_9_a_slice_order_the_broker_could_not_be_asked_about_refuses(tmp_path):
+    led = _with_unfilled_o3(tmp_path)
+    res = repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)       # no answer for o3
+    assert not res.ok and _notes(led) == []
+
+
+def test_a31_9_an_extra_ledger_fill_refuses(tmp_path):
+    led = _fills_ledger(tmp_path)
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0, "broker": PB,
+                        "client_order_id": "ghost"})
+    before = len(list(led))
+    res = repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)
+    assert not res.ok and len(list(led)) == before
+
+
+def test_a31_9_a_fill_with_no_client_order_id_refuses(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0, "broker": PB})
+    assert not repair_starting_cash(led, {}, 99_900.0, 2000.0, broker=PB).ok and _notes(led) == []
+
+
+def test_a31_9_partial_fills_of_one_order_match_the_brokers_cumulative_fill(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    for q, px in ((1.0, 100.0), (1.0, 102.0)):
+        led.append("fill", {"symbol": "SPY", "side": "buy", "qty": q, "price": px, "broker": PB, "client_order_id": "p"})
+    ok = repair_starting_cash(led, _broker_orders(("p", "SPY", "buy", 2.0, 101.0)), 99_798.0, 2000.0, broker=PB)
+    assert ok.ok and ok.fills_checked == 2
+    led2 = Ledger(tmp_path / "l2.jsonl")
+    for q, px in ((1.0, 100.0), (1.0, 102.0)):
+        led2.append("fill", {"symbol": "SPY", "side": "buy", "qty": q, "price": px, "broker": PB, "client_order_id": "p"})
+    bad = repair_starting_cash(led2, _broker_orders(("p", "SPY", "buy", 2.0, 100.0)), 99_798.0, 2000.0, broker=PB)
+    assert not bad.ok and _notes(led2) == []
+
+
+def test_a31_9_a_ledger_with_a_note_is_refused(tmp_path):
+    led = _fills_ledger(tmp_path, note=True)
+    before = len(list(led))
+    res = repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB)
+    assert not res.ok and "note" in " ".join(res.reasons) and len(list(led)) == before
+
+
+def test_a31_9_a_note_for_another_broker_does_not_stop_the_repair(tmp_path):
+    led = _fills_ledger(tmp_path)
+    record_starting_cash(led, 500.0, broker="other")
+    assert repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB).ok
+
+
+def test_a31_9_a_ledger_with_no_fills_is_refused(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    res = repair_starting_cash(led, {}, 100_000.0, 2000.0, broker=PB)
+    assert not res.ok and "no fill" in " ".join(res.reasons) and list(led) == []
+
+
+def test_a31_9_a_repair_twice_writes_one_note(tmp_path):
+    led = _fills_ledger(tmp_path)
+    assert repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB).ok
+    assert not repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB).ok
+    assert len(_notes(led)) == 1
+
+
+@pytest.mark.parametrize("cash", [float("nan"), float("inf"), None, "x", True])
+def test_a31_9_a_cash_that_is_not_a_number_refuses(tmp_path, cash):
+    led = _fills_ledger(tmp_path)
+    assert not repair_starting_cash(led, GOOD, cash, 2000.0, broker=PB).ok and _notes(led) == []
+
+
+def test_a31_9_the_worked_back_cash_adds_fees_and_uses_decimals(tmp_path):
+    led = Ledger(tmp_path / "l.jsonl")
+    led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 3.0, "price": 0.1, "fee": 0.2, "broker": PB,
+                        "client_order_id": "a"})
+    res = repair_starting_cash(led, _broker_orders(("a", "SPY", "buy", 3.0, 0.1)), 1000.0, 2000.0, broker=PB)
+    assert res.ok and res.account_usd == Decimal("1000.5")      # 1000 + 3 * 0.1 + 0.2, no float noise
+    assert _notes(led)[0]["account_usd"] == 1000.5

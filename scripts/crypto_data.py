@@ -10,7 +10,7 @@ SYMBOL is a coin against dollars, like BTC/USD. Each command prints one JSON obj
 a usage error exits 2; a client exception is named by its type only. Exit 0 means the answer was read.
 
   scan   ranks the tradable USD coins (engine/cryptotrade/coins: stablecoins out) by the last 60 minutes' dollar
-         volume (sum of close x volume of the 5-minute bars), with the % move over the same bars; top N (default 10).
+         volume (sum of close x volume of the 5-minute bars), with the % move over the same bars; top N (default: the pot config's `scan_top` key).
          The coin list is Alpaca's asset list, read-only on the paper endpoint (keys from the environment, only to
          read that list); each good read is saved to data/cryptotrade/scan_coins.json. If the read fails, the coin
          list comes from that cache and the answer says so (`coin_source: "cache"`, `coin_source_note`); with no
@@ -71,7 +71,7 @@ def _parser():
     ap = _Parser(prog="crypto_data.py", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="command", required=True, parser_class=_Parser)
     p = sub.add_parser("scan")
-    p.add_argument("--top", type=int, default=10)
+    p.add_argument("--top", type=int, default=None)
     p = sub.add_parser("bars")
     p.add_argument("symbol", type=_symbol)
     p.add_argument("--minutes", type=int, default=120)
@@ -92,6 +92,7 @@ class Deps:
     trade: object = None        # (symbol) -> data.latest_trade's dict
     coins: object = None        # (cfg, env) -> {symbol: CoinSpec}; raises when the asset list cannot be read
     news_client: object = None  # (env) -> (client or None, why)
+    news_request: object = None  # (**fields) -> the request object; None means alpaca-py's NewsRequest (imported lazily)
     cache_path: object = CACHE_PATH
     config_path: object = cconfig.CONFIG_PATH
     limits_path: object = cconfig.LIMITS_PATH
@@ -169,7 +170,9 @@ def cmd_scan(a, d, env, now):
             skipped.append({"symbol": sym, "why": "no bars"})
         else:
             rows.append({"symbol": sym, **s})
-    top = data.rank_coins(rows, a.top)
+    width = cfg.scan_top if a.top is None else a.top
+    top = data.rank_coins(rows, width)
+    out["scan_top"] = width
     out.update({"coins_considered": len(symbols), "coins_ranked": len(rows), "skipped": skipped,
                 "top": [{"rank": i + 1, "symbol": r["symbol"], "dollar_volume_60m": _s(r["dollar_volume"].quantize(Decimal("0.01"))),
                          "pct_move_60m": _s(r["pct_move"].quantize(Decimal("0.01"))), "last_close": _s(r["last_close"]),
@@ -203,8 +206,10 @@ def cmd_news(a, d, env, now):
     if client is None:
         out.update({"news_available": False, "reason": why, "items": []})
         return out
-    from alpaca.data.requests import NewsRequest  # pragma: no cover - the fake client ignores the request type
-    res = client.get_news(NewsRequest(symbols=a.symbol, start=now - timedelta(hours=a.hours), end=now,
+    make = d.news_request
+    if make is None:  # pragma: no cover - tests inject a builder so the real package is never imported in-process
+        from alpaca.data.requests import NewsRequest as make
+    res = client.get_news(make(symbols=a.symbol, start=now - timedelta(hours=a.hours), end=now,
                                       limit=NEWS_LIMIT, sort="desc"))
     raw = (res.data if hasattr(res, "data") else res).get("news", [])
     items = []

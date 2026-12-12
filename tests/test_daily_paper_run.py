@@ -1245,3 +1245,189 @@ def test_a6_staleness_counts_in_the_new_york_date_so_a_run_past_midnight_utc_is_
     assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 4, 59, tzinfo=UTC)) == 0   # 23:59 EST, still Mon
     assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 15, 0, tzinfo=UTC)) == 2
     assert "older than 5 days" in capsys.readouterr().err
+
+
+# ---- 25.32: no order under the floor (A?paper-dust-order, D?paper-dust-floor) --------------------------------------
+
+def _dust_env(env, rules_floor, delta_usd=2.80):
+    """The 2026-12-09 shape: the slice holds a little more than its target, so the run wants a small sell (about
+    `delta_usd`). Returns the rules path, the trading fake that holds those shares, and the sell's quantity."""
+    px = FakeData().bars[-2].close
+    target = 2000.0 / (px * 1.005)
+    qty = round(target + delta_usd / px, 6)
+    _slice_holding_at_close(env, qty)
+    lines = "symbol: SPY\nstrategy: buyhold\nset_on: 2026-12-09\nset_by: claude\nreason: x\n"
+    if rules_floor is not None:
+        lines += f"min_order_usd: {rules_floor}\n"
+    rules = env / "rules.yaml"
+    rules.write_text(lines)
+    return rules, FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(qty))])
+
+
+def _decision(env):
+    return [r for r in records(env) if r["kind"] == "decision"][0]["payload"]
+
+
+def test_25_32_an_order_under_the_floor_is_not_sent_and_the_decision_says_so(env, capsys):
+    rules, t = _dust_env(env, 5.0)
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert t.submitted == []
+    d = _decision(env)
+    assert d["intended_orders"] == [] and len(d["skipped_small"]) == 1
+    s = d["skipped_small"][0]
+    assert s["symbol"] == "SPY" and s["side"] == "sell" and s["qty"] > 0 and 2.5 < s["notional"] < 3.1
+    assert "skipped_small" in capsys.readouterr().out
+
+
+def test_25_32_the_same_order_at_the_shipped_floor_of_one_dollar_is_sent(env):
+    rules, t = _dust_env(env, None)           # no key: the default floor, which is the shipped $1
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert len(t.submitted) == 1 and t.submitted[0][2] == "sell"
+    assert _decision(env).get("skipped_small") == []
+
+
+def test_25_32_an_order_under_one_dollar_is_skipped_at_the_default_floor(env):
+    rules, t = _dust_env(env, None, delta_usd=0.60)
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert t.submitted == [] and len(_decision(env)["skipped_small"]) == 1
+
+
+def test_25_32_a_dry_run_records_the_skip_too(env):
+    rules, t = _dust_env(env, 5.0)
+    assert go(env, "--rules", str(rules), trading=t) == 0
+    assert len(_decision(env)["skipped_small"]) == 1
+
+
+def test_25_32_the_shipped_paper_rules_file_carries_a_floor_of_one_dollar():
+    import engine.paper_rules as pr
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = pr.load(os.path.join(root, "config", "paper_rules.yaml"))
+    assert r["min_order_usd"] == 1.0
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "'x'", "true", ".nan"])
+def test_25_32_a_bad_floor_is_refused(env, bad):
+    rules, t = _dust_env(env, bad)
+    assert go(env, "--rules", str(rules), trading=t) == 2
+
+
+# --- 31.9 (A?start-cash-repair): the one-time repair of a ledger with fills and no starting-cash note -----------
+
+class RepairTrading(FakeTrading):
+    """A broker with its own order list: coid -> (symbol, side, filled_qty, filled_avg_price). It may send nothing."""
+    def __init__(self, orders, cash):
+        super().__init__(equity=100_000.0)
+        self.acct.cash = str(cash)
+        self.by_coid = orders
+        self.asked = []
+
+    def get_order_by_client_id(self, coid):
+        self.asked.append(coid)
+        if coid not in self.by_coid:
+            raise KeyError(coid)
+        sym, side, q, px = self.by_coid[coid]
+        return NS(id=f"id-{coid}", symbol=sym, side=NS(value=side), filled_qty=str(q),
+                  filled_avg_price=None if px is None else str(px), status=NS(value="filled"))
+
+    def submit_order(self, order_data):
+        raise AssertionError("the repair sent an order")
+
+    def cancel_order_by_id(self, *a, **k):
+        raise AssertionError("the repair cancelled an order")
+
+
+def _repair_ledger(env, note=False):
+    (env / "p").mkdir(exist_ok=True)
+    led = Ledger(env / "p" / "ledger.jsonl")
+    if note:
+        led.append("note", {"msg": "starting_cash", "usd": 2000.0, "broker": "alpaca_paper", "account_usd": 100_000.0})
+    for coid in ("o0", "o1"):
+        led.append("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 1.0}, "broker": "alpaca_paper",
+                             "client_order_id": coid})
+        led.append("fill", {"symbol": "SPY", "side": "buy", "qty": 1.0, "price": 100.0, "broker": "alpaca_paper",
+                            "client_order_id": coid})
+
+
+def _good_repair_broker():
+    return RepairTrading({"o0": ("SPY", "buy", 1.0, 100.0), "o1": ("SPY", "buy", 1.0, 100.0)}, cash="99800.00")
+
+
+def test_a31_9_the_repair_flag_writes_the_note_sends_no_order_and_reads_no_bars(env, capsys):
+    _repair_ledger(env)
+    t = _good_repair_broker()
+
+    class NoBars:
+        def get_stock_bars(self, req):
+            raise AssertionError("the repair fetched bars")
+    assert go(env, "--repair-starting-cash", trading=t, data=NoBars()) == 0
+    (n,) = _notes(env, "starting_cash")
+    assert n["repair"] is True and n["fills_checked"] == 2 and n["account_usd"] == 100_000.0 and n["usd"] == 2000.0
+    assert t.submitted == [] and "no order sent" in capsys.readouterr().out
+    assert [r["kind"] for r in Ledger(env / "p" / "ledger.jsonl")].count("order") == 2     # none added
+
+
+def test_a31_9_the_repair_with_an_explicit_dry_run_checks_everything_and_writes_nothing(env, capsys):
+    """25.32: --dry-run means nothing is written; the repair says what it WOULD write and exits 0."""
+    _repair_ledger(env)
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    t = _good_repair_broker()
+    assert go(env, "--repair-starting-cash", "--dry-run", trading=t) == 0
+    text = capsys.readouterr().out
+    assert "dry run" in text and "would write" in text and "starting-cash note written" not in text
+    assert _notes(env, "starting_cash") == [] and len(list(Ledger(env / "p" / "ledger.jsonl"))) == before
+    assert t.submitted == []
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 0       # the workflow's call: it writes
+    assert len(_notes(env, "starting_cash")) == 1
+
+
+def test_a31_9_the_repair_with_an_explicit_dry_run_still_refuses_what_it_would_refuse(env, capsys):
+    _repair_ledger(env)
+    t = RepairTrading({"o0": ("SPY", "buy", 1.0, 101.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00")
+    assert go(env, "--repair-starting-cash", "--dry-run", trading=t) == 2
+    assert "REFUSED" in capsys.readouterr().err and _notes(env, "starting_cash") == []
+
+
+def test_a31_9_after_the_repair_the_next_run_reconciles_ok(env, capsys):
+    _repair_ledger(env)
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 0
+    capsys.readouterr()
+    t = Strict(equity=100_000.0, positions=[_held("SPY", 2.0, 100.0)])
+    t.acct.cash = "99800.00"
+    assert go(env, trading=t, data=FlatData(100.0)) == 0
+    assert _recs(env)[-1]["ok"] is True and "reconcile: ok, 2 paper fills" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("orders,cash", [
+    ({"o0": ("SPY", "buy", 1.0, 101.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),      # wrong price
+    ({"o0": ("SPY", "buy", 2.0, 100.0), "o1": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),      # wrong quantity
+    ({"o0": ("SPY", "buy", 1.0, 100.0)}, "99800.00"),                                         # no answer for o1
+])
+def test_a31_9_an_unmatched_fill_refuses_exit_2_and_writes_nothing(env, capsys, orders, cash):
+    _repair_ledger(env)
+    before = len(list(Ledger(env / "p" / "ledger.jsonl")))
+    t = RepairTrading(orders, cash)
+    assert go(env, "--repair-starting-cash", trading=t) == 2
+    assert "REFUSED" in capsys.readouterr().err and _notes(env, "starting_cash") == []
+    assert len(list(Ledger(env / "p" / "ledger.jsonl"))) == before and t.submitted == []
+
+
+def test_a31_9_the_repair_refuses_when_a_note_exists_or_there_is_no_fill(env, capsys):
+    _repair_ledger(env, note=True)
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 2
+    assert len(_notes(env, "starting_cash")) == 1
+    (env / "p" / "ledger.jsonl").unlink()
+    assert go(env, "--repair-starting-cash", trading=_good_repair_broker()) == 2
+    assert _notes(env, "starting_cash") == []
+
+
+def test_a31_9_the_repair_cannot_be_combined_with_submit(env, capsys):
+    _repair_ledger(env)
+    t = _good_repair_broker()
+    assert go(env, "--repair-starting-cash", "--submit", trading=t) == 2
+    assert _notes(env, "starting_cash") == [] and t.submitted == []
+
+
+def test_a31_9_a_normal_run_does_not_repair(env):
+    _repair_ledger(env)
+    assert go(env, trading=Strict(equity=100_000.0)) in (0, 2)
+    assert _notes(env, "starting_cash") == []

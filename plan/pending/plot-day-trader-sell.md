@@ -27,8 +27,25 @@ date: 2026-12-12
   in R), marked hypothetical, beside the result of the trade the cash
   went to (ADR-0062 item 3). It feeds no rule and no limit. The weekly
   review shows the count of sells and the sum of both columns.
+- **A?dt-departure-log** Every departure from a step of
+  `.claude/skills/day-trader/SKILL.md` is on the record with its
+  reasoning (ADR-0062 item 6, the owner's condition). A command
+  `scripts/daytrade_order.py departures add --step <step> --did <what>
+  --why <reason>` appends one line to `results/daytrade/departures/DATE.jsonl`
+  (time, step, what was done instead, why; refused when a field is
+  empty); the day's analytics carry the lines under `departures` and
+  the weekly review shows their count and text. The skill tells the
+  session to run it at the moment of any departure (an entry, a sizing,
+  an exit, a timing, a skipped or added step), and says that logging is
+  not permission: the hard limits may not be departed from. A test pins
+  the skill text and the record's shape.
 ~~~
 ~~~ chunks
+- [ ] **35.?dt-departure-log** A departure from the skill is recorded with its reasoning and shown in the analytics · M · closes A?dt-departure-log · needs —
+  - `scripts/daytrade_order.py`, `engine/daytrade/candidates.py` or a
+    new `engine/daytrade/departures.py`, `scripts/daytrade_analytics.py`,
+    `.claude/skills/day-trader/SKILL.md`, the weekly review's reader,
+    their tests.
 - [ ] **35.?dt-sell-command** The order script sells a whole position on the session's word, and only it · M · closes A?dt-sell-command · needs —
   - `scripts/daytrade_order.py`, `engine/daytrade/decision.py`,
     `engine/daytrade/pot.py` only where a test shows the need,
@@ -46,9 +63,12 @@ date: 2026-12-12
 
 ## Edit plan/README.md
 ~~~ old
-- **24.8** · changes what the paper governor measures: needs ADR-0046 Accepted and the owner's answer to the order-sizing question (spec 25 question 6) · since: 2026-12-08 · until: ADR-0046 is Accepted and question 6 is answered · max_age: 14d
+- **99.12** · automate footgun `test-file-global-names-shadow` (seen 2×), spec 99's ladder chunk.
 ~~~
 ~~~ new
-- **24.8** · changes what the paper governor measures: needs ADR-0046 Accepted and the owner's answer to the order-sizing question (spec 25 question 6) · since: 2026-12-08 · until: ADR-0046 is Accepted and question 6 is answered · max_age: 14d
-- **35.?dt-sell-command** · a strategy rule of the day trader (the session may sell): waits for the owner to accept ADR-0062, with 35.?dt-sell-skill and 35.?dt-sell-analytics · since: 2026-12-12 · until: ADR-0062 is Accepted · max_age: 14d
+- **99.12** · automate footgun `test-file-global-names-shadow` (seen 2×), spec 99's ladder chunk.
+- **35.?dt-departure-log** · a departure from the skill is recorded with its reasoning (ADR-0062 item 6, Accepted 2026-12-12).
+- **35.?dt-sell-command** · the order script sells a whole position on the session's word (ADR-0062).
+- **35.?dt-sell-skill** · the skill says when and how the session may sell (ADR-0062).
+- **35.?dt-sell-analytics** · what a sold position would have done is recorded (ADR-0062).
 ~~~

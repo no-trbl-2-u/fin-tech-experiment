@@ -287,12 +287,53 @@ function changedView(w, an){
   return card("What changed", out, w.note);
 }
 
+function departuresView(d){
+  if(!d||d.count==null) return notRec("Departures from the skill", (d&&d.why)||"not recorded");
+  var lis=(d.items||[]).map(function(i){
+    return '<li>'+esc(i.date.slice(5)+" "+String(i.time).slice(11,16)+" UTC, "+i.step+": "+i.did+" (why: "+i.why+")")+'</li>';});
+  return card("Departures from the skill", tile("Departures", d.count, num, d.days+" day(s)")+
+    (lis.length?'<ul>'+lis.join("")+'</ul>':'<p class="empty">no departure logged</p>'),
+    d.unreadable?d.unreadable+" line(s) could not be read":"logging a departure is not permission for it");
+}
+
+function soldEarlyView(d){
+  if(!d||d.count==null) return notRec("Sold early (hypothetical)", (d&&d.why)||"not recorded");
+  function sum(v,r,n,lab){return tile(lab, v, susd, isNum(r)?"R "+(r>0?"+":"")+r.toFixed(2):"R not known", "no figure in these rows", true, isNum(n)?"n = "+n:null);}
+  var lis=(d.items||[]).map(function(i){
+    return '<li>'+esc(i.date.slice(5)+" "+i.symbol+": sold "+(isNum(i.realized_usd)?susd(i.realized_usd):NK)+
+      ", held would have been "+(isNum(i.hypothetical_usd)?susd(i.hypothetical_usd):NK)+" (hypothetical, "+(i.hypothetical_exit_kind||"no exit")+
+      "), cash went to "+(i.replacement&&i.replacement.symbol?i.replacement.symbol+" "+(isNum(i.replacement.result_usd)?susd(i.replacement.result_usd):NK):"nothing paired")+" (paired by time)")+'</li>';});
+  return card("Sold early (hypothetical)", tile("Sells", d.count, num, d.days+" day(s)")+
+    sum(d.realized_usd,d.realized_r,d.n_realized,"Realized")+
+    sum(d.hypothetical_usd,d.hypothetical_r,d.n_hypothetical,"Held instead (hypothetical)")+
+    sum(d.replacement_usd,d.replacement_r,d.n_replacement,"Replacement trades")+
+    (lis.length?'<ul>'+lis.join("")+'</ul>':'<p class="empty">no position sold</p>'),
+    (d.unreadable?d.unreadable+" row(s) could not be read. ":"")+"The held-instead column is a what-if on the same bars, not a result; it changes no rule or limit.");
+}
+
+function estimatesView(d){
+  if(!d) return "";                               // the stock track has no estimates block
+  if(d.checks==null) return notRec("Estimates (record only)", d.why||"not recorded");
+  function sum(v,r,n,lab){return tile(lab, v, susd, isNum(r)?"R "+(r>0?"+":"")+r.toFixed(2):"R not known", "no figure in these rows", true, isNum(n)?"n = "+n:null);}
+  var lis=(d.items||[]).map(function(i){
+    return '<li>'+esc(i.date.slice(5)+" "+i.symbol+": last estimate "+(isNum(i.result_usd)?susd(i.result_usd):NK)+
+      (isNum(i.result_r)?" ("+(i.result_r>0?"+":"")+i.result_r.toFixed(2)+" R)":"")+(i.unavailable?", price not read ("+i.unavailable+")":""))+'</li>';});
+  return card("Estimates (record only)", tile("Checks", d.checks, num, d.days+" day(s)")+tile("Coins estimated", d.coins, num, "each coin once a day")+
+    tile("Checks naming a best other candidate", d.best_named, num, "of "+d.checks+" check(s)")+
+    sum(d.sum_usd,d.sum_r,d.n_usd,"Sum of last results")+
+    (lis.length?'<ul>'+lis.join("")+'</ul>':'<p class="empty">no coin was held at a check</p>'),
+    (d.unreadable?d.unreadable+" day block(s) could not be read. ":"")+"The estimate is a record only, on the latest trade price after the sell fee; it feeds no rule or limit and the session acts on none of it.");
+}
+
 function analyticsView(an){
   if(!an) return "";
   if(!an.agent&&!an.decisions&&!an.trades&&!an.what_changed)
     return '<h2 class="under">Session records</h2><div class="charts">'+notRec("Agent, decisions, trades, what changed", why(an,"agent"))+'</div>';
   return '<h2 class="under">Agent</h2>'+agentView(an.agent,an)+'<h2 class="under">Decisions</h2>'+decisionsView(an.decisions,an)+
-    '<h2 class="under">Trades, in detail</h2>'+tradesView(an.trades,an)+'<h2 class="under">What changed</h2><div class="charts">'+changedView(an.what_changed,an)+'</div>';
+    '<h2 class="under">Trades, in detail</h2>'+tradesView(an.trades,an)+'<h2 class="under">What changed</h2><div class="charts">'+changedView(an.what_changed,an)+'</div>'+
+    '<h2 class="under">Departures from the skill</h2><div class="charts">'+departuresView(an.departures)+'</div>'+
+    '<h2 class="under">Sold early</h2><div class="charts">'+soldEarlyView(an.sold_early)+'</div>'+
+    (an.estimates?'<h2 class="under">Estimates</h2><div class="charts">'+estimatesView(an.estimates)+'</div>':"");
 }
 
 function noRecord(t){return '<div class="norec"><strong>No record:</strong> '+esc(t.reason||"no reason given")+'</div>';}

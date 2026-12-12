@@ -237,6 +237,118 @@ def what_changed_block(stamps, why):
             if len(dates) > 1 else "Only one stamped day in the week, so nothing to compare."}, None
 
 
+# ---- departures from the skill (plan 35, chunk 35.22; ADR-0062 item 6) -------------------------------------------------------
+
+def departures_block(by_day, unreadable, why):
+    """The week's departures: their count and their text, in day order. `by_day` is {date: [records]} from the day
+    analytics files' `departures` key, each record already checked; None when no day file carried the key. It feeds no
+    other block and no figure."""
+    if by_day is None:
+        return {"count": None, "days": 0, "unreadable": unreadable, "items": [], "why": why}
+    items = [{"date": d, **rec} for d in sorted(by_day) for rec in by_day[d]]
+    return {"count": len(items), "days": len([d for d in by_day if by_day[d]]), "unreadable": unreadable,
+            "items": items, "why": None}
+
+
+# ---- positions the session sold (plan 35, chunk 35.25; ADR-0062 item 3) -------------------------------------------------------
+
+_SOLD_NUMS = ("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r")
+_SOLD_FIELDS = ("symbol", "client_order_id", "quantity", "sell_time_utc", "sell_price", "stop", "target", "avg_entry",
+                "hypothetical_exit_kind", "hypothetical_exit_price") + _SOLD_NUMS
+
+
+def sold_row_ok(row):
+    """True when a day file's `sold_early` row has the fields this block reads (numbers or null, hypothetical true)."""
+    if not isinstance(row, dict) or row.get("hypothetical") is not True or not isinstance(row.get("symbol"), str):
+        return False
+    rep = row.get("replacement")
+    if not isinstance(rep, dict):
+        return False
+    return all(row.get(k) is None or (isinstance(row[k], (int, float)) and not isinstance(row[k], bool))
+               for k in _SOLD_NUMS) and all(rep.get(k) is None or (isinstance(rep[k], (int, float))
+                                                                    and not isinstance(rep[k], bool))
+                                            for k in ("result_usd", "result_r"))
+
+
+def sold_early_block(by_day, unreadable, why):
+    """The week's sells: their count, and the sum of the realized column, the sum of the hypothetical column (what
+    holding to the flat-by time would have given; marked as such) and the sum of the replacement trades' results, in
+    dollars and in R. A null figure is left out of its sum and counted. `by_day` is {date: [rows]} from the day files'
+    `sold_early` key, rows already checked; None when no day file carried the key. It feeds no other block and no rule."""
+    note = "The hypothetical column is what holding each sold position would have given; it is not a result, in no pot or R average."
+    if by_day is None:
+        return {"count": None, "days": 0, "unreadable": unreadable, "hypothetical": True, "items": [], "why": why,
+                "note": note, **{k: None for k in ("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r",
+                                                   "replacement_usd", "replacement_r")}}
+    items = [{"date": d, **{k: row.get(k) for k in _SOLD_FIELDS}, "hypothetical": True,
+              "replacement": {k: row["replacement"].get(k) for k in ("symbol", "result_usd", "result_r", "why")}}
+             for d in sorted(by_day) for row in by_day[d]]
+
+    def total(get, nd):
+        v = [get(i) for i in items if get(i) is not None]
+        return (round(sum(v), nd) if v else None), len(v)
+    ru, n_real = total(lambda i: i["realized_usd"], 2)
+    rr, _ = total(lambda i: i["realized_r"], 4)
+    hu, n_hyp = total(lambda i: i["hypothetical_usd"], 2)
+    hr, _ = total(lambda i: i["hypothetical_r"], 4)
+    pu, n_rep = total(lambda i: i["replacement"]["result_usd"], 2)
+    pr, _ = total(lambda i: i["replacement"]["result_r"], 4)
+    return {"count": len(items), "days": len([d for d in by_day if by_day[d]]), "unreadable": unreadable,
+            "hypothetical": True, "realized_usd": ru, "realized_r": rr, "hypothetical_usd": hu, "hypothetical_r": hr,
+            "replacement_usd": pu, "replacement_r": pr, "n_realized": n_real, "n_hypothetical": n_hyp,
+            "n_replacement": n_rep, "items": items, "why": None, "note": note}
+
+
+# ---- the crypto estimates (37.15) ---------------------------------------------------------------------------------
+
+def _num_or_none(x):
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
+def _count(x):
+    return isinstance(x, int) and not isinstance(x, bool) and x >= 0
+
+
+def estimates_ok(blk):
+    """True when a day file's `estimates` block has the fields this block reads."""
+    if not isinstance(blk, dict) or not isinstance(blk.get("recorded"), bool) or not isinstance(blk.get("held"), list):
+        return False
+    if not all(_count(blk.get(k)) for k in ("checks", "coins", "best_named")):
+        return False
+    return all(isinstance(h, dict) and isinstance(h.get("symbol"), str) and _num_or_none(h.get("result_usd"))
+               and _num_or_none(h.get("result_r")) for h in blk["held"])
+
+
+def estimates_block(by_day, unreadable, why):
+    """The week's estimates, worked from the day files' `estimates` blocks alone (the raw lines are never read): the
+    count of checks, the count of coins estimated (a coin counts once for each day), the count of checks that named a
+    best other candidate, and the sums of each coin's last result in dollars and in R, each with the count it rests on.
+    A null result is left out of its sum and counted. `by_day` is {date: block} of the blocks already checked; None when
+    no day file carried the key. A week with no estimates file is null with a reason ("not recorded"), never zero.
+    Record-only: it feeds no other block and no rule."""
+    note = ("A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule "
+            "and no limit, and the session acts on none of it.")
+    nulls = {k: None for k in ("checks", "coins", "best_named", "sum_usd", "sum_r", "n_usd", "n_r")}
+    if by_day is None:
+        return {**nulls, "days": 0, "unreadable": unreadable, "record_only": True, "items": [], "why": why, "note": note}
+    rec = {d: b for d, b in by_day.items() if b["recorded"]}
+    if not rec:
+        return {**nulls, "days": 0, "unreadable": unreadable, "record_only": True, "items": [], "note": note,
+                "why": "not recorded: no day of the week has an estimates file"}
+    items = [{"date": d, **{k: h.get(k) for k in ("symbol", "at_utc", "result_usd", "result_r", "unavailable")}}
+             for d in sorted(rec) for h in rec[d]["held"]]
+
+    def total(key, nd):
+        v = [i[key] for i in items if i[key] is not None]
+        return (round(sum(v), nd) if v else None), len(v)
+    su, n_usd = total("result_usd", 2)
+    sr, n_r = total("result_r", 4)
+    return {"checks": sum(b["checks"] for b in rec.values()), "coins": sum(b["coins"] for b in rec.values()),
+            "best_named": sum(b["best_named"] for b in rec.values()), "days": len(rec), "sum_usd": su, "n_usd": n_usd,
+            "sum_r": sr, "n_r": n_r, "unreadable": unreadable, "record_only": True, "items": items, "why": None,
+            "note": note}
+
+
 # ---- the whole ---------------------------------------------------------------------------------------------------
 
 def build(read):

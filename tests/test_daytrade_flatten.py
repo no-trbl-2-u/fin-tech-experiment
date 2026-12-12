@@ -73,11 +73,16 @@ class Account:
         self.submitted, self.cancelled, self.requests = [], [], []
         self.cancel_polls = 0         # a cancel stays pending_cancel for this many get_orders(filter) reads
         self.cancel_boom = None
+        self.leg_race = False         # a bracket's legs are one-cancels-other: cancelling one closes its sibling
+        self._taken = set()
         self.list_boom = None
         self.sell_mode = "fill"       # fill | pending | raise
         self.sell_price = 21.0
         self._n = 0
         self._pending = {}
+        self.elapsed = 0.0
+        self.drip = []                # [(seconds after the sell, cumulative filled)]: sell_mode "drip"
+        self._dripping = []           # [(order, symbol, qty_total)]
 
     # -- seeding
     def daily_order(self, symbol="SPY", qty=3, coid=None):
@@ -120,6 +125,18 @@ class Account:
                     o.status = NS(value="canceled")
                 self._pending = {}
 
+    def advance(self, seconds):
+        """Time passes at the broker: a dripping sell fills as scheduled (partially, then in full)."""
+        self.elapsed += seconds
+        for o, sym, qty in self._dripping:
+            done = max([c for t, c in self.drip if t <= self.elapsed], default=0)
+            have = float(o.filled_qty)
+            if done > have:
+                self.positions[sym] -= done - have
+                o.filled_qty = str(done)
+                o.filled_avg_price = str(self.sell_price)
+                o.status = NS(value="filled" if done >= qty else "partially_filled")
+
     def _open(self, o):
         return str(o.status.value) not in aa.FINAL_STATUSES
 
@@ -150,6 +167,11 @@ class Account:
             raise self.cancel_boom
         self.cancelled.append(oid)
         o, parent = self._find(oid)
+        if self.leg_race and parent is not None:             # an OCO pair: the first leg's cancel takes the other,
+            if oid in self._taken:                                # which the listings still show open for a moment
+                o.status = NS(value="canceled")
+                raise RuntimeError("order is not cancelable")     # Alpaca's APIError for a closed order
+            self._taken.update(leg.id for leg in parent.legs if leg.id != oid)
         targets = [o] + list(o.legs or [])
         for t in targets:
             if self._open(t):
@@ -158,6 +180,12 @@ class Account:
                     self._pending[t.id] = t
                 else:
                     t.status = NS(value="canceled")
+
+    def get_order_by_id(self, oid):
+        o, _parent = self._find(oid)
+        if o is None:
+            raise KeyError(oid)
+        return o
 
     def get_order_by_client_id(self, coid):
         for o in self.orders:
@@ -173,7 +201,10 @@ class Account:
         if self.sell_mode == "raise" or qty > free + 1e-9:
             raise RuntimeError("insufficient qty available")
         self._n += 1
-        if self.sell_mode == "pending":
+        if self.sell_mode == "drip":
+            o = _order(f["client_order_id"], f"x-{self._n}", sym, "sell", qty, status="accepted")
+            self._dripping.append((o, sym, qty))
+        elif self.sell_mode == "pending":
             o = _order(f["client_order_id"], f"x-{self._n}", sym, "sell", qty, status="accepted")
         else:
             o = _order(f["client_order_id"], f"x-{self._n}", sym, "sell", qty, status="filled", filled=qty,
@@ -199,7 +230,13 @@ class World:
         self.broker_boom = None
         self.stop_path = tmp_path / "NOSTOP"
         self.deps = fl.Deps(now=lambda: self.clock.t, clock=self._clock, make_broker=self._broker,
-                            sleep=self.sleeps.append, stop_path=self.stop_path)
+                            sleep=self._sleep, stop_path=self.stop_path)
+
+    def _sleep(self, seconds):
+        """A fake sleep: nothing waits; the clock and the broker's account move on by the seconds asked."""
+        self.sleeps.append(seconds)
+        self.clock.t += timedelta(seconds=seconds)
+        self.acct.advance(seconds)
 
     def _clock(self):
         if isinstance(self.clock_answer, Exception):
@@ -396,6 +433,159 @@ def test_a_sell_that_has_not_filled_yet_is_recorded_and_left_open_so_the_run_fai
     assert any(r["payload"].get("msg") == "flatten_run" for r in world.records())
 
 
+def test_a_sell_that_fills_in_two_parts_over_50_seconds_is_followed_and_the_run_is_flat_in_one_run(world):
+    """A?dt-flatten-waits, the record of 2026-12-11: a sell of 3 filled 1, then 2, 50 seconds later."""
+    o = world.acct.bracket("DAL", 3)
+    world.seed_ledger(o)
+    world.acct.sell_mode = "drip"
+    world.acct.drip = [(20, 1), (50, 3)]
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and out["left"] == {"orders": [], "order_ids": [], "positions": {}}
+    assert sum(world.sleeps) >= 50
+    fills = [r["payload"] for r in world.records() if r["kind"] == "fill" and r["payload"]["side"] == "sell"]
+    assert [f["qty"] for f in fills] == [1.0, 2.0]
+    assert not [r for r in world.records() if r["payload"].get("msg") == "flatten_alert"]
+
+
+def _reads_fail_after_the_sell(world, fails):
+    """After a sell is sent the account's order listing raises for the next `fails` reads (None: every read)."""
+    n = {"i": 0}
+    orig = world.acct.get_orders
+
+    def get_orders(filter=None):
+        if world.acct.submitted:
+            n["i"] += 1
+            if fails is None or n["i"] <= fails:
+                raise RuntimeError("boom")
+        return orig(filter)
+    world.acct.get_orders = get_orders
+
+
+def test_one_failed_read_in_the_follow_is_counted_and_the_sells_are_still_followed(world):
+    """31.9: a transient read error must not abort the follow; the run still ends on a successful read."""
+    o = world.acct.bracket("DAL", 3)
+    world.seed_ledger(o)
+    world.acct.sell_mode = "drip"
+    world.acct.drip = [(20, 1), (50, 3)]
+    _reads_fail_after_the_sell(world, 1)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and out["follow_read_errors"] >= 1, out["outcome"]
+    assert out["left"] == {"orders": [], "order_ids": [], "positions": {}}
+    assert sum(world.sleeps) >= 50
+
+
+def test_a_follow_that_never_reads_says_failed_with_its_own_code_never_flat(world, clock):
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    _reads_fail_after_the_sell(world, None)
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "failed" and "follow_read_failed" in out["codes"]
+    assert out["sent"] is True and out["sold"] and out["follow_read_errors"] >= 2
+    assert out["left"] is None and "flattened" not in json.dumps(out["outcome"])
+    assert clock.t.astimezone(fl.NY).time() >= dtconfig.REGULAR_CLOSE      # it kept trying until the window ended
+    assert len(world.sleeps) < 400                                          # and the loop is bounded
+    note = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_run"][-1]
+    assert note["outcome"] == "failed"
+
+
+def test_a_follow_whose_last_reads_fail_judges_by_the_last_successful_read(world):
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    n = {"i": 0}
+    orig = world.acct.get_orders
+
+    def get_orders(filter=None):
+        if world.acct.submitted:
+            n["i"] += 1
+            if n["i"] >= 3:
+                raise RuntimeError("boom")
+        return orig(filter)
+    world.acct.get_orders = get_orders
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open" and out["left"]["orders"]
+    assert out["follow_read_errors"] >= 1
+
+
+def test_the_follow_stops_at_the_close_and_then_it_judges(world, clock):
+    """Window's end: a sell that never fills is followed until the close (16:00), not for ever, then left_open."""
+    two_tracks(world)
+    world.acct.sell_mode = "pending"
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open"
+    assert clock.t.astimezone(fl.NY).time() >= dtconfig.REGULAR_CLOSE
+    assert sum(world.sleeps) >= 9 * 60                       # it did wait out the window from 15:50 to 16:00
+    assert len(world.sleeps) < 400                            # and the wait is bounded
+
+
+def test_a_sell_the_broker_rejects_ends_the_wait_early_and_the_run_fails(world, clock):
+    """A final state ends the follow: a rejected sell is not waited on to the close."""
+    two_tracks(world)
+    world.acct.sell_mode = "raise"
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open"
+    assert sum(world.sleeps) < 60
+
+
+def test_a_run_that_exits_non_zero_writes_one_alert_record_and_a_clean_run_writes_none(world):
+    two_tracks(world)
+    world.acct.sell_mode = "raise"
+    code, out = world.run()
+    assert code == 1 and out["alert_written"] is True
+    alerts_ = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_alert"]
+    assert len(alerts_) == 1
+    a = alerts_[0]
+    assert a["outcome"] == "left_open" and a["codes"] == ["left_open"] and a["source"] == "daytrade_flatten"
+    assert a["left_positions"] == 1 and a["left_orders"] == 0
+
+
+def test_a_run_that_failed_before_acting_also_writes_an_alert_record(world):
+    two_tracks(world)
+    world.stop_path.write_text("stop")
+    code, out = world.run()
+    assert code == 1 and out["codes"] == ["stop_flag"]
+    alerts_ = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_alert"]
+    assert [a["codes"] for a in alerts_] == [["stop_flag"]]
+
+
+def test_a_clean_dry_or_idle_run_writes_no_alert_record(world):
+    code, out = world.run()                                  # nothing to do
+    assert code == 0
+    code, out = world.run("--dry")
+    assert code == 0
+    assert not [r for r in world.records() if r["payload"].get("msg") == "flatten_alert"]
+
+
+def _alert_ledger(world):
+    two_tracks(world)
+    world.acct.sell_mode = "raise"
+    world.run()
+    return world.ledger_path
+
+
+def test_alerts_py_turns_the_alert_record_into_one_issue_with_a_stable_key(world, tmp_path):
+    import daytrade_alerts as alerts
+    path = _alert_ledger(world)
+    recs = alerts.read_records(str(path))
+    s = alerts.summarize(recs, experiment="DT-0001")
+    title, body, key = alerts.build(s)
+    assert "flatten-failed" in title and key in title and "left_open" in body
+    s2 = alerts.summarize(recs + [{"seq": 999, "kind": "note", "payload": {
+        "msg": "flatten_alert", "outcome": "failed", "codes": ["clock_unreadable"], "left_orders": 0,
+        "left_positions": 0}}], experiment="DT-0001")
+    assert alerts.build(s2)[2] == key                       # the next day's failure adds a comment, not an issue
+    only_flatten = alerts.summarize(recs)
+    assert alerts.kinds(only_flatten) == ["flatten-failed"]   # the run's refusals and fills do not add kinds
+
+
+def test_alerts_py_flatten_mode_alerts_on_a_failed_run_with_no_record(tmp_path):
+    import daytrade_alerts as alerts
+    s = alerts.summarize([], failed=True)
+    title, body, key = alerts.build(s)
+    assert alerts.kinds(s) == ["flatten-failed"]
+    assert key == alerts.build(alerts.summarize([], failed=True, reasons=["run-cancelled"]))[2]
+    assert alerts.build(alerts.summarize([])) is None
+
+
 # ---- A10: exits non-zero when anything is left ---------------------------------------------------------------------
 
 def test_a_failing_sell_leaves_the_position_and_exits_non_zero(world):
@@ -415,6 +605,44 @@ def test_a_cancel_that_fails_leaves_the_order_and_exits_non_zero(world):
     assert code == 1 and out["outcome"] == "left_open"
     assert out["cancel_failed"] and "secret detail" not in json.dumps(out)
     assert out["left"]["orders"]
+
+
+def test_a_leg_the_brokers_parent_cancel_already_took_is_already_closed_not_a_failed_cancel(world):
+    """A?dt-cancel-sibling, records 26, 30 and 34 of 2026-12-11: the leg's cancel is refused because it is closed."""
+    two_tracks(world)
+    world.acct.leg_race = True
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert out["cancel_failed"] == [] and len(out["already_closed"]) == 1 and len(out["cancelled"]) == 1
+    notes = [r["payload"] for r in world.records() if r["payload"].get("msg") == "cancel_result"]
+    assert sorted(n["result"] for n in notes) == ["already_closed", "cancel accepted"]
+    run = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_run"][-1]
+    assert run["cancel_failed"] == [] and len(run["already_closed"]) == 1
+
+
+def test_a_leg_the_broker_closed_before_the_lookup_is_already_closed_not_a_cancel_failure(world):
+    """35.23, ledger record 52 of 2026-12-11: the pre-check finds the partner leg final ("the order is not open")."""
+    two_tracks(world)
+    orig = world.acct.cancel_order_by_id
+
+    def cancel(oid):
+        _o, parent = world.acct._find(oid)
+        orig(oid)
+        if parent is not None:
+            for leg in parent.legs:
+                if leg.id != oid and world.acct._open(leg):
+                    leg.status = NS(value="canceled")      # the broker closes the OCO partner at once
+    world.acct.cancel_order_by_id = cancel
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert out["cancel_failed"] == [] and len(out["already_closed"]) == 1 and len(out["cancelled"]) == 1
+
+
+def test_a_leg_that_is_still_open_after_a_refused_cancel_stays_a_cancel_failure(world):
+    two_tracks(world)
+    world.acct.cancel_boom = RuntimeError("secret detail")           # refuses, and the legs stay open
+    code, out = world.run()
+    assert code == 1 and out["cancel_failed"] and out["already_closed"] == []
 
 
 def test_a_sell_the_adapter_refuses_is_reported_and_exits_non_zero(world):
@@ -462,7 +690,8 @@ def test_the_stop_flag_stops_the_flatten_and_leaves_the_bracket_legs_in_place(wo
     code, out = world.run()
     assert code == 1 and out["codes"] == ["stop_flag"] and out["sent"] is False
     assert world.acct.cancelled == [] and world.acct.submitted == []
-    assert world.records()[-1]["kind"] == "fill"                 # nothing written
+    assert world.records()[-1]["payload"]["msg"] == "flatten_alert"      # the alert is all it wrote
+    assert world.records()[-2]["kind"] == "fill"
 
 
 def test_a_ledger_that_fails_its_hash_check_stops_the_flatten_before_anything_is_sent(world):
@@ -790,3 +1019,16 @@ def test_the_workflow_script_step_passes_the_dry_flag_only_when_asked():
 def test_the_workflow_passes_workflow_lint():
     r = subprocess.run(["node", "scripts/workflow-lint.mjs"], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_daytrade_alerts_cli_writes_the_issue_files_for_a_failed_flatten_and_nothing_for_a_clean_one(world, tmp_path):
+    import daytrade_alerts as alerts
+    path = _alert_ledger(world)
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    assert alerts.main(["--ledger", str(path), "--title-out", str(t), "--body-out", str(b)]) == 0
+    assert "flatten-failed" in t.read_text() and "left_open" in b.read_text()
+    t.unlink()
+    clean = tmp_path / "clean.jsonl"
+    clean.write_text("")
+    assert alerts.main(["--ledger", str(clean), "--title-out", str(t), "--body-out", str(b)]) == alerts.NO_ALERT
+    assert not t.exists()

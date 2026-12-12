@@ -27,7 +27,7 @@ The session runs 13:00 to 21:00 UTC. The last entry is 20:30 UTC: after it, no n
 Read-only data (no key needed for the prices):
 
 ```
-python3 scripts/crypto_data.py scan --top 10
+python3 scripts/crypto_data.py scan
 python3 scripts/crypto_data.py bars BTC/USD --minutes 120
 python3 scripts/crypto_data.py quote BTC/USD
 python3 scripts/crypto_data.py news BTC/USD --hours 24
@@ -41,6 +41,13 @@ python3 scripts/crypto_order.py refresh
 python3 scripts/crypto_order.py buy --decision data/cryptotrade/decisions/2026-12-12-1-BTC.json
 python3 scripts/crypto_order.py sell-target --symbol BTC/USD
 python3 scripts/crypto_order.py sell-target --symbol BTC/USD --now --reason "text"
+```
+
+The estimate log, a read-only record (section "Estimates (record only)"):
+
+```
+python3 scripts/crypto_estimate.py --best SOL/USD --entry 142.5 --stop 141.2 --target 145.1 --reason "text"
+python3 scripts/crypto_estimate.py --best none --reason "text"
 ```
 
 The pot's ledger, carried between sessions on its own branch, and the day's report:
@@ -61,7 +68,7 @@ python3 scripts/crypto_report.py
 
 ## Finding coins
 
-Run `crypto_data.py scan --top 10` and list the candidates (dollar volume and % move over the last 60 minutes on 5-minute bars). Any coin it lists may be traded. If the scan says `coin_source: "cache"`, the coin list is from the last scan: say so in the note. Then, for the coins you may trade, read `bars` and `quote`. The bar that started within the last five minutes is not closed: ignore it. Scan again later if the day is quiet; poll no faster than once a minute.
+Run `crypto_data.py scan` with no number and list the candidates (dollar volume and % move over the last 60 minutes on 5-minute bars). How many coins it lists is `scan_top` in `config/crypto_daytrade.yaml`; give it no number. Any coin it lists may be traded. If the scan says `coin_source: "cache"`, the coin list is from the last scan: say so in the note. Then, for the coins you may trade, read `bars` and `quote`. The bar that started within the last five minutes is not closed: ignore it. Scan again later if the day is quiet; poll no faster than once a minute.
 
 ## Helpers
 
@@ -89,7 +96,7 @@ python3 scripts/crypto_order.py candidates add --symbol XRP/USD --outcome skippe
 
 - Record a candidate when its fate is known, not before: `--outcome taken` after the `buy` came back with an order sent (in the dry session, after a dry `buy`); `--outcome skipped` with `--reason` the moment you drop the coin; `--outcome refused` with `--refusal-code` set to the first of the `codes` of a refused `buy`. A taken or refused candidate has no `--reason`; a skipped one has no `--refusal-code`.
 - `--reason` is one of exactly these codes, and no other word: `halt`, `legal`, `spread`, `no_setup`, `helper_unreadable`, `cap`, `time`. Pick the nearest one: a halt, a hack, an exploit or a delisting (`halt`), a legal or regulatory item (`legal`), a spread too wide (`spread`), no setup (`no_setup`), a helper answer that could not be read (`helper_unreadable`), a limit of the pot or the trade count (`cap`), the time of day (`time`). The closed list also holds `offering`, `deal` and `earnings_to_come`; they do not fit a coin, so do not use them. A code outside the list is refused and writes nothing.
-- `--scan-rank` is the coin's place in the `scan --top 10` list (1 is the first), left out when it did not come from the scan.
+- `--scan-rank` is the coin's place in the `scan` list (1 is the first), left out when it did not come from the scan.
 - Record each helper's answer in the same call as its coin's candidate line, with all of `--helper-verdict`, `--helper-model` and `--helper-seconds`. The verdict is `go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable` or an answer you cannot use. `--helper-model` is the model the helper ran on. `--helper-seconds` is the time from starting the helper to its answer. `--helper-reread-agreed` is `yes` when your own read of its `items` agreed with its verdict, `no` when it did not, and left out when you did not re-read them.
 - A bad record is refused with a JSON error and exit 1, and nothing is written. Fix the option once and run it again; if it fails again, say so in the note and go on.
 - `candidates add` never comes before a `buy` and never holds one up: run it after the order cycle of a taken coin, and never wait on it. A failure of `candidates add` is not a reason to stop entering, and it is not a failure in the sense of the section "When a command fails".
@@ -123,7 +130,7 @@ After each buy, confirm the resting stop: the output's `stop.placed` must be tru
 
 ## The watch loop
 
-Until 21:00 UTC, at least every 15 minutes: run `crypto_order.py refresh`, then for each open position read the coin's latest trade (`crypto_data.py quote`) and compare it with that position's target from its decision file. When the trade is at or above the target, run `crypto_order.py sell-target --symbol COIN/USD`. An early exit is allowed only as `sell-target --symbol COIN/USD --now --reason "text"`, with a reason in words. After a `refresh` that wrote anything, run `crypto_ledger.py push`. Do not act on a position any other way: its stop is Alpaca's.
+Until 21:00 UTC, at least every 15 minutes: run `crypto_order.py refresh`, then for each open position read the coin's latest trade (`crypto_data.py quote`) and compare it with that position's target from its decision file. When the trade is at or above the target, run `crypto_order.py sell-target --symbol COIN/USD`. An early exit is allowed only as `sell-target --symbol COIN/USD --now --reason "text"`, with a reason in words. After a `refresh` that wrote anything, run `crypto_ledger.py push`. After each `refresh` of this loop, also run `crypto_estimate.py`, the estimate of the section "Estimates (record only)": it is a record and never stops, delays or blocks a `buy`, a `sell-target` or the flatten. Do not act on a position any other way: its stop is Alpaca's.
 
 At 21:00 UTC stop looking. A position left open keeps its resting stop and is sold by the 23:55 UTC flatten task; the session never runs `crypto_flatten.py` (the dry session may run it with `--dry` only).
 
@@ -133,6 +140,17 @@ At 21:00 UTC stop looking. A position left open keeps its resting stop and is so
 2. Run `crypto_report.py` and read its output.
 3. Write the session note to `data/cryptotrade/sessions/<UTCdate>.md` and give the same text as the last message. State: live or dry; start and end time (UTC); the coins looked at and why each was taken or skipped; each decision file path with the `buy` outcome and codes, and what became of it; each refusal as given; each stop placed; the final `status` (cash, equity, positions); each failure; each helper (coin, verdict, used or not); each `pull` and `push` outcome; the number of commands run, helpers included. The ledger, not the note, is the record of orders and fills.
 4. Run `crypto_ledger.py push`.
+
+## Estimates (record only)
+
+At each check of the watch loop, after its `refresh`, the session logs one estimate with `crypto_estimate.py`. It sends nothing, cancels nothing, reads no key and writes no ledger record. It reads the pot's ledger and the coin's latest trade only, and appends one checked line, marked an estimate, to `results/cryptotrade/estimates/DATE.jsonl` (`DATE` is the UTC date).
+
+- For each coin the pot holds, the line carries its result so far in dollars (after the sell fee) and in R (the entry fill less the resting stop), the time held, the stop and the target. The command works these out; the session types none of them.
+- The line also carries the session's own best other candidate: `--best COIN/USD` with `--entry`, `--stop`, `--target` and `--reason` in words, taken from the data this session read, or `--best none` with `--reason`. The command checks that the coin is not held, is not a stablecoin, and that stop < entry < target; a refusal prints its codes and writes nothing.
+- With no coin held and `--best none` there is nothing to log; the command says so and writes nothing.
+- It is record only: it feeds no rule and no limit, and the session acts on none of it: no `buy` and no `sell-target --now` is made because of it, and a held coin is not sold for a candidate it names; acting on it would need a new ADR. It is data about what the session thought, not the session's decision and not evidence of an edge.
+- A failure of the command, or a refusal, never stops, delays or blocks a `buy`, a `sell-target` or the flatten, changes no decision, and is not retried in a loop. At each check, run it at most twice. It is not a failure in the sense of the section "When a command fails". Say in the note that no estimate was written, with the reason, and go on.
+- The dry session does not run it: it holds nothing and a dry day would look like a live one in the file.
 
 ## End-of-session records (spec 40, A11)
 

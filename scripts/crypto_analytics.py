@@ -26,6 +26,23 @@ track's, with the crypto track's own windows and baseline:
            wins when one bar touches both. The figures are after the config's taker fee on both legs (the buy's fee is
            taken in the coin). It is a prompt for a question, never a result: it is in no pot, profit, R average or trade
            count, and `day`, `trades` and the pot figure are the same bytes with or without the candidates file.
+  sold_early  one record for every coin the session sold early with `sell-target --now` on the UTC day (a ledger
+           `target_sell` note with `early` true, its sell order and fills): the sale, its result in dollars and R, the
+           position's stop and target from its own decision record, what holding it from the minute after the sale to the
+           flat-from time would have given on the same bars (stop, target or flatten, the passed-over rule's bar order;
+           always `hypothetical: true`), and the first buy the pot filled after the sale on the same UTC day, paired by
+           time only (the sale does not say what the cash is for), or null with a why. Dollars and R are after the
+           config's taker fee on both legs, one formula for the sale and the what-if. Always present; a day with no early
+           sale is an empty list. It feeds no rule, limit, sizing or decision, and no other byte of the file depends on
+           it; a record or bars that cannot be read give a null and a `missing` row, never an exception.
+  estimates  the day's estimate log (results/cryptotrade/estimates/<DATE>.jsonl, read only; written by crypto_estimate.py,
+           which is git-ignored, so this block is how the estimates reach the repo): `recorded` (false, with a why, when
+           the day has no estimates file: "not recorded", never a zero a reader could take for a result), `checks` (the
+           valid estimate lines), `coins` (the distinct coins estimated), `best_named` (the checks that named a best
+           other candidate) and `held`, for each coin estimated its LAST logged line's result so far in dollars and in R
+           (null with `unavailable` when that check could not read the price). The weekly review adds the day files up and
+           never reads the raw lines. Always present; a line that is not a valid estimate is a `missing` row, never an
+           exception. Record-only: it feeds no rule, limit, sizing or decision, and no other byte of the file depends on it.
   missing  one line for every figure left null: where, which field, and why (a source that was not there).
   fees, notes  the day's fees in dollars (the report's), the taker fee rate used for the hypothetical figures, and the
            notes that say what the numbers are and are not: the shapes have no field for a fee, so it sits beside them.
@@ -54,6 +71,7 @@ sys.path.insert(0, str(ROOT))
 from engine import analytics_shapes as shapes  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
+from engine.cryptotrade import pot as potmod  # noqa: E402
 from engine.cryptotrade import report  # noqa: E402
 from engine.cryptotrade.calllog import logged  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -63,6 +81,7 @@ SCHEMA = 1
 DEFAULT_OUT_DIR = ROOT / "results" / "cryptotrade"                # the crypto track's own results folder
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"   # the file the order script writes (git-ignored)
 SUBFOLDER = "analytics"
+ESTIMATES_SUB = "estimates"        # <out-dir>/estimates/<DATE>.jsonl: where crypto_estimate.py appends (git-ignored)
 HOLDOUT = (date(2024, 12, 3), date(2026, 12, 2))                  # sealed: never read or scored
 BENCHMARK = "BTC/USD"
 EPS = 1e-12
@@ -87,6 +106,8 @@ def _parser():
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
     ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
                                                            "candidates/ folder beside analytics/)")
+    ap.add_argument("--estimates-dir", default=None, help="the day's estimates files (read only; default: the "
+                                                          "estimates/ folder beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
                                                                      "its analytics/ subfolder")
     return ap
@@ -317,6 +338,17 @@ def _read_candidates(path, miss):
     return out
 
 
+def _first_exit(after, stop, target):
+    """(kind, price) of the first of stop, target or flatten over `after` (ascending bars): the stop wins when one bar
+    touches both; no touch is a flatten at the last close. Shared by the passed-over and the sold-early records."""
+    for b in after:
+        if b[3] <= stop:
+            return "stop", stop
+        if b[2] >= target:
+            return "target", target
+    return "flatten", after[-1][4]
+
+
 def _hypothetical(c, cfg, bars_of, day, miss):
     """One validated PASSED_OVER record for a skipped or refused candidate. Null with a why when it cannot be worked out."""
     sym = c["symbol"]
@@ -351,14 +383,7 @@ def _hypothetical(c, cfg, bars_of, day, miss):
     if risk <= EPS or risk / entry * 100 < MIN_RISK_PCT:
         return null("the rule would not have entered: the stop is not below the entry by enough")
     target = entry + REWARD_TO_RISK * risk
-    kind, exit_px = "flatten", after[-1][4]
-    for b in after:                                   # the stop wins when one bar touches both
-        if b[3] <= stop:
-            kind, exit_px = "stop", stop
-            break
-        if b[2] >= target:
-            kind, exit_px = "target", target
-            break
+    kind, exit_px = _first_exit(after, stop, target)
     keep = (1 - cfg.fee_taker_bps / 10000) ** 2       # the buy's fee is taken in the coin, the sell's from the proceeds
     pnl = keep * exit_px - entry                      # per coin bought, after both fees
     return shapes.validate("passed_over", {
@@ -366,9 +391,211 @@ def _hypothetical(c, cfg, bars_of, day, miss):
         "result_pct": round(pnl / entry * 100, 4)})
 
 
+# ---- the coins the session sold early (spec 37, A?cpt-sold-early) ------------------------------------------------------------
+
+PAIRED = "by time: the first buy of the pot filled after the sale, not the session's stated intent"
+
+
+def _replacement(sell_t, day, rows):
+    """The first buy the pot filled after the sale on the same UTC day (a round trip's entry), paired by time only."""
+    out = {"paired": PAIRED, "symbol": None, "client_order_id": None, "result_usd": None, "result_r": None, "why": None}
+    if sell_t is None:
+        out["why"] = "the sale has no time to pair a buy by"
+        return out
+    later = []
+    for r in rows:
+        t = _ts(r.get("entry_time"))
+        if t is not None and t.date() == day and t > sell_t:
+            later.append((t, r))
+    if not later:
+        out["why"] = "no buy of the pot was filled after the sale that day"
+        return out
+    r = min(later, key=lambda x: x[0])[1]
+    out["symbol"], out["client_order_id"] = r.get("symbol"), r.get("client_order_id")
+    if r.get("outcome") == "open":
+        out["why"] = "the trade was still open at the day's end, so it has no result yet"
+    else:
+        out["result_usd"], out["result_r"] = _number(r.get("pnl_usd")), _number(r.get("r_multiple"))
+        if out["result_usd"] is None:
+            out["why"] = "the trade has no result in the day report"
+        elif out["result_r"] is None:
+            out["why"] = "no stop on record for the trade, so its R is not defined"
+    return out
+
+
+def _held_row(rows, sym, sell_t):
+    """The day report's round trip of `sym` the sale was made from: the latest entered at or before the sale and not
+    closed before it. None when there is none."""
+    mine = []
+    for r in rows:
+        et, xt = _ts(r.get("entry_time")), _ts(r.get("exit_time")) if r.get("exit_time") else None
+        if r.get("symbol") == sym and et is not None and et <= sell_t and (xt is None or xt >= sell_t):
+            mine.append((et, r))
+    return max(mine, key=lambda x: x[0])[1] if mine else None
+
+
+def _sold_row(rec, fills, rows, decisions, cfg, day, bars_of, flat, miss):
+    t, p = rec
+    coid, sym = p.get("client_order_id"), p.get("symbol")
+    if not (isinstance(coid, str) and coid and isinstance(sym, str) and sym):
+        miss.add("sold_early", "row", "an early-sale record has no readable order id or symbol")
+        return None
+    where = f"sold_early {coid}"
+    mine = fills.get(coid, [])
+    qty = sum(f[1] for f in mine)
+    sell_t = max((f[0] for f in mine), default=None)
+    sell_px = sum(f[1] * f[2] for f in mine) / qty if qty > EPS else None
+    row = {"symbol": sym, "client_order_id": coid, "quantity": round(qty, 12) if qty > EPS else None,
+           "sell_time_utc": None if sell_t is None else _iso(sell_t),
+           "sell_price": None if sell_px is None else round(sell_px, 8), "realized_usd": None, "realized_r": None,
+           "stop": None, "target": None, "avg_entry": None, "hypothetical": True, "hypothetical_exit_kind": None,
+           "hypothetical_exit_price": None, "hypothetical_usd": None, "hypothetical_r": None}
+
+    def null(fields, why):
+        for f in fields:
+            miss.add(where, f, why)
+    figs = ("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r")
+    held = None if sell_t is None else _held_row(rows, sym, sell_t)
+    if sell_px is None:
+        null(figs, "the sale has no fill record in the ledger")
+    elif held is None:
+        null(figs, "no round trip of the coin in the day report was open at the sale")
+    else:
+        avg = _number(held.get("entry_price"))
+        dec = decisions.get(held.get("client_order_id"))
+        d = dec[1].get("decision") if dec is not None else None
+        stop, target = (_num_of(d.get(k)) for k in ("stop", "target")) if isinstance(d, dict) else (None, None)
+        row.update({"avg_entry": avg, "stop": stop, "target": target})
+        keep = 1 - cfg.fee_taker_bps / 10000
+        risk = None if avg is None or stop is None or avg - stop <= EPS else avg - stop
+
+        def usd(px):
+            return round(qty * (px * keep - avg / keep), 2)
+
+        def r_of(px):
+            return None if risk is None else round((px * keep * keep - avg) / risk, 4)
+        if avg is None:
+            null(figs, "the day report holds no entry price for the trade")
+        else:
+            row["realized_usd"], row["realized_r"] = usd(sell_px), r_of(sell_px)
+            if risk is None:
+                null(("realized_r", "hypothetical_r"), "no readable stop below the entry in the decision, so R is not defined")
+            if stop is None or target is None:
+                null(("hypothetical_usd", "hypothetical_r"), "the position's decision holds no readable stop and target")
+            else:
+                bars, why = bars_of(sym)
+                after = []
+                if why is None:
+                    start = sell_t.replace(second=0, microsecond=0) + timedelta(minutes=1)   # the sale's own minute is not held
+                    after = [b for b in bars if start <= b[0] < flat]
+                    why = None if after else "no bar of the coin after the sale, up to the flat-from time"
+                if why is not None:
+                    null(("hypothetical_usd", "hypothetical_r"), why)
+                else:
+                    kind, px = _first_exit(after, stop, target)
+                    row.update({"hypothetical_exit_kind": kind, "hypothetical_exit_price": px,
+                                "hypothetical_usd": usd(px), "hypothetical_r": r_of(px)})
+    row["replacement"] = _replacement(sell_t, day, rows)
+    if row["replacement"]["why"] is not None:
+        miss.add(where, "replacement", row["replacement"]["why"])
+    return row
+
+
+def _sold_early(records, cfg, day, end, trade_rows, decisions, bars_of, flat, miss):
+    """The day's sold-early records, in ledger order. Hypothetical, read only, never raises."""
+    sells, fills = [], {}
+    try:
+        for r in records:
+            p = r.get("payload")
+            t = _ts(r.get("ts_utc"))
+            if not isinstance(p, dict) or p.get("broker") != cfg.broker or t is None or t > end:
+                continue
+            if potmod.record_kind(r) == "target_sell" and p.get("early") is True and t.date() == day:
+                sells.append((t, p))
+            elif r.get("kind") == "fill" and p.get("side") == "sell" and isinstance(p.get("client_order_id"), str):
+                ft = _ts(p["filled_at"]) if p.get("filled_at") else t
+                q, px = _num_of(p.get("qty")), _num_of(p.get("price"))
+                if ft is None or q is None or px is None:
+                    miss.add("sold_early", "row", "a sell fill record is unreadable")
+                else:
+                    fills.setdefault(p["client_order_id"], []).append((ft, q, px))
+    except Exception as e:
+        miss.add("sold_early", "sold_early", f"the ledger's sales could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for rec in sells:
+        try:
+            row = _sold_row(rec, fills, trade_rows, decisions, cfg, day, bars_of, flat, miss)
+        except Exception as e:
+            miss.add("sold_early", "row", f"a sale could not be worked out ({type(e).__name__})")
+            continue
+        if row is not None:
+            out.append(row)
+    return out
+
+
+# ---- the estimates (37.15) -----------------------------------------------------------------------------------------------
+
+def _plain_number(x):
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x))
+
+
+def _estimate_ok(row):
+    """True when a line of the estimates file is one the script wrote: kind estimate, held rows with a symbol and
+    numbers or null for the two results, a best that is an object."""
+    if not isinstance(row, dict) or row.get("kind") != "estimate" or row.get("estimate") is not True \
+            or not isinstance(row.get("at_utc"), str) or not isinstance(row.get("best"), dict) \
+            or not isinstance(row.get("held"), list):
+        return False
+    sym = row["best"].get("symbol")
+    if sym is not None and not isinstance(sym, str):
+        return False
+    return all(isinstance(h, dict) and isinstance(h.get("symbol"), str) and _plain_number(h.get("result_usd"))
+               and _plain_number(h.get("result_r")) and (h.get("unavailable") is None
+                                                         or isinstance(h.get("unavailable"), str)) for h in row["held"])
+
+
+def _estimates(path, miss):
+    """The day's estimates block. Read only, never raises; a bad line is a missing row, and a file that is not there
+    is `recorded` false (a reader shows it as not recorded, not as zero)."""
+    out = {"recorded": False, "checks": 0, "coins": 0, "best_named": 0, "held": [], "why": None,
+           "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds "
+                   "no rule and no limit, and the session acts on none of it."}
+    if path is None or not Path(path).is_file():
+        out["why"] = "no estimates file for the day"
+        return out
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as e:
+        miss.add("estimates", "estimates", f"the estimates file could not be read ({type(e).__name__})")
+        out["why"] = "no estimates file for the day that could be read"
+        return out
+    out["recorded"] = True
+    last = {}
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not _estimate_ok(row):
+            miss.add(f"estimates line {n}", "estimates", "the line is not a valid estimate record")
+            continue
+        out["checks"] += 1
+        if row["best"].get("symbol"):
+            out["best_named"] += 1
+        for h in row["held"]:
+            last[h["symbol"]] = {"symbol": h["symbol"], "at_utc": row["at_utc"], "result_usd": h.get("result_usd"),
+                                 "result_r": h.get("result_r"), "unavailable": h.get("unavailable")}
+    out["held"] = [last[k] for k in sorted(last)]
+    out["coins"] = len(out["held"])
+    return out
+
+
 # ---- the file ------------------------------------------------------------------------------------------------------------
 
-def build(records, cfg, day, deps, candidates_path=None):
+def build(records, cfg, day, deps, candidates_path=None, estimates_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     day_start = datetime.combine(day, time.min, tzinfo=UTC)
@@ -413,8 +640,11 @@ def build(records, cfg, day, deps, candidates_path=None):
         for c in _read_candidates(candidates_path, miss):
             if c["outcome"] in ("skipped", "refused"):
                 passed.append(_hypothetical(c, cfg, bars_of, day, miss))
+    flat = datetime.combine(day, cfg.flat_from, tzinfo=UTC)
+    sold_early = _sold_early(records, cfg, day, day_end, rep["trades"], decisions, bars_of, flat, miss)   # last: it only appends
+    estimates = _estimates(estimates_path, miss)       # after all: it reads the estimates file only and only appends
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "missing": miss.rows,
+            "passed_over": passed, "sold_early": sold_early, "estimates": estimates, "missing": miss.rows,
             "fees": {"usd": rep["fees"]["usd"], "taker_bps": cfg.fee_taker_bps},
             "notes": ["pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the "
                       "config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close "
@@ -447,8 +677,10 @@ def run(a, d):
     deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(), config_path=d.config_path,
                 limits_path=d.limits_path, costs_path=d.costs_path)
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    edir = Path(a.estimates_dir) if a.estimates_dir else Path(a.out_dir) / ESTIMATES_SUB
     try:
-        rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl")
+        rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl",
+                    estimates_path=edir / f"{day.isoformat()}.jsonl")
     except Exception as e:     # a record the pot cannot make sense of: named by its type only
         return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
     out_dir = Path(a.out_dir) / SUBFOLDER
@@ -456,7 +688,7 @@ def run(a, d):
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "estimates": rec["estimates"]["checks"], "missing": len(rec["missing"])}, 0
 
 
 @logged("crypto_analytics", subcommands=())
