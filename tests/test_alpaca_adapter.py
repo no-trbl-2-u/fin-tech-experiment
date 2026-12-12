@@ -1319,6 +1319,44 @@ def test_cancel_by_id_records_a_failed_cancel(tmp_path):
     assert notes[-1]["result"] == "cancel failed: ConnectionError"
 
 
+def _refusing(c, status):
+    """A client whose cancel raises (Alpaca's 422) and whose read of the leg says `status`."""
+    c.cancel_boom = RuntimeError("order is not cancelable")
+    c.by_id["l-tp"] = ao("leg-tp", "l-tp", status=status, qty="10")
+
+
+@pytest.mark.parametrize("status", ["canceled", "filled", "expired", "rejected"])
+def test_a_refused_cancel_of_a_leg_the_broker_already_closed_is_already_closed_not_a_failure(tmp_path, status):
+    """A?dt-cancel-sibling: records 26, 30 and 34 of 2026-12-11 (the parent's cancel took the leg first)."""
+    c = book(BracketClient())
+    _refusing(c, status)
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert r.ok and r.result == "already_closed" and r.reasons == () and r.client_order_id == COID
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert notes[-1]["msg"] == "cancel_result" and notes[-1]["result"] == "already_closed"
+    assert notes[-1]["status"] == status and notes[-1]["leg_order_id"] == "l-tp"
+    assert "cancel failed" not in json.dumps(notes)
+
+
+@pytest.mark.parametrize("status", ["new", "held", "accepted", "pending_cancel"])
+def test_a_refused_cancel_of_a_leg_still_open_stays_a_failure(tmp_path, status):
+    c = book(BracketClient())
+    _refusing(c, status)
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError" and r.reasons == ("cancel failed: RuntimeError",)
+    assert [x["payload"] for x in led if x["kind"] == "note"][-1]["result"] == "cancel failed: RuntimeError"
+
+
+def test_a_refused_cancel_whose_status_cannot_be_read_stays_a_failure(tmp_path):
+    c = book(BracketClient())
+    c.cancel_boom = RuntimeError("order is not cancelable")             # by_id is empty: the read raises KeyError
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
+
+
 def sell_book(c):
     c.all_orders = [parent(legs=[stop_leg("new"), target_leg("new")]),
                     ao("6f1c-other", "o-8", status="filled", qty="100", filled="100", avg="99.0")]
