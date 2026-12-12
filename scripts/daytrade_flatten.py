@@ -25,8 +25,17 @@ or the ledger fails its hash check, because the sell would be refused or unrecor
 read orders and positions (a read that fails is exit 1 and nothing is cancelled); cancel parents, then any leg still
 open; wait for the cancels to land (the account holds the shares for a leg until it is gone); read the positions
 again; sell each whole position as a market sell with the id `dt-<date>-f-<n>-<uuid>`; follow the orders up so their
-fills reach the ledger; read again. Exit 0 when nothing is left, exit 1 when any `dt-` order is open or any `dt-`
-position is held. A second run finds nothing and does nothing: no order, no record, exit 0 ("nothing_to_do").
+fills reach the ledger; follow them to the end (below); read again. Exit 0 when nothing is left, exit 1 when any `dt-` order is open or any
+`dt-` position is held. A second run finds nothing and does nothing: no order, no record, exit 0 ("nothing_to_do").
+
+Following the sells (A?dt-flatten-waits): a sell that is still working is not "left open" while the window is open.
+After the sells are sent it looks again every SETTLE_SECONDS, bringing the ledger up to date each time, until no `dt-`
+order is open (every sell is filled, cancelled or rejected) or the window ends (the close of the day, which is also
+when a market order would stop being useful), whichever is first, and judges then.
+
+An exit that is not 0 also writes one `flatten_alert` note to the pot's ledger (fixed words and counts only: the
+outcome, the codes, how many orders and positions are left). `scripts/alerts.py --flatten` turns it into the issue,
+one key for every day, so the next failure adds a comment (the workflow's alert job and the scheduled task both use it).
 
   --dry   read and print what would be cancelled and sold, send nothing, write nothing, and ignore the flat-by time
           (it says so). A closed day is still "market_closed".
@@ -63,6 +72,7 @@ DEFAULT_LEDGER = ROOT / "data" / "daytrade" / "ledger.jsonl"      # data/daytrad
 SOURCE = "daytrade_flatten"
 SETTLE_TRIES = 8              # how many times it looks again for a cancel or a sell to land ...
 SETTLE_SECONDS = 2.0          # ... and how long it waits between looks (16 s at most in all)
+FOLLOW_SECONDS = 2.0          # the look-again step while a sent sell is still working (to the close at most)
 STALE_MINUTES = 30            # refresh_pending's staleness line; the flatten never cancels by age
 
 
@@ -222,6 +232,35 @@ def _settle(broker, d, prefix, now, done, follow=False):
     return snap
 
 
+def _window_end(res, now):
+    """The aware time the flat-by window ends: today's close in New York (the gate has put it in res as HH:MM)."""
+    hh, mm = (int(x) for x in str(res["close"]).split(":"))
+    return now.astimezone(NY).replace(hour=hh, minute=mm, second=0, microsecond=0)
+
+
+def _follow(broker, d, prefix, res):
+    """Follow the sells just sent to a final state (filled, cancelled, rejected) or to the window's end, whichever is
+    first. Done when no dt- order is open: whatever is held then is not going to be sold by an order that is
+    still working, so the run can judge. Returns the last (orders, positions). The tries are bounded by the window as
+    well as by the clock, so a clock that stands still cannot make this wait for ever."""
+    end = _window_end(res, d.now())
+    budget = max((end - d.now()).total_seconds(), 0.0)      # what a stand-still clock may still wait in all
+    waited = 0.0
+    while True:
+        now = d.now()
+        try:
+            broker.refresh_pending(STALE_MINUTES, now=now)
+        except Exception:
+            pass
+        snap = _read(broker, prefix, now)
+        if not snap[0] or now >= end or waited >= budget:
+            break
+        step = min(FOLLOW_SECONDS, (end - now).total_seconds())
+        d.sleep(step)
+        waited += step
+    return snap
+
+
 def _cancel(broker, d, prefix, now, res):
     """Cancel every open dt- order: parents first, then any leg still open. Records what happened in res."""
     for want_leg in (False, True):
@@ -267,12 +306,34 @@ def _after_close(broker, cfg, now, res):
     res["left"] = _left(orders, positions)
     if orders or positions:
         res["outcome"] = "left_after_close"
+        res["codes"].append("left_after_close")
         return 1
     res["outcome"] = "flat"
     return 0
 
 
+def _alert_note(a, d, res):
+    """The record a non-zero exit leaves for the issue: fixed words and counts only, never text from a log or a client."""
+    left = res.get("left") or {}
+    return {"msg": "flatten_alert", "source": SOURCE, "date": d.now().astimezone(NY).date().isoformat(),
+            "outcome": res.get("outcome"), "codes": list(res.get("codes") or []),
+            "left_orders": len(left.get("orders") or []), "left_positions": len(left.get("positions") or {}),
+            "cancel_failed": len(res.get("cancel_failed") or []), "sell_failed": len(res.get("sell_failed") or [])}
+
+
 def _flatten(a, d):
+    """_run, and a flatten_alert record in the pot's ledger when it exits non-zero (a dry run writes nothing)."""
+    res, code = _run(a, d)
+    if code != 0 and not a.dry:
+        try:
+            Ledger(a.ledger).append("note", _alert_note(a, d, res))
+            res["alert_written"] = True
+        except Exception:
+            res["alert_written"] = False
+    return res, code
+
+
+def _run(a, d):
     now = d.now()
     res = {"outcome": None, "dry": bool(a.dry), "fetched_at": _stamp(now), "sent": False, "cancelled": [],
            "cancel_failed": [], "skipped_foreign": [], "sold": [], "sell_failed": [], "reasons": [], "codes": []}
@@ -333,8 +394,7 @@ def _act(a, d, now, cfg, broker, ledger, res):
     _cancel(broker, d, prefix, now, res)
     orders, positions = _read(broker, prefix, now)
     _sell(broker, prefix, now, cfg, positions, session_date, res)
-    orders, positions = _settle(broker, d, prefix, now,
-                                lambda o, p: not o and not p, follow=True)
+    orders, positions = _follow(broker, d, prefix, res)
     res["left"] = _left(orders, positions)
     res["sent"] = bool(res["cancelled"] or res["sold"])
     res["outcome"] = "left_open" if (orders or positions) else "flattened"

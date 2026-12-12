@@ -4,6 +4,8 @@
       --baseline results/paper/remote-ledger.jsonl --stop-path config/STOP [--failed] \
       --experiment 0001 --run-url URL --title-out title.txt --body-out body.txt \
       [--reason run-cancelled|ledger-not-saved ...] [--expect-ledger]
+  python3 scripts/alerts.py --flatten --ledger data/daytrade/ledger.jsonl --baseline data/daytrade/remote-ledger.jsonl \
+      [--failed] [--reason ...] --title-out ... --body-out ...        (the day-trading flatten, spec 35, chunk 35.26)
   python3 scripts/alerts.py --summary summary.json --title-out ... --body-out ...
 
 Exit 0: alert files written. Exit 10: nothing to alert on (no files written). Exit 2: bad input.
@@ -16,6 +18,11 @@ was loaded from the paper-ledger branch). The workflow posts the files with `gh 
 Fixed reason words (D58, chunk 25.20), never free text from a log: run-failed (same as --failed),
 run-cancelled, ledger-not-saved (persist-ledger failed or was cancelled), ledger-missing. --expect-ledger
 says the run reported ran=true: a --ledger file that is not there then raises ledger-missing.
+
+--flatten: only the flatten's own alert counts. The one kind is `flatten-failed`: a `flatten_alert` note that
+scripts/daytrade_flatten.py wrote on a non-zero exit (new since the baseline), or --failed / a --reason word for a run
+that died before it could write one. The key is the same on every day (the kind only), so the next failure adds a
+comment to the open issue. The body gives the fixed words of the record (outcome, codes, counts), never a log.
 
 Alerts: job failure, run cancelled, ledger not saved, ledger missing, governor/adapter refusals, reconciliation mismatches, orders that end rejected, expired or cancelled, STOP flag present.
 The flag is read through engine.stop.is_stopped, as the adapter reads it: a --stop-path that
@@ -75,9 +82,34 @@ def read_records(path):
     return out
 
 
+FLATTEN_WORDS = ("left_open", "left_after_close", "stop_flag", "ledger_unreadable", "config_unreadable", "clock_unreadable",
+                 "clock_wrong_day", "unknown_close", "market_not_open", "broker_unavailable", "read_failed",
+                 "unexpected_error")           # the codes of scripts/daytrade_flatten.py; any other word is not copied
+
+
+def _flatten_summary(records, baseline_records, failed, experiment, run_url, reasons, stop_flag=False):
+    last = max((r.get("seq", 0) for r in baseline_records), default=0)
+    notes = []
+    for r in records:
+        p = r.get("payload") or {}
+        if r.get("seq", 0) > last and r.get("kind") == "note" and p.get("msg") == "flatten_alert":
+            notes.append({"date": scrub(p.get("date"), 12), "outcome": scrub(p.get("outcome"), 24),
+                          "codes": [c for c in (p.get("codes") or []) if c in FLATTEN_WORDS],
+                          "left_orders": p.get("left_orders") if isinstance(p.get("left_orders"), int) else None,
+                          "left_positions": p.get("left_positions") if isinstance(p.get("left_positions"), int) else None})
+    reasons = [r for r in REASONS if r in set(reasons)]
+    return {"flatten": True, "flatten_alerts": notes, "failed": False, "reasons": reasons, "failures": [], "refusals": [],
+            "reconcile": [], "unknown_sends": [], "not_received": [], "order_ended": [], "stop_flag": False,
+            "run_failed": bool(failed) or bool(reasons), "experiment": experiment, "run_url": run_url,
+            "new_records": len(notes)}
+
+
 def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False,
-                     experiment=None, run_url=None, reasons=()):
-    """Summary dict from ledger records new since baseline_records (by seq)."""
+                     experiment=None, run_url=None, reasons=(), flatten=False):
+    """Summary dict from ledger records new since baseline_records (by seq). flatten=True: only the day-trading
+    flatten's alert counts (see --flatten)."""
+    if flatten:
+        return _flatten_summary(records, baseline_records, failed, experiment, run_url, reasons)
     last = max((r.get("seq", 0) for r in baseline_records), default=0)
     new = [r for r in records if r.get("seq", 0) > last]
     refusals, recs, unknown, notrec, ended = [], [], [], [], []
@@ -108,6 +140,8 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
 
 
 def alert_kinds(s):
+    if s.get("flatten"):
+        return ["flatten-failed"] if (s.get("flatten_alerts") or s.get("run_failed")) else []
     kinds = []
     if s.get("failed") or s.get("failures"):
         kinds.append("failure")
@@ -133,6 +167,8 @@ def alert_kinds(s):
 def alert_key(s):
     """Stable across runs: categories, refusal sources and reconcile items; no counts or dates."""
     parts = list(alert_kinds(s))
+    if s.get("flatten"):
+        return "ak-" + hashlib.sha256("|".join(parts + ["exp:" + str(s.get("experiment"))]).encode()).hexdigest()[:8]
     parts += sorted({"src:" + str(r.get("source")) for r in s.get("refusals") or []})
     parts += sorted({"item:" + str(d.get("item")) for d in s.get("reconcile") or []})
     parts += sorted({"end:" + str(d.get("status")).replace("cancelled", "canceled") for d in s.get("order_ended") or []})
@@ -146,13 +182,23 @@ def build(summary):
     if not kinds:
         return None
     key = alert_key(summary)
-    title = f"{TITLE_PREFIX} [{key}]: {', '.join(kinds)}"
+    title = f"{'daytrade flatten alert' if summary.get('flatten') else TITLE_PREFIX} [{key}]: {', '.join(kinds)}"
     exp = scrub(summary.get("experiment") or "unknown", 40)
     lines = [f"Alert key: `{key}` (same key on a later run adds a comment, not a new issue).",
              f"Experiment: {exp}"]
     if summary.get("run_url"):
         lines.append(f"Run: {scrub(summary['run_url'], 300)}")
     lines.append("")
+    if "flatten-failed" in kinds:
+        notes = summary.get("flatten_alerts") or []
+        lines.append("## The day-trading flatten failed")
+        lines.append("- Look for open `dt-` orders and positions in the paper account; a second run does nothing when the pot is flat.")
+        for n in notes[:MAX_ITEMS]:
+            lines.append(f"- {n['date']}: outcome {n['outcome']}, codes {', '.join(n['codes']) or 'none'}, "
+                         f"orders left {n['left_orders']}, positions left {n['left_positions']}")
+        if not notes:
+            lines.append("- The run ended without writing its alert record (the job failed or was cancelled); the run log says why (not copied here).")
+        lines.append("")
     if "failure" in kinds:
         lines.append("## Run failed")
         for f in (summary.get("failures") or [])[:MAX_ITEMS]:
@@ -237,6 +283,7 @@ def main(argv=None):
                     help="fixed reason word; may repeat (run-failed is the same as --failed)")
     ap.add_argument("--expect-ledger", action="store_true",
                     help="the run reported ran=true: a missing --ledger file is the alert ledger-missing")
+    ap.add_argument("--flatten", action="store_true", help="the day-trading flatten's alert only (kind flatten-failed)")
     ap.add_argument("--experiment")
     ap.add_argument("--run-url")
     ap.add_argument("--title-out", required=True)
@@ -263,6 +310,11 @@ def main(argv=None):
             s["reasons"] = [r for r in REASONS if r in set(reasons) | set(s.get("reasons") or [])]
             if stop_flag:
                 s["stop_flag"] = True
+        elif a.flatten:
+            s = summarize_ledger(read_records(a.ledger) if a.ledger and os.path.exists(a.ledger) else [],
+                                 read_records(a.baseline) if a.baseline and os.path.exists(a.baseline) else [],
+                                 failed=a.failed, experiment=a.experiment, run_url=a.run_url, reasons=reasons,
+                                 flatten=True)
         else:
             s = summarize_ledger(read_records(a.ledger), read_records(a.baseline),
                                  stop_flag=stop_flag,
