@@ -51,8 +51,7 @@ Against `agents.md`, the chunk's acceptance in its spec (`plan/NN-*.md`) and `CL
 2. a credential, key, token or account number in the diff;
 3. a load of the holdout window, 2024-12-03 to 2026-12-02;
 4. a real-money path;
-5. an edit to an Accepted ADR, or a status set to Accepted;
-6. a trade in ANT.
+5. an edit to an Accepted ADR, or a status set to Accepted.
 
 A pending close (`plan/pending/<chunk id>.md`) is `auto` for the hold rule, yet its `## Edit` and `## Add` blocks change the plan at settle. The review reads them as plan changes.
 

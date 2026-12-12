@@ -128,8 +128,8 @@ the source; this echoes them.
   arms live trading.
 - No credentials, API keys or account numbers in the repo, in
   logs or in chat.
-- The owner's Anthropic shares (ANT) and options on them are
-  off limits (ADR-0003). The governor refuses them.
+- No symbol is off limits by name: ANT trades like any other
+  stock (ADR-0061, which supersedes ADR-0003).
 - The holdout (2024-12-03 to 2026-12-02) stays sealed. No
   chunk loads it; it is used once, at the owner's call.
 - Every run and rule change is logged in `docs/experiments/`.

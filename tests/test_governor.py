@@ -1,6 +1,7 @@
 import copy
 import os
 import pytest
+from engine import governor
 from engine.governor import check, load_limits, LimitsError, REQUIRED
 
 CFG = os.path.join(os.path.dirname(__file__), "..", "config", "limits.yaml")
@@ -33,6 +34,8 @@ def limits(**kw):
 
 
 LU = limits(max_order_usd=200)          # dollar-cap variant for the dollar-cap tests
+BLK = "ZZZT"                            # made-up ticker the tests block themselves (ADR-0061: nothing real is blocked)
+LB = limits(blocked_symbols=[BLK])      # the real limits, plus one blocked symbol
 
 
 def test_baseline_allowed():
@@ -208,11 +211,11 @@ def test_orders_per_day():
 
 
 def test_blocklist_case_insensitive():
-    for s in L["blocked_symbols"]:
+    for s in LB["blocked_symbols"]:
         for v in (s, s.lower(), " " + s + " "):
-            d = check(order(symbol=v), state(positions={v: 5}), L)
+            d = check(order(symbol=v), state(positions={v: 5}), LB)
             assert not d.allowed and any("blocked" in r for r in d.reasons)
-        assert not check(order(symbol=s, side="sell"), state(positions={s: 5}), L).allowed
+        assert not check(order(symbol=s, side="sell"), state(positions={s: 5}), LB).allowed
 
 
 @pytest.mark.parametrize("kw", [
@@ -291,19 +294,19 @@ def test_load_limits_fail_closed(tmp_path):
 
 
 def test_reasons_accumulate():
-    d = check(order(asset_class="forex", symbol=L["blocked_symbols"][0]), state(), L)
+    d = check(order(asset_class="forex", symbol=BLK), state(), LB)
     assert len(d.reasons) >= 2
 
 
 def test_blocklist_covers_options_on_blocked_underlying():
-    root = L["blocked_symbols"][0].upper()
-    d = check(order(asset_class="us_option", symbol=f"{root}261218C00100000"), state(), L)
+    root = LB["blocked_symbols"][0].upper()
+    d = check(order(asset_class="us_option", symbol=f"{root}261218C00100000"), state(), LB)
     assert not d.allowed and any("blocked" in r for r in d.reasons)
 
 
 def test_blocklist_does_not_catch_longer_tickers():
-    root = L["blocked_symbols"][0].upper()
-    d = check(order(symbol=root + "X"), state(), L)
+    root = LB["blocked_symbols"][0].upper()
+    d = check(order(symbol=root + "X"), state(), LB)
     assert not any("blocked" in r for r in d.reasons)
 
 
@@ -322,20 +325,20 @@ def test_buy_over_max_order_usd_still_refused_when_holding():
     assert not check(order(side="buy", qty=LU["max_order_usd"] + 1), held, LU).allowed
 
 
-# --- 02.4: ANT stays blocked (CHARTER.md s2, ADR-0003) -------------------------------
+# --- 02.4: the block-list mechanism (CHARTER.md s2; ADR-0003 held ANT, ADR-0061 emptied the list) ---
 
 SHAKEDOWN = os.path.join(os.path.dirname(__file__), "..", "config", "limits.shakedown.yaml")
 OPT = "261218C00100000"                 # expiry, call, strike: the tail of an OCC contract symbol
 
-ANT_FORMS = [
-    "ANT", "ant", "Ant", "aNt", "ANT ", " ANT", "  ANT  ", "\tANT", "ANT\t", "\tant\n", "A NT",
-    "ANT" + OPT,                        # compact OCC form
-    "ANT   " + OPT,                     # OCC padded form: root padded with spaces to six characters
-    "ant   " + OPT, "Ant   261218c00100000", "ant" + OPT.lower(),
-    "  ANT   " + OPT, "\tANT   " + OPT + " ", "ANT\t" + OPT, "ANT " + OPT, "ANT      " + OPT,
-    "ANT   261218P00100000", "ANT   " + OPT,
-    "ANT 261218 C 00100000",
-    "ANT261218C100", "ANT_" + OPT, "ANT-" + OPT, "ANT.W", "ANT/USD", "ANT​",   # not OCC, still ANT first
+BLOCKED_FORMS = [
+    "ZZZT", "zzzt", "Zzzt", "zZzT", "ZZZT ", " ZZZT", "  ZZZT  ", "\tZZZT", "ZZZT\t", "\tzzzt\n", "Z ZZT",
+    "ZZZT" + OPT,                       # compact OCC form
+    "ZZZT  " + OPT,                     # OCC padded form: root padded with spaces to six characters
+    "zzzt  " + OPT, "Zzzt  261218c00100000", "zzzt" + OPT.lower(),
+    "  ZZZT  " + OPT, "\tZZZT  " + OPT + " ", "ZZZT\t" + OPT, "ZZZT " + OPT, "ZZZT     " + OPT,
+    "ZZZT  261218P00100000", "ZZZT  " + OPT,
+    "ZZZT 261218 C 00100000",
+    "ZZZT261218C100", "ZZZT_" + OPT, "ZZZT-" + OPT, "ZZZT.W", "ZZZT/USD", "ZZZT\u200b",   # not OCC, still ZZZT first
 ]
 
 
@@ -343,31 +346,37 @@ def _blocked(d):
     return not d.allowed and any("blocked" in r for r in d.reasons)
 
 
-def test_real_limits_file_blocks_ant():
+def test_real_limits_file_blocks_nothing_adr_0061():
+    # ADR-0061 (supersedes ADR-0003): ANT trades like any other stock; the mechanism stays, the lists are empty
     real = load_limits(CFG)             # the real file, through the governor's own loader; read only
-    assert "ANT" in [s.strip().upper() for s in real["blocked_symbols"]]
-    assert _blocked(check(order(symbol="ANT"), state(), real))
-    assert _blocked(check(order(symbol="ANT", side="sell"), state(positions={"ANT": 5}), real))
-    assert _blocked(check(order(symbol="ANT   " + OPT, asset_class="us_option"), state(), real))
+    assert real["blocked_symbols"] == []
+    assert governor.ALWAYS_BLOCKED == frozenset()
+    assert not _blocked(check(order(symbol="ANT"), state(), real))
+    assert not _blocked(check(order(symbol="ANT", side="sell"), state(positions={"ANT": 5}), real))
+    opt = check(order(symbol="ANT   " + OPT, asset_class="us_option"), state(), real)
+    assert not _blocked(opt)            # other reasons (an asset class the file does not allow) may still apply
 
 
-def test_shakedown_limits_file_blocks_ant():
+def test_shakedown_limits_file_blocks_nothing_adr_0061():
     real = load_limits(SHAKEDOWN)
-    assert "ANT" in [s.strip().upper() for s in real["blocked_symbols"]]
-    assert _blocked(check(order(symbol="ANT"), state(), real))
+    assert real["blocked_symbols"] == []
+    assert governor.ALWAYS_BLOCKED == frozenset()
+    assert not _blocked(check(order(symbol="ANT"), state(), real))
+    assert not _blocked(check(order(symbol="ANT   " + OPT, asset_class="us_option"), state(), real))
 
 
-@pytest.mark.parametrize("sym", ANT_FORMS)
+@pytest.mark.parametrize("sym", BLOCKED_FORMS)
 @pytest.mark.parametrize("ac", ["us_equity", "us_option", "crypto"])
-def test_ant_refused_however_it_is_written(sym, ac):
-    assert _blocked(check(order(symbol=sym, asset_class=ac), state(), L))
-    # a reducing sell is refused too: the shares are never touched
-    assert _blocked(check(order(symbol=sym, asset_class=ac, side="sell"), state(positions={sym: 5}), L))
+def test_listed_symbol_refused_however_it_is_written(sym, ac):
+    assert _blocked(check(order(symbol=sym, asset_class=ac), state(), LB))
+    # a reducing sell is refused too
+    assert _blocked(check(order(symbol=sym, asset_class=ac, side="sell"), state(positions={sym: 5}), LB))
 
 
-@pytest.mark.parametrize("sym", ANT_FORMS)
-@pytest.mark.parametrize("listed", [[], ["SPY"], ["ANTX"]])
-def test_ant_refused_even_when_the_block_list_lacks_it(sym, listed):
+@pytest.mark.parametrize("sym", BLOCKED_FORMS)
+@pytest.mark.parametrize("listed", [[], ["SPY"], ["ZZZTX"]])
+def test_always_blocked_refused_even_when_the_block_list_lacks_it(sym, listed, monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({BLK}))
     lim = limits(blocked_symbols=listed)
     assert _blocked(check(order(symbol=sym), state(), lim))
     assert _blocked(check(order(symbol=sym, asset_class="us_option"), state(), lim))
@@ -380,11 +389,12 @@ def test_padded_option_on_a_listed_symbol_is_blocked(sym, entry):
     assert _blocked(check(order(symbol=sym, asset_class="us_option"), state(), limits(blocked_symbols=[entry])))
 
 
-@pytest.mark.parametrize("sym", ["ANTX", "ANTH", "XANT", "WANT", "PLANT", "ANTS" + OPT, "ANTS  " + OPT,
-                                 "XANT  " + OPT, "SPY", "BTC/USD"])
-def test_block_does_not_catch_other_tickers(sym):
+@pytest.mark.parametrize("sym", ["ZZZTX", "ZZZTH", "XZZZT", "WZZZT", "PLZZZT", "ZZZTS" + OPT, "ZZZTS " + OPT,
+                                 "XZZZT " + OPT, "SPY", "BTC/USD"])
+def test_block_does_not_catch_other_tickers(sym, monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({BLK}))
     for ac in ("us_equity", "us_option"):
-        assert not any("blocked" in r for r in check(order(symbol=sym, asset_class=ac), state(), L).reasons)
+        assert not any("blocked" in r for r in check(order(symbol=sym, asset_class=ac), state(), LB).reasons)
 
 
 @pytest.mark.parametrize("sym", ["SPY   " + OPT, "SPY" + OPT, " spy   " + OPT, "BRK.B " + OPT, "F     " + OPT])

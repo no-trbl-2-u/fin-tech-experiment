@@ -15,7 +15,7 @@ One session a week. It reads records, adds them up, shows them and suggests. It 
 - It never reads or scores the sealed holdout, 2024-12-03 to 2026-12-02. The script refuses a week inside it: stop there.
 - It writes only `results/weekly/YYYY-Www.json`, `docs/weekly/YYYY-Www.md` and the page. Never a ledger, never a record branch.
 - It pushes only its own branch `weekly/YYYY-Www` and opens one pull request. Never `main`. It never merges.
-- No keys or account numbers in a file, a log or the chat. Never touch ANT.
+- No keys or account numbers in a file, a log or the chat.
 - A week of paper results is not evidence of an edge (ADR-0037). Never write that one is.
 
 ## Commands

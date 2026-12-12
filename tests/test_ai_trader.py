@@ -149,9 +149,19 @@ def test_check_refuses_a_malformed_symbol(sym):
     refused("targets", good(targets={sym: 0.5}), says=repr(sym))
 
 
-def test_check_refuses_ant_by_name_even_when_the_list_allows_it():
-    for symbols in (None, ALLOWED, ALLOWED | {"ANT"}):
-        refused("targets", good(targets={"SPY": 0.5, "ANT": 0.1}), symbols=symbols, says="ANT")
+def block_zzzt(monkeypatch):
+    """Make the made-up ZZZT a built-in blocked symbol (ALWAYS_BLOCKED is empty since ADR-0061)."""
+    monkeypatch.setattr(at, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))
+
+
+def test_check_refuses_a_blocked_symbol_by_name_even_when_the_list_allows_it(monkeypatch):
+    block_zzzt(monkeypatch)
+    for symbols in (None, ALLOWED, ALLOWED | {"ZZZT"}):
+        refused("targets", good(targets={"SPY": 0.5, "ZZZT": 0.1}), symbols=symbols, says="ZZZT")
+
+
+def test_check_accepts_ant_like_any_other_symbol_adr_0061():
+    at.check(good(targets={"SPY": 0.5, "ANT": 0.1}), symbols=ALLOWED | {"ANT"})
 
 
 def test_check_refuses_a_symbol_that_is_no_candidate_by_name():
@@ -169,7 +179,12 @@ def test_allowed_symbols_is_spy_the_rule_and_the_candidates():
     cands = [{"symbol": "IWM", "strategy": "buyhold"}, {"symbol": "QQQ", "strategy": "tsmom", "months": 12}]
     assert at.allowed_symbols(rule, cands) == {"SPY", "QQQ", "IWM"}
     assert at.allowed_symbols(None, []) == {"SPY"}
-    assert "ANT" not in at.allowed_symbols({"symbol": "ANT", "strategy": "buyhold"}, [])
+    assert "ANT" in at.allowed_symbols({"symbol": "ANT", "strategy": "buyhold"}, [])      # ADR-0061: not blocked
+
+
+def test_allowed_symbols_leaves_out_a_blocked_one(monkeypatch):
+    block_zzzt(monkeypatch)
+    assert "ZZZT" not in at.allowed_symbols({"symbol": "ZZZT", "strategy": "buyhold"}, [])
 
 
 def test_session_open_is_the_xnys_open_in_utc():
@@ -209,14 +224,15 @@ def test_load_dir_refuses_a_missing_folder(tmp_path):
     assert e.value.field == "dir"
 
 
-def test_load_dir_names_the_file_and_the_field(tmp_path):
+def test_load_dir_names_the_file_and_the_field(tmp_path, monkeypatch):
+    block_zzzt(monkeypatch)
     f = tmp_path / "ai_trader"
     put(f, good())
-    put(f, good(session="2026-12-08", written_at="2026-12-07T22:00:00Z", targets={"ANT": 0.2}))
+    put(f, good(session="2026-12-08", written_at="2026-12-07T22:00:00Z", targets={"ZZZT": 0.2}))
     with pytest.raises(at.AITraderError) as e:
         at.load_dir(f, ALLOWED)
     assert e.value.file == "2026-12-08.json" and e.value.field == "targets"
-    assert str(e.value).startswith("2026-12-08.json: targets: ANT")
+    assert str(e.value).startswith("2026-12-08.json: targets: ZZZT")
 
 
 def test_load_dir_refuses_a_file_named_for_another_session(tmp_path):
@@ -348,7 +364,7 @@ def test_an_existing_file_is_exit_10_and_unchanged(box, capsys):
     assert out.out.startswith("ai_decision: already written") and out.err == ""
     assert p.read_bytes() == before and written(box) == [MON + ".json"]
     assert run(box, now="2026-12-07T15:00:00Z") == 10          # after the open too: still "already written"
-    assert run(box, targets={"ANT": 0.5}) == 10
+    assert run(box, targets={"ZZZT": 0.5}) == 10
     assert p.read_bytes() == before
 
 
@@ -372,15 +388,17 @@ def test_a_sum_above_one_is_refused(box, capsys):
     assert_refused(box, capsys, "targets", says="sum", targets={"QQQ": 0.6, "SPY": 0.5})
 
 
-def test_ant_is_refused_by_name(box, capsys):
-    assert_refused(box, capsys, "targets", says="ANT", targets={"SPY": 0.5, "ANT": 0.1})
+def test_a_blocked_symbol_is_refused_by_name(box, capsys, monkeypatch):
+    block_zzzt(monkeypatch)
+    assert_refused(box, capsys, "targets", says="ZZZT", targets={"SPY": 0.5, "ZZZT": 0.1})
 
 
-def test_ant_is_refused_even_as_the_rule_or_a_candidate(box, capsys):
-    (box / "ant_rules.yaml").write_text(RULES.replace("QQQ", "ANT"), encoding="utf-8")
-    (box / "ant_cands.yaml").write_text("- {symbol: ANT, strategy: buyhold}\n", encoding="utf-8")
-    assert_refused(box, capsys, "targets", says="ANT", targets={"ANT": 0.1}, rules="ant_rules.yaml")
-    assert_refused(box, capsys, "targets", says="ANT", targets={"ANT": 0.1}, cands="ant_cands.yaml")
+def test_a_blocked_symbol_is_refused_even_as_the_rule_or_a_candidate(box, capsys, monkeypatch):
+    block_zzzt(monkeypatch)
+    (box / "z_rules.yaml").write_text(RULES.replace("QQQ", "ZZZT"), encoding="utf-8")
+    (box / "z_cands.yaml").write_text("- {symbol: ZZZT, strategy: buyhold}\n", encoding="utf-8")
+    assert_refused(box, capsys, "targets", says="ZZZT", targets={"ZZZT": 0.1}, rules="z_rules.yaml")
+    assert_refused(box, capsys, "targets", says="ZZZT", targets={"ZZZT": 0.1}, cands="z_cands.yaml")
 
 
 def test_a_symbol_that_is_no_candidate_is_refused_by_name(box, capsys):

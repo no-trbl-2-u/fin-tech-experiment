@@ -19,7 +19,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 | Shorting | Out. Parked until a buy-only strategy passes stage 1. | ADR-0010; Q4 (round 4) |
 | Real-money assets | Only an asset and strategy that passed the gate, each chosen by a later ADR. None chosen yet. | ADR-0010 |
 | News trading | Dropped. Prices only. | ADR-0012 |
-| Off limits | The owner's Anthropic shares (ANT) and options on them. The governor refuses them. | ADR-0003 |
+| Off limits by symbol | Nothing. ANT trades like any other stock, in simulation, paper and live. The owner's own Anthropic shares are held at another broker, which this system has no order path to. | ADR-0061 (supersedes ADR-0003) |
 | Broker for build and test | Alpaca paper account. Real-money broker: a later ADR. | ADR-0004 |
 | Where it runs | GitHub Actions in this private repo; heavy runs may use the owner's machine. | ADR-0014 |
 | Plan | Deterministic infrastructure and dial-dashboard check-ins first. Buy-and-hold and a trend rule as controls. AI tried on paper only, inside sessions; no unattended AI and no API key. | ADR-0020 |

@@ -41,7 +41,7 @@ COSTS = {"half_spread_bps": 1.0, "slippage_bps": 1.0, "commission_usd": 0.0, "sh
 def limits(**over):
     """A made-up limits mapping. config/limits.yaml is not read."""
     d = {"permanent_stop_usd": 1e9, "mode": "paper", "armed": False, "allow_short": False,
-         "allowed_asset_classes": ["us_equity"], "blocked_symbols": ["ANT"], "max_position_pct": 100,
+         "allowed_asset_classes": ["us_equity"], "blocked_symbols": ["ZZZT"], "max_position_pct": 100,
          "max_orders_per_day": 1000, "daily_loss_stop_usd": 1e9, "max_order_usd": 1e9}
     d.update(over)
     return d
@@ -170,14 +170,15 @@ def test_a_late_file_leaves_the_earlier_targets_held(tmp_path):
 @pytest.mark.parametrize("bad", [
     {"session": "2026-12-05", "written_at": "2026-12-04T20:00:00Z", "targets": {"SPY": 1}, "reason": "x"},
     {"session": S[3].isoformat(), "written_at": "yesterday", "targets": {"SPY": 1}, "reason": "x"},
-    {"session": S[3].isoformat(), "written_at": S[3].isoformat() + "T14:29:00Z", "targets": {"ANT": 1},
+    {"session": S[3].isoformat(), "written_at": S[3].isoformat() + "T14:29:00Z", "targets": {"ZZZT": 1},
      "reason": "x"},
     {"session": S[3].isoformat(), "written_at": S[3].isoformat() + "T14:29:00Z",
      "targets": {"SPY": 0.8, "QQQ": 0.8}, "reason": "x"},
     {"session": S[3].isoformat(), "targets": {"SPY": 1}, "reason": "x"},
     "not a decision",
 ])
-def test_a_decision_the_checker_refuses_is_never_used(bad):
+def test_a_decision_the_checker_refuses_is_never_used(bad, monkeypatch):
+    monkeypatch.setattr(at, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))      # empty since ADR-0061; ZZZT is made up
     r = at.Replay([bad], S)
     assert all(close_of(r, i) == {} for i in range(len(S)))
     assert r.used == () and len(r.unused) == 1

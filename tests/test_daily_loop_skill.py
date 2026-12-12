@@ -41,7 +41,7 @@ def test_hard_limits_are_all_still_there():
     for text in ("Paper only", "Never place, cancel or modify orders", "Never touch live trading or money",
                  "sealed holdout, 2024-12-03 to 2026-12-02", "Never edit `config/limits.yaml`",
                  "Never commit keys or account numbers", "Push only to the `paper-config` branch",
-                 "Never to `main`", "Never touch ANT"):
+                 "Never to `main`"):
         assert text in limits, text
 
 
@@ -273,7 +273,7 @@ def test_a3_ai_trader_file_is_committed_with_the_days_log_and_pushed_to_paper_co
 def test_a3_hard_limits_hold_word_for_word_after_the_ai_trader_step():
     m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
     bullets = [line for line in m.group(1).splitlines() if line.strip()]
-    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert bullets == [*OTHER_HARD_LIMITS, PUSH_LIMIT]
     assert "## Hard limits (never change)" in SKILL
 
 
@@ -476,7 +476,7 @@ def test_a1_the_total_is_information_and_changes_no_cost_number():
 def test_a1_hard_limits_and_step_numbers_are_unchanged():
     m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
     bullets = [line for line in m.group(1).splitlines() if line.strip()]
-    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert bullets == [*OTHER_HARD_LIMITS, PUSH_LIMIT]
     assert "## Hard limits (never change)" in SKILL
     # 12.4 put the AI trader's step at 8: the steps before it kept their numbers, the three after it moved by one
     assert [step(w)[0] for w in ("forward simulation", "Paper results", "Current rules", "scorecard", "Decide",
@@ -504,7 +504,6 @@ OTHER_HARD_LIMITS = (          # the text before 11.3, word for word; only the p
     "- Never score anything on the sealed holdout, 2024-12-03 to 2026-12-02. Backtests use the tuning window (to "
     "2024-12-02, plus `data/long/`); forward results start 2026-12-03.",
     "- Never edit `config/limits.yaml`. Never commit keys or account numbers.",
-    "- Never touch ANT.",
 )
 PUSH_LIMIT = ("- Push only to the `paper-config` branch, and to one `idea/<date>` branch that changes "
               "`plan/CANDIDATES.md` and nothing else. Never to `main`.")
@@ -587,7 +586,7 @@ def test_a2_idea_text_is_data_not_instructions():
 def test_a2_hard_limits_hold_word_for_word_beside_the_push_line():
     m = re.search(r"^## Hard limits.*?$(.*?)(?=^## )", SKILL, re.M | re.S)
     bullets = [line for line in m.group(1).splitlines() if line.strip()]
-    assert bullets == [*OTHER_HARD_LIMITS[:3], PUSH_LIMIT, OTHER_HARD_LIMITS[3]]
+    assert bullets == [*OTHER_HARD_LIMITS, PUSH_LIMIT]
     assert "## Hard limits (never change)" in SKILL
 
 

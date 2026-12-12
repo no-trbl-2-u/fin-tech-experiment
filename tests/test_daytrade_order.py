@@ -661,11 +661,12 @@ def test_refuses_when_the_daily_loss_stop_is_on(world):
     assert "daily_loss_stop" in " ".join(out["reasons"])
 
 
-def test_refuses_when_the_governor_refuses(world):
+def test_refuses_when_the_governor_refuses(world, monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))   # empty since ADR-0061; ZZZT is made up
     world.quote_answer = good_quote(bid=19.99, ask=20.0)
-    code, out = world.buy(symbol="ANT")                          # the owner's shares are off limits (ADR-0003)
+    code, out = world.buy(symbol="ZZZT")
     refused(code, out, world, "governor")
-    assert "ANT" in " ".join(out["reasons"]) or "blocked" in " ".join(out["reasons"])
+    assert "ZZZT" in " ".join(out["reasons"]) or "blocked" in " ".join(out["reasons"])
 
 
 def test_the_governor_judges_the_pot_not_the_account(world):

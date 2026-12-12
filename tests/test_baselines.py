@@ -60,7 +60,8 @@ def test_symbols_and_asset_classes():
     assert b["dual-momentum"].symbols == ("SPY", "QQQ", "IWM", "IEF")
     assert b["btc-trend"].symbols == ("BTC/USD",) and b["btc-trend"].asset_class == "crypto"
     assert all(x.asset_class == "us_equity" for i, x in b.items() if i != "btc-trend")
-    assert not any(s.upper() == "ANT" for x in bl.BASELINES for s in x.symbols)
+    from engine import governor
+    assert not any(s.upper() in governor.ALWAYS_BLOCKED for x in bl.BASELINES for s in x.symbols)
 
 
 def test_the_spec_table_and_the_code_say_the_same_thing():

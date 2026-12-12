@@ -35,7 +35,7 @@ Example:
 ### `targets`
 
 - A symbol is one US equity ticker in the shape `engine.paper_rules.check` accepts: letters only, capitals only, at most 5.
-- A symbol in `engine.governor.ALWAYS_BLOCKED` (ANT: `CHARTER.md` s2, ADR-0003) is refused by name, whatever the allowed list says.
+- A symbol in `engine.governor.ALWAYS_BLOCKED` (empty since ADR-0061; the mechanism stays and the tests block a made-up `ZZZT`) is refused by name, whatever the allowed list says.
 - A share is a JSON number above 0 and at most 1. `true`, `false`, a string, `NaN` and an infinity are refused. A share of 0 is refused: to hold none of a symbol, leave it out.
 - The shares sum to at most 1 (long only, no leverage). A sum up to `1e-9` above 1 is taken as 1, so `0.1 + 0.2 + 0.7` passes.
 - With an allowed list (below), a symbol not on it is refused by name.
@@ -54,7 +54,7 @@ A symbol must be `SPY`, the symbol of the rule in use, or the symbol of a candid
 
 - `check(decision, symbols=None, name=None)` returns the decision or raises `AITraderError`. `symbols` is the allowed set, or `None` to skip that one check. `name` is the file's name; when given, `session` must match it.
 - `load_dir(path, symbols=None)` reads every file in a folder and returns the checked decisions as a list, oldest session first. An empty folder is an empty list. Every entry must be a file named `YYYY-MM-DD.json`: anything else in the folder is refused, and so is a folder that does not exist.
-- `AITraderError` is a `ValueError`. Its message is `<field>: <what is wrong>`, and from `load_dir` it is `<file name>: <field>: <what is wrong>`. It has two attributes: `field` (`session`, `written_at`, `targets`, `reason`, `decision` for the object as a whole, `file` for a file that cannot be read or is misnamed, `dir` for the folder) and `file` (the file's name, or `None`). A refused symbol is named in the message: `targets: ANT: ...`.
+- `AITraderError` is a `ValueError`. Its message is `<field>: <what is wrong>`, and from `load_dir` it is `<file name>: <field>: <what is wrong>`. It has two attributes: `field` (`session`, `written_at`, `targets`, `reason`, `decision` for the object as a whole, `file` for a file that cannot be read or is misnamed, `dir` for the folder) and `file` (the file's name, or `None`). A refused symbol is named in the message: `targets: ZZZT: ...` (a made-up blocked symbol).
 - Checks run in a fixed order: the object and its fields, `session`, `written_at`, `targets`, `reason`. The first failure is the one reported.
 
 ## Writing: `scripts/ai_decision.py`
@@ -81,7 +81,7 @@ The writer stamps `written_at` itself (the PC's clock, cut to the whole second) 
 | 10 | that session's file already exists; it is left exactly as it was | stdout: one line, `ai_decision: already written: ...` |
 | 2 | refused; nothing is written | stderr: one line, `ai_decision: refused: <field>: ...` |
 
-Exit 2 covers: the session's open is at or before now; the session is not the first XNYS session whose open is after now (the message names that session; a decision is written for it only); `--session` is not a date in that form, not a session, or before 2026-12-03; a bad `--targets` (not JSON, not an object, a bad symbol, ANT, a symbol not allowed, a bad share, a sum above 1); a bad `--reason`; a `--rules` or `--candidates` file that cannot be read or fails `engine.paper_rules.check`; a missing or unknown flag (`--now` is one: there is no such flag).
+Exit 2 covers: the session's open is at or before now; the session is not the first XNYS session whose open is after now (the message names that session; a decision is written for it only); `--session` is not a date in that form, not a session, or before 2026-12-03; a bad `--targets` (not JSON, not an object, a bad symbol, a blocked symbol, a symbol not allowed, a bad share, a sum above 1); a bad `--reason`; a `--rules` or `--candidates` file that cannot be read or fails `engine.paper_rules.check`; a missing or unknown flag (`--now` is one: there is no such flag).
 
 Order: `--session`'s form is checked first (exit 2). Then the existing file (exit 10), so a second run on the same day is exit 10 even after the open. Then everything else (exit 2). The file is written whole or not at all: the text goes to a temporary file in the folder's parent (never in the folder, so `load_dir` cannot read it) and is linked to `<session>.json`, which fails if that name exists, so two runs at once cannot both write it and a crash leaves nothing in the folder. The temporary file is removed on the way out.
 
@@ -114,7 +114,7 @@ The whole answer is worked out once, when the `Replay` is made, from `decisions`
 
 A decision is used only when all of these hold. Otherwise it is left out, exactly as if the file were missing, and the replay goes on.
 
-- `check` passes it. So a decision whose `written_at` is at or after its session's open is never used, nor one for a day that is not a session, nor one that names ANT. `load_dir` already raises on such a file; `Replay` checks again because it may be handed any list.
+- `check` passes it. So a decision whose `written_at` is at or after its session's open is never used, nor one for a day that is not a session, nor one that names a blocked symbol. `load_dir` already raises on such a file; `Replay` checks again because it may be handed any list.
 - Its `session` is one of `sessions` and is not the first of them. The first session has no close before it in the run, so nothing can be decided for it.
 - No other decision in the list is for the same session. If two are, neither is used.
 

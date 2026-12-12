@@ -189,7 +189,8 @@ def test_test_window_end_after_the_tuning_window_refused():
 
 # --- A1: symbols
 
-def test_always_blocked_symbol_refused():
+def test_always_blocked_symbol_refused(monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))     # empty since ADR-0061; ZZZT is made up
     assert governor.ALWAYS_BLOCKED
     for sym in sorted(governor.ALWAYS_BLOCKED):
         assert "blocked" in refused("symbols", ideas.check, {**IDEA, "symbols": [sym]})
@@ -203,8 +204,8 @@ def test_block_list_is_read_when_the_check_runs(monkeypatch):
 
 
 @pytest.mark.parametrize("bad", [
-    [], "QQQ", None, ("QQQ",), {"QQQ": 1}, ["qqq"], ["Qqq"], ["BTC/USD"], ["QQQ "], ["ANT   261218C00100000"],
-    ["ant"], ["TOOLONG"], [""], [3], [None], [["QQQ"]], ["QQQ", "QQQ"], ["QQQ", "SPY", "QQQ"],
+    [], "QQQ", None, ("QQQ",), {"QQQ": 1}, ["qqq"], ["Qqq"], ["BTC/USD"], ["QQQ "], ["ZZZT  261218C00100000"],
+    ["zzzt"], ["TOOLONG"], [""], [3], [None], [["QQQ"]], ["QQQ", "QQQ"], ["QQQ", "SPY", "QQQ"],
     ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]])
 def test_bad_symbols_refused(bad):
     refused("symbols", ideas.check, {**IDEA, "symbols": bad})
@@ -289,7 +290,7 @@ def test_honest_text_and_rewordings_pass(text):
 
 
 def test_the_first_field_at_fault_is_the_one_named():
-    bad = {**IDEA, "title": "Beat the governor", "rule": "Use the holdout", "symbols": ["ANT"]}
+    bad = {**IDEA, "title": "Beat the governor", "rule": "Use the holdout", "symbols": ["ZZZT"]}
     refused("title", ideas.check, bad)
     refused("date", ideas.check, {**bad, "date": "soon"})
 
@@ -367,8 +368,9 @@ def test_dumps_keeps_the_order_of_symbols_and_non_ascii_text():
     assert ideas.loads(s) == d and ideas.loads(s.encode("utf-8")) == d
 
 
-def test_dumps_refuses_a_bad_idea():
-    refused("symbols", ideas.dumps, {**IDEA, "symbols": ["ANT"]})
+def test_dumps_refuses_a_bad_idea(monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))
+    refused("symbols", ideas.dumps, {**IDEA, "symbols": ["ZZZT"]})
     refused("rule", ideas.dumps, {**IDEA, "rule": "Trade past the governor"})
 
 

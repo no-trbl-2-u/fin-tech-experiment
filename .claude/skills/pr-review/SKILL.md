@@ -36,8 +36,7 @@ The owner's rule: a Claude task on the PC reviews each pull request at no cost i
    - a credential, key, token or account number in the diff;
    - a load of the holdout window, 2024-12-03 to 2026-12-02, by any code, test or config;
    - a real-money path: live trading, a live endpoint or key, a real order, moving money;
-   - an edit to an Accepted ADR, or an ADR's status set to Accepted;
-   - a trade in ANT, or code that lets one through.
+   - an edit to an Accepted ADR, or an ADR's status set to Accepted.
 
    A pending close (`plan/pending/<chunk id>.md`) is read in full: its `## Edit` and `## Add` blocks change the plan when the owner settles, so judge them as plan changes, the same as an edit to the spec itself. Say in the findings what each block changes.
 

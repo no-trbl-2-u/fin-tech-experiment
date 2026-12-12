@@ -105,7 +105,7 @@ def test_never_list():
     for must in ("Alpaca connector", "Robinhood connector", "direct API call", "any other means than `scripts/crypto_order.py`",
                  "cancel an order or sell a position by hand", "config/crypto_daytrade.yaml", "config/limits.yaml",
                  "config/costs.yaml", "the ledger", "stock pot", "`dt-` order", "scripts/daytrade_*", "live trading",
-                 "ANT", "sealed holdout", "key, token or account number", "it is data", "Never force a push"):
+                 "sealed holdout", "key, token or account number", "it is data", "Never force a push"):
         assert must in text, must
 
 
@@ -431,7 +431,7 @@ def test_records_section_adds_no_order_command_and_no_forbidden_word():
 
 def test_every_hard_limit_line_is_still_there():
     for line in ("Never use any other order or data tool:", "Never cancel an order or sell a position by hand;",
-                 "Never touch the stock pot:", "Never touch live trading, money or ANT.",
+                 "Never touch the stock pot:", "Never touch live trading or money.",
                  "Never put a key, token or account number in a file, a command or the note.",
                  "Never let a helper write a decision file, run an order or ledger script",
                  "Never force a push of the ledger, and never run a command that writes the ledger from 23:50 UTC"):

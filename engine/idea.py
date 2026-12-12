@@ -127,7 +127,7 @@ def _check_symbols(d):
         except paper_rules.RulesError:
             raise _bad("symbols", f"item {n} must be one US equity ticker, capitals only") from None
         if s in governor.ALWAYS_BLOCKED:
-            raise _bad("symbols", f"item {n} is a blocked symbol (CHARTER.md s2, ADR-0003)")
+            raise _bad("symbols", f"item {n} is a blocked symbol (governor.ALWAYS_BLOCKED)")
         if s in seen:
             raise _bad("symbols", f"item {n} repeats an earlier ticker")
         seen.add(s)

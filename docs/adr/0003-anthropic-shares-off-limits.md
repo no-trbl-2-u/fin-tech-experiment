@@ -1,6 +1,6 @@
 # ADR-0003: The owner's Anthropic shares are off limits
 
-- Status: Accepted (owner, 2026-12-04)
+- Status: Superseded by ADR-0061 (owner, 2026-12-12)
 - Date: 2026-12-02
 - Decided by: owner
 

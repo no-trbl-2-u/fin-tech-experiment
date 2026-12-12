@@ -115,7 +115,7 @@ def test_review_is_against_the_rules_the_chunks_acceptance_and_claude_md():
 def test_the_automatic_fails():
     _, text = step("Review")
     for word in ("`config/limits.yaml`", "credential", "key", "holdout", "2024-12-03 to 2026-12-02",
-                 "real-money", "Accepted ADR", "ANT"):
+                 "real-money", "Accepted ADR"):
         assert word in text, word
     assert "Automatic fail" in text
 
@@ -128,8 +128,7 @@ def test_a35_pin_the_automatic_fail_list_word_for_word():
         "   - a credential, key, token or account number in the diff;",
         "   - a load of the holdout window, 2024-12-03 to 2026-12-02, by any code, test or config;",
         "   - a real-money path: live trading, a live endpoint or key, a real order, moving money;",
-        "   - an edit to an Accepted ADR, or an ADR's status set to Accepted;",
-        "   - a trade in ANT, or code that lets one through.",
+        "   - an edit to an Accepted ADR, or an ADR's status set to Accepted.",
     ]
     for not_listed in ("CHARTER.md", "paper_rules.yaml", "settings.json", "governor.py", "paper-run.yml", "STOP"):
         assert not_listed not in block, not_listed
