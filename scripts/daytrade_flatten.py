@@ -34,7 +34,7 @@ order is open (every sell is filled, cancelled or rejected) or the window ends (
 when a market order would stop being useful), whichever is first, and judges then.
 
 An exit that is not 0 also writes one `flatten_alert` note to the pot's ledger (fixed words and counts only: the
-outcome, the codes, how many orders and positions are left). `scripts/alerts.py --flatten` turns it into the issue,
+outcome, the codes, how many orders and positions are left). `scripts/daytrade_alerts.py` turns it into the issue,
 one key for every day, so the next failure adds a comment (the workflow's alert job and the scheduled task both use it).
 
   --dry   read and print what would be cancelled and sold, send nothing, write nothing, and ignore the flat-by time

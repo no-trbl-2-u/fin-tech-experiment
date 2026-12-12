@@ -199,7 +199,7 @@ jobs:
   alert:
     # One GitHub issue for a failed flatten (a position or an order left open, or a run that could not do its job);
     # a later failure while it is open adds a comment (the key is the same every day). Fixed words only, never text
-    # from a log: scripts/alerts.py --flatten builds the issue from the flatten_alert record in the ledger.
+    # from a log: scripts/daytrade_alerts.py builds the issue from the flatten_alert record in the ledger.
     needs: [run, persist-ledger]
     if: >-
       always() && (needs.run.result == 'failure' || needs.run.result == 'cancelled'
@@ -222,7 +222,7 @@ jobs:
           name: daytrade-ledger
           path: incoming
 
-      - name: Build the alert (scripts/alerts.py --flatten; the same key every day)
+      - name: Build the alert (scripts/daytrade_alerts.py; the same key every day)
         id: build
         env:
           RUN_RESULT: ${{ needs.run.result }}
@@ -236,7 +236,7 @@ jobs:
           if [ "$RUN_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason run-cancelled"; fi
           if [ "$PERSIST_RESULT" = "failure" ] || [ "$PERSIST_RESULT" = "cancelled" ]; then FLAGS="$FLAGS --reason ledger-not-saved"; fi
           set +e
-          python3 scripts/alerts.py --flatten --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
+          python3 scripts/daytrade_alerts.py --ledger incoming/ledger.jsonl --baseline incoming/remote-ledger.jsonl \
             $FLAGS --experiment DT-0001 --run-url "$RUN_URL" \
             --title-out "$RUNNER_TEMP/alert-title.txt" --body-out "$RUNNER_TEMP/alert-body.txt"
           RC=$?
