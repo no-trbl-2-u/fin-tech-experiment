@@ -8,11 +8,13 @@ Live trading never reads it (owner arms live by ADR).
     months: 10                 # trend / tsmom only
     weeks: 26                  # trend_weekly only
     regimes: [up-calm]         # regime only, required: hold while the symbol's own regime tag is one of these
+    min_order_usd: 1.0         # optional, 0 < x <= 100: the paper run sends no order under this notional (25.32)
     vol_target: 0.15           # optional, 0 < x <= 2 (VolTarget, Moreira & Muir 2017); not on a pair
     set_on: 2026-12-04
     set_by: claude
     reason: one line
 """
+import math
 import re
 from datetime import date
 from typing import Callable, NamedTuple
@@ -45,6 +47,10 @@ TABLE = {
 }
 STRATEGIES = TABLE.keys()       # a live view of the table's names; use it as a set
 COMMON_KEYS = {"symbol", "strategy", "vol_target", "set_on", "set_by", "reason"}
+# 25.32: how the paper run is operated, not which rule trades. Read by the run, ignored by every rule identity
+# (loop_log.RULE_KEYS, labels, candidates): it is not part of KEYS and no strategy reads it.
+OPERATING_KEYS = {"min_order_usd"}
+MIN_ORDER_USD = 1.0         # the floor when the file has none (the paper-config copy of the file may lack the key)
 KEYS = COMMON_KEYS | {k for t in TABLE.values() for k in t.keys}
 
 
@@ -95,7 +101,7 @@ def check(r, strict=True):
     but allowed, and `label` ignores it, so the line keys as before."""
     if not isinstance(r, dict):
         raise RulesError("rules must be a mapping")
-    extra = set(r) - KEYS
+    extra = set(r) - KEYS - OPERATING_KEYS
     if extra:
         raise RulesError(f"unknown keys: {sorted(extra)}")
     for k in ("symbol", "strategy", "set_on", "reason"):
@@ -105,7 +111,7 @@ def check(r, strict=True):
     equity = is_equity_ticker(sym)
     if not equity and not is_crypto(sym):
         raise RulesError("symbol: one US equity ticker, or a crypto pair such as BTC/USD, capitals only")
-    unread = sorted(set(r) - COMMON_KEYS - set(_type(r).keys))
+    unread = sorted(set(r) - COMMON_KEYS - OPERATING_KEYS - set(_type(r).keys))
     if unread and strict:
         raise RulesError(f"{unread[0]}: strategy {r['strategy']} does not read it (it reads "
                          f"{sorted(_type(r).keys) or 'no key of its own'}); drop it or change the strategy")
@@ -120,6 +126,10 @@ def check(r, strict=True):
             raise RulesError("vol_target must be > 0 and <= 2")
         if is_crypto(sym):          # VolTarget annualises with 252 and reads 21 calendar-day closes (plan/20)
             raise RulesError("vol_target: not allowed on a crypto pair (its volatility is not scaled for 7-day bars)")
+    if "min_order_usd" in r:
+        v = r["min_order_usd"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 < v <= 100:
+            raise RulesError("min_order_usd must be a number above 0 and at most 100 (dollars of notional)")
     if not isinstance(r["set_on"], date):
         raise RulesError("set_on must be a date")
     return r

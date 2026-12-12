@@ -919,11 +919,36 @@ def test_20_3_the_loops_date_is_the_new_york_calendar_date_and_a_no_session_day_
     assert "no-session day" in step("AI trader")[1] and "today's New York calendar date" in step("AI trader")[1]
 
 
-def test_20_3_a_rule_changed_tonight_is_first_traded_at_the_next_evenings_paper_run():
+def paper_run_time_from_workflow():
+    """The paper run's clock time as `.github/workflows/paper-run.yml` schedules it, as `HH:MM`."""
+    wf = (ROOT / ".github" / "workflows" / "paper-run.yml").read_text(encoding="utf-8")
+    m = re.search(r'cron:\s*"(\d+) (\d+) \* \* [^"]+"', wf)
+    assert m, "no cron in paper-run.yml"
+    return f"{int(m.group(2)):02d}:{int(m.group(1)):02d}"
+
+
+def test_25_paper_run_time_text_matches_the_workflow_cron():
+    """A?paper-run-time-text: every live text that says when the paper run reads the rules says the cron's time."""
+    real = paper_run_time_from_workflow()
+    assert real == "01:15"
+    texts = {
+        "daily-loop step 7": step("Write the log")[1],
+        "daily-run spec": " ".join((ROOT / "docs" / "specs" / "daily-run.md").read_text(encoding="utf-8").split()),
+    }
+    for name, text in texts.items():
+        assert f"{real} UTC" in text, name
+        for clock in re.findall(r"\b\d{1,2}:\d{2} UTC", text):
+            # a clock time in these texts is the paper run's, the daily simulation's 00:10 UTC, or the midnight date boundary
+            assert clock in (f"{real} UTC", "00:10 UTC", "00:00 UTC"), f"{name} names {clock}, the workflow runs at {real} UTC"
+        assert "6:43" not in text and "7:43" not in text, name
+
+
+def test_20_3_a_rule_changed_tonight_is_traded_at_tonights_paper_run():
     s7 = step("Write the log")[1]
-    assert "comes before this loop" in s7
-    assert "first traded at the next evening's run" in s7
-    assert "picks the rules up at its 6:43 pm" not in s7
+    assert "after the daily simulation at 00:10 UTC and after this loop" in s7
+    assert "traded the same night" in s7
+    assert "trades a day late" not in s7 and "picks the rules up at its 6:43 pm" not in s7
+    assert "comes before this loop" not in s7 and "first traded at the next evening's run" not in s7
 
 
 def test_20_3_a_catch_up_run_before_4_pm_decides_the_previous_session():
@@ -939,8 +964,9 @@ def test_20_3_step_2_counts_pending_runs_and_rechecks_before_dispatching():
     assert "re-check `last_date` before dispatching" in s2
 
 
-def test_20_3_step_7_says_an_edt_rule_can_be_traded_that_night():
-    assert "In EDT the loop (about 7:30 pm EDT) can come before the 7:43 pm EDT run" in step("Write the log")[1]
+def test_20_3_step_7_says_a_late_push_is_traded_the_next_night():
+    s7 = step("Write the log")[1]
+    assert "A push that lands after 01:15 UTC is first traded at the next night's run; say which it was" in s7
 
 
 # ---- 25.12: the date goes to the scorecard, and a stale forward file is said (A19 to A21) ----------------

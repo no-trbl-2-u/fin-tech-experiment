@@ -1245,3 +1245,67 @@ def test_a6_staleness_counts_in_the_new_york_date_so_a_run_past_midnight_utc_is_
     assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 4, 59, tzinfo=UTC)) == 0   # 23:59 EST, still Mon
     assert go(env, data=BarsTo(WED), now=datetime(2026, 12, 8, 15, 0, tzinfo=UTC)) == 2
     assert "older than 5 days" in capsys.readouterr().err
+
+
+# ---- 25.32: no order under the floor (A?paper-dust-order, D?paper-dust-floor) --------------------------------------
+
+def _dust_env(env, rules_floor, delta_usd=2.80):
+    """The 2026-12-09 shape: the slice holds a little more than its target, so the run wants a small sell (about
+    `delta_usd`). Returns the rules path, the trading fake that holds those shares, and the sell's quantity."""
+    px = FakeData().bars[-2].close
+    target = 2000.0 / (px * 1.005)
+    qty = round(target + delta_usd / px, 6)
+    _slice_holding_at_close(env, qty)
+    lines = "symbol: SPY\nstrategy: buyhold\nset_on: 2026-12-09\nset_by: claude\nreason: x\n"
+    if rules_floor is not None:
+        lines += f"min_order_usd: {rules_floor}\n"
+    rules = env / "rules.yaml"
+    rules.write_text(lines)
+    return rules, FakeTrading(equity=2000.0, positions=[NS(symbol="SPY", qty=str(qty))])
+
+
+def _decision(env):
+    return [r for r in records(env) if r["kind"] == "decision"][0]["payload"]
+
+
+def test_25_32_an_order_under_the_floor_is_not_sent_and_the_decision_says_so(env, capsys):
+    rules, t = _dust_env(env, 5.0)
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert t.submitted == []
+    d = _decision(env)
+    assert d["intended_orders"] == [] and len(d["skipped_small"]) == 1
+    s = d["skipped_small"][0]
+    assert s["symbol"] == "SPY" and s["side"] == "sell" and s["qty"] > 0 and 2.5 < s["notional"] < 3.1
+    assert "skipped_small" in capsys.readouterr().out
+
+
+def test_25_32_the_same_order_at_the_shipped_floor_of_one_dollar_is_sent(env):
+    rules, t = _dust_env(env, None)           # no key: the default floor, which is the shipped $1
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert len(t.submitted) == 1 and t.submitted[0][2] == "sell"
+    assert _decision(env).get("skipped_small") == []
+
+
+def test_25_32_an_order_under_one_dollar_is_skipped_at_the_default_floor(env):
+    rules, t = _dust_env(env, None, delta_usd=0.60)
+    assert go(env, "--rules", str(rules), "--submit", trading=t) == 0
+    assert t.submitted == [] and len(_decision(env)["skipped_small"]) == 1
+
+
+def test_25_32_a_dry_run_records_the_skip_too(env):
+    rules, t = _dust_env(env, 5.0)
+    assert go(env, "--rules", str(rules), trading=t) == 0
+    assert len(_decision(env)["skipped_small"]) == 1
+
+
+def test_25_32_the_shipped_paper_rules_file_carries_a_floor_of_one_dollar():
+    import engine.paper_rules as pr
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    r = pr.load(os.path.join(root, "config", "paper_rules.yaml"))
+    assert r["min_order_usd"] == 1.0
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "'x'", "true", ".nan"])
+def test_25_32_a_bad_floor_is_refused(env, bad):
+    rules, t = _dust_env(env, bad)
+    assert go(env, "--rules", str(rules), trading=t) == 2
