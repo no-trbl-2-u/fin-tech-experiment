@@ -901,3 +901,13 @@ def test_a3_a_row_with_no_causes_prints_price_only(tmp_path, capsys):
 
 def _order_payload(led):
     return next(r for r in led if r["kind"] == "order")["payload"]
+
+
+def test_25_32_a_day_whose_only_order_was_skipped_small_is_not_flagged_ordered_without_change():
+    day0, day1, _, again = sizing_week()
+    hold = fwd_weights([(day0, {"SPY": 1.0}), (day1, {"SPY": 1.0})], label="SPY hold")
+    kind, p = decision(day1, {"SPY": 1.0}, [], label="SPY hold")          # nothing left to send after the floor
+    p["skipped_small"] = [{"symbol": "SPY", "side": "sell", "qty": again[0].qty, "notional": 2.8,
+                           "reason": "notional under $5"}]
+    rep = watch(records((kind, p)), hold)
+    assert flagged(rep) == [] and rep["rows"][0]["ordered"] is False

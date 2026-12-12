@@ -337,7 +337,11 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             positions.pop(sym, None)
     price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out,
                          open_sells=broker.open_sell_positions(prices))
-    orders = weights_to_orders(targets, positions, equity, prices, last.date)
+    # 25.32 (D?paper-dust-floor): no order under the floor; each one left out is said, and kept in the decision.
+    floor = float(rules.get("min_order_usd", paper_rules.MIN_ORDER_USD)) if rules else paper_rules.MIN_ORDER_USD
+    skipped_small = []
+    orders = weights_to_orders(targets, positions, equity, prices, last.date, min_notional=floor,
+                               on_skip=skipped_small.append)
     submit = bool(a.submit)
     out(f"{type(strat).__name__} on {a.symbol}, last bar {last.date} close {last.close:.2f}, "
         f"equity {equity:.2f}, positions {positions}, mode {'SUBMIT (paper)' if submit else 'DRY RUN'}")
@@ -346,6 +350,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
     out(f"targets {targets}; {len(orders)} intended order(s)")
     for o in orders:
         out(f"  {o.side} {o.qty:.6f} {o.symbol} @ est {o.est_price:.2f}")
+    for x in skipped_small:
+        out(f"  skipped_small: {x['side']} {x['qty']:.6f} {x['symbol']} (about ${x['notional']:.2f}, "
+            f"under the ${floor:g} floor): not sent")
     def write_decision():
         # D61: written after the repeat guard, so a refused run leaves none. `dry_run: false` means the run
         # was allowed to send; the orders it sent are the `order` records after it.
@@ -353,7 +360,10 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
                                    "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
                                    "rules": paper_rules.label(rules) if rules else None,
                                    "signal_date": last.date.isoformat(), "dry_run": not submit,
-                                   "intended_orders": [o.to_payload() for o in orders]})
+                                   "intended_orders": [o.to_payload() for o in orders],
+                                   "skipped_small": [{"symbol": x["symbol"], "side": x["side"], "qty": x["qty"],
+                                                      "notional": round(x["notional"], 2)}
+                                                     for x in skipped_small]})
     if not submit:
         write_decision()
         out("dry run: nothing sent")
