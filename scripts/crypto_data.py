@@ -10,7 +10,7 @@ SYMBOL is a coin against dollars, like BTC/USD. Each command prints one JSON obj
 a usage error exits 2; a client exception is named by its type only. Exit 0 means the answer was read.
 
   scan   ranks the tradable USD coins (engine/cryptotrade/coins: stablecoins out) by the last 60 minutes' dollar
-         volume (sum of close x volume of the 5-minute bars), with the % move over the same bars; top N (default: `scan_top` of config/crypto_daytrade.yaml).
+         volume (sum of close x volume of the 5-minute bars), with the % move over the same bars; top N (default: the pot config's `scan_top` key).
          The coin list is Alpaca's asset list, read-only on the paper endpoint (keys from the environment, only to
          read that list); each good read is saved to data/cryptotrade/scan_coins.json. If the read fails, the coin
          list comes from that cache and the answer says so (`coin_source: "cache"`, `coin_source_note`); with no
