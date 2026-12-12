@@ -24,6 +24,13 @@ track's own results folder):
            item 6): each is {time, step, did, why}, copied as written, in file order. No file is an empty list and no
            missing row (a day with no departure is the usual day); a line that is not a record is left out and has a
            missing row. They feed no figure, rule or limit.
+  sold_early  (ADR-0062 item 3) one record for every position the session sold itself (a ledger `decision` with action
+           "sell", and its fill): the sale, its result in dollars and R, the position's stop and target from its buy,
+           what holding it to the flat-by time would have given on the same bars (stop, target or flatten, with the
+           passed-over rule's bar order; always `hypothetical: true`), and the trade the cash went to, paired by time
+           (the first buy of the pot filled after the sell), or null with a why. Always present; a day with no sell is
+           an empty list. It feeds no rule, limit, sizing or decision, and no other byte of the file depends on it; a
+           record or bars that cannot be read give a null and a `missing` row, never an exception.
   missing  one line for every figure left null: where, which field, and why (a source that was not there). The shapes
            have no room for a reason, so it travels in the file beside them, not inside a record.
 
@@ -223,7 +230,7 @@ def _trips(records, cfg, day, end):
             else:
                 continue
             if tr is not None:
-                tr["sells"].append((t, q, kind))
+                tr["sells"].append((t, q, kind, float(p.get("price") or 0)))
                 tr["qty_sold"] += q
     return [trips[c] for c in order_of]
 
@@ -347,6 +354,17 @@ def _read_candidates(path, miss):
     return out
 
 
+def _first_exit(after, stop, target):
+    """(kind, price) of the first of stop, target or flatten over `after` (ascending bars): the stop wins when one bar
+    touches both; no touch is a flatten at the last close. Shared by the passed-over and the sold-early records."""
+    for b in after:
+        if b[3] <= stop:
+            return "stop", stop
+        if b[2] >= target:
+            return "target", target
+    return "flatten", after[-1][4]
+
+
 def _hypothetical(c, bars_of, day, w_start, w_end, miss):
     """One validated PASSED_OVER record for a skipped or refused candidate. Null with a why when it cannot be worked out."""
     sym = c["symbol"]
@@ -378,17 +396,138 @@ def _hypothetical(c, bars_of, day, w_start, w_end, miss):
     if risk <= EPS or risk / entry * 100 < MIN_RISK_PCT:
         return null("the rule would not have entered: the stop is not below the entry by enough")
     target = _cent(entry + REWARD_TO_RISK * risk)
-    kind, exit_px = "flatten", after[-1][4]
-    for b in after:                                   # the stop wins when one bar touches both
-        if b[3] <= stop:
-            kind, exit_px = "stop", stop
-            break
-        if b[2] >= target:
-            kind, exit_px = "target", target
-            break
+    kind, exit_px = _first_exit(after, stop, target)
     return shapes.validate("passed_over", {
         "symbol": sym, "hypothetical": True, "exit_kind": kind, "result_r": round((exit_px - entry) / risk, 4),
         "result_pct": round((exit_px / entry - 1) * 100, 4)})
+
+
+# ---- the positions the session sold (ADR-0062 item 3) ---------------------------------------------------------------------------
+
+PAIRED = "by time: the first buy of the pot filled after the sell, not the session's stated intent"
+
+
+def _trip_result(tr):
+    """(usd, r, why) of a round trip of the day: its realized result in dollars and in R (entry fill less the stop)."""
+    bought = sum(b[1] for b in tr["buys"])
+    if bought <= EPS or tr["qty_sold"] < bought - 1e-6:
+        return None, None, "the trade was still open at the day's end (or only partly sold), so it has no result yet"
+    cost = sum(b[1] * b[2] for b in tr["buys"])
+    usd = sum(s[1] * s[3] for s in tr["sells"]) - cost
+    stop = _number(tr["order"].get("stop_price"))
+    if stop is None and tr["decision"] is not None:
+        d = tr["decision"][1].get("decision")
+        stop = _number(d.get("stop")) if isinstance(d, dict) else None
+    risk = None if stop is None else cost / bought - stop
+    if risk is None or risk <= EPS:
+        return round(usd, 2), None, "no stop on record for the trade, so its R is not defined"
+    return round(usd, 2), round(usd / (risk * bought), 4), None
+
+
+def _replacement(sell_t, cash_for, trips):
+    """The trade the cash went to, paired by time only."""
+    out = {"paired": PAIRED, "cash_for": cash_for if isinstance(cash_for, str) else None, "symbol": None,
+           "client_order_id": None, "result_usd": None, "result_r": None, "why": None}
+    if sell_t is None:
+        out["why"] = "the sell has no fill record, so there is no time to pair a buy by"
+        return out
+    later = [tr for tr in trips if tr["buys"] and min(b[0] for b in tr["buys"]) > sell_t]
+    if not later:
+        out["why"] = "no buy of the pot was filled after the sell that day"
+        return out
+    tr = min(later, key=lambda x: min(b[0] for b in x["buys"]))
+    out["symbol"], out["client_order_id"] = tr["symbol"], tr["coid"]
+    out["result_usd"], out["result_r"], out["why"] = _trip_result(tr)
+    return out
+
+
+def _sold_row(rec, fills, trips, bars_of, w_end, miss):
+    t, p = rec
+    coid, sym = p.get("client_order_id"), p.get("symbol")
+    if not (isinstance(coid, str) and coid and isinstance(sym, str) and sym):
+        miss.add("sold_early", "row", "a sell decision has no readable order id or symbol")
+        return None
+    where = f"sold_early {coid}"
+    mine = fills.get(coid, [])
+    qty = sum(f[1] for f in mine)
+    sell_t = max((f[0] for f in mine), default=None)
+    sell_px = sum(f[1] * f[2] for f in mine) / qty if qty > EPS else None
+    avg, stop, target = (_number(p.get(k)) for k in ("avg_entry", "stop", "target"))
+    risk = None if avg is None or stop is None or avg - stop <= EPS else avg - stop
+    row = {"symbol": sym, "client_order_id": coid, "quantity": qty if qty > EPS else None,
+           "sell_time_utc": None if sell_t is None else _iso(sell_t),
+           "sell_price": None if sell_px is None else round(sell_px, 4), "realized_usd": None, "realized_r": None,
+           "stop": stop, "target": target, "avg_entry": avg, "hypothetical": True, "hypothetical_exit_kind": None,
+           "hypothetical_exit_price": None, "hypothetical_usd": None, "hypothetical_r": None}
+
+    def null(fields, why):
+        for f in fields:
+            miss.add(where, f, why)
+    if sell_px is None:
+        null(("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r"),
+             "the sell has no fill record in the ledger")
+    elif avg is None:
+        null(("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r"),
+             "the sell decision holds no readable average entry")
+    else:
+        row["realized_usd"] = round((sell_px - avg) * qty, 2)
+        if risk is None:
+            null(("realized_r", "hypothetical_r"), "the sell decision holds no stop below the entry, so R is not defined")
+        else:
+            row["realized_r"] = round((sell_px - avg) / risk, 4)
+        if stop is None or target is None:
+            null(("hypothetical_usd", "hypothetical_r"), "the sell decision holds no readable stop and target")
+        else:
+            bars, why = bars_of(sym)
+            after = []
+            if why is None:
+                start = sell_t.replace(second=0, microsecond=0) + timedelta(minutes=1)   # the sell's own minute is not held
+                after = [b for b in bars if start <= b[0] < w_end]
+                why = None if after else "no bar of the symbol after the sell, up to the flat-by time"
+            if why is not None:
+                null(("hypothetical_usd", "hypothetical_r"), why)
+            else:
+                kind, px = _first_exit(after, stop, target)
+                row.update({"hypothetical_exit_kind": kind, "hypothetical_exit_price": px,
+                            "hypothetical_usd": round((px - avg) * qty, 2)})
+                if risk is not None:
+                    row["hypothetical_r"] = round((px - avg) / risk, 4)
+    row["replacement"] = _replacement(sell_t, p.get("cash_for"), trips)
+    if row["replacement"]["why"] is not None:
+        miss.add(where, "replacement", row["replacement"]["why"])
+    return row
+
+
+def _sold_early(records, cfg, day, end, trips, bars_of, w_end, miss):
+    """The day's sold-early records, in ledger order. Hypothetical, read only, never raises."""
+    sells, fills = [], {}
+    try:
+        for r in records:
+            p = r.get("payload")
+            t = report.parse_ts(r.get("ts_utc"))
+            if not isinstance(p, dict) or p.get("broker") != cfg.broker or t is None or t > end:
+                continue
+            if r.get("kind") == "decision" and p.get("action") == "sell" and report.ny_date(t) == day:
+                sells.append((t.astimezone(UTC), p))
+            elif r.get("kind") == "fill" and p.get("side") == "sell" and isinstance(p.get("client_order_id"), str):
+                try:
+                    fills.setdefault(p["client_order_id"], []).append(
+                        (t.astimezone(UTC), float(p.get("qty")), float(p.get("price"))))
+                except (TypeError, ValueError):
+                    miss.add("sold_early", "row", "a sell fill record is unreadable")
+    except Exception as e:
+        miss.add("sold_early", "sold_early", f"the ledger's sells could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for rec in sells:
+        try:
+            row = _sold_row(rec, fills, trips, bars_of, w_end, miss)
+        except Exception as e:
+            miss.add("sold_early", "row", f"a sell could not be worked out ({type(e).__name__})")
+            continue
+        if row is not None:
+            out.append(row)
+    return out
 
 
 # ---- the file ------------------------------------------------------------------------------------------------------------
@@ -468,8 +607,10 @@ def build(records, cfg, day, deps, candidates_path=None, departures_path=None):
             if c["outcome"] in ("skipped", "refused"):
                 passed.append(_hypothetical(c, bars_of, day, w_start, w_end, miss))
     departures = _read_departures(departures_path, miss) if departures_path is not None else []
+    sold_early = _sold_early(records, cfg, day, end, trips, bars_of, w_end, miss)     # last: it only appends
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "departures": departures, "missing": miss.rows}
+            "passed_over": passed, "departures": departures, "sold_early": sold_early,
+            "missing": miss.rows}
 
 
 def _write_atomic(path, text):
