@@ -180,3 +180,66 @@ def test_the_record_the_command_writes_is_the_record_the_analytics_read(tmp_path
     assert cli.main(["departures", "add", "--step", "s", "--did", "d\nd", "--why", "w"], env={}, out=out, deps=deps) == 0
     w.run()
     assert w.rec()["departures"] == [{"time": "2026-12-10T14:45:00Z", "step": "s", "did": "d\nd", "why": "w"}]
+
+
+# ---- the skill tells the session to log every departure, and says logging is not permission -----------------------------------
+
+import shlex  # noqa: E402
+import test_daytrade_skill as sk  # noqa: E402
+
+TITLE = "Departures from the skill (ADR-0062 item 6)"
+
+
+def dep_section():
+    return " ".join(sk.section(TITLE).split())
+
+
+def test_the_skill_says_to_run_departures_add_at_the_moment_of_any_departure():
+    c = dep_section()
+    assert "at the moment of any departure" in c
+    for kind in ("an entry", "a sizing", "an exit", "a timing", "a skipped or added step"):
+        assert kind in c, kind
+    assert "`departures add`" in c and "results/daytrade/departures/DATE.jsonl" in c
+    assert "`--step`, `--did` and `--why`" in c and "refused when a field is empty" in c
+
+
+def test_the_skill_says_logging_is_not_permission_and_the_hard_limits_may_not_be_departed_from():
+    c = dep_section()
+    assert "Logging a departure is not permission for it." in c
+    assert "The hard limits may not be departed from, logged or not" in c
+    for limit in ("the pot's limits", "the governor", "the entry window", "`flat_by`", "long only", "paper only",
+                  "the ledger", "`config/limits.yaml`"):
+        assert limit in c, limit
+
+
+def test_departures_add_never_blocks_or_delays_an_order_and_sends_nothing():
+    c = dep_section()
+    assert "never holds an order up" in c and "never comes before a `buy`" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot or `buy`" in c
+    assert "not a reason to stop" in c
+
+
+def test_every_departures_command_in_the_skill_parses_with_the_three_options():
+    seen = [(argv, line) for n, _p, argv, line in sk.commands() if n == "daytrade_order.py" and argv[0] == "departures"]
+    assert seen
+    for argv, line in seen:
+        a = sk.PARSERS["daytrade_order.py"]().parse_args(argv)
+        assert a.departures_command == "add" and a.step.strip() and a.did.strip() and a.why.strip(), line
+        for text in (a.step, a.did, a.why):
+            assert "\n" not in text
+
+
+def test_the_departures_file_is_landed_with_the_days_files_and_the_hand_rule_is_unchanged():
+    assert "`departures/DATE.jsonl`" in sk.FLAT and "the day's departures file when there is one" in sk.FLAT
+    assert "Never cancel an order or sell a position by hand" in sk.FLAT       # another chunk changes this rule, not this one
+
+
+def test_the_record_shape_is_pinned():
+    assert dep.FIELDS == ("time", "step", "did", "why")
+    rec = dep.build("2026-12-11T14:45:07Z", "5", "d", "w")
+    assert set(rec) == set(dep.FIELDS) and dep.check_line(rec)
+    assert not dep.check_line({**rec, "x": 1}) and not dep.check_line({k: rec[k] for k in ("time", "step", "did")})
+    for bad in ({**rec, "time": "14:45"}, {**rec, "why": ""}, {**rec, "did": 3}):
+        assert not dep.check_line(bad)
+    with pytest.raises(dep.DepartureError):
+        dep.build("2026-12-11T14:45:07Z", "5", "", "w")
