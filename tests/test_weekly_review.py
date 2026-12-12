@@ -1316,3 +1316,103 @@ def test_37_13_early_sales_move_no_other_figure_of_the_crypto_week(tmp_path):
     for k in ("pot", "trades", "average_r", "sessions", "fees"):
         assert after[k] == before[k], k
     assert w1["combined"] == w0["combined"]
+
+
+# ---- plan 37, chunk 37.15 (A?cpt-estimate-review): the crypto week's estimates, from the day files alone ------------------------------
+
+def _cer_day(checks=3, coins=2, best=1, held=None, recorded=True, **over):
+    held = held if held is not None else [
+        {"symbol": "BTC/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": 10.0, "result_r": 0.5, "unavailable": None},
+        {"symbol": "ETH/USD", "at_utc": "2026-12-08T13:30:00Z", "result_usd": -4.0, "result_r": -0.2, "unavailable": None}]
+    blk = {"recorded": recorded, "checks": checks, "coins": coins, "best_named": best, "held": held,
+           "why": None if recorded else "no estimates file for the day", "note": "record only"}
+    blk.update(over)
+    return blk
+
+
+def _cer_with(opts, **by_day):
+    res = Path(opts[opts.index("--coin-results-dir") + 1])
+    for day, blk in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["estimates"] = blk
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_37_15_the_crypto_week_adds_up_the_day_files_estimates_with_the_count_each_rests_on(tmp_path):
+    opts = coin_records(tmp_path)
+    _cer_with(opts, **{"08": _cer_day(), "09": _cer_day(checks=2, coins=1, best=2, held=[
+        {"symbol": "SOL/USD", "at_utc": "2026-12-09T15:00:00Z", "result_usd": 1.5, "result_r": 0.15, "unavailable": None}])})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert (d["checks"], d["coins"], d["best_named"], d["days"]) == (5, 3, 3, 2)
+    assert (d["sum_usd"], d["n_usd"], d["sum_r"], d["n_r"]) == (7.5, 3, 0.45, 3)
+    assert d["why"] is None and d["unreadable"] == 0 and d["record_only"] is True
+    assert [(i["date"], i["symbol"]) for i in d["items"]] == [("2026-12-08", "BTC/USD"), ("2026-12-08", "ETH/USD"),
+                                                              ("2026-12-09", "SOL/USD")]
+
+
+def test_37_15_a_null_result_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = coin_records(tmp_path)
+    held = [{"symbol": "BTC/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": 10.0, "result_r": None, "unavailable": None},
+            {"symbol": "ETH/USD", "at_utc": "2026-12-08T14:00:00Z", "result_usd": None, "result_r": None,
+             "unavailable": "OSError"}]
+    _cer_with(opts, **{"08": _cer_day(held=held)})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert (d["sum_usd"], d["n_usd"], d["sum_r"], d["n_r"], d["coins"]) == (10.0, 1, None, 0, 2)
+
+
+def test_37_15_a_week_with_no_estimates_is_not_recorded_never_zero(tmp_path):
+    opts = coin_records(tmp_path)
+    d = coin_ana(tmp_path, *opts)["estimates"]           # day files without the key
+    assert d["checks"] is None and d["sum_usd"] is None and d["items"] == [] and "no estimates key" in d["why"]
+    _cer_with(opts, **{"08": _cer_day(0, 0, 0, held=[], recorded=False), "09": _cer_day(0, 0, 0, held=[], recorded=False)})
+    d = coin_ana(tmp_path, *opts)["estimates"]           # the key, but no day had an estimates file
+    assert d["checks"] is None and d["coins"] is None and d["best_named"] is None and d["sum_usd"] is None
+    assert d["days"] == 0 and "not recorded" in d["why"]
+    _cer_with(opts, **{"08": _cer_day(0, 0, 0, held=[])})  # a file with no check in it is a recorded zero
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert d["checks"] == 0 and d["why"] is None and d["days"] == 1
+
+
+def test_37_15_no_results_folder_is_null_with_a_reason_not_zero(tmp_path):
+    w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl")
+    d = w["tracks"]["crypto_trader"]["analytics"]["estimates"]
+    assert d["checks"] is None and d["why"]
+
+
+def test_37_15_a_malformed_estimates_block_is_counted_unreadable_and_left_out(tmp_path):
+    opts = coin_records(tmp_path)
+    _cer_with(opts, **{"08": _cer_day(), "09": "text"})
+    d = coin_ana(tmp_path, *opts)["estimates"]
+    assert d["checks"] == 3 and d["unreadable"] == 1
+    _cer_with(opts, **{"09": _cer_day(held=[{"symbol": "X", "result_usd": "9", "result_r": None}])})
+    assert coin_ana(tmp_path, *opts)["estimates"]["unreadable"] == 1
+    _cer_with(opts, **{"09": _cer_day(checks=True)})
+    assert coin_ana(tmp_path, *opts)["estimates"]["unreadable"] == 1
+
+
+def test_37_15_estimates_move_no_other_figure_of_the_crypto_week(tmp_path):
+    opts = coin_records(tmp_path)
+    w0 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    before = w0["tracks"]["crypto_trader"]
+    _cer_with(opts, **{"08": _cer_day()})
+    w1 = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)
+    after = w1["tracks"]["crypto_trader"]
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades", "sold_early"):
+        assert after["analytics"][k] == before["analytics"][k], k
+    for k in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert after[k] == before[k], k
+    assert w1["combined"] == w0["combined"]
+
+
+def test_37_15_the_weekly_reader_does_not_open_the_raw_estimates_folder():
+    text = (ROOT / "scripts" / "weekly" / "coin_track.py").read_text(encoding="utf-8")
+    assert not re.search(r"""sub\(["']estimates["']\)|ESTIMATES_SUB|estimates/""", text)
+    assert "estimates_block" in text
+
+
+def test_37_15_the_weekly_page_draws_the_estimates_and_says_record_only():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function estimatesView(" in html and "an.estimates" in html and "Estimates" in html
+    body = html.split("function estimatesView(")[1][:1800].lower()
+    assert "record only" in body and "not recorded" in body

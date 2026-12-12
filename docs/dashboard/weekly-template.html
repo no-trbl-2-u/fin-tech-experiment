@@ -311,6 +311,20 @@ function soldEarlyView(d){
     (d.unreadable?d.unreadable+" row(s) could not be read. ":"")+"The held-instead column is a what-if on the same bars, not a result; it changes no rule or limit.");
 }
 
+function estimatesView(d){
+  if(!d) return "";                               // the stock track has no estimates block
+  if(d.checks==null) return notRec("Estimates (record only)", d.why||"not recorded");
+  function sum(v,r,n,lab){return tile(lab, v, susd, isNum(r)?"R "+(r>0?"+":"")+r.toFixed(2):"R not known", "no figure in these rows", true, isNum(n)?"n = "+n:null);}
+  var lis=(d.items||[]).map(function(i){
+    return '<li>'+esc(i.date.slice(5)+" "+i.symbol+": last estimate "+(isNum(i.result_usd)?susd(i.result_usd):NK)+
+      (isNum(i.result_r)?" ("+(i.result_r>0?"+":"")+i.result_r.toFixed(2)+" R)":"")+(i.unavailable?", price not read ("+i.unavailable+")":""))+'</li>';});
+  return card("Estimates (record only)", tile("Checks", d.checks, num, d.days+" day(s)")+tile("Coins estimated", d.coins, num, "each coin once a day")+
+    tile("Checks naming a best other candidate", d.best_named, num, "of "+d.checks+" check(s)")+
+    sum(d.sum_usd,d.sum_r,d.n_usd,"Sum of last results")+
+    (lis.length?'<ul>'+lis.join("")+'</ul>':'<p class="empty">no coin was held at a check</p>'),
+    (d.unreadable?d.unreadable+" day block(s) could not be read. ":"")+"The estimate is a record only, on the latest trade price after the sell fee; it feeds no rule or limit and the session acts on none of it.");
+}
+
 function analyticsView(an){
   if(!an) return "";
   if(!an.agent&&!an.decisions&&!an.trades&&!an.what_changed)
@@ -318,7 +332,8 @@ function analyticsView(an){
   return '<h2 class="under">Agent</h2>'+agentView(an.agent,an)+'<h2 class="under">Decisions</h2>'+decisionsView(an.decisions,an)+
     '<h2 class="under">Trades, in detail</h2>'+tradesView(an.trades,an)+'<h2 class="under">What changed</h2><div class="charts">'+changedView(an.what_changed,an)+'</div>'+
     '<h2 class="under">Departures from the skill</h2><div class="charts">'+departuresView(an.departures)+'</div>'+
-    '<h2 class="under">Sold early</h2><div class="charts">'+soldEarlyView(an.sold_early)+'</div>';
+    '<h2 class="under">Sold early</h2><div class="charts">'+soldEarlyView(an.sold_early)+'</div>'+
+    (an.estimates?'<h2 class="under">Estimates</h2><div class="charts">'+estimatesView(an.estimates)+'</div>':"");
 }
 
 function noRecord(t){return '<div class="norec"><strong>No record:</strong> '+esc(t.reason||"no reason given")+'</div>';}

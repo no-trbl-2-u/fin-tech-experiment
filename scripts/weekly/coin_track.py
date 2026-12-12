@@ -248,6 +248,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     env = {d: v for d, v in ra.json_files().items() if isinstance(v, dict)}
     trades, day_recs, passed = [], [], None
     sold_by_day, sold_bad = None, 0       # the day analytics' `sold_early` lists (37.13); None until a file carries one
+    est_by_day, est_bad = None, 0         # the day analytics' `estimates` blocks (37.15); None until a file carries one
     for d in sorted(env):
         e = env[d]
         trades += _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra)
@@ -260,6 +261,12 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
             sold_by_day = sold_by_day if sold_by_day is not None else {}
             sold_by_day[d] = [x for x in sl if analytics_blocks.sold_row_ok(x)]
             sold_bad += len(sl) - len(sold_by_day[d])
+        if "estimates" in e:
+            est_by_day = est_by_day if est_by_day is not None else {}
+            if analytics_blocks.estimates_ok(e["estimates"]):
+                est_by_day[d] = e["estimates"]
+            else:
+                est_bad += 1
         po = e.get("passed_over")
         if isinstance(po, dict):
             po = po.get("records")
@@ -292,4 +299,6 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     out = analytics_blocks.build(read)
     out["sold_early"] = analytics_blocks.sold_early_block(
         sold_by_day, sold_bad, "no sold_early key in the day's analytics files (crypto_analytics.py writes one)")
+    out["estimates"] = analytics_blocks.estimates_block(      # from the day files alone: the raw estimates are never read
+        est_by_day, est_bad, "no estimates key in the day's analytics files (crypto_analytics.py writes one)")
     return out

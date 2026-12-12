@@ -35,6 +35,14 @@ track's, with the crypto track's own windows and baseline:
            config's taker fee on both legs, one formula for the sale and the what-if. Always present; a day with no early
            sale is an empty list. It feeds no rule, limit, sizing or decision, and no other byte of the file depends on
            it; a record or bars that cannot be read give a null and a `missing` row, never an exception.
+  estimates  the day's estimate log (results/cryptotrade/estimates/<DATE>.jsonl, read only; written by crypto_estimate.py,
+           which is git-ignored, so this block is how the estimates reach the repo): `recorded` (false, with a why, when
+           the day has no estimates file: "not recorded", never a zero a reader could take for a result), `checks` (the
+           valid estimate lines), `coins` (the distinct coins estimated), `best_named` (the checks that named a best
+           other candidate) and `held`, for each coin estimated its LAST logged line's result so far in dollars and in R
+           (null with `unavailable` when that check could not read the price). The weekly review adds the day files up and
+           never reads the raw lines. Always present; a line that is not a valid estimate is a `missing` row, never an
+           exception. Record-only: it feeds no rule, limit, sizing or decision, and no other byte of the file depends on it.
   missing  one line for every figure left null: where, which field, and why (a source that was not there).
   fees, notes  the day's fees in dollars (the report's), the taker fee rate used for the hypothetical figures, and the
            notes that say what the numbers are and are not: the shapes have no field for a fee, so it sits beside them.
@@ -73,6 +81,7 @@ SCHEMA = 1
 DEFAULT_OUT_DIR = ROOT / "results" / "cryptotrade"                # the crypto track's own results folder
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"   # the file the order script writes (git-ignored)
 SUBFOLDER = "analytics"
+ESTIMATES_SUB = "estimates"        # <out-dir>/estimates/<DATE>.jsonl: where crypto_estimate.py appends (git-ignored)
 HOLDOUT = (date(2024, 12, 3), date(2026, 12, 2))                  # sealed: never read or scored
 BENCHMARK = "BTC/USD"
 EPS = 1e-12
@@ -97,6 +106,8 @@ def _parser():
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
     ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
                                                            "candidates/ folder beside analytics/)")
+    ap.add_argument("--estimates-dir", default=None, help="the day's estimates files (read only; default: the "
+                                                          "estimates/ folder beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
                                                                      "its analytics/ subfolder")
     return ap
@@ -523,9 +534,68 @@ def _sold_early(records, cfg, day, end, trade_rows, decisions, bars_of, flat, mi
     return out
 
 
+# ---- the estimates (37.15) -----------------------------------------------------------------------------------------------
+
+def _plain_number(x):
+    return x is None or (isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x))
+
+
+def _estimate_ok(row):
+    """True when a line of the estimates file is one the script wrote: kind estimate, held rows with a symbol and
+    numbers or null for the two results, a best that is an object."""
+    if not isinstance(row, dict) or row.get("kind") != "estimate" or row.get("estimate") is not True \
+            or not isinstance(row.get("at_utc"), str) or not isinstance(row.get("best"), dict) \
+            or not isinstance(row.get("held"), list):
+        return False
+    sym = row["best"].get("symbol")
+    if sym is not None and not isinstance(sym, str):
+        return False
+    return all(isinstance(h, dict) and isinstance(h.get("symbol"), str) and _plain_number(h.get("result_usd"))
+               and _plain_number(h.get("result_r")) and (h.get("unavailable") is None
+                                                         or isinstance(h.get("unavailable"), str)) for h in row["held"])
+
+
+def _estimates(path, miss):
+    """The day's estimates block. Read only, never raises; a bad line is a missing row, and a file that is not there
+    is `recorded` false (a reader shows it as not recorded, not as zero)."""
+    out = {"recorded": False, "checks": 0, "coins": 0, "best_named": 0, "held": [], "why": None,
+           "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds "
+                   "no rule and no limit, and the session acts on none of it."}
+    if path is None or not Path(path).is_file():
+        out["why"] = "no estimates file for the day"
+        return out
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError) as e:
+        miss.add("estimates", "estimates", f"the estimates file could not be read ({type(e).__name__})")
+        out["why"] = "no estimates file for the day that could be read"
+        return out
+    out["recorded"] = True
+    last = {}
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            row = None
+        if not _estimate_ok(row):
+            miss.add(f"estimates line {n}", "estimates", "the line is not a valid estimate record")
+            continue
+        out["checks"] += 1
+        if row["best"].get("symbol"):
+            out["best_named"] += 1
+        for h in row["held"]:
+            last[h["symbol"]] = {"symbol": h["symbol"], "at_utc": row["at_utc"], "result_usd": h.get("result_usd"),
+                                 "result_r": h.get("result_r"), "unavailable": h.get("unavailable")}
+    out["held"] = [last[k] for k in sorted(last)]
+    out["coins"] = len(out["held"])
+    return out
+
+
 # ---- the file ------------------------------------------------------------------------------------------------------------
 
-def build(records, cfg, day, deps, candidates_path=None):
+def build(records, cfg, day, deps, candidates_path=None, estimates_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     day_start = datetime.combine(day, time.min, tzinfo=UTC)
@@ -572,8 +642,9 @@ def build(records, cfg, day, deps, candidates_path=None):
                 passed.append(_hypothetical(c, cfg, bars_of, day, miss))
     flat = datetime.combine(day, cfg.flat_from, tzinfo=UTC)
     sold_early = _sold_early(records, cfg, day, day_end, rep["trades"], decisions, bars_of, flat, miss)   # last: it only appends
+    estimates = _estimates(estimates_path, miss)       # after all: it reads the estimates file only and only appends
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "sold_early": sold_early, "missing": miss.rows,
+            "passed_over": passed, "sold_early": sold_early, "estimates": estimates, "missing": miss.rows,
             "fees": {"usd": rep["fees"]["usd"], "taker_bps": cfg.fee_taker_bps},
             "notes": ["pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the "
                       "config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close "
@@ -606,8 +677,10 @@ def run(a, d):
     deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(), config_path=d.config_path,
                 limits_path=d.limits_path, costs_path=d.costs_path)
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    edir = Path(a.estimates_dir) if a.estimates_dir else Path(a.out_dir) / ESTIMATES_SUB
     try:
-        rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl")
+        rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl",
+                    estimates_path=edir / f"{day.isoformat()}.jsonl")
     except Exception as e:     # a record the pot cannot make sense of: named by its type only
         return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
     out_dir = Path(a.out_dir) / SUBFOLDER
@@ -615,7 +688,7 @@ def run(a, d):
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "estimates": rec["estimates"]["checks"], "missing": len(rec["missing"])}, 0
 
 
 @logged("crypto_analytics", subcommands=())
