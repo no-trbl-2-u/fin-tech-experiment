@@ -250,6 +250,55 @@ def departures_block(by_day, unreadable, why):
             "items": items, "why": None}
 
 
+# ---- positions the session sold (plan 35, chunk 35.25; ADR-0062 item 3) -------------------------------------------------------
+
+_SOLD_NUMS = ("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r")
+_SOLD_FIELDS = ("symbol", "client_order_id", "quantity", "sell_time_utc", "sell_price", "stop", "target", "avg_entry",
+                "hypothetical_exit_kind", "hypothetical_exit_price") + _SOLD_NUMS
+
+
+def sold_row_ok(row):
+    """True when a day file's `sold_early` row has the fields this block reads (numbers or null, hypothetical true)."""
+    if not isinstance(row, dict) or row.get("hypothetical") is not True or not isinstance(row.get("symbol"), str):
+        return False
+    rep = row.get("replacement")
+    if not isinstance(rep, dict):
+        return False
+    return all(row.get(k) is None or (isinstance(row[k], (int, float)) and not isinstance(row[k], bool))
+               for k in _SOLD_NUMS) and all(rep.get(k) is None or (isinstance(rep[k], (int, float))
+                                                                    and not isinstance(rep[k], bool))
+                                            for k in ("result_usd", "result_r"))
+
+
+def sold_early_block(by_day, unreadable, why):
+    """The week's sells: their count, and the sum of the realized column, the sum of the hypothetical column (what
+    holding to the flat-by time would have given; marked as such) and the sum of the replacement trades' results, in
+    dollars and in R. A null figure is left out of its sum and counted. `by_day` is {date: [rows]} from the day files'
+    `sold_early` key, rows already checked; None when no day file carried the key. It feeds no other block and no rule."""
+    note = "The hypothetical column is what holding each sold position would have given; it is not a result, in no pot or R average."
+    if by_day is None:
+        return {"count": None, "days": 0, "unreadable": unreadable, "hypothetical": True, "items": [], "why": why,
+                "note": note, **{k: None for k in ("realized_usd", "realized_r", "hypothetical_usd", "hypothetical_r",
+                                                   "replacement_usd", "replacement_r")}}
+    items = [{"date": d, **{k: row.get(k) for k in _SOLD_FIELDS}, "hypothetical": True,
+              "replacement": {k: row["replacement"].get(k) for k in ("symbol", "result_usd", "result_r", "why")}}
+             for d in sorted(by_day) for row in by_day[d]]
+
+    def total(get, nd):
+        v = [get(i) for i in items if get(i) is not None]
+        return (round(sum(v), nd) if v else None), len(v)
+    ru, n_real = total(lambda i: i["realized_usd"], 2)
+    rr, _ = total(lambda i: i["realized_r"], 4)
+    hu, n_hyp = total(lambda i: i["hypothetical_usd"], 2)
+    hr, _ = total(lambda i: i["hypothetical_r"], 4)
+    pu, n_rep = total(lambda i: i["replacement"]["result_usd"], 2)
+    pr, _ = total(lambda i: i["replacement"]["result_r"], 4)
+    return {"count": len(items), "days": len([d for d in by_day if by_day[d]]), "unreadable": unreadable,
+            "hypothetical": True, "realized_usd": ru, "realized_r": rr, "hypothetical_usd": hu, "hypothetical_r": hr,
+            "replacement_usd": pu, "replacement_r": pr, "n_realized": n_real, "n_hypothetical": n_hyp,
+            "n_replacement": n_rep, "items": items, "why": None, "note": note}
+
+
 # ---- the whole ---------------------------------------------------------------------------------------------------
 
 def build(read):
