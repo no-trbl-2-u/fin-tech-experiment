@@ -1365,7 +1365,7 @@ def _stopped_out(w, symbol, qty, avg, stop, exit_px, n):
                       "client_order_id": coid, "status": "filled", "leg": "stop_loss", "broker": CFG.broker})
 
 
-def test_refuses_when_the_daily_loss_stop_is_on(sw):
+def test_sell_refuses_when_the_daily_loss_stop_is_on(sw):
     _stopped_out(sw, "BBB", 100, 20.0, 19.0, 19.0, 1)           # -$100 today: over the 3% stop
     sw.hold("AAA", 20, n=2)
     assert sw.pot().daily_loss_stop
@@ -1473,7 +1473,7 @@ def test_refuses_a_position_with_no_stop_to_measure_r_against(sw):
     sell_refused(code, out, sw, "no_risk_basis")
 
 
-def test_refuses_when_the_governor_refuses(sw, monkeypatch):
+def test_sell_refuses_when_the_governor_refuses(sw, monkeypatch):
     sw.hold()
     monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"AAA"}))
     code, out = sw.sell()
