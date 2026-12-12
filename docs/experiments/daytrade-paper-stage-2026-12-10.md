@@ -111,6 +111,20 @@ The scheduled task "Day-trader: Stocks (Paper)" has a prompt that still says "Ne
 
 Until the prompt is changed, a session that follows its prompt to the letter will not sell, and one that follows the skill may; the owner's word on the sentence settles it. No Result line is changed by this entry.
 
+## 2026-12-12: the scheduled tasks' prompts changed on the owner's word
+
+Dated 2026-12-12. The owner said "Apply the scheduled task prompt changes". The prompts are not in the repo; this entry is their record. No trading rule, limit or order path is changed by it.
+
+- "Day-trader: Stocks (Paper)": the hard limit now reads "Never cancel an order, and never sell by any path but the sell command of scripts/daytrade_order.py, as the skill's section Selling a position says." (the sentence proposed above; ADR-0062). A wake-up paragraph is added: the session arms its own wake-up for 10 minutes after the close, never ends a turn on a background wait, and lands the day's files by one pull request from its own branch. The final message lists each sell and each departure.
+- "Day-trader: Flatten (Paper)": told that the run can take minutes (it follows each sell); after the flatten it raises the alert with `scripts/daytrade_alerts.py` when the run failed, and writes the day record when the session did not (ledger pull, `daytrade_report.py`, the line "no session note: the session did not wrap up"), by one pull request.
+
+Two places where the applied text differs from the wrap-up text proposed above, and why:
+
+- No shared `daytrade/record-DATE` branch. A cloud session may push only the branch it is given, so each task lands its files from its own branch and the session's message names the flatten task's pull request.
+- `gh api` in place of `gh issue`. Cloud sessions are served the REST calls only.
+
+Not tested by a session yet: the first session under these prompts is the one of the next trading day.
+
 ## Records per session from 2026-12-11 (plan 40, A16, stock day trader only)
 
 Added with the skill's section "End-of-session records". Nothing here changes a trading rule, a limit or an order path. From a live session on, these files exist for each session day `DATE`, all in `results/daytrade/` and landed with the session's pull request: `analytics/DATE.json` (each trade's time in trade, exit kind, furthest move for and against in R, quote age and delays; passed-over candidates marked hypothetical; the day against SPY), `calls/DATE.jsonl` (one line for each script run), `candidates/DATE.jsonl` (each symbol looked at and what became of it, with the helper answers), `stamps/DATE.json` (the commit, the skill and config hashes, the model id and task name when known) and `traces/DATE.json` (counts and times from the session's own transcript; never a message or a tool's output). The weekly review reads all five folders by default. A command that fails is said in the note as "no analytics today", "no stamp today" or "no trace today" and never stops the session. The dry session writes no analytics, stamp or trace. The crypto-trader skill and the scheduled tasks' prompts are not covered by this entry; they are changed separately.
