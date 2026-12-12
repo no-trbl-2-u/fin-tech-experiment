@@ -43,6 +43,16 @@ track's, with the crypto track's own windows and baseline:
            (null with `unavailable` when that check could not read the price). The weekly review adds the day files up and
            never reads the raw lines. Always present; a line that is not a valid estimate is a `missing` row, never an
            exception. Record-only: it feeds no rule, limit, sizing or decision, and no other byte of the file depends on it.
+  shadow  the day's shadow book (results/cryptotrade/shadow/<DATE>.jsonl, read only; written by crypto_shadow.py, git-ignored,
+           so this block is how it reaches the repo): what the session would have made by its own judgment alone, free of
+           every trading rule, beside what the pot made. Always `hypothetical: true`. `trades` (the shadow buys and sales in
+           order), `holdings` (what is still open, each valued at the last one-minute bar close of the UTC day read by
+           this script's own bars path, else at its last recorded price, `price_source` saying which), `start_equity_usd`
+           (the real pot's equity when the day's book started), `end_equity_usd`, `shadow_result_usd` and
+           `shadow_result_pct`, `actual_result_usd` and `actual_result_pct` (the pot's realized profit and loss of the day,
+           the report's own figure, over the same starting equity), and `difference_usd` (shadow less actual). The block
+           is null when the day has no shadow file, never an error. It feeds no rule, limit, sizing or decision, and no
+           other byte of the file depends on it.
   missing  one line for every figure left null: where, which field, and why (a source that was not there).
   fees, notes  the day's fees in dollars (the report's), the taker fee rate used for the hypothetical figures, and the
            notes that say what the numbers are and are not: the shapes have no field for a fee, so it sits beside them.
@@ -63,6 +73,7 @@ import os
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +84,7 @@ from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
 from engine.cryptotrade import pot as potmod  # noqa: E402
 from engine.cryptotrade import report  # noqa: E402
+from engine.cryptotrade import shadow as shadowmod  # noqa: E402
 from engine.cryptotrade.calllog import logged  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 
@@ -81,6 +93,7 @@ SCHEMA = 1
 DEFAULT_OUT_DIR = ROOT / "results" / "cryptotrade"                # the crypto track's own results folder
 DEFAULT_LEDGER = ROOT / "data" / "cryptotrade" / "ledger.jsonl"   # the file the order script writes (git-ignored)
 SUBFOLDER = "analytics"
+SHADOW_SUB = "shadow"              # <out-dir>/shadow/<DATE>.jsonl: where crypto_shadow.py appends (git-ignored)
 ESTIMATES_SUB = "estimates"        # <out-dir>/estimates/<DATE>.jsonl: where crypto_estimate.py appends (git-ignored)
 HOLDOUT = (date(2024, 12, 3), date(2026, 12, 2))                  # sealed: never read or scored
 BENCHMARK = "BTC/USD"
@@ -108,6 +121,8 @@ def _parser():
                                                            "candidates/ folder beside analytics/)")
     ap.add_argument("--estimates-dir", default=None, help="the day's estimates files (read only; default: the "
                                                           "estimates/ folder beside analytics/)")
+    ap.add_argument("--shadow-dir", default=None, help="the day's shadow book files (read only; default: the "
+                                                      "shadow/ folder beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR), help="the track's results folder; the file goes in "
                                                                      "its analytics/ subfolder")
     return ap
@@ -593,9 +608,57 @@ def _estimates(path, miss):
     return out
 
 
+# ---- the shadow book (37.17) ---------------------------------------------------------------------------------------------
+
+SHADOW_NOTE = ("paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows "
+               "nothing about skill")
+
+
+def _shadow(path, bars_of, actual_usd, miss):
+    """The day's shadow block, or None when the day has no shadow file. Read only, never raises: a file that cannot be
+    read is None with a `missing` row. Open holdings are valued at the last one-minute bar close of the day (this
+    script's own bars path), else at the last price the book recorded."""
+    if path is None or not Path(path).is_file():
+        return None
+    try:
+        state = shadowmod.replay([json.loads(x) for x in Path(path).read_text(encoding="utf-8").splitlines() if x.strip()])
+        if not state.started:
+            raise shadowmod.ShadowError("no start line")
+        prices = {}
+        for sym in state.holdings:
+            bars, _why = bars_of(sym)
+            if bars:
+                prices[sym] = Decimal(str(bars[-1][4]))
+        eq, rows = shadowmod.equity(state, prices)
+    except Exception as e:     # the type only
+        miss.add("shadow", "shadow", f"the shadow file could not be read ({type(e).__name__})")
+        return None
+    start = state.start_cash
+    res = eq - start
+    act = None if actual_usd is None else Decimal(str(actual_usd))
+
+    def f(x, nd):
+        return None if x is None else round(float(x), nd)
+    return {
+        "recorded": True, "hypothetical": True, "start_equity_usd": f(start, 2), "start_at": state.start_at,
+        "trades": [{"at_utc": t.get("at_utc"), "kind": t["kind"], "symbol": t["symbol"], "qty": f(t["qty"], 9),
+                    "price": f(t["price"], 8), "fee_usd": f(t["fee_usd"], 4), "reason": t.get("reason")}
+                   for t in state.trades],
+        "holdings": [{"symbol": r["symbol"], "qty": f(r["qty"], 9), "avg_cost": f(r["avg_cost"], 8),
+                      "price": f(r["price"], 8),
+                      "price_source": "last_bar_close" if r["price_source"] == "latest" else "last_recorded",
+                      "value_usd": f(r["value"], 2)} for r in rows],
+        "end_equity_usd": f(eq, 2), "shadow_result_usd": f(res, 2), "shadow_result_pct": f(res / start * 100, 4),
+        "actual_result_usd": f(act, 2), "actual_result_pct": f(None if act is None else act / start * 100, 4),
+        "difference_usd": f(None if act is None else res - act, 2),
+        "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads "
+                     "(price_source last_bar_close), else at the last price the book recorded (last_recorded)",
+        "note": SHADOW_NOTE}
+
+
 # ---- the file ------------------------------------------------------------------------------------------------------------
 
-def build(records, cfg, day, deps, candidates_path=None, estimates_path=None):
+def build(records, cfg, day, deps, candidates_path=None, estimates_path=None, shadow_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     day_start = datetime.combine(day, time.min, tzinfo=UTC)
@@ -643,8 +706,9 @@ def build(records, cfg, day, deps, candidates_path=None, estimates_path=None):
     flat = datetime.combine(day, cfg.flat_from, tzinfo=UTC)
     sold_early = _sold_early(records, cfg, day, day_end, rep["trades"], decisions, bars_of, flat, miss)   # last: it only appends
     estimates = _estimates(estimates_path, miss)       # after all: it reads the estimates file only and only appends
+    shadow = _shadow(shadow_path, bars_of, realized, miss)       # last: it reads the shadow file only and only appends
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "sold_early": sold_early, "estimates": estimates, "missing": miss.rows,
+            "passed_over": passed, "sold_early": sold_early, "estimates": estimates, "shadow": shadow, "missing": miss.rows,
             "fees": {"usd": rep["fees"]["usd"], "taker_bps": cfg.fee_taker_bps},
             "notes": ["pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the "
                       "config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close "
@@ -678,9 +742,10 @@ def run(a, d):
                 limits_path=d.limits_path, costs_path=d.costs_path)
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
     edir = Path(a.estimates_dir) if a.estimates_dir else Path(a.out_dir) / ESTIMATES_SUB
+    sdir = Path(a.shadow_dir) if a.shadow_dir else Path(a.out_dir) / SHADOW_SUB
     try:
         rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl",
-                    estimates_path=edir / f"{day.isoformat()}.jsonl")
+                    estimates_path=edir / f"{day.isoformat()}.jsonl", shadow_path=sdir / f"{day.isoformat()}.jsonl")
     except Exception as e:     # a record the pot cannot make sense of: named by its type only
         return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
     out_dir = Path(a.out_dir) / SUBFOLDER
@@ -688,7 +753,7 @@ def run(a, d):
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "estimates": rec["estimates"]["checks"], "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "estimates": rec["estimates"]["checks"], "shadow": rec["shadow"] is not None, "missing": len(rec["missing"])}, 0
 
 
 @logged("crypto_analytics", subcommands=())

@@ -205,6 +205,52 @@ def test_a_second_buy_of_a_held_coin_is_refused(world):
     assert code == 1 and "already_held" in out["codes"]
 
 
+def _hold(world, symbol, qty, price="50000"):
+    """A remainder or position in the pot: a buy fill written straight to the ledger (the coin fee is taken off)."""
+    led = ledger_mod.Ledger(world.ledger_path)
+    t = (world.clock.t - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    coid = f"cdt-2026-12-11-0-{symbol[:3].lower()}"
+    led.append("order", {"broker": "alpaca_paper_cdt", "client_order_id": coid, "symbol": symbol, "side": "buy",
+                         "qty": qty, "est_price": price})
+    led.append("fill", {"broker": "alpaca_paper_cdt", "client_order_id": coid, "symbol": symbol, "side": "buy",
+                        "qty": qty, "price": price, "filled_at": t})
+
+
+def test_status_marks_fee_remainders_dust_and_a_real_position_not(world):
+    world.coins_answer = {"BTC/USD": SPEC, "ETH/USD": SPEC, "SOL/USD": SPEC}
+    _hold(world, "BTC/USD", "0.00000000013")
+    _hold(world, "ETH/USD", "0.0000000003375")
+    _hold(world, "SOL/USD", "0.5", "150")
+    code, out, _ = world.run("status")
+    rows = {p["symbol"]: p for p in out["positions"]}
+    assert code == 0 and set(rows) == {"BTC/USD", "ETH/USD", "SOL/USD"}
+    assert [rows[k]["dust"] for k in ("BTC/USD", "ETH/USD", "SOL/USD")] == [True, True, False]
+    assert all(p["stop"] is None for p in (rows["BTC/USD"], rows["ETH/USD"]))
+
+
+def test_status_dust_is_false_when_the_coin_spec_cannot_be_read(world):
+    _hold(world, "BTC/USD", "0.00000000013")
+    world.coins_answer = RuntimeError("down")
+    code, out, _ = world.run("status")
+    assert code == 0 and [p["dust"] for p in out["positions"]] == [False]
+    world.coins_answer = {}                                  # the coin is not on the list
+    _, out, _ = world.run("status")
+    assert [p["dust"] for p in out["positions"]] == [False]
+
+
+def test_a_coin_held_only_as_dust_can_be_bought(world):
+    _hold(world, "BTC/USD", "0.00000000013")
+    code, out = world.buy()
+    assert code == 0 and out["outcome"] == "filled" and "already_held" not in out.get("codes", [])
+
+
+def test_a_coin_held_as_dust_is_still_refused_when_its_spec_cannot_be_read(world):
+    _hold(world, "BTC/USD", "0.00000000013")
+    world.coins_answer = RuntimeError("down")
+    code, out = world.buy()
+    assert code == 1 and "already_held" in out["codes"] and world.client.submitted == []
+
+
 def test_dry_sends_nothing_and_writes_a_note(world):
     code, out = world.buy("--dry")
     assert code == 0 and out["outcome"] == "dry_run" and out["sent"] is False

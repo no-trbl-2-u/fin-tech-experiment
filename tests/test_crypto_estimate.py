@@ -197,6 +197,46 @@ def test_a_partly_sold_coin_still_uses_its_buys_and_a_closed_coin_is_not_listed(
     assert code == 0 and o["outcome"] == "nothing_to_log" and w.asked == []
 
 
+# ---- 37.14: a fee remainder is not a held coin ---------------------------------------------------------------------------
+
+def eth_dust_buy(ts="13:40", qty="0.0000000003375", price=3000):
+    return [rec(at(ts), "decision", client_order_id="cdt-E", qty=qty,
+                decision={"symbol": "ETH/USD", "entry": price, "stop": 2900, "target": 3200, "reason": "x",
+                          "written_at": at(ts), "inputs": []}),
+            rec(at(ts), "order", client_order_id="cdt-E", symbol="ETH/USD", side="buy", qty=qty, est_price=price),
+            rec(at(ts, "02"), "fill", client_order_id="cdt-E", symbol="ETH/USD", side="buy", qty=qty, price=price,
+                filled_at=at(ts, "02"))]
+
+
+def test_dust_only_holdings_and_best_none_write_nothing(tmp_path):
+    w = World(tmp_path)
+    w.price = {"BTC/USD": Decimal("50500"), "ETH/USD": Decimal("3000")}
+    write_ledger(w.ledger, btc_buy(qty="0.00000000013") + eth_dust_buy())
+    code, o = w.run("--best", "none", "--reason", "quiet")
+    assert code == 0 and o["outcome"] == "nothing_to_log" and o["written"] is False
+    assert w.lines() == [] and not w.dir.exists()
+
+
+def test_a_dust_holding_beside_a_real_one_logs_only_the_real_one(tmp_path):
+    w = World(tmp_path)
+    w.price = {"BTC/USD": Decimal("50500"), "ETH/USD": Decimal("3000")}
+    write_ledger(w.ledger, btc_buy() + eth_dust_buy())
+    code, o = w.run("--best", "none", "--reason", "quiet")
+    assert code == 0 and o["written"] is True
+    (line,) = w.lines()
+    assert [h["symbol"] for h in line["held"]] == ["BTC/USD"]
+
+
+def test_a_dust_coin_can_be_the_best_candidate(tmp_path):
+    w = World(tmp_path)
+    w.price = {"ETH/USD": Decimal("3000")}
+    write_ledger(w.ledger, eth_dust_buy())
+    code, o = w.run(*BEST)
+    assert code == 0 and o["written"] is True
+    (line,) = w.lines()
+    assert line["held"] == [] and line["best"]["symbol"] == "ETH/USD"
+
+
 # ---- refusals write nothing ----------------------------------------------------------------------------------------
 
 REFUSALS = [
@@ -224,7 +264,8 @@ def test_each_refusal_writes_nothing_and_reads_no_price(w, argv, code_name):
     before = w.files()
     code, o = w.run(*argv)
     assert code == 1 and o["outcome"] == "refused" and o["written"] is False and code_name in o["codes"]
-    assert w.lines() == [] and w.files() == before and w.asked == []
+    assert w.lines() == [] and w.files() == before
+    assert code_name == "held" or w.asked == []      # a held coin needs its price: a dust holding is not held
 
 
 def test_an_unreadable_ledger_or_config_writes_nothing(w, tmp_path):
