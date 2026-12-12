@@ -889,7 +889,8 @@ def test_A13_hypothetical_passed_over_results_are_shown_apart_and_never_added_to
         elif isinstance(node, list):
             for x in node:
                 yield from where(x, path)
-    assert set(where(with_po)) == {("tracks", "stock_daytrader", "analytics", "decisions", "passed_over")}
+    assert set(where(with_po)) == {("tracks", "stock_daytrader", "analytics", "decisions", "passed_over"),
+                                   ("tracks", "stock_daytrader", "analytics", "sold_early")}      # 35.25: its own marked block
 
 
 def test_A14_every_average_carries_its_count_and_too_few_below_the_stated_count(tmp_path):
@@ -1157,3 +1158,80 @@ def test_35_22_the_weekly_page_draws_the_departures():
     html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
     assert "function departuresView(" in html and "an.departures" in html
     assert "Departures from the skill" in html
+
+
+# ---- plan 35, chunk 35.25 (A?dt-sell-analytics): the week's sells, both columns and the replacements -----------------------------
+
+def _sold(sym="AAA", real=-2.0, real_r=-0.2, hyp=20.0, hyp_r=2.0, rep=10.0, rep_r=2.0, **over):
+    row = {"symbol": sym, "client_order_id": "dt-2026-12-08-s-1-x", "quantity": 20, "sell_time_utc": "2026-12-08T15:10:00Z",
+           "sell_price": 19.9, "realized_usd": real, "realized_r": real_r, "stop": 19.5, "target": 21.0, "avg_entry": 20.0,
+           "hypothetical": True, "hypothetical_exit_kind": "target", "hypothetical_exit_price": 21.0,
+           "hypothetical_usd": hyp, "hypothetical_r": hyp_r,
+           "replacement": {"paired": "by time", "cash_for": "BBB", "symbol": "BBB", "client_order_id": "b1",
+                           "result_usd": rep, "result_r": rep_r, "why": None}}
+    row.update(over)
+    return row
+
+
+def _with_sold(opts, **by_day):
+    res = Path(opts[opts.index("--stock-results-dir") + 1])
+    for day, rows in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["sold_early"] = rows
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_35_25_the_week_shows_the_count_of_sells_and_the_sum_of_each_column_marked_hypothetical(tmp_path):
+    opts = records(tmp_path)
+    _with_sold(opts, **{"08": [_sold(), _sold("CCC", real=-1.0, real_r=-0.1, hyp=-5.0, hyp_r=-0.5, rep=4.0, rep_r=1.0)],
+                        "09": [_sold("DDD", real=3.0, real_r=0.3, hyp=1.5, hyp_r=0.15, rep=0.5, rep_r=0.05)]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 3 and d["days"] == 2 and d["unreadable"] == 0 and d["why"] is None
+    assert d["hypothetical"] is True
+    assert (d["realized_usd"], d["realized_r"]) == (0.0, 0.0)
+    assert (d["hypothetical_usd"], d["hypothetical_r"]) == (16.5, 1.65)
+    assert (d["replacement_usd"], d["replacement_r"]) == (14.5, 3.05)
+    assert [i["date"] for i in d["items"]] == ["2026-12-08", "2026-12-08", "2026-12-09"]
+
+
+def test_35_25_a_null_figure_is_left_out_of_its_sum_and_counted(tmp_path):
+    opts = records(tmp_path)
+    nulled = _sold(hyp=None, hyp_r=None)
+    nulled["replacement"] = {**nulled["replacement"], "symbol": None, "result_usd": None, "result_r": None,
+                             "why": "no buy of the pot was filled after the sell that day"}
+    _with_sold(opts, **{"08": [_sold(), nulled]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 2 and d["hypothetical_usd"] == 20.0 and d["replacement_usd"] == 10.0
+    assert (d["n_realized"], d["n_hypothetical"], d["n_replacement"]) == (2, 1, 1)
+
+
+def test_35_25_day_files_without_the_key_are_null_with_a_reason_and_an_empty_list_is_a_count_of_zero(tmp_path):
+    opts = records(tmp_path)
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] is None and d["realized_usd"] is None and d["items"] == [] and "no sold_early key" in d["why"]
+    _with_sold(opts, **{"08": [], "09": []})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 0 and d["why"] is None and d["realized_usd"] is None
+
+
+def test_35_25_a_row_that_is_not_a_sold_record_is_counted_unreadable_and_left_out(tmp_path):
+    opts = records(tmp_path)
+    _with_sold(opts, **{"08": [_sold(), "text", {"symbol": "X"}, _sold(hypothetical=False), _sold(realized_usd="9")]})
+    d = stock_ana(tmp_path, *opts)["sold_early"]
+    assert d["count"] == 1 and d["unreadable"] == 4
+
+
+def test_35_25_sells_move_no_other_figure_of_the_week(tmp_path):
+    opts = records(tmp_path)
+    before = stock_ana(tmp_path, *opts)
+    _with_sold(opts, **{"08": [_sold()]})
+    after = stock_ana(tmp_path, *opts)
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades", "departures"):
+        assert after[k] == before[k], k
+
+
+def test_35_25_the_weekly_page_draws_the_sells_and_says_hypothetical():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function soldEarlyView(" in html and "an.sold_early" in html
+    assert "Sold early" in html and "hypothetical" in html.split("function soldEarlyView(")[1][:1500].lower()

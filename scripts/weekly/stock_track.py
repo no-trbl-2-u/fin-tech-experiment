@@ -288,6 +288,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
 
     env = {d: v for d, v in ra.json_files().items() if isinstance(v, dict)}
     trades, day_recs, passed = [], [], None
+    sold_by_day, sold_bad = None, 0       # the day analytics' `sold_early` lists (35.25); None until a file carries one
     deps_by_day, deps_bad = None, 0       # the day analytics' `departures` lists (35.22); None until a file carries one
     for d in sorted(env):
         e = env[d]
@@ -301,6 +302,11 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
             deps_by_day = deps_by_day if deps_by_day is not None else {}
             deps_by_day[d] = [x for x in dl if dtdepartures.check_line(x)]
             deps_bad += len(dl) - len(deps_by_day[d])
+        sl = e.get("sold_early")
+        if isinstance(sl, list):
+            sold_by_day = sold_by_day if sold_by_day is not None else {}
+            sold_by_day[d] = [x for x in sl if analytics_blocks.sold_row_ok(x)]
+            sold_bad += len(sl) - len(sold_by_day[d])
         po = e.get("passed_over")
         if isinstance(po, dict):
             po = po.get("records")
@@ -333,4 +339,6 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     out = analytics_blocks.build(read)
     out["departures"] = analytics_blocks.departures_block(
         deps_by_day, deps_bad, "no departures key in the day's analytics files (plan 35 chunk 35.22)")
+    out["sold_early"] = analytics_blocks.sold_early_block(
+        sold_by_day, sold_bad, "no sold_early key in the day's analytics files (plan 35 chunk 35.25)")
     return out
