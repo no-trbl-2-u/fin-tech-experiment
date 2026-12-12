@@ -26,7 +26,8 @@ account it reads exactly what it always read.
 --repair-starting-cash (31.9) is a one-time repair, never with --submit and never on the schedule: it reads the
 broker's order for each order in the ledger and its cash, and writes the starting-cash note (`repair: true`) on a
 ledger that has fills and no note only when every fill matches the broker's; otherwise it refuses (exit 2) and
-writes nothing. It sends no order and fetches no bars.
+writes nothing. It sends no order and fetches no bars. With an explicit --dry-run it does every check, prints what it
+would write and writes nothing (exit 0; a refusal is still exit 2); the workflow passes no mode flag with it.
 Keys come from the environment only and are never printed: APCA_API_KEY_ID / APCA_API_SECRET_KEY
 first, else ALPACA_API_KEY / ALPACA_API_SECRET (engine.envkeys). This script does NOT read .env:
 a local run needs the keys exported in the shell on purpose (scripts/fetch_bars.py does read it).
@@ -274,9 +275,15 @@ def repair_run(a, limits, trading_client, env, order_builder, now, out):
             continue
         found[coid] = {"symbol": str(o.symbol), "side": str(getattr(o.side, "value", o.side)).lower().rsplit(".", 1)[-1],
                        "qty": o.filled_qty or 0, "price": o.filled_avg_price}
-    res = repair_starting_cash(ledger, found, broker.cash(), VIRTUAL_EQUITY_USD, broker=PAPER_BROKER)
+    dry = bool(getattr(a, "dry_run", False))        # only an explicit --dry-run: the workflow passes no mode flag
+    res = repair_starting_cash(ledger, found, broker.cash(), VIRTUAL_EQUITY_USD, broker=PAPER_BROKER, record=not dry)
     if not res.ok:
         raise Refused("starting-cash repair refused, nothing written: " + "; ".join(res.reasons))
+    if dry:
+        out(f"repair: dry run, nothing written; it would write the starting-cash note (repair: true): "
+            f"{res.fills_checked} fill(s) matched the broker, account cash before the first fill {res.account_usd}; "
+            "no order sent")
+        return 0
     out(f"repair: starting-cash note written (repair: true), {res.fills_checked} fill(s) matched the broker, "
         f"account cash before the first fill {res.account_usd}; no order sent")
     return 0
