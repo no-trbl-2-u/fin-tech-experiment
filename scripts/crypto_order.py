@@ -374,7 +374,7 @@ def _is_dust(p, spec, cfg):
     behind): nothing can be sold or protected."""
     if spec is None:
         return False
-    return _floor_to(p.qty, spec.min_trade_increment) < spec.min_order_size
+    return pot.is_dust_by_spec(p.qty, spec.min_order_size, spec.min_trade_increment)
 
 
 def _live_stops(broker, cfg, sym, now):
@@ -450,6 +450,14 @@ def _status(a, d):
     if marks and state.ok:
         state = pot.from_ledger(a.ledger, cfg, now, marks)
     out = _pot_summary(state, marks)
+    specs = {}
+    if state.positions:
+        try:
+            specs = d.coins(cfg)
+        except Exception:
+            pass                              # spec unreadable: dust is false (treat it as a real position)
+    for row, p in zip(out["positions"], state.positions):
+        row["dust"] = _is_dust(p, specs.get(p.symbol), cfg)
     out.update(command="status", max_trades_per_day=cfg.max_trades_per_day, fetched_at=_stamp(now),
                **_clock_fields(cfg, now))
     return out, 0 if state.ok else 1
@@ -536,7 +544,8 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
         r.add("outside_entry_window", f"it is {t:%H:%M:%S} UTC; entries run from {cfg.session_start:%H:%M} until "
                                       f"{cfg.last_entry:%H:%M} UTC")
     _check_pot(state, cfg, r)
-    if dd is not None and dd.symbol in state.positions_by_symbol():
+    held = state.positions_by_symbol().get(dd.symbol) if dd is not None else None
+    if held is not None and not _is_dust(held, _spec_for(d, cfg, dd.symbol)[0], cfg):   # a fee remainder is not held
         r.add("already_held", f"{dd.symbol} is already held: one position a coin (its stop covers the whole of it)")
     if r:
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, err=derr)

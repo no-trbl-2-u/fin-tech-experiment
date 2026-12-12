@@ -570,3 +570,10 @@ def test_the_estimate_section_adds_no_order_command_and_no_forbidden_word():
 def test_the_never_list_and_the_only_order_path_are_unchanged_by_the_estimate():
     assert "`scripts/crypto_order.py` is the only order path." in FLAT
     assert [n for n, *_ in commands() if n == "crypto_estimate.py"] == ["crypto_estimate.py"] * 2
+
+
+def test_the_skill_says_a_dust_row_is_a_fee_remainder_not_a_held_position():
+    assert "`status` row with `dust` true is a fee remainder, not a position" in FLAT
+    assert "not sold, not protected, not counted as held" in FLAT
+    assert "the coin may be bought as any other" in FLAT and "the estimate leaves dust out" in FLAT
+    assert FLAT.index("Do not buy that coin again") < FLAT.index("a fee remainder, not a position")

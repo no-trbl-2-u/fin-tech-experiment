@@ -64,7 +64,7 @@ python3 scripts/crypto_report.py
 
 1. Run `crypto_ledger.py pull`. `no_branch` (the first session ever), `same`, `updated` and `local_ahead` are fine. A `pull` that exits non-zero means the pot's state is not known: enter nothing today, and write it in the note.
 2. Run `crypto_order.py status`, then `crypto_order.py refresh`, then `status` again. Read `trades_remaining` (null is no cap), `entry_allowed`, `in_session`, `latches`, `block_reasons`, `risk_usd`, `max_position_usd`, `cash` and `positions` from it.
-3. Stop (write the note, push, end) if a latch is set, or if it is outside the window. A position already held at the start is left alone: its stop rests with Alpaca. Do not buy that coin again. A position left from an earlier day means the flatten task failed: say so first in the note.
+3. Stop (write the note, push, end) if a latch is set, or if it is outside the window. A position already held at the start is left alone: its stop rests with Alpaca. Do not buy that coin again. A `status` row with `dust` true is a fee remainder, not a position: it is not sold, not protected, not counted as held, and the coin may be bought as any other; the estimate leaves dust out. A position left from an earlier day means the flatten task failed: say so first in the note.
 
 ## Finding coins
 
