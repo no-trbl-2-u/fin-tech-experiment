@@ -281,7 +281,8 @@ def test_news_unavailable_when_no_client():
 def test_news_with_a_fake_client():
     item = NS(id=7, created_at=NOW - timedelta(hours=1), source="x", headline="H", summary="S" * 500, url="u")
     client = NS(get_news=lambda req: NS(data={"news": [item]}))
-    code, o = run(["news", "BTC/USD", "--hours", "6"], news_client=lambda env: (client, None))
+    code, o = run(["news", "BTC/USD", "--hours", "6"], news_client=lambda env: (client, None),
+                  news_request=lambda **k: NS(**k))
     assert code == 0 and o["news_available"] is True and o["items"][0]["id"] == "7"
     assert o["items"][0]["headline"] == "H" and len(o["items"][0]["summary"]) == cd.SUMMARY_CHARS
 

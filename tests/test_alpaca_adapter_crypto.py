@@ -1,5 +1,9 @@
 """Chunk 37.5: the paper adapter's crypto methods, with a fake client (no network, no alpaca-py needed)."""
+import importlib.util
 import json
+import subprocess
+import sys
+from pathlib import Path
 from decimal import Decimal
 from types import SimpleNamespace as NS
 
@@ -9,6 +13,8 @@ from engine.alpaca_adapter import (AdapterError, AlpacaPaperBroker, CancelConfir
 from engine.broker import Fill, Pending, Rejection
 from engine.ledger import Ledger
 from helpers import relaxed_limits
+
+ROOT = Path(__file__).resolve().parent.parent
 
 ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
 GOV = {"equity": 10_000.0, "cash": 10_000.0, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
@@ -53,6 +59,7 @@ def build(tmp_path, stop=None, **kw):
     br = AlpacaPaperBroker(led, relaxed_limits(), 10_000, client=cl, env=ENV,
                            stop_path=stop or tmp_path / "NOSTOP", **kw)
     br._crypto_builder = lambda f: dict(f)       # a plain dict stands in for the alpaca-py request
+    br._filter_builder = lambda **k: NS(**k)     # likewise the orders filter (never import alpaca-py in-process)
     return br, led, cl
 
 
@@ -203,15 +210,20 @@ def test_paper_guard_every_method(tmp_path):
 
 
 def test_real_alpaca_requests_build():
-    pytest.importorskip("alpaca")
-    from alpaca.trading.requests import MarketOrderRequest, StopLimitOrderRequest
-    from engine.alpaca_adapter import _alpaca_crypto_request
-    m = _alpaca_crypto_request(crypto_request_fields("BTC/USD", "buy", Decimal("0.5"), "cdt-1"))
-    s = _alpaca_crypto_request(crypto_request_fields("BTC/USD", "sell", Decimal("0.5"), "cdt-2",
-                                                     Decimal("99"), Decimal("98")))
-    assert isinstance(m, MarketOrderRequest) and m.qty == 0.5 and m.time_in_force.value == "gtc"
-    assert isinstance(s, StopLimitOrderRequest) and s.stop_price == 99 and s.limit_price == 98
-    assert s.type.value == "stop_limit"
+    if importlib.util.find_spec("alpaca") is None:   # find_spec does not import: only the subprocess holds alpaca
+        pytest.skip("alpaca-py is not installed")
+    code = (
+        "from decimal import Decimal\n"
+        "from alpaca.trading.requests import MarketOrderRequest, StopLimitOrderRequest\n"
+        "from engine.alpaca_adapter import _alpaca_crypto_request, crypto_request_fields\n"
+        "m = _alpaca_crypto_request(crypto_request_fields('BTC/USD', 'buy', Decimal('0.5'), 'cdt-1'))\n"
+        "s = _alpaca_crypto_request(crypto_request_fields('BTC/USD', 'sell', Decimal('0.5'), 'cdt-2',"
+        " Decimal('99'), Decimal('98')))\n"
+        "assert isinstance(m, MarketOrderRequest) and m.qty == 0.5 and m.time_in_force.value == 'gtc'\n"
+        "assert isinstance(s, StopLimitOrderRequest) and s.stop_price == 99 and s.limit_price == 98\n"
+        "assert s.type.value == 'stop_limit'\n")
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
 
 
 # -- cancel ------------------------------------------------------------------------------------------------
