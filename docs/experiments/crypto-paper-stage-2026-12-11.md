@@ -117,6 +117,7 @@ Dry session and first live paper session run 2026-12-11 (one session, two parts)
 - First session with paper orders:
   - Date run: 2026-12-11, live paper 19:53 to 21:00 UTC on the owner's word ("Test dry buy, then live"). No setup appeared, so no paper order was sent.
   - Orders, fills, stops placed, flatten, reconcile: none, none, none; nothing to flatten; `crypto_report.py` reconciled true, equity 2000.0. The first paper order is still to come.
+  - 2026-12-12: the first paper order was sent. BTC/USD buy `cdt-2026-12-12-1-e63f2bd7` filled 0.020654518 at 48230.17 (16:15 UTC, 995.64 USD, sized by the position cap) with its resting stop placed in the same command; the stop filled at 48024.62 (seen 16:53 UTC), result -9.20 USD. Session note: `docs/experiments/crypto-sessions/2026-12-12.md`.
 - Schedule:
   - Armed on: pending (waits on the owner's word)
 - Month's record against the gross-failure lines and the stage 3 gate: pending
