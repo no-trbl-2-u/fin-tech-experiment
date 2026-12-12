@@ -320,3 +320,65 @@ def test_records_section_adds_no_order_command_and_no_forbidden_word():
     assert not re.search(r"holdout", SKILL, re.I)
     assert "Never put a key, token or account number" in FLAT
     assert not re.search(r"(?m)^\s*python3 scripts/(?!(?:daytrade_analytics|session_stamp|session_trace)\.py)", s)
+
+
+def _step(n):
+    m = re.search(rf"^{n}\. (.*?)(?=^\d+\. |\n## |\Z)", SKILL, re.M | re.S)
+    assert m, f"no step {n}"
+    return " ".join(m.group(1).split())
+
+
+def test_sizing_step_runs_status_in_the_same_step_as_the_buy():
+    """A?dt-size-fresh: record 14 of 2026-12-11 read a risk of $9.87 as $10 from an earlier `status`."""
+    step = _step(7)
+    assert "`status`" in step and "`buy`" in step
+    assert "same step as the `buy`" in step
+    assert "never use a figure from an earlier `status`" in step
+    assert "`zero_qty`" in step and "one share" in step
+
+
+EXPERIMENT = ROOT / "docs" / "experiments" / "daytrade-paper-stage-2026-12-10.md"
+NOTE_LINE = "no session note: the session did not wrap up"
+
+
+def _experiment_section(title_start):
+    text = EXPERIMENT.read_text(encoding="utf-8")
+    m = re.search(rf"^## {re.escape(title_start)}[^\n]*\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    assert m, f"no section {title_start!r}"
+    return " ".join(m.group(1).split())
+
+
+def test_the_session_arms_its_own_wake_up_and_never_ends_a_turn_on_a_background_wait():
+    """A?dt-wrap-up, part one (the skill): the session of 2026-12-11 went idle at 15:40 and never wrapped up."""
+    step = _step(11)
+    assert "Before waiting past the `entry_window` `last` time, arm your own wake-up" in step
+    assert "for 10 minutes after the close" in step
+    assert "Never end a turn on a background wait" in step
+    assert "the steps after the close do not run" in step
+    assert "daytrade/record-DATE" in step and "never open a second pull request" in step
+    assert "Never cancel an order or sell a position by hand." in SKILL
+
+
+def test_the_flatten_tasks_post_close_step_lands_the_record_from_the_ledger_alone():
+    """A?dt-wrap-up, part two (the flatten task's prompt text, recorded in the experiment, applied on the owner's word)."""
+    c = _experiment_section("2026-12-12: the wrap-up")
+    assert "`python3 scripts/daytrade_ledger.py pull`" in c
+    assert "`python3 scripts/daytrade_report.py --date DATE`" in c
+    assert f'"{NOTE_LINE}"' in c
+    assert "`docs/experiments/daytrade-sessions/DATE.md`" in c and "not on any branch" in c
+    assert "daytrade/record-DATE" in c
+    assert "Applied only on the owner's word" in c and "not applied" in c
+    for cmd in re.findall(r"`python3 scripts/([\w.]+)", c):
+        assert cmd in {"daytrade_ledger.py", "daytrade_report.py"}, cmd
+    assert not re.search(r"daytrade_order\.py|daytrade_flatten\.py", c)
+
+
+def test_the_owners_answer_on_the_first_flatten_pass_is_recorded_once_and_no_result_line_moves():
+    text = EXPERIMENT.read_text(encoding="utf-8")
+    c = _experiment_section("2026-12-12: the owner's answer")
+    assert "not counted as a gross failure of DT-0001" in c
+    assert "repaired defect" in c and "exit 1" in c and "52 seconds" in c
+    assert text.count("not counted as a gross failure of DT-0001") == 1
+    result = text.split("\n## Result\n", 1)[1]
+    assert result.startswith("\nPending. No session has run. Nothing below is filled until one has.")
+    assert result.count(": pending") >= 8

@@ -594,6 +594,25 @@ def test_refuses_when_the_sized_quantity_is_zero(world):
     refused(code, out, world, "zero_qty")
 
 
+def test_zero_qty_refusal_says_what_would_fit(world):
+    # A?dt-size-fresh. Record 14 of 2026-12-11: risk $9.87 against a $9.91 stop distance on a $158.16 entry.
+    # One share fits when the stop sits no further than the risk below the basis, or the basis is no higher
+    # than stop plus the risk. Both figures are rounded the safe way (stop up, entry down).
+    assert cli._fit_one_share(Decimal("158.16"), Decimal("148.25"), Decimal("9.87")) == (Decimal("148.29"),
+                                                                                        Decimal("158.12"))
+    assert size(158.16, 148.25, effective_risk_usd=9.87, equity=1000.0).risk_qty == 0
+    for lo, hi in [(Decimal("148.29"), Decimal("158.12"))]:
+        assert size(158.16, lo, effective_risk_usd=9.87).risk_qty == 1       # the stop it names fits
+        assert size(hi, 148.25, effective_risk_usd=9.87).risk_qty == 1       # the entry it names fits
+    world.quote_answer = good_quote(bid=9.5, ask=20.0)
+    code, out = world.buy(stop=9.00, target=30.0)                # $11 a share at risk, $10 allowed
+    last = refused(code, out, world, "zero_qty")
+    text = " ".join(out["reasons"])
+    assert "stop distance of at most $10.00" in text and "stop of $10.00 or higher" in text, text
+    assert "entry of at most $19.00" in text, text
+    assert last["reasons"] == out["reasons"]
+
+
 def test_refuses_when_the_position_would_pass_half_the_pot(world):
     # ADR-0053: the day-trading pot's cap is half the pot ($1,000 at its starting size), not limits.yaml's 25%
     world.quote_answer = good_quote(bid=1199.9, ask=1200.0)
