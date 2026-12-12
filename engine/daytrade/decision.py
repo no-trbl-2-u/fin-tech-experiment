@@ -155,6 +155,34 @@ def _instant(v, name, problems):
     return t.astimezone(timezone.utc)
 
 
+def _check_inputs(inputs, now, skew, problems):
+    """The `inputs` list of a decision or a sell record: what the AI read, each with its time."""
+    if not isinstance(inputs, list) or not 1 <= len(inputs) <= MAX_INPUTS:
+        problems.append(f"inputs: must be a list of 1 to {MAX_INPUTS} things the AI read")
+        return
+    for i, x in enumerate(inputs):
+        tag = f"inputs[{i}]"
+        if not isinstance(x, dict) or set(x) != set(INPUT_KEYS):
+            problems.append(f"{tag}: must be an object with exactly kind, ref and time")
+            continue
+        if x["kind"] not in INPUT_KINDS:
+            problems.append(f"{tag}.kind: must be one of {list(INPUT_KINDS)}")
+        if not isinstance(x["ref"], str) or not x["ref"].strip() or len(x["ref"]) > MAX_REF_CHARS:
+            problems.append(f"{tag}.ref: must be text, 1 to {MAX_REF_CHARS} characters")
+        t = _instant(x["time"], f"{tag}.time", problems)
+        if t is not None and t > now + skew:
+            problems.append(f"{tag}.time: is in the future")
+
+
+def _check_reason(reason, problems):
+    if not isinstance(reason, str) or not reason.strip():
+        problems.append("reason: must be the AI's words, not empty")
+    elif len(reason) > REASON_MAX_CHARS:
+        problems.append(f"reason: must be at most {REASON_MAX_CHARS} characters")
+    elif not all(c.isprintable() or c in "\n\t" for c in reason):
+        problems.append("reason: must not hold control characters")
+
+
 def parse(obj, now):
     """A valid Decision, or DecisionError naming every problem. `now` is an aware datetime."""
     if not isinstance(obj, dict):
@@ -181,32 +209,10 @@ def parse(obj, now):
             problems.append("levels: the target must be above the entry")
 
     reason = obj["reason"]
-    if not isinstance(reason, str) or not reason.strip():
-        problems.append("reason: must be the AI's words, not empty")
-    elif len(reason) > REASON_MAX_CHARS:
-        problems.append(f"reason: must be at most {REASON_MAX_CHARS} characters")
-    elif not all(c.isprintable() or c in "\n\t" for c in reason):
-        problems.append("reason: must not hold control characters")
+    _check_reason(reason, problems)
 
     inputs = obj["inputs"]
-    seen = []
-    if not isinstance(inputs, list) or not 1 <= len(inputs) <= MAX_INPUTS:
-        problems.append(f"inputs: must be a list of 1 to {MAX_INPUTS} things the AI read")
-    else:
-        for i, x in enumerate(inputs):
-            tag = f"inputs[{i}]"
-            if not isinstance(x, dict) or set(x) != set(INPUT_KEYS):
-                problems.append(f"{tag}: must be an object with exactly kind, ref and time")
-                continue
-            if x["kind"] not in INPUT_KINDS:
-                problems.append(f"{tag}.kind: must be one of {list(INPUT_KINDS)}")
-            if not isinstance(x["ref"], str) or not x["ref"].strip() or len(x["ref"]) > MAX_REF_CHARS:
-                problems.append(f"{tag}.ref: must be text, 1 to {MAX_REF_CHARS} characters")
-            t = _instant(x["time"], f"{tag}.time", problems)
-            if t is not None:
-                if t > now + skew:
-                    problems.append(f"{tag}.time: is in the future")
-                seen.append(x)
+    _check_inputs(inputs, now, skew, problems)
 
     written = _instant(obj["written_at"], "written_at", problems)
     if written is not None:
@@ -219,6 +225,58 @@ def parse(obj, now):
         raise DecisionError(problems)
     return Decision(symbol=sym, entry=entry, stop=stop, target=target, reason=reason,
                     inputs=tuple(dict(x) for x in inputs), written_at=written, raw=json.loads(json.dumps(obj)))
+
+
+# ---- the record of a sell (ADR-0062 item 2) --------------------------------------------------------------------------
+
+SELL_KEYS = ("symbol", "reason", "cash_for", "inputs", "written_at")
+NONE_YET = "none yet"            # cash_for when the cash is not for any trade yet
+
+
+@dataclass(frozen=True)
+class SellDecision:
+    symbol: str
+    reason: str
+    cash_for: str                 # the symbol of the trade the cash is for, or NONE_YET
+    inputs: tuple
+    written_at: datetime
+    raw: dict = field(repr=False, compare=False, default_factory=dict)
+
+    def record(self):
+        return json.loads(json.dumps(self.raw))
+
+
+def parse_sell(obj, now):
+    """A valid SellDecision, or DecisionError naming every problem: the position sold, the AI's own words for selling
+    it, the trade the cash is for (a symbol, or "none yet"), what the AI read (as a buy's inputs), and when it was
+    written. The result so far, in dollars and in R, is not the AI's to state: the order script works it out."""
+    if not isinstance(obj, dict):
+        raise DecisionError("decision: must be one JSON object")
+    problems = []
+    for k in SELL_KEYS:
+        if k not in obj:
+            problems.append(f"{k}: is missing")
+    for k in obj:
+        if k not in SELL_KEYS:
+            problems.append(f"{k}: is not a key of a sell record")
+    if problems:
+        raise DecisionError(problems)
+    sym = obj["symbol"]
+    if not isinstance(sym, str) or not _SYMBOL.fullmatch(sym):
+        problems.append("symbol: must be 1 to 5 capital letters")
+    _check_reason(obj["reason"], problems)
+    cash_for = obj["cash_for"]
+    if not isinstance(cash_for, str) or not (cash_for == NONE_YET or _SYMBOL.fullmatch(cash_for)):
+        problems.append(f'cash_for: must be the symbol of the trade the cash is for, or "{NONE_YET}"')
+    _check_inputs(obj["inputs"], now, timedelta(seconds=FUTURE_SKEW_SECONDS), problems)
+    written = _instant(obj["written_at"], "written_at", problems)
+    if written is not None and written > now + timedelta(seconds=FUTURE_SKEW_SECONDS):
+        problems.append("written_at: is in the future")
+    if problems:
+        raise DecisionError(problems)
+    return SellDecision(symbol=sym, reason=obj["reason"], cash_for=cash_for,
+                        inputs=tuple(dict(x) for x in obj["inputs"]), written_at=written,
+                        raw=json.loads(json.dumps(obj)))
 
 
 # ---- sizing (A7) -----------------------------------------------------------------------------------------------------
