@@ -668,6 +668,45 @@ def _sell(a, d):
         _write_latch_notes(ledger, state, a.ledger)
 
 
+def _held_now(broker, a, cfg, prefix, d):
+    """What the pot still holds of the symbol, after a refresh: the smaller of the ledger's figure (what `status`
+    reads) and the broker's prefix position, as a whole number of shares. None when either cannot be read (the
+    caller then keeps the figure it had)."""
+    now = d.now()
+    try:
+        broker.refresh_pending(STALE_MINUTES, now=now)
+    except Exception:
+        pass
+    try:
+        st = pot.from_ledger(a.ledger, cfg, now)
+        if not st.ok:
+            return None
+        pos = next((p for p in st.positions if p.symbol == a.symbol), None)
+        in_ledger = pos.qty if pos is not None else 0.0
+        at_broker = broker.positions_by_prefix(prefix, now=now).get(a.symbol, {}).get("qty", 0.0)
+    except Exception:
+        return None
+    return max(int(min(in_ledger, at_broker) + EPS), 0)
+
+
+def _sold_by(ledger, coid):
+    """(shares, proceeds) of the sell order `coid` as the ledger holds its fills."""
+    sold, proceeds = 0.0, 0.0
+    for rec in ledger:
+        p = rec["payload"]
+        if rec["kind"] == "fill" and p.get("client_order_id") == coid and p.get("side") == "sell":
+            sold += float(p["qty"])
+            proceeds += float(p["qty"]) * float(p["price"])
+    return sold, proceeds
+
+
+def _legs_filled_since(ledger, symbol, seq):
+    """The exit legs (stop_loss / take_profit) of the symbol that have a fill record after `seq`."""
+    return sorted({str(rec["payload"].get("leg")) for rec in ledger
+                   if rec["seq"] > seq and rec["kind"] == "fill" and rec["payload"].get("leg")
+                   and rec["payload"].get("symbol") == symbol})
+
+
 def _sell_checked(a, d, now, cfg, limits, ledger, state):
     r = Reasons()
     attempt = {"symbol": a.symbol, "reason": a.reason, "cash_for": a.cash_for,
@@ -785,6 +824,7 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
         r.add("ledger_write_failed", "the sell's decision record could not be written to the ledger; nothing "
                                      "cancelled or sent")
         return refuse()
+    decision_seq = max((rec["seq"] for rec in ledger), default=0)
 
     cancelled, closed, failed = [], [], []
     for o in sorted(legs, key=lambda o: o.get("role") == "stop_loss" or o.get("type") in ("stop", "stop_limit")):
@@ -818,6 +858,32 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
                              f"the cancelled legs of {a.symbol} are still listed open; no sell was sent",
                              gone=gone, left=still, failed=[])
 
+    def closed_by_leg(sold_so_far=0.0):
+        """A leg filled in the cancel window: the position is already closed by it. Not a failure, no warning."""
+        legs_hit = _legs_filled_since(ledger, a.symbol, decision_seq)
+        after = pot.from_ledger(a.ledger, cfg, d.now())
+        _write(ledger, "note", {"msg": "sell_closed_by_leg", "source": SOURCE, "broker": cfg.broker,
+                                "symbol": a.symbol, "client_order_id": coid, "legs_filled": legs_hit,
+                                "legs_cancelled": gone, "sold_qty": sold_so_far}, a.ledger)
+        _write_latch_notes(ledger, after, a.ledger)
+        note = (f"the {' and '.join(legs_hit) or 'a bracket leg'} of {a.symbol} filled while the legs were being "
+                "cancelled: the position is closed by it, so no sell was needed")
+        return {**shown, "sent": False, "sold_qty": sold_so_far, "sell_price": None, "legs_cancelled": cancelled,
+                "legs_already_closed": closed, "legs_filled": legs_hit, "pot": _pot_summary(after),
+                "record_written": True, "outcome": "closed_by_leg", "unprotected": False, "note": note,
+                "reasons": [], "codes": []}, 0
+
+    held = _held_now(broker, a, cfg, prefix, d)      # a leg may have filled while the cancels were in flight
+    if held is not None and held < 1:
+        return closed_by_leg()
+    if held is not None and held < qty:              # a leg partly filled: sell only what is left
+        qty = held
+        shown["qty"] = qty
+        shown["result_usd"] = float(((bid - avg) * qty).quantize(cents))
+        shown["qty_reduced_from"] = int(round(pos.qty))
+        shown["qty_note"] = (f"a leg partly filled while the legs were cancelled: only {qty} of "
+                             f"{int(round(pos.qty))} {a.symbol} are left, and only those are sold")
+
     cause, detail, sent_res = None, [], None
     try:
         sent_res = broker.sell_by_prefix(a.symbol, qty, float(bid), coid, prefix, now=now)
@@ -835,12 +901,7 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
             working = any(o["client_order_id"] == coid for o in snap[0])
         except Exception:
             working = True        # could not look: do not say it ended
-    sold, proceeds = 0.0, 0.0
-    for rec in ledger:
-        p = rec["payload"]
-        if rec["kind"] == "fill" and p.get("client_order_id") == coid and p.get("side") == "sell":
-            sold += float(p["qty"])
-            proceeds += float(p["qty"]) * float(p["price"])
+    sold, proceeds = _sold_by(ledger, coid)
     if cause is None and sold < qty - EPS:
         if isinstance(sent_res, Pending) and sent_res.status == UNKNOWN and not sold:
             cause, detail = "sell_unknown", ["the send call raised: the broker may have the order; run refresh"]
@@ -851,6 +912,13 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
             cause, detail = "sell_partial", [f"the sell ended with {sold:g} of {qty} shares sold"]
         else:
             cause, detail = "sell_unfilled", ["the sell ended with nothing sold"]
+    held = None
+    if cause in ("sell_error", "sell_refused", "sell_unknown"):    # nothing sold yet: did a leg close it meanwhile?
+        held = _held_now(broker, a, cfg, prefix, d)             # (it refreshes first, so a late fill is counted)
+        if not any(rec["kind"] == "fill" and rec["payload"].get("client_order_id") == coid for rec in ledger):
+            if held is not None and held < 1 and _legs_filled_since(ledger, a.symbol, decision_seq):
+                return closed_by_leg()
+        sold, proceeds = _sold_by(ledger, coid)                 # the refresh may have recorded the sell's fill
     after = pot.from_ledger(a.ledger, cfg, d.now())
     _write_latch_notes(ledger, after, a.ledger)
     out = {**shown, "sent": None if cause == "sell_unknown" else True, "sold_qty": sold,
@@ -858,7 +926,7 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
            "legs_already_closed": closed, "pot": _pot_summary(after), "record_written": True}
     if cause is None:
         return {**out, "outcome": "sold", "unprotected": False, "reasons": [], "codes": []}, 0
-    left_qty = qty - sold
+    left_qty = qty - sold if held is None else float(held)     # a fresh count says what is really still held
     warning = (f"POSITION LEFT WITHOUT A STOP: {left_qty:g} {a.symbol} are held and the bracket legs are gone "
                f"({cause}). Nothing here re-places a stop: the flatten sells what is left at the flat-by time, or run "
                f"sell for {a.symbol} again.")

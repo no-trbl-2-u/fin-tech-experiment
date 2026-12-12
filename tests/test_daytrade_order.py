@@ -1293,6 +1293,77 @@ def test_a_partner_leg_the_broker_closed_before_its_lookup_counts_as_closed_and_
     assert len(sw.acct.submitted) == 1
 
 
+def _leg_fills_in_the_cancel_window(sw, prefix, qty, price):
+    """The leg whose id starts with `prefix` fills `qty` shares as its cancel is tried, and the cancel is refused."""
+    acct = sw.acct
+    orig = acct.cancel_order_by_id
+
+    def cancel(oid):
+        o, _parent = acct._find(oid)
+        if oid.startswith(prefix):
+            o.status = NS(value="filled" if qty >= 20 else "canceled")
+            o.filled_qty, o.filled_avg_price = str(qty), str(price)
+            acct.positions["AAA"] -= qty
+            raise RuntimeError("order is not cancelable")
+        orig(oid)
+    acct.cancel_order_by_id = cancel
+
+
+def test_a_stop_that_fills_in_the_cancel_window_is_closed_by_leg_not_unprotected(sw):
+    """35.26: the stop closed the position; the sell is not needed and must not be reported as a naked position."""
+    sw.hold()
+    _leg_fills_in_the_cancel_window(sw, "s-", 20, 19.5)
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "closed_by_leg", out
+    assert out["unprotected"] is False and "warning" not in out and "qty_left" not in out
+    assert out["legs_filled"] == ["stop_loss"] and out["sent"] is False
+    assert sw.acct.submitted == []
+    notes = [r["payload"] for r in sw.records() if r["kind"] == "note"]
+    assert [n for n in notes if n.get("msg") == "sell_closed_by_leg" and n["legs_filled"] == ["stop_loss"]]
+    assert not [n for n in notes if n.get("msg") == "sell_unprotected"]
+    assert not sw.pot().positions
+
+
+def test_a_target_that_fills_in_the_cancel_window_is_closed_by_leg(sw):
+    sw.hold()
+    _leg_fills_in_the_cancel_window(sw, "t-", 20, 21.0)
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "closed_by_leg" and out["legs_filled"] == ["take_profit"], out
+    assert sw.acct.submitted == []
+
+
+def test_a_leg_that_fills_part_in_the_cancel_window_leaves_only_what_is_left_to_sell(sw):
+    sw.hold()
+    _leg_fills_in_the_cancel_window(sw, "s-", 8, 19.5)
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "sold", out
+    assert out["qty"] == 12 and out["qty_reduced_from"] == 20 and "12 of 20" in out["qty_note"]
+    assert [f["qty"] for f in sw.acct.submitted] == [12]
+    assert not sw.pot().positions
+
+
+def test_a_refused_sell_after_a_leg_closed_the_position_is_closed_by_leg(sw, monkeypatch):
+    """35.26: the recount after a refused sell. The first count (before the send) still shows the shares; the send
+    is refused by the broker's cap; the second count shows the stop's fill and a flat pot."""
+    sw.hold()
+    counts = iter([20, 0])
+
+    def held_now(broker, a, cfg, prefix, d):
+        n = next(counts)
+        if n == 0:
+            sw.append("fill", {"symbol": "AAA", "side": "sell", "qty": 20.0, "price": 19.5, "leg": "stop_loss",
+                               "order_id": "s-p-AAA-1", "client_order_id": "dt-2026-12-10-1-x", "status": "filled",
+                               "broker": CFG.broker})
+        return n
+    monkeypatch.setattr(cli, "_held_now", held_now)
+    sw.acct.sell_mode = "raise"                         # the broker's cap refuses the sell
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "closed_by_leg" and out["unprotected"] is False, (out["outcome"],
+                                                                                          out.get("reasons"))
+    assert out["legs_filled"] == ["stop_loss"]
+    assert not [r for r in sw.records() if r["payload"].get("msg") == "sell_unprotected"]
+
+
 def test_a_slow_cancel_is_waited_for_before_the_sell_is_sent(sw):
     sw.hold()
     sw.acct.cancel_polls = 6                      # the cancels take a few looks to land; Alpaca refuses a sell until then
