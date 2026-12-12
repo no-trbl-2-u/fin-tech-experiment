@@ -44,13 +44,26 @@ max_position_usd are cfg.risk_usd(equity) and cfg.max_position_usd(equity) times
 """
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 
 from engine import governor, safety
 from engine.ledger import Ledger
 
 BLOCK_UNREADABLE = "ledger_unreadable"
 DUST = Decimal("1e-12")
+
+
+def is_dust_by_spec(qty, min_order_size, min_trade_increment):
+    """The dust rule: a holding below the coin's minimum order after flooring to its increment (what a floored stop
+    sale leaves behind): nothing can be sold or protected. The one rule crypto_order uses."""
+    qty, step = Decimal(str(qty)), Decimal(str(min_trade_increment))
+    return (qty / step).to_integral_value(rounding=ROUND_FLOOR) * step < Decimal(str(min_order_size))
+
+
+def is_dust_by_notional(qty, price, min_order_notional_usd):
+    """The same idea where the coin's spec is not known (the estimate reads no asset list): a holding worth less than
+    the config's minimum order notional at the price read cannot be sold either."""
+    return Decimal(str(qty)) * Decimal(str(price)) < Decimal(str(min_order_notional_usd))
 ZERO = Decimal(0)
 
 

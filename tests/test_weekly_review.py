@@ -1416,3 +1416,87 @@ def test_37_15_the_weekly_page_draws_the_estimates_and_says_record_only():
     assert "function estimatesView(" in html and "an.estimates" in html and "Estimates" in html
     body = html.split("function estimatesView(")[1][:1800].lower()
     assert "record only" in body and "not recorded" in body
+
+
+# ---- plan 37.17: the crypto week's shadow book (hypothetical), from the day files alone -------------------------------------
+
+def _csw_day(shadow=10.0, actual=4.0, diff=6.0, **over):
+    blk = {"recorded": True, "hypothetical": True, "shadow_result_usd": shadow, "actual_result_usd": actual,
+           "difference_usd": diff, "note": "paper-on-paper"}
+    blk.update(over)
+    return blk
+
+
+def _csw_with(opts, **by_day):
+    res = Path(opts[opts.index("--coin-results-dir") + 1])
+    for day, blk in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["shadow"] = blk
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_37_17_the_crypto_week_adds_up_the_day_files_shadow_results_beside_the_actual_ones(tmp_path):
+    opts = coin_records(tmp_path)
+    _csw_with(opts, **{"08": _csw_day(), "09": _csw_day(-3.5, 1.0, -4.5)})
+    d = coin_ana(tmp_path, *opts)["shadow"]
+    assert d["days"] == 2 and d["hypothetical"] is True and d["record_only"] is True and d["why"] is None
+    assert (d["sum_shadow_usd"], d["sum_actual_usd"], d["sum_difference_usd"]) == (6.5, 5.0, 1.5)
+    assert (d["n_shadow"], d["n_actual"], d["n_difference"]) == (2, 2, 2)
+    assert [(i["date"], i["shadow_result_usd"], i["actual_result_usd"], i["difference_usd"]) for i in d["items"]] == [
+        ("2026-12-08", 10.0, 4.0, 6.0), ("2026-12-09", -3.5, 1.0, -4.5)]
+    assert "no spread or slippage" in d["note"]
+
+
+def test_37_17_a_day_with_no_shadow_file_is_left_out_and_a_null_figure_is_counted_not_summed(tmp_path):
+    opts = coin_records(tmp_path)
+    _csw_with(opts, **{"08": _csw_day(), "09": None})
+    d = coin_ana(tmp_path, *opts)["shadow"]
+    assert d["days"] == 1 and d["sum_shadow_usd"] == 10.0
+    _csw_with(opts, **{"09": _csw_day(2.0, None, None)})
+    d = coin_ana(tmp_path, *opts)["shadow"]
+    assert (d["days"], d["sum_shadow_usd"], d["n_shadow"], d["sum_actual_usd"], d["n_actual"], d["n_difference"]) == (2, 12.0, 2, 4.0, 1, 1)
+
+
+def test_37_17_a_week_with_no_shadow_book_is_not_recorded_never_zero(tmp_path):
+    opts = coin_records(tmp_path)
+    d = coin_ana(tmp_path, *opts)["shadow"]              # day files without the key
+    assert d["sum_shadow_usd"] is None and d["items"] == [] and "no shadow key" in d["why"]
+    _csw_with(opts, **{"08": None, "09": None})
+    d = coin_ana(tmp_path, *opts)["shadow"]              # the key, but no day had a shadow file
+    assert d["sum_shadow_usd"] is None and d["days"] == 0 and "not recorded" in d["why"]
+
+
+def test_37_17_a_malformed_shadow_block_is_counted_unreadable_and_left_out(tmp_path):
+    opts = coin_records(tmp_path)
+    _csw_with(opts, **{"08": _csw_day(), "09": "text"})
+    d = coin_ana(tmp_path, *opts)["shadow"]
+    assert d["days"] == 1 and d["unreadable"] == 1
+    _csw_with(opts, **{"09": _csw_day(shadow="9")})
+    assert coin_ana(tmp_path, *opts)["shadow"]["unreadable"] == 1
+    _csw_with(opts, **{"09": _csw_day(hypothetical=False)})
+    assert coin_ana(tmp_path, *opts)["shadow"]["unreadable"] == 1
+
+
+def test_37_17_the_shadow_week_moves_no_other_figure_of_the_crypto_week(tmp_path):
+    opts = coin_records(tmp_path)
+    before = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)["tracks"]["crypto_trader"]
+    _csw_with(opts, **{"08": _csw_day()})
+    after = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *opts)["tracks"]["crypto_trader"]
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades", "sold_early", "estimates"):
+        assert after["analytics"][k] == before["analytics"][k], k
+    for k in ("pot", "trades", "average_r", "sessions", "fees"):
+        assert after[k] == before[k], k
+
+
+def test_37_17_the_weekly_reader_does_not_open_the_raw_shadow_folder():
+    text = (ROOT / "scripts" / "weekly" / "coin_track.py").read_text(encoding="utf-8")
+    assert not re.search(r"""sub\(["']shadow["']\)|SHADOW_SUB|shadow/""", text)
+    assert "shadow_block" in text
+
+
+def test_37_17_the_weekly_page_draws_the_shadow_book_as_hypothetical():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function shadowView(" in html and "an.shadow" in html and "Shadow book (hypothetical)" in html
+    body = html.split("function shadowView(")[1][:2200].lower()
+    assert "hypothetical" in body and "not recorded" in body and "difference" in body and "actual" in body

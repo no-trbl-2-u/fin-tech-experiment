@@ -249,6 +249,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     trades, day_recs, passed = [], [], None
     sold_by_day, sold_bad = None, 0       # the day analytics' `sold_early` lists (37.13); None until a file carries one
     est_by_day, est_bad = None, 0         # the day analytics' `estimates` blocks (37.15); None until a file carries one
+    shadow_by_day, shadow_bad = None, 0   # the day analytics' `shadow` blocks (37.17); None until a file carries the key
     for d in sorted(env):
         e = env[d]
         trades += _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra)
@@ -267,6 +268,14 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
                 est_by_day[d] = e["estimates"]
             else:
                 est_bad += 1
+        if "shadow" in e:
+            shadow_by_day = shadow_by_day if shadow_by_day is not None else {}
+            if e["shadow"] is None:
+                shadow_by_day[d] = None
+            elif analytics_blocks.shadow_ok(e["shadow"]):
+                shadow_by_day[d] = e["shadow"]
+            else:
+                shadow_bad += 1
         po = e.get("passed_over")
         if isinstance(po, dict):
             po = po.get("records")
@@ -301,4 +310,6 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
         sold_by_day, sold_bad, "no sold_early key in the day's analytics files (crypto_analytics.py writes one)")
     out["estimates"] = analytics_blocks.estimates_block(      # from the day files alone: the raw estimates are never read
         est_by_day, est_bad, "no estimates key in the day's analytics files (crypto_analytics.py writes one)")
+    out["shadow"] = analytics_blocks.shadow_block(            # from the day files alone: the raw shadow book is never read
+        shadow_by_day, shadow_bad, "no shadow key in the day's analytics files (crypto_analytics.py writes one)")
     return out

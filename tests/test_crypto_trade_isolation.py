@@ -60,7 +60,7 @@ def rel(p):
 # scripts/intraday_*.py), the skills of the other tracks and every workflow.
 CRYPTO_POT_SCRIPTS = ("scripts/crypto_order.py", "scripts/crypto_flatten.py", "scripts/crypto_ledger.py",
                       "scripts/crypto_report.py", "scripts/crypto_data.py", "scripts/crypto_analytics.py",
-                      "scripts/crypto_estimate.py")
+                      "scripts/crypto_estimate.py", "scripts/crypto_shadow.py")
 OTHER_GLOBS = ("scripts/*.py", "scripts/*.mjs", "scripts/cloud/*", "engine/*.py", "engine/daytrade/*.py",
                "engine/intraday/*.py", ".claude/skills/*/*.md", ".github/workflows/*.yml")
 OTHER_MUST_HAVE = ("scripts/daily_paper_run.py", "scripts/build_dashboard.py", "scripts/export_curves.py",
@@ -81,7 +81,7 @@ SKILL_OF_THE_POT = ".claude/skills/crypto-trader/"       # the crypto pot's own 
 
 CRYPTO_POT_GLOBS = ("engine/cryptotrade/*.py", "scripts/crypto_order.py", "scripts/crypto_flatten.py",
                     "scripts/crypto_ledger.py", "scripts/crypto_report.py", "scripts/crypto_data.py",
-                    "scripts/crypto_analytics.py", "scripts/crypto_estimate.py")
+                    "scripts/crypto_analytics.py", "scripts/crypto_estimate.py", "scripts/crypto_shadow.py")
 CRYPTO_POT_MUST_HAVE = ("engine/cryptotrade/pot.py", "engine/cryptotrade/config.py", "engine/cryptotrade/decision.py",
                         "engine/cryptotrade/report.py", "engine/cryptotrade/coins.py", "engine/cryptotrade/data.py",
                         "scripts/crypto_order.py", "scripts/crypto_flatten.py", "scripts/crypto_ledger.py",
@@ -116,7 +116,7 @@ def crypto_skill():
 CRYPTO_POT_NAMES = re.compile(
     r"engine[./\\]cryptotrade|data\s*[/\\]\s*cryptotrade|results\s*[/\\]\s*cryptotrade|config[/\\]crypto_daytrade"
     r"|crypto-ledger|crypto_ledger_branch|alpaca_paper_cdt|crypto_daytrade|from\s+engine\s+import\s+[^\n]*\bcryptotrade\b"
-    r"|\bcrypto_(?:order|flatten|ledger|report|data|estimate)\b|crypto-trader|[\"']cdt-")
+    r"|\bcrypto_(?:order|flatten|ledger|report|data|estimate|shadow)\b|crypto-trader|[\"']cdt-")
 
 
 def pot_mentions(text):
@@ -178,9 +178,9 @@ def imported_modules(source):
 def imports_crypto_pot(source):
     return sorted(m for m in imported_modules(source)
                   if m.split(".")[:2] == ["engine", "cryptotrade"] or m.split(".")[0] in
-                  {"crypto_order", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_data", "crypto_estimate"}
+                  {"crypto_order", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_data", "crypto_estimate", "crypto_shadow"}
                   or m.startswith("scripts.crypto_") and m.split(".")[1] in
-                  {"crypto_order", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_data", "crypto_estimate"})
+                  {"crypto_order", "crypto_flatten", "crypto_ledger", "crypto_report", "crypto_data", "crypto_estimate", "crypto_shadow"})
 
 
 def test_the_import_scanner_catches_each_import_form():
@@ -267,7 +267,7 @@ def test_a_probe_naming_the_pot_in_another_script_would_be_caught(tmp_path):
 def test_no_workflow_runs_a_crypto_pot_script():
     workflows = resolve((".github/workflows/*.yml",))
     assert len(workflows) >= 5
-    script = re.compile(r"crypto_(?:order|flatten|ledger|report|data|estimate)\b|cryptotrade|crypto-trader|\bcdt-|alpaca_paper_cdt")
+    script = re.compile(r"crypto_(?:order|flatten|ledger|report|data|estimate|shadow)\b|cryptotrade|crypto-trader|\bcdt-|alpaca_paper_cdt")
     for w in workflows:
         text = w.read_text(encoding="utf-8")
         assert not script.search(text), f"{rel(w)} names the crypto pot"

@@ -349,6 +349,44 @@ def estimates_block(by_day, unreadable, why):
             "note": note}
 
 
+# ---- the crypto shadow book (37.17) -------------------------------------------------------------------------------
+
+SHADOW_NOTE = ("paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows "
+               "nothing about skill")
+
+
+def shadow_ok(blk):
+    """True when a day file's `shadow` block (not null) has the fields this block reads."""
+    return (isinstance(blk, dict) and blk.get("recorded") is True and blk.get("hypothetical") is True
+            and all(_num_or_none(blk.get(k)) for k in ("shadow_result_usd", "actual_result_usd", "difference_usd")))
+
+
+def shadow_block(by_day, unreadable, why):
+    """The week's shadow book, worked from the day files' `shadow` blocks alone: for each day with a shadow file the
+    shadow result, the actual result and the difference (shadow less actual) in dollars, and the sums with the count each
+    rests on. `by_day` is {date: block or None} of the blocks already checked (None for a day whose block is null); None
+    when no day file carried the key. A week with no shadow file is null with a reason ("not recorded"), never zero.
+    Hypothetical and record-only: it feeds no other block and no rule."""
+    nulls = {k: None for k in ("sum_shadow_usd", "sum_actual_usd", "sum_difference_usd", "n_shadow", "n_actual", "n_difference")}
+    base = {"hypothetical": True, "record_only": True, "unreadable": unreadable, "note": SHADOW_NOTE}
+    if by_day is None:
+        return {**nulls, **base, "days": 0, "items": [], "why": why}
+    rec = {d: b for d, b in by_day.items() if b is not None}
+    if not rec:
+        return {**nulls, **base, "days": 0, "items": [], "why": "not recorded: no day of the week has a shadow file"}
+    items = [{"date": d, **{k: rec[d].get(k) for k in ("shadow_result_usd", "actual_result_usd", "difference_usd")}}
+             for d in sorted(rec)]
+
+    def total(key):
+        v = [i[key] for i in items if i[key] is not None]
+        return (round(sum(v), 2) if v else None), len(v)
+    ss, n_s = total("shadow_result_usd")
+    sa, n_a = total("actual_result_usd")
+    sd, n_d = total("difference_usd")
+    return {"days": len(rec), "sum_shadow_usd": ss, "n_shadow": n_s, "sum_actual_usd": sa, "n_actual": n_a,
+            "sum_difference_usd": sd, "n_difference": n_d, "items": items, "why": None, **base}
+
+
 # ---- the whole ---------------------------------------------------------------------------------------------------
 
 def build(read):

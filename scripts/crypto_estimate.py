@@ -213,17 +213,25 @@ def _estimate(a, d):
     state = pot.from_ledger(a.ledger, cfg, now)
     if not state.ok:
         return {**failed, "outcome": "failed", "error": "ledger_unreadable", "reason": state.reason}, 1
-    held = state.positions_by_symbol()
+    best, codes, why = _check_best(a, cfg, {})     # the argument checks first: a refusal reads no price
+    if codes:
+        return {**failed, "outcome": "refused", "codes": codes, "reasons": why}, 1
+    records = list(Ledger(a.ledger))
+    lots, targets = _lots(records, cfg), _targets(records, cfg)
+    trade = d.trade or cdata.latest_trade
+    rows, held = [], {}
+    for p in state.positions:
+        row = _held_row(p, lots.get(p.symbol), targets.get(p.symbol), now, trade, cfg.fee_taker_bps)
+        # a fee remainder is not a held coin (the coin's spec is not read here: the notional fallback of the shared rule)
+        if row["price"] is not None and pot.is_dust_by_notional(p.qty, row["price"], cfg.min_order_notional_usd):
+            continue
+        rows.append(row)
+        held[p.symbol] = p
     best, codes, why = _check_best(a, cfg, held)
     if codes:
         return {**failed, "outcome": "refused", "codes": codes, "reasons": why}, 1
     if not held and best["symbol"] is None:
         return {**failed, "outcome": "nothing_to_log"}, 0
-    records = list(Ledger(a.ledger))
-    lots, targets = _lots(records, cfg), _targets(records, cfg)
-    trade = d.trade or cdata.latest_trade
-    rows = [_held_row(p, lots.get(p.symbol), targets.get(p.symbol), now, trade, cfg.fee_taker_bps)
-            for p in state.positions]
     line = {"kind": "estimate", "estimate": True, "date": stamp[:10], "at_utc": stamp, "fee_taker_bps": cfg.fee_taker_bps,
             "held": rows, "best": best, "notes": NOTES}
     try:
