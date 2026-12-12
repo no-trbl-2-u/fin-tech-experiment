@@ -92,6 +92,7 @@ class Deps:
     trade: object = None        # (symbol) -> data.latest_trade's dict
     coins: object = None        # (cfg, env) -> {symbol: CoinSpec}; raises when the asset list cannot be read
     news_client: object = None  # (env) -> (client or None, why)
+    news_request: object = None  # (**fields) -> the request object; None means alpaca-py's NewsRequest (imported lazily)
     cache_path: object = CACHE_PATH
     config_path: object = cconfig.CONFIG_PATH
     limits_path: object = cconfig.LIMITS_PATH
@@ -203,8 +204,10 @@ def cmd_news(a, d, env, now):
     if client is None:
         out.update({"news_available": False, "reason": why, "items": []})
         return out
-    from alpaca.data.requests import NewsRequest  # pragma: no cover - the fake client ignores the request type
-    res = client.get_news(NewsRequest(symbols=a.symbol, start=now - timedelta(hours=a.hours), end=now,
+    make = d.news_request
+    if make is None:  # pragma: no cover - tests inject a builder so the real package is never imported in-process
+        from alpaca.data.requests import NewsRequest as make
+    res = client.get_news(make(symbols=a.symbol, start=now - timedelta(hours=a.hours), end=now,
                                       limit=NEWS_LIMIT, sort="desc"))
     raw = (res.data if hasattr(res, "data") else res).get("news", [])
     items = []

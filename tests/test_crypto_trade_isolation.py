@@ -509,6 +509,7 @@ def broker(tmp_path):
     cl = FakeClient()
     br = aa.AlpacaPaperBroker(ledger_mod.Ledger(tmp_path / "l.jsonl"), relaxed_limits(), 10_000, client=cl, env=ENV,
                               stop_path=tmp_path / "NOSTOP")
+    br._filter_builder = lambda **k: NS(**k)      # the real filter is an alpaca-py class; never import it in-process
     return br, cl
 
 
