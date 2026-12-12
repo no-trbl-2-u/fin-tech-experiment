@@ -223,6 +223,56 @@ def test_scan_ranks_by_dollar_volume_and_writes_cache(tmp_path):
     assert json.loads(cache.read_text())["symbols"] == ["BTC/USD", "ETH/USD", "SOL/USD"]
 
 
+def test_scan_prints_scan_top_from_the_config_and_top_overrides_it(tmp_path):
+    """A?cpt-scan-wide: no --top prints config scan_top coins; --top N still overrides; the width is read, not retyped."""
+    n = 30
+    syms = [f"C{i:02d}/USD" for i in range(n)]
+    book = {s: rows(12, c="101", v=str(i + 1)) for i, s in enumerate(syms)}
+    width = cconfig.load().scan_top
+    code, o = run(["scan"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s])
+    assert code == 0 and len(o["top"]) == min(width, n) and o["coins_considered"] == n
+    assert o["top"][0]["rank"] == 1 and o["top"][-1]["rank"] == len(o["top"])
+    code, o = run(["scan", "--top", "3"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s])
+    assert code == 0 and len(o["top"]) == 3
+    cfg = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+    cfg["scan_top"] = 4
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    code, o = run(["scan"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s], config_path=p)
+    assert code == 0 and len(o["top"]) == 4 and o["scan_top"] == 4
+    code, o = run(["scan", "--top", "2"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s], config_path=p)
+    assert len(o["top"]) == 2
+    cfg["scan_top"] = 500                      # wider than the coin list: all of the ranked coins, no error
+    p.write_text(yaml.safe_dump(cfg))
+    code, o = run(["scan"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s], config_path=p)
+    assert code == 0 and len(o["top"]) == n
+    cfg["scan_top"] = 0                        # a bad width is refused, as the config refuses it
+    p.write_text(yaml.safe_dump(cfg))
+    code, o = run(["scan"], coins=coins_fake(syms), bars=lambda s, a, b, tf: book[s], config_path=p)
+    assert code == 1 and "scan_top" in o["error"]
+
+
+def test_scan_top_is_in_the_config_alone_and_the_skill_names_no_number():
+    """The width's number lives in config/crypto_daytrade.yaml only: not in the script, the loader or the skill."""
+    width = str(cconfig.load().scan_top)
+    for p in (ROOT / "scripts" / "crypto_data.py", ROOT / "engine" / "cryptotrade" / "config.py"):
+        src = p.read_text(encoding="utf-8")
+        assert not re.search(rf"(?<![\w.]){width}(?![\w.])", src), p
+        assert not re.search(r"--top\W+10\b|default=10\b", src), p
+    assert not re.search(r"--top", SKILL)
+    for m in re.finditer(r"scan_top|scan\b[^.\n]*", SKILL):
+        assert not re.search(rf"\b{width}\b|\b10\b", m.group(0)), m.group(0)
+    f = " ".join(section("Finding coins").split())
+    assert "`crypto_data.py scan`" in f and "with no number" in f
+    assert "`scan_top` in `config/crypto_daytrade.yaml`" in f
+    assert "Any coin it lists may be traded" in f
+    c = " ".join(section(CANDIDATES).split())
+    assert "`--scan-rank` is the coin's place in the `scan` list" in c and "1 is the first" in c
+    assert [n for n, _p, a, _l in commands() if n == "crypto_data.py" and a[0] == "scan"] == ["crypto_data.py"]
+    scan_line = next(a for n, _p, a, _l in commands() if n == "crypto_data.py" and a[0] == "scan")
+    assert scan_line == ["scan"]
+
+
 def test_scan_requests_the_last_hour_of_5min_bars():
     seen = []
     run(["scan"], coins=coins_fake(["BTC/USD"]), bars=lambda s, a, b, tf: seen.append((a, b, tf)) or rows(3))

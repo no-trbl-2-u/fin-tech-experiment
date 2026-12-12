@@ -75,10 +75,29 @@ def test_the_session_and_entry_windows():
     ({"stablecoins": []}, "stablecoins"),
     ({"quantity_decimals": 0}, "quantity_decimals"),
     ({"stop_limit_band_pct": 60}, "under 50"),
+    ({"scan_top": 0}, "scan_top"),
+    ({"scan_top": -3}, "scan_top"),
+    ({"scan_top": 2.5}, "scan_top"),
+    ({"scan_top": True}, "scan_top"),
+    ({"scan_top": "25"}, "scan_top"),
+    ({"scan_top": None}, "scan_top"),
+    ({"scan_top": KeyError}, "missing keys"),
 ])
 def test_the_loader_refuses(tmp_path, over, msg):
     with pytest.raises(cc.CryptoTradeConfigError, match=msg):
         cc.load(_write(tmp_path, **over))
+
+
+def test_scan_top_is_a_width_with_the_default_25_and_is_no_limit(tmp_path):
+    """A?cpt-scan-wide: one key, a whole number of coins the scan lists; no limit changes with it."""
+    c = cc.load()
+    assert c.scan_top == 25 and isinstance(c.scan_top, int)
+    assert "scan_top" in cc.KEYS
+    assert yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text())["scan_top"] == 25
+    assert cc.load(_write(tmp_path, scan_top=1)).scan_top == 1
+    # the limits are as they were: the width touches none of them
+    assert (c.pot_usd, c.risk_per_trade_pct, c.max_position_pct, c.max_trades_per_day) == (2000.0, 0.5, 50.0, None)
+    assert (c.session_start, c.session_end, c.last_entry, c.flat_from) == (time(13), time(21), time(20, 30), time(23, 55))
 
 
 def test_the_stock_pot_config_is_unchanged():

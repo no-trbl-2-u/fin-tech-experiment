@@ -27,7 +27,7 @@ The session runs 13:00 to 21:00 UTC. The last entry is 20:30 UTC: after it, no n
 Read-only data (no key needed for the prices):
 
 ```
-python3 scripts/crypto_data.py scan --top 10
+python3 scripts/crypto_data.py scan
 python3 scripts/crypto_data.py bars BTC/USD --minutes 120
 python3 scripts/crypto_data.py quote BTC/USD
 python3 scripts/crypto_data.py news BTC/USD --hours 24
@@ -61,7 +61,7 @@ python3 scripts/crypto_report.py
 
 ## Finding coins
 
-Run `crypto_data.py scan --top 10` and list the candidates (dollar volume and % move over the last 60 minutes on 5-minute bars). Any coin it lists may be traded. If the scan says `coin_source: "cache"`, the coin list is from the last scan: say so in the note. Then, for the coins you may trade, read `bars` and `quote`. The bar that started within the last five minutes is not closed: ignore it. Scan again later if the day is quiet; poll no faster than once a minute.
+Run `crypto_data.py scan` with no number and list the candidates (dollar volume and % move over the last 60 minutes on 5-minute bars). How many coins it lists is `scan_top` in `config/crypto_daytrade.yaml`; give it no number. Any coin it lists may be traded. If the scan says `coin_source: "cache"`, the coin list is from the last scan: say so in the note. Then, for the coins you may trade, read `bars` and `quote`. The bar that started within the last five minutes is not closed: ignore it. Scan again later if the day is quiet; poll no faster than once a minute.
 
 ## Helpers
 
@@ -89,7 +89,7 @@ python3 scripts/crypto_order.py candidates add --symbol XRP/USD --outcome skippe
 
 - Record a candidate when its fate is known, not before: `--outcome taken` after the `buy` came back with an order sent (in the dry session, after a dry `buy`); `--outcome skipped` with `--reason` the moment you drop the coin; `--outcome refused` with `--refusal-code` set to the first of the `codes` of a refused `buy`. A taken or refused candidate has no `--reason`; a skipped one has no `--refusal-code`.
 - `--reason` is one of exactly these codes, and no other word: `halt`, `legal`, `spread`, `no_setup`, `helper_unreadable`, `cap`, `time`. Pick the nearest one: a halt, a hack, an exploit or a delisting (`halt`), a legal or regulatory item (`legal`), a spread too wide (`spread`), no setup (`no_setup`), a helper answer that could not be read (`helper_unreadable`), a limit of the pot or the trade count (`cap`), the time of day (`time`). The closed list also holds `offering`, `deal` and `earnings_to_come`; they do not fit a coin, so do not use them. A code outside the list is refused and writes nothing.
-- `--scan-rank` is the coin's place in the `scan --top 10` list (1 is the first), left out when it did not come from the scan.
+- `--scan-rank` is the coin's place in the `scan` list (1 is the first), left out when it did not come from the scan.
 - Record each helper's answer in the same call as its coin's candidate line, with all of `--helper-verdict`, `--helper-model` and `--helper-seconds`. The verdict is `go` for a helper's `pass`, `no_go` for `skip` and `unclear` for `unreadable` or an answer you cannot use. `--helper-model` is the model the helper ran on. `--helper-seconds` is the time from starting the helper to its answer. `--helper-reread-agreed` is `yes` when your own read of its `items` agreed with its verdict, `no` when it did not, and left out when you did not re-read them.
 - A bad record is refused with a JSON error and exit 1, and nothing is written. Fix the option once and run it again; if it fails again, say so in the note and go on.
 - `candidates add` never comes before a `buy` and never holds one up: run it after the order cycle of a taken coin, and never wait on it. A failure of `candidates add` is not a reason to stop entering, and it is not a failure in the sense of the section "When a command fails".
