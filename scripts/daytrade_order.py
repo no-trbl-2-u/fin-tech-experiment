@@ -6,6 +6,7 @@
   python3 scripts/daytrade_order.py candidates add --symbol SYMBOL --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
+  python3 scripts/daytrade_order.py departures add --step STEP --did WHAT --why REASON
 
 Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
 decision record and sends one bracket (entry, stop, target) to the Alpaca PAPER endpoint, and it fails closed:
@@ -32,6 +33,11 @@ by no other means.
            append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change what `buy`,
            `status` or `refresh` do. A bad record (an unknown reason code, a missing refusal code, a field outside the
            shape) is refused with a JSON error, exit 1, and nothing is written.
+
+  departures add  appends one line (time, step, what was done instead, why) to results/daytrade/departures/<DATE>.jsonl
+           whenever the session departs from a step of the skill (ADR-0062 item 6). A pure local file append like
+           `candidates add`: no broker, no key, no ledger, no config, and it never holds an order up. An empty field is
+           refused with a JSON error, exit 1, and nothing is written. Logging a departure is not permission for it.
 
 Exit codes: 0 an order was sent, a dry run completed, or a read command worked; 1 a refusal or a failure that sent
 nothing (or may have sent: see `send_failed`); 2 a usage error or an unexpected error.
@@ -61,6 +67,7 @@ from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
 from engine.daytrade.calllog import logged  # noqa: E402
 from engine.daytrade import candidates as dtcandidates  # noqa: E402
+from engine.daytrade import departures as dtdepartures  # noqa: E402
 from engine.daytrade import decision as dec  # noqa: E402
 from engine.daytrade import pot  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -106,6 +113,12 @@ def _parser():
     ca.add_argument("--helper-model", default=None)
     ca.add_argument("--helper-seconds", type=float, default=None)
     ca.add_argument("--helper-reread-agreed", choices=("yes", "no"), default=None)
+    dp = sub.add_parser("departures")
+    dsub = dp.add_subparsers(dest="departures_command", required=True, parser_class=_Parser)
+    da = dsub.add_parser("add")
+    da.add_argument("--step", required=True, help="the skill step departed from")
+    da.add_argument("--did", required=True, help="what was done instead")
+    da.add_argument("--why", required=True, help="the reason")
     return ap
 
 
@@ -127,6 +140,7 @@ class Deps:
     limits_path: object = dtconfig.LIMITS_PATH
     stop_path: object = DEFAULT_STOP_PATH
     candidates_dir: object = None     # where `candidates add` writes; default engine.daytrade.candidates.CANDIDATES_DIR
+    departures_dir: object = None     # where `departures add` writes; default engine.daytrade.departures.DEPARTURES_DIR
 
 
 def _fill_deps(d, env):
@@ -148,7 +162,7 @@ def _fill_deps(d, env):
         return data.quote(ctx(), symbol)
     return Deps(now=d.now or (lambda: datetime.now(UTC)), clock=d.clock or real_clock, quote=d.quote or real_quote,
                 make_broker=d.make_broker or default_broker, config_path=d.config_path, limits_path=d.limits_path,
-                stop_path=d.stop_path, candidates_dir=d.candidates_dir)
+                stop_path=d.stop_path, candidates_dir=d.candidates_dir, departures_dir=d.departures_dir)
 
 
 # ---- small helpers -----------------------------------------------------------------------------------------------------
@@ -574,16 +588,41 @@ def _candidates_add(a, d):
             "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
 
 
+# ---- departures add --------------------------------------------------------------------------------------------------------
+
+def _departures_add(a, d):
+    """Append one departure record (ADR-0062 item 6). Touches no broker, key, ledger, config, pot or limit, and is never
+    a reason to hold an order up. Logging a departure is not permission for it."""
+    now = d.now()
+    fail = {"command": "departures", "outcome": "invalid", "error": "departure_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        record = dtdepartures.build(_stamp(now), a.step, a.did, a.why)
+    except dtdepartures.DepartureError as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = dtdepartures.append(record, d.departures_dir or dtdepartures.DEPARTURES_DIR, record["time"][:10])
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "departures", "outcome": "recorded", "written": True, "file": shown, "lines": 1,
+            "step": a.step, "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'candidates'))
+@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'candidates', 'departures'))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
         a = _parser().parse_args(argv)
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
-        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "candidates": _candidates_add}[a.command]
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "candidates": _candidates_add,
+                   "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2
