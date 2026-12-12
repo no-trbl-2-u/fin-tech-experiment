@@ -110,3 +110,73 @@ def test_the_departures_module_imports_no_broker_network_or_ledger():
     src = (ROOT / "engine" / "daytrade" / "departures.py").read_text(encoding="utf-8")
     for bad in ("alpaca", "requests", "urllib", "socket", "ledger", "broker", "os.environ"):
         assert not re.search(rf"^\s*(?:import|from)\s+\S*{bad}", src, re.M), bad
+
+
+# ---- the day's analytics carry the lines under `departures` ---------------------------------------------------------------
+
+import test_daytrade_analytics as ax  # noqa: E402   the analytics fixtures: a world with a ledger and fake bars
+
+LINE_A = {"time": "2026-12-10T14:50:00Z", "step": "6 Exit plan", "did": "stop at the range low", "why": "midpoint too tight"}
+LINE_B = {"time": "2026-12-10T15:05:00Z", "step": "5 Entry", "did": "entered at 09:50", "why": "line\nbreak   ok"}
+
+
+def put_departures(world, lines, day=ax.DAY):
+    d = world.out / "departures"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{day}.jsonl").write_text("".join(
+        (x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines), encoding="utf-8")
+
+
+def test_the_days_analytics_carry_the_departure_lines_in_file_order(tmp_path):
+    w = ax.World(tmp_path)
+    put_departures(w, [LINE_A, LINE_B])
+    code, res = w.run()
+    assert code == 0 and res["departures"] == 2
+    assert w.rec()["departures"] == [LINE_A, LINE_B]
+    assert w.rec()["missing"] == [] or all(m["field"] != "departures" for m in w.rec()["missing"])
+
+
+def test_no_departures_file_is_an_empty_list_and_no_missing_row(tmp_path):
+    w = ax.World(tmp_path)
+    code, res = w.run()
+    assert code == 0 and res["departures"] == 0
+    rec = w.rec()
+    assert rec["departures"] == [] and all(m["field"] != "departures" for m in rec["missing"])
+
+
+def test_a_bad_line_is_left_out_and_named_in_missing(tmp_path):
+    w = ax.World(tmp_path)
+    put_departures(w, [LINE_A, "not json", json.dumps({**LINE_B, "why": ""}), json.dumps({**LINE_B, "extra": 1}), LINE_B])
+    code, _ = w.run()
+    rec = w.rec()
+    assert code == 0 and rec["departures"] == [LINE_A, LINE_B]
+    assert [m["where"] for m in rec["missing"] if m["field"] == "departures"] == [
+        "departures line 2", "departures line 3", "departures line 4"]
+
+
+def test_departures_change_no_other_byte_of_the_days_analytics(tmp_path):
+    (tmp_path / "a").mkdir(), (tmp_path / "b").mkdir()
+    a, b = ax.World(tmp_path / "a"), ax.World(tmp_path / "b")
+    put_departures(b, [LINE_A, LINE_B])
+    a.run(), b.run()
+    ra, rb = a.rec(), b.rec()
+    ra.pop("departures"), rb.pop("departures")
+    assert ra == rb
+
+
+def test_a_departures_dir_option_reads_that_folder(tmp_path):
+    w = ax.World(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / f"{ax.DAY}.jsonl").write_text(json.dumps(LINE_A) + "\n", encoding="utf-8")
+    code, _ = w.run("--departures-dir", str(other))
+    assert code == 0 and w.rec()["departures"] == [LINE_A]
+
+
+def test_the_record_the_command_writes_is_the_record_the_analytics_read(tmp_path):
+    w = ax.World(tmp_path)
+    deps = cli.Deps(now=lambda: datetime(2026, 12, 10, 14, 45, tzinfo=timezone.utc), departures_dir=w.out / "departures")
+    out = io.StringIO()
+    assert cli.main(["departures", "add", "--step", "s", "--did", "d\nd", "--why", "w"], env={}, out=out, deps=deps) == 0
+    w.run()
+    assert w.rec()["departures"] == [{"time": "2026-12-10T14:45:00Z", "step": "s", "did": "d\nd", "why": "w"}]
