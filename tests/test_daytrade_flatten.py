@@ -504,27 +504,27 @@ def _alert_ledger(world):
 
 
 def test_alerts_py_turns_the_alert_record_into_one_issue_with_a_stable_key(world, tmp_path):
-    import alerts
+    import daytrade_alerts as alerts
     path = _alert_ledger(world)
     recs = alerts.read_records(str(path))
-    s = alerts.summarize_ledger(recs, flatten=True, experiment="DT-0001")
+    s = alerts.summarize(recs, experiment="DT-0001")
     title, body, key = alerts.build(s)
     assert "flatten-failed" in title and key in title and "left_open" in body
-    s2 = alerts.summarize_ledger(recs + [{"seq": 999, "kind": "note", "payload": {
+    s2 = alerts.summarize(recs + [{"seq": 999, "kind": "note", "payload": {
         "msg": "flatten_alert", "outcome": "failed", "codes": ["clock_unreadable"], "left_orders": 0,
-        "left_positions": 0}}], flatten=True, experiment="DT-0001")
+        "left_positions": 0}}], experiment="DT-0001")
     assert alerts.build(s2)[2] == key                       # the next day's failure adds a comment, not an issue
-    only_flatten = alerts.summarize_ledger(recs, flatten=True)
-    assert alerts.alert_kinds(only_flatten) == ["flatten-failed"]   # the run's refusals and fills do not add kinds
+    only_flatten = alerts.summarize(recs)
+    assert alerts.kinds(only_flatten) == ["flatten-failed"]   # the run's refusals and fills do not add kinds
 
 
 def test_alerts_py_flatten_mode_alerts_on_a_failed_run_with_no_record(tmp_path):
-    import alerts
-    s = alerts.summarize_ledger([], flatten=True, failed=True)
+    import daytrade_alerts as alerts
+    s = alerts.summarize([], failed=True)
     title, body, key = alerts.build(s)
-    assert alerts.alert_kinds(s) == ["flatten-failed"]
-    assert key == alerts.build(alerts.summarize_ledger([], flatten=True, failed=True, reasons=["run-cancelled"]))[2]
-    assert alerts.build(alerts.summarize_ledger([], flatten=True)) is None
+    assert alerts.kinds(s) == ["flatten-failed"]
+    assert key == alerts.build(alerts.summarize([], failed=True, reasons=["run-cancelled"]))[2]
+    assert alerts.build(alerts.summarize([])) is None
 
 
 # ---- A10: exits non-zero when anything is left ---------------------------------------------------------------------
@@ -942,3 +942,16 @@ def test_the_workflow_script_step_passes_the_dry_flag_only_when_asked():
 def test_the_workflow_passes_workflow_lint():
     r = subprocess.run(["node", "scripts/workflow-lint.mjs"], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_daytrade_alerts_cli_writes_the_issue_files_for_a_failed_flatten_and_nothing_for_a_clean_one(world, tmp_path):
+    import daytrade_alerts as alerts
+    path = _alert_ledger(world)
+    t, b = tmp_path / "t.txt", tmp_path / "b.txt"
+    assert alerts.main(["--ledger", str(path), "--title-out", str(t), "--body-out", str(b)]) == 0
+    assert "flatten-failed" in t.read_text() and "left_open" in b.read_text()
+    t.unlink()
+    clean = tmp_path / "clean.jsonl"
+    clean.write_text("")
+    assert alerts.main(["--ledger", str(clean), "--title-out", str(t), "--body-out", str(b)]) == alerts.NO_ALERT
+    assert not t.exists()
