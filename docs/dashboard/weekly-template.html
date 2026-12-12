@@ -325,6 +325,19 @@ function estimatesView(d){
     (d.unreadable?d.unreadable+" day block(s) could not be read. ":"")+"The estimate is a record only, on the latest trade price after the sell fee; it feeds no rule or limit and the session acts on none of it.");
 }
 
+function shadowView(d){
+  if(!d) return "";                               // the stock track has no shadow block
+  if(d.days===0||d.sum_shadow_usd==null&&d.sum_actual_usd==null) return notRec("Shadow book (hypothetical)", d.why||"not recorded");
+  function sum(v,n,lab){return tile(lab, v, susd, null, "no figure in these days", true, isNum(n)?"n = "+n:null);}
+  var lis=(d.items||[]).map(function(i){
+    return '<li>'+esc(i.date.slice(5)+": shadow "+(isNum(i.shadow_result_usd)?susd(i.shadow_result_usd):NK)+", actual "+
+      (isNum(i.actual_result_usd)?susd(i.actual_result_usd):NK)+", difference "+(isNum(i.difference_usd)?susd(i.difference_usd):NK))+'</li>';});
+  return card("Shadow book (hypothetical)", sum(d.sum_shadow_usd,d.n_shadow,"Shadow, week")+sum(d.sum_actual_usd,d.n_actual,"Actual, week")+
+    sum(d.sum_difference_usd,d.n_difference,"Difference (shadow less actual)")+
+    (lis.length?'<ul>'+lis.join("")+'</ul>':'<p class="empty">no day with a shadow book</p>'),
+    (d.unreadable?d.unreadable+" day block(s) could not be read. ":"")+"Hypothetical, paper-on-paper: the shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill. It feeds no rule or limit.");
+}
+
 function analyticsView(an){
   if(!an) return "";
   if(!an.agent&&!an.decisions&&!an.trades&&!an.what_changed)
@@ -333,7 +346,8 @@ function analyticsView(an){
     '<h2 class="under">Trades, in detail</h2>'+tradesView(an.trades,an)+'<h2 class="under">What changed</h2><div class="charts">'+changedView(an.what_changed,an)+'</div>'+
     '<h2 class="under">Departures from the skill</h2><div class="charts">'+departuresView(an.departures)+'</div>'+
     '<h2 class="under">Sold early</h2><div class="charts">'+soldEarlyView(an.sold_early)+'</div>'+
-    (an.estimates?'<h2 class="under">Estimates</h2><div class="charts">'+estimatesView(an.estimates)+'</div>':"");
+    (an.estimates?'<h2 class="under">Estimates</h2><div class="charts">'+estimatesView(an.estimates)+'</div>':"")+
+    (an.shadow?'<h2 class="under">Shadow book</h2><div class="charts">'+shadowView(an.shadow)+'</div>':"");
 }
 
 function noRecord(t){return '<div class="norec"><strong>No record:</strong> '+esc(t.reason||"no reason given")+'</div>';}
