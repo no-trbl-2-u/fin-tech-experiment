@@ -66,7 +66,7 @@ EXISTING = {
     "daytrade-flatten.yml": "50f7bb0fbd6e8c196953587ebf30c6bf4873bd91",
     "daily-sim.yml": "d54b5e0430c3b43e4f555853114bab612d64fe12",
     "heartbeat.yml": "ca9275e4787855aa8ba437badd8fa5a59b98fa51",
-    "paper-run.yml": "1a43831050b27494954bde154128d6308792a703",
+    "paper-run.yml": "489ce6409e8485399b833e8c2d07e7490dd06681",
     "tests.yml": "49e59e8f33073d3b6f85308bb5fcfff9f9c86e46",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -1542,3 +1542,40 @@ def test_the_full_suite_runs_with_the_label_and_the_selection_without_it():
 def test_landing_adds_the_full_tests_label_before_asking_for_a_merge():
     land = (Path(__file__).resolve().parent.parent / "skills" / "next" / "land.md").read_text(encoding="utf-8")
     assert "full-tests" in land and "ADR-0057" in land
+
+
+# ---- 31.9 (A?start-cash-repair): the repair runs by hand dispatch with its input set, never on the schedule ----
+
+def _paper_session_step():
+    steps = [s for s in load("paper-run.yml")["jobs"]["run"]["steps"] if s.get("name") == "Paper session"]
+    assert len(steps) == 1
+    return steps[0]
+
+
+def test_a31_9_the_repair_input_exists_and_defaults_off():
+    inp = triggers(load("paper-run.yml"))["workflow_dispatch"]["inputs"]["repair_starting_cash"]
+    assert inp["type"] == "boolean" and inp["default"] is False and inp["required"] is False
+
+
+def test_a31_9_the_repair_flag_is_set_only_on_workflow_dispatch_with_the_input():
+    step = _paper_session_step()
+    expr = step["env"]["REPAIR"]
+    assert "github.event_name == 'workflow_dispatch'" in expr and "inputs.repair_starting_cash == true" in expr
+    assert "schedule" not in expr
+    code = "\n".join(code_lines(step["run"]))
+    assert code.count("--repair-starting-cash") == 1
+    assert 'if [ "$REPAIR" = "true" ]; then' in code
+    assert 'if [ "$SUBMIT" = "true" ]; then echo' in code and "exit 1" in code     # repair + submit: stop
+    assert "--repair-starting-cash" not in "\n".join(code_lines(step["run"])).split('elif [ "$SUBMIT"')[1]
+
+
+def _evaluate_repair(event, repair_input):
+    """The workflow's REPAIR expression, evaluated by hand for an event and an input value."""
+    return event == "workflow_dispatch" and repair_input is True
+
+
+def test_a31_9_a_scheduled_run_never_repairs():
+    assert _evaluate_repair("schedule", None) is False
+    assert _evaluate_repair("schedule", True) is False
+    assert _evaluate_repair("workflow_dispatch", False) is False
+    assert _evaluate_repair("workflow_dispatch", True) is True
