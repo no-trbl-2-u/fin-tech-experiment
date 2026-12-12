@@ -666,6 +666,7 @@ def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
     # the day-trading modules it does use are the read-only ones
     used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
     assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",
+                    "engine.daytrade.departures", "engine.daytrade.departures.check_line",   # 35.22: a pure record check
                     "engine.daytrade.config.load", "engine.daytrade.pot.compute", "engine.daytrade.report.build"} | \
         {m for m in used if m.startswith(("engine.daytrade.config.", "engine.daytrade.pot.", "engine.daytrade.report."))}
 
@@ -1100,3 +1101,59 @@ def test_A11_the_weekly_script_names_nothing_of_the_pot_and_two_runs_give_the_sa
     assert c1 == c2 == 0
     assert (d1 / f"{WEEK}.json").read_bytes() == (d2 / f"{WEEK}.json").read_bytes()
     assert str(tmp_path) not in (d1 / f"{WEEK}.json").read_text()
+
+
+# ---- plan 35, chunk 35.22 (A?dt-departure-log): the week's departures, their count and their text -------------------------------
+
+DEP1 = {"time": "2026-12-08T14:50:00Z", "step": "6 Exit plan", "did": "stop at the range low", "why": "midpoint too tight"}
+DEP2 = {"time": "2026-12-09T15:05:00Z", "step": "5 Entry", "did": "entered at 09:50", "why": "level setup"}
+
+
+def _with_departures(opts, **by_day):
+    res = Path(opts[opts.index("--stock-results-dir") + 1])
+    for day, lines in by_day.items():
+        p = res / "analytics" / f"2026-12-{day}.json"
+        env = json.loads(p.read_text(encoding="utf-8"))
+        env["departures"] = lines
+        p.write_text(json.dumps(env), encoding="utf-8")
+
+
+def test_35_22_the_week_shows_the_departures_count_and_text_in_day_order(tmp_path):
+    opts = records(tmp_path)
+    _with_departures(opts, **{"09": [DEP2], "08": [DEP1, {**DEP1, "why": "second\nline"}]})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 3 and d["unreadable"] == 0 and d["days"] == 2
+    assert d["items"][0] == {"date": "2026-12-08", **DEP1} and d["items"][2] == {"date": "2026-12-09", **DEP2}
+    assert d["items"][1]["why"] == "second\nline"
+    assert d["why"] is None
+
+
+def test_35_22_analytics_with_no_departure_is_a_count_of_zero_and_old_files_without_the_key_are_not_recorded(tmp_path):
+    opts = records(tmp_path)
+    d = stock_ana(tmp_path, *opts)["departures"]                  # the fixture files carry no `departures` key
+    assert d["count"] is None and d["items"] == [] and "no departures key" in d["why"]
+    _with_departures(opts, **{"08": [], "09": []})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 0 and d["items"] == [] and d["why"] is None
+
+
+def test_35_22_a_line_that_is_not_a_departure_record_is_counted_unreadable_and_not_shown(tmp_path):
+    opts = records(tmp_path)
+    _with_departures(opts, **{"08": [DEP1, {**DEP1, "why": ""}, "text", {**DEP1, "extra": 1}]})
+    d = stock_ana(tmp_path, *opts)["departures"]
+    assert d["count"] == 1 and d["unreadable"] == 3 and [i["why"] for i in d["items"]] == ["midpoint too tight"]
+
+
+def test_35_22_departures_move_no_other_figure_of_the_week(tmp_path):
+    opts = records(tmp_path)
+    before = stock_ana(tmp_path, *opts)
+    _with_departures(opts, **{"08": [DEP1]})
+    after = stock_ana(tmp_path, *opts)
+    for k in ("agent", "decisions", "trades", "what_changed", "min_trades"):
+        assert after[k] == before[k], k
+
+
+def test_35_22_the_weekly_page_draws_the_departures():
+    html = (ROOT / "docs" / "dashboard" / "weekly-template.html").read_text(encoding="utf-8")
+    assert "function departuresView(" in html and "an.departures" in html
+    assert "Departures from the skill" in html
