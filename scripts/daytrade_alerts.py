@@ -21,8 +21,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from alerts import MAX_ITEMS, NO_ALERT, REASONS, read_records, scrub  # noqa: E402
+from engine.daytrade.calllog import logged  # noqa: E402
 
 KIND = "flatten-failed"
 TITLE_PREFIX = "daytrade flatten alert"
@@ -85,6 +87,7 @@ def _gh_output(**kv):
                 f.write(f"{k}={v}\n")
 
 
+@logged("daytrade_alerts", subcommands=())
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--ledger")
