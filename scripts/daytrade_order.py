@@ -3,6 +3,8 @@
   python3 scripts/daytrade_order.py [--ledger PATH] status
   python3 scripts/daytrade_order.py [--ledger PATH] buy --decision decision.json [--dry]
   python3 scripts/daytrade_order.py [--ledger PATH] refresh
+  python3 scripts/daytrade_order.py [--ledger PATH] sell --symbol SYMBOL --reason TEXT [--cash-for SYMBOL|"none yet"]
+        --input KIND REF TIME [--input KIND REF TIME ...] [--qty N]
   python3 scripts/daytrade_order.py candidates add --symbol SYMBOL --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
@@ -28,6 +30,27 @@ by no other means.
            target leg when one fills); prints what changed. Run it before `buy` and after a position may have
            exited.
 
+  sell     (ADR-0062) the ONE way the session sells: the whole of a position the pot holds, on its own judgment, to
+           free cash. `--reason` (the session's own words) and at least one `--input` (what it read) are mandatory;
+           `--cash-for` names the trade the cash is for (default "none yet"). `--qty` is optional and refused unless
+           it is the whole position. Refuses, sends and cancels nothing, writes a `refusal` record, prints the reasons
+           and exits 1 when: the record is invalid; the market is closed; it is before the entry time or inside the
+           flatten's hold (from the flat-by time, when the flatten job writes the ledger); a latch is set (halt, daily
+           loss stop or de-risk); the STOP flag is set; the pot holds no such position, or not a whole number of
+           shares, or `--qty` is not all of it; the ledger and the broker do not show the same quantity (run
+           refresh); a dt- order of the symbol other than its two bracket legs is still open; the quote is missing,
+           stale or crossed; the position has no stop to measure R against; the governor refuses; the config, limits
+           or ledger cannot be read. Otherwise, in this order: the decision record goes into the ledger FIRST (kind
+           `decision`, action `sell`: the position's result so far in dollars and in R from the bid, the trade the cash
+           is for, the inputs, the client order id `dt-<date>-s-<n>-<uuid>`); the position's open bracket legs are
+           cancelled (the target first, the stop last; a leg the broker has already closed counts as cancelled; ANY
+           other failure sends NO sell); the cancels are waited for; one market sell of the whole position is sent
+           (the pot's `dt-` positions only, never more than the smaller of what the ledger and the broker show); it
+           is followed to a final state and its fills are recorded. If the legs are gone and the sell then fails, is
+           refused, fills in part or does not fill in time, the position is left WITHOUT A STOP: outcome
+           `unprotected`, code `position_unprotected` (with the cause), exit 1, `unprotected: true`, a `warning`, and a
+           `sell_unprotected` note in the ledger. Nothing here can re-place a stop, so the flatten (flat-by time)
+           sells what is left, or `sell` is run again for what is left.
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
            results/daytrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A7). A pure local file
            append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change what `buy`,
@@ -50,10 +73,12 @@ import argparse
 import json
 import os
 import sys
+import time as _time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -62,7 +87,8 @@ sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
 from engine import analytics_shapes  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, BracketOrder  # noqa: E402
+from engine.alpaca_adapter import (ALREADY_CLOSED, DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker,  # noqa: E402
+                                   BracketOrder)
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
 from engine.daytrade.calllog import logged  # noqa: E402
@@ -71,6 +97,8 @@ from engine.daytrade import departures as dtdepartures  # noqa: E402
 from engine.daytrade import decision as dec  # noqa: E402
 from engine.daytrade import pot  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.stop import is_stopped  # noqa: E402
+import daytrade_flatten as flatten  # noqa: E402   (sell reuses its ownership check and its wait-for-cancels loop)
 
 UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
@@ -80,6 +108,9 @@ ASK_TOLERANCE_OF_RISK = Decimal("0.10")    # D?daytrade-ask-tolerance: the ask m
 MIN_TOLERANCE = Decimal("0.01")
 QUOTE_MAX_AGE_SECONDS = 60                 # the same line engine.daytrade.data draws for a stale quote
 STALE_MINUTES = 30                         # refresh reports an order open this long as stale (it never cancels)
+SELL_SETTLE_TRIES = 8                      # sell: looks for the cancelled legs to be gone, and for the sell to end ...
+SELL_SETTLE_SECONDS = 2.0                  # ... this far apart (16 s at most each); the flatten's own numbers
+EPS = 1e-9
 
 
 class UsageError(Exception):
@@ -100,6 +131,13 @@ def _parser():
     b.add_argument("--decision", required=True, help="the decision record: a JSON file")
     b.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
     sub.add_parser("refresh")
+    sl = sub.add_parser("sell")
+    sl.add_argument("--symbol", required=True, help="the pot's position to sell, whole")
+    sl.add_argument("--reason", required=True, help="why, in the session's own words (ADR-0062 item 2)")
+    sl.add_argument("--cash-for", default=dec.NONE_YET, help='the symbol of the trade the cash is for, or "none yet"')
+    sl.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
+                    help="what the session read: kind (bars, quote, news, filing, scan, clock), ref, ISO time; repeat")
+    sl.add_argument("--qty", default=None, help="optional; refused unless it is the whole position")
     c = sub.add_parser("candidates")
     csub = c.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
     ca = csub.add_parser("add")
@@ -553,6 +591,300 @@ def _refresh(a, d):
             "new_records": brief, "pot": _pot_summary(state), "fetched_at": _stamp(now)}, 0
 
 
+# ---- sell ------------------------------------------------------------------------------------------------------------------
+
+def _sleep(seconds):
+    _time.sleep(seconds)        # a test replaces this: the fake clock and the fake broker move on instead of waiting
+
+
+class _Attempt:
+    """What a refusal keeps of a sell that was asked for (the shape _refusal reads from a decision error)."""
+    text = None
+
+    def __init__(self, obj):
+        self.obj = obj
+
+
+def _check_sell_time(info, err_type, now, cfg, reasons):
+    """The market is open today, `now` is not before the entry time, and not inside the flatten's hold: from the
+    flat-by time the flatten job writes the pot's ledger, and a second writer would race it."""
+    if info is None:
+        reasons.add("market_closed", f"the market clock could not be read ({err_type}); no sell without it")
+        return None
+    ny = now.astimezone(NY)
+    if info.get("date") != ny.date().isoformat():
+        reasons.add("market_closed", "the market clock answered for another day")
+        return None
+    if not info.get("market_day") or not info.get("is_open"):
+        reasons.add("market_closed", "the market is closed")
+        return None
+    close = _close_of(info)
+    if close is None:
+        reasons.add("market_closed", f"today's close is {info.get('close')!r}, not 16:00 or 13:00")
+        return None
+    flat_by = cfg.flat_by_for(close)
+    if ny.time() < cfg.entry_open:
+        reasons.add("outside_session", f"it is {ny:%H:%M:%S} New York time; the session runs from "
+                                       f"{cfg.entry_open:%H:%M} until {flat_by:%H:%M}")
+    elif ny.time() >= flat_by:
+        reasons.add("flatten_hold", f"it is {ny:%H:%M:%S} New York time; from {flat_by:%H:%M} the flatten job holds "
+                                    "the ledger and sells what is left: no sell by the session")
+    return close
+
+
+def _check_bid(q, reasons):
+    """The bid as a Decimal when the quote is usable (present, not crossed, not stale), else None."""
+    bid, ask = q.get("bid"), q.get("ask")
+    if not (_finite(bid) and _finite(ask)) or bid <= 0 or ask <= 0:
+        reasons.add("quote_unavailable", "the quote has no usable bid and ask")
+        return None
+    if q.get("crossed") or ask < bid:
+        reasons.add("quote_crossed", f"the book is crossed (bid {bid}, ask {ask})")
+        return None
+    age = q.get("quote_age_seconds")
+    if q.get("stale") or not _finite(age) or age > QUOTE_MAX_AGE_SECONDS:
+        reasons.add("quote_stale", f"the quote is {age} s old (the limit is {QUOTE_MAX_AGE_SECONDS} s)")
+        return None
+    return Decimal(repr(float(bid)))
+
+
+def _sell(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r = Reasons()
+        r.add("config_unreadable", cfg_err)
+        ledger = Ledger(a.ledger) if Path(a.ledger).exists() else None
+        return _refusal(a, ledger, dtconfig.FIXED["broker"], r, now)
+    ledger = Ledger(a.ledger)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r = Reasons()
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no sell")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    try:
+        return _sell_checked(a, d, now, cfg, limits, ledger, state)
+    finally:
+        _write_latch_notes(ledger, state, a.ledger)
+
+
+def _sell_checked(a, d, now, cfg, limits, ledger, state):
+    r = Reasons()
+    attempt = {"symbol": a.symbol, "reason": a.reason, "cash_for": a.cash_for,
+               "inputs": [{"kind": k, "ref": ref, "time": t} for k, ref, t in a.input], "written_at": _stamp(now)}
+
+    def refuse(**extra):
+        return _refusal(a, ledger, cfg.broker, r, now, err=_Attempt(attempt), **extra)
+    sd = None
+    try:
+        sd = dec.parse_sell(attempt, now)
+    except dec.DecisionError as e:
+        for p in e.problems:
+            r.add("decision_invalid", p)
+    info, err_type = _market(d, now)
+    close = _check_sell_time(info, err_type, now, cfg, r)
+    if state.halt_latched:
+        r.add("latch", "the drawdown halt is latched: the session does not sell until the owner clears it "
+                       "(the flatten still sells at the flat-by time)")
+    if state.daily_loss_stop:
+        r.add("latch", f"daily_loss_stop: today's loss of ${state.loss_today_usd:.2f} is at the limit "
+                       f"(${state.daily_loss_limit_usd:.2f}); no sell by the session (the flatten still sells)")
+    if state.derisk:
+        r.add("latch", "de-risk is on: no sell by the session (the flatten still sells)")
+    if is_stopped(d.stop_path):
+        r.add("stop_flag", "the STOP flag is set (or unreadable): the sell would be refused after the legs were "
+                           "cancelled, so nothing is cancelled or sent")
+    pos = next((p for p in state.positions if p.symbol == a.symbol), None)
+    if pos is None:
+        r.add("no_position", f"the pot holds no {a.symbol}: nothing to sell")
+    else:
+        if pos.qty < 1 or abs(pos.qty - round(pos.qty)) > EPS:
+            r.add("qty_not_whole", f"the pot's {a.symbol} is {pos.qty:g} shares, not a whole number of shares")
+        if a.qty is not None:
+            try:
+                asked = Decimal(a.qty)
+                ok = asked.is_finite() and abs(float(asked) - pos.qty) <= EPS
+            except Exception:
+                ok = False
+            if not ok:
+                r.add("not_whole_position", f"--qty {a.qty!r} is not the whole position ({pos.qty:g} {a.symbol}): "
+                                            "a sell is the whole position or nothing")
+    if r:
+        return refuse()
+
+    qty = int(round(pos.qty))
+    prefix = cfg.client_order_id_prefix
+    try:
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return refuse()
+    try:
+        orders = broker.open_orders_by_prefix(prefix, now=now)
+        held = broker.positions_by_prefix(prefix, now=now)
+    except Exception as e:
+        r.add("broker_unreadable", f"the pot's orders or positions could not be read ({type(e).__name__}); no sell")
+        return refuse()
+    seen = held.get(a.symbol, {}).get("qty", 0.0)
+    if abs(seen - pos.qty) > EPS:
+        r.add("position_mismatch", f"the ledger shows {pos.qty:g} {a.symbol} and the broker {seen:g}: run refresh "
+                                   "and look again; no sell until they agree")
+    mine = [o for o in orders if o["symbol"] == a.symbol and flatten._mine(o, prefix)]
+    legs = [o for o in mine if o["is_leg"]]
+    other = [o for o in mine if not o["is_leg"]]
+    if other:
+        r.add("order_open", f"a dt- order of {a.symbol} other than its bracket legs is still open "
+                            f"({', '.join(o['client_order_id'] for o in other)}): wait for it, or run refresh")
+    if r:
+        return refuse()
+
+    try:
+        q = d.quote(a.symbol)
+        if not isinstance(q, dict):
+            raise TypeError("quote")
+    except Exception as e:
+        r.add("quote_unavailable", f"no quote for {a.symbol} ({type(e).__name__}); no sell without one")
+        return refuse()
+    bid = _check_bid(q, r)
+    avg = Decimal(repr(float(pos.avg_entry)))
+    risk_ps = avg - Decimal(repr(float(pos.stop))) if pos.stop is not None else None
+    if risk_ps is None or risk_ps <= 0:
+        r.add("no_risk_basis", f"{a.symbol} has no stop below its average entry on record: its result in R cannot "
+                               "be written, so the session does not sell it (the flatten does)")
+    if r:
+        return refuse()
+    result_usd = (bid - avg) * qty
+    result_r = result_usd / (risk_ps * qty)
+    gs = state.governor_state()
+    order = {"symbol": a.symbol, "asset_class": "us_equity", "side": "sell", "qty": qty, "est_price": float(bid),
+             "order_type": "market"}
+    verdict = governor.check(order, gs, limits)
+    if not verdict.allowed:
+        for why in verdict.reasons:
+            r.add("governor", why)
+        return refuse()
+
+    today = state.session_date
+    done = sum(1 for rec in ledger if rec["kind"] == "decision" and rec["payload"].get("action") == "sell"
+               and rec["payload"].get("broker") == cfg.broker
+               and datetime.fromisoformat(rec["ts_utc"]).astimezone(NY).date().isoformat() == today)
+    coid = f"{prefix}{today}-s-{done + 1}-{uuid.uuid4()}"
+    cents, fine = Decimal("0.01"), Decimal("0.0001")
+    shown = {"command": "sell", "symbol": a.symbol, "qty": qty, "client_order_id": coid, "bid": float(bid),
+             "avg_entry": float(avg), "result_usd": float(result_usd.quantize(cents)),
+             "result_r": float(result_r.quantize(fine)), "cash_for": a.cash_for, "fetched_at": _stamp(now)}
+    body = {"broker": cfg.broker, "client_order_id": coid, "action": "sell", "decision": sd.record(),
+            "symbol": a.symbol, "qty": qty, "avg_entry": float(avg), "stop": pos.stop, "target": pos.target,
+            "bid": float(bid), "result_usd": shown["result_usd"], "result_r": shown["result_r"],
+            "risk_per_share_usd": float(risk_ps), "cash_for": a.cash_for,
+            "legs": [o["order_id"] for o in legs],
+            "quote": {k: q.get(k) for k in ("bid", "ask", "quote_time", "quote_age_seconds")},
+            "pot": {"session_date": state.session_date, "cash": state.cash, "equity": state.equity,
+                    "trades_today": state.trades_today}}
+    if not _write(ledger, "decision", body, a.ledger):       # the record first: no record, no cancel, no sell
+        r.add("ledger_write_failed", "the sell's decision record could not be written to the ledger; nothing "
+                                     "cancelled or sent")
+        return refuse()
+
+    cancelled, closed, failed = [], [], []
+    for o in sorted(legs, key=lambda o: o.get("role") == "stop_loss" or o.get("type") in ("stop", "stop_limit")):
+        try:      # the target first and the stop last: if a cancel fails, the stop is the leg most likely still there
+            res = broker.cancel_by_id(o["order_id"], prefix, now=now)
+        except Exception as e:
+            failed.append({"order_id": o["order_id"], "error_type": type(e).__name__})
+            break
+        if res.ok and res.result == ALREADY_CLOSED:      # the other leg's cancel took it: not a failure
+            closed.append(o["order_id"])
+        elif res.ok:
+            cancelled.append(o["order_id"])
+        else:
+            failed.append({"order_id": o["order_id"], "reasons": list(res.reasons)})
+            break
+    gone = cancelled + closed
+    if failed:
+        return _sell_stopped(a, ledger, cfg, shown, "leg_cancel_failed",
+                             f"a bracket leg of {a.symbol} could not be cancelled; no sell was sent",
+                             gone=gone, left=[o["order_id"] for o in legs if o["order_id"] not in gone],
+                             failed=failed)
+    sleeper = SimpleNamespace(sleep=_sleep)
+    try:
+        snap = flatten._settle(broker, sleeper, prefix, now, lambda os_, _p: not any(
+            o["is_leg"] and o["symbol"] == a.symbol for o in os_))
+        still = [o["order_id"] for o in snap[0] if o["is_leg"] and o["symbol"] == a.symbol]
+    except Exception:
+        still = [o["order_id"] for o in legs]
+    if still:
+        return _sell_stopped(a, ledger, cfg, shown, "leg_cancel_unconfirmed",
+                             f"the cancelled legs of {a.symbol} are still listed open; no sell was sent",
+                             gone=gone, left=still, failed=[])
+
+    cause, detail, sent_res = None, [], None
+    try:
+        sent_res = broker.sell_by_prefix(a.symbol, qty, float(bid), coid, prefix, now=now)
+    except Exception as e:
+        cause, detail = "sell_error", [f"the send raised {type(e).__name__}"]
+    if isinstance(sent_res, Rejection):
+        cause, detail = "sell_refused", [f"{sent_res.source}: {w}" for w in sent_res.reasons]
+    if cause is None:
+        flat_by = cfg.flat_by_for(close)
+
+        def ended(os_, _p):
+            return not any(o["client_order_id"] == coid for o in os_) or d.now().astimezone(NY).time() >= flat_by
+        try:
+            snap = flatten._settle(broker, sleeper, prefix, now, ended, follow=True)
+            working = any(o["client_order_id"] == coid for o in snap[0])
+        except Exception:
+            working = True        # could not look: do not say it ended
+    sold, proceeds = 0.0, 0.0
+    for rec in ledger:
+        p = rec["payload"]
+        if rec["kind"] == "fill" and p.get("client_order_id") == coid and p.get("side") == "sell":
+            sold += float(p["qty"])
+            proceeds += float(p["qty"]) * float(p["price"])
+    if cause is None and sold < qty - EPS:
+        if isinstance(sent_res, Pending) and sent_res.status == UNKNOWN and not sold:
+            cause, detail = "sell_unknown", ["the send call raised: the broker may have the order; run refresh"]
+        elif working:
+            cause, detail = "sell_working", [f"the sell is still open after {SELL_SETTLE_TRIES * SELL_SETTLE_SECONDS:g}"
+                                             " s (or the flat-by time came); it may still fill"]
+        elif sold:
+            cause, detail = "sell_partial", [f"the sell ended with {sold:g} of {qty} shares sold"]
+        else:
+            cause, detail = "sell_unfilled", ["the sell ended with nothing sold"]
+    after = pot.from_ledger(a.ledger, cfg, d.now())
+    _write_latch_notes(ledger, after, a.ledger)
+    out = {**shown, "sent": None if cause == "sell_unknown" else True, "sold_qty": sold,
+           "sell_price": round(proceeds / sold, 8) if sold else None, "legs_cancelled": cancelled,
+           "legs_already_closed": closed, "pot": _pot_summary(after), "record_written": True}
+    if cause is None:
+        return {**out, "outcome": "sold", "unprotected": False, "reasons": [], "codes": []}, 0
+    left_qty = qty - sold
+    warning = (f"POSITION LEFT WITHOUT A STOP: {left_qty:g} {a.symbol} are held and the bracket legs are gone "
+               f"({cause}). Nothing here re-places a stop: the flatten sells what is left at the flat-by time, or run "
+               f"sell for {a.symbol} again.")
+    _write(ledger, "note", {"msg": "sell_unprotected", "source": SOURCE, "broker": cfg.broker, "symbol": a.symbol,
+                            "client_order_id": coid, "cause": cause, "qty_left": left_qty, "sold_qty": sold,
+                            "legs_cancelled": gone}, a.ledger)
+    return {**out, "outcome": "unprotected", "unprotected": True, "qty_left": left_qty, "warning": warning,
+            "reasons": [f"position_unprotected: {warning}"] + [f"{cause}: {w}" for w in detail],
+            "codes": ["position_unprotected", cause]}, 1
+
+
+def _sell_stopped(a, ledger, cfg, shown, code, why, gone, left, failed):
+    """The legs could not all be cancelled (or are not gone): no sell was sent. A leg that was cancelled is a leg the
+    position no longer has, so say so."""
+    reduced = bool(gone)
+    warning = (f"{len(gone)} of {len(gone) + len(left)} bracket legs of {a.symbol} are cancelled and the rest are "
+               "still open: the position's protection is reduced" if reduced else
+               f"no leg was cancelled: {a.symbol} is protected as before")
+    _write(ledger, "note", {"msg": "sell_stopped", "source": SOURCE, "broker": cfg.broker, "symbol": a.symbol,
+                            "client_order_id": shown["client_order_id"], "code": code, "legs_cancelled": gone,
+                            "legs_left_open": left, "cancel_failed": failed}, a.ledger)
+    return {**shown, "outcome": "cancel_failed", "sent": False, "legs_cancelled": gone, "legs_left_open": left,
+            "cancel_failed": failed, "protection_reduced": reduced, "warning": warning, "record_written": True,
+            "reasons": [f"{code}: {why}"], "codes": [code]}, 1
+
+
 # ---- candidates add --------------------------------------------------------------------------------------------------------
 
 def _candidates_add(a, d):
@@ -614,15 +946,15 @@ def _departures_add(a, d):
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'candidates', 'departures'))
+@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'sell', 'candidates', 'departures'))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
         a = _parser().parse_args(argv)
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
-        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "candidates": _candidates_add,
-                   "departures": _departures_add}[a.command]
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell": _sell,
+                   "candidates": _candidates_add, "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

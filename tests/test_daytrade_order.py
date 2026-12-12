@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -895,6 +896,777 @@ def test_refresh_writes_the_latch_note_when_a_stop_out_trips_the_halt(world):
     assert [r["payload"].get("msg") for r in world.records() if r["kind"] == "note"].count(safety.LATCH_SET_NOTE) == 1
 
 
+# ---- ADR-0062: `sell`, the one way the session sells (chunk 35.23) -----------------------------------------------------
+# The real adapter runs on a stateful fake account (orders, bracket legs, positions): a sell the legs still hold is
+# refused by the fake as Alpaca refuses it. Fake clock, fake sleep, no network, no keys.
+
+SELL_REASON = "DAL has sat at -0.3R for two hours; ABC is breaking out and the cash is better there."
+
+
+def _sorder(coid, oid, symbol, side, qty, status="new", filled=0, avg=None, typ="market", legs=None, group=None,
+            role=None, stop=None, limit=None):
+    return NS(id=oid, client_order_id=coid, status=NS(value=status), side=NS(value=side), qty=str(qty),
+              filled_qty=str(filled), filled_avg_price=None if avg is None else str(avg), symbol=symbol,
+              legs=legs, group_id=group, group_role=role, type=typ, stop_price=stop, limit_price=limit,
+              order_class="simple", asset_class="us_equity")
+
+
+class SellAccount:
+    """A stateful fake of alpaca's TradingClient: open orders with their legs, and the account's positions. A leg
+    holds its shares, so a sell is refused unless the legs are gone."""
+
+    def __init__(self):
+        self.orders, self.positions = [], {}
+        self.submitted, self.cancelled = [], []
+        self.sell_mode = "fill"          # fill | pending | partial | rejected | raise
+        self.sell_price = 20.40
+        self.partial_qty = 8
+        self.cancel_polls = 0            # a cancel stays pending_cancel for this many order listings
+        self.cancel_boom = set()         # order ids whose cancel raises
+        self.leg_race = False
+        self.list_boom = None
+        self._taken, self._pending, self._partial = set(), {}, []
+        self._n, self.elapsed = 0, 0.0
+
+    def bracket(self, symbol="AAA", qty=20, avg=20.0, n=1, stop=19.5, target=21.0, prefix="dt-"):
+        coid = f"{prefix}2026-12-10-{n}-{uuid.uuid4()}"
+        oid = f"p-{symbol}-{n}"
+        legs = [_sorder(f"leg-s-{oid}", f"s-{oid}", symbol, "sell", qty, status="held", typ="stop", group=oid,
+                        role="stop_loss", stop=stop),
+                _sorder(f"leg-t-{oid}", f"t-{oid}", symbol, "sell", qty, status="new", typ="limit", group=oid,
+                        role="take_profit", limit=target)]
+        o = _sorder(coid, oid, symbol, "buy", qty, status="filled", filled=qty, avg=avg, legs=legs, group=oid)
+        self.orders.append(o)
+        self.positions[symbol] = self.positions.get(symbol, 0) + qty
+        return o
+
+    def plain(self, coid, symbol, side="buy", qty=5, status="new"):
+        o = _sorder(coid, f"x-{coid}", symbol, side, qty, status=status, typ="limit")
+        self.orders.append(o)
+        return o
+
+    def _open(self, o):
+        return str(o.status.value) not in aa.FINAL_STATUSES
+
+    def held_by_legs(self, symbol):
+        return sum(max([float(leg.qty) for leg in (o.legs or []) if self._open(leg)] or [0.0])
+                   for o in self.orders if o.symbol == symbol)       # a bracket's two legs hold the shares once
+
+    def get_account(self):      # the adapter's own governor check of a plain sell reads the account, as the flatten's does
+        return NS(equity="2000", cash="2000", last_equity="2000")
+
+    def get_all_positions(self):
+        return [NS(symbol=s, qty=str(q), asset_class="us_equity", current_price="20") for s, q in self.positions.items()
+                if q]
+
+    def _tick(self):
+        if self.cancel_polls:
+            self.cancel_polls -= 1
+            if not self.cancel_polls:
+                for o in self._pending.values():
+                    o.status = NS(value="canceled")
+                self._pending = {}
+
+    def advance(self, seconds):
+        self.elapsed += seconds
+        for o in self._partial:                     # a partly filled sell ends, the rest cancelled by the broker
+            if self.elapsed >= 2 and self._open(o):
+                o.status = NS(value="canceled")
+
+    def get_orders(self, filter=None):
+        if self.list_boom:
+            raise self.list_boom
+        self._tick()
+        return list(self.orders)
+
+    def _find(self, oid):
+        for o in self.orders:
+            if o.id == oid:
+                return o, None
+            for leg in o.legs or []:
+                if leg.id == oid:
+                    return leg, o
+        return None, None
+
+    def cancel_order_by_id(self, oid):
+        if oid in self.cancel_boom:
+            raise RuntimeError("cancel refused")
+        self.cancelled.append(oid)
+        o, parent = self._find(oid)
+        if self.leg_race and parent is not None:
+            if oid in self._taken:
+                o.status = NS(value="canceled")
+                raise RuntimeError("order is not cancelable")
+            self._taken.update(leg.id for leg in parent.legs if leg.id != oid)
+        if self._open(o):
+            if self.cancel_polls:
+                o.status = NS(value="pending_cancel")
+                self._pending[o.id] = o
+            else:
+                o.status = NS(value="canceled")
+
+    def get_order_by_id(self, oid, filter=None):
+        o, _p = self._find(oid)
+        if o is None:
+            raise KeyError(oid)
+        return o
+
+    def get_order_by_client_id(self, coid):
+        for o in self.orders:
+            if o.client_order_id == coid:
+                return o
+        raise KeyError(coid)
+
+    def submit_order(self, order_data):
+        _tag, f = order_data
+        self.submitted.append(f)
+        sym, qty = f["symbol"], f["qty"]
+        free = self.positions.get(sym, 0) - self.held_by_legs(sym)
+        if self.sell_mode == "raise" or qty > free + 1e-9:
+            raise RuntimeError("insufficient qty available")
+        self._n += 1
+        coid, oid = f["client_order_id"], f"sell-{self._n}"
+        if self.sell_mode == "pending":
+            o = _sorder(coid, oid, sym, "sell", qty, status="accepted")
+        elif self.sell_mode == "rejected":
+            o = _sorder(coid, oid, sym, "sell", qty, status="rejected")
+        elif self.sell_mode == "partial":
+            o = _sorder(coid, oid, sym, "sell", qty, status="partially_filled", filled=self.partial_qty,
+                        avg=self.sell_price)
+            self.positions[sym] -= self.partial_qty
+            self._partial.append(o)
+        else:
+            o = _sorder(coid, oid, sym, "sell", qty, status="filled", filled=qty, avg=self.sell_price)
+            self.positions[sym] -= qty
+        self.orders.append(o)
+        return o
+
+    def fill_now(self, o):
+        """The broker fills a sell that was working."""
+        q = float(o.qty) - float(o.filled_qty)
+        o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), str(o.qty), str(self.sell_price)
+        self.positions[o.symbol] -= q
+
+
+class SellWorld:
+    def __init__(self, tmp_path, clock, monkeypatch):
+        self.tmp, self.clock = tmp_path, clock
+        self.ledger_path = tmp_path / "dt-ledger.jsonl"
+        self.acct = SellAccount()
+        self.client = self.acct                    # `refused()` reads the client's `submitted`
+        self.clock_answer = open_clock()
+        self.quote_answer = good_quote(bid=20.40, ask=20.41)
+        self.sleeps, self.seeded_orders, self.built = [], 0, 0
+        self.broker_boom = None
+        self.stop_path = tmp_path / "NOSTOP"
+        self.deps = cli.Deps(now=lambda: self.clock.t, clock=self._clock, quote=self._quote,
+                             make_broker=self._broker, stop_path=self.stop_path)
+        monkeypatch.setattr(cli, "_sleep", self._sleep)
+
+    def _sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.clock.t += timedelta(seconds=seconds)
+        self.acct.advance(seconds)
+
+    def _clock(self):
+        if isinstance(self.clock_answer, Exception):
+            raise self.clock_answer
+        return self.clock_answer
+
+    def _quote(self, symbol):
+        if isinstance(self.quote_answer, Exception):
+            raise self.quote_answer
+        return self.quote_answer
+
+    def _broker(self, ledger, limits, cfg, stop_path):
+        self.built += 1
+        if self.broker_boom:
+            raise self.broker_boom
+        br = aa.AlpacaPaperBroker(ledger, limits, cfg.pot_usd, paper=True, client=self.acct, env=ENV,
+                                  stop_path=stop_path, broker_name=cfg.broker,
+                                  request_builder=lambda o, c: ("SELL", aa.request_fields(o, c)))
+        br._filter_builder = lambda **k: NS(**k)
+        br._nested_builder = lambda: None
+        return br
+
+    def hold(self, symbol="AAA", qty=20, avg=20.0, stop=19.5, target=21.0, n=1, in_ledger=True, in_account=True):
+        """A filled bracket in the account and, as the real adapter writes it, in the pot's ledger."""
+        o = self.acct.bracket(symbol, qty, avg, n, stop, target) if in_account else None
+        if in_ledger:
+            coid = o.client_order_id if o is not None else f"dt-2026-12-10-{n}-{uuid.uuid4()}"
+            led = ledger_mod.Ledger(self.ledger_path)
+            led.append("order", {"order": {"symbol": symbol, "side": "buy", "qty": qty, "est_price": avg,
+                                           "order_type": "market", "asset_class": "us_equity"},
+                                 "broker": CFG.broker, "client_order_id": coid, "sent_as": "bracket",
+                                 "stop_price": stop, "target_price": target})
+            led.append("fill", {"symbol": symbol, "side": "buy", "qty": float(qty), "price": avg,
+                                "order_id": "o-" + coid, "client_order_id": coid, "status": "filled",
+                                "broker": CFG.broker})
+            self.seeded_orders += 1
+        return o
+
+    def run(self, *args, tick=10):
+        self.clock.advance(tick)
+        buf = io.StringIO()
+        code = cli.main(["--ledger", str(self.ledger_path), *args], env=dict(ENV), out=buf, deps=self.deps)
+        return code, json.loads(buf.getvalue())
+
+    def inputs(self):
+        t = (self.clock.t - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return ["--input", "bars", "AAA 5Min", t, "--input", "quote", "ABC quote", t]
+
+    def sell(self, symbol="AAA", reason=SELL_REASON, *extra, inputs=True):
+        args = ["sell", "--symbol", symbol]
+        if reason is not None:
+            args += ["--reason", reason]
+        return self.run(*args, *(self.inputs() if inputs else []), *extra)
+
+    def records(self):
+        return list(ledger_mod.Ledger(self.ledger_path)) if self.ledger_path.exists() else []
+
+    def kinds(self):
+        return [r["kind"] for r in self.records()]
+
+    def append(self, kind, payload):
+        return ledger_mod.Ledger(self.ledger_path).append(kind, payload)
+
+    def pot(self):
+        return pot.from_ledger(str(self.ledger_path), CFG, self.clock.t)
+
+    def nothing_cancelled_or_sent(self):
+        assert self.acct.cancelled == [] and self.acct.submitted == []
+
+
+@pytest.fixture
+def sw(tmp_path, clock, monkeypatch):
+    return SellWorld(tmp_path, clock, monkeypatch)
+
+
+SELL_COID = re.compile(r"^dt-2026-12-10-s-\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def sell_refused(code, out, w, *codes):
+    last = refused(code, out, w, *codes)
+    w.nothing_cancelled_or_sent()
+    assert last["command"] == "sell"
+    return last
+
+
+# -- the record shape ------------------------------------------------------------------------------------------------
+
+def sell_obj(**over):
+    d = {"symbol": "AAA", "reason": "swap to a better setup", "cash_for": "ABC",
+         "inputs": [{"kind": "bars", "ref": "AAA 5Min", "time": "2026-12-10T14:55:00Z"}],
+         "written_at": "2026-12-10T14:59:30Z"}
+    d.update(over)
+    return d
+
+
+def test_a_good_sell_record_parses_and_keeps_its_words():
+    s = dec.parse_sell(sell_obj(), NOW)
+    assert (s.symbol, s.cash_for, s.reason) == ("AAA", "ABC", "swap to a better setup")
+    assert s.record() == sell_obj()
+    assert dec.parse_sell(sell_obj(cash_for="none yet"), NOW).cash_for == dec.NONE_YET
+
+
+@pytest.mark.parametrize("over,needle", [
+    ({"symbol": "aaa"}, "symbol"), ({"symbol": "TOOLONG"}, "symbol"), ({"reason": ""}, "reason"),
+    ({"reason": "   "}, "reason"), ({"reason": 5}, "reason"), ({"reason": "x" * 3000}, "reason"),
+    ({"cash_for": ""}, "cash_for"), ({"cash_for": "None Yet"}, "cash_for"), ({"cash_for": "abc"}, "cash_for"),
+    ({"inputs": []}, "inputs"),
+    ({"inputs": [{"kind": "tweet", "ref": "x", "time": "2026-12-10T14:55:00Z"}]}, "inputs[0].kind"),
+    ({"inputs": [{"kind": "bars", "ref": "", "time": "2026-12-10T14:55:00Z"}]}, "inputs[0].ref"),
+    ({"inputs": [{"kind": "bars", "ref": "x", "time": "2026-12-10T16:55:00Z"}]}, "in the future"),
+    ({"inputs": [{"kind": "bars", "ref": "x"}]}, "inputs[0]"),
+    ({"written_at": "2026-12-10T15:30:00Z"}, "in the future"), ({"written_at": "yesterday"}, "written_at")])
+def test_a_bad_sell_record_is_refused_and_says_which_field(over, needle):
+    with pytest.raises(dec.DecisionError) as e:
+        dec.parse_sell(sell_obj(**over), NOW)
+    assert any(needle in p for p in e.value.problems), e.value.problems
+
+
+def test_a_sell_record_with_a_missing_or_extra_key_is_refused():
+    o = sell_obj()
+    del o["reason"]
+    with pytest.raises(dec.DecisionError) as e:
+        dec.parse_sell(o, NOW)
+    assert e.value.problems == ["reason: is missing"]
+    with pytest.raises(dec.DecisionError) as e:
+        dec.parse_sell(sell_obj(result_usd=5), NOW)
+    assert e.value.problems == ["result_usd: is not a key of a sell record"]
+    with pytest.raises(dec.DecisionError):
+        dec.parse_sell([], NOW)
+
+
+# -- a good sell -----------------------------------------------------------------------------------------------------
+
+def test_a_sell_writes_the_decision_first_cancels_both_legs_sends_one_market_sell_and_records_the_fill(sw):
+    sw.hold()
+    before = len(sw.records())
+    code, out = sw.sell("AAA", SELL_REASON, "--cash-for", "ABC")
+    assert code == 0 and out["outcome"] == "sold" and out["sent"] is True and out["unprotected"] is False
+    assert out["codes"] == [] and out["sold_qty"] == 20 and out["sell_price"] == 20.40
+    assert SELL_COID.match(out["client_order_id"])
+    assert sw.acct.cancelled == ["t-p-AAA-1", "s-p-AAA-1"]          # the target first, the stop last
+    assert len(sw.acct.submitted) == 1
+    sent = sw.acct.submitted[0]
+    assert (sent["symbol"], sent["side"], sent["qty"], sent["client_order_id"]) == \
+        ("AAA", "sell", 20, out["client_order_id"])
+    new = sw.records()[before:]
+    kinds = [r["kind"] for r in new]
+    assert kinds[0] == "decision"                                   # the decision record is the first thing written
+    cancel_idx = [i for i, r in enumerate(new) if r["kind"] == "note"
+                  and r["payload"]["msg"] in ("cancel_requested", "cancel_result")]
+    assert len(cancel_idx) == 4 and max(cancel_idx) < kinds.index("order") < kinds.index("fill")
+    assert kinds.count("decision") == 1 and kinds.count("order") == 1 and kinds.count("fill") == 1
+    d = new[0]["payload"]
+    assert d["action"] == "sell" and d["broker"] == CFG.broker and d["client_order_id"] == out["client_order_id"]
+    assert d["decision"]["reason"] == SELL_REASON and d["decision"]["cash_for"] == "ABC"
+    assert [i["kind"] for i in d["decision"]["inputs"]] == ["bars", "quote"]
+    assert d["result_usd"] == 8.0 and d["result_r"] == 0.8 and d["qty"] == 20 and d["bid"] == 20.4
+    assert d["avg_entry"] == 20.0 and d["stop"] == 19.5 and sorted(d["legs"]) == ["s-p-AAA-1", "t-p-AAA-1"]
+    assert (out["result_usd"], out["result_r"], out["cash_for"]) == (8.0, 0.8, "ABC")
+    fill = [r for r in new if r["kind"] == "fill"][0]["payload"]
+    assert (fill["side"], fill["qty"], fill["price"], fill["client_order_id"]) == \
+        ("sell", 20.0, 20.4, out["client_order_id"])
+    s = sw.pot()
+    assert s.positions == () and s.cash == pytest.approx(2000 + 20 * 0.4) and s.realized_total == pytest.approx(8.0)
+    assert out["pot"]["positions"] == []
+
+
+def test_the_result_so_far_is_in_dollars_and_in_r_and_a_loss_is_negative(sw):
+    sw.hold(avg=20.0, stop=19.5)
+    sw.quote_answer = good_quote(bid=19.70, ask=19.71)
+    sw.acct.sell_price = 19.70
+    code, out = sw.sell()
+    assert code == 0 and out["result_usd"] == -6.0 and out["result_r"] == -0.6
+    d = [r for r in sw.records() if r["kind"] == "decision"][0]["payload"]
+    assert d["result_usd"] == -6.0 and d["result_r"] == -0.6 and d["cash_for"] == "none yet"
+    assert d["decision"]["cash_for"] == dec.NONE_YET
+
+
+def test_a_whole_position_given_as_qty_is_accepted_and_two_sells_a_day_count_up(sw):
+    sw.hold("AAA", 20, n=1)
+    code, out = sw.sell("AAA", SELL_REASON, "--qty", "20")
+    assert code == 0 and "-s-1-" in out["client_order_id"]
+    sw.hold("BBB", 10, n=2)
+    code, out = sw.sell("BBB")
+    assert code == 0 and "-s-2-" in out["client_order_id"]
+
+
+def test_the_sell_is_one_plain_market_sell_and_places_no_stop_or_other_order(sw):
+    sw.hold()
+    code, out = sw.sell()
+    assert code == 0 and len(sw.acct.submitted) == 1 and sw.acct.submitted[0]["side"] == "sell"
+    assert [o.client_order_id for o in sw.acct.orders if o.side.value == "sell"] == [out["client_order_id"]]
+
+
+def test_a_leg_the_broker_already_closed_counts_as_cancelled(sw):
+    sw.hold()
+    sw.acct.leg_race = True                       # cancelling one leg takes its sibling: the second cancel is refused
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "sold"
+    assert len(out["legs_already_closed"]) == 1 and len(out["legs_cancelled"]) == 1
+
+
+def test_a_slow_cancel_is_waited_for_before_the_sell_is_sent(sw):
+    sw.hold()
+    sw.acct.cancel_polls = 6                      # the cancels take a few looks to land; Alpaca refuses a sell until then
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "sold" and len(sw.sleeps) >= 1 and len(sw.acct.submitted) == 1
+
+
+# -- each refusal sends nothing and cancels nothing -----------------------------------------------------------------------
+
+def test_refuses_a_symbol_the_pot_does_not_hold(sw):
+    sw.hold("AAA", 20)
+    code, out = sw.sell("BBB")
+    sell_refused(code, out, sw, "no_position")
+
+
+def test_refuses_a_symbol_another_track_holds_on_the_account(sw):
+    sw.hold("AAA", 20)
+    sw.acct.positions["SPY"] = 7                  # the daily track's shares
+    sw.acct.plain("daily-order-1", "SPY", qty=3)
+    code, out = sw.sell("SPY")
+    sell_refused(code, out, sw, "no_position")
+
+
+def test_refuses_a_quantity_other_than_the_whole_position(sw):
+    sw.hold("AAA", 20)
+    for q in ("5", "19", "21", "0", "-20", "20.5", "all", "nan"):
+        code, out = sw.sell("AAA", SELL_REASON, "--qty", q)
+        sell_refused(code, out, sw, "not_whole_position")
+
+
+def test_refuses_a_pot_position_that_is_not_a_whole_number_of_shares(sw):
+    sw.hold("AAA", 20.5)
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "qty_not_whole")
+
+
+@pytest.mark.parametrize("hh,mm,code_", [(9, 0, "outside_session"), (9, 34, "outside_session"),
+                                         (15, 50, "flatten_hold"), (15, 55, "flatten_hold"),
+                                         (15, 59, "flatten_hold")])
+def test_refuses_a_time_outside_the_session_or_inside_the_flatten_hold(sw, hh, mm, code_):
+    sw.clock.at(hh, mm)
+    sw.hold()
+    sw.clock.advance(-10)                         # run() ticks ten seconds first: land on the minute
+    code, out = sw.sell()
+    sell_refused(code, out, sw, code_)
+
+
+@pytest.mark.parametrize("hh,mm", [(9, 36), (12, 0), (15, 49)])
+def test_accepts_a_time_inside_the_session_up_to_the_flat_by_time(sw, hh, mm):
+    sw.clock.at(hh, mm)
+    sw.hold()
+    code, out = sw.sell()
+    assert code == 0, out
+
+
+def test_an_early_close_day_holds_the_ledger_from_12_50(sw):
+    sw.hold()
+    sw.clock_answer = open_clock("13:00")
+    sw.clock.at(12, 45)
+    code, out = sw.sell()
+    assert code == 0
+    sw.hold("BBB", 10, n=2)
+    sw.clock.at(12, 50)
+    sw.clock.advance(-10)
+    code, out = sw.sell("BBB")
+    assert code == 1 and "flatten_hold" in out["codes"] and len(sw.acct.submitted) == 1
+
+
+@pytest.mark.parametrize("answer", [{"is_open": False, "market_day": True, "date": "2026-12-10", "close": "16:00"},
+                                    {"is_open": True, "market_day": False, "date": "2026-12-10", "close": "16:00"},
+                                    {"is_open": True, "market_day": True, "date": "2026-12-09", "close": "16:00"},
+                                    {"is_open": True, "market_day": True, "date": "2026-12-10", "close": "14:00"},
+                                    RuntimeError("down")])
+def test_refuses_when_the_market_is_closed_or_the_clock_cannot_say(sw, answer):
+    sw.hold()
+    sw.clock_answer = answer
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "market_closed")
+
+
+def test_refuses_when_the_halt_latch_is_set(sw):
+    sw.hold()
+    sw.append("note", {"msg": safety.LATCH_SET_NOTE, "latch": safety.HALT, "broker": CFG.broker})
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "latch")
+    assert "halt" in " ".join(out["reasons"])
+
+
+def _stopped_out(w, symbol, qty, avg, stop, exit_px, n):
+    """A filled bracket whose stop leg then filled at `exit_px`: a realised loss, in the adapter's record shapes."""
+    w.hold(symbol, qty, avg=avg, stop=stop, n=n, in_account=False)
+    coid = [r for r in w.records() if r["kind"] == "order"][-1]["payload"]["client_order_id"]
+    w.append("fill", {"symbol": symbol, "side": "sell", "qty": float(qty), "price": exit_px, "order_id": "x-" + coid,
+                      "client_order_id": coid, "status": "filled", "leg": "stop_loss", "broker": CFG.broker})
+
+
+def test_refuses_when_the_daily_loss_stop_is_on(sw):
+    _stopped_out(sw, "BBB", 100, 20.0, 19.0, 19.0, 1)           # -$100 today: over the 3% stop
+    sw.hold("AAA", 20, n=2)
+    assert sw.pot().daily_loss_stop
+    code, out = sw.sell("AAA")
+    sell_refused(code, out, sw, "latch")
+    assert "daily_loss_stop" in " ".join(out["reasons"])
+
+
+def test_refuses_when_de_risk_is_on(sw):
+    _stopped_out(sw, "BBB", 50, 20.0, 19.0, 14.0, 1)            # -$300 on a $2,000 pot: 15% below the peak
+    sw.hold("AAA", 20, n=2)
+    s = sw.pot()
+    assert s.derisk and not s.halt_latched
+    code, out = sw.sell("AAA")
+    sell_refused(code, out, sw, "latch")
+    assert "de-risk" in " ".join(out["reasons"])
+
+
+def test_refuses_when_the_stop_flag_is_set_before_any_leg_is_cancelled(sw):
+    sw.hold()
+    sw.stop_path.write_text("stop", encoding="utf-8")
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "stop_flag")
+
+
+def test_the_reason_is_mandatory(sw):
+    sw.hold()
+    code, out = sw.sell("AAA", None)
+    assert code == 2 and "error" in out
+    sw.nothing_cancelled_or_sent()
+    assert sw.built == 0
+    code, out = sw.sell("AAA", "   ")
+    sell_refused(code, out, sw, "decision_invalid")
+    last = [r for r in sw.records() if r["kind"] == "refusal"][-1]["payload"]
+    assert last["decision"]["symbol"] == "AAA"          # the refused attempt is kept in the refusal
+
+
+def test_the_inputs_are_mandatory_and_checked(sw):
+    sw.hold()
+    code, out = sw.sell("AAA", SELL_REASON, inputs=False)
+    sell_refused(code, out, sw, "decision_invalid")
+    code, out = sw.run("sell", "--symbol", "AAA", "--reason", SELL_REASON, "--input", "bars", "x")
+    assert code == 2 and "error" in out
+    code, out = sw.run("sell", "--symbol", "AAA", "--reason", SELL_REASON, "--input", "tweet", "x",
+                       "2026-12-10T14:55:00Z")
+    sell_refused(code, out, sw, "decision_invalid")
+
+
+@pytest.mark.parametrize("val", ["abc", "", "ABCDEFG", "none"])
+def test_the_trade_the_cash_is_for_is_a_symbol_or_none_yet(sw, val):
+    sw.hold()
+    code, out = sw.sell("AAA", SELL_REASON, "--cash-for", val)
+    sell_refused(code, out, sw, "decision_invalid")
+
+
+def test_refuses_when_the_ledger_and_the_broker_do_not_show_the_same_quantity(sw):
+    sw.hold("AAA", 20)
+    sw.acct.orders[0].filled_qty = "15"           # the broker shows 15 filled; the ledger says 20
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "position_mismatch")
+    assert "refresh" in " ".join(out["reasons"])
+
+
+def test_refuses_when_the_broker_holds_more_than_the_ledger_shows(sw):
+    sw.hold("AAA", 20)
+    sw.hold("AAA", 5, n=2, in_ledger=False)       # a dt- bracket the ledger has no record of
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "position_mismatch")
+
+
+def test_refuses_when_the_broker_holds_nothing_of_it(sw):
+    sw.hold("AAA", 20, in_account=False)          # the position was stopped out at the broker; the ledger is behind
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "position_mismatch")
+
+
+def test_refuses_while_another_dt_order_of_the_symbol_is_open(sw):
+    sw.hold("AAA", 20)
+    pending_buy = sw.acct.plain("dt-2026-12-10-2-pending-buy", "AAA", side="buy", qty=5)
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "order_open")
+    pending_buy.status = NS(value="canceled")
+    sw.acct.plain("dt-2026-12-10-s-9-an-earlier-sell", "AAA", side="sell", qty=20)      # a sell already working
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "order_open")
+
+
+@pytest.mark.parametrize("q,code_", [(good_quote(bid=0, ask=0), "quote_unavailable"),
+                                     (good_quote(bid=None), "quote_unavailable"),
+                                     (good_quote(bid=20.5, ask=20.4), "quote_crossed"),
+                                     (good_quote(crossed=True), "quote_crossed"),
+                                     (good_quote(quote_age_seconds=61), "quote_stale"),
+                                     (good_quote(stale=True), "quote_stale"),
+                                     (RuntimeError("down"), "quote_unavailable"), ("junk", "quote_unavailable")])
+def test_refuses_a_missing_stale_or_crossed_quote(sw, q, code_):
+    sw.hold()
+    sw.quote_answer = q
+    code, out = sw.sell()
+    sell_refused(code, out, sw, code_)
+
+
+def test_refuses_a_position_with_no_stop_to_measure_r_against(sw):
+    sw.hold("AAA", 20, stop=None, target=None)
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "no_risk_basis")
+
+
+def test_refuses_when_the_governor_refuses(sw, monkeypatch):
+    sw.hold()
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"AAA"}))
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "governor")
+
+
+def test_refuses_when_the_ledger_fails_its_chain_check(sw):
+    sw.hold()
+    lines = sw.ledger_path.read_text(encoding="utf-8").splitlines()
+    lines[0] = lines[0].replace("AAA", "ZZZ")
+    sw.ledger_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    code, out = sw.sell()
+    assert code == 1 and out["outcome"] == "refused" and "ledger_unreadable" in out["codes"]
+    sw.nothing_cancelled_or_sent()
+
+
+def test_refuses_when_the_config_cannot_be_read(sw):
+    sw.hold()
+    sw.deps.config_path = sw.tmp / "missing.yaml"
+    code, out = sw.sell()
+    assert code == 1 and "config_unreadable" in out["codes"]
+    sw.nothing_cancelled_or_sent()
+
+
+def test_refuses_when_the_broker_cannot_be_built_or_read(sw):
+    sw.hold()
+    sw.broker_boom = RuntimeError("keys")
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "broker_unavailable")
+    sw.broker_boom = None
+    sw.acct.list_boom = RuntimeError("down")
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "broker_unreadable")
+
+
+def test_a_failure_to_write_the_decision_record_stops_everything(sw, monkeypatch):
+    sw.hold()
+    real = cli._write
+
+    def no_decision(ledger, kind, payload, path):
+        return False if kind == "decision" else real(ledger, kind, payload, path)
+    monkeypatch.setattr(cli, "_write", no_decision)
+    code, out = sw.sell()
+    sell_refused(code, out, sw, "ledger_write_failed")
+    assert "decision" not in sw.kinds()
+
+
+def test_there_is_no_flag_for_a_real_account_on_sell_either(sw):
+    code, out = sw.run("sell", "--symbol", "AAA", "--reason", "x", "--live")
+    assert code == 2 and sw.built == 0
+
+
+# -- a failed leg cancel sends no sell ---------------------------------------------------------------------------------
+
+def test_a_failed_cancel_of_the_first_leg_sends_no_sell_and_leaves_the_position_protected(sw):
+    sw.hold()
+    sw.acct.cancel_boom = {"t-p-AAA-1"}
+    code, out = sw.sell()
+    assert code == 1 and out["outcome"] == "cancel_failed" and out["sent"] is False
+    assert out["codes"] == ["leg_cancel_failed"] and out["protection_reduced"] is False
+    assert sw.acct.submitted == [] and sw.acct.cancelled == []
+    assert out["legs_cancelled"] == [] and sorted(out["legs_left_open"]) == ["s-p-AAA-1", "t-p-AAA-1"]
+    assert sw.kinds().count("order") == sw.seeded_orders
+    assert "decision" in sw.kinds()               # the decision was written first, as ever
+    assert sw.pot().positions[0].qty == 20
+
+
+def test_a_failed_cancel_of_the_stop_leg_sends_no_sell_and_says_the_protection_is_reduced(sw):
+    sw.hold()
+    sw.acct.cancel_boom = {"s-p-AAA-1"}           # the target went; the stop did not
+    code, out = sw.sell()
+    assert code == 1 and out["outcome"] == "cancel_failed" and out["sent"] is False
+    assert out["codes"] == ["leg_cancel_failed"] and out["protection_reduced"] is True
+    assert out["legs_cancelled"] == ["t-p-AAA-1"] and out["legs_left_open"] == ["s-p-AAA-1"]
+    assert sw.acct.submitted == [] and "reduced" in out["warning"]
+    notes = [r["payload"] for r in sw.records() if r["kind"] == "note" and r["payload"].get("msg") == "sell_stopped"]
+    assert len(notes) == 1 and notes[0]["code"] == "leg_cancel_failed"
+    assert sw.pot().positions[0].qty == 20          # the stop leg is still at the broker: still protected
+
+
+def test_cancels_that_never_land_send_no_sell(sw):
+    sw.hold()
+    sw.acct.cancel_polls = 1000                   # pending_cancel for ever
+    code, out = sw.sell()
+    assert code == 1 and out["outcome"] == "cancel_failed" and out["codes"] == ["leg_cancel_unconfirmed"]
+    assert sw.acct.submitted == [] and len(sw.sleeps) >= 1
+
+
+# -- a sell that fails after the legs are cancelled leaves the position without a stop, loudly ---------------------------
+
+def unprotected(code, out, w, cause, left=20):
+    assert code == 1 and out["outcome"] == "unprotected" and out["unprotected"] is True
+    assert out["codes"] == ["position_unprotected", cause]
+    assert "WITHOUT A STOP" in out["warning"] and out["reasons"][0].startswith("position_unprotected:")
+    assert out["qty_left"] == left
+    assert sorted(out["legs_cancelled"]) == ["s-p-AAA-1", "t-p-AAA-1"]            # the legs are gone ...
+    note = [r["payload"] for r in w.records() if r["kind"] == "note" and r["payload"].get("msg") == "sell_unprotected"]
+    assert len(note) == 1 and note[0]["cause"] == cause and note[0]["qty_left"] == left
+    assert note[0]["broker"] == CFG.broker
+    assert w.pot().positions[0].qty == pytest.approx(left)                        # ... and the pot still holds the rest
+    assert len(w.acct.submitted) == 1                                             # no stop is re-placed
+
+
+def test_a_sell_the_broker_rejects_leaves_the_position_without_a_stop_and_says_so(sw):
+    sw.hold()
+    sw.acct.sell_mode = "rejected"
+    code, out = sw.sell()
+    unprotected(code, out, sw, "sell_refused")
+    assert out["sold_qty"] == 0 and "refusal" in sw.kinds()
+
+
+def test_a_sell_whose_send_raises_leaves_the_position_without_a_stop_and_says_to_refresh(sw):
+    sw.hold()
+    sw.acct.sell_mode = "raise"
+    code, out = sw.sell()
+    assert code == 1 and out["outcome"] == "unprotected" and out["sent"] is None
+    assert out["codes"] == ["position_unprotected", "sell_unknown"] and "WITHOUT A STOP" in out["warning"]
+    assert any("refresh" in x for x in out["reasons"])
+    assert sw.pot().positions[0].qty == 20
+
+
+def test_a_sell_that_never_fills_is_followed_then_left_working_and_the_position_is_unprotected(sw):
+    sw.hold()
+    sw.acct.sell_mode = "pending"
+    code, out = sw.sell()
+    unprotected(code, out, sw, "sell_working")
+    assert out["sold_qty"] == 0 and out["sell_price"] is None
+    assert len(sw.sleeps) == cli.SELL_SETTLE_TRIES - 1                           # it looked, and gave up, in bounded time
+    working = [o for o in sw.acct.orders if o.client_order_id == out["client_order_id"]][0]
+    assert working.status.value == "accepted"                                    # not cancelled: it is still working
+    sw.acct.fill_now(working)                                                    # the broker fills it later: refresh sees it
+    code, ref = sw.run("refresh")
+    assert code == 0 and [(f["side"], f["qty"]) for f in ref["fills"]] == [("sell", 20.0)]
+    assert sw.pot().positions == ()
+
+
+def test_a_partly_filled_sell_records_the_part_and_leaves_the_rest_without_a_stop(sw):
+    sw.hold()
+    sw.acct.sell_mode = "partial"
+    code, out = sw.sell()
+    unprotected(code, out, sw, "sell_partial", left=12)
+    assert out["sold_qty"] == 8 and out["sell_price"] == 20.4
+    fills = [r["payload"] for r in sw.records() if r["kind"] == "fill" and r["payload"].get("side") == "sell"]
+    assert [(f["qty"], f["client_order_id"]) for f in fills] == [(8.0, out["client_order_id"])]
+    assert sw.pot().positions[0].qty == pytest.approx(12)
+    # the session may sell what is left: the whole position now is 12, and there are no legs to cancel
+    sw.acct.sell_mode = "fill"
+    before_cancels = list(sw.acct.cancelled)
+    code, again = sw.sell()
+    assert code == 0 and again["qty"] == 12 and again["outcome"] == "sold" and "-s-2-" in again["client_order_id"]
+    assert sw.acct.cancelled == before_cancels and sw.pot().positions == ()
+
+
+def test_a_sell_never_sends_more_than_the_pot_holds_even_if_the_account_holds_more(sw):
+    sw.hold("AAA", 20)
+    sw.acct.positions["AAA"] += 5                 # another track's shares of the same symbol
+    code, out = sw.sell()
+    assert code == 0 and sw.acct.submitted[0]["qty"] == 20 and sw.acct.positions["AAA"] == 5
+
+
+def test_following_the_sell_stops_at_the_flat_by_time(sw):
+    sw.hold()
+    sw.acct.sell_mode = "pending"
+    sw.clock.at(15, 49)
+    sw.clock.advance(45)                           # 15:49:45, then run() ticks ten seconds: 15:49:55, still the session
+    code, out = sw.sell()
+    assert code == 1 and out["codes"] == ["position_unprotected", "sell_working"]
+    assert len(sw.sleeps) <= 3                     # the flatten's hold began: it stops looking, it does not wait it out
+
+
+def test_a_sell_after_a_sell_finds_nothing_left_to_sell(sw):
+    sw.hold()
+    code, out = sw.sell()
+    assert code == 0
+    code, out = sw.sell()
+    assert code == 1 and "no_position" in out["codes"]
+    assert len(sw.acct.submitted) == 1
+
+
+def test_a_sell_is_written_in_shapes_the_pot_the_report_and_the_calllog_read(sw, tmp_path, monkeypatch):
+    from engine.daytrade import calllog, report
+    monkeypatch.setattr(calllog, "CALLS_DIR", tmp_path / "calls")
+    sw.hold()
+    code, out = sw.sell("AAA", SELL_REASON, "--cash-for", "ABC")
+    assert code == 0
+    rec = report.build(sw.records(), CFG, datetime(2026, 12, 10).date(), now=sw.clock.t + timedelta(minutes=1),
+                       ledger_info={"verified": True, "records": len(sw.records()), "path": None})
+    assert rec["pnl"]["realized_today"] == pytest.approx(8.0)
+    lines = [json.loads(x) for f in (tmp_path / "calls").glob("*.jsonl") for x in f.read_text().splitlines()]
+    assert lines and "sell" in lines[-1]["args"] and "--reason" in lines[-1]["args"]
+    assert SELL_REASON not in json.dumps(lines)
+
+
 # ---- the cannot-do-wrong static tests ---------------------------------------------------------------------------------------
 
 ORDER_METHODS = {"submit_bracket", "sell_by_prefix", "cancel_by_id"}
@@ -946,9 +1718,26 @@ def test_nothing_else_of_the_day_trading_track_calls_any_order_method():
     assert offenders == {}
 
 
-def test_the_order_script_calls_no_order_method_but_the_bracket_and_the_refresh():
+def test_the_order_script_calls_no_order_method_but_the_bracket_the_sell_and_its_cancel():
     used = _names(ROOT / "scripts" / "daytrade_order.py", EVERY_ORDER_CALL)
-    assert used <= {"submit_bracket"}, used
+    assert used <= {"submit_bracket", "sell_by_prefix", "cancel_by_id"}, used     # ADR-0062 item 1: `sell` only
+
+
+def test_the_sell_and_the_cancel_are_called_only_inside_the_sell_command_and_with_the_pots_prefix():
+    """sell_by_prefix and cancel_by_id appear in one function, the sell's, and each call passes the config's `dt-`
+    prefix (the adapter refuses any order without it): no other command of the script can sell or cancel."""
+    tree = ast.parse((ROOT / "scripts" / "daytrade_order.py").read_text(encoding="utf-8"))
+    homes = {}
+    for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                    and n.func.attr in ("sell_by_prefix", "cancel_by_id"):
+                homes.setdefault(n.func.attr, set()).add(fn.name)
+                assert any(isinstance(x, ast.Name) and x.id == "prefix" for x in n.args), (n.func.attr, n.lineno)
+    assert set(homes) == {"sell_by_prefix", "cancel_by_id"}
+    assert homes["sell_by_prefix"] == homes["cancel_by_id"] == {"_sell_checked"}
+    src = (ROOT / "scripts" / "daytrade_order.py").read_text(encoding="utf-8")
+    assert src.count("_sell_checked(") == 2          # its def and the one caller, `_sell`
 
 
 def _imports_daytrade(path):
