@@ -109,6 +109,8 @@ from engine.stop import is_stopped
 
 DEFAULT_STOP_PATH = Path(__file__).resolve().parent.parent / "config" / "STOP"
 FINAL_STATUSES = ("filled", "canceled", "expired", "rejected", "replaced")
+# A cancel finds the order "already closed" only in these: a replaced order has a live successor, so it is not one.
+CLOSED_STATUSES = tuple(x for x in FINAL_STATUSES if x != "replaced")
 BROKER = "alpaca_paper"
 _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
@@ -996,9 +998,21 @@ class AlpacaPaperBroker:
         if order_id not in mine:
             return self._cancel_refusal(order_id, prefix, ["no order with that id carries the prefix"])
         o, owner, leg = mine[order_id]
-        if _status(o.status) in FINAL_STATUSES:
-            return self._cancel_refusal(order_id, prefix, ["the order is not open"])
         key = "leg_order_id" if leg else "order_id"    # a leg's id must not stand for its parent's in the ledger
+        seen = _status(o.status)
+        if seen in FINAL_STATUSES:
+            if seen not in CLOSED_STATUSES:    # replaced: a live successor exists, so this is not a clean close
+                return self._cancel_refusal(order_id, prefix, ["the order is not open"])
+            # The broker closed it before we looked (the partner leg's cancel took it): nothing to cancel, not a failure.
+            self._ledger.append("note", {"msg": "cancel_result", "result": ALREADY_CLOSED, key: order_id,
+                                         "client_order_id": owner, "broker": self._broker, "status": seen})
+            e = self._open_orders().get(owner)
+            if e is not None:
+                try:
+                    self._refresh_one(owner, e)
+                except Exception:
+                    pass
+            return CancelResult(True, order_id, owner, ALREADY_CLOSED, ())
         self._ledger.append("note", {"msg": "cancel_requested", key: order_id,
                                      "client_order_id": owner, "broker": self._broker})
         status_read = None
@@ -1014,7 +1028,7 @@ class AlpacaPaperBroker:
                 status_read = _status(self._client.get_order_by_id(order_id).status)
             except Exception:
                 status_read = None
-            if status_read in FINAL_STATUSES:
+            if status_read in CLOSED_STATUSES:
                 result, ok = ALREADY_CLOSED, True
         note = {"msg": "cancel_result", "result": result, key: order_id, "client_order_id": owner,
                 "broker": self._broker}

@@ -1269,6 +1269,30 @@ def test_a_leg_the_broker_already_closed_counts_as_cancelled(sw):
     assert len(out["legs_already_closed"]) == 1 and len(out["legs_cancelled"]) == 1
 
 
+def _partner_leg_closed_at_once(acct):
+    """The broker closes the OCO partner the moment one leg's cancel lands (before the next lookup)."""
+    orig = acct.cancel_order_by_id
+
+    def cancel(oid):
+        _o, parent = acct._find(oid)
+        orig(oid)
+        if parent is not None:
+            for leg in parent.legs:
+                if leg.id != oid and acct._open(leg):
+                    leg.status = NS(value="canceled")
+    acct.cancel_order_by_id = cancel
+
+
+def test_a_partner_leg_the_broker_closed_before_its_lookup_counts_as_closed_and_the_sell_goes(sw):
+    """35.23: the cancel of the second leg finds it final; that is already_closed, not leg_cancel_failed."""
+    sw.hold()
+    _partner_leg_closed_at_once(sw.acct)
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "sold", out["reasons"]
+    assert len(out["legs_already_closed"]) == 1 and len(out["legs_cancelled"]) == 1
+    assert len(sw.acct.submitted) == 1
+
+
 def test_a_slow_cancel_is_waited_for_before_the_sell_is_sent(sw):
     sw.hold()
     sw.acct.cancel_polls = 6                      # the cancels take a few looks to land; Alpaca refuses a sell until then

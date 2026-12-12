@@ -1281,7 +1281,7 @@ def test_cancel_by_id_of_a_leg_is_allowed_through_its_parent(tmp_path):
     assert r.ok and c.cancelled == ["l-tp"] and r.client_order_id == COID
 
 
-@pytest.mark.parametrize("oid", ["o-9", "nope", "o-8", "p-1", "", None, 5])
+@pytest.mark.parametrize("oid", ["o-9", "nope", "o-8", "", None, 5])
 def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tmp_path, oid):
     c = book(BracketClient())
     br, led = bbuild(tmp_path, client=c)
@@ -1291,6 +1291,37 @@ def test_cancel_by_id_refuses_an_order_without_the_prefix_unknown_or_not_open(tm
     recs = list(led)
     assert bracket_kinds(led) == ["refusal"] and recs[0]["payload"]["source"] == "broker"
     assert recs[0]["payload"]["action"] == "cancel"
+
+
+@pytest.mark.parametrize("status", ["filled", "canceled", "expired", "rejected"])
+def test_cancel_by_id_of_an_order_found_in_a_final_status_is_already_closed_not_a_refusal(tmp_path, status):
+    """35.23: the partner leg was closed by the broker before the lookup; nothing is sent, nothing failed."""
+    c = book(BracketClient())
+    c.all_orders[0] = parent(legs=[stop_leg(status), target_leg("new")])
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-stop", DT, now=NOW)
+    assert r.ok and r.result == "already_closed" and r.reasons == () and r.client_order_id == COID
+    assert c.cancelled == []                                     # nothing was sent
+    notes = [x["payload"] for x in led if x["kind"] == "note"]
+    assert notes[-1]["msg"] == "cancel_result" and notes[-1]["result"] == "already_closed"
+    assert notes[-1]["status"] == status and notes[-1]["leg_order_id"] == "l-stop"
+    assert "refusal" not in bracket_kinds(led)
+
+
+def test_cancel_by_id_of_a_replaced_order_found_in_the_lookup_stays_a_refusal(tmp_path):
+    c = book(BracketClient())
+    c.all_orders[0] = parent(legs=[stop_leg("replaced"), target_leg("new")])
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-stop", DT, now=NOW)
+    assert not r.ok and r.reasons and c.cancelled == [] and bracket_kinds(led) == ["refusal"]
+
+
+def test_a_refused_cancel_whose_status_read_says_replaced_stays_a_failure(tmp_path):
+    c = book(BracketClient())
+    _refusing(c, "replaced")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
 
 
 def test_cancel_by_id_refuses_a_bad_prefix_and_reads_nothing(tmp_path):

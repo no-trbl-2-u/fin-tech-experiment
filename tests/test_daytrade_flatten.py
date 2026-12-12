@@ -561,6 +561,24 @@ def test_a_leg_the_brokers_parent_cancel_already_took_is_already_closed_not_a_fa
     assert run["cancel_failed"] == [] and len(run["already_closed"]) == 1
 
 
+def test_a_leg_the_broker_closed_before_the_lookup_is_already_closed_not_a_cancel_failure(world):
+    """35.23, ledger record 52 of 2026-12-11: the pre-check finds the partner leg final ("the order is not open")."""
+    two_tracks(world)
+    orig = world.acct.cancel_order_by_id
+
+    def cancel(oid):
+        _o, parent = world.acct._find(oid)
+        orig(oid)
+        if parent is not None:
+            for leg in parent.legs:
+                if leg.id != oid and world.acct._open(leg):
+                    leg.status = NS(value="canceled")      # the broker closes the OCO partner at once
+    world.acct.cancel_order_by_id = cancel
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert out["cancel_failed"] == [] and len(out["already_closed"]) == 1 and len(out["cancelled"]) == 1
+
+
 def test_a_leg_that_is_still_open_after_a_refused_cancel_stays_a_cancel_failure(world):
     two_tracks(world)
     world.acct.cancel_boom = RuntimeError("secret detail")           # refuses, and the legs stay open
