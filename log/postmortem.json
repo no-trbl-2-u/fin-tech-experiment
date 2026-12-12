@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "date": "2026-12-09",
- "forward_days": 5,
+ "date": "2026-12-11",
+ "forward_days": 7,
  "rule": {
   "symbol": "QQQ",
   "strategy": "buyhold",
@@ -30,9 +30,23 @@
   [
    "2026-12-09",
    "unknown"
+  ],
+  [
+   "2026-12-10",
+   "unknown"
+  ],
+  [
+   "2026-12-11",
+   "unknown"
   ]
  ],
  "worst_days": [
+  {
+   "date": "2026-12-10",
+   "return": -0.007941,
+   "benchmark_return": -0.028837,
+   "regime": "unknown"
+  },
   {
    "date": "2026-12-07",
    "return": -0.003869,
@@ -58,16 +72,25 @@
    "regime": "unknown"
   }
  ],
- "episodes": [],
+ "episodes": [
+  {
+   "peak": "2026-12-03",
+   "trough": "2026-12-10",
+   "recovered": null,
+   "depth": 0.0106,
+   "sessions_down": 5,
+   "regime_at_trough": "unknown"
+  }
+ ],
  "since_last": {
-  "previous_date": "2026-12-08",
+  "previous_date": "2026-12-09",
   "new_worst_days": [
-   "2026-12-09"
+   "2026-12-10"
   ],
-  "new_episodes": 0,
-  "deepest_now": 0.0,
+  "new_episodes": 1,
+  "deepest_now": 0.0106,
   "deepest_before": 0.0,
-  "deeper": false
+  "deeper": true
  },
  "note": "Information only: it changes no rule and no cost. Under 20 forward days the tags read unknown and a few days of losses are mostly noise."
 }
