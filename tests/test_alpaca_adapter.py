@@ -1324,6 +1324,17 @@ def test_a_refused_cancel_whose_status_read_says_replaced_stays_a_failure(tmp_pa
     assert not r.ok and r.result == "cancel failed: RuntimeError"
 
 
+def test_a_refused_cancel_whose_status_read_is_of_another_order_stays_a_failure(tmp_path):
+    """35.27: the read must be of the order asked about, whatever status some other order has."""
+    c = book(BracketClient())
+    c.cancel_boom = RuntimeError("order is not cancelable")
+    c.by_id["l-tp"] = ao("leg-zzz", "zzz", status="filled", qty="10")
+    br, led = bbuild(tmp_path, client=c)
+    r = br.cancel_by_id("l-tp", DT, now=NOW)
+    assert not r.ok and r.result == "cancel failed: RuntimeError"
+    assert [x["payload"] for x in led if x["kind"] == "note"][-1]["result"] == "cancel failed: RuntimeError"
+
+
 def test_cancel_by_id_refuses_a_bad_prefix_and_reads_nothing(tmp_path):
     c = book(BracketClient())
     br, led = bbuild(tmp_path, client=c)

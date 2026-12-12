@@ -1025,7 +1025,9 @@ class AlpacaPaperBroker:
             # failure: read the order's status to tell the two apart. A read that fails, or a status that is
             # still open, leaves the failure as it is.
             try:
-                status_read = _status(self._client.get_order_by_id(order_id).status)
+                got = self._client.get_order_by_id(order_id)
+                # the read must be of the order asked about, else it says nothing about it
+                status_read = _status(got.status) if str(getattr(got, "id", None)) == order_id else None
             except Exception:
                 status_read = None
             if status_read in CLOSED_STATUSES:
