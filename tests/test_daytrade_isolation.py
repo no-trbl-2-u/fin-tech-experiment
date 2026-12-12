@@ -393,3 +393,196 @@ def test_the_report_leaves_the_daily_ledger_and_the_trials_registry_alone_when_t
                             str(tmp_path / "o"), "--date", "2026-12-10"], env={}, out=io.StringIO(), deps=deps)
     assert code == 0
     assert {p.name: p.read_bytes() for p in (daily, Path(str(daily) + ".head"), trials)} == before
+
+
+# ---- ADR-0062: the sell touches the pot's `dt-` orders and shares and nothing else ------------------------------------------
+
+import uuid  # noqa: E402
+from datetime import timedelta  # noqa: E402
+
+from engine import ledger as ledger_mod  # noqa: E402
+
+ISO_ENV = {"APCA_API_KEY_ID": "dummy-id-for-tests", "APCA_API_SECRET_KEY": "dummy-secret-for-tests"}
+
+
+def _iso_order(coid, oid, symbol, side, qty, status="new", filled=0, avg=None, typ="limit", legs=None, group=None,
+               role=None):
+    return NS(id=oid, client_order_id=coid, status=NS(value=status), side=NS(value=side), qty=str(qty),
+              filled_qty=str(filled), filled_avg_price=None if avg is None else str(avg), symbol=symbol,
+              legs=legs, group_id=group, group_role=role, type=typ, stop_price=None, limit_price=None,
+              order_class="simple", asset_class="us_equity")
+
+
+class IsoAccount:
+    """One Alpaca paper account shared by two tracks: the pot's `dt-` bracket and the daily track's own orders and
+    shares, some of them in the same symbol. Legs hold their shares; a sell above the free shares is refused."""
+
+    def __init__(self):
+        self.orders, self.positions, self.cancelled, self.submitted = [], {}, [], []
+
+    def bracket(self, prefix, symbol, qty, n):
+        oid = f"{prefix}p{n}-{symbol}"
+        legs = [_iso_order(f"{prefix}leg-s{n}", f"{oid}-s", symbol, "sell", qty, "held", typ="stop", group=oid,
+                           role="stop_loss"),
+                _iso_order(f"{prefix}leg-t{n}", f"{oid}-t", symbol, "sell", qty, "new", group=oid, role="take_profit")]
+        o = _iso_order(f"{prefix}2026-12-10-{n}-{uuid.uuid4()}", oid, symbol, "buy", qty, "filled", qty, 20.0,
+                       typ="market", legs=legs, group=oid)
+        self.orders.append(o)
+        self.positions[symbol] = self.positions.get(symbol, 0) + qty
+        return o
+
+    def _open(self, o):
+        return o.status.value not in aa.FINAL_STATUSES
+
+    def get_account(self):
+        return NS(equity="2000", cash="2000", last_equity="2000")
+
+    def get_all_positions(self):
+        return [NS(symbol=s, qty=str(q), asset_class="us_equity", current_price="20") for s, q in self.positions.items()
+                if q]
+
+    def get_orders(self, filter=None):
+        return list(self.orders)
+
+    def _find(self, oid):
+        for o in self.orders:
+            for x in [o] + list(o.legs or []):
+                if x.id == oid:
+                    return x
+        raise KeyError(oid)
+
+    def cancel_order_by_id(self, oid):
+        self.cancelled.append(oid)
+        self._find(oid).status = NS(value="canceled")
+
+    def get_order_by_id(self, oid, filter=None):
+        return self._find(oid)
+
+    def get_order_by_client_id(self, coid):
+        return next(o for o in self.orders if o.client_order_id == coid)
+
+    def submit_order(self, order_data):
+        _tag, f = order_data
+        self.submitted.append(f)
+        held_by_legs = sum(max([float(x.qty) for x in (o.legs or []) if self._open(x)] or [0.0])
+                           for o in self.orders if o.symbol == f["symbol"])      # a bracket's two legs hold the shares once
+        if f["qty"] > self.positions.get(f["symbol"], 0) - held_by_legs + 1e-9:
+            raise RuntimeError("insufficient qty available")
+        self.positions[f["symbol"]] -= f["qty"]
+        o = _iso_order(f["client_order_id"], f"sell-{len(self.submitted)}", f["symbol"], "sell", f["qty"], "filled",
+                       f["qty"], 20.4, typ="market")
+        self.orders.append(o)
+        return o
+
+
+def _iso_world(tmp_path, monkeypatch, seed_pot_ledger=True):
+    """The pot holds 20 AAA (a `dt-` bracket); the daily track holds 5 AAA with its own bracket and 7 SPY with an open
+    order, all in the one account. Returns (acct, ledger path, a runner for the order script)."""
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW if tz else NOW.replace(tzinfo=None)
+    monkeypatch.setattr(ledger_mod, "datetime", Frozen)
+    acct = IsoAccount()
+    dt = acct.bracket("dt-", "AAA", 20, 1)
+    acct.bracket("daily-", "AAA", 5, 1)                      # the daily track, same symbol, its own two legs
+    acct.positions["SPY"] = 7
+    acct.orders.append(_iso_order("daily-spy-limit", "daily-spy-1", "SPY", "buy", 3))
+    path = tmp_path / "dt" / "ledger.jsonl"
+    path.parent.mkdir()
+    led = ledger_mod.Ledger(path)
+    if seed_pot_ledger:
+        led.append("order", {"order": {"symbol": "AAA", "side": "buy", "qty": 20, "est_price": 20.0,
+                                       "order_type": "market", "asset_class": "us_equity"},
+                             "broker": "alpaca_paper_dt", "client_order_id": dt.client_order_id,
+                             "sent_as": "bracket", "stop_price": 19.5, "target_price": 21.0})
+        led.append("fill", {"symbol": "AAA", "side": "buy", "qty": 20.0, "price": 20.0, "order_id": "o-1",
+                            "client_order_id": dt.client_order_id, "status": "filled", "broker": "alpaca_paper_dt"})
+    clock = {"is_open": True, "market_day": True, "date": "2026-12-10", "open": "09:30", "close": "16:00",
+             "early_close": False, "now_ny": "2026-12-10T10:00:00-05:00"}
+    quote = {"symbol": "AAA", "bid": 20.40, "ask": 20.41, "quote_age_seconds": 2.0, "stale": False, "crossed": False,
+             "quote_time": "2026-12-10T09:59:58-05:00"}
+
+    def make(lg, limits, cfg, stop_path):
+        br = aa.AlpacaPaperBroker(lg, limits, cfg.pot_usd, paper=True, client=acct, env=ISO_ENV,
+                                  stop_path=stop_path, broker_name=cfg.broker,
+                                  request_builder=lambda o, c: ("SELL", aa.request_fields(o, c)))
+        br._filter_builder = lambda **k: NS(**k)
+        br._nested_builder = lambda: None
+        return br
+    deps = order_cli.Deps(now=lambda: NOW, clock=lambda: clock, quote=lambda s: quote, make_broker=make,
+                          stop_path=tmp_path / "NOSTOP")
+    monkeypatch.setattr(order_cli, "_sleep", lambda s: None)
+
+    def sell(symbol, *extra):
+        out = io.StringIO()
+        code = order_cli.main(["--ledger", str(path), "sell", "--symbol", symbol, "--reason", "swap", "--input",
+                               "bars", "AAA 5Min", "2026-12-10T14:55:00Z", *extra], env={}, out=out, deps=deps)
+        return code, json.loads(out.getvalue())
+    return acct, path, sell
+
+
+def test_a_sell_cancels_only_the_pots_dt_legs_and_sells_only_the_pots_shares(tmp_path, monkeypatch):
+    acct, path, sell = _iso_world(tmp_path, monkeypatch)
+    daily_before = {o.id: o.status.value for o in acct.orders if not o.client_order_id.startswith("dt-")}
+    daily_legs_before = {x.id: x.status.value for o in acct.orders if o.client_order_id.startswith("daily-")
+                         for x in (o.legs or [])}
+    code, out = sell("AAA")
+    assert code == 0 and out["outcome"] == "sold"
+    assert sorted(acct.cancelled) == ["dt-p1-AAA-s", "dt-p1-AAA-t"]                 # the pot's two legs, no other order
+    assert len(acct.submitted) == 1 and acct.submitted[0]["qty"] == 20 and acct.submitted[0]["side"] == "sell"
+    assert acct.submitted[0]["client_order_id"].startswith("dt-2026-12-10-s-1-")
+    assert acct.positions["AAA"] == 5 and acct.positions["SPY"] == 7              # the daily track's shares are still there
+    assert {o.id: o.status.value for o in acct.orders if o.id in daily_before} == daily_before
+    assert {x.id: x.status.value for o in acct.orders if o.client_order_id.startswith("daily-")
+            for x in (o.legs or [])} == daily_legs_before                         # its bracket legs are still open
+
+
+def test_a_position_of_another_track_on_the_same_account_is_never_sold(tmp_path, monkeypatch):
+    acct, path, sell = _iso_world(tmp_path, monkeypatch)
+    code, out = sell("SPY")                                                        # the daily track's 7 SPY
+    assert code == 1 and out["outcome"] == "refused" and "no_position" in out["codes"]
+    assert acct.cancelled == [] and acct.submitted == [] and acct.positions["SPY"] == 7
+    ledger_mod.Ledger(path).append("order", {"order": {"symbol": "SPY", "side": "buy", "qty": 7, "est_price": 20.0,
+                                                       "order_type": "market", "asset_class": "us_equity"},
+                                             "broker": "alpaca_paper_dt", "client_order_id": "dt-2026-12-10-9-ghost",
+                                             "sent_as": "bracket", "stop_price": 19.0, "target_price": 22.0})
+    ledger_mod.Ledger(path).append("fill", {"symbol": "SPY", "side": "buy", "qty": 7.0, "price": 20.0,
+                                            "order_id": "o-9", "client_order_id": "dt-2026-12-10-9-ghost",
+                                            "status": "filled", "broker": "alpaca_paper_dt"})
+    code, out = sell("SPY")        # the pot's ledger says it holds SPY; the account's SPY is the daily track's, not a dt- order
+    assert code == 1 and "position_mismatch" in out["codes"]
+    assert acct.cancelled == [] and acct.submitted == [] and acct.positions["SPY"] == 7
+
+
+def test_a_ledger_that_claims_shares_only_the_daily_track_holds_is_refused_not_sold(tmp_path, monkeypatch):
+    acct, path, sell = _iso_world(tmp_path, monkeypatch)
+    acct.orders[0].client_order_id = "daily-renamed"          # the account has no dt- order for AAA any more
+    code, out = sell("AAA")
+    assert code == 1 and "position_mismatch" in out["codes"]
+    assert acct.cancelled == [] and acct.submitted == [] and acct.positions["AAA"] == 25
+
+
+def test_a_sell_writes_only_inside_the_pots_own_files(tmp_path, monkeypatch):
+    acct, path, sell = _iso_world(tmp_path, monkeypatch)
+    from engine.daytrade import calllog
+    monkeypatch.setattr(calllog, "CALLS_DIR", tmp_path / "calls")
+    ROOT_TREES = (ROOT / "log", ROOT / "results", ROOT / "config", ROOT / "data")
+    skip = (ROOT / "results" / "daytrade", ROOT / "data" / "daytrade")
+    before = snapshot(*ROOT_TREES, skip=skip)
+    rec = WriteRecorder(monkeypatch)
+    code, out = sell("AAA")
+    monkeypatch.undo()
+    assert code == 0, out
+    assert rec.paths, "the recorder saw no write: the test would be vacuous"
+    outside = [str(p) for p in rec.paths if not p.is_relative_to(tmp_path)]
+    assert outside == []
+    assert not [p for p in rec.paths if p.name == "trials.jsonl" or p.is_relative_to(ROOT)]
+    assert snapshot(*ROOT_TREES, skip=skip) == before                              # the daily files are byte for byte as they were
+
+
+def test_the_sell_command_names_no_file_only_the_daily_track_writes():
+    src = (ROOT / "scripts" / "daytrade_order.py").read_text(encoding="utf-8")
+    assert not DAILY_OWN.search(src.replace("results/daytrade", ""))
+    assert not [m for m in imports_of(ROOT / "scripts" / "daytrade_order.py")
+                for d in DAILY_MODULES if m == d or m.startswith(d + ".")]

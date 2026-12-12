@@ -949,8 +949,8 @@ class SellAccount:
         return str(o.status.value) not in aa.FINAL_STATUSES
 
     def held_by_legs(self, symbol):
-        return sum(float(leg.qty) for o in self.orders for leg in (o.legs or [])
-                   if leg.symbol == symbol and self._open(leg))
+        return sum(max([float(leg.qty) for leg in (o.legs or []) if self._open(leg)] or [0.0])
+                   for o in self.orders if o.symbol == symbol)       # a bracket's two legs hold the shares once
 
     def get_account(self):      # the adapter's own governor check of a plain sell reads the account, as the flatten's does
         return NS(equity="2000", cash="2000", last_equity="2000")
