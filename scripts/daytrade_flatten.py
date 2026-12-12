@@ -59,7 +59,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import ALREADY_CLOSED, DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
 from engine.daytrade.calllog import logged  # noqa: E402
@@ -276,7 +276,9 @@ def _cancel(broker, d, prefix, now, res):
             except Exception as e:
                 res["cancel_failed"].append({"order_id": o["order_id"], "error_type": type(e).__name__})
                 continue
-            if r.ok:
+            if r.ok and r.result == ALREADY_CLOSED:     # the other leg's cancel took it: not a failure
+                res["already_closed"].append(o["order_id"])
+            elif r.ok:
                 res["cancelled"].append(o["order_id"])
             else:
                 res["cancel_failed"].append({"order_id": o["order_id"], "reasons": list(r.reasons)})
@@ -336,7 +338,7 @@ def _flatten(a, d):
 def _run(a, d):
     now = d.now()
     res = {"outcome": None, "dry": bool(a.dry), "fetched_at": _stamp(now), "sent": False, "cancelled": [],
-           "cancel_failed": [], "skipped_foreign": [], "sold": [], "sell_failed": [], "reasons": [], "codes": []}
+           "cancel_failed": [], "already_closed": [], "skipped_foreign": [], "sold": [], "sell_failed": [], "reasons": [], "codes": []}
     try:
         cfg, limits = _load_config(d)
         prefix = cfg.client_order_id_prefix
@@ -399,7 +401,8 @@ def _act(a, d, now, cfg, broker, ledger, res):
     res["sent"] = bool(res["cancelled"] or res["sold"])
     res["outcome"] = "left_open" if (orders or positions) else "flattened"
     note = {"msg": "flatten_run", "source": SOURCE, "broker": cfg.broker, "date": session_date,
-            "outcome": res["outcome"], "cancelled": res["cancelled"], "cancel_failed": res["cancel_failed"],
+            "outcome": res["outcome"], "cancelled": res["cancelled"], "already_closed": res["already_closed"],
+            "cancel_failed": res["cancel_failed"],
             "sold": res["sold"], "sell_failed": res["sell_failed"], "left": res["left"]}
     res["record_written"] = _write_note(ledger, note)
     if res["outcome"] == "left_open":

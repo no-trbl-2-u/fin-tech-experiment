@@ -73,6 +73,8 @@ class Account:
         self.submitted, self.cancelled, self.requests = [], [], []
         self.cancel_polls = 0         # a cancel stays pending_cancel for this many get_orders(filter) reads
         self.cancel_boom = None
+        self.leg_race = False         # a bracket's legs are one-cancels-other: cancelling one closes its sibling
+        self._taken = set()
         self.list_boom = None
         self.sell_mode = "fill"       # fill | pending | raise
         self.sell_price = 21.0
@@ -165,6 +167,11 @@ class Account:
             raise self.cancel_boom
         self.cancelled.append(oid)
         o, parent = self._find(oid)
+        if self.leg_race and parent is not None:             # an OCO pair: the first leg's cancel takes the other,
+            if oid in self._taken:                                # which the listings still show open for a moment
+                o.status = NS(value="canceled")
+                raise RuntimeError("order is not cancelable")     # Alpaca's APIError for a closed order
+            self._taken.update(leg.id for leg in parent.legs if leg.id != oid)
         targets = [o] + list(o.legs or [])
         for t in targets:
             if self._open(t):
@@ -539,6 +546,26 @@ def test_a_cancel_that_fails_leaves_the_order_and_exits_non_zero(world):
     assert code == 1 and out["outcome"] == "left_open"
     assert out["cancel_failed"] and "secret detail" not in json.dumps(out)
     assert out["left"]["orders"]
+
+
+def test_a_leg_the_brokers_parent_cancel_already_took_is_already_closed_not_a_failed_cancel(world):
+    """A?dt-cancel-sibling, records 26, 30 and 34 of 2026-12-11: the leg's cancel is refused because it is closed."""
+    two_tracks(world)
+    world.acct.leg_race = True
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert out["cancel_failed"] == [] and len(out["already_closed"]) == 1 and len(out["cancelled"]) == 1
+    notes = [r["payload"] for r in world.records() if r["payload"].get("msg") == "cancel_result"]
+    assert sorted(n["result"] for n in notes) == ["already_closed", "cancel accepted"]
+    run = [r["payload"] for r in world.records() if r["payload"].get("msg") == "flatten_run"][-1]
+    assert run["cancel_failed"] == [] and len(run["already_closed"]) == 1
+
+
+def test_a_leg_that_is_still_open_after_a_refused_cancel_stays_a_cancel_failure(world):
+    two_tracks(world)
+    world.acct.cancel_boom = RuntimeError("secret detail")           # refuses, and the legs stay open
+    code, out = world.run()
+    assert code == 1 and out["cancel_failed"] and out["already_closed"] == []
 
 
 def test_a_sell_the_adapter_refuses_is_reported_and_exits_non_zero(world):
