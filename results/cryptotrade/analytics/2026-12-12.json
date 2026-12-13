@@ -1,0 +1,255 @@
+{
+  "date": "2026-12-12",
+  "day": {
+    "benchmark_return_pct": null,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-12",
+    "pot_return_pct": -0.45995,
+    "trades": 0,
+    "window_end_utc": "2026-12-12T21:00:00Z",
+    "window_start_utc": "2026-12-12T13:00:00Z"
+  },
+  "estimates": {
+    "best_named": 9,
+    "checks": 13,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-12T16:44:24Z",
+        "result_r": null,
+        "result_usd": -6.14,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 4.964
+  },
+  "missing": [
+    {
+      "field": "benchmark_return_pct",
+      "where": "day",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ETH/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ETH/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XRP/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XRP/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over LTC/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over LTC/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over DOT/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over DOT/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over BCH/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BCH/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over BAT/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BAT/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over LDO/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over LDO/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over PEPE/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over PEPE/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SUSHI/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SUSHI/USD",
+      "why": "the bars could not be read (ConnectionError)"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "LTC/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "DOT/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "BCH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "BAT/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "LDO/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "PEPE/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "SUSHI/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -0.462,
+    "actual_result_usd": -9.2,
+    "difference_usd": 2.17,
+    "end_equity_usd": 1984.26,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.3531,
+    "shadow_result_usd": -7.03,
+    "start_at": "2026-12-12T13:00:18Z",
+    "start_equity_usd": 1991.29,
+    "trades": [
+      {
+        "at_utc": "2026-12-12T15:10:52Z",
+        "fee_usd": 2.5,
+        "kind": "buy",
+        "price": 48097.9,
+        "qty": 0.020790929,
+        "reason": "own judgment: steady higher lows all session (47540, 47676, 47969), back above 48100 after the pullback; trend continuation toward 48500+, would cut below 47960",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-12T16:54:03Z",
+        "fee_usd": 2.4949,
+        "kind": "sell",
+        "price": 48000.0,
+        "qty": 0.020790929,
+        "reason": "own judgment: the break above 48190 failed and price fell through my 47960 cut level; trend of higher lows broken",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
