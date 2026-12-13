@@ -1,6 +1,6 @@
 # ADR-0064: Real money is $2,000 a track; each track goes live on its own gate, with a track stop at 22% below its peak, a track end under half, no experiment-wide stop and an $800 monthly top-up
 
-- Status: Proposed (owner's answers, 2026-12-12, `docs/interview/round-15.md` and `docs/interview/round-16.md`; both play-back dialogs said the owner accepts by merging the pull request that adds this file)
+- Status: Accepted (owner, 2026-12-12, by merging pull request 257; answers in `docs/interview/round-15.md` and `docs/interview/round-16.md`)
 - Date: 2026-12-12
 - Decided by: owner
 
