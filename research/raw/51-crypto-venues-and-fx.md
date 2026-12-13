@@ -102,3 +102,20 @@ Retail FX profit comes only through leverage (20:1 on MXN), which also multiplie
 
 Not done: the USD/MXN hourly-move vs spread backtest. Needs an OANDA practice account API key (owner creates the account) or
 another reachable 1-minute FX source.
+
+## 9. Addendum 2026-12-13: USD/MXN move sizes, measured
+
+Source: ECB reference rates via https://api.frankfurter.dev (daily, 519 days, 2024-11-29 to 2026-12-11; confidence 85 on the data,
+it is one fixing a day, not a tradable price). Hourly data still not reachable (Dukascopy tunnel closed).
+
+| Measure | Value |
+|---|---|
+| Daily absolute move, median / mean | 0.34% / 0.44% |
+| Daily absolute move, 95th percentile / largest | 1.11% / 2.59% |
+| Days with a 10% move | 0 of 518 |
+| Hourly move implied by daily volatility / sqrt(24), mean absolute | about 0.10% (a model, not a measurement; confidence 55) |
+
+Retail USD/MXN spread: not published by OANDA; tastyfx lists a minimum of "50" (if pips, 0.0050 MXN, about 2.5 bps; confidence 40).
+At about 10 bps an average hour, a round trip costs roughly a quarter to a half of a typical hour's move before any edge.
+On $2,000 without leverage an average hour moves about $2. At the 20:1 cap ($40,000) it moves about $40, and the largest day
+in two years (2.59%) would cost about $1,040; a 5% move would take the whole $2,000.
