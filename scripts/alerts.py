@@ -86,23 +86,30 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
     last = max((r.get("seq", 0) for r in baseline_records), default=0)
     new = [r for r in records if r.get("seq", 0) > last]
     refusals, recs, unknown, notrec, ended = [], [], [], [], []
-    symbols = {}
+    symbols, probes = {}, set()
     for r in records:
         p = r.get("payload") or {}
         if r.get("kind") == "order" and p.get("client_order_id"):
             symbols[p["client_order_id"]] = (p.get("order") or {}).get("symbol")
+            if p.get("probe") is True:
+                probes.add(p["client_order_id"])        # chunk 37.23: the labelled probe of a refusing broker
+
+    def is_probe(coid):
+        return coid in probes
     for r in new:
         p = r.get("payload") or {}
         if r.get("kind") == "refusal":
             refusals.append({"source": p.get("source"), "reasons": list(p.get("reasons") or [])})
         elif r.get("kind") == "note" and p.get("msg") == "submit outcome unknown":
             unknown.append({"client_order_id": p.get("client_order_id"), "error": p.get("error"),
-                            "http_status": p.get("http_status"), "broker_code": p.get("broker_code")})
+                            "http_status": p.get("http_status"), "broker_code": p.get("broker_code"),
+                            "probe": is_probe(p.get("client_order_id"))})
         elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") == "not_received":
-            notrec.append({"client_order_id": p.get("client_order_id")})
+            notrec.append({"client_order_id": p.get("client_order_id"), "probe": is_probe(p.get("client_order_id"))})
         elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") in ENDED_BAD:
             ended.append({"client_order_id": p.get("client_order_id"), "status": p.get("status"),
-                          "symbol": symbols.get(p.get("client_order_id")) or "unknown"})
+                          "symbol": symbols.get(p.get("client_order_id")) or "unknown",
+                          "probe": is_probe(p.get("client_order_id"))})
         elif r.get("kind") == "reconcile" and p.get("ok") is False:
             recs.extend({k: d.get(k) for k in ("item", "ledger", "broker", "diff")}
                         for d in (p.get("differences") or []))
@@ -144,6 +151,11 @@ def alert_key(s):
     parts += sorted({"end:" + str(d.get("status")).replace("cancelled", "canceled") for d in s.get("order_ended") or []})
     parts.append("exp:" + str(s.get("experiment")))
     return "ak-" + hashlib.sha256("|".join(parts).encode()).hexdigest()[:8]
+
+
+def _what(d):
+    """"order", or "probe order" for the labelled probe of a refusing broker (chunk 37.23): not an entry."""
+    return "probe order" if d.get("probe") else "order"
 
 
 def build(summary):
@@ -197,7 +209,7 @@ def build(summary):
         items = summary["unknown_sends"]
         lines.append(f"## Order sends with unknown outcome ({len(items)})")
         for d in items[:MAX_ITEMS]:
-            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: send raised {scrub(d.get('error'), 40)}"
+            lines.append(f"- {_what(d)} {scrub(d.get('client_order_id'), 60)}: send raised {scrub(d.get('error'), 40)}"
                          f" (HTTP {_num(d.get('http_status'))}, code {_num(d.get('broker_code'))});"
                          " Alpaca may hold it")
         lines.append("")
@@ -205,13 +217,13 @@ def build(summary):
         items = summary["not_received"]
         lines.append(f"## Orders closed as not received ({len(items)})")
         for d in items[:MAX_ITEMS]:
-            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: Alpaca has no such order")
+            lines.append(f"- {_what(d)} {scrub(d.get('client_order_id'), 60)}: Alpaca has no such order")
         lines.append("")
     if "order-ended" in kinds:
         items = summary["order_ended"]
         lines.append(f"## Orders that ended without filling ({len(items)})")
         for d in items[:MAX_ITEMS]:
-            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: {scrub(d.get('status'), 20)}, "
+            lines.append(f"- {_what(d)} {scrub(d.get('client_order_id'), 60)}: {scrub(d.get('status'), 20)}, "
                          f"{scrub(d.get('symbol') or 'unknown', 20)}")
         if len(items) > MAX_ITEMS:
             lines.append(f"- ... and {len(items) - MAX_ITEMS} more")

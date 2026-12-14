@@ -369,7 +369,6 @@ def _safe_order(symbol, side, qty, est_price, asset_class="us_equity"):
 
 # -- crypto (spec 37, chunk 37.5): market buy, resting stop-limit sell, market sell, cancel, fractional positions --
 CRYPTO_QTY_PLACES = 9            # Alpaca allows up to 9 decimals of a coin
-PROBE_COID_PREFIX = "cdt-probe-"  # chunk 37.23: the client order id of the labelled probe starts with this
 CANCEL_TRIES = 5                 # confirm_cancel: how many times the order is re-read
 CANCEL_WAIT_S = 1.0              # confirm_cancel: seconds between reads
 _CRYPTO_SYM = re.compile(r"^[A-Z0-9]{2,10}/(?:%s)$" % "|".join(_QUOTES))
@@ -1277,9 +1276,10 @@ class AlpacaPaperBroker:
         sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid), sent)
 
-    def submit_crypto_probe_buy(self, symbol, qty, limit_price, client_order_id, *, gov_state=None):
+    def submit_crypto_probe_buy(self, symbol, qty, limit_price, client_order_id, *, probe_prefix, gov_state=None):
         """The labelled probe of a broker that keeps refusing (chunk 37.23): ONE crypto limit buy, gtc, far below the
-        market so that it cannot fill. The client order id must start with PROBE_COID_PREFIX ("cdt-probe-"). Same
+        market so that it cannot fill. The client order id must start with `probe_prefix`, which the caller builds
+        from its pot's prefix and which must end with "probe-". Same
         STOP flag, governor (judged at the limit price, no stop_price: it is not an entry) and ledger-first "order"
         record as submit_crypto_buy; every record it writes carries probe true. A refusal (stop flag, governor, a
         bad argument) sends nothing and writes a "refusal" with probe true. Returns Pending, Fill or Rejection.
@@ -1293,8 +1293,10 @@ class AlpacaPaperBroker:
         lp, why = _dec(limit_price, "limit_price")
         if why:
             reasons.append(why)
-        if coid is None or not coid.startswith(PROBE_COID_PREFIX):
-            reasons.append(f"a probe's client_order_id must start with {PROBE_COID_PREFIX}")
+        if not (isinstance(probe_prefix, str) and probe_prefix.endswith("probe-") and len(probe_prefix) > len("probe-")):
+            reasons.append("probe_prefix must be a prefix that ends with probe-")
+        elif coid is None or not coid.startswith(probe_prefix):
+            reasons.append(f"a probe's client_order_id must start with {probe_prefix}")
         if reasons:
             return self._refuse("broker", reasons, pre, coid, probe=True)
         order = Order(symbol, "buy", float(d), float(lp), asset_class="crypto", order_type="limit")

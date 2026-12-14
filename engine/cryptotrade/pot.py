@@ -15,6 +15,8 @@ and dt- ids are ignored, and the stock pot ignores these). Quantities and prices
   order        {broker, client_order_id "cdt-...", symbol "BTC/USD", side "buy"|"sell", qty "0.0123", est_price,
                 stop_price?, target_price?}      a BUY order counts as a trade the day it is sent (UTC date of ts_utc),
                 filled or not, unless a refusal with the same client_order_id follows it.
+                A probe order (chunk 37.23, `probe: true`, id `cdt-probe-...`, see engine/cryptotrade/refusing.py) is skipped:
+                it is no order, no trade and no cash. A fill of one is a fill like any other (a real position).
   refusal      {broker, client_order_id?, ...}   with a client_order_id: that order was never taken.
   fill         {broker, client_order_id, symbol "BTC/USD", side, qty "0.0123", price, filled_at, fee_usd?}
                 buy:  q coins at p cost q*p dollars; the pot then holds q*(1 - fee_taker_bps/10000) coins (Alpaca takes
@@ -239,6 +241,8 @@ def compute(records, cfg, now_utc, marks=None):
         if p.get("broker") != cfg.broker:
             continue
         if kind == "order":
+            if p.get("probe") is True:
+                continue         # chunk 37.23: the labelled probe is never an order, a trade or cash; its fill is real
             o = order_fields(p)
             if o.get("side") not in ("buy", "sell"):
                 raise CryptoPotError("order record without a side")
