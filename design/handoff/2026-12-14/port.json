@@ -1,0 +1,22 @@
+{
+  "port": 1,
+  "app": ".",
+  "boards": {
+    "Main": { "pending": "41.5" },
+    "Track": { "pending": "41.5" },
+    "Phone-Overview": { "pending": "41.5" },
+    "Phone-Track": { "pending": "41.5" },
+    "Trends": { "pending": "41.6" },
+    "Architecture": { "pending": "41.7" },
+    "Real": { "pending": "41.9" },
+    "Why": { "pending": "41.?why (plan/pending/plot-reason-sheet.md)" },
+    "Why-Phone": { "pending": "41.?why (plan/pending/plot-reason-sheet.md)" },
+    "Tabs": { "skip": "an option board: the owner chose folder tabs (round 17), drawn on Main" },
+    "Nav-A": { "skip": "an option board: the owner chose option B, the bar with a track fan (round 17)" },
+    "Nav-B": { "skip": "an option board: the chosen option, drawn on Phone-Overview and Phone-Track" },
+    "Nav-C": { "skip": "an option board: the owner chose option B, the bar with a track fan (round 17)" },
+    "Nav-D": { "skip": "an option board: the owner chose option B, the bar with a track fan (round 17)" },
+    "mockup": { "skip": "the interactive mockup of every view: the reference the screens are ported from, not a screen of its own" },
+    "preview": { "skip": "the design system's component previews (system/components/*/preview.html): documentation, no app screen" }
+  }
+}

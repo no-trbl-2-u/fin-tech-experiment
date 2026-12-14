@@ -1,0 +1,479 @@
+{
+  "handoff": 1,
+  "date": "2026-12-14",
+  "artifact": "https://claude.ai/artifact/VUsFJhSVbpkL3EkhAderWP",
+  "version": "1797280152-bac0",
+  "title": "Cockpit wireframes",
+  "pages": [
+    {
+      "id": null,
+      "name": "Not on the canvas",
+      "boards": [
+        "Main",
+        "Track",
+        "Trends",
+        "Architecture",
+        "Real",
+        "Phone-Overview",
+        "Phone-Track",
+        "Tabs",
+        "Nav-A",
+        "Nav-B",
+        "Nav-C",
+        "Nav-D",
+        "Why",
+        "Why-Phone",
+        "mockup",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview",
+        "preview"
+      ]
+    }
+  ],
+  "boards": [
+    {
+      "name": "Main",
+      "file": "Main.dc.html",
+      "page": null,
+      "title": "Overview"
+    },
+    {
+      "name": "Track",
+      "file": "Track.dc.html",
+      "page": null,
+      "title": "Track detail (crypto shown)"
+    },
+    {
+      "name": "Trends",
+      "file": "Trends.dc.html",
+      "page": null,
+      "title": "Trends"
+    },
+    {
+      "name": "Architecture",
+      "file": "Architecture.dc.html",
+      "page": null,
+      "title": "Architecture"
+    },
+    {
+      "name": "Real",
+      "file": "Real.dc.html",
+      "page": null,
+      "title": "Real money"
+    },
+    {
+      "name": "Phone-Overview",
+      "file": "Phone-Overview.dc.html",
+      "page": null,
+      "title": "Phone, overview"
+    },
+    {
+      "name": "Phone-Track",
+      "file": "Phone-Track.dc.html",
+      "page": null,
+      "title": "Phone, track detail"
+    },
+    {
+      "name": "Tabs",
+      "file": "Tabs.dc.html",
+      "page": null,
+      "title": "Tabs options"
+    },
+    {
+      "name": "Nav-A",
+      "file": "Nav-A.dc.html",
+      "page": null,
+      "title": "Phone nav A: bar + track switch"
+    },
+    {
+      "name": "Nav-B",
+      "file": "Nav-B.dc.html",
+      "page": null,
+      "title": "Phone nav B: bar + track fan"
+    },
+    {
+      "name": "Nav-C",
+      "file": "Nav-C.dc.html",
+      "page": null,
+      "title": "Phone nav C: one button + sheet"
+    },
+    {
+      "name": "Nav-D",
+      "file": "Nav-D.dc.html",
+      "page": null,
+      "title": "Phone nav D: side rail"
+    },
+    {
+      "name": "Why",
+      "file": "Why.dc.html",
+      "page": null,
+      "title": "Why sheet, desktop drawer"
+    },
+    {
+      "name": "Why-Phone",
+      "file": "Why-Phone.dc.html",
+      "page": null,
+      "title": "Why sheet, phone"
+    },
+    {
+      "name": "mockup",
+      "file": "mockup.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/ChartMarks/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Check/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Cover/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/DecisionCard/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Gauge/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/PhoneNav/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Ring/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/SplitBar/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Stamp/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/StepCard/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Tabs/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/TapeRow/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/Tile/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/TrackChip/preview.html",
+      "page": null,
+      "title": null
+    },
+    {
+      "name": "preview",
+      "file": "system/components/WhySheet/preview.html",
+      "page": null,
+      "title": null
+    }
+  ],
+  "files": [
+    {
+      "path": "Architecture.dc.html",
+      "bytes": 52090,
+      "sha256": "5e27c876b37de7fcc42cb7a70db86a09274be29fb6479936576debc897407821"
+    },
+    {
+      "path": "Main.dc.html",
+      "bytes": 34037,
+      "sha256": "a0724f6d327169341a72147fbedfb71f29769aaf0305a7b4b3b1afb0f796a78d"
+    },
+    {
+      "path": "Nav-A.dc.html",
+      "bytes": 11038,
+      "sha256": "38aab1549dd886486b467fdab9aa107be1c054afd7e503fc29dd6421e7684850"
+    },
+    {
+      "path": "Nav-B.dc.html",
+      "bytes": 12398,
+      "sha256": "2738c3d03b1b54574e685a006ba58bbdf5dbe57817e55667a2b1f7513bb2a445"
+    },
+    {
+      "path": "Nav-C.dc.html",
+      "bytes": 11427,
+      "sha256": "e28c2b99d0e26a21442e3903023b9f809cb1c17de09477df99f57b84b7fb71b5"
+    },
+    {
+      "path": "Nav-D.dc.html",
+      "bytes": 9209,
+      "sha256": "34d66b5cebaa8299d35ddf071a90ef55904af5330cf6dc36eaecf5867b7b81b7"
+    },
+    {
+      "path": "Phone-Overview.dc.html",
+      "bytes": 29336,
+      "sha256": "d7e4c5bfbfa400931e58b97561e05dd62aaaec0496a6046c547fc7829128c14e"
+    },
+    {
+      "path": "Phone-Track.dc.html",
+      "bytes": 44377,
+      "sha256": "9d6a07a31cdb46e1ecb7a1ae456a2a025c4d4d66217b58446c5987c2718e8324"
+    },
+    {
+      "path": "Real.dc.html",
+      "bytes": 22645,
+      "sha256": "3bc18b0b3c9cdfdd17715e9500df05d9c981392989c1d0b23728a5a5656c397e"
+    },
+    {
+      "path": "Tabs.dc.html",
+      "bytes": 27474,
+      "sha256": "2096f446311ae1fc7a49c3a1ac5948de15a7474d94fda2f8e5c612b845fb5cf2"
+    },
+    {
+      "path": "Track.dc.html",
+      "bytes": 49958,
+      "sha256": "52a80797f9d6b641fdd6e7f06bc1c4d7c586af308ce41b5d69b0b27f55be7bd8"
+    },
+    {
+      "path": "Trends.dc.html",
+      "bytes": 28877,
+      "sha256": "da6a61616523d597ac40a89afdb734d9198e18b08ee52e820877aec9db850973"
+    },
+    {
+      "path": "Why-Phone.dc.html",
+      "bytes": 15976,
+      "sha256": "c5af4eda72c89a63d7dc7c10eee3cb2888c5a768d7457494fab79c2419a51750"
+    },
+    {
+      "path": "Why.dc.html",
+      "bytes": 15570,
+      "sha256": "bb8cccf63744f4c1e295c95fa294bc48b05a9a8d8f915b671824e91815a6c79b"
+    },
+    {
+      "path": "canvas.json",
+      "bytes": 3034,
+      "sha256": "071832364b2b65c6bea9aad9b498b82e94dcf138d99fe9a8a2556c4d0076325e"
+    },
+    {
+      "path": "ds/cockpit/tokens.json",
+      "bytes": 4710,
+      "sha256": "1a0fa3028924ea42b3a27bccda679d131ba1e2d6e75991ceec2fac1d0b8a8f98"
+    },
+    {
+      "path": "mockup.html",
+      "bytes": 72585,
+      "sha256": "cb7181b8d31d494b7797e0933140b9948f3b71a03326b4ff146fbdbf121d6e79"
+    },
+    {
+      "path": "system/README.md",
+      "bytes": 4712,
+      "sha256": "6e6916ee638b6a1b160e3d051b829967fa78ab00a1429cf9d623a8a9fee91783"
+    },
+    {
+      "path": "system/components/ChartMarks/README.md",
+      "bytes": 1302,
+      "sha256": "35ead5cef2b0b2e316f43f2300c6ec4188c418904e4613ae16c16e9559ec91e2"
+    },
+    {
+      "path": "system/components/ChartMarks/preview.html",
+      "bytes": 3785,
+      "sha256": "7bf218ecafbec62b464fc73460ec0a9bff8fac14f9f62380cd1e2b50f06950d1"
+    },
+    {
+      "path": "system/components/Check/README.md",
+      "bytes": 317,
+      "sha256": "ddd657e01d58c457ef1bfe2a8e5a8bdb2d5ad2d65ac084ddfd93f41d55b9478f"
+    },
+    {
+      "path": "system/components/Check/preview.html",
+      "bytes": 543,
+      "sha256": "be22ec259e3523f57457be8f388fd65cbf109f23f0e9add9926747816b17b356"
+    },
+    {
+      "path": "system/components/Cover/preview.html",
+      "bytes": 2675,
+      "sha256": "da0f710e8bdda5e0c804101e27cbb9bd9c709c73efec853a3ef8bd8984cf82fc"
+    },
+    {
+      "path": "system/components/DecisionCard/README.md",
+      "bytes": 391,
+      "sha256": "25fefb8265d8e44d4c41c0904b1ff3ff703806d5074e2815c0e4d942834081d9"
+    },
+    {
+      "path": "system/components/DecisionCard/preview.html",
+      "bytes": 498,
+      "sha256": "09b3e47e8d460578fb772537cb57dce02577e11de2458f25916fea33ab91c10b"
+    },
+    {
+      "path": "system/components/Gauge/README.md",
+      "bytes": 351,
+      "sha256": "acc6ff058144ecb0c0336621720504cdfe8789909fdbb0face6dc608ed530e3b"
+    },
+    {
+      "path": "system/components/Gauge/preview.html",
+      "bytes": 786,
+      "sha256": "3627d880736bb55163f78003a9fd22ec946c5cf9ee8120318d643b1d9482ca5f"
+    },
+    {
+      "path": "system/components/PhoneNav/README.md",
+      "bytes": 988,
+      "sha256": "70afa3876b45dd7d524036a944db38eabe9be46184b8e26296c664f52a9a7b0b"
+    },
+    {
+      "path": "system/components/PhoneNav/preview.html",
+      "bytes": 3230,
+      "sha256": "3e2bbaf1117c6746e202f710e40ebeba17180a20a1c21897de5023ac92078e50"
+    },
+    {
+      "path": "system/components/Ring/README.md",
+      "bytes": 663,
+      "sha256": "0892e9800a3b9ed8e3622bbfa96a17cd1760e1108dc014082014370872566b54"
+    },
+    {
+      "path": "system/components/Ring/preview.html",
+      "bytes": 1160,
+      "sha256": "ba87b14dca5bcf838a8fda0cab30c653b83fa7aa4e1db56c51adbfdfac22108a"
+    },
+    {
+      "path": "system/components/SplitBar/README.md",
+      "bytes": 378,
+      "sha256": "7e8321658217a0e7b09acb813beea089002d06045b9bf192666acc543ecb58da"
+    },
+    {
+      "path": "system/components/SplitBar/preview.html",
+      "bytes": 697,
+      "sha256": "b00ba7db9f68717fe59272ea8bad86dc785817b389c611ac8c6b4f61fb370c6a"
+    },
+    {
+      "path": "system/components/Stamp/README.md",
+      "bytes": 490,
+      "sha256": "7758e4b41bc0b2aabad56ffd4dd7194c4af6873c93fad41bd456539bcd9e0c9b"
+    },
+    {
+      "path": "system/components/Stamp/preview.html",
+      "bytes": 341,
+      "sha256": "e70c29f31db1e2e8b124e0326484789f7e6939d4ea1337843365c1c2b3fccc5e"
+    },
+    {
+      "path": "system/components/StepCard/README.md",
+      "bytes": 1200,
+      "sha256": "fb8601afee1d246c6037e3ae51889230988e1fb4fca1bbdcbce967a83ac40a9a"
+    },
+    {
+      "path": "system/components/StepCard/preview.html",
+      "bytes": 3323,
+      "sha256": "ef845e882a4d8a9d48c27d98a0cf3869f6be1107d2adc35d305a4b9b656467c9"
+    },
+    {
+      "path": "system/components/Tabs/README.md",
+      "bytes": 1130,
+      "sha256": "42defc80c5ef9adcb666e46a63bdbd82374bd0ac2217c51e7fb269a7da34001c"
+    },
+    {
+      "path": "system/components/Tabs/preview.html",
+      "bytes": 1266,
+      "sha256": "b27451527b0918b74e76c5b5ecd7af6a5fcf68d33be3c0e0e089fbcf63b5c54f"
+    },
+    {
+      "path": "system/components/TapeRow/README.md",
+      "bytes": 565,
+      "sha256": "54b12dad500ae1607e99e969586de29b97e09169254d79fc7170190854f7f8b6"
+    },
+    {
+      "path": "system/components/TapeRow/preview.html",
+      "bytes": 960,
+      "sha256": "9ab7a3ee7fd57be78998e8ef3faa5daeb373006e0f7c7c224f26b0559cf47f87"
+    },
+    {
+      "path": "system/components/Tile/README.md",
+      "bytes": 512,
+      "sha256": "6b363d012c827a3176d21224d7e22dc655720e444a3df1aecde3b3a6f136a7c1"
+    },
+    {
+      "path": "system/components/Tile/preview.html",
+      "bytes": 765,
+      "sha256": "0d6266ff6e9b1a7a6c9fc8f752c8897e05347de62ec23256ebe80b9d62303ade"
+    },
+    {
+      "path": "system/components/TrackChip/README.md",
+      "bytes": 440,
+      "sha256": "4b3a70f201b1f2c348c215bfb067d479355d37d480510b11f03943610443d436"
+    },
+    {
+      "path": "system/components/TrackChip/preview.html",
+      "bytes": 400,
+      "sha256": "406fe4e855134e3be40421f6fd4c14512a65d390db916117fb7d257ea5631b38"
+    },
+    {
+      "path": "system/components/WhySheet/README.md",
+      "bytes": 1453,
+      "sha256": "6c605b10c1f904be39663273f11b2895582b5e29735fb59c8aac97aab2cb78ed"
+    },
+    {
+      "path": "system/components/WhySheet/preview.html",
+      "bytes": 2408,
+      "sha256": "ea8e3d880752e066122e6005f06851038954798abc33d17744eb88effacaddf4"
+    },
+    {
+      "path": "system/components/bundle.css",
+      "bytes": 18298,
+      "sha256": "a9f12515174815c348228c5200737811df30de86412d7563d190fc29c0d236ca"
+    },
+    {
+      "path": "system/design-system.json",
+      "bytes": 423,
+      "sha256": "9ad116e287148c2b16d97e490a67b14e4ce4c0f795ef5ff8ca4620265e800c5d"
+    },
+    {
+      "path": "system/tokens.json",
+      "bytes": 6999,
+      "sha256": "bf971eaadcff849c350dea35208f20acfe0e1447f036b57a651ae083448e5efa"
+    }
+  ]
+}

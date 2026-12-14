@@ -115,6 +115,14 @@ So the mockup is now ahead of the wireframes and the design system on four point
 
 Both checks had already passed, so auto-merge could not be switched on; PR #267 was merged directly on that answer (merge commit `9baba58`). The four points went onto the wireframes and into the design system the same day. The plan side is `plan/pending/plot-reason-sheet.md`: three chunks added to plan spec 41 (chart marks, the reason sheet, the architecture step card) and one open question.
 
+## Bundle 9: the references and the build
+
+PR #268 (the three chunks of bundle 8) was merged on the owner's word, in chat: "merge PR #268 when green" (merge commit `deba8d8`).
+
+Then, in chat (2026-12-14): "Okay, did we do a proper plot pointing to these references? If so, spawn subagents to get this all built. Use the appropriate models for each. While it's building, ask me whatever is needed to get this site configured".
+
+The answer to the first sentence was no: plan spec 41 and the two pending plots named the mockup, the wireframes and the design system in words only, and no link or copy was in the repository. Put right the same day: `design/handoff/2026-12-14/` holds the three artifacts byte for byte with their links and versions, and `plan/pending/plot-the-handoff.md` adds the pointer to plan spec 41 and one chunk for the port map. The build of plan spec 41 was started on that instruction, after the references were in (Claude's reading of "If so": the owner wants the build to run against the references, so the references came first; confidence 80).
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.

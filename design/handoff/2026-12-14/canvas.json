@@ -1,0 +1,170 @@
+{
+ "v": 3,
+ "attachments": {},
+ "boards": {
+  "Architecture.dc.html": {
+   "h": 1140,
+   "w": 1912,
+   "x": 4080,
+   "y": 0,
+   "title": "Architecture",
+   "is_interactive": true
+  },
+  "Main.dc.html": {
+   "expand": "fill",
+   "h": 1180,
+   "is_interactive": true,
+   "title": "Overview",
+   "w": 1280,
+   "x": 0,
+   "y": 0
+  },
+  "Real.dc.html": {
+   "h": 968,
+   "w": 1280,
+   "x": 6072,
+   "y": 0,
+   "title": "Real money",
+   "expand": "fill"
+  },
+  "Track.dc.html": {
+   "h": 1492,
+   "w": 1280,
+   "x": 1360,
+   "y": 0,
+   "title": "Track detail (crypto shown)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Trends.dc.html": {
+   "h": 1324,
+   "w": 1280,
+   "x": 2720,
+   "y": 0,
+   "title": "Trends",
+   "expand": "fill"
+  },
+  "Phone-Overview.dc.html": {
+   "x": 0,
+   "y": 1540,
+   "w": 390,
+   "h": 1264,
+   "title": "Phone, overview",
+   "is_interactive": true
+  },
+  "Phone-Track.dc.html": {
+   "x": 470,
+   "y": 1540,
+   "w": 390,
+   "h": 1741,
+   "title": "Phone, track detail",
+   "is_interactive": true
+  },
+  "Tabs.dc.html": {
+   "x": 940,
+   "y": 1540,
+   "w": 1280,
+   "h": 1100,
+   "title": "Tabs options"
+  },
+  "Nav-A.dc.html": {
+   "x": 2300,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "Phone nav A: bar + track switch",
+   "is_interactive": true
+  },
+  "Nav-B.dc.html": {
+   "x": 2770,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "Phone nav B: bar + track fan",
+   "is_interactive": true
+  },
+  "Nav-C.dc.html": {
+   "x": 3240,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "Phone nav C: one button + sheet",
+   "is_interactive": true
+  },
+  "Nav-D.dc.html": {
+   "x": 3710,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "Phone nav D: side rail",
+   "is_interactive": true
+  },
+  "Why.dc.html": {
+   "x": 4180,
+   "y": 1540,
+   "w": 440,
+   "h": 760,
+   "title": "Why sheet, desktop drawer",
+   "is_interactive": true
+  },
+  "Why-Phone.dc.html": {
+   "x": 4700,
+   "y": 1540,
+   "w": 390,
+   "h": 844,
+   "title": "Why sheet, phone",
+   "is_interactive": true
+  }
+ },
+ "createdOnFiles": {
+  "at": "2026-12-14T14:16:09Z",
+  "v": 1
+ },
+ "designSystems": [
+  {
+   "artifact": "https://claude.ai/artifact/UryZCordobbVWVCrWESXrD",
+   "copiedAt": "2026-12-14T14:16:09Z",
+   "namespace": "cockpit",
+   "title": "Cockpit",
+   "version": null
+  }
+ ],
+ "launch": {
+  "view": "canvas"
+ },
+ "notes": {
+  "n1": {
+   "kind": "title1",
+   "maxW": 7352,
+   "text": "Cockpit: five views, two phone screens",
+   "w": 240,
+   "x": 0,
+   "y": -300
+  },
+  "n2": {
+   "fill": "orange",
+   "text": "Sample numbers. Layout only. Holdings QQQ and BTCUSD are the real paper positions of 2026-12-14.",
+   "w": 280,
+   "x": -360,
+   "y": 0
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Track.dc.html",
+  "Trends.dc.html",
+  "Architecture.dc.html",
+  "Real.dc.html",
+  "Phone-Overview.dc.html",
+  "Phone-Track.dc.html",
+  "Tabs.dc.html",
+  "Nav-A.dc.html",
+  "Nav-B.dc.html",
+  "Nav-C.dc.html",
+  "Nav-D.dc.html",
+  "Why.dc.html",
+  "Why-Phone.dc.html"
+ ],
+ "pages": [],
+ "title": "Cockpit wireframes"
+}

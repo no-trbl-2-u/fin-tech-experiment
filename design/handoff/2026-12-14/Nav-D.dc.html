@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone navigation D, side rail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#fbfbf8;color:#15171c;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.tap{transition:transform .12s ease-out}.tap:active{transform:scale(.9)}
+.pulse{animation:pulse 2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #1c7c4f}70%{box-shadow:0 0 0 6px rgba(28,124,79,0)}100%{box-shadow:0 0 0 0 rgba(28,124,79,0)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #fbfbf8">
+<nav aria-label="Views" style="position: absolute; left: 0; top: 0; bottom: 0; width: 64px; box-sizing: border-box; padding: 18px 8px; background: #ffffff; border-right: 1px solid #dcdcd4; display: flex; flex-direction: column; gap: 8px"><div aria-hidden="true" style="position: absolute; left: 8px; top: 18px; width: 48px; height: 48px; border-radius: 14px; background: #ebebe4; transition: transform .32s cubic-bezier(.3,1.4,.5,1); {{railY}}"></div><sc-for list="{{rail}}" as="r" hint-placeholder-count="7"><button type="button" class="tap" onClick="{{r.go}}" aria-label="{{r.label}}" aria-pressed="{{r.on}}" style="border: 0; background: none; padding: 0; margin: 0; font-family: inherit; cursor: pointer; color: #15171c; position: relative; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" style="flex: none; "><path d="{{r.icon}}" fill="{{r.fill}}" stroke="{{r.stroke}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></sc-for></nav><div style="margin-left: 64px; padding: 18px 14px 24px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box">
+<div style="display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" style="flex: none; "><path d="{{icon}}" fill="{{iconFill}}" stroke="{{iconStroke}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><h1 style="margin: 0; font-size: 19px; line-height: 1.2; letter-spacing: -.01em">{{label}}</h1><span style="margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #5a606b; border: 1px solid #dcdcd4; border-radius: 999px; padding: 2px 10px; background: #ffffff"><span class="pulse" aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #1c7c4f"></span>8 s</span></div>
+
+<div style="background: #ffffff; border: 1px solid #dcdcd4; border-radius: 12px; padding: 12px 14px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><span style="font-size: 34px; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; transition: color .3s; {{numStyle}}">{{num}}</span><span style="font-size: 13px; color: #5a606b">{{sub}}</span></div>
+<div style="background: #ffffff; border: 1px solid #dcdcd4; border-radius: 12px; padding: 12px 14px"><svg role="img" aria-label="Return line" viewBox="0 0 335 130" style="width: 100%; height: auto; display: block"><line x1="10" x2="325" y1="85" y2="85" stroke="#dcdcd4" stroke-width="1"></line><path d="M 10 92 L 45 88 L 80 90 L 115 84 L 150 86 L 185 78 L 220 80 L 255 74 L 290 76 L 325 70" fill="none" stroke="#7a8494" stroke-width="1.5" stroke-dasharray="6 5"></path><path d="{{path}}" fill="none" stroke="{{lineColor}}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="transition: d .45s cubic-bezier(.3,1.3,.5,1), stroke .3s"></path><circle cx="325" cy="{{endY}}" r="5" fill="{{lineColor}}" style="transition: cy .45s cubic-bezier(.3,1.3,.5,1), fill .3s"></circle></svg></div>
+<div style="background: #ffffff; border: 1px solid #dcdcd4; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px"><sc-for list="{{bars}}" as="b" hint-placeholder-count="3"><div style="display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" style="flex: none; "><path d="{{b.icon}}" fill="{{b.color}}" stroke="{{b.color}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><div style="flex: 1; height: 10px; border-radius: 4px; background: #ebebe4"><div style="height: 100%; border-radius: 4px; transition: width .45s cubic-bezier(.3,1.3,.5,1), opacity .3s; {{b.style}}"></div></div></div></sc-for></div>
+<div style="background: #ffffff; border: 1px solid #dcdcd4; border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{rings}}" as="g" hint-placeholder-count="3"><div style="display: flex; flex-direction: column; align-items: center; gap: 2px"><svg role="img" aria-label="{{g.label}} {{g.pct}}" viewBox="0 0 84 84" style="width: 76px; height: 76px"><circle cx="42" cy="42" r="34" fill="none" stroke="#ebebe4" stroke-width="8"></circle><circle cx="42" cy="42" r="34" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="213.6" transform="rotate(-90 42 42)" style="transition: stroke-dashoffset .5s cubic-bezier(.3,1.2,.5,1), stroke .3s; {{g.style}}"></circle><text x="42" y="47" text-anchor="middle" font-size="15" font-weight="700" fill="#15171c">{{g.pct}}</text></svg><span style="font-size: 11px; color: #5a606b">{{g.label}}</span></div></sc-for></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+data() {
+const I = { overview: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', etf: 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z', stock: 'M6 6h12v12H6z', crypto: 'M12 4l8 8-8 8-8-8z', trends: 'M3 17l5-6 4 3 6-8 3 3', how: 'M3 6h5M12 6h9M3 12h9M16 12h5M3 18h7M14 18h7', real: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v10M14.5 9.6c-.7-1.2-4.6-1.3-4.6 .9 0 2.3 4.7 1.1 4.7 3.3 0 2-4 2-4.9 .7', tracks: 'M6.5 4.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM14 4.5h5v5h-5zM12 13l3.5 3.5-3.5 3.5-3.5-3.5z' };
+const C = { etf: '#2a6fb0', stock: '#b3561a', crypto: '#6b4fa3', ink: '#15171c', good: '#1c7c4f', bad: '#b3402a', mute: '#5a606b', warn: '#8a6100' };
+const V = [
+{ id: 'overview', label: 'All three', short: 'Overview', color: C.ink, num: '+$14.95', nc: C.good, sub: 'today', p: [60,52,58,44,48,36,40,28,30,18], g: [62,20,34], r: [8,41,66] },
+{ id: 'etf', label: 'Daily ETF loop', short: 'ETF', color: C.etf, num: '+$12.40', nc: C.good, sub: 'today', p: [70,64,60,62,50,44,46,34,28,20], g: [62,20,34], r: [8,0,39] },
+{ id: 'stock', label: 'Stock day trader', short: 'Stock', color: C.stock, num: '−$4.10', nc: C.bad, sub: 'today', p: [40,46,38,30,36,44,40,52,46,50], g: [62,20,34], r: [14,82,0] },
+{ id: 'crypto', label: 'Crypto day trader', short: 'Crypto', color: C.crypto, num: '+$6.65', nc: C.good, sub: 'today', p: [66,50,60,44,34,48,38,42,32,28], g: [62,20,34], r: [14,0,99] },
+{ id: 'trends', label: 'Trends', short: 'Trends', color: C.ink, num: '+0.52%', nc: C.good, sub: '10 days', p: [64,60,56,58,48,42,44,36,30,26], g: [94,12,74], r: [8,41,66] },
+{ id: 'how', label: 'Architecture', short: 'How', color: C.ink, num: '3 tracks', nc: C.ink, sub: 'one account', p: [50,50,40,40,60,60,30,30,50,50], g: [100,100,100], r: [0,0,0] },
+{ id: 'real', label: 'Real money', short: 'Real', color: C.ink, num: '[VALUE]', nc: C.mute, sub: 'copied daily', p: [50,50,50,50,50,50,50,50,50,50], g: [0,0,0], r: [0,0,0] }
+];
+return { I: I, C: C, V: V };
+}
+base() {
+const D = this.data(); const id = (this.state && this.state.view) || 'overview';
+const v = D.V.find((x) => x.id === id);
+const isT = (x) => x === 'etf' || x === 'stock' || x === 'crypto';
+const item = (x) => { const w = D.V.find((q) => q.id === x); return { id: x, label: w.short, icon: D.I[x], fill: isT(x) ? D.C[x] : 'none', stroke: isT(x) ? D.C[x] : D.C.ink, on: x === id, num: w.num, numStyle: 'color: ' + w.nc, go: () => this.setState({ view: x, open: false }) }; };
+const vals = { label: v.label, num: v.num, numStyle: 'color: ' + v.nc, sub: v.sub, icon: D.I[id], iconFill: isT(id) ? v.color : 'none', iconStroke: v.color,
+path: 'M ' + v.p.map((y, i) => (10 + i * 35) + ' ' + (y * 1.5 + 10)).join(' L '), lineColor: v.color, endY: v.p[9] * 1.5 + 10,
+bars: ['etf','stock','crypto'].map((t, i) => ({ icon: D.I[t], color: D.C[t], style: 'width: ' + v.g[i] + '%; background: ' + D.C[t] + '; opacity: ' + (isT(id) && id !== t ? 0.25 : 1) })),
+rings: ['Drawdown','Day loss','Pot used'].map((n, i) => ({ label: n, pct: v.r[i] + '%', style: 'stroke-dashoffset: ' + (213.6 * (1 - v.r[i] / 100)).toFixed(1) + 'px; stroke: ' + (v.r[i] >= 99 ? D.C.bad : v.r[i] >= 75 ? D.C.warn : D.C.ink) })) };
+return { D: D, id: id, isT: isT, item: item, vals: vals };
+}
+
+renderVals() {
+const b = this.base(); const ids = ['overview','etf','stock','crypto','trends','how','real'];
+return Object.assign(b.vals, { rail: ids.map((x) => b.item(x)), railY: 'transform: translateY(' + ids.indexOf(b.id) * 56 + 'px)' });
+}
+}
+</script>
+</body>
+</html>
