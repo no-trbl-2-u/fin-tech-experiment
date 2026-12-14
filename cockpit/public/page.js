@@ -499,14 +499,43 @@
       if (dlg && dlg.open) return;
       if (trackOf(hash)) win.location.hash = "#overview";
     });
-    // a tape row, a decision card (and later a chart mark) opens the reason sheet, once views/why.js can draw one
+    // 41.?why: a chart mark, a tape row or a decision card opens the reason sheet for its event id (views/why.js draws it)
+    var whyOpener = null;   // {id, tag, cls}: how to find the opener again after the view has been redrawn
+    function whyHtml(id, kind, track) {
+      var why = views.why;
+      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError });
+      $("#whyB").innerHTML = why.render(state, { id: id, eventId: id, kind: kind, track: track });
+      var w = $("#whyB").querySelector("[data-title]");
+      $("#why").setAttribute("aria-label", w ? w.getAttribute("data-title") : "Why");
+    }
     function openWhy(el) {
       var why = views.why, dlg = $("#why");
       if (!why || typeof why.render !== "function" || !dlg) return;
-      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError });
-      $("#whyB").innerHTML = why.render(state, { eventId: el.getAttribute("data-event-id"), kind: el.getAttribute("data-event-kind"), track: el.getAttribute("data-track") });
+      var id = el.getAttribute("data-event-id");
+      whyOpener = { id: id, tag: el.tagName, cls: el.getAttribute("class") || "" };
+      whyHtml(id, el.getAttribute("data-event-kind"), el.getAttribute("data-track"));
       if (!dlg.open) dlg.showModal();
+      var c = dlg.querySelector("[data-close]");
+      if (c) c.focus();
     }
+    $("#why").addEventListener("close", function () {
+      var o = whyOpener; whyOpener = null;
+      if (!o) return;
+      var cand = [].slice.call(doc.querySelectorAll("[data-event-id]")).filter(function (x) { return !x.closest("#why") && x.getAttribute("data-event-id") === o.id; });
+      var same = cand.filter(function (x) { return x.tagName === o.tag && (x.getAttribute("class") || "") === o.cls; })[0] || cand[0];
+      if (same && same.focus) same.focus();
+    });
+    $("#why").addEventListener("click", function (e) {
+      var t = e.target;
+      if (t === $("#why") || (t.closest && t.closest("[data-close]"))) { $("#why").close(); return; }   // the backdrop is the dialog itself
+      var g = t.closest && t.closest("[data-go]");
+      if (g && !g.disabled) {
+        var dir = g.getAttribute("data-dir");
+        whyHtml(g.getAttribute("data-go"), null, null);
+        var nb = $("#whyB").querySelector('[data-dir="' + dir + '"]:not(:disabled)') || $("#whyB").querySelector("[data-close]");
+        if (nb) nb.focus();
+      }
+    });
     doc.addEventListener("click", function (e) {
       var el = e.target.closest && e.target.closest("[data-event-id]");
       if (el && !el.closest("#why")) openWhy(el);

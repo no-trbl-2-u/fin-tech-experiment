@@ -700,3 +700,14 @@ div.tr:first-child{border-top:0}
 .session .mleg .mk.NOTE .m{fill:var(--card);stroke:var(--ink)}.session .mleg .mk.NOTE text{fill:var(--ink)}
 .session .mleg .mk.SELL .m,.session .mleg .mk.STOP .m{fill:var(--ink)}
 @media (prefers-reduced-motion:reduce){.session .ck-chart .mk .m{transition:none}}
+
+/* 41.?why: the reason sheet (record strings, fixed labels only) */
+#whyB .why-in{display:flex;flex-direction:column;gap:16px}
+#whyB .flip{transform:scaleX(-1)}
+#whyB .wcard code{font:12px/1.5 var(--mono);overflow-wrap:anywhere}
+#whyB .wcard .codes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#whyB .wcard .codes code{background:var(--trough);border-radius:6px;padding:2px 6px}
+#whyB .wcard .inputs{margin:0 0 12px;padding-left:18px;font-size:14px;overflow-wrap:anywhere}
+#whyB .wcard .row b{overflow-wrap:anywhere;text-align:right;min-width:0}
+#whyB .wstamp{margin:0}
+#whyB .wx:focus-visible,#whyB .wb:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
