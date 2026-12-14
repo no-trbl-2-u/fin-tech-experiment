@@ -158,6 +158,12 @@ def last_probe_due(st, now, probe_minutes=PROBE_MINUTES):
     return t is None or now >= t + timedelta(minutes=probe_minutes)
 
 
+def probe_next_try(st, probe_minutes=PROBE_MINUTES):
+    """ISO time of the next probe the run allows: `probe_minutes` after its last refused send (None when unreadable)."""
+    t = _parse(st["last"])
+    return None if t is None else _iso(t + timedelta(minutes=probe_minutes))
+
+
 def open_probes(records, broker_name):
     """[{order_id, client_order_id, symbol}] for every `probe_accepted` of the pot not yet closed by a later
     `probe_cancelled`, `probe_filled` or `order_final` with the same order id (chunk 37.23)."""

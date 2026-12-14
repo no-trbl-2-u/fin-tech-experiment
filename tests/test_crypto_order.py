@@ -334,7 +334,7 @@ def test_refusal_quote_stale_crossed_unavailable_and_far_ask(world):
 
 
 def test_refusal_sizing_gives_zero(world):
-    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("1"), Decimal("0.000001"), Decimal("0.1"))}
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.02"), Decimal("0.000001"), Decimal("0.1"))}
     code, out = world.buy()
     _no_send(world, code, out, "below_min_order_size")
 
@@ -895,28 +895,6 @@ def test_buy_is_refused_while_a_coin_is_held_and_nothing_is_sent(world):
     assert world.client.attempts == 3
 
 
-def test_buy_goes_through_as_the_probe_only_when_nothing_is_held_and_30_minutes_passed(world):
-    assert world.buy()[0] == 0
-    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "test")
-    assert code == 0 and out["outcome"] == "sold"               # the pot holds no coin now
-    _refusing_client(world, only_sells=False)
-    world.client.attempts = 0
-    for _ in range(3):                                           # three refused buys (nothing held: each may probe)
-        world.clock.advance(1800)
-        code, out = world.buy()
-        assert out.get("outcome_unknown") is True
-    assert world.client.attempts == 3
-    world.clock.advance(120)
-    code, out = world.buy()
-    assert code == 1 and "broker_refusing" in out["codes"] and world.client.attempts == 3
-    world.clock.advance(1700)                                    # 30 minutes since the last refused send
-    world.client.exc = None
-    code, out = world.buy()
-    assert code == 0 and out["outcome"] == "filled"
-    code, out, _ = world.run("status")
-    assert "broker_refusing" not in out
-
-
 def test_sell_target_sends_one_probe_per_30_minutes_and_keeps_the_stop_when_it_refuses(world):
     assert world.buy()[0] == 0
     _refusing_client(world)
@@ -986,3 +964,280 @@ def test_refresh_loud_line_changes_only_while_the_broker_is_refusing(world):
     code, out, _ = world.run("refresh", tick=300)
     assert out["loud"] == ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
                            "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")
+
+
+# ---- chunk 37.23: while the broker refuses, the probe is a labelled far-off limit buy, never a market buy ---------------
+
+def _nothing_held_three_refused(world):
+    """Three refused buys (sends that raised 403) and nothing held: the state holds."""
+    _refusing_client(world, only_sells=False)
+    for _ in range(3):
+        world.clock.advance(60)
+        code, out = world.buy()
+        assert out.get("outcome_unknown") is True
+    assert world.client.attempts == 3
+    code, out, _ = world.run("status", tick=1)
+    assert out["broker_refusing"]["count"] == 3
+    world.last_refused = world.clock.t
+
+
+def _probes(world):
+    return [o for o in world.client.submitted if o["client_order_id"].startswith("cdt-probe-")]
+
+
+def _order_records(world, probe=True):
+    return [r["payload"] for r in world.records() if r["kind"] == "order" and (r["payload"].get("probe") is True) == probe]
+
+
+def test_buy_is_refused_whatever_the_time_and_sends_nothing_while_nothing_is_held(world):
+    _nothing_held_three_refused(world)
+    before = (world.client.attempts, len(world.records()) - 0)
+    for tick in (10, 1700, 1800, 7200):                          # inside, at and long after the 30 minutes
+        code, out = world.buy()
+        world.clock.advance(tick)
+        assert code == 1 and "broker_refusing" in out["codes"] and out["sent"] is False
+    assert world.client.attempts == before[0] and world.client.submitted == []
+    assert world.kinds().count("decision") == 3                    # the three raised buys' own; no new one
+
+
+def test_refresh_sends_no_probe_inside_30_minutes_and_one_after(world):
+    _nothing_held_three_refused(world)
+    code, out, _ = world.run("refresh", tick=1799 - 1)
+    assert world.client.attempts == 3 and out["probe"]["outcome"] == "not_due" and out["probe"]["next_try"]
+    assert code == 0 and "broker_refusing" in out
+    world.client.attempts = 3
+    code, out, _ = world.run("refresh", tick=1)                    # 30 minutes after the last refused send
+    assert world.client.attempts == 4 and out["probe"]["outcome"] == "send_raised"
+
+
+def test_the_probe_is_a_limit_buy_at_half_the_bid_with_a_cdt_probe_id(world):
+    _nothing_held_three_refused(world)
+    world.quote_answer = world.good_quote(bid="49995.77", ask="50000")
+    world.client.exc = None                                      # Alpaca takes it
+    code, out, _ = world.run("refresh", tick=1800)
+    (sent,) = _probes(world)
+    assert sent["type"] == "limit" and sent["side"] == "buy" and sent["time_in_force"] == "gtc"
+    assert sent["symbol"] == "BTC/USD" and sent["limit_price"] == "24997.8"          # half of 49995.77, floored to 0.1
+    assert sent["qty"] == "0.000401" or Decimal(sent["qty"]) * Decimal(sent["limit_price"]) >= 10
+    assert Decimal(sent["qty"]) * Decimal(sent["limit_price"]) < Decimal("10.1")
+    assert sent["client_order_id"].startswith("cdt-probe-2026-12-11-") and len(sent["client_order_id"]) <= 128
+    assert "stop_price" not in sent
+    (rec,) = _order_records(world)
+    assert rec["probe"] is True and rec["type"] == "limit" and rec["limit_price"] == "24997.8"
+    assert rec["order"]["side"] == "buy" and rec["order"]["order_type"] == "limit"
+
+
+def test_an_accepted_probe_is_cancelled_at_once_ends_the_state_and_leaves_nothing(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    code, out, _ = world.run("status", tick=1)
+    cash_before = out["cash"]
+    code, out, _ = world.run("refresh", tick=1800)
+    (sent,) = _probes(world)
+    oid = out["probe"]["order_id"]
+    assert code == 0 and out["probe"]["outcome"] == "accepted_cancelled" and world.client.cancelled == [oid]
+    assert world.client.orders[oid].status.value == "canceled"
+    acc, can = world.notes("probe_accepted"), world.notes("probe_cancelled")
+    assert acc[0]["order_id"] == oid and can[0]["order_id"] == oid and not world.notes("probe_cancel_failed")
+    msgs = world.msgs()
+    assert msgs.index("probe_accepted") < msgs.index("probe_cancelled")
+    assert "broker_refusing" not in out and "broker_refusing" not in out["pot"]["block_reasons"]
+    code, st, _ = world.run("status")
+    assert st["positions"] == [] and st["cash"] == cash_before and st["trades_today"] == 3 and "broker_refusing" not in st
+    assert world.client.stops() == [] and [o for o in world.client.orders.values() if o.status.value == "accepted"] == []
+    assert world.kinds().count("decision") == 3                    # the three buys' own; the probe has none
+    assert world.notes("order_final") and world.notes("order_final")[-1]["status"] == "canceled"
+    assert sent["client_order_id"] == acc[0]["client_order_id"]
+
+
+def test_a_refused_probe_adds_one_to_the_count_and_moves_the_next_try_30_minutes_on(world):
+    _nothing_held_three_refused(world)
+    code, out, _ = world.run("refresh", tick=1800)
+    assert world.client.attempts == 4 and out["probe"]["outcome"] == "send_raised"
+    b = out["broker_refusing"]
+    assert b["count"] == 4 and code == 0
+    assert out["probe"]["broker_answer"]["http_status"] == 403 and out["probe"]["broker_answer"]["broker_code"] == 40310000
+    note = [n for n in world.notes("submit outcome unknown") if n["client_order_id"].startswith("cdt-probe-")][0]
+    assert note["http_status"] == 403 and note["broker_code"] == 40310000
+    assert "request_id" in note and "broker_message" in note
+    assert list(b["next_try"]["BTC/USD"]).count("probe") == 1
+    code, out, _ = world.run("refresh", tick=1799)
+    assert world.client.attempts == 4 and out["probe"]["outcome"] == "not_due"
+    code, out, _ = world.run("refresh", tick=1)
+    assert world.client.attempts == 5 and out["broker_refusing"]["count"] == 5
+
+
+def test_a_failed_cancel_is_loud_and_the_next_refresh_retries_it_before_anything_else(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    world.client.raise_on_cancel = True
+    code, out, _ = world.run("refresh", tick=1800)
+    oid = out["probe"]["order_id"]
+    assert code == 1 and out["probe"]["outcome"] == "accepted_cancel_failed"
+    assert "PROBE NOT CANCELLED" in out["loud"] and oid in out["loud"]
+    assert world.notes("probe_cancel_failed")[0]["order_id"] == oid and not world.notes("probe_cancelled")
+    assert world.client.orders[oid].status.value == "accepted"
+    world.client.raise_on_cancel = False
+    n_before = len(world.records())
+    code, out, _ = world.run("refresh", tick=60)
+    assert world.client.orders[oid].status.value == "canceled" and len(_probes(world)) == 1
+    assert out["probe_retry"]["outcome"] == "cancelled" and out["probe_retry"]["order_id"] == oid
+    new = world.records()[n_before:]
+    first = [r["payload"].get("msg") for r in new if r["kind"] == "note"][0]
+    assert first == "cancel_requested"                              # the cancel is the first thing the run wrote
+    assert world.notes("probe_cancelled")[-1]["order_id"] == oid and code == 0
+    code, out, _ = world.run("refresh", tick=60)
+    assert "probe_retry" not in out and world.client.cancelled.count(oid) == 2
+
+
+def test_a_probe_already_cancelled_at_alpaca_counts_as_cancelled(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    real = world.client.cancel_order_by_id
+
+    def cancel_then_raise(oid):
+        real(oid)
+        raise RuntimeError("already canceled")                         # a cancel Alpaca answers with an error
+    world.client.cancel_order_by_id = cancel_then_raise
+    code, out, _ = world.run("refresh", tick=1800)
+    assert code == 0 and out["probe"]["outcome"] == "accepted_cancelled" and world.notes("probe_cancelled")
+
+
+def test_a_probe_that_fills_before_the_cancel_is_a_real_fill_and_a_real_position_labelled_probe(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    real = world.client.cancel_order_by_id
+
+    def fill_then_refuse(oid):
+        o = world.client.orders[oid]
+        o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), o.qty, "24997.8"
+        real(oid)                                                      # raises: the order is final
+    world.client.cancel_order_by_id = fill_then_refuse
+    code, out, _ = world.run("refresh", tick=1800)
+    assert out["probe"]["outcome"] == "accepted_filled" and "PROBE FILLED" in out["loud"] and code == 1
+    fills = [r["payload"] for r in world.records() if r["kind"] == "fill" and r["payload"]["client_order_id"].startswith("cdt-probe-")]
+    assert len(fills) == 1 and fills[0]["probe"] is True and fills[0]["side"] == "buy"
+    assert world.notes("probe_filled") and not world.notes("probe_cancel_failed")
+    code, st, _ = world.run("status")
+    assert [p["symbol"] for p in st["positions"]] == ["BTC/USD"]
+    code, out, _ = world.run("refresh", tick=60)
+    assert "probe_retry" not in out                                    # a filled probe is not retried
+
+
+def test_a_held_coin_sends_no_probe_the_stop_and_the_sell_are_their_own_probes(world):
+    _held_without_stop(world)
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    n = world.client.attempts
+    code, out, _ = world.run("refresh", tick=3600)
+    assert out["probe"]["outcome"] == "coin_held" and _probes(world) == []
+    assert world.client.attempts == n + 1                              # the stop's own probe, nothing else
+    assert not _order_records(world)
+
+
+def test_dust_is_not_a_held_coin_for_the_probe(world):
+    _held_without_stop(world)
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.02"), Decimal("0.000001"), Decimal("0.1"))}
+    code, out, _ = world.run("refresh", tick=3600)
+    assert out["probe"]["outcome"] == "accepted_cancelled" and len(_order_records(world)) == 1   # buys go through here
+
+
+def test_no_bid_or_no_coin_spec_sends_no_probe_and_says_why(world):
+    _nothing_held_three_refused(world)
+    world.quote_answer = RuntimeError("no quote")
+    code, out, _ = world.run("refresh", tick=1800)
+    assert code == 0 and out["probe"]["outcome"] == "no_bid" and "bid" in out["probe"]["why"]
+    world.quote_answer = {"symbol": "BTC/USD", "bid": Decimal(0), "ask": Decimal(1), "time": world.clock.t}
+    code, out, _ = world.run("refresh", tick=1)
+    assert out["probe"]["outcome"] == "no_bid"
+    world.quote_answer = None
+    world.coins_answer = RuntimeError("down")
+    code, out, _ = world.run("refresh", tick=1)
+    assert code == 0 and out["probe"]["outcome"] == "no_coin_spec"
+    world.coins_answer = {"ETH/USD": SPEC}                              # BTC/USD is not on the list
+    code, out, _ = world.run("refresh", tick=1)
+    assert out["probe"]["outcome"] == "no_coin_spec"
+    assert world.client.attempts == 3 and not _order_records(world)
+
+
+def test_the_probe_goes_for_the_coin_of_the_last_refused_send_else_btc(world):
+    world.coins_answer = {"BTC/USD": SPEC, "ETH/USD": SPEC}
+    _refusing_client(world, only_sells=False)
+    world.quote_answer = {"symbol": "ETH/USD", "bid": Decimal("2999"), "ask": Decimal("3000"), "time": world.clock.t}
+    for _ in range(3):
+        world.clock.advance(1)
+        world.quote_answer["time"] = world.clock.t
+        world.buy(symbol="ETH/USD", entry=3000, stop=2900.37, target=3200)
+    assert world.client.attempts == 3
+    code, out, _ = world.run("refresh", tick=1800)
+    assert out["probe"]["symbol"] == "ETH/USD" and _order_records(world)[-1]["order"]["symbol"] == "ETH/USD"
+    world.coins_answer = {"BTC/USD": SPEC}                              # ETH is no longer on the list
+    code, out, _ = world.run("refresh", tick=1800)
+    assert out["probe"]["symbol"] == "BTC/USD"
+
+
+def test_the_probe_is_at_least_the_coins_minimum_order(world):
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.01"), Decimal("0.001"), Decimal("0.1"))}
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    world.run("refresh", tick=1800)
+    (sent,) = _probes(world)
+    assert sent["qty"] == "0.01"                                        # $10 at 24997.5 is 0.0004: under the minimum
+
+
+def test_the_probe_passes_the_stop_flag_like_any_buy(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    flag = world.tmp / "STOP"
+    flag.write_text("x")
+    world.deps.stop_path = flag
+    code, out, _ = world.run("refresh", tick=1800)
+    assert _probes(world) == [] and out["probe"]["outcome"] == "refused_by_adapter"
+    ref = [r["payload"] for r in world.records() if r["kind"] == "refusal" and r["payload"].get("probe")]
+    assert len(ref) == 1 and ref[0]["source"] == "stop"
+    flag.unlink()
+
+
+def test_the_probe_passes_the_governor_like_any_buy(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    world.config()                                                      # a copy of the config; the limits are the file's
+    import dataclasses
+    from engine import governor
+    real = governor.check
+    governor_seen = []
+
+    def spy(order, state, limits):
+        governor_seen.append(order)
+        return real(order, {**state, "orders_today": limits["max_orders_per_day"]}, limits)
+    import engine.alpaca_adapter as adapter
+    adapter.check = spy
+    try:
+        code, out, _ = world.run("refresh", tick=1800)
+    finally:
+        adapter.check = real
+    assert governor_seen[-1]["order_type"] == "limit" and "stop_price" not in governor_seen[-1]
+    assert _probes(world) == [] and out["probe"]["outcome"] == "refused_by_adapter"
+
+
+def test_a_probe_is_never_an_entry_no_trade_no_position_in_the_day_report(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    world.run("refresh", tick=1800)
+    from engine.cryptotrade import report
+    cfg = cconfig.load()
+    rep = report.build_report(world.records(), cfg, NOW.date(), {}, {}, {}, None)
+    assert rep["trades"] == [] and rep["fills"] == 0 and rep["probes"] == 1
+    assert rep["pot"]["open_positions"] == []
+
+
+def test_probe_notes_carry_the_pots_broker_key_and_no_credential(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    world.run("refresh", tick=1800)
+    for r in world.records():
+        if r["kind"] == "note" and str(r["payload"].get("msg", "")).startswith("probe_"):
+            assert r["payload"]["broker"] == "alpaca_paper_cdt"
+    assert "dummy-secret" not in json.dumps(world.records())

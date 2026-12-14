@@ -17,7 +17,8 @@ the session calls `sell-target` when the price is there.
   status       the pot's state as JSON (cash, equity, positions with quantity, average entry and resting stop, latches,
                risk_usd, max_position_usd, the UTC clock, in_session, entry_allowed). Writes nothing.
   buy          refuses, sends nothing, writes a `refusal` record, prints the reasons and exits 1 when: the decision is
-               missing or invalid; it is outside the entry window; a latch is set or the trades cap is reached; the coin
+               missing or invalid; it is outside the entry window; the pot is `broker_refusing` (always, whatever it holds
+               and however long it has been: chunk 37.23); a latch is set or the trades cap is reached; the coin
                is already held or is not on Alpaca's tradable list; the latest quote is over 60 s old, crossed, or its
                ask is more than 10% of the risk (entry - stop) above the entry; sizing gives nothing; the governor
                refuses; anything cannot be read. Otherwise the `decision` record goes into the ledger FIRST (client
@@ -33,6 +34,16 @@ the session calls `sell-target` when the price is there.
                refused, the stop is put back.
   refresh      asks Alpaca about the ledger's open orders and writes their fills (buys, stops, sells); for every held
                coin with no live resting stop, places one (`stop_placed`), adopting a live one the ledger lacks.
+               First it cancels again any probe left open (see below). While the pot is `broker_refusing` (chunk 37.21)
+               and holds no coin (dust aside), 30 minutes after the run's last refused send it sends the probe
+               (chunk 37.23): ONE limit buy, gtc, at half the coin's bid (floored to the price step), about $10 at
+               that limit (rounded up to the quantity step, not under the coin's minimum order), client order id
+               `cdt-probe-<UTC date>-<uuid8>`, for the coin of the last refused send (else BTC/USD). It is not an entry:
+               no decision, no trade. If Alpaca takes it, it is cancelled at once by its order id (`probe_accepted`,
+               then `probe_cancelled`; `probe_cancel_failed` is a loud line and the next run tries again; `probe_filled`
+               if it filled first: a real position). If the send raises it counts as a refused send of kind probe.
+               The probe goes through the governor and the stop flag like any buy. The output key `probe` says what
+               happened or why no probe was sent (not_due, coin_held, no_bid, no_coin_spec ...).
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
                results/cryptotrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A11). A pure local
                file append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change
@@ -54,7 +65,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import ROUND_FLOOR, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +95,10 @@ POLLS = 15                                 # follow an order up to POLLS reads, 
 POLL_WAIT_S = 2.0
 STALE_MINUTES = 30
 FINAL = ("filled", "canceled", "expired", "rejected", "replaced")
+PROBE_USD = Decimal(10)                    # chunk 37.23: the probe is worth about this at its limit price
+PROBE_PRICE_FACTOR = Decimal("0.5")        # ... and its limit is this share of the coin's bid
+PROBE_ID = "probe-"                        # the probe's client order id is <pot prefix>probe-<UTC date>-<uuid8>
+PROBE_FALLBACK_COIN = "BTC/USD"
 
 
 class UsageError(Exception):
@@ -551,21 +566,12 @@ def _check_pot(state, cfg, reasons):
 
 
 def _check_refusing(d, cfg, ledger, state, now, reasons):
-    """No entry while the broker keeps refusing, but one buy may go as the probe when the pot holds no coin at all
-    (else nothing could end the state) and 30 minutes have passed since the last refused send."""
+    """No entry while the broker keeps refusing, whatever the pot holds and however long it has been (chunk 37.23: the
+    one market buy as the probe is gone). `refresh` sends the labelled probe that can end the state."""
     rs = _refusing(ledger, cfg, now)
-    if not rs:
-        return
-    nothing_held = True
-    if state.positions:
-        try:
-            specs = d.coins(cfg)
-        except Exception:
-            specs = {}
-        nothing_held = all(_is_dust(p, specs.get(p.symbol), cfg) for p in state.positions)
-    if nothing_held and refusing.last_probe_due(rs, now):
-        return
-    reasons.add(refusing.CODE, f"{_refusing_text(rs)}; no entry until an order is accepted")
+    if rs:
+        reasons.add(refusing.CODE, f"{_refusing_text(rs)}; no entry until an order is accepted (refresh sends the "
+                                   "probe)")
 
 
 def _check_quote(q, dd, now, reasons):
@@ -891,6 +897,139 @@ def _sell_target(a, d):
     return {**out, "outcome": "pending", "note": "the sell is not filled yet: run refresh"}, 0
 
 
+# ---- the probe (chunk 37.23) ---------------------------------------------------------------------------------------------
+
+def _cancel_probe(broker, ledger, cfg, d, ledger_path, order_id, coid, symbol):
+    """Cancel one accepted probe by its order id and write how it ended: `probe_cancelled` (the order read back
+    canceled or expired, which also covers an order Alpaca had already closed), `probe_filled` (it filled, wholly or in
+    part, before the cancel: the fill is booked as a real fill and stays labelled probe) or `probe_cancel_failed`.
+    Returns {"outcome": "cancelled" | "filled" | "cancel_failed", ...}. Never raises."""
+    base = {"broker": cfg.broker, "order_id": order_id, "client_order_id": coid, "symbol": symbol}
+    reason = None
+    try:
+        broker.cancel_order_by_id(order_id, cfg.client_order_id_prefix)
+    except Exception as e:
+        reason = f"cancel raised {type(e).__name__}"
+    status, filled = "", Decimal(0)
+    try:
+        c = broker.confirm_cancel(order_id, tries=max(1, min(d.polls, 5)), wait_s=min(d.poll_wait, 1.0), sleep=d.sleep)
+        status = c.status
+        filled = _dec(c.filled_qty or 0)
+    except Exception as e:
+        reason = reason or f"the order could not be read back ({type(e).__name__})"
+    try:
+        broker.refresh_pending(STALE_MINUTES, now=d.now())      # books a fill, and the order's final note
+    except Exception:
+        pass
+    shown = {"order_id": order_id, "client_order_id": coid, "symbol": symbol, "status": status or None}
+    if status == "filled" or filled > 0:
+        _note(ledger, "probe_filled", {**base, "status": status, "filled_qty": _plain(filled)}, ledger_path)
+        return {"outcome": "filled", "filled_qty": _plain(filled), **shown}
+    if status in ("canceled", "expired"):
+        _note(ledger, "probe_cancelled", {**base, "status": status}, ledger_path)
+        return {"outcome": "cancelled", **shown}
+    why = reason or f"the order reads back as {status or 'unreadable'}, not canceled"
+    _note(ledger, "probe_cancel_failed", {**base, "reason": why}, ledger_path)
+    return {"outcome": "cancel_failed", "reason": why, **shown}
+
+
+def _retry_probe_cancels(broker, ledger, cfg, d, ledger_path):
+    """Before anything else in a refresh: cancel again every accepted probe the ledger shows with no end (a
+    probe_accepted with no later probe_cancelled, probe_filled or order_final for its order id)."""
+    try:
+        open_ = refusing.open_probes(_records(ledger, cfg), cfg.broker)
+    except Exception:
+        return []
+    return [_cancel_probe(broker, ledger, cfg, d, ledger_path, p["order_id"], p["client_order_id"], p["symbol"])
+            for p in open_]
+
+
+def _probe_loud(res):
+    if res["outcome"] == "cancel_failed":
+        return (f"PROBE NOT CANCELLED: the probe order {res['order_id']} ({res['symbol']}, limit buy) is still open "
+                f"at Alpaca ({res['reason']}). The next refresh and the flatten try again.")
+    if res["outcome"] == "filled":
+        return (f"PROBE FILLED: the probe order {res['order_id']} ({res['symbol']}) filled {res['filled_qty']} "
+                "before the cancel. It is a real position with no stop and no decision: sell it with sell-target "
+                "--now, or run the flatten.")
+    return None
+
+
+def _probe_size(bid, spec):
+    """(limit price, quantity) of the probe: half the bid floored to the coin's price step, and about PROBE_USD at
+    that limit, rounded up to the coin's quantity step and not under the coin's minimum order. (None, None) when
+    half the bid floors to nothing."""
+    limit = coinlist.floor_price(bid * PROBE_PRICE_FACTOR, spec.price_increment) if bid * PROBE_PRICE_FACTOR >= \
+        spec.price_increment else Decimal(0)
+    if limit <= 0:
+        return None, None
+    step = spec.min_trade_increment
+    qty = (PROBE_USD / limit / step).to_integral_value(rounding=ROUND_CEILING) * step
+    floor = (spec.min_order_size / step).to_integral_value(rounding=ROUND_CEILING) * step
+    return limit, max(qty, floor)
+
+
+def _send_probe(d, cfg, limits, ledger, broker, rs, now, ledger_path):
+    """The one probe of a refresh run (chunk 37.23). Returns a dict whose "outcome" says what happened; nothing is
+    sent unless it is "send_raised", "refused_by_adapter" (nothing reached Alpaca), or one of the accepted_* ones."""
+    state = pot.from_ledger(ledger_path, cfg, d.now())
+    if not state.ok:
+        return {"outcome": "ledger_unreadable", "why": f"the pot's ledger cannot be read ({state.reason}); no probe"}
+    try:
+        specs = d.coins(cfg)
+    except Exception as e:
+        specs = None
+        spec_err = f"the coin list could not be read ({type(e).__name__})"
+    if state.positions:
+        if specs is None or not all(_is_dust(p, specs.get(p.symbol), cfg) for p in state.positions):
+            return {"outcome": "coin_held", "why": "the pot holds a coin: its stop and its sell are their own probes"}
+    if not refusing.last_probe_due(rs, now):
+        return {"outcome": "not_due", "next_try": refusing.probe_next_try(rs),
+                "why": f"the run's last refused send was at {rs['last']}; a probe goes {refusing.PROBE_MINUTES} "
+                       "minutes after it"}
+    if specs is None:
+        return {"outcome": "no_coin_spec", "why": f"{spec_err}; no probe"}
+    sym = rs.get("last_symbol") if rs.get("last_symbol") in specs else PROBE_FALLBACK_COIN
+    spec = specs.get(sym)
+    if spec is None:
+        return {"outcome": "no_coin_spec", "symbol": sym, "why": f"{sym} is not on Alpaca's tradable USD coin list; no probe"}
+    try:
+        q = d.quote(sym)
+        bid = _dec(q["bid"])
+        if bid <= 0:
+            raise ValueError("bid")
+    except Exception as e:
+        return {"outcome": "no_bid", "symbol": sym, "why": f"no usable bid for {sym} ({type(e).__name__}); no probe"}
+    limit, qty = _probe_size(bid, spec)
+    if limit is None:
+        return {"outcome": "no_bid", "symbol": sym, "bid": _plain(bid),
+                "why": f"half the bid of {sym} is under its price step; no probe"}
+    coid = f"{cfg.client_order_id_prefix}{PROBE_ID}{state.session_date}-{uuid.uuid4().hex[:8]}"
+    shown = {"symbol": sym, "client_order_id": coid, "bid": _plain(bid), "limit_price": _plain(limit),
+             "qty": _plain(qty), "notional_usd": _plain(limit * qty)}
+    try:
+        r = broker.submit_crypto_probe_buy(sym, qty, limit, coid, probe_prefix=cfg.client_order_id_prefix + PROBE_ID,
+                                           gov_state=_gov_state(state))
+    except Exception as e:
+        return {**shown, "outcome": "send_error", "error_type": type(e).__name__, "broker_answer": _broker_answer(broker, coid, e),
+                "why": "the send call raised before or after the order was sent: it counts as a refused send"}
+    if isinstance(r, Rejection):
+        return {**shown, "outcome": "refused_by_adapter", "source": r.source, "reasons": list(r.reasons),
+                "why": "nothing was sent"}
+    if isinstance(r, Pending) and r.status == UNKNOWN:
+        return {**shown, "outcome": "send_raised", "broker_answer": _broker_answer(broker, coid),
+                "why": "Alpaca refused the probe (it counts as a refused send)"}
+    oid = getattr(r, "order_id", None)
+    if not oid:
+        return {**shown, "outcome": "send_error", "why": "Alpaca answered with no order id"}
+    _note(ledger, "probe_accepted", {"broker": cfg.broker, "order_id": oid, "client_order_id": coid, "symbol": sym,
+                                     "limit_price": _plain(limit), "qty": _plain(qty)}, ledger_path)
+    res = _cancel_probe(broker, ledger, cfg, d, ledger_path, oid, coid, sym)
+    return {**shown, "order_id": oid, "outcome": "accepted_" + res["outcome"], "status": res["status"],
+            **({"reason": res["reason"]} if "reason" in res else {}),
+            **({"filled_qty": res["filled_qty"]} if "filled_qty" in res else {})}
+
+
 # ---- refresh ---------------------------------------------------------------------------------------------------------------
 
 def _refresh(a, d):
@@ -904,6 +1043,7 @@ def _refresh(a, d):
         _ensure_dir(a.ledger)
         broker = _build_broker(d, ledger, limits, cfg)
         before = sum(1 for _ in ledger)
+        retries = _retry_probe_cancels(broker, ledger, cfg, d, a.ledger)     # first: a probe left open is cancelled
         fu = broker.refresh_pending(STALE_MINUTES, now=now)      # never cancel_stale: it would cancel a resting stop
     except Exception as e:
         return {"command": "refresh", "outcome": "failed", "error_type": type(e).__name__,
@@ -952,6 +1092,10 @@ def _refresh(a, d):
                               parent, d, a.ledger)
             stops.append({**item, "action": "placed" if res["placed"] else "missing", **res})
             missing = missing or not res["placed"]
+    probe = None
+    rs = _refusing(ledger, cfg, d.now())
+    if rs and state.ok:
+        probe = _send_probe(d, cfg, limits, ledger, broker, rs, d.now(), a.ledger)
     final = pot.from_ledger(a.ledger, cfg, d.now())
     new = [rec for rec in ledger if rec["seq"] > before]
     fills = [{"seq": rec["seq"], "symbol": rec["payload"].get("symbol"), "side": rec["payload"].get("side"),
@@ -968,12 +1112,22 @@ def _refresh(a, d):
     _apply_refusing(out["pot"], rs)
     if rs:
         out["broker_refusing"] = refusing.public(rs)
+    if probe is not None:
+        out["probe"] = probe
+    probe_loud = []
+    if retries:
+        out["probe_retry"] = retries[0] if len(retries) == 1 else retries
+        probe_loud += [_probe_loud(x) for x in retries if _probe_loud(x)]
+    if probe is not None and probe["outcome"] in ("accepted_cancel_failed", "accepted_filled"):
+        probe_loud.append(_probe_loud({**probe, "outcome": probe["outcome"][len("accepted_"):]}))
     if missing:
         out["loud"] = "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
         if rs:
             out["loud"] = ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
                            "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")
-    return out, 1 if missing or not final.ok else 0
+    if probe_loud:
+        out["loud"] = " | ".join(([out["loud"]] if out.get("loud") else []) + probe_loud)
+    return out, 1 if missing or probe_loud or not final.ok else 0
 
 
 # ---- candidates add --------------------------------------------------------------------------------------------------------
