@@ -106,10 +106,19 @@ Done in the mockup only: a round close button at the upper right of a track pane
 
 So the mockup is now ahead of the wireframes and the design system on four points: the name "Traders", four desktop tabs with the close button, the architecture card, no progress line. They follow when the owner says the mockup is settled.
 
+## Bundle 8: the merge and the propagation
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 17 | PR #267 holds only the interview notes of today's design answers. Should I merge PR #267 once its checks pass? | Merge when green (Recommended); not yet; I merge it myself. | "Merge when green". |
+| 18 | The mockup is ahead of the wireframes and the design system on four points (the name "Traders", four desktop tabs with the close button, the architecture detail card, no refresh line). You said to propagate once the mockup is 100% aligned. Is it? | Not yet, I'll review first (Recommended); yes, propagate now; propagate design only. | "Yes, propagate now". |
+
+Both checks had already passed, so auto-merge could not be switched on; PR #267 was merged directly on that answer (merge commit `9baba58`). The four points went onto the wireframes and into the design system the same day. The plan side is `plan/pending/plot-reason-sheet.md`: three chunks added to plan spec 41 (chart marks, the reason sheet, the architecture step card) and one open question.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
 
-The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. Plan spec 41 does not yet have a chunk for chart marks or the reason sheet.
+The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. It is an open question of plan spec 41 (added by `plan/pending/plot-reason-sheet.md`).
 
 Knob lines: the refresh step (15, 30 or 60 seconds) is a control on the page. Nothing else here is a dashboard knob; the host, the key and the copy change by ADR.
