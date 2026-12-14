@@ -96,6 +96,16 @@ What is logged today for that sheet, from a read of the code and the three ledge
 - Not logged: an agent's "hold". Stops are never moved on either day-trading track, so there is no such event.
 - Local only (git-ignored), so the cockpit's Worker cannot read them: candidates, departures, estimates and session notes under `data/` and parts of `results/`.
 
+## After bundle 7: the mockup, by the owner's hand and word
+
+The owner edited the mockup on its own page: the first tab reads "Traders", and ETF, Stock and Crypto left the desktop tab row (a track opens from its card on Traders). Asked what should happen with the desktop tabs, the owner typed (2026-12-14): "Yeah, I edited directly from the mockup to remove the "sub tabs" from the main tab. However, once you click in, there's no obvious way to get back to the traders tab, so add a pretty obvious "(x)" in the upper right hand corner of the panel so the user knows how to get out of the specific sub-panel (ie. stock/etf/crypto)". On where it goes: "For now, mockup only. Once we get the mockup 100% aligned with me, we'll propogate".
+
+Then, in chat: "this is absolutely perfect for me", and two more instructions: "Can a user click into a piece of the architecture in order to understand it better? (Just render a card with visuals underneat the animated track with the details and visual)" and "Also, no need for the moving line underneath".
+
+Done in the mockup only: a round close button at the upper right of a track panel on desktop (Esc does the same); on the Architecture view a card under the lanes for the picked step, with a short text, three facts and a picture, and earlier and later buttons; the refresh progress line is gone. "The moving line underneath" was read as that progress line at the panel's lower edge (Claude's reading, confidence 75).
+
+So the mockup is now ahead of the wireframes and the design system on four points: the name "Traders", four desktop tabs with the close button, the architecture card, no progress line. They follow when the owner says the mockup is settled.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
