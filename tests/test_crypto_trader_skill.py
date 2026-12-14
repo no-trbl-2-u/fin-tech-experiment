@@ -641,8 +641,8 @@ def test_the_shadow_section_adds_no_order_command_no_forbidden_word_no_clock_tim
 def test_broker_refusing_is_in_the_skill():
     assert "`broker_refusing`" in SKILL
     para = next(p for p in SKILL.split("\n\n") if "`broker_refusing`" in p and "Enter nothing" in p)
-    flat = " ".join(para.split())
-    assert "HTTP status" in flat and "code" in flat and "tell the owner once" in flat
+    flat = " ".join(para.split()).lower()
+    assert "http status" in flat and "code" in flat and "tell the owner once" in flat
     assert "do not run `sell-target --now` again for that coin before its `next_try`" in flat
     assert "keep the 15-minute checks" in flat and "`refresh` probes by itself" in flat
     assert "first in the session note" in flat
