@@ -702,10 +702,171 @@
              drawdownPct: ddPct, dayBasis: isEtf ? "account last_equity" : "utc", rows: out, latches: lat.standing, latchLog: lat.log, problems: problems };
   }
 
+  // ---------- reconcile: the checks strip (41.8, A17) ----------
+  //
+  // reconcile(tracks, live, ledgers, opts?) -> three checks and an overall verdict, so the page draws the strip with no sums.
+  //
+  // ARGUMENTS (a missing or failed input is passed as null/undefined and makes the check that needs it `unknown`):
+  //   tracks  {etf, stock, crypto}: each `Object.assign({}, mark(state, prices), {fills: fillsOf(attribute(orders)[name])})`.
+  //           Read: `positions` [{symbol, qty}] (mark's; a crypto buy fee in coin is already out of qty), `pnl` (equity - start),
+  //           `fills` an ARRAY from fillsOf (replay().fills is only a count and is not used).
+  //   live    the /api/live answer {account, positions, ...}: account.equity, positions [{symbol, qty, side, asset_class}].
+  //   ledgers {etf, stock, crypto}: arrays of ledger records ({kind, ts_utc, payload}); the `fill` ones are read.
+  //   opts    accountBaseUsd (REQUIRED for money; no constant in config/ or engine/ holds the paper account's base, so the
+  //           page must give it, or money is `unknown`), qtyTolerance (default QTY_TOL), unplaced (attribute(orders).unknown).
+  // SIGN. Every difference is OURS minus the BROKER's: tracks - broker, pots - account, ledger - broker.
+  // STATUS. Each check and the whole: "red" if any difference, else "unknown" if any input is missing, else "ok". `ok` is
+  //   status === "ok". Unknown is never ok and never red by itself (but a difference found with a part missing stays red).
+  // A difference: {kind, value (signed number), unit ("qty" | "usd" | "fills"), ...detail}.
+
+  var QTY_TOL = 1e-8;      // shares or coins: fractional amounts are 8 decimals; the pots round every sum to 8 (r8)
+  var PRICE_TOL = 1e-6;    // a ledger fill price against the broker's average price (both are decimal strings of the same number)
+  var MONEY_CENTS = 0;     // money must agree to the cent: cents(diff) must be 0
+
+  function isNum(x) { return typeof x === "number" && isFinite(x); }
+  function normSym(s) { return String(s || "").toUpperCase().replace("/", ""); }
+  function status(diffs, reasons) { return diffs.length ? "red" : reasons.length ? "unknown" : "ok"; }
+  function mkCheck(key, label, diffs, reasons, extra) {
+    var st = status(diffs, reasons);
+    var o = { key: key, label: label, status: st, ok: st === "ok", differences: diffs, reasons: reasons };
+    Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+    return o;
+  }
+  function trackPresent(t, name) { return !!t && !!t[name] && typeof t[name] === "object"; }
+
+  function checkPositions(tracks, live, tol) {
+    var reasons = [], diffs = [], rows = [];
+    TRACKS.forEach(function (n) { if (!trackPresent(tracks, n) || !Array.isArray(tracks[n].positions)) reasons.push("track " + n + " is not loaded"); });
+    if (!live || !Array.isArray(live.positions)) reasons.push("the broker's positions are not loaded");
+    if (reasons.length) return mkCheck("positions", "Positions", diffs, reasons, { rows: rows, tolerance: tol });
+    var by = {};
+    function row(sym, crypto) {
+      var k = normSym(sym);
+      if (!by[k]) by[k] = { symbol: sym, tracks: { etf: 0, stock: 0, crypto: 0 }, trackSum: 0, broker: 0, crypto: false };
+      if (crypto) { by[k].crypto = true; by[k].symbol = coinOf(sym) + "/USD"; }
+      return by[k];
+    }
+    TRACKS.forEach(function (n) {
+      tracks[n].positions.forEach(function (p) { var r = row(p.symbol, n === "crypto" || String(p.symbol).indexOf("/") >= 0); r.tracks[n] = r8(r.tracks[n] + num(p.qty)); });
+    });
+    live.positions.forEach(function (p) {
+      var q = Math.abs(num(p.qty)); if (String(p.side).toLowerCase() === "short") q = -q;
+      var r = row(p.symbol, p.asset_class === "crypto");
+      r.broker = r8(r.broker + q);
+    });
+    Object.keys(by).sort().forEach(function (k) {
+      var r = by[k];
+      r.trackSum = r8(r.tracks.etf + r.tracks.stock + r.tracks.crypto);
+      r.diff = r8(r.trackSum - r.broker);
+      var bad = !(Math.abs(r.diff) <= tol);
+      r.ok = !bad; r.unit = "qty";
+      r.kind = !bad ? null : Math.abs(r.trackSum) <= tol ? "broker_only" : Math.abs(r.broker) <= tol ? "tracks_only" : "quantity";
+      if (Math.abs(r.trackSum) <= tol && Math.abs(r.broker) <= tol) return;      // flat on both sides: no row
+      rows.push(r);
+      if (bad) diffs.push({ kind: r.kind, symbol: r.symbol, value: r.diff, unit: "qty", tracks: r.tracks, trackSum: r.trackSum, broker: r.broker });
+    });
+    return mkCheck("positions", "Positions", diffs, [], { rows: rows, tolerance: tol });
+  }
+
+  function checkMoney(tracks, live, opts) {
+    var reasons = [], diffs = [];
+    var base = opts.accountBaseUsd;
+    if (!isNum(base)) reasons.push("the account base (opts.accountBaseUsd) was not given");
+    var eq = live && live.account ? num(live.account.equity) : NaN;
+    if (!(isFinite(eq))) reasons.push("the account's equity is not loaded");
+    var per = {}, sum = 0;
+    TRACKS.forEach(function (n) {
+      var v = trackPresent(tracks, n) ? tracks[n].pnl : NaN;
+      if (!isNum(v)) reasons.push("track " + n + " has no P&L"); else { per[n] = v; sum += v; }
+    });
+    var unplaced = [];
+    (opts.unplaced || []).forEach(function (o) {
+      fillsOf([o]).forEach(function (f) {
+        var usd = r8(f.qty * f.price) * (f.side === "sell" ? -1 : 1);
+        unplaced.push({ id: f.key, clientOrderId: f.coid, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price, filledAt: f.filledAt, usd: usd });
+        diffs.push({ kind: "unplaced_order", value: usd, unit: "usd", id: f.key, clientOrderId: f.coid, symbol: f.symbol, side: f.side, note: "filled order no track owns (signed notional, not P&L): its P&L is in the account and in no pot" });
+      });
+    });
+    var extra = { perTrack: per, potsPnl: null, accountEquity: isFinite(eq) ? eq : null, accountBaseUsd: isNum(base) ? base : null, accountPnl: null, diff: null, unplaced: unplaced };
+    if (!reasons.length) {
+      extra.potsPnl = sum; extra.accountPnl = eq - base;
+      extra.diff = cents(sum - extra.accountPnl);
+      if (extra.diff !== MONEY_CENTS) diffs.unshift({ kind: "money", value: extra.diff, unit: "usd", potsPnl: cents(sum), accountPnl: cents(extra.accountPnl) });
+    }
+    return mkCheck("money", "Money", diffs, reasons, extra);
+  }
+
+  function ledgerFills(records) {
+    return (records || []).filter(function (r) { return r && r.kind === "fill" && r.payload; }).map(function (r) {
+      var p = r.payload;
+      return { orderId: p.order_id, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price), ts: r.ts_utc };
+    });
+  }
+
+  function checkLedgers(tracks, ledgers) {
+    var reasons = [], diffs = [], rows = [];
+    TRACKS.forEach(function (n) {
+      var recs = ledgers ? ledgers[n] : null, tr = tracks ? tracks[n] : null;
+      if (!Array.isArray(recs)) { reasons.push("ledger " + n + " is not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "ledger not loaded", differences: [] }); return; }
+      if (!tr || !Array.isArray(tr.fills)) { reasons.push("the broker's fills for " + n + " are not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "broker fills not loaded", differences: [] }); return; }
+      var lf = ledgerFills(recs), bf = tr.fills, td = [];
+      var lastTs = 0;
+      recs.forEach(function (r) { var t = r && Date.parse(r.ts_utc); if (t > lastTs) lastTs = t; });
+      var byId = {}, usedL = {};
+      lf.forEach(function (f, i) { (byId[f.orderId] = byId[f.orderId] || []).push(i); });
+      var behind = [];
+      bf.forEach(function (b) {
+        var idxs = byId[b.key];
+        if (!idxs || !idxs.length) {
+          if (Date.parse(b.filledAt) > lastTs) behind.push(b);
+          else td.push({ kind: "missing_in_ledger", track: n, value: -1, unit: "fills", orderId: b.key, symbol: b.symbol, side: b.side, usd: -r8(b.qty * b.price), filledAt: b.filledAt });
+          return;
+        }
+        var l = lf[idxs.shift()]; usedL[lf.indexOf(l)] = true;
+        var dq = l.qty - b.qty, dp = l.price - b.price;
+        if (!(Math.abs(dq) <= QTY_TOL) || !(Math.abs(dp) <= PRICE_TOL)) {
+          td.push({ kind: "mismatch", track: n, value: r8(l.qty * l.price - b.qty * b.price), unit: "usd", orderId: b.key, symbol: b.symbol,
+                    ledger: { qty: l.qty, price: l.price }, broker: { qty: b.qty, price: b.price } });
+        }
+      });
+      lf.forEach(function (l, i) {
+        if (usedL[i]) return;
+        var dup = bf.some(function (b) { return b.key === l.orderId; });
+        td.push({ kind: dup ? "ledger_duplicate" : "missing_at_broker", track: n, value: 1, unit: "fills", orderId: l.orderId, symbol: l.symbol, side: l.side, usd: r8(l.qty * l.price), ts: l.ts });
+      });
+      var behindInfo = null;
+      if (behind.length) {
+        behind.sort(function (a, b) { return Date.parse(a.filledAt) - Date.parse(b.filledAt); });
+        var busd = r8(behind.reduce(function (a, b) { return a + b.qty * b.price; }, 0));
+        behindInfo = { count: behind.length, usd: busd, since: behind[0].filledAt, orderIds: behind.map(function (b) { return b.key; }),
+                       ledgerLastLine: lastTs ? new Date(lastTs).toISOString() : null };
+        td.push({ kind: "behind", track: n, value: -behind.length, unit: "fills", usd: -busd, since: behindInfo.since, orderIds: behindInfo.orderIds });
+      }
+      var lUsd = r8(lf.reduce(function (a, f) { return a + f.qty * f.price; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
+      var rec = null;
+      recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
+      var st = td.length ? "red" : "ok";
+      rows.push({ track: n, status: st, ok: st === "ok", ledgerCount: lf.length, brokerCount: bf.length, countDiff: lf.length - bf.length,
+                  ledgerUsd: lUsd, brokerUsd: bUsd, usdDiff: cents(lUsd - bUsd), behind: behindInfo, lastLedgerLine: lastTs ? new Date(lastTs).toISOString() : null,
+                  engineReconcile: rec, differences: td });
+      td.forEach(function (d) { diffs.push(d); });
+    });
+    return mkCheck("ledgers", "Ledgers", diffs, reasons, { rows: rows });
+  }
+
+  function reconcile(tracks, live, ledgers, opts) {
+    opts = opts || {};
+    var tol = isNum(opts.qtyTolerance) ? opts.qtyTolerance : QTY_TOL;
+    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers)];
+    var st = checks.some(function (c) { return c.status === "red"; }) ? "red" : checks.some(function (c) { return c.status === "unknown"; }) ? "unknown" : "ok";
+    return { ok: st === "ok", status: st, checks: checks, byKey: { positions: checks[0], money: checks[1], ledgers: checks[2] } };
+  }
+
+
   return {
     TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
-    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile
   };
 });
