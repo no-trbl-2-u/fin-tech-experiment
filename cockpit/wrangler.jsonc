@@ -1,0 +1,20 @@
+// The cockpit Worker (spec 41, chunk 41.4). No secret, key, account id or account number belongs in this file.
+// The two broker secrets (APCA_API_KEY_ID, APCA_API_SECRET_KEY) are set in the Cloudflare dashboard, never here.
+{
+  "name": "fin-tech-cockpit",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-14",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // only /api/* reaches the Worker; every other path is a static file
+    "run_worker_first": ["/api/*"]
+  },
+  // env.CF_VERSION_METADATA.id is the deployed Worker version; /api/health answers it
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  // no logs: the Worker never writes a log line, and request bodies and headers must never be kept
+  "observability": { "enabled": false }
+  // chunk 41.9 adds the d1_databases block (binding DB) once the database exists
+}
