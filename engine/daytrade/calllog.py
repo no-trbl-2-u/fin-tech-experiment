@@ -23,10 +23,15 @@ What it must not do, and the tests pin each:
   - stop or delay anything. The line is written after main has returned; a failure to write it (any Exception) is
     swallowed.
   - touch the network.
+
+The folder: DAYTRADE_CALLS_DIR, when the environment has it and it is not empty, names the folder in place of the
+default. It is read once, at import, so a child process inherits it. Nothing in the repo sets it but the tests
+(tests/conftest.py), which keep every run, in the test process or in one it starts, out of the real folder.
 """
 import functools
 import inspect
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -35,7 +40,9 @@ from pathlib import Path
 from engine import analytics_shapes
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-CALLS_DIR = ROOT / "results" / "daytrade" / "calls"
+CALLS_DIR_ENV = "DAYTRADE_CALLS_DIR"
+DEFAULT_CALLS_DIR = ROOT / "results" / "daytrade" / "calls"
+CALLS_DIR = Path(os.environ.get(CALLS_DIR_ENV) or DEFAULT_CALLS_DIR)
 
 _FLAG = re.compile(r"^(?:--[a-z][a-z0-9-]*|-[a-z])$")
 _WORD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
