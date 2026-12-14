@@ -63,8 +63,53 @@ The question was asked twice: the first dialog carried text previews the owner c
 
 After the pull request's checks passed, the owner wrote in chat (2026-12-14): "merge the PR and accept ADR-0066" and "Designs look good". ADR-0066 is Accepted on those words. The design system and the wireframes stand as shown, with folder tabs.
 
+## Bundle 6: phone navigation and motion
+
+After acceptance the owner wrote (2026-12-14): "Let's discuss the mobile designs (mobile screen). I don't love that we have to swipe through the tabs at the top. Can you propose a few different ideas as an alternative?", "Can you include some animations/movement/more tactile designs? More visuals, less words?" and "Once I land on the mobile design tab alternative, let's create a mockup claude artifact so I can see what it would feel like (Both in desktop and in mobile)". Four phone navigation options were drawn on the canvas as boards that respond to a tap.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 13 | Four phone navigation ideas are on the wireframes canvas. Which one replaces the swipe tabs on the phone? | A. Bar + track switch (Recommended); B. Bar + track fan; C. One button + sheet; D. Side rail. | "B. Bar + track fan". |
+| 14 | You asked for more animation, tactile feel, more visuals and fewer words. Where should that apply? | Mockup only (Recommended); mockup and wireframes; wireframes only. | "Mockup and wireframes". |
+
+The owner chose against the marked favourite on both.
+
+While the rework ran the owner added, in chat: "in the desktop view, can we lean into the folder feel and just get a thin border around the panel? So the what's showing in the tab feels a little more encapsulated?" Taken as an instruction, not asked back: on desktop the folder tabs join one panel with a thin border.
+
+Design choices, not ADR matters. They change the wireframes, the design system and a new click-through mockup (a Claude artifact, sample numbers only). Plan spec 41 is unchanged: its chunks build to the wireframes as they stand when each chunk starts.
+
+## Bundle 7: chart marks and the reason behind each event
+
+On the mockup's track chart the owner asked (2026-12-14): "Is there anyway to get more information on the chart? Points of interest, buy/sell steps?"
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 15 | Which extra information should the Cockpit track chart show? Pick any number. | Trade markers (Recommended); crosshair readout (Recommended); price levels; session marks. | All four, and typed: "I would also like to click in to a buy/sell/stop-out and governor refusal (or AI agent interjection/decision) in order to get the "why". Was it a rule? Explain the rule. Was it the agent? Explain the decision. If that data isn't already logged for you to build the cockpit with, that'll have to be another conversation we have while we build the cockpit". |
+| 16 | Where should the chart marks be added? | Mockup first (Recommended); mockup, wireframes, design system; design system rule only. | "Mockup, wireframes, design system". |
+
+Design choices, not ADR matters. The mockup, the wireframes and the design system now carry chart marks (buy, sell, stop-out, refusal, agent note), a crosshair, level lines, session marks and a sheet that opens from any mark, tape row or decision card and shows who asked, what the governor said, what the broker did and the reason. All text in them is sample text.
+
+What is logged today for that sheet, from a read of the code and the three ledger branches the same day (not a decision; the owner said this is a later conversation):
+
+- Logged with a reason: stock and crypto buy decisions (the decision file's `reason` and `inputs` are copied into the ledger `decision` line, linked to the order and fills by `client_order_id`); an agent's early sell on stock; crypto target sells (`note` `target_sell` with `reason`); the daily loop's keep-or-change of the ETF rule (`paper-config:log/decisions.jsonl`).
+- Logged in part: a refusal carries `codes` and `reasons` as sentences, without the limit, the value and the order's size as separate fields (`engine/governor.py`, `scripts/daytrade_order.py`); the ETF `decision` line carries the rule label and target weights but not the inputs behind the weight (`scripts/daily_paper_run.py`); a crypto stop fill and an end-of-day flatten carry no reason field, only an id suffix (`-stop`, `-f-`); a stock bracket leg fill carries `leg`, and none is on the branch yet.
+- Not logged: an agent's "hold". Stops are never moved on either day-trading track, so there is no such event.
+- Local only (git-ignored), so the cockpit's Worker cannot read them: candidates, departures, estimates and session notes under `data/` and parts of `results/`.
+
+## After bundle 7: the mockup, by the owner's hand and word
+
+The owner edited the mockup on its own page: the first tab reads "Traders", and ETF, Stock and Crypto left the desktop tab row (a track opens from its card on Traders). Asked what should happen with the desktop tabs, the owner typed (2026-12-14): "Yeah, I edited directly from the mockup to remove the "sub tabs" from the main tab. However, once you click in, there's no obvious way to get back to the traders tab, so add a pretty obvious "(x)" in the upper right hand corner of the panel so the user knows how to get out of the specific sub-panel (ie. stock/etf/crypto)". On where it goes: "For now, mockup only. Once we get the mockup 100% aligned with me, we'll propogate".
+
+Then, in chat: "this is absolutely perfect for me", and two more instructions: "Can a user click into a piece of the architecture in order to understand it better? (Just render a card with visuals underneat the animated track with the details and visual)" and "Also, no need for the moving line underneath".
+
+Done in the mockup only: a round close button at the upper right of a track panel on desktop (Esc does the same); on the Architecture view a card under the lanes for the picked step, with a short text, three facts and a picture, and earlier and later buttons; the refresh progress line is gone. "The moving line underneath" was read as that progress line at the panel's lower edge (Claude's reading, confidence 75).
+
+So the mockup is now ahead of the wireframes and the design system on four points: the name "Traders", four desktop tabs with the close button, the architecture card, no progress line. They follow when the owner says the mockup is settled.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
+
+The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. Plan spec 41 does not yet have a chunk for chart marks or the reason sheet.
 
 Knob lines: the refresh step (15, 30 or 60 seconds) is a control on the page. Nothing else here is a dashboard knob; the host, the key and the copy change by ADR.
