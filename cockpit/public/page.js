@@ -610,7 +610,7 @@
     });
     // the session chart's chips (Won / lost, Price, one symbol) and its crosshair (views/track.js, marks.js)
     doc.addEventListener("click", function (e) {
-      var b = e.target.closest && e.target.closest("[data-mode], [data-sym]");
+      var b = e.target.closest && e.target.closest("button[data-mode], button[data-sym]");
       if (!b || b.disabled || !b.closest("[data-session]")) return;
       var t = b.closest("[data-session]").getAttribute("data-session");
       if (b.hasAttribute("data-mode")) uiState.mode[t] = b.getAttribute("data-mode"); else uiState.sym[t] = b.getAttribute("data-sym");
