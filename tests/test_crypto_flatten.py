@@ -609,3 +609,35 @@ def test_the_flatten_sells_a_coin_the_position_list_does_not_name_as_today(world
     code, out = world.run()
     sell = [f for f in world.acct.submitted if f["type"] == "market"][0]
     assert sell["qty"] == _s_plain(net_of("0.01")) and "qty_capped_by_account" not in out["sold"][0]
+
+
+# ---- chunk 37.21: the flatten is the last line, it sends whatever the broker has been refusing ---------------------
+
+def _seed_refusals(world, n=3, symbol="BTC/USD"):
+    led = ledger_mod.Ledger(world.ledger_path)
+    for i in range(n):
+        coid = f"cdt-2026-12-11-sell-{i}"
+        led.append("order", {"order": {"symbol": symbol, "side": "sell", "order_type": "market"},
+                             "client_order_id": coid, "broker": CFG.broker})
+        led.append("note", {"msg": aa.UNKNOWN, "error": "APIError", "http_status": 403, "broker_code": 40310000,
+                            "request_id": None, "broker_message": None, "client_order_id": coid,
+                            "broker": CFG.broker})
+
+
+def test_the_flatten_still_sends_its_sell_while_the_broker_is_refusing_and_reports_it(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.buy("ETH/USD", "0.1")
+    _seed_refusals(world)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    assert sorted(s["symbol"] for s in out["sold"]) == ["BTC/USD", "ETH/USD"]
+    assert len([f for f in world.acct.submitted if f["side"] == "sell"]) == 2
+    b = out["broker_refusing"]
+    assert b["http_status"] == 403 and b["broker_code"] == 40310000 and b["count"] == 3 and b["next_try"]
+
+
+def test_the_flatten_reports_no_block_when_the_broker_is_not_refusing(world):
+    world.acct.buy("BTC/USD", "0.01")
+    _seed_refusals(world, n=2)
+    code, out = world.run()
+    assert out["outcome"] == "flattened" and "broker_refusing" not in out

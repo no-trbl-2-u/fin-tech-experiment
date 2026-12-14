@@ -53,6 +53,7 @@ from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker,
 from engine.broker import Pending, Rejection  # noqa: E402
 from engine.cryptotrade import coins as ccoins  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade import refusing  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.cryptotrade.calllog import logged  # noqa: E402
 
@@ -254,6 +255,13 @@ def _flatten(a, d):
             res["outcome"] = "too_early"
             return res, 0
         ledger = Ledger(a.ledger)
+        try:             # report only: the flatten is the last line and sends its one sell per coin whatever this says
+            rs = refusing.state([r for r in ledger if isinstance(r.get("payload"), dict)
+                                 and r["payload"].get("broker") == cfg.broker], cfg.broker, now)
+            if rs:
+                res["broker_refusing"] = refusing.public(rs)
+        except Exception:
+            pass
         try:
             broker = d.make_broker(ledger, limits, cfg, d.stop_path)
         except Exception as e:
