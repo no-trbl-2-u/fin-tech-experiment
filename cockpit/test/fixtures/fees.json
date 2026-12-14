@@ -1,0 +1,52 @@
+[
+  {
+    "id": "fee-0001",
+    "activity_type": "FEE",
+    "date": "2026-12-11",
+    "net_amount": "-0.02",
+    "symbol": "AAL",
+    "qty": "-45",
+    "per_share_amount": "0.000195",
+    "description": "Regulatory fees on a sale"
+  },
+  {
+    "id": "fee-0002",
+    "activity_type": "FEE",
+    "date": "2026-12-11",
+    "net_amount": "-0.01",
+    "symbol": "DAL",
+    "qty": "-5",
+    "per_share_amount": "0.000195",
+    "description": "Regulatory fees on a sale"
+  },
+  {
+    "id": "fee-0003",
+    "activity_type": "CFEE",
+    "date": "2026-12-11",
+    "net_amount": "-2.34",
+    "symbol": "BTC/USD",
+    "qty": "-0.00005",
+    "per_share_amount": "46800",
+    "description": "Crypto fee, taken in the coin bought"
+  },
+  {
+    "id": "fee-0004",
+    "activity_type": "CFEE",
+    "date": "2026-12-11",
+    "net_amount": "-2.31",
+    "symbol": "USD",
+    "qty": "-2.31",
+    "per_share_amount": "1",
+    "description": "Crypto fee, taken in dollars on a sale"
+  },
+  {
+    "id": "fee-0005",
+    "activity_type": "CFEE",
+    "date": "2026-12-12",
+    "net_amount": "-1.8125",
+    "symbol": "ETH/USD",
+    "qty": "-0.00125",
+    "per_share_amount": "1450",
+    "description": "Crypto fee, taken in the coin bought"
+  }
+]
