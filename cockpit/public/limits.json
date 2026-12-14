@@ -1,0 +1,98 @@
+{
+  "sources": {
+    "account": "config/limits.yaml",
+    "drawdown": "config/limits.yaml (ADR-0038)",
+    "stock": "config/daytrade.yaml",
+    "crypto": "config/crypto_daytrade.yaml and config/costs.yaml"
+  },
+  "account": {
+    "permanent_stop_usd": 2000,
+    "mode": "paper",
+    "armed": false,
+    "allow_short": false,
+    "allowed_asset_classes": [
+      "us_equity",
+      "crypto",
+      "us_option"
+    ],
+    "blocked_symbols": [],
+    "max_position_pct": 25,
+    "index_etf_symbols": [
+      "SPY",
+      "VOO",
+      "VTI",
+      "IVV",
+      "QQQ",
+      "IWM",
+      "IEF"
+    ],
+    "crypto_exempt_symbols": [
+      "BTC/USD",
+      "ETH/USD"
+    ],
+    "risk_per_trade_pct": 0.5,
+    "daily_loss_stop_pct": 3,
+    "max_order_pct": 100,
+    "max_orders_per_day": 50
+  },
+  "drawdown": {
+    "derisk_drawdown_pct": 15,
+    "derisk_resume_pct": 10,
+    "halt_drawdown_pct": 22,
+    "derisk_exposure_factor": 0.5
+  },
+  "stock": {
+    "pot_usd": 2000,
+    "risk_per_trade_pct": 0.5,
+    "max_trades_per_day": null,
+    "max_position_usd": 1000,
+    "long_only": true,
+    "whole_shares": true,
+    "entry_open": "09:35",
+    "entry_stops_minutes_before_flat": 30,
+    "flat_by": "15:50",
+    "flat_by_early_close_minutes_before_close": 10,
+    "broker": "alpaca_paper_dt",
+    "client_order_id_prefix": "dt-",
+    "ledger_branch": "daytrade-ledger",
+    "feed": "iex",
+    "daily_loss_stop_pct": 3,
+    "derisk_drawdown_pct": 15,
+    "derisk_resume_pct": 10,
+    "halt_drawdown_pct": 22,
+    "derisk_exposure_factor": 0.5
+  },
+  "crypto": {
+    "pot_usd": 2000.0,
+    "risk_per_trade_pct": 0.5,
+    "max_position_pct": 50.0,
+    "max_trades_per_day": null,
+    "long_only": true,
+    "session_start": "13:00",
+    "session_end": "21:00",
+    "last_entry": "20:30",
+    "flat_from": "23:55",
+    "stop_limit_band_pct": 1.0,
+    "min_order_notional_usd": 10.0,
+    "quantity_decimals": 9,
+    "broker": "alpaca_paper_cdt",
+    "client_order_id_prefix": "cdt-",
+    "ledger_branch": "crypto-ledger",
+    "scan_top": 25,
+    "stablecoins": [
+      "DAI",
+      "PYUSD",
+      "TUSD",
+      "USDC",
+      "USDG",
+      "USDT"
+    ],
+    "fee_taker_bps": 25.0,
+    "fee_maker_bps": 15.0,
+    "daily_loss_stop_pct": 3,
+    "derisk_drawdown_pct": 15,
+    "derisk_resume_pct": 10,
+    "halt_drawdown_pct": 22,
+    "derisk_exposure_factor": 0.5
+  }
+}
