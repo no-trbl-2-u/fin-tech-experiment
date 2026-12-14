@@ -18,8 +18,8 @@ The adapter records only the exception's type name (`engine/alpaca_adapter.py`, 
 
 | UTC | Request | Answer |
 |---|---|---|
-| about 13:55 | market sell 0.020643661 BTC/USD, gtc, client id `manual-2026-12-14-btc-close-1` | HTTP 403, code 40310000, "request is forbidden". No order created (lookup by client id: 404). |
-| about 14:00 | close position BTCUSD (the positions endpoint, not the orders endpoint) | HTTP 403, code 40310000, "request is forbidden". |
+| between 13:35 and 14:17 | market sell 0.020643661 BTC/USD, gtc, client id `manual-2026-12-14-btc-close-1` | HTTP 403, code 40310000, "request is forbidden". No order created (lookup by client id: 404). |
+| between 13:35 and 14:17, after the row above | close position BTCUSD (the positions endpoint, not the orders endpoint) | HTTP 403, code 40310000, "request is forbidden". |
 | about 14:18 | limit buy 0.01375 ETH/USD at 727.50 (half the market, about $10), gtc, client id `manual-2026-12-14-diag-eth-buy-1`; a diagnostic that could not fill | HTTP 403, code 40310000, "request is forbidden". No order created; nothing to cancel. |
 
 None of the three is in the ledger: no order exists at Alpaca for any of them.
