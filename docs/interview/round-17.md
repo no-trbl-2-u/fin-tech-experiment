@@ -138,9 +138,23 @@ The answer to the first sentence was no: plan spec 41 and the two pending plots 
 
 PR #269 was merged on answer 19 after both checks passed (merge commit `0d11654`). Answer 25 settles open question 4 of plan spec 41, and answer 22 its question 5 (the owner still sets the email in Cloudflare; it is not written in the repository). Answer 26: the reason sheet is built on what is logged, and the missing ledger fields are plotted on their own, with no code in this build.
 
+## Bundle 11: the key, the copy's schedule, and one isolation exception
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 27 | Which Alpaca paper key goes into Cloudflare? Alpaca's documents show no read-only key for the Trading API and do not say whether a paper account can hold two keys. | The existing paper key (Recommended); I check Alpaca for a second key first. | "The existing paper key". |
+| 28 | Who creates the schedule of the daily Robinhood copy once the copy skill is merged? | Claude creates it, paused until I say go (Recommended); Claude creates it and switches it on; I create it myself. | "Claude creates it and switches it on". |
+| 29 | Five isolation tests fail because `scripts/cockpit_limits.py` reads the stock and crypto day-trader configs to write the site's limits file. May it be named as a second read-only exception? | Yes, read-only exception with a guard test (Recommended); no, keep isolation as it is. | "Yes, read-only exception with a guard test". |
+
+Answer 27 settles open question 1 of plan spec 41 (the key is stored as it is; the Worker sends `GET` only). Answer 28 changes the spec's "The owner starts the schedule": Claude creates the scheduled task after the merge, with the Robinhood and Cloudflare connectors only, and it runs from the first market day. Answer 29 is in the three isolation tests and in `tests/test_cockpit_limits_isolation.py`.
+
+Done outside the repository on answer 24: the D1 database `fin-tech-cockpit` was created through the owner's Cloudflare connector, then its one table `real_money` and one index from `cockpit/schema.sql`. The table is empty.
+
+Found while building: the architecture texts of the mockup were samples and several were wrong against the code (the stock track's first entry time, "nothing held overnight", the crypto flatten's time and who starts it, the governor's number of checks). The site draws `cockpit/public/architecture.json`, which is checked against the code; the mockup artifact still shows the old sample texts.
+
 ## Still open
 
-In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
+In plan spec 41 "Open questions": how late a ledger line reaches the page (measured in 41.11); what the copy session writes through if the Cloudflare connector stops. The other three were answered in bundles 10 and 11.
 
 The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. It is an open question of plan spec 41 (added by `plan/pending/plot-reason-sheet.md`).
 
