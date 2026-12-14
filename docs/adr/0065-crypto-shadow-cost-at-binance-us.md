@@ -1,6 +1,6 @@
 # ADR-0065: The crypto paper track reports every trade at two costs, Alpaca's and Binance.US's, and changes no rule
 
-- Status: Proposed (owner's chat answer, 2026-12-13: "Shadow both")
+- Status: Accepted (owner, chat, 2026-12-13: "yes to both"; proposed the same day on the answer "Shadow both")
 - Date: 2026-12-13
 - Decided by: owner
 
