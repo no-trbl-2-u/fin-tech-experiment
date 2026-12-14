@@ -1,0 +1,28 @@
+<!-- @dsCard height=288 -->
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:288px;width:960px;background:var(--bg);overflow:hidden;position:relative}
+svg{position:absolute;inset:0}
+.etf{fill:var(--track-etf)}.stock{fill:var(--track-stock)}.crypto{fill:var(--track-crypto)}.inkb{fill:var(--ink)}.spy{fill:var(--spy)}
+.lg{rx:var(--radius-lg)}.dot{fill:var(--bg)}
+.txt{position:absolute;left:28px;bottom:28px;max-width:440px;font-family:var(--font-sans)}
+.name{font-size:96px;line-height:.92;font-weight:750;letter-spacing:-.02em;color:var(--ink)}
+.tag{font-size:14px;line-height:1.4;color:var(--mute);margin-top:12px}
+</style></head><body>
+<svg viewBox="0 0 960 288" width="960" height="288" aria-hidden="true">
+<!-- blocks: track-etf 500x56, track-stock 420x56, track-crypto 260x56, ink 200x96, spy 260x28 (heights 1x and 2x space-2xl)
+     arrangement: three staggered lanes bleeding off the right edge, one per track, as the architecture view draws them
+     pattern: dot grid at space-xl pitch cut in bg from the ink block; chosen because the system is tabular and polls on a fixed tick
+     steps and radii: space-md gaps, space-xl pitch, space-2xl heights, radius-lg corners -->
+<rect class="etf lg" x="496" y="28" width="500" height="56"/>
+<rect class="stock lg" x="580" y="96" width="420" height="56"/>
+<rect class="crypto lg" x="524" y="164" width="260" height="56"/>
+<rect class="spy lg" x="524" y="232" width="260" height="28"/>
+<rect class="inkb lg" x="796" y="164" width="200" height="96"/>
+<g class="dot">
+<circle cx="818" cy="179" r="2.5"/><circle cx="840" cy="179" r="2.5"/><circle cx="862" cy="179" r="2.5"/><circle cx="884" cy="179" r="2.5"/><circle cx="906" cy="179" r="2.5"/><circle cx="928" cy="179" r="2.5"/><circle cx="950" cy="179" r="2.5"/>
+<circle cx="818" cy="201" r="2.5"/><circle cx="840" cy="201" r="2.5"/><circle cx="862" cy="201" r="2.5"/><circle cx="884" cy="201" r="2.5"/><circle cx="906" cy="201" r="2.5"/><circle cx="928" cy="201" r="2.5"/><circle cx="950" cy="201" r="2.5"/>
+<circle cx="818" cy="223" r="2.5"/><circle cx="840" cy="223" r="2.5"/><circle cx="862" cy="223" r="2.5"/><circle cx="884" cy="223" r="2.5"/><circle cx="906" cy="223" r="2.5"/><circle cx="928" cy="223" r="2.5"/><circle cx="950" cy="223" r="2.5"/>
+<circle cx="818" cy="245" r="2.5"/><circle cx="840" cy="245" r="2.5"/><circle cx="862" cy="245" r="2.5"/><circle cx="884" cy="245" r="2.5"/><circle cx="906" cy="245" r="2.5"/><circle cx="928" cy="245" r="2.5"/><circle cx="950" cy="245" r="2.5"/>
+</g></svg>
+<div class="txt"><div class="name">Cockpit</div><div class="tag">Three paper tracks, one live page.</div></div>
+</body></html>
