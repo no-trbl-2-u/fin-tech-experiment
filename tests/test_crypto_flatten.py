@@ -594,9 +594,18 @@ def test_the_flatten_failed_row_carries_the_cap_too(world):
     assert row["qty"] == "0.009969" and row["qty_capped_by_account"]["account"] == "0.009969", out
 
 
-def test_the_flatten_sells_nothing_of_a_coin_missing_from_a_read_list(world):
+def test_the_flatten_sells_nothing_of_a_coin_listed_with_nothing_available(world):
     world.acct.buy("BTC/USD", "0.01")
     world.acct.available_override["BTC/USD"] = Decimal("0")
     code, out = world.run()
     assert [f for f in world.acct.submitted if f["type"] == "market"] == []
     assert out["sell_failed"][0]["qty_capped_by_account"] == {"account": "0", "computed": _s_plain(net_of("0.01"))}
+
+
+def test_the_flatten_sells_a_coin_the_position_list_does_not_name_as_today(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.get_all_positions = lambda: [NS(symbol="AAPL", asset_class=NS(value="us_equity"), qty="10",
+                                               qty_available="10")]
+    code, out = world.run()
+    sell = [f for f in world.acct.submitted if f["type"] == "market"][0]
+    assert sell["qty"] == _s_plain(net_of("0.01")) and "qty_capped_by_account" not in out["sold"][0]

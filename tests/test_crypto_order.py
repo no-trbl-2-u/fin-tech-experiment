@@ -697,8 +697,13 @@ def test_held_qty_unreadable_position_list_or_broker_without_the_method_is_as_to
         assert qty == Decimal("0.020643662") and cap is None
 
 
-def test_held_qty_a_coin_missing_from_a_read_list_is_zero_and_reported():
+def test_held_qty_a_coin_missing_from_a_read_list_is_not_capped():
     qty, _p, cap = _held({"ETH/USD": Decimal("1")})
+    assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_a_coin_listed_with_nothing_available_is_zero_and_reported():
+    qty, _p, cap = _held({"BTC/USD": Decimal("0")})
     assert qty == 0 and cap == {"account": "0", "computed": "0.020643662"}
 
 
@@ -768,9 +773,16 @@ def test_sell_target_unchanged_without_a_lower_account_figure(world):
     assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
 
 
-def test_sell_target_coin_missing_from_a_read_list_sends_nothing(world):
+def test_sell_target_coin_missing_from_a_read_list_sells_as_today(world):
     assert world.buy()[0] == 0
     _account_positions(world, "10", symbol="AAPL", asset="us_equity")      # a stock of another track only
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+
+
+def test_sell_target_coin_listed_with_nothing_available_sends_nothing(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0")
     n = len(world.client.submitted)
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
     assert code == 1 and "zero_qty" in out["codes"] and len(world.client.submitted) == n

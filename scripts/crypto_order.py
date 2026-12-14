@@ -352,10 +352,11 @@ def _follow(broker, ledger, coid, d):
 
 
 def _account_qty(broker, sym):
-    """What the account itself can still sell of `sym` (Decimal), 0 when the position list was read and does not list
-    it, None when the list cannot be read (or the broker cannot read it): then nothing is capped."""
+    """What the account itself can still sell of `sym` (Decimal). None when the position list cannot be read, the
+    broker cannot read it, or the list does not name the coin: then nothing is capped. A coin the list does not name
+    is never read as zero: a sell Alpaca refuses costs nothing, a sale skipped on a misread list leaves a coin held."""
     try:
-        return broker.crypto_qty_available().get(sym, Decimal(0))
+        return broker.crypto_qty_available().get(sym)
     except Exception:
         return None
 

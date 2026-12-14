@@ -181,10 +181,13 @@ def _sellable(sym, net, specs):
 
 def _cap_by_account(broker, sym, qty, specs):
     """(qty, {"qty_capped_by_account": {...}} or {}) (chunk 37.22): `qty` held down to what the account can still sell
-    of the coin. None when that floors under the coin's minimum order. No change when the position list cannot be read."""
+    of the coin. None when that floors under the coin's minimum order. No change when the position list cannot be read
+    or does not name the coin (never read as zero: a skipped sale would leave the coin held)."""
     try:
-        acct = broker.crypto_qty_available().get(sym, Decimal(0))
+        acct = broker.crypto_qty_available().get(sym)
     except Exception:
+        return qty, {}
+    if acct is None:
         return qty, {}
     spec = specs.get(sym)
     grain = spec.min_trade_increment if spec else PLACES
