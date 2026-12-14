@@ -641,3 +641,66 @@ def test_the_flatten_reports_no_block_when_the_broker_is_not_refusing(world):
     _seed_refusals(world, n=2)
     code, out = world.run()
     assert out["outcome"] == "flattened" and "broker_refusing" not in out
+
+
+# ---- chunk 37.23: a probe left resting is cancelled and reported as a probe ---------------------------------------------
+
+PROBE_COID = "cdt-probe-2026-12-11-ab12cd34"
+
+
+def _rest_probe(world, in_ledger=True, coid=PROBE_COID):
+    """A probe limit buy Alpaca took and nobody cancelled; the ledger has its order and `probe_accepted`."""
+    o = _order(coid, "p-1", "BTC/USD", "buy", "0.0004", "new", 0, None, typ="limit", limit="24997.5")
+    world.acct.orders.append(o)
+    if in_ledger:
+        led = ledger_mod.Ledger(world.ledger_path)
+        led.append("order", {"order": {"symbol": "BTC/USD", "side": "buy", "order_type": "limit"},
+                             "client_order_id": coid, "probe": True, "broker": CFG.broker})
+        led.append("note", {"msg": "order submitted, not yet filled", "order_id": "p-1", "status": "new",
+                            "client_order_id": coid, "broker": CFG.broker})
+        led.append("note", {"msg": "probe_accepted", "order_id": "p-1", "client_order_id": coid,
+                            "symbol": "BTC/USD", "broker": CFG.broker})
+    return o
+
+
+def test_the_flatten_cancels_a_resting_probe_and_reports_it_as_a_probe(world):
+    _rest_probe(world)
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened" and world.acct.cancelled == ["p-1"]
+    assert out["probes_cancelled"] == [{"order_id": "p-1", "client_order_id": PROBE_COID, "symbol": "BTC/USD"}]
+    assert out["cancelled"] == ["p-1"] and out["sold"] == [] and out["left"]["orders"] == []
+    msgs = [r["payload"]["msg"] for r in world.records() if r["kind"] == "note"]
+    assert "probe_cancelled" in msgs
+    from engine.cryptotrade import refusing
+    assert refusing.open_probes(world.records(), CFG.broker) == []
+    run = world.of("flatten_run")[0]
+    assert run["probes_cancelled"] == out["probes_cancelled"]
+
+
+def test_the_flatten_cancels_a_probe_the_ledger_does_not_know_by_its_id_at_the_broker(world):
+    _rest_probe(world, in_ledger=False)
+    code, out = world.run()
+    assert code == 0 and world.acct.cancelled == ["p-1"] and len(out["probes_cancelled"]) == 1
+    assert [p for p in world.of("flatten_run")[0]["cancelled"]] == ["p-1"]
+
+
+def test_a_probe_that_does_not_cancel_is_left_loudly_and_not_listed_as_cancelled(world):
+    _rest_probe(world)
+    world.acct.never_cancels.add("p-1")
+    code, out = world.run()
+    assert code == 1 and out["outcome"] == "left_open" and out["probes_cancelled"] == []
+    assert out["left"]["orders"][0]["probe"] is True and out["cancel_failed"]
+
+
+def test_dry_run_marks_the_probe_and_cancels_nothing(world):
+    _rest_probe(world)
+    code, out = world.run("--dry")
+    assert code == 0 and out["would_cancel"][0]["probe"] is True and world.acct.cancelled == []
+
+
+def test_an_ordinary_order_is_not_marked_a_probe(world):
+    world.seed_stop()
+    code, out = world.run("--dry")
+    assert "probe" not in out["would_cancel"][0]
+    code, out = world.run()
+    assert out["probes_cancelled"] == []
