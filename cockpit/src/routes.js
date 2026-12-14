@@ -78,6 +78,15 @@ export const ROUTES = Object.freeze([
       { key: "crypto", method: "GET", host: "data.alpaca.markets", path: "/v1beta3/crypto/us/bars", fixed: { timeframe: "1Hour", limit: "1000" }, pass: { symbols: "symbols", from: "start" }, symbols: "crypto", keyed: true },
     ],
   },
+  {
+    // 5-minute bars for the session chart (the marks chunk): the same two upstreams and the same query keys as bars, only
+    // the timeframe differs. Read-only, like every route.
+    name: "bars-intraday", path: "/api/bars-intraday", method: "GET", query: ["symbols", "from"], pollSec: 300,
+    upstreams: [
+      { key: "stock", method: "GET", host: "data.alpaca.markets", path: "/v2/stocks/bars", fixed: { timeframe: "5Min", feed: "iex", adjustment: "raw", limit: "1000" }, pass: { symbols: "symbols", from: "start" }, symbols: "stock", keyed: true },
+      { key: "crypto", method: "GET", host: "data.alpaca.markets", path: "/v1beta3/crypto/us/bars", fixed: { timeframe: "5Min", limit: "1000" }, pass: { symbols: "symbols", from: "start" }, symbols: "crypto", keyed: true },
+    ],
+  },
   ...[["etf", "paper-ledger"], ["stock", "daytrade-ledger"], ["crypto", "crypto-ledger"]].map(([track, branch]) => ({
     name: `ledger-${track}`, path: `/api/ledger/${track}`, method: "GET", query: [], pollSec: 60,
     upstreams: [{ key: "ledger", method: "GET", host: "raw.githubusercontent.com", path: ledger(branch), fixed: {}, pass: {}, keyed: false }],

@@ -21,7 +21,7 @@ test("every route and upstream is GET, on one of the three hosts", () => {
 test("the routes of the design table are all there", () => {
   const paths = ROUTES.map((r) => r.path).sort();
   assert.deepEqual(paths, [
-    "/api/account-history", "/api/bars", "/api/fees", "/api/health", "/api/ledger/crypto", "/api/ledger/etf",
+    "/api/account-history", "/api/bars", "/api/bars-intraday", "/api/fees", "/api/health", "/api/ledger/crypto", "/api/ledger/etf",
     "/api/ledger/stock", "/api/live", "/api/loop-decisions", "/api/orders", "/api/real", "/api/stop-flag",
   ]);
 });

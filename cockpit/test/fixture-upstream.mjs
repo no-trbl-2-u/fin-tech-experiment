@@ -26,8 +26,8 @@ export function upstreamName(u) {
     case "/v2/orders": return u.searchParams.get("status") === "open" ? "open-orders" : "orders";
     case "/v2/account/activities": return "fees";
     case "/v2/account/portfolio/history": return "history";
-    case "/v2/stocks/bars": return "bars-stock";
-    case "/v1beta3/crypto/us/bars": return "bars-crypto";
+    case "/v2/stocks/bars": return u.searchParams.get("timeframe") === "5Min" ? "bars-intraday-stock" : "bars-stock";
+    case "/v1beta3/crypto/us/bars": return u.searchParams.get("timeframe") === "5Min" ? "bars-intraday-crypto" : "bars-crypto";
     default: return "other";
   }
 }
@@ -35,7 +35,8 @@ export function upstreamName(u) {
 const FILES = {
   "ledger-etf": "ledger-etf.jsonl", "ledger-stock": "ledger-stock.jsonl", "ledger-crypto": "ledger-crypto.jsonl", "loop-decisions": "loop-decisions.jsonl",
   account: "account.json", positions: "positions.json", clock: "clock.json", "open-orders": "orders-open.json", orders: "orders.json",
-  fees: "fees.json", history: "account-history.json", "bars-stock": "bars-stock.json", "bars-crypto": "bars-crypto.json"
+  fees: "fees.json", history: "account-history.json", "bars-stock": "bars-stock.json", "bars-crypto": "bars-crypto.json",
+  "bars-intraday-stock": "bars-intraday-stock.json", "bars-intraday-crypto": "bars-intraday-crypto.json"
 };
 
 /** The body for an upstream URL, with the broker's `after` honoured on orders and fees (rows after that time). */

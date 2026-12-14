@@ -39,6 +39,7 @@
     { name: "fees", path: "/api/fees", pollSec: 300, kind: "fees" },
     { name: "account-history", path: "/api/account-history", pollSec: 300, kind: "json" },
     { name: "bars", path: "/api/bars", pollSec: 300, kind: "json", needsParams: true },
+    { name: "bars-intraday", path: "/api/bars-intraday", pollSec: 300, kind: "json", needsParams: true },   // 5-minute bars of the symbols traded or held on a track's chart day (marks chunk)
     { name: "ledger-etf", path: "/api/ledger/etf", pollSec: 60, kind: "jsonl" },
     { name: "ledger-stock", path: "/api/ledger/stock", pollSec: 60, kind: "jsonl" },
     { name: "ledger-crypto", path: "/api/ledger/crypto", pollSec: 60, kind: "jsonl" },

@@ -135,6 +135,9 @@ crypto = [
     (ts("2026-12-12T14:10:01Z", "800000"), "order", corder(C2c, "ETH/USD", 1450.0, D("0.5"))),
     (ts("2026-12-12T14:10:03Z", "200000"), "fill", cfill(C2c, C2o, "ETH/USD", 1450.0, D("0.5"), "buy", "1.8125", "2026-12-12T14:10:03Z")),
     (ts("2026-12-12T14:10:06Z", "400000"), "note", cstop(C2c, C2so, "ETH/USD", "0.49875", "1430.0", "1415.7")),
+    # an agent's early sell: the note is written before the send, and this send never reached the broker (no order with
+    # this client_order_id), so ETH is still held. The pot reads target_sell as information only.
+    (ts("2026-12-12T15:05:00Z", "000000"), "note", {"broker": CD, "cancelled_stop": None, "client_order_id": "cdt-2026-12-12-sell-0000000a", "early": True, "msg": "target_sell", "price": "1453.0", "qty": "0.49875", "reason": "Took profit early: momentum faded under the 60m high (fixture text).", "symbol": "ETH/USD", "target": "1490.0"}),
 ]
 (OUT / "ledger-etf.jsonl").write_text(chain(etf))
 (OUT / "ledger-stock.jsonl").write_text(chain(stock))
@@ -197,14 +200,58 @@ stock_bars = {"bars": {
     "AAL": [bar("2026-12-10T05:00:00Z", 12.1, 12.2, 11.7, 11.81, 9000000, 60000), bar("2026-12-11T05:00:00Z", 12.6, 13.15, 12.55, 13.0, 11000000, 72000)],
     "DAL": [bar("2026-12-10T05:00:00Z", 50.2, 50.9, 49.8, 50.3, 5000000, 41000), bar("2026-12-11T05:00:00Z", 50.1, 50.4, 47.9, 48.3, 7000000, 52000)]},
     "next_page_token": None}
-btc = [(19, 46790, 46830, 46770, 46810), (20, 46810, 46820, 46410, 46420), (21, 46420, 46440, 46380, 46400)]
+btc = [(19, 46790, 46830, 46770, 46810), (20, 46810, 46820, 46400, 46420), (21, 46420, 46440, 46380, 46400)]
 eth = [(14, 1449.5, 1452.0, 1447.0, 1450.5), (15, 1450.5, 1455.0, 1448.0, 1453.0), (16, 1453.0, 1458.0, 1451.0, 1455.5), (17, 1455.5, 1457.0, 1452.0, 1454.0),
        (18, 1454.0, 1460.0, 1453.0, 1459.0), (19, 1459.0, 1461.0, 1455.0, 1457.0), (20, 1457.0, 1459.0, 1453.0, 1455.0), (21, 1455.0, 1458.0, 1452.0, 1456.0)]
 crypto_bars = {"bars": {
     "BTC/USD": [bar(f"2026-12-11T{h:02d}:00:00Z", o, hi, lo, c, 12.5, 480) for h, o, hi, lo, c in btc],
     "ETH/USD": [bar(f"2026-12-12T{h:02d}:00:00Z", o, hi, lo, c, 150.0, 900) for h, o, hi, lo, c in eth]}, "next_page_token": None}
+
+# ---- 5-minute bars for the session chart (/api/bars-intraday): made-up paths through the fills' own prices ------------
+def _iso(ms): return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _ms(t): return int(datetime.fromisoformat(t.replace("Z", "+00:00")).timestamp() * 1000)
+def intraday(points, start, end, step=300000):
+    """points: [(iso time, price)] made-up path (every fill's time and price is one of them); returns 5-minute bars from
+    start to end (exclusive) whose high and low take in every path point inside the bar, so a fill's price always lies
+    within its own bar."""
+    pts = sorted((_ms(t), float(p)) for t, p in points)
+    def at(ms):
+        if ms <= pts[0][0]: return pts[0][1]
+        for (t0, p0), (t1, p1) in zip(pts, pts[1:]):
+            if t0 <= ms <= t1: return p0 + (p1 - p0) * (ms - t0) / ((t1 - t0) or 1)
+        return pts[-1][1]
+    out, t = [], _ms(start)
+    while t < _ms(end):
+        inside = [p for (pt, p) in pts if t <= pt < t + step]
+        o, c, mid = at(t), at(t + step - 1000), at(t + step // 2)
+        k = (t // step) % 7
+        dec = 2 if o < 1000 else 0
+        wig = round(o * 0.0003 * (1 + k % 3), 6)
+        hi = max([o, c, mid] + inside) + wig; lo = min([o, c, mid] + inside) - wig
+        r = lambda v: round(v, 4 if o < 100 else 2)
+        # a path point exactly on a bar edge must stay inside after rounding
+        hi, lo = r(hi), r(lo)
+        for p in inside:
+            hi, lo = max(hi, r(p)), min(lo, r(p))
+        o_, c_ = r(o), r(c)
+        hi, lo = max(hi, o_, c_), min(lo, o_, c_)
+        out.append(bar(_iso(t), o_, hi, lo, c_, 1000 + 37 * k, 40 + 3 * k)); t += step
+    return out
+def day_path(day, spec): return [(f"{day}T{h}:00Z" if len(h) == 5 else f"{day}T{h}Z", p) for h, p in spec]
+D11, D12 = "2026-12-11", "2026-12-12"
+intra_stock = {"bars": {
+    "AAL": intraday(day_path(D11, [("14:30", 12.60), ("15:01:49", 12.67), ("16:30", 12.80), ("17:40", 13.10), ("17:42:10", 13.11), ("18:30", 13.05), ("20:55", 13.00)]), D11 + "T14:30:00Z", D11 + "T21:00:00Z"),
+    "DAL": intraday(day_path(D11, [("14:30", 50.10), ("15:20:50", 50.00), ("16:30", 49.50), ("17:30", 49.00), ("18:00", 48.20), ("18:05:33", 47.95), ("18:30", 48.05), ("20:55", 48.30)]), D11 + "T14:30:00Z", D11 + "T21:00:00Z"),
+    "QQQ": intraday(day_path("2026-12-10", [("14:30", 639.00), ("14:35:04", 640.00), ("18:00", 639.20), ("20:55", 640.00)]), "2026-12-10T14:30:00Z", "2026-12-10T21:00:00Z") +
+           intraday(day_path(D11, [("14:30", 641.00), ("14:35:04", 642.00), ("16:00", 641.20), ("18:00", 639.50), ("20:55", 640.00)]), D11 + "T14:30:00Z", D11 + "T21:00:00Z")},
+    "next_page_token": None}
+intra_crypto = {"bars": {
+    "BTC/USD": intraday(day_path(D11, [("13:00", 46700), ("19:00", 46790), ("19:30:07", 46800), ("20:00", 46810), ("20:35", 46600), ("20:40", 46510), ("20:41:11", 46400), ("20:55", 46420), ("21:00", 46400)]), D11 + "T13:00:00Z", D11 + "T21:00:00Z"),
+    "ETH/USD": intraday(day_path(D12, [("13:00", 1448.0), ("14:00", 1449.5), ("14:10:03", 1450.0), ("15:00", 1450.5), ("16:00", 1453.0), ("17:00", 1455.5), ("18:00", 1454.0), ("19:00", 1459.0), ("20:00", 1457.0), ("21:00", 1455.0), ("22:00", 1456.0), ("23:25", 1456.0)]), D12 + "T13:00:00Z", D12 + "T23:30:00Z")},
+    "next_page_token": None}
 for name, obj in [("account", account), ("positions", positions), ("orders", orders), ("orders-open", open_orders), ("fees", fees), ("clock", clock),
-                  ("account-history", history), ("bars-stock", stock_bars), ("bars-crypto", crypto_bars)]:
+                  ("account-history", history), ("bars-stock", stock_bars), ("bars-crypto", crypto_bars),
+                  ("bars-intraday-stock", intra_stock), ("bars-intraday-crypto", intra_crypto)]:
     (OUT / f"{name}.json").write_text(js(obj))
 print("pnl parts", {"etf": sl["pnl_usd"], "stock": float(dt.equity - 2000), "crypto": float(cd.equity - 2000)})
 

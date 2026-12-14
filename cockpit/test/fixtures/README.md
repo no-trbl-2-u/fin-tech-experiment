@@ -44,11 +44,18 @@ The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89.
 | `account-history.json` | `GET /v2/account/portfolio/history?timeframe=1D` | `/api/account-history` |
 | `bars-stock.json` | `GET /v2/stocks/bars?timeframe=1Day` (SPY, QQQ, AAL, DAL; 12-10 and 12-11) | `/api/bars` |
 | `bars-crypto.json` | `GET /v1beta3/crypto/us/bars?timeframe=1Hour` (BTC/USD, ETH/USD) | `/api/bars` |
+| `bars-intraday-stock.json` | `GET /v2/stocks/bars?timeframe=5Min` (AAL, DAL, QQQ; 12-10 and 12-11, 14:30-21:00 UTC) | `/api/bars-intraday` |
+| `bars-intraday-crypto.json` | `GET /v1beta3/crypto/us/bars?timeframe=5Min` (BTC/USD 12-11 13:00-21:00; ETH/USD 12-12 13:00-23:30) | `/api/bars-intraday` |
 | `ledger-etf.jsonl` | `paper-ledger:ledger.jsonl`: decision, order, fill, note, reconcile | `/api/ledger/etf` |
 | `ledger-stock.jsonl` | `daytrade-ledger:ledger.jsonl`: decision, order, fill, refusal, note | `/api/ledger/stock` |
 | `ledger-crypto.jsonl` | `crypto-ledger:ledger.jsonl`: decision, order, fill, note (`stop_placed`) | `/api/ledger/crypto` |
 | `real-money.json` | the rows of the D1 table `real_money` (`cockpit/schema.sql`), positions as a list: two fake accounts, last4 `0000` (copied 2 h before now, so live) and `1111` (40 h before, so stale), with older copies for the history | `/api/real` (through a fake `DB`) |
 | `loop-decisions.jsonl` | `paper-config:log/decisions.jsonl` (not hash-chained) | `/api/loop-decisions` |
+
+The 5-minute bars are made-up paths that pass through each fill's own price, so every fill's price lies within the
+high and low of the 5-minute bar its time falls in. The crypto ledger ends with one agent `target_sell` note (an early
+sell whose send never reached the broker: no order carries its client_order_id, ETH is still held); the pot reads it as
+information only.
 
 `/api/stop-flag` has no fixture: `main:config/STOP` is a 404 when the flag is not set, and a file of text when it is.
 

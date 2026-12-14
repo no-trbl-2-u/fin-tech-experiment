@@ -28,8 +28,8 @@ function fixtureFor(u) {
     case "/v2/orders": return u.searchParams.get("status") === "open" ? fx("orders-open.json") : fx("orders.json");
     case "/v2/account/activities": return fx("fees.json");
     case "/v2/account/portfolio/history": return fx("account-history.json");
-    case "/v2/stocks/bars": return fx("bars-stock.json");
-    case "/v1beta3/crypto/us/bars": return fx("bars-crypto.json");
+    case "/v2/stocks/bars": return fx(u.searchParams.get("timeframe") === "5Min" ? "bars-intraday-stock.json" : "bars-stock.json");
+    case "/v1beta3/crypto/us/bars": return fx(u.searchParams.get("timeframe") === "5Min" ? "bars-intraday-crypto.json" : "bars-crypto.json");
     default: return "{}";
   }
 }
@@ -270,6 +270,42 @@ test("bars with only stock symbols (or only crypto) calls one upstream and answe
   res = await handle(req("/api/bars"), ENV, deps(f));
   assert.equal(f.calls.length, 0);
   assert.equal(res.status, 200);
+});
+
+test("bars-intraday: the same two hosts and query keys as bars, 5-minute timeframe, the symbols split by the same rule, nothing else", async () => {
+  const bars = ROUTES.find((r) => r.name === "bars"), intra = ROUTES.find((r) => r.name === "bars-intraday");
+  assert.equal(intra.method, "GET");
+  assert.deepEqual(intra.query, bars.query);
+  assert.deepEqual(intra.upstreams.map((u) => [u.key, u.host, u.path, u.symbols, u.keyed, u.pass]), bars.upstreams.map((u) => [u.key, u.host, u.path, u.symbols, u.keyed, u.pass]));
+  for (const [i, u] of intra.upstreams.entries()) assert.deepEqual({ ...u.fixed, timeframe: "x" }, { ...bars.upstreams[i].fixed, timeframe: "x" }, "only the timeframe differs");
+  assert.deepEqual(intra.upstreams.map((u) => u.fixed.timeframe), ["5Min", "5Min"]);
+  assert.equal(intra.upstreams[0].fixed.feed, "iex");
+  const f = fakeFetch();
+  const res = await handle(req("/api/bars-intraday?symbols=" + encodeURIComponent("AAL,QQQ,ETH/USD") + "&from=2026-12-11"), ENV, deps(f));
+  assert.equal(res.status, 200);
+  assert.equal(f.calls.length, 2);
+  const stock = f.calls.find((c) => c.path === "/v2/stocks/bars"), crypto = f.calls.find((c) => c.path === "/v1beta3/crypto/us/bars");
+  assert.equal(stock.url.searchParams.get("symbols"), "AAL,QQQ");
+  assert.equal(crypto.url.searchParams.get("symbols"), "ETH/USD");
+  for (const c of [stock, crypto]) {
+    assert.equal(c.host, "data.alpaca.markets");
+    assert.equal(c.url.searchParams.get("timeframe"), "5Min");
+    assert.equal(c.url.searchParams.get("start"), "2026-12-11");
+    assert.equal(c.init.headers["APCA-API-KEY-ID"], KEY_ID);
+    assert.equal(c.init.headers["APCA-API-SECRET-KEY"], KEY_SECRET);
+  }
+  const body = JSON.parse(await res.text());
+  assert.deepEqual(body.stock, JSON.parse(fx("bars-intraday-stock.json")));
+  assert.deepEqual(body.crypto, JSON.parse(fx("bars-intraday-crypto.json")));
+  // the day route is untouched
+  const f2 = fakeFetch();
+  await handle(req("/api/bars?symbols=AAL"), ENV, deps(f2));
+  assert.equal(f2.calls[0].url.searchParams.get("timeframe"), "1Day");
+  // the same refusals as bars: 405, 400, and a path beside it is 404
+  assert.equal((await handle(req("/api/bars-intraday", "POST"), ENV, deps(fakeFetch()))).status, 405);
+  assert.equal((await handle(req("/api/bars-intraday?symbols=a%20b"), ENV, deps(fakeFetch()))).status, 400);
+  assert.equal((await handle(req("/api/bars-intraday?after=2026-12-11T00:00:00Z"), ENV, deps(fakeFetch()))).status, 400);
+  assert.equal((await handle(req("/api/bars-intraday/x"), ENV, deps(fakeFetch()))).status, 404);
 });
 
 test("the upstreams of a route are fetched in parallel", async () => {

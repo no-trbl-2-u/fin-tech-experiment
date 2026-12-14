@@ -54,6 +54,7 @@ function fakeWorker(over = {}) {
     if (p === "/api/fees") return ok(json("fees.json"));
     if (p === "/api/account-history") return ok(json("account-history.json"));
     if (p === "/api/bars") return ok({ stock: json("bars-stock.json"), crypto: json("bars-crypto.json") });
+    if (p === "/api/bars-intraday") return ok({ stock: json("bars-intraday-stock.json"), crypto: json("bars-intraday-crypto.json") });
     if (p.startsWith("/api/ledger/")) return ok(text(`ledger-${p.split("/").pop()}.jsonl`));
     if (p === "/api/loop-decisions") return ok(text("loop-decisions.jsonl"));
     if (p === "/api/stop-flag") return ok({ set: false });
@@ -471,5 +472,20 @@ test("refresh reads a panel now; get on an unknown panel throws", async () => {
   await clock.advance(1);
   assert.equal(worker.calls.filter((c) => c === "/api/stop-flag").length, 2);
   assert.throws(() => p.get("nope"), /no panel/);
+  p.stop();
+});
+
+test("bars-intraday waits for its query, is read every 5 minutes, and a changed query is read at once", async () => {
+  const { p, worker, clock } = make();
+  p.start();
+  await flush();
+  assert.equal(p.get("bars-intraday").waiting, true);
+  assert.ok(!worker.calls.some((c) => c.startsWith("/api/bars-intraday")));
+  p.setParams("bars-intraday", { symbols: "AAL,ETH/USD", from: "2026-12-11" });
+  await flush();
+  assert.equal(p.get("bars-intraday").hasData, true);
+  assert.equal(p.get("bars-intraday").intervalSec, 300);
+  assert.ok(worker.calls.includes("/api/bars-intraday?symbols=AAL%2CETH%2FUSD&from=2026-12-11"), worker.calls.join(" "));
+  assert.ok(Object.keys(p.get("bars-intraday").data.stock.bars).includes("AAL"));
   p.stop();
 });
