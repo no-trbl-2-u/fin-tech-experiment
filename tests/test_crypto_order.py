@@ -647,3 +647,140 @@ def test_data_passes_the_feed_as_alpaca_cryptofeed_not_a_plain_string(monkeypatc
     data.bars("BTC/USD", t - timedelta(hours=1), t, "5Min", client=C())
     assert len(seen) == 3
     assert all(isinstance(f, CryptoFeed) and f.value == "us" for f in seen)
+
+
+# ---- chunk 37.22: a sell is capped at what the account holds ---------------------------------------------------------
+
+def _account_positions(world, available, symbol="BTCUSD", asset="crypto", qty=None):
+    p = NS(symbol=symbol, asset_class=NS(value=asset), qty=qty or available, qty_available=available)
+    world.client.get_all_positions = lambda: [p]
+
+
+def _stub(account, pot="0.020643662335", fills="0.020643662"):
+    state = NS(positions_by_symbol=lambda: {"BTC/USD": NS(qty=Decimal(pot))})
+    cfg = NS(client_order_id_prefix="cdt-", fee_taker_bps=25, quantity_decimals=9)
+
+    class B:
+        def crypto_positions_by_prefix(self, *a, **k):
+            return {"BTC/USD": {"net_qty": Decimal(fills)}}
+    b = B()
+    if account is not None:
+        def avail():
+            if isinstance(account, Exception):
+                raise account
+            return account
+        b.crypto_qty_available = avail
+    spec = coinlist.CoinSpec(Decimal("0.000000001"), Decimal("0.000000001"), Decimal("0.1"))
+    return b, cfg, state, spec
+
+
+def _held(account, **kw):
+    b, cfg, state, spec = _stub(account, **kw)
+    return cli._held_qty(b, cfg, state, "BTC/USD", spec, NOW)
+
+
+def test_held_qty_the_1e9_case_is_capped_at_the_account_figure():
+    qty, pot_q, cap = _held({"BTC/USD": Decimal("0.020643661")})
+    assert qty == Decimal("0.020643661") and pot_q == Decimal("0.020643662335")
+    assert cap == {"account": "0.020643661", "computed": "0.020643662"}
+
+
+def test_held_qty_account_equal_or_above_changes_nothing():
+    for acct in ("0.020643662", "0.5"):
+        qty, _p, cap = _held({"BTC/USD": Decimal(acct)})
+        assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_unreadable_position_list_or_broker_without_the_method_is_as_today():
+    for acct in (RuntimeError("boom"), None):
+        qty, _p, cap = _held(acct)
+        assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_a_coin_missing_from_a_read_list_is_zero_and_reported():
+    qty, _p, cap = _held({"ETH/USD": Decimal("1")})
+    assert qty == 0 and cap == {"account": "0", "computed": "0.020643662"}
+
+
+def test_held_qty_the_account_figure_is_floored_to_the_increment():
+    qty, _p, cap = _held({"BTC/USD": Decimal("0.0206436619999")})
+    assert qty == Decimal("0.020643661") and cap["computed"] == "0.020643662"
+
+
+def _pending_buy(world):
+    real = world.client.submit_order
+    state = {"first": True}
+
+    def slow(order_data):
+        o = real(order_data)
+        if state["first"]:
+            state["first"] = False
+            o.status, o.filled_qty, o.filled_avg_price = NS(value="accepted"), "0", None
+        return o
+    world.client.submit_order = slow
+    assert world.buy()[1]["outcome"] == "pending"
+    o = world.client.orders["o-1"]
+    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.010003", "50000"
+
+
+def test_stop_placement_sends_the_account_figure_and_reports_the_cap(world):
+    _pending_buy(world)
+    _account_positions(world, "0.009976")
+    code, out, _ = world.run("refresh")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009976"
+    stop = out["stops"][0]
+    assert stop["action"] == "placed"
+    assert stop["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
+    assert world.notes("stop_placed")[0]["qty"] == "0.009976"
+
+
+def test_stop_placement_unchanged_when_the_account_holds_enough_or_cannot_be_read(world):
+    _pending_buy(world)
+    _account_positions(world, "0.5")
+    code, out, _ = world.run("refresh")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in json.dumps(out)
+
+
+def test_stop_placement_position_list_raising_is_as_today(world):
+    _pending_buy(world)
+
+    def boom():
+        raise RuntimeError("secret-bearing text")
+    world.client.get_all_positions = boom
+    code, out, text = world.run("refresh")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in text
+
+
+def test_sell_target_sends_the_account_figure_and_reports_the_cap(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0.009976")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and out["outcome"] == "sold"
+    assert world.client.submitted[-1]["qty"] == "0.009976"
+    assert out["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
+    assert world.notes("target_sell")[0]["qty"] == "0.009976"
+
+
+def test_sell_target_unchanged_without_a_lower_account_figure(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0.009977")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+
+
+def test_sell_target_coin_missing_from_a_read_list_sends_nothing(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "10", symbol="AAPL", asset="us_equity")      # a stock of another track only
+    n = len(world.client.submitted)
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 1 and "zero_qty" in out["codes"] and len(world.client.submitted) == n
+    assert out["qty_capped_by_account"] == {"account": "0", "computed": "0.009977"}
+
+
+def test_a_stock_position_in_the_account_never_changes_a_crypto_quantity(world):
+    assert world.buy()[0] == 0
+    world.client.get_all_positions = lambda: [
+        NS(symbol="BTC", asset_class=NS(value="us_equity"), qty="1", qty_available="0.000001"),
+        NS(symbol="BTCUSD", asset_class=NS(value="crypto"), qty="0.5", qty_available="0.5")]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out

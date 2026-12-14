@@ -56,6 +56,8 @@ class Account:
         self.fill_on_cancel, self.never_cancels = set(), set()
         self.sell_mode = "fill"          # fill | pending | raise
         self.list_boom = None
+        self.positions_boom = None
+        self.available_override = {}
         self.sell_price = "100"
         self._n = 0
 
@@ -90,7 +92,16 @@ class Account:
         return NS(equity="2000", cash="2000", last_equity="2000")
 
     def get_all_positions(self):
-        return []
+        """What Alpaca would list: the crypto coins held (the free figure of every order), as a position each."""
+        if self.positions_boom:
+            raise self.positions_boom
+        out = []
+        for sym in sorted({o.symbol for o in self.orders}):
+            q = self.free(sym)
+            if q > 0:
+                out.append(NS(symbol=sym.replace("/", ""), asset_class=NS(value="crypto"), qty=format(q, "f"),
+                              qty_available=format(self.available_override.get(sym, q), "f")))
+        return out
 
     def get_orders(self, filter=None):
         if self.list_boom:
@@ -541,3 +552,51 @@ def test_the_script_imports_nothing_from_the_stock_pot_and_has_no_other_account_
     assert "paper=True" in src and "cancel_stale" not in src.replace("never calls\ncancel_stale", "").split('"""')[2]
     for opt in ("--now", "--live", "--endpoint", "--key", "--account"):
         assert f'add_argument("{opt}"' not in src
+
+
+# ---- chunk 37.22: the flatten's sell is capped at what the account holds ----------------------------------------------
+
+def test_the_flatten_sends_the_account_figure_and_reports_the_cap_on_its_row(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.available_override["BTC/USD"] = Decimal("0.009969")
+    code, out = world.run()
+    net = net_of("0.01")
+    sell = [f for f in world.acct.submitted if f["type"] == "market"][0]
+    assert sell["qty"] == "0.009969"
+    assert out["sold"][0]["qty"] == "0.009969"
+    assert out["sold"][0]["qty_capped_by_account"] == {"account": "0.009969", "computed": _s_plain(net)}
+
+
+def _s_plain(q):
+    return fl._s(q // Decimal("0.000001") * Decimal("0.000001"))
+
+
+def test_the_flatten_is_unchanged_when_the_account_holds_enough(world):
+    world.acct.buy("BTC/USD", "0.01")
+    code, out = world.run()
+    assert code == 0 and "qty_capped_by_account" not in json.dumps(out)
+
+
+def test_the_flatten_is_unchanged_when_the_position_list_cannot_be_read(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.positions_boom = RuntimeError("secret-bearing text")
+    code, out = world.run()
+    assert out["sold"][0]["qty"] == _s_plain(net_of("0.01")) and "qty_capped_by_account" not in json.dumps(out)
+    assert "secret" not in json.dumps(out)
+
+
+def test_the_flatten_failed_row_carries_the_cap_too(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.available_override["BTC/USD"] = Decimal("0.009969")
+    world.acct.sell_mode = "raise"
+    code, out = world.run()
+    row = (out["sell_failed"] or out["sold"])[0]
+    assert row["qty"] == "0.009969" and row["qty_capped_by_account"]["account"] == "0.009969", out
+
+
+def test_the_flatten_sells_nothing_of_a_coin_missing_from_a_read_list(world):
+    world.acct.buy("BTC/USD", "0.01")
+    world.acct.available_override["BTC/USD"] = Decimal("0")
+    code, out = world.run()
+    assert [f for f in world.acct.submitted if f["type"] == "market"] == []
+    assert out["sell_failed"][0]["qty_capped_by_account"] == {"account": "0", "computed": _s_plain(net_of("0.01"))}

@@ -351,9 +351,30 @@ def _follow(broker, ledger, coid, d):
     return s
 
 
+def _account_qty(broker, sym):
+    """What the account itself can still sell of `sym` (Decimal), 0 when the position list was read and does not list
+    it, None when the list cannot be read (or the broker cannot read it): then nothing is capped."""
+    try:
+        return broker.crypto_qty_available().get(sym, Decimal(0))
+    except Exception:
+        return None
+
+
+def cap_by_account(qty, acct_q, step):
+    """(quantity to sell, cap dict or None): `qty` (already floored) held down to the account's own figure, floored to
+    `step`. The cap dict is set only when the account figure is the lower one."""
+    if acct_q is None or qty <= 0:
+        return qty, None
+    capped = min(qty, _floor_to(acct_q, step))
+    if capped >= qty:
+        return qty, None
+    return capped, {"account": _plain(acct_q), "computed": _plain(qty)}
+
+
 def _held_qty(broker, cfg, state, sym, spec, now):
-    """(quantity to sell, the pot's own quantity): the least of the pot's ledger and Alpaca's own fills for the prefix
-    (net of the coin fee), floored to the coin's increment."""
+    """(quantity to sell, the pot's own quantity, cap): the least of the pot's ledger, Alpaca's own fills for the prefix
+    (net of the coin fee) and the account's qty_available for the coin, floored to the coin's increment. cap is
+    {"account", "computed"} (chunk 37.22) when the account figure was the least, else None."""
     p = state.positions_by_symbol().get(sym)
     pot_q = p.qty if p is not None else None
     adapter_q = None
@@ -364,9 +385,10 @@ def _held_qty(broker, cfg, state, sym, spec, now):
         adapter_q = None
     cands = [q for q in (pot_q, adapter_q) if q is not None]
     if not cands:
-        return Decimal(0), pot_q
+        return Decimal(0), pot_q, None
     step = spec.min_trade_increment if spec is not None else Decimal(1).scaleb(-cfg.quantity_decimals)
-    return _floor_to(min(cands), step), pot_q
+    qty, cap = cap_by_account(_floor_to(min(cands), step), _account_qty(broker, sym), step)
+    return qty, pot_q, cap
 
 
 def _is_dust(p, spec, cfg):
@@ -420,8 +442,10 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
         limit_f = min(coinlist.floor_price(lim, spec.price_increment), stop_f)
     except (ValueError, ArithmeticError) as e:
         return {**out, "reason": f"stop or limit price unusable ({type(e).__name__})"}
-    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    qty, pot_q, cap = _held_qty(broker, cfg, state, sym, spec, now)
     out.update(stop_price=stop_f, limit_price=limit_f, qty=qty)
+    if cap:
+        out["qty_capped_by_account"] = cap
     if pot_q is None or qty <= 0 or qty < spec.min_order_size:
         return {**out, "reason": f"nothing to protect: the held quantity {qty} is below the coin's minimum order"}
     coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
@@ -765,10 +789,13 @@ def _sell_target(a, d):
         stop_parent = s["client_order_id"]
 
     state = pot.from_ledger(a.ledger, cfg, d.now())
-    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    qty, pot_q, cap = _held_qty(broker, cfg, state, sym, spec, now)
+    if cap:
+        base = {**base, "qty_capped_by_account": cap}
     if qty <= 0:
         r.add("zero_qty", f"nothing to sell: the held quantity floors to {qty}")
-        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, unprotected=bool(stops))
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, unprotected=bool(stops),
+                        **({"qty_capped_by_account": cap} if cap else {}))
     coid = f"{cfg.client_order_id_prefix}{state.session_date}-sell-{uuid.uuid4().hex[:8]}"
     _note(ledger, "target_sell", {"broker": cfg.broker, "client_order_id": coid, "symbol": sym, "qty": _plain(qty),
                                    "price": None if price is None else _plain(price),

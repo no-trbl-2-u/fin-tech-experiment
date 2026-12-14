@@ -179,6 +179,23 @@ def _sellable(sym, net, specs):
     return qty, net - qty
 
 
+def _cap_by_account(broker, sym, qty, specs):
+    """(qty, {"qty_capped_by_account": {...}} or {}) (chunk 37.22): `qty` held down to what the account can still sell
+    of the coin. None when that floors under the coin's minimum order. No change when the position list cannot be read."""
+    try:
+        acct = broker.crypto_qty_available().get(sym, Decimal(0))
+    except Exception:
+        return qty, {}
+    spec = specs.get(sym)
+    grain = spec.min_trade_increment if spec else PLACES
+    capped = min(qty, (acct // grain * grain) if grain > 0 else acct)
+    if capped >= qty:
+        return qty, {}
+    cap = {"account": _s(acct), "computed": _s(qty)}
+    out, _rest = _sellable(sym, capped, specs)
+    return out, {"qty_capped_by_account": cap}
+
+
 def _s(x):
     t = format(x, "f")
     return t.rstrip("0").rstrip(".") if "." in t else t
@@ -338,7 +355,13 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
     _orders, positions = _read(broker, cfg, now)
     for n, (sym, p) in enumerate(sorted(positions.items()), start=1):
         qty, _rest = _sellable(sym, p["net_qty"], specs)
+        cap = {}
+        if qty is not None and sym not in blocked:
+            qty, cap = _cap_by_account(broker, sym, qty, specs)
         if qty is None:
+            if cap:
+                res["sell_failed"].append({"symbol": sym, "qty": "0", "reasons": [
+                    "nothing to sell: the account holds less than the coin's minimum order"], **cap})
             continue                                                          # dust: reported below
         if sym in blocked:
             res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": ["a cdt- order for this coin is "
@@ -349,13 +372,14 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
             r = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=p["net_qty"])
         except Exception as e:
             res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__,
-                                       "broker_answer": _answer(broker, coid, e)})
+                                       "broker_answer": _answer(broker, coid, e), **cap})
             continue
         if isinstance(r, Rejection):
-            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": [f"{r.source}: {w}" for w in r.reasons]})
+            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": [f"{r.source}: {w}" for w in r.reasons],
+                                       **cap})
         else:
             res["sold"].append({"symbol": sym, "qty": _s(qty), "client_order_id": coid,
-                                **({"status": r.status} if isinstance(r, Pending) else {}),
+                                **({"status": r.status} if isinstance(r, Pending) else {}), **cap,
                                 **({"broker_answer": _answer(broker, coid)}
                                    if isinstance(r, Pending) and r.status == UNKNOWN else {})})
     orders, positions = [], {}
