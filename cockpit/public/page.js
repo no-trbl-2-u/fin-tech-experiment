@@ -1,0 +1,447 @@
+/* Cockpit page (spec 41, chunk 41.5): the shell. State assembly, the view registry, the router, the poller wiring.
+ *
+ * One file that loads two ways, as core.js does:
+ *   - in a browser as a classic script, after core.js, poller.js, ui.js, chart.js and the view files: one global,
+ *     `CockpitPage`, and the page boots itself on DOMContentLoaded;
+ *   - in Node as a CommonJS module (the tests): the pure parts only, `assemble` and `renderView`. No DOM is touched.
+ *
+ * STATE. `assemble(panels, limits, nowMs, opts)` turns the poller's panels (poller.all()) and the parsed limits.json
+ * into ONE state object, with every sum done through CockpitCore. Every view and strip is a pure function of it. Its
+ * shape is documented at `assemble` below; a later chunk reads what it needs from it (state.raw holds every route's
+ * last good data, so a strip can work out more without this file changing).
+ *
+ * REGISTRY. Each file in views/ adds one entry to the global `CockpitViews` (in Node it is the module's export):
+ *   { name, hashes: [hash...] (views only), tab: 'overview'|'trends'|'architecture'|'real' (which desktop tab is
+ *     current), badge? (header badge text, default "Paper"), render(state, ctx) -> html string }
+ * Strips have no hashes: `checks-strip` is drawn above every view, `real-strip` is drawn by the overview through
+ * ctx.part('real-strip'). `why` (the reason sheet) is opened from any [data-event-id] element when its render is a
+ * function: render(state, {eventId, kind, track}) -> html for the dialog.
+ * ctx = {view (the hash), track ('etf'|'stock'|'crypto'|null), width (px of the view's box), part(name) -> html}.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./core.js"));
+  else {
+    root.CockpitPage = factory(root.CockpitCore);
+    if (root.document) {
+      if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", function () { root.CockpitPage.boot(root); });
+      else root.CockpitPage.boot(root);
+    }
+  }
+})(typeof self !== "undefined" ? self : this, function (core) {
+  "use strict";
+
+  var TRACKS = ["etf", "stock", "crypto"];
+  var VIEWS = ["overview", "etf", "stock", "crypto", "trends", "architecture", "real"];
+  var FINAL = { filled: 1, canceled: 1, expired: 1, rejected: 1, replaced: 1, done_for_day: 1 };
+  var DAY = 86400000;
+
+  function num(x) { return x === null || x === undefined || x === "" ? NaN : Number(x); }
+  function addDays(day, k) { return new Date(Date.parse(day + "T00:00:00Z") + k * DAY).toISOString().slice(0, 10); }
+  function dataOf(p) { return p && p.hasData ? p.data : null; }
+
+  // ---------- the tape: one row per order or bracket leg ----------
+
+  function isStopType(o) { var t = o.type || o.order_type; return t === "stop" || t === "stop_limit" || t === "trailing_stop"; }
+  /** Rows newest first: {id, at, track, kind (BUY|SELL|STOP-OUT|STOP|...), result (won|lost|null), symbol, detail, status,
+   *  pnl, isLeg, parentId, coid}. A filled order is its fill; one not filled is shown at its submit time with its state. */
+  function tapeRows(orders, track, closedByKey) {
+    var rows = [];
+    function add(o, parent) {
+      var fq = num(o.filled_qty), fp = num(o.filled_avg_price), filled = fq > 0 && fp > 0;
+      var stopish = isStopType(o) || (parent && isStopType(o));
+      var kind = o.side === "buy" ? "BUY" : filled ? (stopish ? "STOP-OUT" : "SELL") : (stopish ? "STOP" : "SELL");
+      var pnl = closedByKey && closedByKey[o.id] !== undefined ? closedByKey[o.id] : null;
+      var detail;
+      if (filled) detail = { qty: fq, price: fp };
+      else if (num(o.stop_price) > 0) detail = { stop: num(o.stop_price), qty: num(o.qty) };
+      else if (num(o.limit_price) > 0) detail = { limit: num(o.limit_price), qty: num(o.qty) };
+      else if (num(o.notional) > 0) detail = { notional: num(o.notional) };
+      else detail = { qty: num(o.qty) };
+      rows.push({
+        id: String(o.id), at: filled ? (o.filled_at || o.updated_at || o.submitted_at) : (o.submitted_at || o.created_at),
+        track: track, kind: kind, result: pnl === null ? null : pnl < 0 ? "lost" : "won", symbol: o.symbol, detail: detail,
+        status: o.status || null, pnl: pnl, isLeg: !!parent, parentId: parent ? String(parent.id) : null,
+        coid: parent ? parent.client_order_id : o.client_order_id, type: o.type || o.order_type || null
+      });
+    }
+    (orders || []).forEach(function (o) { add(o, null); (o.legs || []).forEach(function (l) { add(l, o); }); });
+    rows.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (a.id < b.id ? 1 : -1); });
+    return rows;
+  }
+
+  // ---------- the order behind a decision ----------
+
+  function orderView(o) {
+    if (!o) return null;
+    var legs = (o.legs || []).map(function (l) {
+      return { id: String(l.id), side: l.side, type: l.type || l.order_type || null, status: l.status || null, role: isStopType(l) ? "stop" : num(l.limit_price) > 0 ? "target" : "leg",
+               qty: num(l.qty), filledQty: num(l.filled_qty), avg: num(l.filled_avg_price), stop: num(l.stop_price), limit: num(l.limit_price), filledAt: l.filled_at || null };
+    });
+    return { id: String(o.id), coid: o.client_order_id, side: o.side, type: o.type || o.order_type || null, status: o.status || null,
+             qty: num(o.qty), notional: num(o.notional), filledQty: num(o.filled_qty), avg: num(o.filled_avg_price), filledAt: o.filled_at || null,
+             submittedAt: o.submitted_at || null, stop: num(o.stop_price), limit: num(o.limit_price), legs: legs };
+  }
+
+  /** Decisions and refusals of one track from its ledger, each decision joined to its broker order by client_order_id.
+   *  The daily ETF track's decision lines carry no client_order_id: its order is the ledger `order` line that follows it
+   *  with the same symbol and signal date, and that line's client_order_id finds the broker order. */
+  function feedOf(track, ledger, orders) {
+    var byCoid = {};
+    (orders || []).forEach(function (o) { if (o.client_order_id) byCoid[o.client_order_id] = o; });
+    var out = [], recs = ledger || [];
+    recs.forEach(function (r, i) {
+      if (!r || !r.payload) return;
+      var p = r.payload, seq = r.seq === undefined ? i + 1 : r.seq;
+      var base = { id: track + "-seq-" + seq, seq: seq, at: r.ts_utc || null, track: track };
+      if (r.kind === "decision") {
+        var d = p.decision || {}, coid = p.client_order_id || null, rule = null, side = "buy", q = num(p.qty), entry = num(d.entry);
+        var sym = d.symbol || p.symbol || null, ledgerOrder = false;
+        if (track === "etf") {
+          var io = (p.intended_orders || [])[0] || {};
+          sym = sym || io.symbol || null; side = io.side || side; q = num(io.qty); entry = num(io.est_price);
+          rule = [p.strategy, p.targets ? Object.keys(p.targets).map(function (k) { return k + " " + Math.round(num(p.targets[k]) * 10000) / 100 + "%"; }).join(", ") : null]
+            .filter(Boolean).join(", ") || null;
+          if (!coid) {
+            for (var j = i + 1; j < recs.length; j++) {
+              var rj = recs[j];
+              if (!rj || rj.kind === "decision") break;
+              var oj = rj.kind === "order" && rj.payload && rj.payload.order;
+              if (oj && oj.symbol === sym && (oj.signal_date || null) === (p.signal_date || null)) { coid = rj.payload.client_order_id || null; break; }
+            }
+          }
+        }
+        recs.forEach(function (x) { if (x && x.kind === "order" && x.payload && x.payload.client_order_id === coid && coid) ledgerOrder = true; });
+        var o = coid ? byCoid[coid] : null;
+        var stopOrder = coid && byCoid[coid + "-stop"] ? orderView(byCoid[coid + "-stop"]) : null;
+        out.push(Object.assign(base, {
+          kind: "decision", symbol: sym, side: side, qty: q, entry: entry, stop: num(d.stop), target: num(d.target),
+          reason: typeof d.reason === "string" && d.reason.trim() ? d.reason : typeof p.reason === "string" && p.reason.trim() ? p.reason : null,
+          rule: rule, coid: coid, order: orderView(o), stopOrder: stopOrder, ledgerOrder: ledgerOrder
+        }));
+      } else if (r.kind === "refusal") {
+        var dd = p.decision || {};
+        out.push(Object.assign(base, {
+          kind: "refusal", symbol: dd.symbol || p.symbol || null, command: p.command || null,
+          codes: Array.isArray(p.codes) ? p.codes : [], reasons: Array.isArray(p.reasons) ? p.reasons : [],
+          entry: num(dd.entry), stop: num(dd.stop), target: num(dd.target),
+          reason: typeof dd.reason === "string" && dd.reason.trim() ? dd.reason : null, dry: !!p.dry
+        }));
+      }
+    });
+    out.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || b.seq - a.seq; });
+    return out;
+  }
+
+  /** The prices to mark positions at: the broker's own mark (live positions' current_price), else the latest bar close. */
+  function pricesOf(live, bars) {
+    var prices = {}, source = {};
+    if (bars) {
+      var idx = core.barIndex(bars);
+      Object.keys(idx).forEach(function (sym) { var l = idx[sym]; if (l && l.length && l[l.length - 1].c > 0) { prices[sym] = l[l.length - 1].c; source[sym] = "bar"; } });
+    }
+    ((live && live.positions) || []).forEach(function (p) {
+      var px = num(p.current_price);
+      if (px > 0) {
+        prices[p.symbol] = px; source[p.symbol] = "broker";
+        if (p.asset_class === "crypto" && p.symbol.indexOf("/") < 0 && /USD$/.test(p.symbol)) { prices[p.symbol.slice(0, -3) + "/USD"] = px; source[p.symbol.slice(0, -3) + "/USD"] = "broker"; }
+      }
+    });
+    return { prices: prices, source: source };
+  }
+
+  function emptyPanel(name) { return { name: name, path: "/api/" + name, kind: "json", data: null, hasData: false, meta: {}, fetchedAt: null, fetchedAtIso: null, freshness: "dead", grey: true, error: null, waiting: false }; }
+
+  /** The state every view is drawn from.
+   *  panels: poller.all() ({name: panel view}); limits: parsed limits.json or null; nowMs: the page's clock.
+   *  opts: {liveSec, limitsError ({message}), extraOrders (tests)}.
+   *  Returns {
+   *    now, nowIso, today ('YYYY-MM-DD', the 00:00 UTC day), liveSec, limits, limitsError,
+   *    panels: {name: panel view (freshness, fetchedAt, error, grey, meta, path, hasData, waiting)},
+   *    raw: {live, orders, fees, accountHistory, bars, ledgers: {etf, stock, crypto}, loopDecisions, stopFlag, real, health},
+   *    range: {from, to} (the day boundaries every track uses), prices: {symbol: price}, priceSource,
+   *    attributed: core.attribute(orders) | null, fees: core.attributeFees(...) | null,
+   *    unknown: {orders: [broker orders no track can place], rows: tape rows of them},
+   *    tracks: {etf|stock|crypto: TRACK}, combined: COMBINED, wantBars: {symbols, from} | null }
+   *  TRACK = {key, ready, start, equity, pnl, sincePct (time-weighted), today, todayNote, dayStart, marked (core.mark),
+   *    parts (core.pnlParts), estimatedFees, slippageMissing, problems, days, series [{x, y = equity - start}],
+   *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, limits (core.limitsView | null), positions [...],
+   *    tape [rows], feed [decisions and refusals, newest first], ledger {ready, panel, lastRecordAt, lines},
+   *    loop (etf only) {ready, last: the last line of /api/loop-decisions | null} }
+   *  COMBINED = {ready, start, equity, today, pnl, sincePct, spy {ready, pnl, pct, rows, boughtOn, lastDay} , vsSpyPts,
+   *    series [{x, y}], spySeries [{x, y}], tape [rows of all three tracks]} */
+  function assemble(panels, limits, nowMs, opts) {
+    opts = opts || {};
+    panels = Object.assign({}, panels || {});
+    ["live", "orders", "fees", "account-history", "bars", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "stop-flag", "real", "health"]
+      .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
+    var today = new Date(nowMs).toISOString().slice(0, 10);
+    var live = dataOf(panels.live), orders = dataOf(panels.orders), feeRows = dataOf(panels.fees), bars = dataOf(panels.bars);
+    if (orders && opts.extraOrders) orders = orders.concat(opts.extraOrders);
+    var ledgers = { etf: dataOf(panels["ledger-etf"]), stock: dataOf(panels["ledger-stock"]), crypto: dataOf(panels["ledger-crypto"]) };
+    var loop = dataOf(panels["loop-decisions"]);
+    var state = {
+      now: nowMs, nowIso: new Date(nowMs).toISOString(), today: today, liveSec: opts.liveSec || 30, limits: limits || null,
+      limitsError: limits ? null : (opts.limitsError || { message: "limits.json not read yet" }),
+      panels: panels,
+      raw: { live: live, orders: orders, fees: feeRows, accountHistory: dataOf(panels["account-history"]), bars: bars, ledgers: ledgers,
+             loopDecisions: loop, stopFlag: dataOf(panels["stop-flag"]), real: dataOf(panels.real), health: dataOf(panels.health) },
+      range: null, prices: {}, priceSource: {}, attributed: null, fees: null, unknown: { orders: [], rows: [] },
+      tracks: {}, combined: null, wantBars: null
+    };
+    var by = orders ? core.attribute(orders) : null;
+    var fe = orders ? core.attributeFees(orders, feeRows || []) : null;
+    state.attributed = by; state.fees = fe;
+    var from = today;
+    if (orders) {
+      var fl = core.fillsOf(orders);
+      if (fl.length) from = String(fl[0].filledAt).slice(0, 10) < today ? String(fl[0].filledAt).slice(0, 10) : today;
+      var syms = { SPY: 1 };
+      fl.forEach(function (f) { syms[f.symbol] = 1; });
+      orders.forEach(function (o) { if (o.symbol) syms[o.symbol] = 1; });
+      state.wantBars = { symbols: Object.keys(syms).sort().join(","), from: addDays(from, -4) };
+      state.unknown.orders = by.unknown;
+      state.unknown.rows = tapeRows(by.unknown, "unknown", null);
+    }
+    state.range = { from: from, to: today };
+    var px = pricesOf(live, bars);
+    state.prices = px.prices; state.priceSource = px.source;
+    var taker = limits && limits.crypto ? limits.crypto.fee_taker_bps : undefined;
+
+    TRACKS.forEach(function (t) {
+      var T = { key: t, ready: false, start: null, equity: null, pnl: null, sincePct: null, today: null, todayNote: null, dayStart: null,
+                marked: null, parts: null, estimatedFees: 0, slippageMissing: 0, problems: [], days: [], series: [], drawdown: null, limits: null,
+                positions: [], tape: [], feed: [], ledger: { ready: ledgers[t] !== null, panel: "ledger-" + t, lastRecordAt: panels["ledger-" + t].meta ? panels["ledger-" + t].meta.lastRecordAt || null : null, lines: ledgers[t] ? ledgers[t].length : 0 } };
+      if (t === "etf") {
+        var last = loop && loop.length ? loop[loop.length - 1] : null;
+        T.loop = { ready: loop !== null, last: last };
+      }
+      var start = limits && limits[t] ? num(limits[t].pot_usd) : NaN;
+      T.start = start > 0 ? start : null;
+      var own = by ? by[t] : null;
+      if (own) T.tape = tapeRows(own, t, null);
+      T.feed = ledgers[t] ? feedOf(t, ledgers[t], orders || []) : [];
+      if (!own || T.start === null) { state.tracks[t] = T; return; }
+      var st = core.replay(own, fe, T.start, { ledger: ledgers[t] || [], takerBps: taker });
+      var m = core.mark(st, state.prices);
+      var closedBy = {};
+      st.closed.forEach(function (c) { closedBy[c.key] = (closedBy[c.key] || 0) + c.pnl; });
+      T.tape = tapeRows(own, t, closedBy);
+      T.ready = true;
+      T.marked = m; T.equity = m.equity; T.pnl = m.pnl; T.parts = core.pnlParts(m);
+      T.estimatedFees = st.estimatedFees; T.slippageMissing = st.slippageMissing; T.problems = st.problems.slice();
+      T.unmarked = m.positions.filter(function (p) { return !p.marked; }).map(function (p) { return p.symbol; });
+      var days = core.days(own, fe, bars || {}, T.start, { from: state.range.from, to: today, ledger: ledgers[t] || [], takerBps: taker });
+      T.days = days;
+      var row = null;
+      days.forEach(function (r) { if (r.day === today) row = r; });
+      if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
+      else T.todayNote = "no price bar for the start of the day";
+      var pts = days.map(function (r) { return { x: r.ms, y: r.equity - T.start }; });
+      pts.push({ x: nowMs, y: m.equity - T.start });
+      T.series = pts;
+      var withNow = days.concat([{ day: "now", equity: m.equity }]);
+      var dd = core.drawdown(withNow);
+      T.drawdown = { currentPct: dd.currentPct, currentUsd: dd.currentUsd, maxPct: dd.maxPct, maxUsd: dd.maxUsd, peak: dd.peak };
+      T.sincePct = core.twr(withNow, []).pct;
+      if (limits) {
+        try {
+          T.limits = core.limitsView({
+            track: t, now: nowMs, orders: own, days: days, marked: m,
+            account: live && live.account ? { equity: live.account.equity, last_equity: live.account.last_equity, positions: live.positions || [] } : undefined
+          }, limits, ledgers[t] || []);
+        } catch (e) { T.problems.push("limits: " + (e && e.message)); }
+      }
+      // positions: the pot's lots at the marks, with the entry, stop and target of the decision that opened them
+      var openStops = {};
+      (orders || []).concat((live && live.openOrders) || []).forEach(function (o) {
+        [o].concat(o.legs || []).forEach(function (x) {
+          if (isStopType(x) && !FINAL[x.status] && num(x.stop_price) > 0 && x.side === "sell") openStops[x.symbol] = num(x.stop_price);
+        });
+      });
+      T.positions = m.positions.map(function (p) {
+        var dec = null;
+        T.feed.forEach(function (f) { if (!dec && f.kind === "decision" && f.symbol === p.symbol && f.order && f.order.filledQty > 0) dec = f; });
+        var rest = openStops[p.symbol];
+        return { symbol: p.symbol, qty: p.qty, avg: p.avg, cost: p.cost, price: p.price, value: p.value, unrealized: p.unrealized, marked: p.marked,
+                 priceSource: state.priceSource[p.symbol] || (state.priceSource[p.symbol.replace("/", "")] || null),
+                 stop: rest > 0 ? rest : dec && dec.stop > 0 ? dec.stop : null, stopResting: rest > 0,
+                 target: dec && dec.target > 0 ? dec.target : null, decisionId: dec ? dec.id : null };
+      });
+      state.tracks[t] = T;
+    });
+
+    // the three pots as one, beside SPY held over the same days
+    var C = { ready: false, start: null, equity: null, today: null, pnl: null, sincePct: null, spy: { ready: false }, vsSpyPts: null, series: [], spySeries: [], tape: [] };
+    var all = TRACKS.map(function (t) { return state.tracks[t]; });
+    C.tape = [].concat.apply([], all.map(function (T) { return T.tape; })).sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+    if (all.every(function (T) { return T.ready; })) {
+      C.ready = true;
+      C.start = all.reduce(function (a, T) { return a + T.start; }, 0);
+      C.equity = all.reduce(function (a, T) { return a + T.equity; }, 0);
+      C.pnl = all.reduce(function (a, T) { return a + T.pnl; }, 0);
+      C.today = all.every(function (T) { return T.today !== null; }) ? all.reduce(function (a, T) { return a + T.today; }, 0) : null;
+      C.sincePct = C.pnl / C.start * 100;
+      var n = all[0].days.length;
+      for (var i = 0; i < n; i++) C.series.push({ x: all[0].days[i].ms, y: all.reduce(function (a, T) { return a + T.days[i].equity; }, 0) - C.start });
+      C.series.push({ x: nowMs, y: C.pnl });
+      if (bars) {
+        var spy = core.spyHold(bars, C.start, state.range.from, { to: today });
+        var held = spy.filter(function (r) { return r.held; });
+        if (spy.length && held.length) {
+          var lastS = held[held.length - 1];
+          C.spy = { ready: true, pnl: lastS.equity - C.start, pct: (lastS.equity - C.start) / C.start * 100, boughtOn: lastS.boughtOn, lastDay: lastS.day, barAt: lastS.barAt, rows: spy };
+          C.spySeries = spy.map(function (r) { return { x: r.ms, y: r.equity - C.start }; });
+          C.vsSpyPts = C.sincePct - C.spy.pct;
+        } else C.spy = { ready: false, note: spy.length ? "SPY not held yet: bought at the open of " + spy[0].boughtOn : "no SPY bar on record" };
+      } else C.spy = { ready: false, note: "bars not read yet" };
+    }
+    state.combined = C;
+    return state;
+  }
+
+  // ---------- the registry and one view drawn ----------
+
+  function trackOf(hash) { return TRACKS.indexOf(hash) >= 0 ? hash : null; }
+  function viewFor(views, hash) {
+    var names = Object.keys(views || {});
+    for (var i = 0; i < names.length; i++) { var v = views[names[i]]; if (v && v.hashes && v.hashes.indexOf(hash) >= 0) return v; }
+    return null;
+  }
+  /** Draw one view (pure). Returns {def, html, checks, hash}. An unknown hash draws #overview. */
+  function renderView(views, hash, state, opts) {
+    opts = opts || {};
+    if (VIEWS.indexOf(hash) < 0) hash = "overview";
+    var def = viewFor(views, hash);
+    var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100 };
+    ctx.part = function (name) { var p = views[name]; return p && typeof p.render === "function" ? p.render(state, ctx) : ""; };
+    return { hash: hash, def: def, html: def ? def.render(state, ctx) : "", checks: ctx.part("checks-strip"), ctx: ctx };
+  }
+
+  // ---------- the DOM (browser only) ----------
+
+  function boot(win) {
+    var doc = win.document, views = win.CockpitViews || {}, Poller = win.CockpitPoller;
+    var $ = function (s) { return doc.querySelector(s); };
+    var limits = null, limitsError = null, hash = "overview", lastBars = null, queued = false, prevView = null;
+    var reduce = win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var poller = Poller.createPoller({
+      fetch: function (u, i) { return win.fetch(u, i); }, now: function () { return Date.now(); },
+      setTimeout: function (f, ms) { return win.setTimeout(f, ms); }, clearTimeout: function (h) { win.clearTimeout(h); },
+      AbortController: win.AbortController, liveSec: 30,
+      onChange: function (name, v) {
+        // the stamp beats once when a live panel brings new data (the sign of a poll)
+        if (name === "live" && v.fetchedAt !== null && v.fetchedAt !== lastLive) { lastLive = v.fetchedAt; beat(); }
+        schedule();
+      }
+    });
+    var lastLive = null;
+    win.fetch("limits.json", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) { limits = j; limitsError = null; schedule(); }, function (e) { limitsError = { message: "limits.json: " + (e && e.message || "unreadable") }; schedule(); });
+
+    function beat() {
+      var st = $("#stamp");
+      if (!st || reduce) return;
+      st.classList.remove("beat"); void st.offsetWidth; st.classList.add("beat");
+    }
+    function schedule() {
+      if (queued) return;
+      queued = true;
+      win.setTimeout(function () { queued = false; draw(false); }, 60);
+    }
+    function width() { var v = $("#view"); return v ? Math.max(280, Math.round(v.getBoundingClientRect().width)) : 1100; }
+
+    function draw(changed) {
+      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError });
+      win.__cockpitState = state;   // for looking at the page in a browser's console; nothing reads it
+      if (state.wantBars) {
+        var key = JSON.stringify(state.wantBars);
+        if (key !== lastBars) { lastBars = key; poller.setParams("bars", state.wantBars); }
+      }
+      var out = renderView(views, hash, state, { width: width() });
+      var view = $("#view"), focusId = doc.activeElement && doc.activeElement.getAttribute && (doc.activeElement.getAttribute("data-event-id") || doc.activeElement.id);
+      var old = {}, oldRows = {};
+      Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) { old[el.getAttribute("data-num")] = el.getAttribute("data-v"); });
+      Array.prototype.forEach.call(view.querySelectorAll(".tr[data-event-id]"), function (el) { oldRows[el.getAttribute("data-event-id")] = 1; });
+      $("#checks").innerHTML = out.checks;
+      var hs = $("#stamp");
+      if (hs) { var cls = hs.classList.contains("beat"); hs.outerHTML = win.CockpitUI.stamp(state, ["live"], { label: "Alpaca" }).replace('class="stamp', 'id="stamp" class="stamp' + (cls ? " beat" : "")); }
+      view.innerHTML = out.html;
+      if (changed) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); win.scrollTo(0, 0); }
+      else {
+        // a changed number flashes; a new tape row slides in (the motion that says something changed)
+        Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) {
+          var k = el.getAttribute("data-num"), was = old[k], now = el.getAttribute("data-v");
+          if (was === undefined || was === now || reduce) return;
+          el.classList.add(Number(now) > Number(was) ? "flash-up" : "flash-dn");
+        });
+        if (prevView === hash) Array.prototype.forEach.call(view.querySelectorAll(".tr[data-event-id]"), function (el) { if (!oldRows[el.getAttribute("data-event-id")]) el.classList.add("new"); });
+      }
+      prevView = hash;
+      if (focusId) {
+        var f = view.querySelector('[data-event-id="' + String(focusId).replace(/["\\]/g, "") + '"]');
+        if (f) f.focus({ preventScroll: true });
+      }
+      win.requestAnimationFrame(function () { win.requestAnimationFrame(function () {
+        Array.prototype.forEach.call(view.querySelectorAll("[data-ring]"), function (c) { c.style.strokeDashoffset = (213.6 * (1 - Number(c.getAttribute("data-ring")))).toFixed(1); });
+        Array.prototype.forEach.call(view.querySelectorAll("[data-w]"), function (b) { b.style.width = b.getAttribute("data-w") + "%"; });
+      }); });
+      // shell: the current tab, the close button, the phone bar and its centre button, the badge
+      var def = out.def || {}, tab = def.tab || "overview";
+      Array.prototype.forEach.call(doc.querySelectorAll("#tabs a"), function (a) { if (a.getAttribute("data-tab") === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+      Array.prototype.forEach.call(doc.querySelectorAll("#pbar .bi"), function (a) { if (a.getAttribute("data-tab") === out.hash || (a.getAttribute("data-tab") === tab && !trackOf(out.hash))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+      var t = trackOf(out.hash), fab = $("#fab");
+      $("#px").hidden = !t;
+      if (fab) {
+        fab.setAttribute("data-t", t || "");
+        fab.querySelector("path").setAttribute("d", (win.CockpitUI.ICON[t || "tracks"]));
+        fab.setAttribute("aria-label", t ? "Pick a track (now: " + win.CockpitUI.NAME[t] + ")" : "Pick a track");
+      }
+      $("#badge").textContent = def.badge || "Paper";
+      doc.title = (t ? win.CockpitUI.NAME[t] : def.title || "Cockpit") + " - Cockpit";
+    }
+
+    function route() {
+      var h = (win.location.hash || "").slice(1);
+      hash = VIEWS.indexOf(h) >= 0 ? h : "overview";
+      closeFan();
+      draw(true);
+    }
+    function closeFan() { doc.body.classList.remove("open"); var f = $("#fab"); if (f) f.setAttribute("aria-expanded", "false"); }
+
+    $("#fab").addEventListener("click", function () { var o = doc.body.classList.toggle("open"); $("#fab").setAttribute("aria-expanded", String(o)); });
+    $("#scrim").addEventListener("click", closeFan);
+    $("#poll").addEventListener("change", function (e) { poller.setLiveSec(Number(e.target.value)); });
+    win.addEventListener("hashchange", route);
+    doc.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (doc.body.classList.contains("open")) { closeFan(); return; }
+      var dlg = $("#why");
+      if (dlg && dlg.open) return;
+      if (trackOf(hash)) win.location.hash = "#overview";
+    });
+    // a tape row, a decision card (and later a chart mark) opens the reason sheet, once views/why.js can draw one
+    function openWhy(el) {
+      var why = views.why, dlg = $("#why");
+      if (!why || typeof why.render !== "function" || !dlg) return;
+      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError });
+      $("#whyB").innerHTML = why.render(state, { eventId: el.getAttribute("data-event-id"), kind: el.getAttribute("data-event-kind"), track: el.getAttribute("data-track") });
+      if (!dlg.open) dlg.showModal();
+    }
+    doc.addEventListener("click", function (e) {
+      var el = e.target.closest && e.target.closest("[data-event-id]");
+      if (el && !el.closest("#why")) openWhy(el);
+    });
+    doc.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-event-id]:not(button)")) { e.preventDefault(); openWhy(e.target); }
+    });
+    var rz = null;
+    win.addEventListener("resize", function () { win.clearTimeout(rz); rz = win.setTimeout(function () { draw(false); }, 150); });
+    poller.start();
+    route();
+  }
+
+  return { assemble: assemble, renderView: renderView, tapeRows: tapeRows, feedOf: feedOf, VIEWS: VIEWS, TRACKS: TRACKS, boot: boot };
+});
