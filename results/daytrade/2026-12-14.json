@@ -1,0 +1,565 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-14",
+  "generated_at": "2026-12-14T21:07:21Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 86,
+    "day_records": 14
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-14T21:07:21Z",
+    "pot_usd": 2000.0,
+    "cash": 2011.489969,
+    "equity": 2011.489969,
+    "equity_basis": "flat",
+    "peak_equity": 2018.42,
+    "drawdown_pct": 0.343339394,
+    "positions": [],
+    "trades_today": 2,
+    "trades_remaining": null,
+    "orders_today": 3,
+    "loss_today_usd": 6.16003,
+    "daily_loss_limit_usd": 60.34469907,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -6.16003,
+    "realized_total": 11.489969,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.308001
+  },
+  "trades": {
+    "entries": 2,
+    "exits": 5,
+    "wins": 4,
+    "losses": 1,
+    "flat": 0,
+    "win_rate": 0.8,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-14T17:12:14.551690+00:00",
+        "symbol": "PRM",
+        "qty": 13.0,
+        "entry": 33.15,
+        "exit": 32.48,
+        "leg": "stop",
+        "pnl": -8.710000000000022,
+        "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06"
+      },
+      {
+        "ts_utc": "2026-12-14T20:50:46.724050+00:00",
+        "symbol": "SKYD",
+        "qty": 30.0,
+        "entry": 7.67,
+        "exit": 7.73,
+        "leg": "flatten",
+        "pnl": 1.800000000000015,
+        "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c"
+      },
+      {
+        "ts_utc": "2026-12-14T20:50:48.899487+00:00",
+        "symbol": "SKYD",
+        "qty": 7.0,
+        "entry": 7.669999999999999,
+        "exit": 7.719999428571429,
+        "leg": "flatten",
+        "pnl": 0.3499960000000071,
+        "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c"
+      },
+      {
+        "ts_utc": "2026-12-14T20:50:55.404800+00:00",
+        "symbol": "SKYD",
+        "qty": 7.0,
+        "entry": 7.669999999999999,
+        "exit": 7.719999428571425,
+        "leg": "flatten",
+        "pnl": 0.3499959999999822,
+        "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c"
+      },
+      {
+        "ts_utc": "2026-12-14T20:50:59.981121+00:00",
+        "symbol": "SKYD",
+        "qty": 1.0,
+        "entry": 7.670000000000002,
+        "exit": 7.719978000000026,
+        "leg": "flatten",
+        "pnl": 0.04997800000002428,
+        "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-14",
+    "open": 707.63,
+    "close": 697.4,
+    "return_pct": -1.4457,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 64,
+      "ts_utc": "2026-12-14T14:59:44.778382+00:00",
+      "client_order_id": "dt-2026-12-14-1-b9e3ae47-3d80-42c4-bb17-044f3c359ac1",
+      "symbol": "SKYD",
+      "qty": 45,
+      "entry": 7.65,
+      "stop": 7.45,
+      "target": 8.05,
+      "risk_usd": 10.08824999,
+      "notional_usd": 345.15,
+      "decision": {
+        "entry": 7.65,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (SKYD rank 9)",
+            "time": "2026-12-14T14:59:01Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SKYD-5Min",
+            "time": "2026-12-14T14:59:20Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SKYD-1Min",
+            "time": "2026-12-14T14:59:30Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "SKYD",
+            "time": "2026-12-14T14:59:32Z"
+          },
+          {
+            "kind": "news",
+            "ref": "SKYD --hours 24 (0 articles)",
+            "time": "2026-12-14T14:59:21Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "SKYD --days 7: 0000895345-26-000520, 0000895345-26-000515, 0000895345-26-000513 (Form 4)",
+            "time": "2026-12-14T14:59:22Z"
+          }
+        ],
+        "reason": "catalyst: none. Opening-range breakout, long. Range 09:30-09:45: high 7.59, low 7.31. The 09:45 bar closed 7.59, at the range high and not above it; the 09:50 bar is the first closed bar above it, close 7.625 on 34846 IEX shares against range bars of 38969, 24553 and 24156. 1-minute bars 09:53-09:58 hold 7.605 to 7.65, no rejection bar back under 7.59. News, 24 hours: no article. Filings, 7 days: three Form 4 insider reports (0000895345-26-000520 of 2026-12-11 17:12 ET, 0000895345-26-000515 of 2026-12-10, 0000895345-26-000513 of 2026-12-09); no 8-K, no offering, deal, legal item or earnings item. Stop at the opening-range midpoint, (7.59 + 7.31) / 2 = 7.45. Target is entry plus twice the risk (0.20): 8.05. Entry is the ask of the 09:59:32 quote; spread 1 cent.",
+        "stop": 7.45,
+        "symbol": "SKYD",
+        "target": 8.05,
+        "written_at": "2026-12-14T14:59:42Z"
+      }
+    },
+    {
+      "seq": 69,
+      "ts_utc": "2026-12-14T16:16:01.981647+00:00",
+      "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06",
+      "symbol": "PRM",
+      "qty": 13,
+      "entry": 33.25,
+      "stop": 32.48,
+      "target": 34.79,
+      "risk_usd": 10.03874999,
+      "notional_usd": 432.25,
+      "decision": {
+        "entry": 33.25,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (PRM rank 2)",
+            "time": "2026-12-14T16:15:16Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "PRM-5Min",
+            "time": "2026-12-14T16:15:31Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "PRM-1Min",
+            "time": "2026-12-14T16:15:43Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "PRM",
+            "time": "2026-12-14T16:15:44Z"
+          },
+          {
+            "kind": "news",
+            "ref": "PRM --hours 24: 143529753",
+            "time": "2026-12-14T16:15:41Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "PRM --days 7 (0 filings)",
+            "time": "2026-12-14T16:15:42Z"
+          }
+        ],
+        "reason": "catalyst: other, index addition: news 143529753 (2026-12-13 21:02 ET) says Perimeter Group is set to join the S&P SmallCap 600. Level setup, long. The level is the session high 32.75 (10:40 bar) above a 10:30-10:50 base with low 32.49. The 10:55 bar closed 32.81 above it on 11089 IEX shares, about twice the base bars (5352 to 6707); the 11:00, 11:05 and 11:10 bars closed 32.85, 33.07 and 33.18, each holding above the level. Entered four bars after the trigger bar because the quote was too wide until now (departure logged). 1-minute bars 11:08-11:14 step up from 33.00 to 33.19 with no rejection bar. Filings, 7 days: none. No halt, offering, deal, legal item or earnings item found. Stop at 32.48, one cent under the base low 32.49, not the opening-range midpoint 31.03 (departure logged). Target is entry plus twice the risk (0.77): 34.79. Entry is the ask of the 11:15:37 quote; spread 18 cents (54 bps).",
+        "stop": 32.48,
+        "symbol": "PRM",
+        "target": 34.79,
+        "written_at": "2026-12-14T16:15:59Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 65,
+      "ts_utc": "2026-12-14T14:59:44.781459+00:00",
+      "client_order_id": "dt-2026-12-14-1-b9e3ae47-3d80-42c4-bb17-044f3c359ac1",
+      "symbol": "SKYD",
+      "side": "buy",
+      "qty": 45,
+      "est_price": 7.65,
+      "sent_as": "bracket",
+      "stop_price": 7.45,
+      "target_price": 8.05
+    },
+    {
+      "seq": 70,
+      "ts_utc": "2026-12-14T16:16:01.983817+00:00",
+      "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06",
+      "symbol": "PRM",
+      "side": "buy",
+      "qty": 13,
+      "est_price": 33.25,
+      "sent_as": "bracket",
+      "stop_price": 32.48,
+      "target_price": 34.79
+    },
+    {
+      "seq": 78,
+      "ts_utc": "2026-12-14T20:50:27.050598+00:00",
+      "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c",
+      "symbol": "SKYD",
+      "side": "sell",
+      "qty": 45,
+      "est_price": 7.67,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    }
+  ],
+  "fills": [
+    {
+      "seq": 67,
+      "ts_utc": "2026-12-14T14:59:46.186000+00:00",
+      "client_order_id": "dt-2026-12-14-1-b9e3ae47-3d80-42c4-bb17-044f3c359ac1",
+      "symbol": "SKYD",
+      "side": "buy",
+      "qty": 35.0,
+      "price": 7.67,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 68,
+      "ts_utc": "2026-12-14T15:01:03.853803+00:00",
+      "client_order_id": "dt-2026-12-14-1-b9e3ae47-3d80-42c4-bb17-044f3c359ac1",
+      "symbol": "SKYD",
+      "side": "buy",
+      "qty": 10.0,
+      "price": 7.669999999999999,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 72,
+      "ts_utc": "2026-12-14T16:16:04.192234+00:00",
+      "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06",
+      "symbol": "PRM",
+      "side": "buy",
+      "qty": 13.0,
+      "price": 33.15,
+      "leg": null,
+      "n": 3
+    },
+    {
+      "seq": 73,
+      "ts_utc": "2026-12-14T17:12:14.551690+00:00",
+      "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06",
+      "symbol": "PRM",
+      "side": "sell",
+      "qty": 13.0,
+      "price": 32.48,
+      "leg": "stop_loss",
+      "n": 4
+    },
+    {
+      "seq": 81,
+      "ts_utc": "2026-12-14T20:50:46.724050+00:00",
+      "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c",
+      "symbol": "SKYD",
+      "side": "sell",
+      "qty": 30.0,
+      "price": 7.73,
+      "leg": null,
+      "n": 5
+    },
+    {
+      "seq": 82,
+      "ts_utc": "2026-12-14T20:50:48.899487+00:00",
+      "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c",
+      "symbol": "SKYD",
+      "side": "sell",
+      "qty": 7.0,
+      "price": 7.719999428571429,
+      "leg": null,
+      "n": 6
+    },
+    {
+      "seq": 83,
+      "ts_utc": "2026-12-14T20:50:55.404800+00:00",
+      "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c",
+      "symbol": "SKYD",
+      "side": "sell",
+      "qty": 7.0,
+      "price": 7.719999428571425,
+      "leg": null,
+      "n": 7
+    },
+    {
+      "seq": 84,
+      "ts_utc": "2026-12-14T20:50:59.981121+00:00",
+      "client_order_id": "dt-2026-12-14-f-1-6e4393d9-d498-488f-8523-31b60f31a46c",
+      "symbol": "SKYD",
+      "side": "sell",
+      "qty": 1.0,
+      "price": 7.719978000000026,
+      "leg": null,
+      "n": 8
+    }
+  ],
+  "fill_count": 8,
+  "refusals": [
+    {
+      "seq": 63,
+      "ts_utc": "2026-12-14T14:56:01.861672+00:00",
+      "client_order_id": null,
+      "source": "daytrade_order",
+      "codes": [
+        "price_moved"
+      ],
+      "reasons": [
+        "price_moved: the ask 130.2 is more than 0.4540 above the decision's entry 124.90"
+      ],
+      "dry": false
+    }
+  ],
+  "refusals_by_code": {
+    "price_moved": 1
+  },
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 1,
+        "refusals": 1,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 0,
+        "fills": 4,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 3,
+      "trades": 2,
+      "fills": 8,
+      "refusals": 1,
+      "account_fills": 4
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 3,
+      "orders_in_account": 3,
+      "foreign_candidates": 1,
+      "coids_compared": 3
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 6ddc1165-80d8-4bde-b053-d571a558f5fc",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}
