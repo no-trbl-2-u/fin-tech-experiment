@@ -128,3 +128,71 @@ test("2: an order with no fill price reads No record yet in the decision card, n
   const t = text(L.render("stock").html);
   assert.match(t, /Order: filled [\d.,]+ @ No record yet/);
 });
+
+// ---------------- finding 3: a wrong-shaped answer greys its own panel, the rest draws, one view's exception is an error line ----------------
+const rawOnly = (name, body) => ({ mutate: (n, b) => (n === name ? body : b) });
+const WRONG = {
+  "live: positions is an object": { panel: "live", opts: mj("positions", () => ({})) },
+  "orders is an object": { panel: "orders", opts: rawOnly("orders", '{"x":1}') },
+  "orders is a string": { panel: "orders", opts: rawOnly("orders", '"nope"') },
+  "fees is an object": { panel: "fees", opts: rawOnly("fees", '{"x":1}') },
+  "bars is not an object": { panel: null, was: "bars", opts: { mutate: (n, b) => (n.startsWith("bars-") && !n.startsWith("bars-intraday") ? '"x"' : b) } },
+  "ledger-stock is an object": { panel: null, was: "ledger-stock", opts: rawOnly("ledger-stock", '{"a":1}') },
+  "a ledger line with no payload": { panel: null, opts: ml("ledger-crypto", (r) => ({ kind: r.kind, seq: r.seq })) },
+  "a ledger line that is a number": { panel: null, opts: { mutate: (n, b) => (n === "ledger-stock" ? "12\n" + b : b) } },
+  "loop-decisions is an object": { panel: null, was: "loop-decisions", opts: rawOnly("loop-decisions", '{"a":1}') },
+};
+for (const [name, w] of Object.entries(WRONG)) {
+  test("3: " + name + ": assemble does not throw, the panel is greyed and named, the other views draw", async () => {
+    const L = await load(w.opts);   // load() runs assemble twice: a throw fails here
+    for (const h of HASHES) assert.doesNotThrow(() => L.render(h), h);
+    if (w.panel) {
+      const p = L.state.panels[w.panel];
+      assert.ok(p.error && /unexpected shape|not a list/.test(p.error.message), "the panel is marked unreadable: " + JSON.stringify(p.error));
+      assert.ok(p.grey);
+      assert.ok(text(L.render("overview").page + L.render("stock").page).includes("/api/" + w.panel), "its route is named on the page");
+      assert.match(L.render("overview").page, /data-fresh="failed"/);
+    }
+    // the rest still draws: the view for a track untouched by the damage keeps its content
+    assert.match(L.render("overview").html, /class="card tcard/);
+    assert.ok(text(L.render("architecture").html).length > 100);
+  });
+}
+
+test("3: orders of the wrong shape leave the other panels drawn from their own data (the account's positions on the checks strip)", async () => {
+  const L = await load(rawOnly("orders", '{"x":1}'));
+  assert.equal(L.state.raw.orders, null);
+  assert.ok(L.state.raw.live, "the live panel is untouched");
+  assert.ok(L.state.raw.ledgers.stock.length > 0, "the ledgers are untouched");
+});
+
+test("3: one view's exception shows an error line in that view, not a dead page; a throwing strip shows one in the strip", async () => {
+  const L = await load();
+  const boom = { name: "boom", hashes: ["overview"], render() { throw new Error("kaput <b>"); } };
+  const strip = { name: "checks-strip", render() { throw new Error("strip kaput"); } };
+  const out = page.renderView({ boom, "checks-strip": strip }, "overview", L.state, {});
+  assert.match(out.html, /class="fail"[^>]*role="alert"/);
+  assert.ok(text(out.html).includes("kaput <b>"), "the message is shown, escaped");
+  assert.ok(!out.html.includes("kaput <b>"));
+  assert.match(out.checks, /class="fail"/);
+  assert.ok(text(out.checks).includes("strip kaput"));
+  const part = { name: "p", hashes: ["overview"], render(s, ctx) { return "<i>before</i>" + ctx.part("real-strip"); } };
+  const out2 = page.renderView({ p: part, "real-strip": { name: "real-strip", render() { throw new Error("rs"); } } }, "overview", L.state, {});
+  assert.ok(text(out2.html).includes("before") && text(out2.html).includes("rs"));
+});
+
+test("3: assemble itself guards the shape of every panel's data (the poller's own checks are not relied on)", async () => {
+  const L = await load();
+  const all = L.poller.all();
+  const wrong = { live: { positions: {} }, orders: {}, fees: "x", "account-history": [], bars: [], "bars-intraday": "x", "ledger-etf": {}, "ledger-stock": 5, "ledger-crypto": {}, "loop-decisions": {} };
+  for (const [name, data] of Object.entries(wrong)) {
+    const panels = { ...all, [name]: { ...all[name], data, hasData: true, error: null } };
+    let S;
+    assert.doesNotThrow(() => { S = page.assemble(panels, limits, L.clock.now(), {}); }, name);
+    const p = S.panels[name];
+    assert.ok(p.error && /unexpected shape/.test(p.error.message) && p.grey && !p.hasData, name + " is unreadable: " + JSON.stringify(p.error));
+    assert.equal(ui.freshOf(S, [name]).state, "failed");
+    for (const h of HASHES) assert.doesNotThrow(() => page.renderView(VIEWS, h, S, {}), name + " " + h);
+    assert.ok(text(page.renderView(VIEWS, "overview", S, {}).html).includes("/api/" + name) || ["bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "account-history"].includes(name), name + " named");
+  }
+});

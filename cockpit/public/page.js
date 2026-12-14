@@ -165,6 +165,32 @@
     return last === null ? today : last;
   }
 
+  // The shape each panel's data must have before anything reads it. A panel that answered something else is treated as unreadable:
+  // its data is dropped and its error says why, so it greys and names its route (the stamp's fail line) and the rest of the page draws.
+  var SHAPE = { live: "object", orders: "array", fees: "array", "account-history": "object", bars: "object", "bars-intraday": "object",
+                "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "loop-decisions": "array" };
+  function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
+  function shapeProblem(name, data) {
+    var want = SHAPE[name];
+    if (!want) return null;
+    if (want === "array" && !Array.isArray(data)) return "expected a list";
+    if (want === "object" && !isObj(data)) return "expected an object";
+    if (name === "live") {
+      if (data.positions !== undefined && !Array.isArray(data.positions)) return "positions is not a list";
+      if (data.openOrders !== undefined && !Array.isArray(data.openOrders)) return "openOrders is not a list";
+    }
+    return null;
+  }
+  /** One place where raw panel data is first read: a copy of the panels with every wrongly shaped one marked unreadable. */
+  function guardShapes(panels) {
+    var out = Object.assign({}, panels);
+    Object.keys(SHAPE).forEach(function (n) {
+      var p = out[n], why = p && p.hasData ? shapeProblem(n, p.data) : null;
+      if (why) out[n] = Object.assign({}, p, { data: null, hasData: false, grey: true, error: { message: "unexpected shape: " + why } });
+    });
+    return out;
+  }
+
   function emptyPanel(name) { return { name: name, path: "/api/" + name, kind: "json", data: null, hasData: false, meta: {}, fetchedAt: null, fetchedAtIso: null, freshness: "dead", grey: true, error: null, waiting: false }; }
 
   /** A static file as a panel: {data, fetchedAt (ms), error ({message})} from boot, or null while it is not read yet. */
@@ -198,7 +224,7 @@
    *    series [{x, y}], spySeries [{x, y}], tape [rows of all three tracks]} */
   function assemble(panels, limits, nowMs, opts) {
     opts = opts || {};
-    panels = Object.assign({}, panels || {});
+    panels = guardShapes(panels || {});
     ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "stop-flag", "real", "health"]
       .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
     var today = new Date(nowMs).toISOString().slice(0, 10);
@@ -374,9 +400,16 @@
     opts = opts || {};
     if (VIEWS.indexOf(hash) < 0) hash = "overview";
     var def = viewFor(views, hash);
+    var fail = function (what, e) { return '<p class="fail" role="alert">' + what + " could not be drawn: " + ui.esc(e && e.message ? e.message : String(e)) + "</p>"; };
     var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100, range: opts.range, ui: opts.ui || { mode: {}, sym: {} } };   // range: 41.6, the trends chips
-    ctx.part = function (name) { var p = views[name]; return p && typeof p.render === "function" ? p.render(state, ctx) : ""; };
-    return { hash: hash, def: def, html: def ? def.render(state, ctx) : "", checks: ctx.part("checks-strip"), ctx: ctx };
+    ctx.part = function (name) {
+      var p = views[name];
+      if (!p || typeof p.render !== "function") return "";
+      try { return p.render(state, ctx); } catch (e) { return fail("The " + name + " part", e); }   // one part's exception is an error line in its place
+    };
+    var html = "";
+    try { html = def ? def.render(state, ctx) : ""; } catch (e) { html = fail("This view", e); }   // one view's exception is an error line in that view, not a dead page
+    return { hash: hash, def: def, html: html, checks: ctx.part("checks-strip"), ctx: ctx };
   }
 
   // ---------- the DOM (browser only) ----------
@@ -425,7 +458,12 @@
     function width() { var v = $("#view"); return v ? Math.max(280, Math.round(v.getBoundingClientRect().width)) : 1100; }
 
     function draw(changed) {
-      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError, architecture: arch, archPick: archPick });
+      var state;
+      try { state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError, architecture: arch, archPick: archPick }); }
+      catch (e) {   // no state: say so in the view instead of leaving a dead page
+        $("#view").innerHTML = '<p class="fail" role="alert">The page could not be put together from the answers: ' + win.CockpitUI.esc(e && e.message ? e.message : String(e)) + "</p>";
+        return;
+      }
       win.__cockpitState = state;   // for looking at the page in a browser's console; nothing reads it
       if (state.wantBars) {
         var key = JSON.stringify(state.wantBars);
