@@ -10,8 +10,10 @@ no http_status key (written before 37.20) counts as no HTTP answer. The note doe
 record just before it, under the same client_order_id, does.
 
 An accepted order is a record that shows Alpaca took an order of this pot: a `fill`, a note "order submitted, not
-yet filled" or "stop_placed", or a note "order_final" whose order_id is not null (a not_received final, with a null
-order_id, is how a refused send is closed: it is not one).
+yet filled" or "stop_placed", or a note "order_final" with an order_id that closes a send which had raised (the
+lookup found the order: Alpaca took it after all). An order_final for an order accepted earlier (a stop that was
+cancelled, say) shows no new acceptance and is ignored; so is a not_received final, with a null order_id, which is
+how a refused send is closed.
 
 Any raised send with another status or code, a 5xx, or no HTTP answer ends the run.
 """
@@ -36,7 +38,7 @@ def _iso(dt):
     return dt.astimezone(timezone.utc).isoformat()
 
 
-def _is_accept(kind, p):
+def _is_accept(kind, p, raised):
     if kind == "fill":
         return True
     if kind != "note":
@@ -44,7 +46,7 @@ def _is_accept(kind, p):
     msg = p.get("msg")
     if msg in _ACCEPT_MSGS:
         return True
-    return msg == "order_final" and p.get("order_id") is not None
+    return msg == "order_final" and p.get("order_id") is not None and p.get("client_order_id") in raised
 
 
 def _refusal_key(p):
@@ -63,6 +65,7 @@ def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED)
     identical 4xx refusals of at least `needed` sends. `now` is accepted for symmetry and is not read."""
     symbols = {}          # client_order_id -> symbol, from the order records
     run = []              # [(key, ts, symbol)]
+    raised = set()        # client_order_ids of every raised send seen
     for r in records:
         p = r.get("payload")
         if not isinstance(p, dict) or p.get("broker") != broker_name:
@@ -73,7 +76,9 @@ def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED)
             if isinstance(o, dict) and isinstance(p.get("client_order_id"), str):
                 symbols[p["client_order_id"]] = o.get("symbol")
             continue
-        if _is_accept(kind, p):
+        if kind == "note" and p.get("msg") == UNKNOWN_MSG:
+            raised.add(p.get("client_order_id"))
+        if _is_accept(kind, p, raised):
             run = []
         elif kind == "note" and p.get("msg") == UNKNOWN_MSG:
             key = _refusal_key(p)

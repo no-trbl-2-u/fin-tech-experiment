@@ -81,12 +81,17 @@ def test_each_accepted_record_ends_the_state():
     for end in (lambda g: g.fill(),
                 lambda g: g.note("order submitted, not yet filled", order_id="o-1"),
                 lambda g: g.note("stop_placed", order_id="o-2"),
-                lambda g: g.note("order_final", status="filled", order_id="o-3")):
+                lambda g: g.note("order_final", status="filled", order_id="o-3", client_order_id="cdt-3")):
         g = three()
         assert g.st() is not None
         end(g)
         assert g.st() is None
         assert g.send().st() is None            # and a new run starts from zero
+
+
+def test_order_final_of_an_earlier_order_is_not_a_new_acceptance():
+    g = three().note("order_final", status="canceled", order_id="o-9", client_order_id="cdt-stop-old")
+    assert g.st()["count"] == 3
 
 
 def test_order_final_not_received_with_no_order_id_is_not_an_acceptance():
