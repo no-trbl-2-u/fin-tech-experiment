@@ -128,7 +128,7 @@ python3 scripts/crypto_order.py buy --decision data/cryptotrade/decisions/2026-1
 
 After each buy, confirm the resting stop: the output's `stop.placed` must be true. If `stop_missing` is true or `stop.placed` is not, run `crypto_order.py refresh` at once and say so first in the note. `outcome: unknown` or `send_failed` means the order may have left: run `refresh` and `status` and enter nothing new until `status` shows what the pot holds. A `push` that exits non-zero after an order was sent: run `pull`, then `push` once more; if it still fails, enter nothing new and say first in the note that the flatten task may not hold this entry.
 
-On `broker_refusing` (in `status` or `refresh`, with the HTTP status, the code, the count and `next_try`): the broker keeps refusing our sends. Enter nothing; `buy` is refused. Tell the owner once, with the HTTP status and the code. Do not run `sell-target --now` again for that coin before its `next_try`. Keep the 15-minute checks: `refresh` probes by itself every 30 minutes and the first accepted order ends it. Write it first in the session note.
+On `broker_refusing` (in `status` or `refresh`, with the HTTP status, the code, the count and `next_try`): the broker keeps refusing our sends. Enter nothing; `buy` is refused. Tell the owner once, with the HTTP status and the code. For a held coin with no stop, run `sell-target --now` once (a market sell is another kind of order and may be taken); if that is refused too, do not run it again for that coin before its `next_try`. Keep the 15-minute checks: `refresh` probes by itself every 30 minutes and the first accepted order ends it. Write it first in the session note.
 
 ## The watch loop
 

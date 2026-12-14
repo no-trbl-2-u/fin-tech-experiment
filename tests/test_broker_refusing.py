@@ -15,12 +15,14 @@ class Log:
         self.recs.append({"seq": len(self.recs) + 1, "ts_utc": self.t.isoformat(), "kind": kind,
                           "payload": {**payload, "broker": broker}})
 
-    def send(self, sym="BTC/USD", status=403, code=40310000, mins=15, broker=B, drop_keys=False):
+    def send(self, sym="BTC/USD", status=403, code=40310000, mins=15, broker=B, drop_keys=False, kind="market"):
         self.t += timedelta(minutes=mins)
         self.n += 1
         coid = f"cdt-{self.n}"
-        self._add("order", {"order": {"symbol": sym, "side": "sell", "order_type": "market"},
-                            "client_order_id": coid}, broker)
+        order = {"symbol": sym, "side": "sell", "order_type": kind}
+        if kind is None:
+            order = {"symbol": sym}
+        self._add("order", {"order": order, "client_order_id": coid}, broker)
         note = {"msg": rf.UNKNOWN_MSG, "error": "APIError", "client_order_id": coid}
         if not drop_keys:
             note.update(http_status=status, broker_code=code)
@@ -51,8 +53,8 @@ def test_three_identical_403_start_the_state_two_do_not():
     assert s["http_status"] == 403 and s["broker_code"] == 40310000 and s["count"] == 3
     assert s["since"] == (T0 + timedelta(minutes=15)).isoformat()
     assert s["last"] == (T0 + timedelta(minutes=45)).isoformat()
-    assert s["next_try"]["BTC/USD"] == (T0 + timedelta(minutes=75)).isoformat()
-    assert s["probes"]["BTC/USD"] == s["last"]
+    assert s["next_try"]["BTC/USD"]["sell"] == (T0 + timedelta(minutes=75)).isoformat()
+    assert s["probes"]["BTC/USD"]["sell"] == s["last"]
 
 
 def test_run_counts_past_three():
@@ -112,11 +114,11 @@ def test_may_send_probe_every_30_minutes_per_coin():
     g = Log().send(mins=0).send(mins=1).send(mins=1)
     s = g.st()
     last = g.t
-    assert rf.may_send(None, "BTC/USD", last)
-    assert not rf.may_send(s, "BTC/USD", last + timedelta(minutes=29, seconds=59))
-    assert rf.may_send(s, "BTC/USD", last + timedelta(minutes=30))
-    assert rf.may_send(s, "BTC/USD", last + timedelta(hours=3))
-    assert rf.may_send(s, "ETH/USD", last)          # no refused send of its own in the run: its probe
+    assert rf.may_send(None, "BTC/USD", "sell", last)
+    assert not rf.may_send(s, "BTC/USD", "sell", last + timedelta(minutes=29, seconds=59))
+    assert rf.may_send(s, "BTC/USD", "sell", last + timedelta(minutes=30))
+    assert rf.may_send(s, "BTC/USD", "sell", last + timedelta(hours=3))
+    assert rf.may_send(s, "ETH/USD", "sell", last)          # no refused send of its own in the run: its probe
     assert not rf.last_probe_due(s, last + timedelta(minutes=29))
     assert rf.last_probe_due(s, last + timedelta(minutes=30))
 
@@ -127,6 +129,31 @@ def test_a_coins_probe_resets_its_own_clock_only():
     s = g.st()
     assert s["count"] == 4
     later = g.t + timedelta(minutes=10)             # BTC's last refused send is 31 minutes back, ETH's 10
-    assert rf.may_send(s, "BTC/USD", later)
-    assert not rf.may_send(s, "ETH/USD", later)
-    assert not rf.may_send(s, "BTC/USD", g.t)
+    assert rf.may_send(s, "BTC/USD", "sell", later)
+    assert not rf.may_send(s, "ETH/USD", "sell", later)
+    assert not rf.may_send(s, "BTC/USD", "sell", g.t)
+
+
+def test_each_order_kind_has_its_own_clock():
+    g = Log().send(kind="stop_limit", mins=0).send(kind="stop_limit", mins=1).send(kind="stop_limit", mins=1)
+    s = g.st()
+    assert s["next_try"]["BTC/USD"].keys() == {"stop"}
+    assert not rf.may_send(s, "BTC/USD", "stop", g.t)
+    assert rf.may_send(s, "BTC/USD", "sell", g.t)          # a market sell was never tried
+    assert rf.may_send(s, "BTC/USD", "buy", g.t)
+    g.send(kind="market", mins=5)                           # now the sell was tried too (the run is 4 long)
+    s = g.st()
+    assert s["count"] == 4 and not rf.may_send(s, "BTC/USD", "sell", g.t)
+    assert not rf.may_send(s, "BTC/USD", "sell", g.t + timedelta(minutes=29))
+    assert rf.may_send(s, "BTC/USD", "sell", g.t + timedelta(minutes=30))
+    assert rf.may_send(s, "BTC/USD", "stop", T0 + timedelta(minutes=32))       # the stop's own clock (last send at 2)
+    assert not rf.may_send(s, "BTC/USD", "stop", T0 + timedelta(minutes=31))
+
+
+def test_stop_kind_is_read_from_type_or_order_type_and_an_unreadable_kind_never_blocks():
+    g = Log().send(kind="stop").send(kind="stop").send(kind="stop")
+    assert g.st()["next_try"]["BTC/USD"].keys() == {"stop"}
+    g = Log().send(kind=None).send(kind=None).send(kind=None)
+    s = g.st()
+    assert s["count"] == 3 and s["next_try"] == {} and rf.may_send(s, "BTC/USD", "sell", g.t)
+    assert rf.may_send(s, "BTC/USD", "stop", g.t) and rf.may_send(s, "BTC/USD", None, g.t)

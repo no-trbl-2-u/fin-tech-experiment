@@ -833,7 +833,7 @@ def test_refresh_stops_resending_the_stop_after_three_identical_403_and_probes_e
         code, out, _ = world.run("refresh", tick=300)
         assert code == 1 and out["stop_missing"] is True and world.client.attempts == n
     assert out["broker_refusing"]["count"] == 3 and out["broker_refusing"]["http_status"] == 403
-    assert out["broker_refusing"]["broker_code"] == 40310000 and "BTC/USD" in out["broker_refusing"]["next_try"]
+    assert out["broker_refusing"]["broker_code"] == 40310000 and "stop" in out["broker_refusing"]["next_try"]["BTC/USD"]
     assert "broker_refusing" in out["pot"]["block_reasons"] and out["pot"]["entries_blocked"] is True
     n_orders = world.kinds().count("order")
     code, out, _ = world.run("refresh", tick=300)               # 5 minutes after the third send
@@ -941,5 +941,48 @@ def test_a_coin_with_no_refused_send_still_gets_its_one_probe(world):
     assert world.client.attempts == 3
     from engine.cryptotrade import refusing
     st = refusing.state(list(world.records()), "alpaca_paper_cdt", world.clock.t)
-    assert refusing.may_send(st, "ETH/USD", world.clock.t) is True
-    assert refusing.may_send(st, "BTC/USD", world.clock.t) is False
+    assert refusing.may_send(st, "ETH/USD", "stop", world.clock.t) is True
+    assert refusing.may_send(st, "BTC/USD", "stop", world.clock.t) is False
+
+
+def _replay_1213(world):
+    """2026-12-13: the buy fills, then the stop-limit sell is refused three times (the buy's own stop send and two
+    refresh runs)."""
+    _refusing_client(world)
+    code, out = world.buy()
+    assert code == 1 and out["outcome"] == "filled" and out["stop_missing"] is True
+    for _ in range(2):
+        world.run("refresh", tick=5)
+    assert world.client.attempts == 3
+
+
+def test_refused_stops_do_not_block_the_market_sell_of_that_coin(world):
+    _replay_1213(world)
+    code, out, _ = world.run("status", tick=5)
+    assert list(out["broker_refusing"]["next_try"]["BTC/USD"]) == ["stop"]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=23)
+    assert code == 1 and out["outcome"] == "unknown" and world.client.attempts == 4
+    assert world.client.submitted == [world.client.submitted[0]]           # only the buy got through; the sell raised
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=600)
+    assert code == 1 and out["sent"] is False and "broker_refusing" in out["codes"] and world.client.attempts == 4
+    assert out["next_try"]
+    code, out, _ = world.run("refresh", tick=60)                           # the stop's own 30 minutes are not up
+    assert world.client.attempts == 4 and out["stops"][0]["broker_refusing"] is True
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=1200)
+    assert world.client.attempts == 5                                      # its own probe, 30 min after the sell
+
+
+def test_refresh_loud_line_changes_only_while_the_broker_is_refusing(world):
+    _held_without_stop(world)
+    world.client.exc = None
+    world.client.orders["o-2"].status = NS(value="canceled")
+    world.client.reject_stop = True
+    code, out, _ = world.run("refresh", tick=300)
+    assert out["loud"] == "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
+    world.client.reject_stop = False
+    world.client.exc = Err403()
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    code, out, _ = world.run("refresh", tick=300)
+    assert out["loud"] == ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
+                           "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")

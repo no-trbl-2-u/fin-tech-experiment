@@ -475,9 +475,10 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
     if pot_q is None or qty <= 0 or qty < spec.min_order_size:
         return {**out, "reason": f"nothing to protect: the held quantity {qty} is below the coin's minimum order"}
     rs = _refusing(ledger, cfg, now)
-    if not refusing.may_send(rs, sym, now):          # the broker keeps refusing: at most one probe per coin per 30 min
-        return {**out, "reason": f"broker_refusing: {_refusing_text(rs)}; no stop is sent for {sym} before "
-                                 f"{rs['next_try'][sym]}", "broker_refusing": True, "next_try": rs["next_try"][sym]}
+    if not refusing.may_send(rs, sym, "stop", now):  # the broker keeps refusing: one stop probe per coin per 30 min
+        nt = rs["next_try"][sym]["stop"]
+        return {**out, "reason": f"broker_refusing: {_refusing_text(rs)}; no stop is sent for {sym} before {nt}",
+                "broker_refusing": True, "next_try": nt}
     coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
     out["client_order_id"] = coid
     try:
@@ -795,10 +796,10 @@ def _sell_target(a, d):
             return {"command": "sell-target", "symbol": sym, "outcome": "below_target", "sent": False,
                     "price": price, "target": target, "fetched_at": _stamp(now)}, 0
     rs = _refusing(ledger, cfg, now)
-    if not refusing.may_send(rs, sym, now):        # before the stop is touched: a cancel must not leave the coin bare
-        r.add(refusing.CODE, f"{_refusing_text(rs)}; no sell of {sym} before {rs['next_try'][sym]}")
-        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, broker_refusing=refusing.public(rs),
-                        next_try=rs["next_try"][sym])
+    if not refusing.may_send(rs, sym, "sell", now):    # before the stop is touched: a cancel must not leave it bare
+        nt = rs["next_try"][sym]["sell"]
+        r.add(refusing.CODE, f"{_refusing_text(rs)}; no sell of {sym} before {nt}")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, broker_refusing=refusing.public(rs), next_try=nt)
     spec, _why = _spec_for(d, cfg, sym)
     try:
         broker = _build_broker(d, ledger, limits, cfg)
@@ -969,6 +970,9 @@ def _refresh(a, d):
         out["broker_refusing"] = refusing.public(rs)
     if missing:
         out["loud"] = "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
+        if rs:
+            out["loud"] = ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
+                           "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")
     return out, 1 if missing or not final.ok else 0
 
 

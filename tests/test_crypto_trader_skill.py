@@ -643,6 +643,8 @@ def test_broker_refusing_is_in_the_skill():
     para = next(p for p in SKILL.split("\n\n") if "`broker_refusing`" in p and "Enter nothing" in p)
     flat = " ".join(para.split()).lower()
     assert "http status" in flat and "code" in flat and "tell the owner once" in flat
-    assert "do not run `sell-target --now` again for that coin before its `next_try`" in flat
+    assert "for a held coin with no stop, run `sell-target --now` once" in flat
+    assert "another kind of order" in flat
+    assert "do not run it again for that coin before its `next_try`" in flat
     assert "keep the 15-minute checks" in flat and "`refresh` probes by itself" in flat
     assert "first in the session note" in flat

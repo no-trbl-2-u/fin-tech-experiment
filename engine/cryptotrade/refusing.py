@@ -38,6 +38,17 @@ def _iso(dt):
     return dt.astimezone(timezone.utc).isoformat()
 
 
+def _kind(payload):
+    """The kind of order an `order` record sent: "stop" (stop_limit or stop), else its side "buy" or "sell", else
+    None (unreadable: it never blocks anything)."""
+    o = payload.get("order") if isinstance(payload.get("order"), dict) else {}
+    t = payload.get("type") or o.get("order_type")
+    if t in ("stop_limit", "stop"):
+        return "stop"
+    side = o.get("side")
+    return side if side in ("buy", "sell") else None
+
+
 def _is_accept(kind, p, raised):
     if kind == "fill":
         return True
@@ -63,7 +74,7 @@ def _refusal_key(p):
 def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED):
     """None, or {http_status, broker_code, count, since, last, probes, next_try} for the trailing run of
     identical 4xx refusals of at least `needed` sends. `now` is accepted for symmetry and is not read."""
-    symbols = {}          # client_order_id -> symbol, from the order records
+    symbols = {}          # client_order_id -> (symbol, kind), from the order records
     run = []              # [(key, ts, symbol)]
     raised = set()        # client_order_ids of every raised send seen
     for r in records:
@@ -74,7 +85,7 @@ def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED)
         if kind == "order":
             o = p.get("order")
             if isinstance(o, dict) and isinstance(p.get("client_order_id"), str):
-                symbols[p["client_order_id"]] = o.get("symbol")
+                symbols[p["client_order_id"]] = (o.get("symbol"), _kind(p))
             continue
         if kind == "note" and p.get("msg") == UNKNOWN_MSG:
             raised.add(p.get("client_order_id"))
@@ -87,26 +98,27 @@ def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED)
             else:
                 if run and run[-1][0] != key:
                     run = []
-                run.append((key, r.get("ts_utc"), symbols.get(p.get("client_order_id"))))
+                run.append((key, r.get("ts_utc"), *symbols.get(p.get("client_order_id"), (None, None))))
     if len(run) < needed:
         return None
     (hs, bc) = run[-1][0]
     probes, next_try = {}, {}
-    for _k, ts, sym in run:
+    for _k, ts, sym, kind in run:
         t = _parse(ts)
-        if sym is None or t is None:
+        if sym is None or kind is None or t is None:
             continue
-        probes[sym] = _iso(t)
-        next_try[sym] = _iso(t + timedelta(minutes=probe_minutes))
+        probes.setdefault(sym, {})[kind] = _iso(t)
+        next_try.setdefault(sym, {})[kind] = _iso(t + timedelta(minutes=probe_minutes))
     return {"http_status": hs, "broker_code": bc, "count": len(run), "since": run[0][1], "last": run[-1][1],
             "probes": probes, "next_try": next_try}
 
 
-def may_send(st, symbol, now):
-    """True when there is no state, the coin has no refused send in the run, or its next_try has come."""
+def may_send(st, symbol, kind, now):
+    """True when there is no state, the coin has no refused send of this kind ("stop", "sell" or "buy") in the run,
+    or that kind's next_try has come. Each kind has its own clock: a refused stop does not block a market sell."""
     if not st:
         return True
-    nt = st["next_try"].get(symbol)
+    nt = st["next_try"].get(symbol, {}).get(kind)
     if nt is None:
         return True
     return now >= _parse(nt)
