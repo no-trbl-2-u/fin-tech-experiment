@@ -227,3 +227,135 @@ test("6: the overview's chart caption says the SPY line ends at the last UTC day
   assert.ok(t.includes("The SPY line (dashed) ends at the last UTC day on record, " + L.state.combined.spy.lastDay), "names the day");
   assert.ok(t.includes("the track lines run to now"));
 });
+
+// ---------------- finding 5: the assertions the reviewer's mutations showed missing ----------------
+const orders = json("orders.json"), fees = json("fees.json"), positions = json("positions.json"), account = json("account.json");
+const bars = { stock: json("bars-stock.json"), crypto: json("bars-crypto.json") };
+const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl") };
+const by = core.attribute(orders), fe = core.attributeFees(orders, fees);
+const prices = Object.fromEntries(positions.map((p) => [p.symbol, Number(p.current_price)]));
+const TODAY = new Date(T0).toISOString().slice(0, 10);
+const X = {};
+for (const t of core.TRACKS) {
+  const start = limits[t].pot_usd;
+  const st = core.replay(by[t], fe, start, { ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
+  const m = core.mark(st, prices);
+  const days = core.days(by[t], fe, bars, start, { from: "2026-12-10", to: TODAY, ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
+  X[t] = { m, dd: core.drawdown(days.concat([{ day: "now", equity: m.equity }])),
+    lv: core.limitsView({ track: t, now: T0, orders: by[t], days, marked: m, account: { equity: account.equity, last_equity: account.last_equity, positions } }, limits, ledgers[t]) };
+}
+const LW = { usd: (v) => ui.money(v), pct: (v) => ui.share(v, 2), count: (v) => String(Math.round(v)) };
+const L5 = await load();
+const view5 = Object.fromEntries(core.TRACKS.map((t) => [t, L5.render(t).html]));
+const cardOf = (html, attr) => { const i = html.indexOf(attr); assert.ok(i >= 0, "no " + attr); const s = html.lastIndexOf("<section", i); return html.slice(s, html.indexOf("</section>", i)); };
+const gaugeOf = (html, key) => { const i = html.indexOf('data-limit="' + key + '"'); assert.ok(i >= 0, "no gauge " + key); return html.slice(html.lastIndexOf("<div", i), html.indexOf('<div class="foot">', i)); };
+
+test("5: each gauge's head shows the value of the limit and then the limit, and its bar is that share of the limit (value, not limit; width not 0)", () => {
+  let widthChecked = 0;
+  for (const t of core.TRACKS) {
+    const card = cardOf(view5[t], `data-limits="${t}"`);
+    for (const r of X[t].lv.rows) {
+      const g = gaugeOf(card, r.key);
+      if (typeof r.value === "number" && r.limit > 0) {
+        assert.ok(g.includes(`<b>${LW[r.unit](r.value)} of ${LW[r.unit](r.limit)}</b>`), `${t} ${r.key}: head shows ${LW[r.unit](r.value)} of ${LW[r.unit](r.limit)} in ${g.match(/<b>[^<]*<\/b>/)}`);
+        const w = Math.min(100, r.value / r.limit * 100).toFixed(2);
+        assert.ok(g.includes(`<span data-w="${w}">`), `${t} ${r.key}: bar width ${w}`);
+        if (Number(w) > 0) widthChecked++;
+      } else assert.ok(g.includes(`<span data-w="0">`), `${t} ${r.key}: no bar without a value and a limit`);
+    }
+  }
+  assert.ok(widthChecked >= 4, "several non-zero bars were checked");
+  // two gauges whose value and limit differ must not read alike
+  const cg = gaugeOf(cardOf(view5.crypto, 'data-limits="crypto"'), "max_position_pct");
+  assert.ok(cg.includes(`${ui.share(X.crypto.lv.rows.find((r) => r.key === "max_position_pct").value, 2)} of ${ui.share(50, 2)}`) || /<b>[\d.]+% of 50\.00%<\/b>/.test(cg));
+});
+
+const posCardOf = (html, sym) => { const i = html.indexOf('<div class="card posn" data-symbol="' + sym + '">'); assert.ok(i >= 0, "no position card " + sym); return html.slice(i, html.indexOf("</section>", i)); };
+test("5: the position card shows the entry, the mark, the stop and the target each from its own field", () => {
+  const pos = X.crypto.m.positions.find((p) => p.symbol === "ETH/USD");
+  const dec = ledgers.crypto.find((r) => r.kind === "decision" && r.payload.decision && r.payload.decision.symbol === "ETH/USD").payload.decision;
+  const px = Number(positions.find((p) => p.symbol === "ETHUSD").current_price);
+  assert.ok(new Set([pos.avg, px, dec.stop, dec.target].map((v) => ui.price(v))).size === 4, "the four prices differ in the fixture");
+  const card = posCardOf(view5.crypto, "ETH/USD");
+  const t = text(card);
+  assert.ok(t.includes("in " + ui.price(pos.avg)), "entry");
+  assert.ok(t.includes("mark " + ui.price(px) + " (broker's mark)"), "mark is the price, not the average: " + t);
+  assert.ok(t.includes("stop " + ui.price(dec.stop) + " (resting order)"), "stop is the stop: " + t);
+  assert.ok(t.includes("target " + ui.price(dec.target) + " watched: no order, the agent sells"), "target is the target: " + t);
+  assert.ok(!t.includes("stop " + ui.price(dec.target)), "the stop never shows the target");
+  // the etf position: no stop and no target on record
+  const e = text(posCardOf(view5.etf, "QQQ"));
+  assert.ok(e.includes("stop " + ui.NONE) && e.includes("target " + ui.NONE), e);
+});
+
+test("5: a track's tape is newest first, and starts with the newest order or leg", () => {
+  for (const t of core.TRACKS) {
+    const body = view5[t].slice(view5[t].indexOf(`data-tape="${t}"`));
+    const times = [...body.slice(0, body.indexOf("</section>")).matchAll(/<span class="t">(\d\d-\d\d \d\d:\d\d:\d\d)<\/span>/g)].map((m) => m[1]);
+    assert.ok(times.length >= 2, t + " has rows");
+    assert.deepEqual(times, [...times].sort().reverse(), t + " tape is newest first");
+    const stamps = [];
+    for (const o of by[t]) for (const x of [o, ...(o.legs || [])]) stamps.push(Number(x.filled_qty) > 0 && Number(x.filled_avg_price) > 0 ? (x.filled_at || x.updated_at || x.submitted_at) : (x.submitted_at || x.created_at));
+    assert.equal(times[0], ui.tapeTime(stamps.sort().at(-1)), t + " first row is the newest");
+  }
+});
+
+test("5: the hero's drawdown chip shows the current drawdown, then the worst, each from its own figure (asserted on the hero)", () => {
+  const dd = X.crypto.dd;
+  assert.notEqual(ui.share(dd.currentPct, 2), ui.share(dd.maxPct, 2), "the fixture's current and worst drawdown differ");
+  const hero = view5.crypto.match(/<section class="hero[\s\S]*?<\/section>/)[0];
+  const m = hero.match(/drawdown <b><span class="num">([^<]*)<\/span> <span class="sub">worst ([^<]*)<\/span>/);
+  assert.ok(m, "the hero has the drawdown chip");
+  assert.equal(m[1], ui.share(dd.currentPct, 2));
+  assert.equal(m[2], ui.share(dd.maxPct, 2));
+});
+
+test("5: the daily loop's last line reads kept when the rule did not change, and before and after when it did", async () => {
+  const kept = text(view5.etf.match(/<button type="button" class="card dec loop[\s\S]*?<\/button>/)[0]);
+  assert.match(kept, /rule kept: strategy buyhold, symbol QQQ, vol_target 0\.15/);
+  assert.ok(!/before:/.test(kept));
+  const C = await load(ml("loop-decisions", (r) => (r.attempt_count === 2 ? { ...r, action: "changed", rule_after: { strategy: "buyhold", symbol: "QQQ", vol_target: 0.2 } } : r)));
+  const html = C.render("etf").html;
+  const card = html.match(/<button type="button" class="card dec loop[\s\S]*?<\/button>/)[0];
+  assert.match(card, /<span class="v ch">/);
+  const t = text(card);
+  assert.ok(t.includes("rule before: strategy buyhold, symbol QQQ, vol_target 0.15; after: strategy buyhold, symbol QQQ, vol_target 0.2"), t);
+  assert.ok(!/rule kept/.test(t));
+  assert.match(t, /Changed/);
+});
+
+// freshness: one panel of a card aged while the others stay live
+const aged = (state, name, freshness = "stale") => {
+  const s = JSON.parse(JSON.stringify(state));
+  s.panels[name] = { ...s.panels[name], freshness, grey: true, fetchedAt: s.panels[name].fetchedAt - 120000 };
+  return s;
+};
+const freshOfCard = (html, attr) => {
+  const i = html.indexOf(attr); assert.ok(i >= 0, "no " + attr);
+  const s = html.lastIndexOf("<section", i);
+  const open = html.slice(s, html.indexOf(">", s));
+  return { fresh: open.match(/data-fresh="(\w+)"/)[1], grey: /is-grey/.test(open), stamp: html.slice(html.indexOf('<span class="stamp', s), html.indexOf("</span></span>", html.indexOf('<span class="stamp', s))).match(/data-fresh="(\w+)"/)[1] };
+};
+const draw5 = (S, h) => page.renderView(VIEWS, h, S, {}).html;
+test("5: a card reads stale when ANY of its panels is stale, not only the first", () => {
+  // the decisions card reads [ledger, orders]: the second panel stale
+  const a = aged(L5.state, "orders"), h = draw5(a, "stock");
+  assert.deepEqual([freshOfCard(h, 'data-feed="stock"').fresh, freshOfCard(h, 'data-feed="stock"').stamp], ["stale", "stale"], "decisions card: the orders panel counts");
+  assert.ok(freshOfCard(h, 'data-feed="stock"').grey);
+  // the limits card reads [live orders fees bars ledger]: the LAST panel (the ledger) stale
+  const b = aged(L5.state, "ledger-stock"), hb = draw5(b, "stock");
+  assert.deepEqual([freshOfCard(hb, 'data-limits="stock"').fresh, freshOfCard(hb, 'data-limits="stock"').stamp], ["stale", "stale"], "limits card: the ledger panel counts");
+  // and the cards that do not read that panel stay live
+  assert.equal(freshOfCard(hb, 'data-tape-card="stock"').fresh, "live");
+  assert.equal(freshOfCard(hb, 'data-parts="stock"').fresh, "live");
+  // the tape card reads orders and only orders
+  const tp = draw5(a, "stock");
+  assert.equal(freshOfCard(tp, 'data-tape-card="stock"').fresh, "stale");
+  const lv = draw5(aged(L5.state, "live"), "stock");
+  assert.equal(freshOfCard(lv, 'data-tape-card="stock"').fresh, "live", "an aged live panel does not age the tape");
+  assert.equal(freshOfCard(lv, 'data-limits="stock"').fresh, "stale");
+  // the stamp's own words and time name the oldest panel
+  const f = ui.freshOf(a, ["ledger-stock", "orders"]);
+  assert.equal(f.state, "stale");
+  assert.equal(f.fetchedAt, a.panels.orders.fetchedAt, "the oldest decides the time");
+});
