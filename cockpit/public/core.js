@@ -863,10 +863,46 @@
   }
 
 
+
+  // ---------- real money (41.9, A18) ----------
+
+  var REAL_STALE_HOURS = 36;
+  // The three real-money tracks of ADR-0064, in the order of TRACKS. A slot is empty until a track goes live: no number.
+  var REAL_SLOTS = [
+    { track: "etf", name: "Daily ETF loop" },
+    { track: "stock", name: "Stock day trader" },
+    { track: "crypto", name: "Crypto day trader" }
+  ];
+
+  /** The page's view of the /api/real answer. `now` is epoch ms, ISO text or a Date (the caller supplies the clock).
+   *  Returns { accounts, empty, anyStale, staleAfterHours, slots }: each account is the answer's account plus
+   *  `ageHours` (null when its time cannot be read; a time in the future counts as 0) and `stale` (36 hours or more, or
+   *  unreadable). `empty` is true when there are no accounts: the page says nothing has been copied yet. `slots` is
+   *  always the three real-money tracks, each { track, name, empty: true, label: "not live" } and nothing else. */
+  function realView(realAnswer, now) {
+    var list = realAnswer && Array.isArray(realAnswer.accounts) ? realAnswer.accounts : [];
+    var n = toMs(now);
+    var accounts = list.map(function (a) {
+      var t = toMs(a && a.as_of_utc);
+      var age = n === n && t === t ? Math.max(0, n - t) / 3600000 : null;
+      var out = {};
+      Object.keys(a || {}).forEach(function (k) { out[k] = a[k]; });
+      out.ageHours = age;
+      out.stale = age === null || age >= REAL_STALE_HOURS;
+      return out;
+    });
+    return {
+      accounts: accounts, empty: accounts.length === 0, anyStale: accounts.some(function (a) { return a.stale; }),
+      staleAfterHours: REAL_STALE_HOURS,
+      slots: REAL_SLOTS.map(function (s) { return { track: s.track, name: s.name, empty: true, label: "not live" }; })
+    };
+  }
+
   return {
     TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
-    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
+    realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS
   };
 });
