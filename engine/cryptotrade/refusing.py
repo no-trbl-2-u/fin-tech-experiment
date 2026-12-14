@@ -16,6 +16,31 @@ cancelled, say) shows no new acceptance and is ignored; so is a not_received fin
 how a refused send is closed.
 
 Any raised send with another status or code, a 5xx, or no HTTP answer ends the run.
+
+The probe (chunk 37.23). While the state holds, `buy` is always refused. `refresh` sends one probe when the pot holds
+no coin (dust aside) and `probe_minutes` have passed since the run's last refused send: a limit buy, gtc, at half the
+coin's bid and worth about $10 there, under the client order id `cdt-probe-<UTC date>-<uuid8>`. A probe is never an
+entry: it has no decision record and the pot, the report and the weekly counts do not count it. Its ledger records,
+all with the pot's `broker` key:
+
+  order     {order: {symbol, side "buy", qty, est_price (the limit), asset_class "crypto", order_type "limit"},
+             client_order_id, sent_as "qty", type "limit", qty_str, limit_price, probe: true}     always written first
+  A send that raised (the usual way while the broker refuses):
+  note      {msg "submit outcome unknown", error, http_status, broker_code, request_id, broker_message,
+             client_order_id}                          in `state` it counts as kind "probe": count +1, `last` moves
+  A send Alpaca took (an order id came back):
+  note      {msg "order submitted, not yet filled", order_id, status, client_order_id}      ends the state
+  note      {msg "probe_accepted", order_id, client_order_id, symbol, limit_price, qty}    ends the state
+  note      cancel_requested, cancel_result, cancel_confirmed                               the adapter's own notes
+  note      {msg "probe_cancelled", order_id, client_order_id, symbol, status}              the cancel is confirmed
+         or {msg "probe_cancel_failed", order_id, client_order_id, symbol, reason}          `open_probes` lists it, and
+                                                      the next `refresh` and the flatten try the cancel again first
+         or {msg "probe_filled", order_id, client_order_id, symbol, filled_qty}             it filled before the cancel
+  fill      {..., probe: true}                          a probe that filled is a real fill and a real position
+  refusal   {..., probe: true}                          the governor, the stop flag or Alpaca refused it at once
+
+`open_probes(records, broker_name)` is every `probe_accepted` with no later `probe_cancelled`, `probe_filled` or
+`order_final` for the same order id.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -23,7 +48,8 @@ PROBE_MINUTES = 30
 NEEDED = 3
 CODE = "broker_refusing"
 UNKNOWN_MSG = "submit outcome unknown"
-_ACCEPT_MSGS = ("order submitted, not yet filled", "stop_placed")
+_ACCEPT_MSGS = ("order submitted, not yet filled", "stop_placed", "probe_accepted")
+PROBE_COID_PREFIX = "cdt-probe-"
 
 
 def _parse(ts):
@@ -41,6 +67,8 @@ def _iso(dt):
 def _kind(payload):
     """The kind of order an `order` record sent: "stop" (stop_limit or stop), else its side "buy" or "sell", else
     None (unreadable: it never blocks anything)."""
+    if payload.get("probe") is True:
+        return "probe"
     o = payload.get("order") if isinstance(payload.get("order"), dict) else {}
     t = payload.get("type") or o.get("order_type")
     if t in ("stop_limit", "stop"):
@@ -110,7 +138,7 @@ def state(records, broker_name, now, probe_minutes=PROBE_MINUTES, needed=NEEDED)
         probes.setdefault(sym, {})[kind] = _iso(t)
         next_try.setdefault(sym, {})[kind] = _iso(t + timedelta(minutes=probe_minutes))
     return {"http_status": hs, "broker_code": bc, "count": len(run), "since": run[0][1], "last": run[-1][1],
-            "probes": probes, "next_try": next_try}
+            "last_symbol": run[-1][2], "probes": probes, "next_try": next_try}
 
 
 def may_send(st, symbol, kind, now):
@@ -128,6 +156,25 @@ def last_probe_due(st, now, probe_minutes=PROBE_MINUTES):
     """True when `probe_minutes` have passed since the run's last refused send."""
     t = _parse(st["last"])
     return t is None or now >= t + timedelta(minutes=probe_minutes)
+
+
+def open_probes(records, broker_name):
+    """[{order_id, client_order_id, symbol}] for every `probe_accepted` of the pot not yet closed by a later
+    `probe_cancelled`, `probe_filled` or `order_final` with the same order id (chunk 37.23)."""
+    open_, order = {}, []
+    for r in records:
+        p = r.get("payload")
+        if r.get("kind") != "note" or not isinstance(p, dict) or p.get("broker") != broker_name:
+            continue
+        oid = p.get("order_id")
+        if p.get("msg") == "probe_accepted" and isinstance(oid, str) and oid:
+            if oid not in open_:
+                order.append(oid)
+            open_[oid] = {"order_id": oid, "client_order_id": p.get("client_order_id"), "symbol": p.get("symbol")}
+        elif p.get("msg") in ("probe_cancelled", "probe_filled", "order_final") and oid in open_:
+            del open_[oid]
+            order.remove(oid)
+    return [open_[o] for o in order]
 
 
 def public(st):
