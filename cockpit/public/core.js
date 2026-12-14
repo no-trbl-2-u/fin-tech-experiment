@@ -1,4 +1,4 @@
-/* Cockpit core (spec 41, chunk 41.2): the sums of the page, as pure functions.
+/* Cockpit core (spec 41, chunks 41.2 and 41.3): the sums of the page, as pure functions.
  *
  * No network, no DOM, no clock of its own, no dependency, no build step. One file that loads two ways:
  *   - in a browser as a classic script (<script src="core.js">): one global, `CockpitCore`;
@@ -219,7 +219,8 @@
   // ---------- replay and mark ----------
 
   /** One track's money from its orders. `fees`: the result of attributeFees over all orders, or raw fee rows.
-   *  opts: {ledger: records of this track (slippage references), takerBps: crypto fee when no row is there}.
+   *  opts: {ledger: records of this track (slippage references), takerBps: crypto fee when no row is there,
+   *  until: epoch ms, only fills before it count (days() uses it)}.
    *  Returns the state: {startUsd, cash, realized, feesUsd, slippageUsd, feeInRealized, slipInRealized, positions:
    *  [{symbol, qty, cost, avg, last, feeIn, slipIn}], closed: [...], problems: [...], estimatedFees, fills}.
    *  `realized` is net of fees and slippage (the pots' figure). A sell of more than is held is a problem and is
@@ -227,6 +228,7 @@
   function replay(orders, fees, startUsd, opts) {
     opts = opts || {};
     var fl = fillsOf(orders);
+    if (opts.until !== undefined) fl = fl.filter(function (f) { return Date.parse(f.filledAt) < opts.until; }); // days(): the state just before a boundary
     var fee = fees && fees.byFill ? fees : attributeFees(orders, fees);
     var slip = slippage(fl, opts.ledger);
     var cash = Number(startUsd), realized = 0, feesUsd = 0, slipUsd = 0, feeInReal = 0, slipInReal = 0;
@@ -317,8 +319,393 @@
     return { realized: realized, unrealized: unrealized, fees: fees, slippage: slip, total: total, cents: c };
   }
 
+  // ---------- days, returns, drawdown, the SPY yardstick (41.3, A6) ----------
+  //
+  // ONE BOUNDARY. 00:00 UTC, for every track. The equity "at" the boundary of day D is the state just BEFORE it: every
+  // fill with filledAt < D 00:00:00Z counted, nothing after.
+  // WHICH BAR MARKS A POSITION AT A BOUNDARY (the broker's /api/bars gives stock DAY bars and crypto HOUR bars):
+  //   - stock / ETF: the close of the latest day bar dated before D. A bar is dated by the first 10 characters of its
+  //     `t` (the broker stamps a day bar at the New York midnight, always the same UTC date). Mark = the last session's
+  //     close, which is right because the 00:00 UTC boundary falls after the New York close.
+  //   - crypto: the close of the latest hour bar that has ended by the boundary (t + 1 h <= B), so the bar that starts
+  //     at 23:00 the day before. Its close is the price at the boundary.
+  //   - no bar yet: the position is valued at its last fill price (source "fill", the same rule as mark()).
+  //   - A day with no bar of its own (a weekend or holiday for a stock, a gap in the hours for a coin) keeps the last
+  //     known price; the position says so (`carried: true`, `barAt` = the bar used) and so does the day.
+  // `to` defaults to the day after the last fill, so every fill sits inside some boundary.
+
+  function dayMs(day) { return Date.parse(day + "T00:00:00Z"); }
+  function addDays(day, n) { return new Date(dayMs(day) + n * 86400000).toISOString().slice(0, 10); }
+  function dayList(from, to) {
+    var out = [];
+    if (!from || !to) return out;
+    for (var d = from, n = 0; d <= to && n < 4000; d = addDays(d, 1), n++) out.push(d);
+    return out;
+  }
+
+  /** Bars as {symbol: [{t, ms, c, o}]} oldest first, from the /api/bars answer ({stock: {bars}, crypto: {bars}}), one
+   *  broker body ({bars}), or a plain {symbol: [bar]} map. */
+  function barIndex(bars) {
+    var out = {};
+    function add(map) {
+      Object.keys(map || {}).forEach(function (sym) {
+        var list = map[sym];
+        if (!Array.isArray(list)) return;
+        out[sym] = (out[sym] || []).concat(list.map(function (b) {
+          return { t: b.t, ms: Date.parse(b.t), c: num(b.c), o: num(b.o) };
+        }).filter(function (b) { return b.ms === b.ms && b.c > 0; }));
+        out[sym].sort(function (a, b) { return a.ms - b.ms; });
+      });
+    }
+    if (!bars) return out;
+    if (bars.stock || bars.crypto) { add(bars.stock && bars.stock.bars); add(bars.crypto && bars.crypto.bars); }
+    else if (bars.bars) add(bars.bars);
+    else add(bars);
+    return out;
+  }
+
+  /** The bar series for a symbol: {key, list}. A key with a slash (BTC/USD) is a coin, with hour bars; any other key is a
+   *  stock, with day bars. A position symbol is matched with or without the slash. */
+  function seriesFor(idx, symbol) {
+    var alt = symbol.indexOf("/") >= 0 ? symbol.replace("/", "") : symbol.length > 3 && symbol.slice(-3) === "USD" ? symbol.slice(0, -3) + "/USD" : symbol;
+    var key = idx[symbol] ? symbol : idx[alt] ? alt : null;
+    return key ? { key: key, list: idx[key] } : null;
+  }
+
+  /** The mark for `symbol` at boundary day D: {price, bar: bar t, carried} or null (no bar yet). */
+  function barMark(idx, symbol, day) {
+    var s = seriesFor(idx, symbol);
+    if (!s || !s.list.length) return null;
+    var b = dayMs(day), hit = null, i, list = s.list;
+    if (s.key.indexOf("/") >= 0) {
+      for (i = list.length - 1; i >= 0; i--) if (list[i].ms + 3600000 <= b) { hit = list[i]; break; }
+      return hit ? { price: hit.c, bar: hit.t, carried: hit.ms + 3600000 !== b } : null;
+    }
+    for (i = list.length - 1; i >= 0; i--) if (list[i].t.slice(0, 10) < day) { hit = list[i]; break; }
+    return hit ? { price: hit.c, bar: hit.t, carried: hit.t.slice(0, 10) !== addDays(day, -1) } : null;
+  }
+
+  /** Equity at each 00:00 UTC for ONE track. `orders`: that track's orders (attribute()), `fees`: attributeFees() over all
+   *  orders, `bars`: the /api/bars answer, `startUsd`, `opts`: {from, to ('YYYY-MM-DD', inclusive boundaries; pass the
+   *  same two for every track so the days line up), ledger, takerBps (as replay)}.
+   *  Returns [{day, t (ISO of the boundary), ms, equity, cash, value, carried (any position on a carried price),
+   *  marked (every position had a bar), positions: [{symbol, qty, price, source: 'bar'|'fill', carried, barAt}]}]. */
+  function days(orders, fees, bars, startUsd, opts) {
+    opts = opts || {};
+    var fl = fillsOf(orders);
+    var from = opts.from, to = opts.to;
+    if (!from && fl.length) from = utcDate(fl[0].filledAt);
+    if (!to && fl.length) to = addDays(utcDate(fl[fl.length - 1].filledAt), 1);
+    if (!from || !to) return [];
+    var idx = barIndex(bars), fee = fees && fees.byFill ? fees : attributeFees(orders, fees);
+    return dayList(from, to).map(function (day) {
+      var st = replay(orders, fee, startUsd, { ledger: opts.ledger, takerBps: opts.takerBps, until: dayMs(day) });
+      var carried = false, allMarked = true, value = 0;
+      var positions = st.positions.map(function (p) {
+        var m = barMark(idx, p.symbol, day), px = m ? m.price : p.last;
+        if (!m) allMarked = false;
+        if (m && m.carried) carried = true;
+        value += p.qty * px;
+        return { symbol: p.symbol, qty: p.qty, price: px, source: m ? "bar" : "fill", carried: m ? m.carried : false, barAt: m ? m.bar : null };
+      });
+      return { day: day, t: day + "T00:00:00Z", ms: dayMs(day), equity: st.cash + value, cash: st.cash, value: value,
+               carried: carried, marked: allMarked, positions: positions };
+    });
+  }
+
+  /** SPY bought with `startUsd` at the open of the first SPY day bar dated on or after `firstDay`, and held: the
+   *  yardstick (ADR-0018). Same boundaries and the same bar rule as days(). Before the buy the equity is `startUsd`.
+   *  opts: {to (default the day after the last SPY bar), symbol (default 'SPY')}.
+   *  Returns [{day, t, ms, equity, shares, price, held, carried, barAt}] ([] when there is no bar to buy at). */
+  function spyHold(bars, startUsd, firstDay, opts) {
+    opts = opts || {};
+    var sym = opts.symbol || "SPY", idx = barIndex(bars), s = idx[sym] || [];
+    var buy = null, i;
+    for (i = 0; i < s.length; i++) if (s[i].t.slice(0, 10) >= firstDay) { buy = s[i]; break; }
+    if (!buy || !(buy.o > 0)) return [];
+    var buyDay = buy.t.slice(0, 10), shares = Number(startUsd) / buy.o;
+    var to = opts.to || addDays(s[s.length - 1].t.slice(0, 10), 1);
+    return dayList(firstDay, to).map(function (day) {
+      var row = { day: day, t: day + "T00:00:00Z", ms: dayMs(day), equity: Number(startUsd), shares: shares, price: buy.o, held: false, carried: false, barAt: null, boughtOn: buyDay };
+      if (day <= buyDay) return row;
+      var m = barMark(idx, sym, day);
+      if (m) { row.equity = shares * m.price; row.price = m.price; row.held = true; row.carried = m.carried; row.barAt = m.bar; }
+      return row;
+    });
+  }
+
+  function flowDay(f, dayRows) {
+    if (f.day) return f.day;
+    var ms = Date.parse(f.at);               // an instant: it belongs to the first boundary at or after it
+    for (var i = 0; i < dayRows.length; i++) if (dayRows[i].ms >= ms) return dayRows[i].day;
+    return null;
+  }
+
+  /** Time-weighted return over the rows of days(). `flows`: money put in (+) or taken out (-) by the owner,
+   *  [{day: 'YYYY-MM-DD', usd}] or [{at: ISO, usd}]. A flow dated D is in the equity AT boundary D (it arrives at its
+   *  start), so the period that ends at D is measured on (equity_D - flow) over equity_(D-1); the flow earns nothing in
+   *  the period it arrives and is in the base of the next. Sub-period returns are chained: (1+r1)(1+r2)... - 1.
+   *  A deposit therefore leaves the return of the same period unchanged. A period whose start equity is not above 0
+   *  is skipped and listed in `problems`.
+   *  Returns {value (fraction), pct, from, to, series: [{day, r, flow, cum}], problems}. */
+  function twr(dayRows, flows) {
+    var rows = dayRows || [], by = {}, problems = [];
+    (flows || []).forEach(function (f) {
+      var d = flowDay(f, rows);
+      if (d === null) { problems.push("flow after the last day: " + (f.at || f.day)); return; }
+      by[d] = (by[d] || 0) + Number(f.usd);
+    });
+    var cum = 1, series = [];
+    for (var i = 1; i < rows.length; i++) {
+      var prev = rows[i - 1].equity, flow = by[rows[i].day] || 0, r = 0;
+      if (prev > 0) r = (rows[i].equity - flow) / prev - 1;
+      else problems.push("equity at " + rows[i - 1].day + " is not above 0: period skipped");
+      cum *= 1 + r;
+      series.push({ day: rows[i].day, r: r, flow: flow, cum: cum - 1 });
+    }
+    return { value: cum - 1, pct: (cum - 1) * 100, from: rows.length ? rows[0].day : null, to: rows.length ? rows[rows.length - 1].day : null, series: series, problems: problems };
+  }
+
+  /** Drawdown of an equity series (rows with `equity`, `day`): the percent and dollars below the running peak.
+   *  Returns {series: [{day, equity, peak, ddPct, ddUsd}], maxPct, maxUsd, maxDay, currentPct, currentUsd, peak, peakDay}.
+   *  The first row is the first peak, so a series that only rises has a drawdown of 0. */
+  function drawdown(dayRows) {
+    var rows = dayRows || [], peak = -Infinity, peakDay = null, maxPct = 0, maxUsd = 0, maxDay = null, series = [];
+    rows.forEach(function (r) {
+      if (r.equity > peak) { peak = r.equity; peakDay = r.day; }
+      var usd = Math.max(0, peak - r.equity), pct = peak > 0 ? usd / peak * 100 : 0;
+      if (pct > maxPct) { maxPct = pct; maxDay = r.day; }
+      if (usd > maxUsd) maxUsd = usd;
+      series.push({ day: r.day, equity: r.equity, peak: peak, ddPct: pct, ddUsd: usd });
+    });
+    var last = series.length ? series[series.length - 1] : null;
+    return { series: series, maxPct: maxPct, maxUsd: maxUsd, maxDay: maxDay, currentPct: last ? last.ddPct : 0,
+             currentUsd: last ? last.ddUsd : 0, peak: series.length ? peak : null, peakDay: peakDay };
+  }
+
+  // ---------- freshness ----------
+
+  var LIVE_UNDER_SEC = 60, DEAD_FROM_SEC = 300;   // the spec's three ages: live under 60 s, stale from 60 s, dead from 5 min
+
+  function toMs(x) {
+    if (x === null || x === undefined) return NaN;
+    if (typeof x === "number") return x;
+    if (x instanceof Object && typeof x.getTime === "function") return x.getTime();
+    return Date.parse(x);
+  }
+
+  /** 'live' (under 60 s old), 'stale' (60 s up to 5 min), 'dead' (5 min and more, or never fetched, or a time that cannot
+   *  be read). `now` and `fetchedAt` are epoch ms, ISO text or a Date; the caller supplies the clock. A fetchedAt in
+   *  the future (a skewed clock) counts as age 0. */
+  function freshness(now, fetchedAt) {
+    var n = toMs(now), f = toMs(fetchedAt);
+    if (!(n === n) || !(f === f)) return "dead";
+    var age = Math.max(0, n - f) / 1000;
+    return age < LIVE_UNDER_SEC ? "live" : age < DEAD_FROM_SEC ? "stale" : "dead";
+  }
+
+  // ---------- limits (41.3, A7) ----------
+  //
+  // No limit value lives here: every limit is read from `limits` (cockpit/public/limits.json, written from the config
+  // files). Only the way each is MEASURED is code, and it follows the engine:
+  //
+  // DAILY ETF TRACK ('etf'): engine/governor.py is handed the WHOLE PAPER ACCOUNT (engine/alpaca_adapter.py
+  //   _account_state), not the $2,000 slice (chunk 24.8 is held on ADR-0046). So every row of this track is measured on
+  //   the account (equity, last_equity, the account's positions) and says `accountWide: true, measuredOn: 'account'`.
+  //   permanent_stop_usd   max(0, deposited - account equity) against limits.account.permanent_stop_usd. `deposited` is
+  //                        the daily run's --deposited-usd, not in any config file: pass it as state.depositedUsd or
+  //                        the row has no value (status 'unknown').
+  //   daily_loss_stop_pct  max(0, last_equity - equity) in dollars against equity * pct / 100.
+  //   derisk_/halt_drawdown_pct   percent below the equity peak (the largest `safety_peak` note of the ledger).
+  //   max_position_pct     the account position with the least room (index ETFs and BTC/ETH have a 100% cap).
+  //   max_order_pct        the largest order created today, as a percent of equity.
+  //   max_orders_per_day   the track's orders created today (UTC).
+  //   risk_per_trade_pct   needs an order stop; the daily loop's orders carry none, so no value.
+  // STOCK and CRYPTO POTS: each limit is measured on the pot (the pot's own equity from mark()), as engine/daytrade/pot.py
+  //   and engine/cryptotrade/pot.py do. Day-start equity = the days() row of today's 00:00 UTC (the crypto pot's own day;
+  //   the stock pot's day is the New York day, so its figure is an approximation, `dayBasis: 'utc'`). The peak is the
+  //   largest of the start, every days() equity and the equity now (the pots also look at every fill, so a peak between
+  //   two boundaries can be missed: `peakBasis: 'days'`). The de-risk scaling of a cap applies while the percent below
+  //   the peak is at or over derisk_drawdown_pct (the pots' hysteresis down to derisk_resume_pct is not replayed).
+  //   stock: max_position_usd (scaled by equity / pot_usd and the de-risk factor, ADR-0051).
+  //   crypto: max_position_pct of equity (scaled by the de-risk factor).
+  //   both: daily_loss_stop_pct, derisk_/halt_drawdown_pct, risk_per_trade_pct (the largest planned loss, qty * (entry -
+  //   stop), of today's ledger decisions, in dollars against equity * pct / 100), max_trades_per_day (null in the config
+  //   = no cap, status 'none').
+  // LATCHES come only from ledger notes (engine/safety.py): `safety_latch_set` / `safety_latch_cleared` with
+  //   latch 'permanent_stop' or 'halt', and `safety_derisk_on` / `safety_derisk_off`. The last note of each kind wins;
+  //   a note with a `broker` of another track is ignored (one with no broker counts, as in the pots). The pots read only
+  //   the halt latch, so only a halt note counts on a pot. A latch is listed only when a note says it stands.
+  // STATUS of a row: 'breached' at or over the limit (over, for per-order caps), 'near' from `nearFrac` (default 0.8,
+  //   a display choice) of the limit, 'ok', 'none' (no cap), 'unknown' (no value to measure).
+
+  var LATCH_KINDS = { permanent_stop: 1, halt: 1 };
+
+  function symKey(sym) { return String(sym).replace("/", "").toUpperCase(); }
+
+  /** The standing latches from a ledger's notes: {standing: [{kind, state, at, why}], log: [{kind, state, at}], peak}. */
+  function latchesFrom(ledger, broker, onlyHalt) {
+    var last = {}, log = [], peak = null;
+    (ledger || []).forEach(function (r) {
+      if (!r || r.kind !== "note" || !r.payload) return;
+      var p = r.payload;
+      if (p.broker !== undefined && broker && p.broker !== broker) return;
+      var kind = null, state = null;
+      if (p.msg === "safety_latch_set" && LATCH_KINDS[p.latch]) { kind = p.latch; state = "set"; }
+      else if (p.msg === "safety_latch_cleared" && LATCH_KINDS[p.latch]) { kind = p.latch; state = "cleared"; }
+      else if (p.msg === "safety_derisk_on") { kind = "derisk"; state = "on"; }
+      else if (p.msg === "safety_derisk_off") { kind = "derisk"; state = "off"; }
+      else if (p.msg === "safety_peak" && num(p.peak_equity) > 0) { if (peak === null || num(p.peak_equity) > peak) peak = num(p.peak_equity); return; }
+      if (!kind || (onlyHalt && kind !== "halt")) return;
+      last[kind] = { kind: kind, state: state, at: r.ts_utc || null, why: p.why || p.reason || null };
+      log.push({ kind: kind, state: state, at: r.ts_utc || null });
+    });
+    var standing = Object.keys(last).map(function (k) { return last[k]; }).filter(function (x) { return x.state === "set" || x.state === "on"; });
+    return { standing: standing, log: log, peak: peak };
+  }
+
+  function orderNotional(o) {
+    var n = num(o.notional);
+    if (n > 0) return n;
+    var q = num(o.filled_qty), px = num(o.filled_avg_price);
+    if (q > 0 && px > 0) return q * px;
+    q = num(o.qty); px = num(o.limit_price);
+    return q > 0 && px > 0 ? q * px : 0;
+  }
+
+  function mkRow(o, nearFrac) {
+    var v = o.value === undefined ? null : o.value, l = o.limit === undefined ? null : o.limit;
+    var r = { key: o.key, label: o.label, unit: o.unit, value: v, limit: l, distance: null, distanceUsd: null, distancePct: null,
+              status: "unknown", measuredOn: o.measuredOn, accountWide: !!o.accountWide, symbol: o.symbol || null,
+              latched: !!o.latched, note: o.note || null };
+    if (l === null || l === undefined) { r.status = v === null ? "unknown" : "none"; r.limit = null; if (o.noCap) r.status = "none"; return r; }
+    if (v === null) return r;
+    r.distance = l - v;
+    r.distancePct = l > 0 ? r.distance / l * 100 : null;
+    r.distanceUsd = o.unit === "usd" ? r.distance : o.usdPerUnit !== undefined ? r.distance * o.usdPerUnit : null;
+    var over = o.strict ? v > l + 1e-9 : v >= l - 1e-9;
+    r.status = over || o.latched ? "breached" : l > 0 && v / l >= nearFrac ? "near" : "ok";
+    return r;
+  }
+
+  /** The limits of one track beside their values now. `state`: {track: 'etf'|'stock'|'crypto', now (ms or ISO),
+   *  orders (this track's orders), days (this track's days() rows), marked (mark() result: required for stock and crypto),
+   *  account ({equity, last_equity, positions: [{symbol, market_value, asset_class}]} from /api/live: required for etf),
+   *  depositedUsd (etf permanent stop)}. `limits`: the parsed limits.json. `ledger`: that track's ledger records.
+   *  Returns {track, measuredOn: 'account'|'pot', accountWide, equity, peakEquity, peakBasis, drawdownPct, dayBasis,
+   *  rows: [{key, label, unit: 'usd'|'pct'|'count', value, limit, distance (limit - value, same unit), distanceUsd,
+   *  distancePct (room left as a percent of the limit), status, measuredOn, accountWide, symbol, latched, note}],
+   *  latches: [{kind, state, at, why}] (standing only), latchLog, problems}. */
+  function limitsView(state, limits, ledger, opts) {
+    opts = opts || {};
+    var nearFrac = opts.nearFrac > 0 ? opts.nearFrac : 0.8;
+    var track = state.track, isEtf = track === "etf", problems = [];
+    if (TRACKS.indexOf(track) < 0) throw new Error("limitsView: track must be one of " + TRACKS.join(", "));
+    var cfg = isEtf ? null : limits[track], acc = limits.account, ddl = isEtf ? limits.drawdown : cfg;
+    var broker = isEtf ? (limits.etf && limits.etf.broker) : cfg.broker;
+    var measuredOn = isEtf ? "account" : "pot";
+    var nowMs = toMs(state.now), today = nowMs === nowMs ? new Date(nowMs).toISOString().slice(0, 10) : null;
+    var lat = latchesFrom(ledger, broker, !isEtf);   // the pots write and read only the halt latch (engine/daytrade/pot.py)
+    var A = state.account || {}, M = state.marked || null;
+    var equity = isEtf ? num(A.equity) : (M ? M.equity : NaN);
+    if (!(equity === equity)) { problems.push(isEtf ? "no account equity" : "no marked state"); equity = null; }
+    var rows = state.days || [];
+    var peak = null, peakBasis = isEtf ? "ledger" : "days";
+    if (isEtf) peak = lat.peak;
+    else {
+      peak = cfg.pot_usd;
+      rows.forEach(function (r) { if (r.equity > peak) peak = r.equity; });
+      if (equity !== null && equity > peak) peak = equity;
+    }
+    if (isEtf && equity !== null && peak !== null && equity > peak) peak = equity;
+    var ddPct = equity !== null && peak > 0 ? Math.max(0, Math.round((peak - equity) / peak * 100 * 1e9) / 1e9) : 0;
+    var deriskOn = ddPct >= ddl.derisk_drawdown_pct || lat.standing.some(function (x) { return x.kind === "derisk"; });
+    var latched = function (k) { return lat.standing.some(function (x) { return x.kind === k; }); };
+    var out = [];
+    function add(o) { o.measuredOn = measuredOn; o.accountWide = isEtf; out.push(mkRow(o, nearFrac)); }
+    var eq = equity === null ? 0 : equity;
+    var created = (state.orders || []).filter(function (o) {
+      if (!today || !o.created_at) return false;
+      return (track === "stock" ? nyDate(o.created_at) : utcDate(o.created_at)) === today;
+    });
+    var dayStart = null;
+    rows.forEach(function (r) { if (r.day === today) dayStart = r.equity; });
+
+    if (isEtf) {
+      var dep = state.depositedUsd === undefined || state.depositedUsd === null ? null : Number(state.depositedUsd);
+      add({ key: "permanent_stop_usd", label: "Permanent stop (loss since deposit)", unit: "usd", limit: acc.permanent_stop_usd,
+            value: dep === null || equity === null ? null : Math.max(0, dep - equity), latched: latched("permanent_stop"),
+            note: dep === null ? "the deposited amount (the daily run's --deposited-usd) was not given" : null });
+      add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * acc.daily_loss_stop_pct / 100,
+            value: equity === null || !(num(A.last_equity) >= 0) ? null : Math.max(0, num(A.last_equity) - equity),
+            note: acc.daily_loss_stop_pct + "% of account equity" });
+    } else {
+      add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * cfg.daily_loss_stop_pct / 100,
+            value: equity === null || dayStart === null ? null : Math.max(0, dayStart - equity),
+            note: cfg.daily_loss_stop_pct + "% of the pot's equity" + (track === "stock" ? " (day taken as the UTC day)" : "") });
+    }
+    add({ key: "derisk_drawdown_pct", label: "De-risk (below the peak)", unit: "pct", limit: ddl.derisk_drawdown_pct,
+          value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("derisk"),
+          note: peak === null ? "no equity peak on record" : null });
+    add({ key: "halt_drawdown_pct", label: "Halt (below the peak)", unit: "pct", limit: ddl.halt_drawdown_pct,
+          value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("halt"),
+          note: peak === null ? "no equity peak on record" : null });
+
+    if (isEtf) {
+      var best = null;
+      var exSt = {}, exCo = {};
+      (acc.index_etf_symbols || []).forEach(function (x) { exSt[symKey(x)] = 1; });
+      (acc.crypto_exempt_symbols || []).forEach(function (x) { exCo[symKey(x)] = 1; });
+      (A.positions || []).forEach(function (p) {
+        var mv = Math.abs(num(p.market_value)), cls = p.asset_class;
+        if (!(mv >= 0) || !(eq > 0)) return;
+        var exempt = (cls === "us_equity" && exSt[symKey(p.symbol)]) || (cls === "crypto" && exCo[symKey(p.symbol)]);
+        var cap = exempt ? 100 : acc.max_position_pct, share = mv / eq * 100;
+        if (!best || cap - share < best.cap - best.share) best = { symbol: p.symbol, share: share, cap: cap };
+      });
+      add({ key: "max_position_pct", label: "Largest position (share of equity)", unit: "pct", limit: best ? best.cap : acc.max_position_pct,
+            value: best ? best.share : (equity === null ? null : 0), symbol: best ? best.symbol : null, usdPerUnit: eq / 100, strict: true,
+            note: best && best.cap === 100 ? "exempt symbol: capped at 100%" : null });
+      var big = 0;
+      created.forEach(function (o) { big = Math.max(big, orderNotional(o)); });
+      add({ key: "max_order_pct", label: "Largest order today (share of equity)", unit: "pct", limit: acc.max_order_pct,
+            value: equity === null || !(eq > 0) ? null : big / eq * 100, usdPerUnit: eq / 100, strict: true });
+      add({ key: "max_orders_per_day", label: "Orders today", unit: "count", limit: acc.max_orders_per_day, value: created.length });
+      add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * acc.risk_per_trade_pct / 100, value: null, strict: true,
+            note: "the daily loop's orders carry no stop, so there is nothing to measure" });
+    } else {
+      var f = deriskOn ? cfg.derisk_exposure_factor : 1;
+      var biggest = null;
+      (M ? M.positions : []).forEach(function (p) { if (!biggest || p.value > biggest.value) biggest = p; });
+      if (track === "stock") {
+        add({ key: "max_position_usd", label: "Largest position", unit: "usd", limit: cfg.max_position_usd * Math.max(0, eq) / cfg.pot_usd * f,
+              value: equity === null ? null : (biggest ? biggest.value : 0), symbol: biggest ? biggest.symbol : null, strict: true,
+              note: "scales with the pot's equity (ADR-0051)" + (deriskOn ? " and the de-risk factor" : "") });
+      } else {
+        add({ key: "max_position_pct", label: "Largest position (share of equity)", unit: "pct", limit: cfg.max_position_pct * f,
+              value: equity === null || !(eq > 0) ? null : (biggest ? biggest.value / eq * 100 : 0), symbol: biggest ? biggest.symbol : null,
+              usdPerUnit: eq / 100, strict: true, note: deriskOn ? "cut by the de-risk factor" : null });
+      }
+      var risk = null;
+      (ledger || []).forEach(function (r) {
+        if (!r || r.kind !== "decision" || !r.payload || !today || String(r.ts_utc || "").slice(0, 10) !== today) return;
+        var p = r.payload, d = p.decision || {}, q = num(p.qty), entry = num(d.entry), stop = num(d.stop);
+        if (q > 0 && entry > 0 && stop > 0) risk = Math.max(risk === null ? 0 : risk, q * Math.abs(entry - stop));
+      });
+      add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * cfg.risk_per_trade_pct / 100, value: risk, strict: true,
+            note: risk === null ? "no decision with a stop today" : cfg.risk_per_trade_pct + "% of the pot's equity" });
+      var buys = created.filter(function (o) { return o.side === "buy"; }).length;
+      add({ key: "max_trades_per_day", label: "Trades today", unit: "count", limit: cfg.max_trades_per_day, value: buys, noCap: cfg.max_trades_per_day === null || cfg.max_trades_per_day === undefined,
+            note: cfg.max_trades_per_day === null ? "the config sets no daily cap" : null });
+    }
+    return { track: track, measuredOn: measuredOn, accountWide: isEtf, equity: equity, peakEquity: peak, peakBasis: peakBasis,
+             drawdownPct: ddPct, dayBasis: isEtf ? "account last_equity" : "utc", rows: out, latches: lat.standing, latchLog: lat.log, problems: problems };
+  }
+
   return {
     TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
-    attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts
+    attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
+    barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC
   };
 });
