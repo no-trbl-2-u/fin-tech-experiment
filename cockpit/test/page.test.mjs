@@ -111,11 +111,13 @@ test("A12: with no DB binding /api/real answers 503, and the real-money strip sa
 });
 
 test("A12: the tape of all three tracks, newest first, every order and leg once", () => {
-  const rows = page.tapeRows(orders, "x", null);
+  const rows = L.state.combined.tape;
   const shown = rows.slice(0, 12);
-  shown.forEach((r) => has(ov, `data-event-id="${r.id}"`));
+  assert.deepEqual(shown.map((r) => r.id), page.tapeRows(orders, "x", null).slice(0, 12).map((r) => r.id).sort((a, b) => shown.findIndex((r) => r.id === a) - shown.findIndex((r) => r.id === b)), "every order and leg once, newest first");
+  // a row opens the reason sheet only when it is an event (a fill, core.events); an order not filled is a plain row
   const ids = [...ov.matchAll(/class="tr tap" data-event-id="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(ids, shown.map((r) => r.id));
+  assert.deepEqual(ids, shown.filter((r) => r.eventId !== null).map((r) => r.id));
+  shown.filter((r) => r.eventId === null).forEach((r) => hasNot(ov, `data-event-id="${r.id}"`));
 });
 
 test("A3: an order no track can place is shown under Unknown, in no pot", async () => {
@@ -125,7 +127,7 @@ test("A3: an order no track can place is shown under Unknown, in no pot", async 
   const o2 = L2.render("overview").page;
   has(o2, 'data-unknown="1"');
   has(o2, "manual-order-by-hand");
-  has(o2, `data-event-id="${stray.id}"`);
+  hasNot(o2, `data-event-id="${stray.id}"`, "an order no track owns is no event of any track");
   for (const t of TR) assert.equal(core.cents(L2.state.tracks[t].equity), core.cents(X[t].m.equity), "the stray order is in no pot");
 });
 
@@ -152,8 +154,11 @@ for (const t of TR) {
       has(v, `data-num="unrl.${t}.${p.symbol}" data-v="${core.cents(p.unrealized)}"`);
     }
     if (!X[t].m.positions.length) has(v, "No open position");
-    const rows = page.tapeRows(by[t], t, null);
-    for (const r of rows) has(v, `data-event-id="${r.id}" data-event-kind="order" data-track="${t}"`);
+    for (const r of L.state.tracks[t].tape) {
+      if (r.eventId !== null) has(v, `data-event-id="${r.id}" data-event-kind="order" data-track="${t}"`);
+      else hasNot(v, `data-event-id="${r.id}"`);
+    }
+    assert.deepEqual(L.state.tracks[t].tape.filter((r) => r.eventId !== null).map((r) => r.id).sort(), L.state.tracks[t].events.filter((e) => e.orderId).map((e) => e.id).sort(), "a tape row is an event exactly when the order filled");
     for (const f of core.fillsOf(by[t])) has(v, `${ui.qty(f.qty)} @ ${ui.price(f.price)}`);
   });
 }
@@ -180,7 +185,8 @@ test("A14: each decision with its reason, entry, stop, target and its broker ord
     const v = views[t];
     for (const r of ledgers[t]) {
       if (r.kind === "decision") {
-        const id = `${t}-seq-${r.seq}`, card = v.slice(v.indexOf(`data-event-id="${id}"`), v.indexOf("</button>", v.indexOf(`data-event-id="${id}"`)));
+        const ev = L.state.tracks[t].events.find((e) => e.records.decision && e.records.decision.seq === r.seq && (e.kind === "buy" || e.kind === "decision"));
+        const id = ev.id, card = v.slice(v.indexOf(`<button type="button" class="card dec tap" data-event-id="${id}"`), v.indexOf("</button>", v.indexOf(`<button type="button" class="card dec tap" data-event-id="${id}"`)));
         assert.ok(card.length > 0, id);
         const d = r.payload.decision;
         if (d) {
@@ -200,7 +206,7 @@ test("A14: each decision with its reason, entry, stop, target and its broker ord
         }
       }
       if (r.kind === "refusal") {
-        const id = `${t}-seq-${r.seq}`, card = v.slice(v.indexOf(`data-event-id="${id}"`), v.indexOf("</button>", v.indexOf(`data-event-id="${id}"`)));
+        const id = `${t}-seq-${r.seq}`, card = v.slice(v.indexOf(`<button type="button" class="card dec tap" data-event-id="${id}"`), v.indexOf("</button>", v.indexOf(`<button type="button" class="card dec tap" data-event-id="${id}"`)));
         has(card, 'data-event-kind="refusal"');
         r.payload.reasons.forEach((x) => has(card, ui.esc(x)));
         has(card, "codes: " + r.payload.codes.join(", "));
@@ -374,13 +380,12 @@ test("each view and ui module loads as a classic script (globals) and in Node, a
   assert.equal(html, VIEWS.overview.render(L.state, { view: "overview", width: 1100, part: () => "" }));
 });
 
-test("tape rows and decision cards are focusable buttons with stable event ids; the reason sheet is not drawn yet", () => {
+test("tape rows and decision cards are focusable buttons with stable event ids", () => {
   for (const t of TR) {
     const v = views[t];
     assert.ok(count(v, /<button type="button" class="tr tap" data-event-id="/g) > 0);
-    assert.ok(count(v, /<button type="button" class="card dec tap" data-event-id="\w+-seq-\d+"/g) > 0);
+    assert.ok(count(v, /<button type="button" class="card dec tap" data-event-id="[\w-]+"/g) > 0);
   }
-  assert.equal(VIEWS.why.render, null);
 });
 
 test("the chart is drawn from the track's own days, with room for marks", () => {

@@ -3,9 +3,9 @@
   "app": ".",
   "boards": {
     "Main": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/overview.js"],
-    "Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js"],
+    "Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js", "cockpit/public/marks.js"],
     "Phone-Overview": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/overview.js"],
-    "Phone-Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js"],
+    "Phone-Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js", "cockpit/public/marks.js"],
     "Trends": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/trends.js", "cockpit/public/chart.js"],
     "Architecture": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/architecture.js", "cockpit/public/architecture.json"],
     "Real": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/real.js", "cockpit/public/views/real-strip.js"],

@@ -45,6 +45,7 @@
     var x0 = spec.x && isFinite(spec.x.from) ? spec.x.from : Math.min.apply(null, xs.length ? xs : [0]);
     var x1 = spec.x && isFinite(spec.x.to) ? spec.x.to : Math.max.apply(null, xs.length ? xs : [1]);
     if (spec.zero) ys.push(0);
+    ((spec.layers && spec.layers.levels) || []).forEach(function (l) { if (isFinite(l.v)) ys.push(l.v); });   // level lines (marks chunk) keep their value inside the axis
     var lo = Math.min.apply(null, ys.length ? ys : [0]), hi = Math.max.apply(null, ys.length ? ys : [1]);
     var pad = (hi - lo || Math.abs(hi) || 1) * 0.14;
     lo -= pad; hi += pad;

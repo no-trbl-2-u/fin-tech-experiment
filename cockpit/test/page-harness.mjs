@@ -14,6 +14,7 @@ const require = createRequire(import.meta.url);
 export const core = require(path.join(PUB, "core.js"));
 export const ui = require(path.join(PUB, "ui.js"));
 export const chart = require(path.join(PUB, "chart.js"));
+export const marks = require(path.join(PUB, "marks.js"));
 export const page = require(path.join(PUB, "page.js"));
 const { createPoller } = require(path.join(PUB, "poller.js"));
 export const limits = JSON.parse(readFileSync(path.join(PUB, "limits.json"), "utf8"));
@@ -45,11 +46,12 @@ export async function load(opts = {}) {
   const lim = opts.limits === undefined ? limits : opts.limits;
   const first = page.assemble(poller.all(), lim, clock.now(), { extraOrders: opts.extraOrders });
   if (first.wantBars) poller.setParams("bars", first.wantBars);
+  if (first.wantIntraday) poller.setParams("bars-intraday", first.wantIntraday);
   await flush();
   clock.t += opts.ageMs === undefined ? 5000 : opts.ageMs;
   const state = page.assemble(poller.all(), lim, clock.now(), { extraOrders: opts.extraOrders, limitsError: lim ? null : { message: "limits.json: HTTP 404" } });
-  const render = (hash, width = 1100) => {
-    const out = page.renderView(VIEWS, hash, state, { width });
+  const render = (hash, width = 1100, ui) => {
+    const out = page.renderView(VIEWS, hash, state, { width, ui });
     return { ...out, page: out.checks + out.html };
   };
   return { state, poller, clock, render, wantBars: first.wantBars };

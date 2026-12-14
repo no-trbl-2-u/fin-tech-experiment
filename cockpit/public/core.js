@@ -898,11 +898,183 @@
     };
   }
 
+  // ---------- events: the one list the chart, the tape and the decision cards agree on (marks chunk, A?marks) ----------
+
+  /** The ledger notes that are an agent's own act and so a mark of their own. Every other note (stop_placed, order_final,
+   *  dry_run, a latch ...) is the bookkeeping of an order and rides on that order's event. */
+  var NOTE_MSGS = ["target_sell"];
+
+  function recSeq(r, i) { return r && r.seq !== undefined && r.seq !== null ? r.seq : i + 1; }
+  function isoOf(t) { var ms = Date.parse(t); return ms === ms ? new Date(ms).toISOString() : null; }
+  function isStopTyped(o) { var t = o && (o.type || o.order_type); return t === "stop" || t === "stop_limit" || t === "trailing_stop"; }
+  /** A client_order_id with its `-stop` tail taken off: the id of the order a crypto stop belongs to. */
+  function baseCoid(id) { return typeof id === "string" ? id.replace(/-stop$/, "") : id; }
+  /** What the id itself says about an order, nothing more: "stop" (`...-stop`), "flatten" (`-f-`), "sell" (`-sell-`) or null. */
+  function idSuffix(id) {
+    if (typeof id !== "string") return null;
+    if (/-stop$/.test(id)) return "stop";
+    if (/-f-/.test(id)) return "flatten";
+    if (/-sell-/.test(id)) return "sell";
+    return null;
+  }
+
+  /** One ordered list (oldest first) of what happened on ONE track, from its broker orders and its ledger records.
+   *    events(orders, ledger, opts) -> [event]
+   *    orders: that track's top-level broker orders (core.attribute), legs nested; ledger: that track's ledger records.
+   *    opts: {track ('etf'|'stock'|'crypto'; stamps the events and builds the ids of ledger events), closed (replay().closed:
+   *           the realized result of each closing fill)}.
+   *  event = {id (stable), kind: "buy"|"sell"|"stop_out"|"refusal"|"note"|"decision", at (UTC ISO), track, symbol, side?, qty?,
+   *    price?, pnl? (realized, a closing fill only), orderId?, parentOrderId?, clientOrderId?, decisionCoid?, leg? ("stop_loss"|
+   *    "take_profit"|null), suffix? (what the id says: "stop"|"flatten"|"sell"|null), from ("broker"|"ledger"), ledgerSeqs: [..],
+   *    records: {order, parentOrder, decision, ledgerOrder, fill, refusal, note, related: [bookkeeping notes]}}.
+   *  A fill is one event: "buy" for a buy, "stop_out" for a sell by a stop order (a filled stop or stop-limit order or leg,
+   *  a `-stop` client_order_id, or a ledger fill whose `leg` is stop_loss), "sell" for any other sell. Each ledger refusal and
+   *  each agent note (NOTE_MSGS) is one event; a decision whose order never filled is a "decision" event. The id of a fill
+   *  is the broker's order (or leg) id; of the others '<track>-seq-<ledger seq>'. Records join by client_order_id (a crypto
+   *  stop is '<parent>-stop', a stock bracket leg rides with its parent); the daily loop's decision, which has no
+   *  client_order_id, joins to the ledger `order` line that follows it with the same symbol and signal date. */
+  function events(orders, ledger, opts) {
+    opts = opts || {};
+    var track = opts.track || null, recs = (ledger || []).filter(function (r) { return r && typeof r === "object" && r.payload; });
+    var closedBy = {};
+    (opts.closed || []).forEach(function (c) { closedBy[c.key] = (closedBy[c.key] || 0) + c.pnl; });
+
+    // ledger side
+    var decisions = {}, ledgerOrders = {}, ledgerFills = [], notes = [], decisionRecs = [];
+    recs.forEach(function (r, i) {
+      var p = r.payload, kind = r.kind;
+      if (kind === "decision") {
+        var coid = p.client_order_id || null, o = p.intended_orders && p.intended_orders[0];
+        if (!coid && o) {
+          for (var j = i + 1; j < recs.length; j++) {
+            var rj = recs[j];
+            if (rj.kind === "decision") break;
+            var oj = rj.kind === "order" && rj.payload.order;
+            if (oj && oj.symbol === o.symbol && (oj.signal_date || null) === (o.signal_date || null)) { coid = rj.payload.client_order_id || null; break; }
+          }
+        }
+        decisionRecs.push({ rec: r, coid: coid });
+        if (coid && !decisions[coid]) decisions[coid] = r;
+      } else if (kind === "order") { if (p.client_order_id && !ledgerOrders[p.client_order_id]) ledgerOrders[p.client_order_id] = r; }
+      else if (kind === "fill") ledgerFills.push(r);
+      else if (kind === "note") notes.push(r);
+    });
+
+    // the broker's orders: every order and nested leg by id
+    var byId = {};
+    (orders || []).forEach(function (o) { byId[o.id] = { order: o, parent: null }; (o.legs || []).forEach(function (l) { byId[l.id] = { order: l, parent: o }; }); });
+
+    var out = [], usedLedgerFill = {};
+    function seqsOf(list) { var s = []; list.forEach(function (r) { if (r && s.indexOf(recSeq(r, recs.indexOf(r))) < 0) s.push(recSeq(r, recs.indexOf(r))); }); return s.sort(function (a, b) { return a - b; }); }
+    function notesFor(key, parentKey, ownCoid) {
+      return notes.filter(function (n) {
+        var p = n.payload;
+        if (NOTE_MSGS.indexOf(p.msg) >= 0) return false;
+        if (p.order_id && (p.order_id === key || p.order_id === parentKey)) return true;
+        if ((p.legs || []).some(function (l) { return l.order_id === key; })) return true;
+        return !!ownCoid && (p.client_order_id === ownCoid || p.parent_client_order_id === ownCoid);
+      });
+    }
+    function ledgerFillFor(f) {
+      for (var i = 0; i < ledgerFills.length; i++) {
+        var lf = ledgerFills[i], p = lf.payload;
+        if (usedLedgerFill[i]) continue;
+        if (p.order_id === f.key || (p.client_order_id === f.coid && p.side === f.side && Math.abs(num(p.qty) - f.qty) < 1e-8 && Math.abs(num(p.price) - f.price) < 1e-6 && (!p.order_id || !byId[p.order_id]))) { usedLedgerFill[i] = true; return lf; }
+      }
+      return null;
+    }
+    function fillKind(side, order, lf, coid) {
+      if (side === "buy") return "buy";
+      var stopLeg = lf && lf.payload.leg === "stop_loss";
+      return stopLeg || isStopTyped(order) || /-stop$/.test(coid || "") ? "stop_out" : "sell";
+    }
+
+    fillsOf(orders || []).forEach(function (f) {
+      var ref = byId[f.key] || { order: null, parent: null }, own = ref.order ? ref.order.client_order_id : f.coid;
+      var base = baseCoid(f.coid), dec = decisions[base] || null, lo = ledgerOrders[base] || ledgerOrders[f.coid] || null, lf = ledgerFillFor(f);
+      var rel = notesFor(f.key, f.parentKey, ref.parent ? null : own);
+      var kind = fillKind(f.side, ref.order, lf, own);
+      var leg = lf && lf.payload.leg ? lf.payload.leg : ref.parent ? (isStopTyped(ref.order) ? "stop_loss" : "take_profit") : null;
+      var ev = {
+        id: String(f.key), kind: kind, at: isoOf(f.filledAt), track: track, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price,
+        orderId: String(f.key), parentOrderId: f.parentKey ? String(f.parentKey) : null, clientOrderId: f.coid, decisionCoid: dec ? base : null,
+        leg: leg, suffix: idSuffix(own) || idSuffix(f.coid), from: "broker",
+        records: { order: ref.order, parentOrder: ref.parent, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+      };
+      if (closedBy[f.key] !== undefined) ev.pnl = closedBy[f.key];
+      ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
+      out.push(ev);
+    });
+
+    // a ledger fill with no broker order behind it still happened: one event, said to come from the ledger
+    ledgerFills.forEach(function (lf, i) {
+      if (usedLedgerFill[i]) return;
+      var p = lf.payload;
+      if (p.order_id && byId[p.order_id]) return;
+      var base = baseCoid(p.client_order_id), dec = decisions[base] || null, lo = ledgerOrders[base] || null, at = isoOf(p.filled_at || lf.ts_utc);
+      var rel = notesFor(p.order_id, null, p.client_order_id), seq = recSeq(lf, recs.indexOf(lf));
+      var ev = {
+        id: p.order_id ? String(p.order_id) : (track + "-seq-" + seq), kind: fillKind(p.side, null, lf, p.client_order_id), at: at, track: track, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price),
+        orderId: p.order_id ? String(p.order_id) : null, parentOrderId: null, clientOrderId: p.client_order_id || null, decisionCoid: dec ? base : null,
+        leg: p.leg || null, suffix: idSuffix(p.client_order_id), from: "ledger",
+        records: { order: null, parentOrder: null, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+      };
+      if (p.order_id && closedBy[p.order_id] !== undefined) ev.pnl = closedBy[p.order_id];
+      ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
+      out.push(ev);
+    });
+
+    var filledCoids = {};
+    out.forEach(function (e) { if (e.decisionCoid) filledCoids[e.decisionCoid] = true; });
+
+    decisionRecs.forEach(function (d) {
+      if (d.coid && filledCoids[baseCoid(d.coid)]) return;
+      var p = d.rec.payload, dd = p.decision || {}, io = p.intended_orders && p.intended_orders[0] || {}, seq = recSeq(d.rec, recs.indexOf(d.rec));
+      out.push({
+        id: track + "-seq-" + seq, kind: "decision", at: isoOf(d.rec.ts_utc), track: track, symbol: dd.symbol || p.symbol || io.symbol || null,
+        side: io.side || "buy", clientOrderId: d.coid, decisionCoid: d.coid, leg: null, suffix: null, from: "ledger",
+        qty: num(p.qty !== undefined ? p.qty : io.qty), price: num(dd.entry !== undefined ? dd.entry : io.est_price),
+        records: { order: null, parentOrder: null, decision: d.rec, ledgerOrder: d.coid ? ledgerOrders[d.coid] || null : null, fill: null, refusal: null, note: null, related: [] },
+        ledgerSeqs: seqsOf([d.rec, d.coid ? ledgerOrders[d.coid] : null])
+      });
+    });
+    out.forEach(function (e) { if (e.kind === "decision") { if (!(e.qty === e.qty)) delete e.qty; if (!(e.price === e.price)) delete e.price; } });
+
+    recs.forEach(function (r, i) {
+      var p = r.payload, seq = recSeq(r, i);
+      if (r.kind === "refusal") {
+        var dd = p.decision || {};
+        out.push({
+          id: track + "-seq-" + seq, kind: "refusal", at: isoOf(r.ts_utc), track: track, symbol: dd.symbol || p.symbol || null, side: p.command === "sell" ? "sell" : "buy",
+          clientOrderId: p.client_order_id || null, decisionCoid: null, leg: null, suffix: null, from: "ledger",
+          records: { order: null, parentOrder: null, decision: null, ledgerOrder: null, fill: null, refusal: r, note: null, related: [] }, ledgerSeqs: [seq]
+        });
+      } else if (r.kind === "note" && NOTE_MSGS.indexOf(p.msg) >= 0) {
+        var coid = p.client_order_id || null, bo = null;
+        for (var k in byId) if (byId[k].order.client_order_id === coid && coid) bo = byId[k].order;
+        out.push({
+          id: track + "-seq-" + seq, kind: "note", at: isoOf(r.ts_utc), track: track, symbol: p.symbol || null, side: "sell", clientOrderId: coid, decisionCoid: null,
+          orderId: bo ? String(bo.id) : null, leg: null, suffix: idSuffix(coid), from: "ledger",
+          records: { order: bo, parentOrder: null, decision: null, ledgerOrder: coid ? ledgerOrders[coid] || null : null, fill: null, refusal: null, note: r, related: [] }, ledgerSeqs: [seq]
+        });
+        var last = out[out.length - 1];
+        if (p.qty !== undefined && num(p.qty) === num(p.qty)) last.qty = num(p.qty);
+        if (p.price !== undefined && p.price !== null && num(p.price) === num(p.price)) last.price = num(p.price);
+      }
+    });
+
+    out.forEach(function (e) { e.__t = Date.parse(e.at); e.__s = e.ledgerSeqs.length ? e.ledgerSeqs[e.ledgerSeqs.length - 1] : 0; });
+    out.sort(function (a, b) { return (a.__t - b.__t) || (a.__s - b.__s) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
+    out.forEach(function (e) { delete e.__t; delete e.__s; });
+    return out;
+  }
+
   return {
     TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
-    realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS
+    realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
+    events: events, NOTE_MSGS: NOTE_MSGS
   };
 });

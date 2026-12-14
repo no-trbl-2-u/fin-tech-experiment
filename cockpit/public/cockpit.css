@@ -677,3 +677,26 @@ button.card.dec{font:inherit;color:inherit;background:var(--card);border:1px sol
 .realstrip .row{padding:2px 0}
 .realstrip .stale,.racct .stale{white-space:nowrap}
 .slot .unk{display:flex;gap:6px;align-items:center}
+
+/* ---- 41.?marks: the session chart (marks.js, views/track.js) ---- */
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0}
+div.tr:first-child{border-top:0}
+.session .chw{padding-top:26px}
+.session .chw svg{outline-offset:3px}
+.session .ck-chart .mk text{font:700 12px var(--font-sans);fill:var(--card);text-anchor:middle}
+.session .ck-chart .mk.REFUSED text{fill:var(--bad)}.session .ck-chart .mk.NOTE text{fill:var(--ink)}
+.session .ck-chart .mk .m{transform-box:fill-box;transform-origin:center;transition:transform .15s}
+.session .ck-chart .mk:hover .m,.session .ck-chart .mk:focus-visible .m{transform:scale(1.22)}
+.session .ck-chart .mk:focus,.session .ck-chart .mk:focus-visible{outline:none}
+.session .ck-chart .mk:focus-visible .hit{stroke:var(--ink);stroke-width:2}
+.session .ck-chart .mk.up .m{fill:var(--good)}.session .ck-chart .mk.dn .m{fill:var(--bad)}
+.session .ck-chart .mk.REFUSED .m{fill:var(--card);stroke:var(--bad)}.session .ck-chart .mk.NOTE .m{fill:var(--card);stroke:var(--ink)}
+.session .ck-chart .lv{fill:none}
+.session .ck-chart text.ll{font-size:11px}
+.session .ck-chart [data-xd]{stroke:var(--card);stroke-width:2;pointer-events:none}
+.session .mleg svg .m{stroke:var(--card);stroke-width:2}
+.session .mleg .mk text{font:700 12px var(--font-sans);fill:var(--card);text-anchor:middle}
+.session .mleg .mk.REFUSED .m{fill:var(--card);stroke:var(--bad)}.session .mleg .mk.REFUSED text{fill:var(--bad)}
+.session .mleg .mk.NOTE .m{fill:var(--card);stroke:var(--ink)}.session .mleg .mk.NOTE text{fill:var(--ink)}
+.session .mleg .mk.SELL .m,.session .mleg .mk.STOP .m{fill:var(--ink)}
+@media (prefers-reduced-motion:reduce){.session .ck-chart .mk .m{transition:none}}

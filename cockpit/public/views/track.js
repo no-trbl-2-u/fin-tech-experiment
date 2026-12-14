@@ -5,14 +5,15 @@
  * Pure: render(state, ctx) -> html string, ctx.track names the track. Loads as a classic script (it adds itself to the
  * global CockpitViews) or as a Node module (the tests).
  *
- * Seams for later chunks: the day chart is drawn by CockpitChart.render with spec.layers (the marks chunk fills
- * layers.marks and friends); tape rows carry data-event-id = the broker order id and decision / refusal cards carry
- * data-event-id = '<track>-seq-<ledger seq>', both focusable buttons (the reason sheet chunk opens from them).
+ * The session chart (marks.js) comes first: one mark for each event of core.events, drawn through the chart layers. Tape rows
+ * (fills only), decision and refusal cards carry data-event-id = the id of that event (core.events: the broker order id of a
+ * fill, '<track>-seq-<ledger seq>' for a refusal or a decision no order filled), so the chart, the tape and the cards agree;
+ * all are focusable buttons that open the reason sheet (views/why.js).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"));
-  else { var v = factory(root.CockpitUI, root.CockpitChart); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
-})(typeof self !== "undefined" ? self : this, function (ui, chart) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"), require("../marks.js"));
+  else { var v = factory(root.CockpitUI, root.CockpitChart, root.CockpitMarks); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
+})(typeof self !== "undefined" ? self : this, function (ui, chart, marks) {
   "use strict";
 
   var esc = ui.esc, ALPACA = ["live", "orders", "fees", "bars"];
@@ -189,7 +190,7 @@
 
   function render(state, ctx) {
     var t = ctx.track;
-    return hero(state, t) + dayChart(state, t, ctx) + parts(state, t) +
+    return hero(state, t) + marks.card(state, t, ctx) + dayChart(state, t, ctx) + parts(state, t) +
       '<section class="grid g2">' + positions(state, t) + limitsCard(state, t) + "</section>" +
       (t === "etf" ? loopLine(state) : "") + feed(state, t) + tape(state, t);
   }

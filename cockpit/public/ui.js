@@ -26,7 +26,7 @@
   var SHORT = { etf: "ETF", stock: "Stock", crypto: "Crypto" };
   // Where each panel's data comes from, in words (the stamp's source name).
   var SOURCE = {
-    live: "Alpaca account", orders: "Alpaca orders", fees: "Alpaca fees", bars: "Alpaca bars", "account-history": "Alpaca history",
+    live: "Alpaca account", orders: "Alpaca orders", fees: "Alpaca fees", bars: "Alpaca bars", "bars-intraday": "Alpaca 5-minute bars", "account-history": "Alpaca history",
     "ledger-etf": "paper-ledger", "ledger-stock": "daytrade-ledger", "ledger-crypto": "crypto-ledger",
     "loop-decisions": "paper-config decisions", "stop-flag": "STOP flag", real: "Real-money copy", health: "Site"
   };
@@ -176,12 +176,14 @@
     if (r.status) parts.push(r.status);
     var res = r.result === "won" ? " up" : r.result === "lost" ? " dn" : "";
     var trackWord = SHORT[r.track] || "Unknown";
-    return '<button type="button" class="tr tap" data-event-id="' + esc(r.id) + '" data-event-kind="order" data-track="' + esc(r.track) + '" aria-label="' +
-      esc(r.kind + " " + r.symbol + ", " + (stampUtc(r.at) || "time not on record") + ", " + trackWord) + '">' +
+    // a row is a button that opens the reason sheet only when it is an event (core.events: a fill); an order not filled is a plain row
+    var isEvent = r.eventId !== null && r.eventId !== undefined;
+    return (isEvent ? '<button type="button" class="tr tap" data-event-id="' + esc(r.eventId) + '" data-event-kind="order" data-track="' + esc(r.track) + '" aria-label="' +
+      esc(r.kind + " " + r.symbol + ", " + (stampUtc(r.at) || "time not on record") + ", " + trackWord + ". Open the reason.") + '">' : '<div class="tr">') +
       '<span class="t">' + esc(tapeTime(r.at) || NONE) + "</span>" + (r.track === "unknown" ? '<span class="dot unknown" aria-hidden="true"></span>' : dot(r.track)) +
       '<span class="kd ' + (KIND_CLS[r.kind] || "") + res + '">' + esc(r.kind) + "</span>" +
       '<span class="sy"><b>' + esc(r.symbol) + "</b>" + (opts.showTrack ? ' <span class="sub">' + esc(trackWord) + "</span>" : "") + "</span>" +
-      '<span class="d">' + esc(parts.join(" · ")) + "</span></button>";
+      '<span class="d">' + esc(parts.join(" · ")) + "</span>" + (isEvent ? "</button>" : "</div>");
   }
 
   /** A ring: share of a limit used (0..1+), with its words. Fills once on open (the page sets stroke-dashoffset). */
