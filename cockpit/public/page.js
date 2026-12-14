@@ -312,7 +312,7 @@
     opts = opts || {};
     if (VIEWS.indexOf(hash) < 0) hash = "overview";
     var def = viewFor(views, hash);
-    var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100 };
+    var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100, range: opts.range };   // range: 41.6, the trends chips
     ctx.part = function (name) { var p = views[name]; return p && typeof p.render === "function" ? p.render(state, ctx) : ""; };
     return { hash: hash, def: def, html: def ? def.render(state, ctx) : "", checks: ctx.part("checks-strip"), ctx: ctx };
   }
@@ -351,6 +351,7 @@
       queued = true;
       win.setTimeout(function () { queued = false; draw(false); }, 60);
     }
+    var trendsRange = null;   // 41.6: 10 or 30 days on #trends, from its [data-range-btn] chips
     function width() { var v = $("#view"); return v ? Math.max(280, Math.round(v.getBoundingClientRect().width)) : 1100; }
 
     function draw(changed) {
@@ -360,7 +361,7 @@
         var key = JSON.stringify(state.wantBars);
         if (key !== lastBars) { lastBars = key; poller.setParams("bars", state.wantBars); }
       }
-      var out = renderView(views, hash, state, { width: width() });
+      var out = renderView(views, hash, state, { width: width(), range: trendsRange });
       var view = $("#view"), focusId = doc.activeElement && doc.activeElement.getAttribute && (doc.activeElement.getAttribute("data-event-id") || doc.activeElement.id);
       var old = {}, oldRows = {};
       Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) { old[el.getAttribute("data-num")] = el.getAttribute("data-v"); });
@@ -436,6 +437,15 @@
     });
     doc.addEventListener("keydown", function (e) {
       if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-event-id]:not(button)")) { e.preventDefault(); openWhy(e.target); }
+    });
+    // 41.6: a range chip on #trends picks 10 or 30 days and redraws, keeping the focus on it
+    doc.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-range-btn]");
+      if (!b) return;
+      trendsRange = Number(b.getAttribute("data-range-btn"));
+      draw(false);
+      var nb = doc.querySelector('[data-range-btn="' + trendsRange + '"]');
+      if (nb) nb.focus({ preventScroll: true });
     });
     var rz = null;
     win.addEventListener("resize", function () { win.clearTimeout(rz); rz = win.setTimeout(function () { draw(false); }, 150); });

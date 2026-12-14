@@ -6,7 +6,7 @@
     "Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js"],
     "Phone-Overview": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/overview.js"],
     "Phone-Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js"],
-    "Trends": { "pending": "41.6" },
+    "Trends": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/trends.js", "cockpit/public/chart.js"],
     "Architecture": { "pending": "41.7" },
     "Real": { "pending": "41.9" },
     "Why": { "pending": "41.?why (plan/pending/plot-reason-sheet.md)" },

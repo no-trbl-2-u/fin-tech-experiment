@@ -606,3 +606,16 @@ button.card.dec{font:inherit;color:inherit;background:var(--card);border:1px sol
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .limits .rings{margin:4px 0 10px}
 .ring .num{font-size:12px;color:var(--mute)}
+/* 41.6: the trends view */
+.bars-svg g.bar{outline:none}
+.bars-svg g.bar.up rect{fill:var(--good)}.bars-svg g.bar.dn rect{fill:var(--bad)}.bars-svg g.bar.flat rect{fill:var(--mute)}
+.bars-svg text.bv{display:none;fill:var(--ink);font-weight:600}
+.bars-svg g.bar:hover text.bv,.bars-svg g.bar:focus text.bv{display:block}
+.bars-svg g.bar:focus rect{stroke:var(--ink);stroke-width:2}
+.ddh{margin:10px 0 2px}
+[data-trend="table"] table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+[data-trend="table"] th,[data-trend="table"] td{padding:6px 8px;text-align:right;white-space:nowrap}
+[data-trend="table"] th:first-child,[data-trend="table"] td:last-child{text-align:left}
+[data-trend="table"] caption{text-align:left;padding-bottom:6px}
+[data-trend="table"] tbody tr{border-top:1px solid var(--rule)}
+[data-trend="table"] .unk{font-size:13px}
