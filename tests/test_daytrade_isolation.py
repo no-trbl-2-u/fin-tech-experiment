@@ -58,6 +58,12 @@ NOT_DAILY = ("engine/alpaca_adapter.py", "engine/dt_filter.py", ".github/workflo
 # record to add the week up. It belongs to neither track, it only reads, and a test below pins that. Script
 # subfolders are scanned, so a second reader cannot hide one folder down.
 WEEKLY_READER = ("scripts/weekly/stock_track.py",)
+# The second named exception (owner, 2026-12-14, round 17 question 27, plan 41 chunk 41.1, ADR-0066): the cockpit
+# limits script reads the day-trading config through its own loader (engine.daytrade.config.load) so the page shows
+# the limits without retyping them. It may do that and nothing else: tests/test_cockpit_limits_isolation.py parses it
+# and fails on any other import of the track or any write but cockpit/public/limits.json.
+COCKPIT_READER = ("scripts/cockpit_limits.py",)
+NAMED_READERS = WEEKLY_READER + COCKPIT_READER
 
 DAYTRADE_NAMES = re.compile(
     r"results\s*[/\\]\s*daytrade|data\s*[/\\]\s*daytrade|engine[./\\]daytrade|config[/\\]daytrade|daytrade-ledger"
@@ -87,7 +93,7 @@ def rel(p):
 
 
 def daily_files():
-    skip = set(NOT_DAILY) | set(WEEKLY_READER)
+    skip = set(NOT_DAILY) | set(NAMED_READERS)
     return [p for p in resolve(DAILY_GLOBS) if rel(p) not in skip and not p.name.startswith("daytrade_")]
 
 
@@ -123,7 +129,15 @@ def test_no_daily_file_names_the_day_trading_results_code_config_or_branch():
     assert offenders == {}
 
 
-def test_the_weekly_reader_is_the_only_exception_and_it_only_reads():
+def test_the_two_named_readers_are_the_only_exceptions():
+    # Exactly two files of the daily globs are left out of the scan (the daytrade_*.py scripts and NOT_DAILY aside).
+    left_out = {rel(p) for p in resolve(DAILY_GLOBS)} - {rel(p) for p in daily_files()}
+    left_out -= set(NOT_DAILY)
+    left_out -= {n for n in left_out if Path(n).name.startswith("daytrade_")}
+    assert left_out == set(NAMED_READERS) and len(NAMED_READERS) == 2
+
+
+def test_the_weekly_reader_is_the_only_weekly_exception_and_it_only_reads():
     # Every Python file under a scripts subfolder is in the daily list, except the one named reader.
     nested = {rel(p) for p in ROOT.glob("scripts/**/*.py") if p.parent != ROOT / "scripts"
               and "__pycache__" not in p.parts}

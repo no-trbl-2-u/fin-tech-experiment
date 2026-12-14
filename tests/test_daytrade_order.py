@@ -1855,7 +1855,9 @@ def test_nothing_in_the_daily_path_imports_the_day_trading_track():
             continue
         # The one named reader (owner, 2026-12-11, plan 38, ADR-0059): the weekly review reads the pot's record
         # and belongs to neither track; tests/test_daytrade_isolation.py pins that it only reads.
-        if rel.as_posix() == "scripts/weekly/stock_track.py":
+        # The second named reader (owner, 2026-12-14, plan 41, ADR-0066): scripts/cockpit_limits.py reads the config
+        # through engine.daytrade.config only; tests/test_cockpit_limits_isolation.py pins that.
+        if rel.as_posix() in ("scripts/weekly/stock_track.py", "scripts/cockpit_limits.py"):
             continue
         if _imports_daytrade(p):
             offenders.append(str(rel))

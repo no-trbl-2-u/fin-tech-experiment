@@ -77,6 +77,12 @@ OTHER_MUST_HAVE = ("scripts/daily_paper_run.py", "scripts/build_dashboard.py", "
 # the week up. It belongs to neither track, it only reads, and test_the_weekly_coin_reader_is_the_only_exception_and_it_
 # only_reads (below) pins that. Nothing else outside the crypto track may name the pot.
 WEEKLY_COIN_READER = ("scripts/weekly/coin_track.py",)
+# The second named exception (owner, 2026-12-14, round 17 question 27, plan 41 chunk 41.1, ADR-0066): the cockpit
+# limits script reads the crypto pot's config through its own loader (engine.cryptotrade.config.load) and nothing
+# else of the pot. tests/test_cockpit_limits_isolation.py parses it and fails on any other import or any write but
+# cockpit/public/limits.json.
+COCKPIT_READER = ("scripts/cockpit_limits.py",)
+NAMED_READERS = WEEKLY_COIN_READER + COCKPIT_READER
 SKILL_OF_THE_POT = ".claude/skills/crypto-trader/"       # the crypto pot's own skill, left out of the stock side
 
 CRYPTO_POT_GLOBS = ("engine/cryptotrade/*.py", "scripts/crypto_order.py", "scripts/crypto_flatten.py",
@@ -89,7 +95,7 @@ CRYPTO_POT_MUST_HAVE = ("engine/cryptotrade/pot.py", "engine/cryptotrade/config.
 
 
 def other_files():
-    skip = set(CRYPTO_POT_SCRIPTS) | set(WEEKLY_COIN_READER)
+    skip = set(CRYPTO_POT_SCRIPTS) | set(NAMED_READERS)
     files = [p for p in resolve(OTHER_GLOBS, skip) if not rel(p).startswith(SKILL_OF_THE_POT)]
     names = {rel(p) for p in files}
     missing = [m for m in OTHER_MUST_HAVE if m not in names]
@@ -215,6 +221,9 @@ def test_the_weekly_coin_reader_is_the_only_exception_and_it_only_reads():
     assert nested and set(WEEKLY_COIN_READER) <= {rel(p) for p in nested}
     naming = {rel(p) for p in nested if pot_mentions(p.read_text(encoding="utf-8")) or imports_crypto_pot(p.read_text(encoding="utf-8"))}
     assert naming == set(WEEKLY_COIN_READER)
+    # the named exceptions are exactly two files, one top-level (the cockpit's), one nested (the weekly's)
+    assert set(NAMED_READERS) == {"scripts/weekly/coin_track.py", "scripts/cockpit_limits.py"}
+    assert pot_mentions((ROOT / COCKPIT_READER[0]).read_text(encoding="utf-8"))      # it is the exception for a reason
     # the script that calls it keeps the pot's names out
     assert pot_mentions((ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8")) == []
     writers = {"engine.ledger", "engine.ledger_branch", "engine.safety", "engine.alpaca_adapter", "engine.broker",
