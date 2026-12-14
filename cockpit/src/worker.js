@@ -144,10 +144,7 @@ async function answer(route, params, env, deps) {
     if (v) body.version = String(v);
     return json(200, body);
   }
-  if (route.upstreams.length === 0) {
-    // /api/real reads the D1 table real_money, which chunk 41.9 builds
-    return fail(501, route, { error: "not implemented yet" });
-  }
+  if (route.name === "real") return real(route, env);
 
   const cache = deps.cache || (isolateCache ||= makeCache());
   const key = cacheKey(route, params);
@@ -180,6 +177,56 @@ async function answer(route, params, env, deps) {
     type = "application/json; charset=utf-8";
   }
   return remember(cache, key, nowMs(), new Response(body, { status: 200, headers: { ...BASE, "content-type": type } }));
+}
+
+// ---- /api/real: the D1 table real_money (chunk 41.9, A18) ----
+// One fixed statement, no browser value in it (the route accepts no query key). Rows are copied by a scheduled Claude
+// session (skill cockpit-real-money); the Worker only reads. The newest HISTORY_MAX copies of each account come back;
+// the newest one of each also carries its positions. Only the eight columns of the contract are ever passed on.
+export const HISTORY_MAX = 30;
+export const REAL_SQL =
+  "SELECT as_of_utc, account_label, last4, total_value, cash, equity_value, crypto_value, positions_json, rn FROM (" +
+  "SELECT as_of_utc, account_label, last4, total_value, cash, equity_value, crypto_value, positions_json, " +
+  "ROW_NUMBER() OVER (PARTITION BY last4 ORDER BY as_of_utc DESC) AS rn FROM real_money) " +
+  `WHERE rn <= ${HISTORY_MAX} ORDER BY last4 ASC, as_of_utc DESC`;
+const MONEY = ["total_value", "cash", "equity_value", "crypto_value"];
+
+function realRow(r) {
+  if (!r || typeof r !== "object") return null;
+  if (typeof r.as_of_utc !== "string" || Number.isNaN(Date.parse(r.as_of_utc))) return null;
+  if (typeof r.account_label !== "string" || typeof r.last4 !== "string" || !/^\d{4}$/.test(r.last4)) return null;
+  const out = { account_label: r.account_label, last4: r.last4, as_of_utc: r.as_of_utc };
+  for (const k of MONEY) {
+    if (typeof r[k] !== "number" || !Number.isFinite(r[k])) return null;
+    out[k] = r[k];
+  }
+  return out;
+}
+
+async function real(route, env) {
+  if (!env.DB || typeof env.DB.prepare !== "function") return fail(503, route, { error: "database not bound" });
+  let rows;
+  try {
+    const res = await env.DB.prepare(REAL_SQL).all();
+    rows = res && res.results;
+  } catch {
+    return fail(502, route, { error: "database failed" });
+  }
+  if (!Array.isArray(rows)) return fail(502, route, { error: "database failed" });
+  const accounts = [];
+  const history = [];
+  for (const r of rows) {
+    const row = realRow(r);
+    if (!row) return fail(500, route, { error: "malformed row" });
+    if (r.rn === 1) {
+      let positions;
+      try { positions = JSON.parse(r.positions_json); } catch { positions = null; }
+      if (!Array.isArray(positions)) return fail(500, route, { error: "malformed row" });
+      accounts.push({ ...row, positions });
+    }
+    history.push(row);
+  }
+  return json(200, { accounts, history });
 }
 
 // Store a successful answer (as text and headers, so each hit is a new Response) and hand one back.

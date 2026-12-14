@@ -107,7 +107,7 @@ test("A10: every upstream URL is on one of the three hosts, at the table's path,
   for (const r of ROUTES) {
     const f = fakeFetch();
     const res = await handle(req(goodPath(r)), ENV, deps(f));
-    assert.ok([200, 501].includes(res.status), `${r.name} ${res.status}`);
+    assert.ok([200, 503].includes(res.status), `${r.name} ${res.status}`); // real: 503 with no DB binding
     assert.equal(f.calls.length, r.upstreams.length, r.name);
     for (const c of f.calls) {
       assert.ok(ALLOWED_HOSTS.includes(c.host), `${r.name} ${c.host}`);
@@ -413,14 +413,101 @@ test("health: the commit from GIT_SHA (or unknown), the version id when bound, t
   assert.equal(res.headers.get("cache-control"), "no-store");
 });
 
-test("real: 501 with the route's name, with or without a DB binding, and no fetch", async () => {
-  for (const env of [ENV, { ...ENV, DB: {} }]) {
-    const f = fakeFetch();
-    const res = await handle(req("/api/real"), env, deps(f));
-    assert.equal(res.status, 501);
-    assert.equal(JSON.parse(await res.text()).route, "real");
-    assert.equal(f.calls.length, 0);
+// A fake D1 binding: prepare(sql).all() answers {results: rows}; every statement is recorded.
+function fakeDb(rows, { throws = false } = {}) {
+  const db = { sqls: [], binds: 0 };
+  db.prepare = (sql) => {
+    db.sqls.push(sql);
+    const st = { bind() { db.binds++; return st; }, all: async () => { if (throws) throw new Error("D1_ERROR secret-detail"); return { results: rows }; } };
+    return st;
+  };
+  return db;
+}
+const rrow = (last4, at, extra = {}, rn = 1) => ({
+  as_of_utc: at, account_label: last4 === "0001" ? "Individual" : "Roth IRA", last4,
+  total_value: 100.5, cash: 10.25, equity_value: 90.25, crypto_value: 0,
+  positions_json: JSON.stringify([{ symbol: "AAA", quantity: 2, value: 90.25 }]), rn, ...extra,
+});
+const realGet = async (db, env = { DB: db }) => handle(req("/api/real"), env, deps(fakeFetch()));
+
+test("real: the latest row of each account, its positions parsed, and a history without positions", async () => {
+  const db = fakeDb([
+    rrow("0001", "2026-12-14T21:30:00Z", {}, 1), rrow("0001", "2026-12-13T21:30:00Z", { cash: 9 }, 2),
+    rrow("0002", "2026-12-14T21:31:00Z", {}, 1),
+  ]);
+  const res = await realGet(db);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  const b = JSON.parse(await res.text());
+  assert.deepEqual(Object.keys(b), ["accounts", "history"]);
+  assert.deepEqual(b.accounts.map((a) => [a.last4, a.as_of_utc]), [["0001", "2026-12-14T21:30:00Z"], ["0002", "2026-12-14T21:31:00Z"]]);
+  assert.deepEqual(Object.keys(b.accounts[0]).sort(),
+    ["account_label", "as_of_utc", "cash", "crypto_value", "equity_value", "last4", "positions", "total_value"]);
+  assert.deepEqual(b.accounts[0].positions, [{ symbol: "AAA", quantity: 2, value: 90.25 }]);
+  assert.equal(b.history.length, 3);
+  assert.ok(b.history.every((h) => !("positions" in h) && !("positions_json" in h) && !("rn" in h)));
+  assert.equal(b.history[1].cash, 9);
+});
+
+test("real: one fixed statement, no bind, no query key accepted, no fetch", async () => {
+  const db = fakeDb([]);
+  const f = fakeFetch();
+  await handle(req("/api/real"), { DB: db }, deps(f));
+  assert.equal(db.sqls.length, 1);
+  assert.equal(db.binds, 0);
+  assert.match(db.sqls[0], /^SELECT .* FROM real_money\)/);
+  assert.doesNotMatch(db.sqls[0], /INSERT|UPDATE|DELETE|DROP|CREATE|ALTER/i);
+  assert.equal(f.calls.length, 0);
+  const res = await handle(req("/api/real?after=2026-12-01T00:00:00Z"), { DB: db }, deps(f));
+  assert.equal(res.status, 400);
+  assert.equal(db.sqls.length, 1);
+});
+
+test("real: an empty table is 200 with no accounts", async () => {
+  const res = await realGet(fakeDb([]));
+  assert.equal(res.status, 200);
+  assert.deepEqual(JSON.parse(await res.text()), { accounts: [], history: [] });
+});
+
+test("real: no binding, a D1 error and a malformed row are errors with the route's name, never an empty success", async () => {
+  const noDb = await realGet(null, ENV);
+  assert.equal(noDb.status, 503);
+  assert.deepEqual(JSON.parse(await noDb.text()), { error: "database not bound", route: "real" });
+  const thrown = await realGet(fakeDb([], { throws: true }));
+  assert.equal(thrown.status, 502);
+  const t = await thrown.text();
+  assert.deepEqual(JSON.parse(t), { error: "database failed", route: "real" });
+  assert.doesNotMatch(t, /secret-detail/);
+  const bad = [
+    rrow("0001", "2026-12-14T21:30:00Z", { last4: "12" }), rrow("0001", "2026-12-14T21:30:00Z", { cash: "10" }),
+    rrow("0001", "2026-12-14T21:30:00Z", { positions_json: "{not json" }), rrow("0001", "2026-12-14T21:30:00Z", { positions_json: "{}" }),
+    rrow("0001", "not a time"), null,
+  ];
+  for (const r of bad) {
+    const res = await realGet(fakeDb([r]));
+    assert.equal(res.status, 500, JSON.stringify(r));
+    assert.deepEqual(JSON.parse(await res.text()), { error: "malformed row", route: "real" });
   }
+  const notRows = await handle(req("/api/real"), { DB: { prepare: () => ({ all: async () => ({}) }) } }, deps(fakeFetch()));
+  assert.equal(notRows.status, 502);
+});
+
+test("real: only the eight columns' data is passed on, never a column it was not told about", async () => {
+  const sneaky = rrow("0001", "2026-12-14T21:30:00Z", { account_number: "FAKE-NOT-A-REAL-NUMBER", owner_email: "x@example.test" });
+  const res = await realGet(fakeDb([sneaky]));
+  const t = await res.text();
+  assert.doesNotMatch(t, /account_number|FAKE-NOT-A-REAL|owner_email|x@example|"rn"/);
+  const b = JSON.parse(t);
+  assert.equal(b.accounts[0].last4, "0001");
+});
+
+test("real: a method but GET is still 405 and never touches the database", async () => {
+  const db = fakeDb([]);
+  for (const m of ["POST", "PUT", "DELETE", "PATCH"]) {
+    const res = await handle(req("/api/real", m), { DB: db }, deps(fakeFetch()));
+    assert.equal(res.status, 405, m);
+  }
+  assert.equal(db.sqls.length, 0);
 });
 
 // ---- the cache ----
@@ -492,7 +579,7 @@ test("wrangler.jsonc: the shape, and no secret, key or account id in it", () => 
   assert.ok(cfg.assets.binding);
   assert.ok(cfg.version_metadata.binding);
   assert.equal(cfg.observability.enabled, false);
-  assert.equal(cfg.d1_databases, undefined);
+  assert.deepEqual(cfg.d1_databases, [{ binding: "DB", database_name: "fin-tech-cockpit", database_id: "8a57104c-f2d2-4b16-a650-aafb7480930a" }]);
   assert.equal(cfg.account_id, undefined);
   assert.doesNotMatch(raw, /APCA[-_]API[-_](KEY|SECRET)\s*["']?\s*[:=]\s*["'][^"']/i);
   assert.doesNotMatch(raw, /\b(PK|AK|CK)[A-Z0-9]{18}\b|[0-9a-f]{32}/);
