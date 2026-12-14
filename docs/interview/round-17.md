@@ -152,6 +152,15 @@ Done outside the repository on answer 24: the D1 database `fin-tech-cockpit` was
 
 Found while building: the architecture texts of the mockup were samples and several were wrong against the code (the stock track's first entry time, "nothing held overnight", the crypto flatten's time and who starts it, the governor's number of checks). The site draws `cockpit/public/architecture.json`, which is checked against the code; the mockup artifact still shows the old sample texts.
 
+## Bundle 12: when the build pull request opens and who merges it
+
+The owner wrote: "open the build PR when the last builder finishes" and "Do you need anything from me or do you see this being able to go live right away?"
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 30 | A reviewer found 6 defects in the overview and track views. When should the build pull request open? | After the fixes (Recommended); right after the last builder. | "After the fixes". |
+| 31 | The build pull request: who merges it? | Claude merges when green (Recommended); I merge it myself. | "Claude merges when green". |
+
 ## Still open
 
 In plan spec 41 "Open questions": how late a ledger line reaches the page (measured in 41.11); what the copy session writes through if the Cloudflare connector stops. The other three were answered in bundles 10 and 11.
