@@ -78,8 +78,28 @@ While the rework ran the owner added, in chat: "in the desktop view, can we lean
 
 Design choices, not ADR matters. They change the wireframes, the design system and a new click-through mockup (a Claude artifact, sample numbers only). Plan spec 41 is unchanged: its chunks build to the wireframes as they stand when each chunk starts.
 
+## Bundle 7: chart marks and the reason behind each event
+
+On the mockup's track chart the owner asked (2026-12-14): "Is there anyway to get more information on the chart? Points of interest, buy/sell steps?"
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 15 | Which extra information should the Cockpit track chart show? Pick any number. | Trade markers (Recommended); crosshair readout (Recommended); price levels; session marks. | All four, and typed: "I would also like to click in to a buy/sell/stop-out and governor refusal (or AI agent interjection/decision) in order to get the "why". Was it a rule? Explain the rule. Was it the agent? Explain the decision. If that data isn't already logged for you to build the cockpit with, that'll have to be another conversation we have while we build the cockpit". |
+| 16 | Where should the chart marks be added? | Mockup first (Recommended); mockup, wireframes, design system; design system rule only. | "Mockup, wireframes, design system". |
+
+Design choices, not ADR matters. The mockup, the wireframes and the design system now carry chart marks (buy, sell, stop-out, refusal, agent note), a crosshair, level lines, session marks and a sheet that opens from any mark, tape row or decision card and shows who asked, what the governor said, what the broker did and the reason. All text in them is sample text.
+
+What is logged today for that sheet, from a read of the code and the three ledger branches the same day (not a decision; the owner said this is a later conversation):
+
+- Logged with a reason: stock and crypto buy decisions (the decision file's `reason` and `inputs` are copied into the ledger `decision` line, linked to the order and fills by `client_order_id`); an agent's early sell on stock; crypto target sells (`note` `target_sell` with `reason`); the daily loop's keep-or-change of the ETF rule (`paper-config:log/decisions.jsonl`).
+- Logged in part: a refusal carries `codes` and `reasons` as sentences, without the limit, the value and the order's size as separate fields (`engine/governor.py`, `scripts/daytrade_order.py`); the ETF `decision` line carries the rule label and target weights but not the inputs behind the weight (`scripts/daily_paper_run.py`); a crypto stop fill and an end-of-day flatten carry no reason field, only an id suffix (`-stop`, `-f-`); a stock bracket leg fill carries `leg`, and none is on the branch yet.
+- Not logged: an agent's "hold". Stops are never moved on either day-trading track, so there is no such event.
+- Local only (git-ignored), so the cockpit's Worker cannot read them: candidates, departures, estimates and session notes under `data/` and parts of `results/`.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
+
+The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. Plan spec 41 does not yet have a chunk for chart marks or the reason sheet.
 
 Knob lines: the refresh step (15, 30 or 60 seconds) is a control on the page. Nothing else here is a dashboard knob; the host, the key and the copy change by ADR.
