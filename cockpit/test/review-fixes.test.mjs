@@ -89,3 +89,42 @@ test("1: a sell larger than the lot held, and a partial fill (the reviewer's sec
   assert.ok(sp.length >= 1, "the partial fill makes the replay complain");
   assert.ok(text(P.render("stock").html).includes(sp[0]));
 });
+
+// ---------------- finding 2: no "null", "undefined", "NaN", "Infinity" or "[object Object]" in the text of any view ----------------
+const BAD = /null|undefined|NaN|Infinity|\[object Object\]/;
+const nullPrice = (o) => ({ ...o, filled_avg_price: null, legs: (o.legs || []).map((l) => ({ ...l, filled_avg_price: null })) });
+const stripped = { etf: { pot_usd: limits.etf.pot_usd }, stock: { pot_usd: limits.stock.pot_usd }, crypto: { pot_usd: limits.crypto.pot_usd } };
+const DAMAGED = {
+  "clean fixtures": {},
+  "filled_avg_price null on every order and leg": mj("orders", (o) => o.map(nullPrice)),
+  "filled_avg_price null on the buys only": mj("orders", (o) => o.map((x) => (x.side === "buy" ? nullPrice(x) : x))),
+  "filled_avg_price null on the stop-leg and -stop orders only": mj("orders", (o) => o.map((x) => ({ ...x, filled_avg_price: /-stop$/.test(x.client_order_id || "") ? null : x.filled_avg_price, legs: (x.legs || []).map((l) => ({ ...l, filled_avg_price: null })) }))),
+  "filled_avg_price null on the sells only": mj("orders", (o) => o.map((x) => (x.side === "sell" ? nullPrice(x) : x))),
+  "qty and filled_qty missing": mj("orders", (o) => o.map((x) => { const y = { ...x, legs: (x.legs || []).map((l) => { const z = { ...l }; delete z.qty; delete z.filled_qty; return z; }) }; delete y.qty; delete y.filled_qty; return y; })),
+  "limits.json stripped to the pots": { limits: stripped },
+  "a refusal whose reasons hold objects": ml("ledger-stock", (r) => { if (r.kind === "refusal") r.payload.reasons = [{ a: 1 }, null, 5]; return r; }),
+  "a position with no price": mj("positions", (p) => p.map((x) => { const y = { ...x }; delete y.current_price; delete y.market_value; return y; })),
+  "a position with null price": mj("positions", (p) => p.map((x) => ({ ...x, current_price: null, avg_entry_price: null }))),
+  "a decision with null levels": ml("ledger-stock", (r) => { if (r.payload && r.payload.decision) Object.assign(r.payload.decision, { entry: null, stop: null, target: null, reason: null }); return r; }),
+};
+for (const [name, opts] of Object.entries(DAMAGED)) {
+  test("2: no null, undefined, NaN, Infinity or [object Object] in the text of any view: " + name, async () => {
+    const L = await load(opts);
+    for (const h of HASHES) {
+      const t = text(L.render(h).page);
+      const m = t.match(new RegExp(".{0,50}(" + BAD.source + ").{0,30}"));
+      assert.ok(!m, h + ": " + (m && m[0]));
+    }
+    for (const t of core.TRACKS) for (const e of L.state.tracks[t].events) {
+      const t2 = text(VIEWS.why.render(L.state, { id: e.id, kind: e.kind, track: t }));
+      const m = t2.match(new RegExp(".{0,50}(" + BAD.source + ").{0,30}"));
+      assert.ok(!m, "reason sheet " + e.id + ": " + (m && m[0]));
+    }
+  });
+}
+
+test("2: an order with no fill price reads No record yet in the decision card, not null", async () => {
+  const L = await load(DAMAGED["filled_avg_price null on every order and leg"]);
+  const t = text(L.render("stock").html);
+  assert.match(t, /Order: filled [\d.,]+ @ No record yet/);
+});

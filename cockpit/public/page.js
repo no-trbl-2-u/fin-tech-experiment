@@ -19,15 +19,15 @@
  * ctx = {view (the hash), track ('etf'|'stock'|'crypto'|null), width (px of the view's box), ui ({mode: {track: 'pnl'|'price'}, sym: {track: symbol}}, the session chart's chips), part(name) -> html}.
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./core.js"));
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./core.js"), require("./ui.js"));
   else {
-    root.CockpitPage = factory(root.CockpitCore);
+    root.CockpitPage = factory(root.CockpitCore, root.CockpitUI);
     if (root.document) {
       if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", function () { root.CockpitPage.boot(root); });
       else root.CockpitPage.boot(root);
     }
   }
-})(typeof self !== "undefined" ? self : this, function (core) {
+})(typeof self !== "undefined" ? self : this, function (core, ui) {
   "use strict";
 
   var TRACKS = ["etf", "stock", "crypto"];
@@ -130,7 +130,7 @@
         var dd = p.decision || {};
         out.push(Object.assign(base, {
           kind: "refusal", symbol: dd.symbol || p.symbol || null, command: p.command || null,
-          codes: Array.isArray(p.codes) ? p.codes : [], reasons: Array.isArray(p.reasons) ? p.reasons : [],
+          codes: ui.recStrings(p.codes), reasons: ui.recStrings(p.reasons),
           entry: num(dd.entry), stop: num(dd.stop), target: num(dd.target),
           reason: typeof dd.reason === "string" && dd.reason.trim() ? dd.reason : null, dry: !!p.dry
         }));

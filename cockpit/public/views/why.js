@@ -119,7 +119,7 @@
     var p = e.records.refusal && e.records.refusal.payload, n = e.records.note && e.records.note.payload, body = "", src, f = [];
     if (e.kind === "refusal") {
       src = "Governor";
-      var codes = p && Array.isArray(p.codes) ? p.codes : [], reasons = p && Array.isArray(p.reasons) ? p.reasons : [], dd = p && p.decision || {};
+      var codes = ui.recStrings(p && p.codes), reasons = ui.recStrings(p && p.reasons), dd = p && p.decision || {};
       body += '<div class="codes">' + (codes.length ? codes.map(function (c) { return rec(c, "code"); }).join(" ") : "<span>" + esc(ui.NONE) + "</span>") + "</div>";
       body += reasons.length ? reasons.map(function (r) { return rec(r, "p"); }).join("") : "<p>" + esc(ui.NO_REASON) + "</p>";
       body += '<h4 class="eyebrow">The decision that was refused</h4>' + (str(dd.reason) ? rec(dd.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>") + inputsHtml(Array.isArray(dd.inputs) ? dd.inputs : []);

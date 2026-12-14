@@ -131,11 +131,11 @@
   function orderLine(d) {
     var o = d.order;
     if (!o) return '<span class="ord sub">Order: ' + esc(ui.NONE) + (d.coid ? " (no broker order with client_order_id " + esc(d.coid) + ")" : " (no client_order_id on record)") + "</span>";
-    var bits = [(o.status || "status not on record") + (o.filledQty > 0 ? " " + ui.qty(o.filledQty) + " @ " + ui.price(o.avg) : isNum(o.notional) ? " " + ui.money(o.notional) : "")];
+    var bits = [(o.status || "status not on record") + (o.filledQty > 0 ? " " + ui.qty(o.filledQty) + " @ " + ui.priceOrNone(o.avg) : isNum(o.notional) ? " " + ui.money(o.notional) : "")];
     o.legs.forEach(function (l) {
-      bits.push((l.role === "stop" ? "stop leg " : l.role === "target" ? "target leg " : "leg ") + (l.status || "") + (l.filledQty > 0 ? " " + ui.qty(l.filledQty) + " @ " + ui.price(l.avg) : l.role === "stop" && isNum(l.stop) ? " at " + ui.price(l.stop) : l.role === "target" && isNum(l.limit) ? " at " + ui.price(l.limit) : ""));
+      bits.push((l.role === "stop" ? "stop leg " : l.role === "target" ? "target leg " : "leg ") + (l.status || "") + (l.filledQty > 0 ? " " + ui.qty(l.filledQty) + " @ " + ui.priceOrNone(l.avg) : l.role === "stop" && isNum(l.stop) ? " at " + ui.price(l.stop) : l.role === "target" && isNum(l.limit) ? " at " + ui.price(l.limit) : ""));
     });
-    if (d.stopOrder) { var s = d.stopOrder; bits.push("stop order " + (s.status || "") + (s.filledQty > 0 ? " " + ui.qty(s.filledQty) + " @ " + ui.price(s.avg) : isNum(s.stop) ? " at " + ui.price(s.stop) : "")); }
+    if (d.stopOrder) { var s = d.stopOrder; bits.push("stop order " + (s.status || "") + (s.filledQty > 0 ? " " + ui.qty(s.filledQty) + " @ " + ui.priceOrNone(s.avg) : isNum(s.stop) ? " at " + ui.price(s.stop) : "")); }
     return '<span class="ord sub">Order: ' + esc(bits.join(" · ")) + "</span>";
   }
 

@@ -596,6 +596,7 @@
    *  rows: [{key, label, unit: 'usd'|'pct'|'count', value, limit, distance (limit - value, same unit), distanceUsd,
    *  distancePct (room left as a percent of the limit), status, measuredOn, accountWide, symbol, latched, note}],
    *  latches: [{kind, state, at, why}] (standing only), latchLog, problems}. */
+  function pctOf(v, rest) { return typeof v === "number" && isFinite(v) ? v + "% " + rest : "no limit on record"; }
   function limitsView(state, limits, ledger, opts) {
     opts = opts || {};
     var nearFrac = opts.nearFrac > 0 ? opts.nearFrac : 0.8;
@@ -638,11 +639,11 @@
             note: dep === null ? "the deposited amount (the daily run's --deposited-usd) was not given" : null });
       add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * acc.daily_loss_stop_pct / 100,
             value: equity === null || !(num(A.last_equity) >= 0) ? null : Math.max(0, num(A.last_equity) - equity),
-            note: acc.daily_loss_stop_pct + "% of account equity" });
+            note: pctOf(acc.daily_loss_stop_pct, "of account equity") });
     } else {
       add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * cfg.daily_loss_stop_pct / 100,
             value: equity === null || dayStart === null ? null : Math.max(0, dayStart - equity),
-            note: cfg.daily_loss_stop_pct + "% of the pot's equity" + (track === "stock" ? " (day taken as the UTC day)" : "") });
+            note: pctOf(cfg.daily_loss_stop_pct, "of the pot's equity") + (track === "stock" ? " (day taken as the UTC day)" : "") });
     }
     add({ key: "derisk_drawdown_pct", label: "De-risk (below the peak)", unit: "pct", limit: ddl.derisk_drawdown_pct,
           value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("derisk"),
@@ -693,7 +694,7 @@
         if (q > 0 && entry > 0 && stop > 0) risk = Math.max(risk === null ? 0 : risk, q * Math.abs(entry - stop));
       });
       add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * cfg.risk_per_trade_pct / 100, value: risk, strict: true,
-            note: risk === null ? "no decision with a stop today" : cfg.risk_per_trade_pct + "% of the pot's equity" });
+            note: risk === null ? "no decision with a stop today" : pctOf(cfg.risk_per_trade_pct, "of the pot's equity") });
       var buys = created.filter(function (o) { return o.side === "buy"; }).length;
       add({ key: "max_trades_per_day", label: "Trades today", unit: "count", limit: cfg.max_trades_per_day, value: buys, noCap: cfg.max_trades_per_day === null || cfg.max_trades_per_day === undefined,
             note: cfg.max_trades_per_day === null ? "the config sets no daily cap" : null });

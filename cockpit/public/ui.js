@@ -88,6 +88,20 @@
 
   function icon(k, cls) { return '<svg class="ic' + (cls ? " " + cls : "") + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ICON[k] || "") + '"/></svg>'; }
   function dot(t) { return '<span class="dot ' + esc(t) + '" aria-hidden="true"></span>'; }
+  /** A list of record strings (codes, reasons) as text: strings and numbers as recorded, an object as its JSON, nothing for null; not an array: []. */
+  function recStrings(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    list.forEach(function (x) {
+      if (x === null || x === undefined) return;
+      if (typeof x === "string") { if (x.trim()) out.push(x); return; }
+      if (typeof x === "number" || typeof x === "boolean") { out.push(String(x)); return; }
+      try { out.push(JSON.stringify(x)); } catch (e) { /* unprintable: left out */ }
+    });
+    return out;
+  }
+  /** A price, or "No record yet". */
+  function priceOrNone(x) { var s = price(x); return s === null ? NONE : s; }
   function none(text) { return '<span class="unk">' + esc(text || NONE) + "</span>"; }
 
   /** A signed money figure with its arrow and sign colour, or "No record yet". key: data-num (the page counts it up). */
@@ -211,10 +225,11 @@
     var frac = hasV && hasL && row.limit > 0 ? row.value / row.limit : null;
     var cls = row.status === "breached" ? " hit" : row.status === "near" ? " near" : row.status === "unknown" ? " g-unk" : "";
     var head = hasV ? limitWord(row.unit, row.value) + (hasL ? " of " + limitWord(row.unit, row.limit) : "") : NONE + (hasL ? " (limit " + limitWord(row.unit, row.limit) + ")" : "");
+    if (hasV && !hasL) head += " (no limit on record)";
     var foot;
     if (row.status === "breached") foot = row.latched ? "latched: stands until cleared" : "at or over the limit";
-    else if (row.status === "near") foot = "near the limit, " + limitWord(row.unit, row.distance) + " left";
-    else if (row.status === "ok") foot = limitWord(row.unit, row.distance) + " left";
+    else if (row.status === "near") foot = isNum(row.distance) ? "near the limit, " + limitWord(row.unit, row.distance) + " left" : "near the limit";
+    else if (row.status === "ok") foot = isNum(row.distance) ? limitWord(row.unit, row.distance) + " left" : NONE;
     else if (row.status === "none") foot = "no cap set";
     else foot = NONE;
     var extra = [];
@@ -231,7 +246,7 @@
     MINUS: MINUS, NONE: NONE, NO_REASON: NO_REASON, TRACKS: TRACKS, NAME: NAME, SHORT: SHORT, SOURCE: SOURCE, ICON: ICON,
     esc: esc, usd: usd, money: money, price: price, qty: qty, pct: pct, share: share, pts: pts, c2: c2,
     hms: hms, timeUtc: timeUtc, stampUtc: stampUtc, tapeTime: tapeTime,
-    icon: icon, dot: dot, none: none, signed: signed, plain: plain,
+    icon: icon, dot: dot, none: none, recStrings: recStrings, priceOrNone: priceOrNone, signed: signed, plain: plain,
     freshOf: freshOf, stamp: stamp, failLines: failLines, card: card, problemsBlock: problemsBlock
   };
 });
