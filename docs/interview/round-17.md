@@ -63,6 +63,21 @@ The question was asked twice: the first dialog carried text previews the owner c
 
 After the pull request's checks passed, the owner wrote in chat (2026-12-14): "merge the PR and accept ADR-0066" and "Designs look good". ADR-0066 is Accepted on those words. The design system and the wireframes stand as shown, with folder tabs.
 
+## Bundle 6: phone navigation and motion
+
+After acceptance the owner wrote (2026-12-14): "Let's discuss the mobile designs (mobile screen). I don't love that we have to swipe through the tabs at the top. Can you propose a few different ideas as an alternative?", "Can you include some animations/movement/more tactile designs? More visuals, less words?" and "Once I land on the mobile design tab alternative, let's create a mockup claude artifact so I can see what it would feel like (Both in desktop and in mobile)". Four phone navigation options were drawn on the canvas as boards that respond to a tap.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 13 | Four phone navigation ideas are on the wireframes canvas. Which one replaces the swipe tabs on the phone? | A. Bar + track switch (Recommended); B. Bar + track fan; C. One button + sheet; D. Side rail. | "B. Bar + track fan". |
+| 14 | You asked for more animation, tactile feel, more visuals and fewer words. Where should that apply? | Mockup only (Recommended); mockup and wireframes; wireframes only. | "Mockup and wireframes". |
+
+The owner chose against the marked favourite on both.
+
+While the rework ran the owner added, in chat: "in the desktop view, can we lean into the folder feel and just get a thin border around the panel? So the what's showing in the tab feels a little more encapsulated?" Taken as an instruction, not asked back: on desktop the folder tabs join one panel with a thin border.
+
+Design choices, not ADR matters. They change the wireframes, the design system and a new click-through mockup (a Claude artifact, sample numbers only). Plan spec 41 is unchanged: its chunks build to the wireframes as they stand when each chunk starts.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
