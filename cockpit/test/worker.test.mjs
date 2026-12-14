@@ -585,11 +585,11 @@ test("wrangler.jsonc: the shape, and no secret, key or account id in it", () => 
   assert.doesNotMatch(raw, /\b(PK|AK|CK)[A-Z0-9]{18}\b|[0-9a-f]{32}/);
 });
 
-test("worker.js: no log line, no Cache API, no import beyond routes.js, no write method", () => {
+test("worker.js: no log line, no Cache API, no import beyond routes.js and commit.js, no write method", () => {
   const src = readFileSync(new URL("../src/worker.js", import.meta.url), "utf8");
   assert.doesNotMatch(src, /console\./);
   assert.doesNotMatch(src, /caches\./);
-  assert.deepEqual([...src.matchAll(/^import .* from "(.*)";/gm)].map((m) => m[1]), ["./routes.js"]);
+  assert.deepEqual([...src.matchAll(/^import .* from "(.*)";/gm)].map((m) => m[1]), ["./routes.js", "./commit.js"]);
   assert.doesNotMatch(src, /method:\s*"(POST|PUT|DELETE|PATCH)"/);
   assert.ok(REPO);
 });

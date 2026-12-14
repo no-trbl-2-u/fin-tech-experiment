@@ -18,6 +18,7 @@
 // answers {key: body, ...}, built by joining the raw texts.
 
 import { KEYED_HOSTS, ALLOWED_HOSTS, routeFor, checkQuery } from "./routes.js";
+import { COMMIT } from "./commit.js";
 
 export const TTL_MS = 10_000;
 export const CACHE_MAX = 64;
@@ -139,7 +140,7 @@ export async function handle(request, env = {}, deps = {}) {
 async function answer(route, params, env, deps) {
   const nowMs = () => (deps.now ? deps.now() : Date.now());
   if (route.name === "health") {
-    const body = { commit: env.GIT_SHA || "unknown", time: new Date(nowMs()).toISOString() };
+    const body = { commit: env.GIT_SHA || COMMIT, time: new Date(nowMs()).toISOString() };
     const v = env.CF_VERSION_METADATA && env.CF_VERSION_METADATA.id;
     if (v) body.version = String(v);
     return json(200, body);
