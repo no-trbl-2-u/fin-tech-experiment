@@ -196,3 +196,34 @@ test("3: assemble itself guards the shape of every panel's data (the poller's ow
     assert.ok(text(page.renderView(VIEWS, "overview", S, {}).html).includes("/api/" + name) || ["bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "account-history"].includes(name), name + " named");
   }
 });
+
+// ---------------- finding 4: long unbroken record text must not widen the page (the browser pass is manual; the rules are tested here) ----------------
+const CSS = fs.readFileSync(path.join(PUB, "cockpit.css"), "utf8");
+const rulesOf = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "").split("}").map((r) => r.split("{")).filter((p) => p.length === 2).map(([sel, body]) => ({ sels: sel.split(",").map((x) => x.trim()), body }));
+const RULES = rulesOf(CSS);
+const wraps = (selector) => RULES.some((r) => r.sels.includes(selector) && /overflow-wrap:\s*anywhere/.test(r.body));
+test("4: every selector that carries record text wraps anywhere (decision and refusal reasons, symbols, problem texts, the reason sheet, architecture)", () => {
+  const SELECTORS = ["#view", "#whyB", ".dec .why", ".dec b", ".dec .dx", ".dec .lvls", ".tr .sy", ".tr .sy b", ".tr .d", ".sym", ".tname", ".warn",
+    "#whyB [data-from-record]", "#whyB .wcard p", "#whyB .codes", ".adet .at p", ".afiles li", ".cell b", ".facts b", ".chips .chip", ".tcard .sub"];
+  for (const s of SELECTORS) assert.ok(wraps(s), "no overflow-wrap:anywhere rule for " + s);
+});
+test("4: the flex and grid boxes around record text can shrink (min-width:0)", () => {
+  for (const s of [".dec .dx", ".dec", ".tr .sy", ".tr .d", ".grid>*", ".posns>*", ".warn", ".adet .at", "#whyB .wcard"]) {
+    assert.ok(RULES.some((r) => r.sels.includes(s) && /min-width:\s*0/.test(r.body)), "no min-width:0 rule for " + s);
+  }
+});
+test("4: every element the views mark as a record string in the reason sheet is covered by the wrap rule", async () => {
+  const L = await load();
+  const e = L.state.tracks.stock.events.find((x) => x.kind === "refusal");
+  assert.ok(VIEWS.why.render(L.state, { id: e.id, track: "stock" }).includes("data-from-record"));
+  assert.ok(wraps("#whyB [data-from-record]"));
+});
+
+// ---------------- 6: the SPY line says where it ends ----------------
+test("6: the overview's chart caption says the SPY line ends at the last UTC day while the track lines run to now", async () => {
+  const L = await load();
+  const t = text(L.render("overview").html);
+  assert.ok(L.state.combined.spy.ready);
+  assert.ok(t.includes("The SPY line (dashed) ends at the last UTC day on record, " + L.state.combined.spy.lastDay), "names the day");
+  assert.ok(t.includes("the track lines run to now"));
+});

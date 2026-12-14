@@ -94,7 +94,8 @@
       var mark = s.key === "spy" ? '<span class="dot spy" aria-hidden="true"></span>' : s.key === "all" ? '<span class="dot all" aria-hidden="true"></span>' : ui.dot(s.key);
       return '<span class="chip">' + mark + esc(s.label) + " <b>" + (last === null ? ui.none() : ui.signed(last)) + "</b></span>";
     }).join("") + "</div>";
-    return ui.card(state, { names: ALPACA, title: "Since the start, by day (UTC)", label: "Alpaca", body: legend + svg, unreliable: unrel });
+    var cap = C.spySeries.length && C.spy && C.spy.ready ? '<p class="sub spycap" data-spycap>The SPY line (dashed) ends at the last UTC day on record, ' + esc(C.spy.lastDay) + ", the close of the day before it; the track lines run to now.</p>" : "";
+    return ui.card(state, { names: ALPACA, title: "Since the start, by day (UTC)", label: "Alpaca", body: legend + svg + cap, unreliable: unrel });
   }
 
   function unknown(state) {

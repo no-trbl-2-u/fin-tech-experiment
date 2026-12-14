@@ -716,3 +716,14 @@ div.tr:first-child{border-top:0}
 .warn{border:1px solid var(--bad);border-left-width:4px;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px;color:var(--ink);background:var(--card);overflow-wrap:anywhere;min-width:0}
 .warn b{color:var(--bad)}.warn ul{margin:4px 0 0;padding-left:18px}.warn li{margin:2px 0}
 .tcard .warn{margin:0 0 8px;font-size:12px}
+
+/* ---- 41.5 review fixes: record text never widens the page (finding 4). overflow-wrap inherits, so #view and the reason sheet
+   cover every descendant; the named selectors are the ones that carry record text and sit in a flex or grid box ---- */
+#view,#whyB{overflow-wrap:anywhere}
+.dec,.dec .dx,.dec .why,.dec b,.dec .sub,.dec .lvls,.dec .lvl,.dec .ord{min-width:0;overflow-wrap:anywhere}
+.tr .sy,.tr .sy b,.tr .d,.tr .kd{min-width:0;overflow-wrap:anywhere}
+.posn .row,.posn .sym,.tcard .row,.tcard .sub,.tname,.sym{min-width:0;overflow-wrap:anywhere}
+.chips .chip,.key span,.facts div,.facts b{min-width:0;overflow-wrap:anywhere}
+.grid>*,.posns>*{min-width:0}
+.adet .at,.adet .at p,.adet .ah,.afiles li,.cell b,.shead,.lhead,.vflow>*{min-width:0;overflow-wrap:anywhere}
+#whyB .wcard,#whyB .wcard p,#whyB [data-from-record],#whyB .codes,#whyB .chain li b,#whyB .facts b,#whyB .row b{min-width:0;overflow-wrap:anywhere}
