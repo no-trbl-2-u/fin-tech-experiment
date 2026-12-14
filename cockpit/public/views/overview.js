@@ -64,9 +64,8 @@
     var f = ui.freshOf(state, ALPACA);
     return '<a class="card tcard tap' + (f.grey ? " is-grey" : "") + '" href="#' + t + '" data-track="' + t + '" aria-label="Open ' + esc(ui.NAME[t]) + '">' +
       '<div class="row"><span class="tname">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</span>" + (mu ? ui.ring(mu.row.label, mu.f, "", true) : "") + "</div>" +
-      '<div class="row">' + (T && T.ready ? ui.signed(T.today, { key: "today." + t, cls: "mid" }) : ui.none()) + '<span class="sub">today</span></div>' +
-      '<div class="sub">since start ' + (T && T.ready ? ui.signed(T.pnl, { key: "since." + t }) + " (" + esc(ui.pct(T.sincePct)) + ")" : ui.none()) + "</div>" +
-      (mu ? '<div class="sub">' + esc(mu.row.label) + ": " + esc(Math.round(mu.f * 100) + "% of the limit") + "</div>" : "") +
+      '<div class="row">' + (T && T.ready ? ui.signed(T.today, { key: "today." + t, cls: "mid" }) : ui.none()) +
+      '<span class="sub">since ' + (T && T.ready ? ui.signed(T.pnl, { key: "since." + t }) : ui.none()) + "</span></div>" +
       '<div class="sub">' + esc(open) + "</div>" + mini +
       '<div class="tfoot">' + ui.stamp(state, ALPACA, { label: "Alpaca" }) + "</div></a>";
   }

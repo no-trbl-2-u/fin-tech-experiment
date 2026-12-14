@@ -75,7 +75,14 @@
       out.push('<line class="zero" x1="' + L + '" x2="' + (W - R) + '" y1="' + f1(sc.y(0)) + '" y2="' + f1(sc.y(0)) + '"/>');
       if (!sc.mini && Math.abs(sc.y(0) - sc.y(top)) > 14 && Math.abs(sc.y(0) - sc.y(bot)) > 14) out.push('<text x="' + (L - 6) + '" y="' + f1(sc.y(0) + 4) + '" text-anchor="end">0</text>');
     }
-    if (!sc.mini) (spec.xTicks || []).forEach(function (t, i, a) {
+    // ticks closer than 56px to the one before are left out (the last one, "now", is always kept)
+    var ticks = [], lastX = -Infinity, all = spec.xTicks || [];
+    all.forEach(function (t, i) {
+      var xx = sc.x(t.x);
+      if (i === all.length - 1) { while (ticks.length && xx - sc.x(ticks[ticks.length - 1].x) < 56) ticks.pop(); ticks.push(t); }
+      else if (xx - lastX >= 56) { ticks.push(t); lastX = xx; }
+    });
+    if (!sc.mini) ticks.forEach(function (t, i, a) {
       var xx = sc.x(t.x), anchor = i === a.length - 1 && a.length > 1 ? "end" : i === 0 ? "start" : "middle";
       out.push('<line class="gl" x1="' + f1(xx) + '" x2="' + f1(xx) + '" y1="' + (H - B) + '" y2="' + (H - B + 4) + '"/>' +
         '<text x="' + f1(xx) + '" y="' + (H - 6) + '" text-anchor="' + anchor + '">' + esc(t.label) + "</text>");

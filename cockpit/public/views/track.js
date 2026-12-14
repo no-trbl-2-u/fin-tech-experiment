@@ -21,7 +21,7 @@
 
   function hero(state, t) {
     var T = state.tracks[t], f = ui.freshOf(state, ALPACA);
-    var dd = T.ready ? '<span class="num">' + esc(ui.share(T.drawdown.currentPct, 2)) + '</span> <span class="sub">' + esc(ui.money(T.drawdown.currentUsd)) + " below the peak, worst " + esc(ui.share(T.drawdown.maxPct, 2)) + "</span>" : ui.none();
+    var dd = T.ready ? '<span class="num">' + esc(ui.share(T.drawdown.currentPct, 2)) + '</span> <span class="sub">' + "worst " + esc(ui.share(T.drawdown.maxPct, 2)) + "</span>" : ui.none();
     return '<section class="hero' + (f.grey ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '">' +
       '<div><h2 class="vt">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</h2>" +
       (T.ready ? ui.signed(T.today, { key: "today." + t, cls: "big" }) : ui.none()) +
@@ -112,6 +112,11 @@
     else if (!T.limits) body = "<p>" + ui.none() + "</p>";
     else {
       if (T.limits.accountWide) body += '<p class="sub acct">The daily loop’s governor is handed the whole paper account, so these limits are measured on the account, not on the ' + esc(ui.money(T.start)) + " pot.</p>";
+      // the at-a-glance rings (the mockup's three) for the most-used limits, then a gauge for every limit
+      var used = T.limits.rows.filter(function (r) { return isNum(r.value) && r.limit > 0; })
+        .map(function (r) { return { r: r, f: r.value / r.limit }; }).sort(function (a, b) { return b.f - a.f; }).slice(0, 3);
+      var word = function (r, v) { return r.unit === "usd" ? ui.money(v) : r.unit === "pct" ? ui.share(v, 1) : String(Math.round(v)); };
+      if (used.length) body += '<div class="rings">' + used.map(function (u) { return ui.ring(u.r.label, u.f, word(u.r, u.r.value) + " of " + word(u.r, u.r.limit)); }).join("") + "</div>";
       body += T.limits.rows.map(ui.gauge).join("");
       if (T.limits.latches.length) body += '<p class="sub">Latched: ' + esc(T.limits.latches.map(function (l) { return l.kind + " since " + (ui.stampUtc(l.at) || ui.NONE); }).join(", ")) + "</p>";
       body += '<p class="sub">Limits read from limits.json (written from the config files).</p>';
