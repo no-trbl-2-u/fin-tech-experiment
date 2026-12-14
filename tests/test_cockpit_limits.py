@@ -47,6 +47,8 @@ def test_the_file_carries_every_limit_the_loaders_return():
     lim = governor.load_limits(ROOT / "config" / "limits.yaml")
     assert got["account"] == lim
     assert got["drawdown"] == governor.drawdown_limits(lim)
+    from engine import slice as eslice
+    assert got["etf"] == {"pot_usd": eslice.VIRTUAL_USD, "broker": eslice.BROKER}   # the daily slice's start (41.3)
     assert got["stock"]["pot_usd"] == dc.load().pot_usd
     assert got["stock"]["client_order_id_prefix"] == "dt-"
     assert got["crypto"]["pot_usd"] == cc.load().pot_usd
@@ -93,3 +95,12 @@ def test_check_mode_fails_on_a_stale_file(tmp_path):
     assert cockpit_limits.main(["--check", "--out", str(stale)]) == 1
     cockpit_limits.main(["--out", str(stale)])
     assert cockpit_limits.main(["--check", "--out", str(stale)]) == 0
+
+
+def test_a_changed_etf_slice_start_makes_the_file_differ(monkeypatch):
+    """The daily ETF slice's start comes from engine/slice.py VIRTUAL_USD, not from a number typed in the script."""
+    before = cockpit_limits.render(cockpit_limits.build())
+    monkeypatch.setattr(cockpit_limits.eslice, "VIRTUAL_USD", 2500.0)
+    after = cockpit_limits.render(cockpit_limits.build())
+    assert after != before
+    assert json.loads(after)["etf"]["pot_usd"] == 2500.0

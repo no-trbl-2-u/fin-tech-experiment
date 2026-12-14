@@ -2,6 +2,7 @@
   "sources": {
     "account": "config/limits.yaml",
     "drawdown": "config/limits.yaml (ADR-0038)",
+    "etf": "engine/slice.py (VIRTUAL_USD, BROKER)",
     "stock": "config/daytrade.yaml",
     "crypto": "config/crypto_daytrade.yaml and config/costs.yaml"
   },
@@ -40,6 +41,10 @@
     "derisk_resume_pct": 10,
     "halt_drawdown_pct": 22,
     "derisk_exposure_factor": 0.5
+  },
+  "etf": {
+    "pot_usd": 2000.0,
+    "broker": "alpaca_paper"
   },
   "stock": {
     "pot_usd": 2000,

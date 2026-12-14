@@ -6,7 +6,7 @@
 
 The cockpit page shows each limit beside its value now. No limit is typed here: every number comes through the
 engine's own loaders, engine.governor.load_limits and governor.drawdown_limits (config/limits.yaml),
-engine.daytrade.config.load (config/daytrade.yaml) and engine.cryptotrade.config.load (config/crypto_daytrade.yaml and the
+engine.slice (the daily ETF slice's start, VIRTUAL_USD), engine.daytrade.config.load (config/daytrade.yaml) and engine.cryptotrade.config.load (config/crypto_daytrade.yaml and the
 fees of config/costs.yaml). A test (tests/test_cockpit_limits.py) fails when the committed file is not what a fresh run
 writes, so a changed limit cannot reach the page unnoticed. Read only on the config: nothing here edits it.
 
@@ -23,11 +23,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from engine import governor  # noqa: E402
+from engine import slice as eslice  # noqa: E402
 from engine.cryptotrade import config as crypto_config  # noqa: E402
 from engine.daytrade import config as daytrade_config  # noqa: E402
 
 OUT = ROOT / "cockpit" / "public" / "limits.json"
 SOURCES = {"account": "config/limits.yaml", "drawdown": "config/limits.yaml (ADR-0038)",
+           "etf": "engine/slice.py (VIRTUAL_USD, BROKER)",
            "stock": "config/daytrade.yaml", "crypto": "config/crypto_daytrade.yaml and config/costs.yaml"}
 
 
@@ -54,6 +56,7 @@ def build(limits_path=None, daytrade_path=None, crypto_path=None, costs_path=Non
     cdt = crypto_config.load(path=crypto_path or crypto_config.CONFIG_PATH, limits_path=limits_path,
                              costs_path=costs_path or crypto_config.COSTS_PATH)
     return {"sources": dict(SOURCES), "account": _plain(account), "drawdown": governor.drawdown_limits(account),
+            "etf": {"pot_usd": eslice.VIRTUAL_USD, "broker": eslice.BROKER},
             "stock": _cfg(dt), "crypto": _cfg(cdt)}
 
 
