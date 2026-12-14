@@ -399,7 +399,7 @@ _NO_ANSWER = {"http_status": None, "broker_code": None, "request_id": None, "bro
 
 
 def _broker_answer(broker, coid, exc=None):
-    """What the broker answered to a send that raised (A37.20): the adapter's record for that client order id,
+    """What the broker answered to a send that raised (chunk 37.20): the adapter's record for that client order id,
     else read from the exception, else all null. Never raises; never carries str(e), a body or a header."""
     try:
         d = broker.send_detail(coid)

@@ -320,7 +320,7 @@ def _follow(broker, now):
 
 
 def _answer(broker, coid, exc=None):
-    """The broker's answer to a send that raised (A37.20); all null when there is none. Never raises."""
+    """The broker's answer to a send that raised (chunk 37.20); all null when there is none. Never raises."""
     try:
         d = broker.send_detail(coid)
         return dict(d if d is not None else send_error_detail(exc) if exc is not None else

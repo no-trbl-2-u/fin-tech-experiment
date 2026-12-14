@@ -1,4 +1,4 @@
-"""Chunk 37.20 (A37.20 refusal-detail): a send that raised records what the broker answered.
+"""Chunk 37.20 (refusal detail): a send that raised records what the broker answered.
 Fake clients only; the real alpaca-py APIError class is used where it is importable."""
 import json
 from types import SimpleNamespace as NS

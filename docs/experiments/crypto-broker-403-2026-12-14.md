@@ -48,3 +48,7 @@ Paper account, crypto. Since 2026-12-13 13:40:41 UTC every crypto order (`POST /
 
 - The plot `plan/pending/plot-crypto-broker-refusal.md`: the adapter records the HTTP status, Alpaca's code and the request id of a send that raised; the crypto scripts stop resending blind; the sell quantity is capped at what Alpaca holds. None of it unsticks the coin.
 - The owner: the Alpaca paper dashboard or Alpaca support.
+
+## Chunk 37.20, built 2026-12-14
+
+What changed: a send that raised now writes `http_status`, `broker_code`, `request_id` and a scrubbed `broker_message` into its `submit outcome unknown` note (`engine/alpaca_adapter.py`, all three send sites), and `scripts/crypto_order.py`, `scripts/crypto_flatten.py` and `scripts/alerts.py` show them. Why: the section "What the ledger does not say" above. What did not change: the note's `msg`, the `Pending(None, UNKNOWN)` return, `refresh_pending` (D27), every limit, config and strategy rule. Result: `tests/test_send_refusal_detail.py` (14 tests) passes with the rest of the suite; no order was sent to check it. The first real refused send after this merges will carry the request id.

@@ -27,12 +27,13 @@ Rules (fail closed):
   account, docs/ACCOUNT-FACTS.md): a crypto sell must be <= the held qty. Alpaca reports
   crypto positions as "BTCUSD"; positions() maps them back to "BTC/USD" so the governor and
   the runner see the same symbol they order with.
-- A client exception is recorded by its type plus what the broker answered (A37.20 refusal-detail):
+- A client exception is recorded by its type plus what the broker answered (chunk 37.20, refusal detail):
   http_status, broker_code and request_id (the X-Request-Id header), each an int, an int or a short
   [A-Za-z0-9-] string, or null when the error carries no HTTP answer, and broker_message, the body's own
   "message" cut to 200 characters with every run of 16 or more letters and digits replaced by [cut].
   Never str(e), the raw body, the request, a URL or any other header, in case they echo credentials or
-  the order. Each field is read by duck typing inside its own try, so the reader never raises. A request that cannot be built is a Rejection (nothing was sent). A send call that
+  the order. Each field is read by duck typing inside its own try, so the reader never raises.
+  A request that cannot be built is a Rejection (nothing was sent). A send call that
   raises (S5-B, D27, chunk 24.9) is NOT a refusal: Alpaca may have taken the order. It writes a
   "submit outcome unknown" note under the client_order_id, returns Pending(None, UNKNOWN), and the
   order stays open to refresh_pending; see refresh_pending for "not received".
@@ -136,7 +137,7 @@ def _int_or_none(v):
 
 
 def _send_error_detail(e):
-    """What the broker answered, from an exception a send raised (A37.20). Never raises; each field is None
+    """What the broker answered, from an exception a send raised (chunk 37.20). Never raises; each field is None
     when it is missing or malformed. Reads only the status, the numeric code, X-Request-Id and the body's
     message (scrubbed); never str(e), the raw body, the request, a URL or another header."""
     out = {"http_status": None, "broker_code": None, "request_id": None, "broker_message": None}
@@ -437,7 +438,7 @@ class AlpacaPaperBroker:
             raise AdapterError("paper must be True: this adapter is paper only")
         if not isinstance(broker_name, str) or not broker_name.strip() or broker_name != broker_name.strip():
             raise AdapterError("broker_name must be a non-empty string with no outer spaces")
-        self._send_details = {}     # client_order_id -> _send_error_detail, for a send that raised (A37.20)
+        self._send_details = {}     # client_order_id -> _send_error_detail, for a send that raised (chunk 37.20)
         env = os.environ if env is None else env
         key, secret = envkeys.resolve(env)
         if not key or not secret:
@@ -716,7 +717,7 @@ class AlpacaPaperBroker:
         return d
 
     def send_detail(self, client_order_id):
-        """The broker's answer to a send that raised in this process, or None (A37.20)."""
+        """The broker's answer to a send that raised in this process, or None (chunk 37.20)."""
         return self._send_details.get(client_order_id)
 
     @staticmethod
