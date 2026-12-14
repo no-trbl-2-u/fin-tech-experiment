@@ -60,6 +60,11 @@ def scrub(text, limit=MAX_TEXT):
     return s if len(s) <= limit else s[:limit - 3] + "..."
 
 
+def _num(v):
+    """An integer as text, else "none" (a numeric code is not a secret, and scrub() would redact a long one)."""
+    return str(v) if isinstance(v, int) and not isinstance(v, bool) else "none"
+
+
 def read_records(path):
     if not path or not os.path.exists(path):
         return []
@@ -91,7 +96,8 @@ def summarize_ledger(records, baseline_records=(), stop_flag=False, failed=False
         if r.get("kind") == "refusal":
             refusals.append({"source": p.get("source"), "reasons": list(p.get("reasons") or [])})
         elif r.get("kind") == "note" and p.get("msg") == "submit outcome unknown":
-            unknown.append({"client_order_id": p.get("client_order_id"), "error": p.get("error")})
+            unknown.append({"client_order_id": p.get("client_order_id"), "error": p.get("error"),
+                            "http_status": p.get("http_status"), "broker_code": p.get("broker_code")})
         elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") == "not_received":
             notrec.append({"client_order_id": p.get("client_order_id")})
         elif r.get("kind") == "note" and p.get("msg") == "order_final" and p.get("status") in ENDED_BAD:
@@ -191,8 +197,9 @@ def build(summary):
         items = summary["unknown_sends"]
         lines.append(f"## Order sends with unknown outcome ({len(items)})")
         for d in items[:MAX_ITEMS]:
-            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: send raised {scrub(d.get('error'), 40)}; "
-                         "Alpaca may hold it")
+            lines.append(f"- order {scrub(d.get('client_order_id'), 60)}: send raised {scrub(d.get('error'), 40)}"
+                         f" (HTTP {_num(d.get('http_status'))}, code {_num(d.get('broker_code'))});"
+                         " Alpaca may hold it")
         lines.append("")
     if "not-received" in kinds:
         items = summary["not_received"]

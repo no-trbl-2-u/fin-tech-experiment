@@ -155,3 +155,97 @@ def test_adapter_remembers_the_detail_by_client_order_id(tmp_path):
     br.submit_crypto_buy("BTC/USD", "0.01", "cdt-1", est_price="50000", gov_state=tc.GOV)
     assert br.send_detail("cdt-1")["http_status"] == 403
     assert br.send_detail("nope") is None
+
+
+# -- the scripts and the alert ----------------------------------------------------------------------------------
+import test_crypto_flatten as tf          # noqa: E402
+import test_crypto_order as to            # noqa: E402
+import alerts                             # noqa: E402
+
+world = to.world                          # the order-script world and clock fixtures
+clock = to.clock
+flatten_world = tf.world
+
+ANSWER = {"http_status": 403, "broker_code": 40310000, "request_id": RID, "broker_message": "request is forbidden"}
+
+
+def _raise_on(world, pred, exc):
+    real = world.client.submit_order
+
+    def send(order_data):
+        if pred(order_data):
+            raise exc
+        return real(order_data)
+    world.client.submit_order = send
+
+
+def _clean(*texts):
+    for t in texts:
+        for bad in (KEY, SECRET, TOKEN, "secretcoid", BODY):
+            assert bad not in t
+
+
+def test_buy_that_raised_reports_the_broker_answer(world):
+    _raise_on(world, lambda f: f["type"] == "market", Fake403())
+    code, out = world.buy()
+    assert code == 1 and out["outcome"] == "pending" and out["outcome_unknown"] is True
+    assert out["broker_answer"] == ANSWER
+    _clean(json.dumps(out), json.dumps(world.records()))
+
+
+def test_buy_that_raised_with_no_http_answer_has_null_fields(world):
+    _raise_on(world, lambda f: f["type"] == "market", TimeoutError("read timed out"))
+    code, out = world.buy()
+    assert out["broker_answer"] == dict.fromkeys(FIELDS)
+
+
+def test_stop_send_that_raised_reports_the_broker_answer(world):
+    _raise_on(world, lambda f: f["type"] == "stop_limit", Fake403())
+    code, out = world.buy()
+    assert code == 1 and out["stop"]["unknown"] is True and out["stop"]["broker_answer"] == ANSWER
+    _clean(json.dumps(out), json.dumps(world.records()))
+
+
+def test_refresh_stop_placement_that_raised_reports_the_broker_answer(world):
+    _raise_on(world, lambda f: f["type"] == "stop_limit", Fake403())
+    assert world.buy()[0] == 1
+    code, out, text = world.run("refresh")
+    placed = [s for s in out["stops"] if s.get("unknown")]
+    assert placed and placed[0]["broker_answer"] == ANSWER
+    _clean(text)
+
+
+def test_sell_target_that_raised_reports_the_broker_answer(world):
+    assert world.buy()[0] == 0
+    world.trade_price = to.Decimal("52000")
+    _raise_on(world, lambda f: f["type"] == "market" and f["side"] == "sell", Fake403())
+    code, out, text = world.run("sell-target", "--symbol", "BTC/USD")
+    assert code == 1 and out["outcome"] == "unknown" and out["broker_answer"] == ANSWER
+    _clean(text, json.dumps(world.records()))
+
+
+def test_flatten_sell_that_raised_reports_the_broker_answer(flatten_world):
+    w = flatten_world
+    w.acct.buy("BTC/USD", "0.01")
+    real = w.acct.submit_order
+
+    def send(order_data):
+        if order_data["type"] == "market" and order_data["side"] == "sell":
+            raise Fake403()
+        return real(order_data)
+    w.acct.submit_order = send
+    code, out = w.run()
+    row = out["sold"][0]
+    assert code == 1 and row["status"] == UNKNOWN and row["broker_answer"] == ANSWER
+    _clean(json.dumps(out), json.dumps(w.records()))
+
+
+def test_alert_shows_status_and_code_beside_each_unknown_send():
+    recs = [{"seq": 1, "kind": "note", "payload": {"msg": UNKNOWN, "error": "APIError", "client_order_id": "c-1",
+                                                  "http_status": 403, "broker_code": 40310000}},
+            {"seq": 2, "kind": "note", "payload": {"msg": UNKNOWN, "error": "TimeoutError",
+                                                  "client_order_id": "c-2"}}]
+    s = alerts.summarize_ledger(recs)
+    assert s["unknown_sends"][0]["http_status"] == 403 and s["unknown_sends"][0]["broker_code"] == 40310000
+    body = alerts.build(s)[1]
+    assert "HTTP 403, code 40310000" in body and "HTTP none, code none" in body

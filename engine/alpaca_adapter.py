@@ -168,6 +168,8 @@ def _send_error_detail(e):
     return out
 
 
+send_error_detail = _send_error_detail     # the public name, for the scripts that report a raised send
+
 UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send call that raised (D27)
 ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
 ALREADY_CLOSED = "already_closed"   # cancel_by_id: Alpaca refused the cancel because the order was already final

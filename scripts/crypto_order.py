@@ -62,7 +62,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import envkeys, governor  # noqa: E402
 from engine import analytics_shapes  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, send_error_detail  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.cryptotrade import calllog  # noqa: E402
 from engine.cryptotrade import candidates as ccandidates  # noqa: E402
@@ -395,6 +395,21 @@ def _stop_levels(ledger, cfg, sym):
     return stop, parent
 
 
+_NO_ANSWER = {"http_status": None, "broker_code": None, "request_id": None, "broker_message": None}
+
+
+def _broker_answer(broker, coid, exc=None):
+    """What the broker answered to a send that raised (A37.20): the adapter's record for that client order id,
+    else read from the exception, else all null. Never raises; never carries str(e), a body or a header."""
+    try:
+        d = broker.send_detail(coid)
+        if d is None and exc is not None:
+            d = send_error_detail(exc)
+        return dict(d) if d is not None else dict(_NO_ANSWER)
+    except Exception:
+        return dict(_NO_ANSWER)
+
+
 def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_path, coid=None):
     """Place the resting stop-limit sell for what the pot holds. Returns a dict: placed, plus why not when not."""
     now = d.now()
@@ -415,14 +430,15 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
         res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q)
     except Exception as e:
         return {**out, "reason": f"the stop send raised {type(e).__name__}: it may exist; run refresh, "
-                                 "do not send it again", "unknown": True}
+                                 "do not send it again", "unknown": True,
+                     "broker_answer": _broker_answer(broker, coid, e)}
     if isinstance(res, Rejection):
         return {**out, "reason": f"{res.source}: " + "; ".join(res.reasons)}
     if isinstance(res, Fill):
         return {**out, "placed": True, "filled": True, "order_id": res.order_id}
     if isinstance(res, Pending) and res.status == UNKNOWN:
         return {**out, "reason": "the stop send raised: Alpaca may have it. Run refresh; do not send it again",
-                "unknown": True}
+                "unknown": True, "broker_answer": _broker_answer(broker, coid)}
     rec = {"broker": cfg.broker, "client_order_id": coid, "parent_client_order_id": parent, "symbol": sym,
            "stop_price": _plain(stop_f), "limit_price": _plain(limit_f), "qty": _plain(qty),
            "order_id": res.order_id}
@@ -615,7 +631,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
         r.add("send_failed", f"the send raised {type(e).__name__}; the order may have been sent: run refresh, "
                              "do not send again")
         res_out, _ = _refusal(a, ledger, cfg.broker, r, now, decision=dd)
-        res_out.update(shown, outcome="unknown", sent=None)
+        res_out.update(shown, outcome="unknown", sent=None, broker_answer=_broker_answer(broker, coid, e))
         return res_out, 1
     if isinstance(res, Rejection):
         for w in res.reasons:
@@ -628,6 +644,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
            "reasons": [], "codes": [], "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"]}
     if unknown and s["qty"] <= 0 and not s["final"]:
         return {**out, "outcome": "pending", "outcome_unknown": True, "stop_missing": False,
+                "broker_answer": _broker_answer(broker, coid),
                 "note": "the send call raised: Alpaca may have the order. Run refresh; do not send it again."}, 1
     if s["qty"] <= 0:
         if s["final"]:
@@ -763,7 +780,8 @@ def _sell_target(a, d):
     except Exception as e:
         return {**base, "outcome": "unknown", "sent": None, "client_order_id": coid, "unprotected": bool(stops),
                 "reasons": [f"send_failed: the send raised {type(e).__name__}; the sell may have been sent: run "
-                            "refresh, do not send again"], "codes": ["send_failed"]}, 1
+                            "refresh, do not send again"], "codes": ["send_failed"],
+                "broker_answer": _broker_answer(broker, coid, e)}, 1
     if isinstance(res, Rejection):
         out = {**base, "outcome": "refused", "sent": False, "client_order_id": coid,
                "reasons": [f"adapter_refused: {res.source}: {w}" for w in res.reasons], "codes": ["adapter_refused"]}
@@ -778,7 +796,8 @@ def _sell_target(a, d):
            "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"],
            "cancelled_stop": stop_parent}
     if unknown and s["qty"] <= 0 and not s["final"]:
-        return {**out, "outcome": "unknown", "outcome_unknown": True, "note": "the sell raised: run refresh"}, 1
+        return {**out, "outcome": "unknown", "outcome_unknown": True, "note": "the sell raised: run refresh",
+                "broker_answer": _broker_answer(broker, coid)}, 1
     if s["final"] and s["qty"] > 0:
         out["outcome"] = "sold"
         out["pot"] = _pot_summary(pot.from_ledger(a.ledger, cfg, d.now()))

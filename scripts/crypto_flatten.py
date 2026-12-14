@@ -49,7 +49,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, send_error_detail  # noqa: E402
 from engine.broker import Pending, Rejection  # noqa: E402
 from engine.cryptotrade import coins as ccoins  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
@@ -319,6 +319,16 @@ def _follow(broker, now):
         pass
 
 
+def _answer(broker, coid, exc=None):
+    """The broker's answer to a send that raised (A37.20); all null when there is none. Never raises."""
+    try:
+        d = broker.send_detail(coid)
+        return dict(d if d is not None else send_error_detail(exc) if exc is not None else
+                    dict.fromkeys(("http_status", "broker_code", "request_id", "broker_message")))
+    except Exception:
+        return dict.fromkeys(("http_status", "broker_code", "request_id", "broker_message"))
+
+
 def _act(d, now, cfg, broker, ledger, orders, specs, res):
     prefix = cfg.client_order_id_prefix
     date = now.astimezone(UTC).date().isoformat()
@@ -338,13 +348,16 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
         try:
             r = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=p["net_qty"])
         except Exception as e:
-            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__})
+            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__,
+                                       "broker_answer": _answer(broker, coid, e)})
             continue
         if isinstance(r, Rejection):
             res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": [f"{r.source}: {w}" for w in r.reasons]})
         else:
             res["sold"].append({"symbol": sym, "qty": _s(qty), "client_order_id": coid,
-                                **({"status": r.status} if isinstance(r, Pending) else {})})
+                                **({"status": r.status} if isinstance(r, Pending) else {}),
+                                **({"broker_answer": _answer(broker, coid)}
+                                   if isinstance(r, Pending) and r.status == UNKNOWN else {})})
     orders, positions = [], {}
     for i in range(SETTLE_TRIES):
         _follow(broker, now)
