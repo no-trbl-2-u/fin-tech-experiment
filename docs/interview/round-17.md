@@ -43,6 +43,16 @@ Facts given to the owner before or inside the questions:
 | 10 | Live data needs the Alpaca paper key stored as a Cloudflare Worker secret, typed in by you, behind a login, read routes only. Store the paper key there? | Yes, paper key in Cloudflare (Recommended); no key, ledgers only. | "Yes, paper key in Cloudflare". |
 | 11 | What should this session deliver for the Cloudflare cockpit? | Plan only (Recommended); plan, then build now; visual page only. | "Plan, design system, and wireframes". |
 
+## Bundle 5: the wireframes
+
+The owner asked, on seeing the wireframes: "the top 'Overview/ETF/Stock/etc' buttons. Instead, can you give me a few Tabs options?" Four were drawn on the canvas.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 12 | Which tab style replaces the pill buttons on every wireframe board? | D. Two levels (Recommended, confidence 70); A. Underline tabs; B. Segmented control; C. Folder tabs. | "C. Folder tabs". |
+
+The question was asked twice: the first dialog carried text previews the owner could not read ("I don't see anything in the options in this question tool"). A wireframe choice, not an ADR matter; it is in the design system as the Tabs component.
+
 ## What came of it
 
 - ADR-0066 (Proposed): the host, the read-only rule, the paper key, the login, the deploy route, the daily Robinhood copy.
