@@ -304,3 +304,42 @@ def test_selling_the_net_leaves_nothing(tmp_path):
     net = br.crypto_positions_by_prefix("cdt-", 25)["BTC/USD"]["net_qty"]
     cl.orders.append(od("2", "cdt-b", "sell", str(net), "101"))
     assert br.crypto_positions_by_prefix("cdt-", 25) == {}
+
+
+# ---- chunk 37.22: crypto_qty_available -------------------------------------------------------------------------------
+
+def _pos(symbol, asset, qty, avail="unset"):
+    p = NS(symbol=symbol, asset_class=NS(value=asset), qty=qty)
+    if avail != "unset":
+        p.qty_available = avail
+    return p
+
+
+def test_crypto_qty_available_maps_symbols_keeps_decimals_and_ignores_stocks(tmp_path):
+    br, _, cl = build(tmp_path)
+    cl.get_all_positions = lambda: [_pos("BTCUSD", "crypto", "0.020643662", "0.020643661"),
+                                    _pos("AAPL", "us_equity", "5", "5"), _pos("ETHUSD", "crypto", "1.5", "1.5")]
+    out = br.crypto_qty_available()
+    assert out == {"BTC/USD": Decimal("0.020643661"), "ETH/USD": Decimal("1.5")}
+    assert all(isinstance(v, Decimal) for v in out.values())
+
+
+def test_crypto_qty_available_falls_back_to_qty(tmp_path):
+    br, _, cl = build(tmp_path)
+    cl.get_all_positions = lambda: [_pos("BTCUSD", "crypto", "0.25"), _pos("ETHUSD", "crypto", "2", None),
+                                    _pos("SOLUSD", "crypto", "3", "not-a-number")]
+    assert br.crypto_qty_available() == {"BTC/USD": Decimal("0.25"), "ETH/USD": Decimal("2"),
+                                         "SOL/USD": Decimal("3")}
+
+
+def test_crypto_qty_available_names_only_the_exception_type_and_sends_nothing(tmp_path):
+    br, led, cl = build(tmp_path)
+
+    def boom():
+        raise RuntimeError("secret-bearing text")
+    cl.get_all_positions = boom
+    n = len(list(led))
+    with pytest.raises(AdapterError) as e:
+        br.crypto_qty_available()
+    assert "RuntimeError" in str(e.value) and "secret" not in str(e.value)
+    assert cl.submitted == [] and len(list(led)) == n

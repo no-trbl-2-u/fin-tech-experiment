@@ -561,6 +561,36 @@ class AlpacaPaperBroker:
         # decimals) so the run, its sell cap and the governor all compare the same number.
         return {sym: round(q, 9) for sym, q in pos.items()}
 
+    def crypto_qty_available(self):
+        """{"BTC/USD": Decimal} the account's crypto positions can still sell (qty_available, else qty), exactly as
+        Alpaca writes them (no float). Stock positions are ignored. Read only: it sends nothing and writes no ledger
+        record. AdapterError (the exception type only) when the position list cannot be read."""
+        try:
+            raw = list(self._client.get_all_positions())
+        except Exception as e:
+            raise AdapterError(f"positions could not be listed: {type(e).__name__}")
+        out = {}
+        for p in raw:
+            sym = _norm_symbol(p)
+            if "/" not in sym:
+                continue
+            q = None
+            for name in ("qty_available", "qty"):
+                v = getattr(p, name, None)
+                if v is None:
+                    continue
+                try:
+                    q = Decimal(str(v))
+                except Exception:
+                    continue
+                if q.is_finite():
+                    break
+                q = None
+            if q is None:
+                raise AdapterError(f"position quantity for {sym} unreadable")
+            out[sym] = max(q, Decimal(0))
+        return out
+
     def cash(self):
         return float(self._client.get_account().cash)
 
