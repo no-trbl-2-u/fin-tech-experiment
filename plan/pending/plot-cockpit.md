@@ -11,14 +11,6 @@ date: 2026-12-14
 | 41 | One cockpit site shows the three tracks live, their trends, and how each one works | [41-cockpit.md](41-cockpit.md) | planned | 11 left |
 ~~~
 
-~~~ old
-- **23** · waits for the owner to accept ADR-0043 (idle cash in a T-bill fund; PROPOSED on branch interview/round-6) · since: 2026-12-08 · until: ADR-0043 is Accepted · max_age: 14d
-~~~
-~~~ new
-- **23** · waits for the owner to accept ADR-0043 (idle cash in a T-bill fund; PROPOSED on branch interview/round-6) · since: 2026-12-08 · until: ADR-0043 is Accepted · max_age: 14d
-- **41** · a hosted site, a browser language and a broker key held at Cloudflare are each outside the locked stack: waits for the owner to accept ADR-0066 · since: 2026-12-14 · until: ADR-0066 is Accepted · max_age: 14d
-~~~
-
 ## Decisions
 - **D?cockpit-broker-is-the-source** · 2026-12-14 · (proposed) The cockpit rebuilds each $2,000 pot from the broker's own order list, split by `client_order_id` prefix; the ledgers are the second opinion and the only source of reasons and refusals. *Why:* the order list is live and complete, and a ledger reaches GitHub only when a session pushes it. Confidence 80. Queue as `[needs-user-call]`.
 - **D?cockpit-browser-computes** · 2026-12-14 · (proposed) The Worker passes upstream bodies through without parsing and stores nothing but the real-money rows; every sum is done in the browser by `cockpit/public/core.js`. *Why:* the free plan allows 10 ms of CPU a request, and one tested module is easier to pin against the engine than two. Confidence 75. Queue as `[needs-user-call]`.

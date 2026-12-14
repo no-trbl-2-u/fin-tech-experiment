@@ -1,6 +1,6 @@
 # ADR-0066: The cockpit is a login-gated site on Cloudflare that only reads, with the paper key held as a Cloudflare secret and Robinhood copied in once a day
 
-- Status: Proposed (owner's answers in a cloud session's question dialogs, 2026-12-14; `docs/interview/round-17.md`)
+- Status: Accepted (owner, chat, 2026-12-14: "merge the PR and accept ADR-0066"; proposed the same day on the owner's dialog answers, `docs/interview/round-17.md`)
 - Date: 2026-12-14
 - Decided by: owner
 

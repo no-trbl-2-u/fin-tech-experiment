@@ -52,7 +52,8 @@ Checked on 2026-12-14:
 - **The stack is locked and nothing is deployed**
   (`plan/bearings.md` "Stack", ADR-0014, ADR-0015). A hosted
   site, a browser language and a broker key held outside
-  GitHub are each new. ADR-0066 (Proposed) asks for them.
+  GitHub are each new. ADR-0066 (Accepted 2026-12-14)
+  allows them.
 - **The daily track's governor does not measure its pot.** It
   is handed the whole paper account (`engine/alpaca_adapter.py`
   `_account_state`; chunk 24.8 is held on ADR-0046). The page

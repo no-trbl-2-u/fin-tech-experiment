@@ -55,9 +55,13 @@ The question was asked twice: the first dialog carried text previews the owner c
 
 ## What came of it
 
-- ADR-0066 (Proposed): the host, the read-only rule, the paper key, the login, the deploy route, the daily Robinhood copy.
-- Plan spec 41, held until ADR-0066 is Accepted.
+- ADR-0066 (Proposed, then Accepted the same day; see "Acceptance" below): the host, the read-only rule, the paper key, the login, the deploy route, the daily Robinhood copy.
+- Plan spec 41. Plotted as held until ADR-0066 was Accepted; the hold was dropped in the same pull request when the owner accepted it.
 - A design system and wireframes, as Claude artifacts named in the pull request.
+
+## Acceptance
+
+After the pull request's checks passed, the owner wrote in chat (2026-12-14): "merge the PR and accept ADR-0066" and "Designs look good". ADR-0066 is Accepted on those words. The design system and the wireframes stand as shown, with folder tabs.
 
 ## Still open
 
