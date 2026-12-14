@@ -619,3 +619,25 @@ button.card.dec{font:inherit;color:inherit;background:var(--card);border:1px sol
 [data-trend="table"] caption{text-align:left;padding-bottom:6px}
 [data-trend="table"] tbody tr{border-top:1px solid var(--rule)}
 [data-trend="table"] .unk{font-size:13px}
+/* 41.7 the architecture view: the lanes' moving dots, the clock's captions, the step card's file list */
+.adots{grid-column:2 / span 8;grid-row:calc(var(--t) + 1);position:relative;pointer-events:none;z-index:2}
+.adots i{position:absolute;bottom:3px;left:0;width:9px;height:9px;border-radius:50%;background:var(--kc);box-shadow:0 0 0 2px var(--card);animation:adot 9s linear infinite;animation-delay:var(--ad)}
+@keyframes adot{from{left:0}to{left:calc(100% - 9px)}}
+@keyframes adotv{from{top:0}to{top:calc(100% - 9px)}}
+.vb .tk.hi span{bottom:calc(100% + 16px)}
+.vclock{padding-top:44px}
+.vcap{list-style:none;margin:10px 0 0;padding:0;font-size:13px}
+.vnote{margin:6px 0 0}
+.vcol .kd{text-transform:uppercase}
+.vpots b{overflow-wrap:anywhere}
+.lg b{overflow-wrap:anywhere}
+.blk code{overflow-wrap:anywhere}
+.afh{margin:14px 0 4px}
+.afiles{list-style:none;margin:0;padding:0;font-size:13px}
+.afiles code{font:12px/1.6 var(--mono);overflow-wrap:anywhere;color:var(--mute)}
+.adet .ah .tname{min-width:0}
+@media (max-width:899px){
+  .adots{grid-column:var(--t);grid-row:2 / span 8}
+  .adots i{bottom:auto;top:0;left:3px;animation-name:adotv}
+}
+@media (prefers-reduced-motion:reduce){.adots{display:none}}

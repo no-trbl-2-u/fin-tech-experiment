@@ -151,6 +151,16 @@
 
   function emptyPanel(name) { return { name: name, path: "/api/" + name, kind: "json", data: null, hasData: false, meta: {}, fetchedAt: null, fetchedAtIso: null, freshness: "dead", grey: true, error: null, waiting: false }; }
 
+  /** A static file as a panel: {data, fetchedAt (ms), error ({message})} from boot, or null while it is not read yet. */
+  function staticPanel(name, path, a) {
+    var p = emptyPanel(name);
+    p.path = path; p.kind = "static";
+    if (!a) { p.waiting = true; return p; }
+    if (a.error) { p.error = { message: a.error.message || "unreadable" }; p.fetchedAt = a.fetchedAt || null; return p; }
+    p.data = a.data; p.hasData = true; p.fetchedAt = a.fetchedAt; p.fetchedAtIso = new Date(a.fetchedAt).toISOString(); p.freshness = "live"; p.grey = false;
+    return p;
+  }
+
   /** The state every view is drawn from.
    *  panels: poller.all() ({name: panel view}); limits: parsed limits.json or null; nowMs: the page's clock.
    *  opts: {liveSec, limitsError ({message}), extraOrders (tests)}.
@@ -188,6 +198,10 @@
       range: null, prices: {}, priceSource: {}, attributed: null, fees: null, unknown: { orders: [], rows: [] },
       tracks: {}, combined: null, wantBars: null
     };
+    // 41.7 architecture.json: a static file read once by boot, with its own panel (a failed read greys only #architecture)
+    state.panels.architecture = staticPanel("architecture", "architecture.json", opts.architecture);
+    state.architecture = dataOf(state.panels.architecture);
+    state.archPick = opts.archPick || null;
     var by = orders ? core.attribute(orders) : null;
     var fe = orders ? core.attributeFees(orders, feeRows || []) : null;
     state.attributed = by; state.fees = fe;
@@ -322,7 +336,7 @@
   function boot(win) {
     var doc = win.document, views = win.CockpitViews || {}, Poller = win.CockpitPoller;
     var $ = function (s) { return doc.querySelector(s); };
-    var limits = null, limitsError = null, hash = "overview", lastBars = null, queued = false, prevView = null;
+    var limits = null, limitsError = null, arch = null, archPick = null, hash = "overview", lastBars = null, queued = false, prevView = null;
     var reduce = win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     var poller = Poller.createPoller({
@@ -341,6 +355,13 @@
       return r.json();
     }).then(function (j) { limits = j; limitsError = null; schedule(); }, function (e) { limitsError = { message: "limits.json: " + (e && e.message || "unreadable") }; schedule(); });
 
+    // 41.7: architecture.json, read once as a static file (its panel is state.panels.architecture)
+    win.fetch("architecture.json", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (j) { arch = { data: j, fetchedAt: Date.now() }; schedule(); },
+      function (e) { arch = { error: { message: "architecture.json: " + (e && e.message || "unreadable") }, fetchedAt: Date.now() }; schedule(); });
+
     function beat() {
       var st = $("#stamp");
       if (!st || reduce) return;
@@ -355,14 +376,14 @@
     function width() { var v = $("#view"); return v ? Math.max(280, Math.round(v.getBoundingClientRect().width)) : 1100; }
 
     function draw(changed) {
-      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError });
+      var state = assemble(poller.all(), limits, Date.now(), { liveSec: poller.getLiveSec(), limitsError: limitsError, architecture: arch, archPick: archPick });
       win.__cockpitState = state;   // for looking at the page in a browser's console; nothing reads it
       if (state.wantBars) {
         var key = JSON.stringify(state.wantBars);
         if (key !== lastBars) { lastBars = key; poller.setParams("bars", state.wantBars); }
       }
       var out = renderView(views, hash, state, { width: width(), range: trendsRange });
-      var view = $("#view"), focusId = doc.activeElement && doc.activeElement.getAttribute && (doc.activeElement.getAttribute("data-event-id") || doc.activeElement.id);
+      var view = $("#view"), focusId = doc.activeElement && doc.activeElement.getAttribute && (doc.activeElement.getAttribute("data-event-id") || doc.activeElement.getAttribute("data-focus-key") || doc.activeElement.id);
       var old = {}, oldRows = {};
       Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) { old[el.getAttribute("data-num")] = el.getAttribute("data-v"); });
       Array.prototype.forEach.call(view.querySelectorAll(".tr[data-event-id]"), function (el) { oldRows[el.getAttribute("data-event-id")] = 1; });
@@ -372,6 +393,7 @@
       view.innerHTML = out.html;
       if (changed) { view.classList.remove("in"); void view.offsetWidth; view.classList.add("in"); win.scrollTo(0, 0); }
       else {
+        view.classList.remove("in");   // 41.7: a poll's re-render must not replay the view's rise (it would restart every card on each poll)
         // a changed number flashes; a new tape row slides in (the motion that says something changed)
         Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) {
           var k = el.getAttribute("data-num"), was = old[k], now = el.getAttribute("data-v");
@@ -382,7 +404,7 @@
       }
       prevView = hash;
       if (focusId) {
-        var f = view.querySelector('[data-event-id="' + String(focusId).replace(/["\\]/g, "") + '"]');
+        var fk = String(focusId).replace(/["\\]/g, ""), f = view.querySelector('[data-event-id="' + fk + '"],[data-focus-key="' + fk + '"]');
         if (f) f.focus({ preventScroll: true });
       }
       win.requestAnimationFrame(function () { win.requestAnimationFrame(function () {
@@ -405,8 +427,9 @@
     }
 
     function route() {
-      var h = (win.location.hash || "").slice(1);
+      var parts = (win.location.hash || "").slice(1).split("/"), h = parts[0];
       hash = VIEWS.indexOf(h) >= 0 ? h : "overview";
+      archPick = hash === "architecture" && parts.length > 2 ? { track: parts[1], step: parts[2] } : null;   // #architecture/<track>/<step>
       closeFan();
       draw(true);
     }
@@ -446,6 +469,17 @@
       draw(false);
       var nb = doc.querySelector('[data-range-btn="' + trendsRange + '"]');
       if (nb) nb.focus({ preventScroll: true });
+    });
+    // 41.7: a lane cell or the earlier/later buttons pick a step; the pick lives in the hash (#architecture/<track>/<step>), set without a route change
+    doc.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-arch-pick]");
+      if (!b || b.disabled || hash !== "architecture") return;
+      var v = b.getAttribute("data-arch-pick").split("/");
+      archPick = { track: v[0], step: v[1] };
+      win.history.replaceState(null, "", "#architecture/" + v[0] + "/" + v[1]);
+      draw(false);
+      var card = $("#adet");
+      if (card && !reduce) { card.classList.remove("in"); void card.offsetWidth; card.classList.add("in"); }
     });
     var rz = null;
     win.addEventListener("resize", function () { win.clearTimeout(rz); rz = win.setTimeout(function () { draw(false); }, 150); });
