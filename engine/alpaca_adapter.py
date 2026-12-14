@@ -27,8 +27,13 @@ Rules (fail closed):
   account, docs/ACCOUNT-FACTS.md): a crypto sell must be <= the held qty. Alpaca reports
   crypto positions as "BTCUSD"; positions() maps them back to "BTC/USD" so the governor and
   the runner see the same symbol they order with.
-- A client exception names only the exception type (no message, in case it echoes request
-  details). A request that cannot be built is a Rejection (nothing was sent). A send call that
+- A client exception is recorded by its type plus what the broker answered (chunk 37.20, refusal detail):
+  http_status, broker_code and request_id (the X-Request-Id header), each an int, an int or a short
+  [A-Za-z0-9-] string, or null when the error carries no HTTP answer, and broker_message, the body's own
+  "message" cut to 200 characters with every run of 16 or more letters and digits replaced by [cut].
+  Never str(e), the raw body, the request, a URL or any other header, in case they echo credentials or
+  the order. Each field is read by duck typing inside its own try, so the reader never raises.
+  A request that cannot be built is a Rejection (nothing was sent). A send call that
   raises (S5-B, D27, chunk 24.9) is NOT a refusal: Alpaca may have taken the order. It writes a
   "submit outcome unknown" note under the client_order_id, returns Pending(None, UNKNOWN), and the
   order stays open to refresh_pending; see refresh_pending for "not received".
@@ -115,6 +120,57 @@ BROKER = "alpaca_paper"
 _EPS = 1e-9
 MIN_FRACTIONAL_USD = 1.0
 OPEN_ORDERS_PAGE = 50     # alpaca-py get_orders() returns at most 50 by default; a full page fails closed
+_REQUEST_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_LONG_RUN = re.compile(r"[A-Za-z0-9]{16,}")
+_CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+MESSAGE_MAX = 200
+
+
+def _int_or_none(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and v.strip().isascii() and v.strip().isdigit():
+        return int(v.strip())
+    return None
+
+
+def _send_error_detail(e):
+    """What the broker answered, from an exception a send raised (chunk 37.20). Never raises; each field is None
+    when it is missing or malformed. Reads only the status, the numeric code, X-Request-Id and the body's
+    message (scrubbed); never str(e), the raw body, the request, a URL or another header."""
+    out = {"http_status": None, "broker_code": None, "request_id": None, "broker_message": None}
+    try:
+        st = _int_or_none(getattr(e, "status_code", None))
+        if st is None:
+            st = _int_or_none(getattr(getattr(e, "response", None), "status_code", None))
+        out["http_status"] = st
+    except Exception:
+        pass
+    try:
+        out["broker_code"] = _int_or_none(getattr(e, "code", None))
+    except Exception:
+        pass
+    try:
+        h = getattr(getattr(e, "response", None), "headers", None)
+        rid = h.get("X-Request-Id") if h is not None else None
+        if isinstance(rid, str) and _REQUEST_ID.fullmatch(rid):
+            out["request_id"] = rid
+    except Exception:
+        pass
+    try:
+        m = getattr(e, "message", None)
+        if isinstance(m, str) and "{" not in m and "}" not in m:     # braces mean a pasted body: drop it all
+            m = _CTRL.sub("", m)[:MESSAGE_MAX]
+            out["broker_message"] = _LONG_RUN.sub("[cut]", m)
+    except Exception:
+        pass
+    return out
+
+
+send_error_detail = _send_error_detail     # the public name, for the scripts that report a raised send
+
 UNKNOWN = "submit outcome unknown"   # note msg and Pending status for a send call that raised (D27)
 ORDER_FOUND = "order found"          # note msg: a lookup found an outcome-unknown order still open, nothing filled
 ALREADY_CLOSED = "already_closed"   # cancel_by_id: Alpaca refused the cancel because the order was already final
@@ -382,6 +438,7 @@ class AlpacaPaperBroker:
             raise AdapterError("paper must be True: this adapter is paper only")
         if not isinstance(broker_name, str) or not broker_name.strip() or broker_name != broker_name.strip():
             raise AdapterError("broker_name must be a non-empty string with no outer spaces")
+        self._send_details = {}     # client_order_id -> _send_error_detail, for a send that raised (chunk 37.20)
         env = os.environ if env is None else env
         key, secret = envkeys.resolve(env)
         if not key or not secret:
@@ -504,6 +561,36 @@ class AlpacaPaperBroker:
         # decimals) so the run, its sell cap and the governor all compare the same number.
         return {sym: round(q, 9) for sym, q in pos.items()}
 
+    def crypto_qty_available(self):
+        """{"BTC/USD": Decimal} the account's crypto positions can still sell (qty_available, else qty), exactly as
+        Alpaca writes them (no float). Stock positions are ignored. Read only: it sends nothing and writes no ledger
+        record. AdapterError (the exception type only) when the position list cannot be read."""
+        try:
+            raw = list(self._client.get_all_positions())
+        except Exception as e:
+            raise AdapterError(f"positions could not be listed: {type(e).__name__}")
+        out = {}
+        for p in raw:
+            sym = _norm_symbol(p)
+            if "/" not in sym:
+                continue
+            q = None
+            for name in ("qty_available", "qty"):
+                v = getattr(p, name, None)
+                if v is None:
+                    continue
+                try:
+                    q = Decimal(str(v))
+                except Exception:
+                    continue
+                if q.is_finite():
+                    break
+                q = None
+            if q is None:
+                raise AdapterError(f"position quantity for {sym} unreadable")
+            out[sym] = max(q, Decimal(0))
+        return out
+
     def cash(self):
         return float(self._client.get_account().cash)
 
@@ -590,6 +677,7 @@ class AlpacaPaperBroker:
             # S5-B, D27: Alpaca may have taken the order before the call raised (a read timeout, say).
             # Never a refusal: the order stays open to refresh_pending, which looks it up by client order id.
             self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         **self._remember_send_error(coid, e),
                                          "client_order_id": coid, "broker": self._broker})
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
@@ -651,6 +739,16 @@ class AlpacaPaperBroker:
                     elif p.get("msg") == UNKNOWN:
                         e["unknown"] = True
         return t
+
+    def _remember_send_error(self, coid, e):
+        """The detail of a send that raised, kept for send_detail() and returned for the ledger note."""
+        d = _send_error_detail(e)
+        self._send_details[coid] = d
+        return d
+
+    def send_detail(self, client_order_id):
+        """The broker's answer to a send that raised in this process, or None (chunk 37.20)."""
+        return self._send_details.get(client_order_id)
 
     @staticmethod
     def _age_min(ts, now):
@@ -803,6 +901,7 @@ class AlpacaPaperBroker:
         except Exception as e:
             # Same rule as submit() (D27): Alpaca may have taken it. Never a refusal; refresh_pending looks it up.
             self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         **self._remember_send_error(coid, e),
                                          "client_order_id": coid, "broker": self._broker})
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))
@@ -1097,6 +1196,7 @@ class AlpacaPaperBroker:
             res = self._client.submit_order(order_data=req)
         except Exception as e:     # D27: Alpaca may have taken it; refresh_pending looks it up
             self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         **self._remember_send_error(coid, e),
                                          "client_order_id": coid, "broker": self._broker})
             return Pending(None, UNKNOWN)
         oid, status = str(res.id), str(getattr(res.status, "value", res.status))

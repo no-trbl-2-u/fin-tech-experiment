@@ -62,7 +62,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import envkeys, governor  # noqa: E402
 from engine import analytics_shapes  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, send_error_detail  # noqa: E402
 from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.cryptotrade import calllog  # noqa: E402
 from engine.cryptotrade import candidates as ccandidates  # noqa: E402
@@ -71,6 +71,7 @@ from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
 from engine.cryptotrade import decision as dec  # noqa: E402
 from engine.cryptotrade import pot  # noqa: E402
+from engine.cryptotrade import refusing  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 
 UTC = timezone.utc
@@ -315,6 +316,30 @@ def _records(ledger, cfg):
     return [r for r in ledger if isinstance(r.get("payload"), dict) and r["payload"].get("broker") == cfg.broker]
 
 
+def _refusing(ledger, cfg, now):
+    """The pot's broker_refusing state (engine.cryptotrade.refusing) or None. Never raises: an unreadable ledger is
+    another check's refusal."""
+    try:
+        return refusing.state(_records(ledger, cfg), cfg.broker, now)
+    except Exception:
+        return None
+
+
+def _apply_refusing(summary, rs):
+    """Add the broker_refusing block and its block reason to a status or refresh pot summary."""
+    if rs:
+        summary["broker_refusing"] = refusing.public(rs)
+        if refusing.CODE not in summary["block_reasons"]:
+            summary["block_reasons"].append(refusing.CODE)
+        summary["entries_blocked"] = True
+    return summary
+
+
+def _refusing_text(rs):
+    return (f"the broker answered HTTP {rs['http_status']} code {rs['broker_code']} to the last {rs['count']} sends "
+            f"since {rs['since']}")
+
+
 def _coid_summary(ledger, coid):
     """What the ledger says of one order: filled quantity (Decimal), average price, whether it is final, its status."""
     qty = notional = Decimal(0)
@@ -351,9 +376,31 @@ def _follow(broker, ledger, coid, d):
     return s
 
 
+def _account_qty(broker, sym):
+    """What the account itself can still sell of `sym` (Decimal). None when the position list cannot be read, the
+    broker cannot read it, or the list does not name the coin: then nothing is capped. A coin the list does not name
+    is never read as zero: a sell Alpaca refuses costs nothing, a sale skipped on a misread list leaves a coin held."""
+    try:
+        return broker.crypto_qty_available().get(sym)
+    except Exception:
+        return None
+
+
+def cap_by_account(qty, acct_q, step):
+    """(quantity to sell, cap dict or None): `qty` (already floored) held down to the account's own figure, floored to
+    `step`. The cap dict is set only when the account figure is the lower one."""
+    if acct_q is None or qty <= 0:
+        return qty, None
+    capped = min(qty, _floor_to(acct_q, step))
+    if capped >= qty:
+        return qty, None
+    return capped, {"account": _plain(acct_q), "computed": _plain(qty)}
+
+
 def _held_qty(broker, cfg, state, sym, spec, now):
-    """(quantity to sell, the pot's own quantity): the least of the pot's ledger and Alpaca's own fills for the prefix
-    (net of the coin fee), floored to the coin's increment."""
+    """(quantity to sell, the pot's own quantity, cap): the least of the pot's ledger, Alpaca's own fills for the prefix
+    (net of the coin fee) and the account's qty_available for the coin, floored to the coin's increment. cap is
+    {"account", "computed"} (chunk 37.22) when the account figure was the least, else None."""
     p = state.positions_by_symbol().get(sym)
     pot_q = p.qty if p is not None else None
     adapter_q = None
@@ -364,9 +411,10 @@ def _held_qty(broker, cfg, state, sym, spec, now):
         adapter_q = None
     cands = [q for q in (pot_q, adapter_q) if q is not None]
     if not cands:
-        return Decimal(0), pot_q
+        return Decimal(0), pot_q, None
     step = spec.min_trade_increment if spec is not None else Decimal(1).scaleb(-cfg.quantity_decimals)
-    return _floor_to(min(cands), step), pot_q
+    qty, cap = cap_by_account(_floor_to(min(cands), step), _account_qty(broker, sym), step)
+    return qty, pot_q, cap
 
 
 def _is_dust(p, spec, cfg):
@@ -395,6 +443,21 @@ def _stop_levels(ledger, cfg, sym):
     return stop, parent
 
 
+_NO_ANSWER = {"http_status": None, "broker_code": None, "request_id": None, "broker_message": None}
+
+
+def _broker_answer(broker, coid, exc=None):
+    """What the broker answered to a send that raised (chunk 37.20): the adapter's record for that client order id,
+    else read from the exception, else all null. Never raises; never carries str(e), a body or a header."""
+    try:
+        d = broker.send_detail(coid)
+        if d is None and exc is not None:
+            d = send_error_detail(exc)
+        return dict(d) if d is not None else dict(_NO_ANSWER)
+    except Exception:
+        return dict(_NO_ANSWER)
+
+
 def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_path, coid=None):
     """Place the resting stop-limit sell for what the pot holds. Returns a dict: placed, plus why not when not."""
     now = d.now()
@@ -405,24 +468,32 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
         limit_f = min(coinlist.floor_price(lim, spec.price_increment), stop_f)
     except (ValueError, ArithmeticError) as e:
         return {**out, "reason": f"stop or limit price unusable ({type(e).__name__})"}
-    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    qty, pot_q, cap = _held_qty(broker, cfg, state, sym, spec, now)
     out.update(stop_price=stop_f, limit_price=limit_f, qty=qty)
+    if cap:
+        out["qty_capped_by_account"] = cap
     if pot_q is None or qty <= 0 or qty < spec.min_order_size:
         return {**out, "reason": f"nothing to protect: the held quantity {qty} is below the coin's minimum order"}
+    rs = _refusing(ledger, cfg, now)
+    if not refusing.may_send(rs, sym, "stop", now):  # the broker keeps refusing: one stop probe per coin per 30 min
+        nt = rs["next_try"][sym]["stop"]
+        return {**out, "reason": f"broker_refusing: {_refusing_text(rs)}; no stop is sent for {sym} before {nt}",
+                "broker_refusing": True, "next_try": nt}
     coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
     out["client_order_id"] = coid
     try:
         res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q)
     except Exception as e:
         return {**out, "reason": f"the stop send raised {type(e).__name__}: it may exist; run refresh, "
-                                 "do not send it again", "unknown": True}
+                                 "do not send it again", "unknown": True,
+                     "broker_answer": _broker_answer(broker, coid, e)}
     if isinstance(res, Rejection):
         return {**out, "reason": f"{res.source}: " + "; ".join(res.reasons)}
     if isinstance(res, Fill):
         return {**out, "placed": True, "filled": True, "order_id": res.order_id}
     if isinstance(res, Pending) and res.status == UNKNOWN:
         return {**out, "reason": "the stop send raised: Alpaca may have it. Run refresh; do not send it again",
-                "unknown": True}
+                "unknown": True, "broker_answer": _broker_answer(broker, coid)}
     rec = {"broker": cfg.broker, "client_order_id": coid, "parent_client_order_id": parent, "symbol": sym,
            "stop_price": _plain(stop_f), "limit_price": _plain(limit_f), "qty": _plain(qty),
            "order_id": res.order_id}
@@ -449,7 +520,7 @@ def _status(a, d):
             pass
     if marks and state.ok:
         state = pot.from_ledger(a.ledger, cfg, now, marks)
-    out = _pot_summary(state, marks)
+    out = _apply_refusing(_pot_summary(state, marks), _refusing(Ledger(a.ledger), cfg, now))
     specs = {}
     if state.positions:
         try:
@@ -477,6 +548,24 @@ def _check_pot(state, cfg, reasons):
     if state.daily_loss_stop:
         reasons.add("latch", f"daily_loss_stop: today's loss of ${state.loss_today_usd:.2f} is at the limit "
                              f"(${state.daily_loss_limit_usd:.2f}); no new entry today")
+
+
+def _check_refusing(d, cfg, ledger, state, now, reasons):
+    """No entry while the broker keeps refusing, but one buy may go as the probe when the pot holds no coin at all
+    (else nothing could end the state) and 30 minutes have passed since the last refused send."""
+    rs = _refusing(ledger, cfg, now)
+    if not rs:
+        return
+    nothing_held = True
+    if state.positions:
+        try:
+            specs = d.coins(cfg)
+        except Exception:
+            specs = {}
+        nothing_held = all(_is_dust(p, specs.get(p.symbol), cfg) for p in state.positions)
+    if nothing_held and refusing.last_probe_due(rs, now):
+        return
+    reasons.add(refusing.CODE, f"{_refusing_text(rs)}; no entry until an order is accepted")
 
 
 def _check_quote(q, dd, now, reasons):
@@ -544,6 +633,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
         r.add("outside_entry_window", f"it is {t:%H:%M:%S} UTC; entries run from {cfg.session_start:%H:%M} until "
                                       f"{cfg.last_entry:%H:%M} UTC")
     _check_pot(state, cfg, r)
+    _check_refusing(d, cfg, ledger, state, now, r)
     held = state.positions_by_symbol().get(dd.symbol) if dd is not None else None
     if held is not None and not _is_dust(held, _spec_for(d, cfg, dd.symbol)[0], cfg):   # a fee remainder is not held
         r.add("already_held", f"{dd.symbol} is already held: one position a coin (its stop covers the whole of it)")
@@ -615,7 +705,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
         r.add("send_failed", f"the send raised {type(e).__name__}; the order may have been sent: run refresh, "
                              "do not send again")
         res_out, _ = _refusal(a, ledger, cfg.broker, r, now, decision=dd)
-        res_out.update(shown, outcome="unknown", sent=None)
+        res_out.update(shown, outcome="unknown", sent=None, broker_answer=_broker_answer(broker, coid, e))
         return res_out, 1
     if isinstance(res, Rejection):
         for w in res.reasons:
@@ -628,6 +718,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
            "reasons": [], "codes": [], "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"]}
     if unknown and s["qty"] <= 0 and not s["final"]:
         return {**out, "outcome": "pending", "outcome_unknown": True, "stop_missing": False,
+                "broker_answer": _broker_answer(broker, coid),
                 "note": "the send call raised: Alpaca may have the order. Run refresh; do not send it again."}, 1
     if s["qty"] <= 0:
         if s["final"]:
@@ -704,6 +795,11 @@ def _sell_target(a, d):
         if price < target:
             return {"command": "sell-target", "symbol": sym, "outcome": "below_target", "sent": False,
                     "price": price, "target": target, "fetched_at": _stamp(now)}, 0
+    rs = _refusing(ledger, cfg, now)
+    if not refusing.may_send(rs, sym, "sell", now):    # before the stop is touched: a cancel must not leave it bare
+        nt = rs["next_try"][sym]["sell"]
+        r.add(refusing.CODE, f"{_refusing_text(rs)}; no sell of {sym} before {nt}")
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, broker_refusing=refusing.public(rs), next_try=nt)
     spec, _why = _spec_for(d, cfg, sym)
     try:
         broker = _build_broker(d, ledger, limits, cfg)
@@ -748,10 +844,13 @@ def _sell_target(a, d):
         stop_parent = s["client_order_id"]
 
     state = pot.from_ledger(a.ledger, cfg, d.now())
-    qty, pot_q = _held_qty(broker, cfg, state, sym, spec, now)
+    qty, pot_q, cap = _held_qty(broker, cfg, state, sym, spec, now)
+    if cap:
+        base = {**base, "qty_capped_by_account": cap}
     if qty <= 0:
         r.add("zero_qty", f"nothing to sell: the held quantity floors to {qty}")
-        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, unprotected=bool(stops))
+        return _refusal(a, ledger, cfg.broker, r, now, symbol=sym, unprotected=bool(stops),
+                        **({"qty_capped_by_account": cap} if cap else {}))
     coid = f"{cfg.client_order_id_prefix}{state.session_date}-sell-{uuid.uuid4().hex[:8]}"
     _note(ledger, "target_sell", {"broker": cfg.broker, "client_order_id": coid, "symbol": sym, "qty": _plain(qty),
                                    "price": None if price is None else _plain(price),
@@ -763,7 +862,8 @@ def _sell_target(a, d):
     except Exception as e:
         return {**base, "outcome": "unknown", "sent": None, "client_order_id": coid, "unprotected": bool(stops),
                 "reasons": [f"send_failed: the send raised {type(e).__name__}; the sell may have been sent: run "
-                            "refresh, do not send again"], "codes": ["send_failed"]}, 1
+                            "refresh, do not send again"], "codes": ["send_failed"],
+                "broker_answer": _broker_answer(broker, coid, e)}, 1
     if isinstance(res, Rejection):
         out = {**base, "outcome": "refused", "sent": False, "client_order_id": coid,
                "reasons": [f"adapter_refused: {res.source}: {w}" for w in res.reasons], "codes": ["adapter_refused"]}
@@ -778,7 +878,8 @@ def _sell_target(a, d):
            "filled_qty": s["qty"], "fill_price": s["price"], "order_status": s["status"],
            "cancelled_stop": stop_parent}
     if unknown and s["qty"] <= 0 and not s["final"]:
-        return {**out, "outcome": "unknown", "outcome_unknown": True, "note": "the sell raised: run refresh"}, 1
+        return {**out, "outcome": "unknown", "outcome_unknown": True, "note": "the sell raised: run refresh",
+                "broker_answer": _broker_answer(broker, coid)}, 1
     if s["final"] and s["qty"] > 0:
         out["outcome"] = "sold"
         out["pot"] = _pot_summary(pot.from_ledger(a.ledger, cfg, d.now()))
@@ -863,8 +964,15 @@ def _refresh(a, d):
            "errors": [{"client_order_id": c, "error_type": t} for c, t in fu.errors], "fills": fills,
            "stops": stops, "stop_missing": missing, "new_records": brief, "pot": _pot_summary(final),
            "fetched_at": _stamp(now)}
+    rs = _refusing(ledger, cfg, d.now())
+    _apply_refusing(out["pot"], rs)
+    if rs:
+        out["broker_refusing"] = refusing.public(rs)
     if missing:
         out["loud"] = "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
+        if rs:
+            out["loud"] = ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
+                           "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")
     return out, 1 if missing or not final.ok else 0
 
 

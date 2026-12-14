@@ -647,3 +647,342 @@ def test_data_passes_the_feed_as_alpaca_cryptofeed_not_a_plain_string(monkeypatc
     data.bars("BTC/USD", t - timedelta(hours=1), t, "5Min", client=C())
     assert len(seen) == 3
     assert all(isinstance(f, CryptoFeed) and f.value == "us" for f in seen)
+
+
+# ---- chunk 37.22: a sell is capped at what the account holds ---------------------------------------------------------
+
+def _account_positions(world, available, symbol="BTCUSD", asset="crypto", qty=None):
+    p = NS(symbol=symbol, asset_class=NS(value=asset), qty=qty or available, qty_available=available)
+    world.client.get_all_positions = lambda: [p]
+
+
+def _stub(account, pot="0.020643662335", fills="0.020643662"):
+    state = NS(positions_by_symbol=lambda: {"BTC/USD": NS(qty=Decimal(pot))})
+    cfg = NS(client_order_id_prefix="cdt-", fee_taker_bps=25, quantity_decimals=9)
+
+    class B:
+        def crypto_positions_by_prefix(self, *a, **k):
+            return {"BTC/USD": {"net_qty": Decimal(fills)}}
+    b = B()
+    if account is not None:
+        def avail():
+            if isinstance(account, Exception):
+                raise account
+            return account
+        b.crypto_qty_available = avail
+    spec = coinlist.CoinSpec(Decimal("0.000000001"), Decimal("0.000000001"), Decimal("0.1"))
+    return b, cfg, state, spec
+
+
+def _held(account, **kw):
+    b, cfg, state, spec = _stub(account, **kw)
+    return cli._held_qty(b, cfg, state, "BTC/USD", spec, NOW)
+
+
+def test_held_qty_the_1e9_case_is_capped_at_the_account_figure():
+    qty, pot_q, cap = _held({"BTC/USD": Decimal("0.020643661")})
+    assert qty == Decimal("0.020643661") and pot_q == Decimal("0.020643662335")
+    assert cap == {"account": "0.020643661", "computed": "0.020643662"}
+
+
+def test_held_qty_account_equal_or_above_changes_nothing():
+    for acct in ("0.020643662", "0.5"):
+        qty, _p, cap = _held({"BTC/USD": Decimal(acct)})
+        assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_unreadable_position_list_or_broker_without_the_method_is_as_today():
+    for acct in (RuntimeError("boom"), None):
+        qty, _p, cap = _held(acct)
+        assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_a_coin_missing_from_a_read_list_is_not_capped():
+    qty, _p, cap = _held({"ETH/USD": Decimal("1")})
+    assert qty == Decimal("0.020643662") and cap is None
+
+
+def test_held_qty_a_coin_listed_with_nothing_available_is_zero_and_reported():
+    qty, _p, cap = _held({"BTC/USD": Decimal("0")})
+    assert qty == 0 and cap == {"account": "0", "computed": "0.020643662"}
+
+
+def test_held_qty_the_account_figure_is_floored_to_the_increment():
+    qty, _p, cap = _held({"BTC/USD": Decimal("0.0206436619999")})
+    assert qty == Decimal("0.020643661") and cap["computed"] == "0.020643662"
+
+
+def _pending_buy(world):
+    real = world.client.submit_order
+    state = {"first": True}
+
+    def slow(order_data):
+        o = real(order_data)
+        if state["first"]:
+            state["first"] = False
+            o.status, o.filled_qty, o.filled_avg_price = NS(value="accepted"), "0", None
+        return o
+    world.client.submit_order = slow
+    assert world.buy()[1]["outcome"] == "pending"
+    o = world.client.orders["o-1"]
+    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.010003", "50000"
+
+
+def test_stop_placement_sends_the_account_figure_and_reports_the_cap(world):
+    _pending_buy(world)
+    _account_positions(world, "0.009976")
+    code, out, _ = world.run("refresh")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009976"
+    stop = out["stops"][0]
+    assert stop["action"] == "placed"
+    assert stop["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
+    assert world.notes("stop_placed")[0]["qty"] == "0.009976"
+
+
+def test_stop_placement_unchanged_when_the_account_holds_enough_or_cannot_be_read(world):
+    _pending_buy(world)
+    _account_positions(world, "0.5")
+    code, out, _ = world.run("refresh")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in json.dumps(out)
+
+
+def test_stop_placement_position_list_raising_is_as_today(world):
+    _pending_buy(world)
+
+    def boom():
+        raise RuntimeError("secret-bearing text")
+    world.client.get_all_positions = boom
+    code, out, text = world.run("refresh")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in text
+
+
+def test_sell_target_sends_the_account_figure_and_reports_the_cap(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0.009976")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and out["outcome"] == "sold"
+    assert world.client.submitted[-1]["qty"] == "0.009976"
+    assert out["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
+    assert world.notes("target_sell")[0]["qty"] == "0.009976"
+
+
+def test_sell_target_unchanged_without_a_lower_account_figure(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0.009977")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+
+
+def test_sell_target_coin_missing_from_a_read_list_sells_as_today(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "10", symbol="AAPL", asset="us_equity")      # a stock of another track only
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+
+
+def test_sell_target_coin_listed_with_nothing_available_sends_nothing(world):
+    assert world.buy()[0] == 0
+    _account_positions(world, "0")
+    n = len(world.client.submitted)
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 1 and "zero_qty" in out["codes"] and len(world.client.submitted) == n
+    assert out["qty_capped_by_account"] == {"account": "0", "computed": "0.009977"}
+
+
+def test_a_stock_position_in_the_account_never_changes_a_crypto_quantity(world):
+    assert world.buy()[0] == 0
+    world.client.get_all_positions = lambda: [
+        NS(symbol="BTC", asset_class=NS(value="us_equity"), qty="1", qty_available="0.000001"),
+        NS(symbol="BTCUSD", asset_class=NS(value="crypto"), qty="0.5", qty_available="0.5")]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+
+
+# ---- chunk 37.21: stop resending while the broker keeps refusing --------------------------------------------------------
+
+class Err403(Exception):
+    def __init__(self, status=403, code=40310000):
+        super().__init__("x")
+        self.status_code, self.code, self.message = status, code, "request is forbidden"
+        self.response = NS(status_code=status, headers={})
+
+
+def _refusing_client(world, exc=None, only_sells=True):
+    """Every send after this call raises exc (default a 403, code 40310000); world.client.attempts counts them."""
+    real = world.client.submit_order
+    world.client.attempts, world.client.exc = 0, exc or Err403()
+
+    def send(order_data):
+        if order_data["side"] == "sell" or not only_sells:
+            world.client.attempts += 1
+            if world.client.exc is not None:
+                raise world.client.exc
+        return real(order_data)
+    world.client.submit_order = send
+
+
+def _held_without_stop(world):
+    assert world.buy()[0] == 0
+    world.client.orders["o-2"].status = NS(value="canceled")       # Alpaca no longer has the stop
+    _refusing_client(world)
+
+
+def test_refresh_stops_resending_the_stop_after_three_identical_403_and_probes_every_30_minutes(world):
+    _held_without_stop(world)
+    for n in (1, 2, 3):
+        code, out, _ = world.run("refresh", tick=300)
+        assert code == 1 and out["stop_missing"] is True and world.client.attempts == n
+    assert out["broker_refusing"]["count"] == 3 and out["broker_refusing"]["http_status"] == 403
+    assert out["broker_refusing"]["broker_code"] == 40310000 and "stop" in out["broker_refusing"]["next_try"]["BTC/USD"]
+    assert "broker_refusing" in out["pot"]["block_reasons"] and out["pot"]["entries_blocked"] is True
+    n_orders = world.kinds().count("order")
+    code, out, _ = world.run("refresh", tick=300)               # 5 minutes after the third send
+    assert code == 1 and world.client.attempts == 3 and world.kinds().count("order") == n_orders
+    assert out["stop_missing"] is True and "STOP MISSING" in out["loud"]
+    s = out["stops"][0]
+    assert s["action"] == "missing" and s["placed"] is False and s["broker_refusing"] is True and s["next_try"]
+    code, out, _ = world.run("refresh", tick=1499)              # 29 min 59 s after the third send: still inside
+    assert world.client.attempts == 3
+    world.run("refresh", tick=1)                                 # 30 min after the third send: the probe goes
+    assert world.client.attempts == 4
+
+
+def test_refresh_a_probe_that_is_accepted_ends_the_state(world):
+    _held_without_stop(world)
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    world.client.exc = None                                      # Alpaca takes orders again
+    code, out, _ = world.run("refresh", tick=1800)
+    assert code == 0 and out["stops"][0]["action"] == "placed" and "broker_refusing" not in out
+    assert "broker_refusing" not in out["pot"]["block_reasons"]
+
+
+def test_a_different_code_a_5xx_and_no_answer_never_start_the_state(world):
+    for exc in (Err403(403, 40110000), Err403(500, None), TimeoutError("slow")):
+        w = World(world.tmp / f"w{id(exc)}", world.clock)
+        w.tmp.mkdir()
+        _held_without_stop(w)
+        w.client.exc = Err403(403, 40310000)
+        w.run("refresh", tick=300)
+        w.client.exc = exc
+        w.run("refresh", tick=300)
+        w.run("refresh", tick=300)
+        w.run("refresh", tick=300)
+        assert w.client.attempts == 4, exc          # every refresh sent: no run of three identical answers
+
+
+def test_status_reports_the_block(world):
+    _held_without_stop(world)
+    code, out, _ = world.run("status")
+    assert "broker_refusing" not in out
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    code, out, _ = world.run("status", tick=60)
+    b = out["broker_refusing"]
+    assert b["http_status"] == 403 and b["broker_code"] == 40310000 and b["count"] == 3 and b["since"] and b["next_try"]
+    assert "broker_refusing" in out["block_reasons"] and out["entries_blocked"] is True
+
+
+def test_buy_is_refused_while_a_coin_is_held_and_nothing_is_sent(world):
+    _held_without_stop(world)
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    before = (len(world.client.submitted), len(world.records()))
+    world.coins_answer = {"BTC/USD": SPEC, "ETH/USD": SPEC}
+    code, out = world.buy(symbol="ETH/USD")
+    assert code == 1 and "broker_refusing" in out["codes"] and out["sent"] is False
+    assert len(world.client.submitted) == before[0] and world.kinds().count("decision") == 1
+    assert world.client.attempts == 3
+
+
+def test_buy_goes_through_as_the_probe_only_when_nothing_is_held_and_30_minutes_passed(world):
+    assert world.buy()[0] == 0
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "test")
+    assert code == 0 and out["outcome"] == "sold"               # the pot holds no coin now
+    _refusing_client(world, only_sells=False)
+    world.client.attempts = 0
+    for _ in range(3):                                           # three refused buys (nothing held: each may probe)
+        world.clock.advance(1800)
+        code, out = world.buy()
+        assert out.get("outcome_unknown") is True
+    assert world.client.attempts == 3
+    world.clock.advance(120)
+    code, out = world.buy()
+    assert code == 1 and "broker_refusing" in out["codes"] and world.client.attempts == 3
+    world.clock.advance(1700)                                    # 30 minutes since the last refused send
+    world.client.exc = None
+    code, out = world.buy()
+    assert code == 0 and out["outcome"] == "filled"
+    code, out, _ = world.run("status")
+    assert "broker_refusing" not in out
+
+
+def test_sell_target_sends_one_probe_per_30_minutes_and_keeps_the_stop_when_it_refuses(world):
+    assert world.buy()[0] == 0
+    _refusing_client(world)
+    for n in (1, 2, 3):
+        code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=300)
+        assert code == 1 and out["outcome"] == "unknown" and world.client.attempts == n
+    n_orders = world.kinds().count("order")
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=300)
+    assert code == 1 and out["sent"] is False and "broker_refusing" in out["codes"] and out["broker_refusing"]
+    assert world.client.attempts == 3 and world.kinds().count("order") == n_orders
+    assert out["next_try"] and world.client.cancelled == world.client.cancelled[:3]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=1500)
+    assert world.client.attempts == 4
+
+
+def test_a_coin_with_no_refused_send_still_gets_its_one_probe(world):
+    world.coins_answer = {"BTC/USD": SPEC, "ETH/USD": SPEC}
+    _held_without_stop(world)
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    code, out, _ = world.run("refresh", tick=300)
+    assert world.client.attempts == 3
+    from engine.cryptotrade import refusing
+    st = refusing.state(list(world.records()), "alpaca_paper_cdt", world.clock.t)
+    assert refusing.may_send(st, "ETH/USD", "stop", world.clock.t) is True
+    assert refusing.may_send(st, "BTC/USD", "stop", world.clock.t) is False
+
+
+def _replay_1213(world):
+    """2026-12-13: the buy fills, then the stop-limit sell is refused three times (the buy's own stop send and two
+    refresh runs)."""
+    _refusing_client(world)
+    code, out = world.buy()
+    assert code == 1 and out["outcome"] == "filled" and out["stop_missing"] is True
+    for _ in range(2):
+        world.run("refresh", tick=5)
+    assert world.client.attempts == 3
+
+
+def test_refused_stops_do_not_block_the_market_sell_of_that_coin(world):
+    _replay_1213(world)
+    code, out, _ = world.run("status", tick=5)
+    assert list(out["broker_refusing"]["next_try"]["BTC/USD"]) == ["stop"]
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=23)
+    assert code == 1 and out["outcome"] == "unknown" and world.client.attempts == 4
+    assert world.client.submitted == [world.client.submitted[0]]           # only the buy got through; the sell raised
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=600)
+    assert code == 1 and out["sent"] is False and "broker_refusing" in out["codes"] and world.client.attempts == 4
+    assert out["next_try"]
+    code, out, _ = world.run("refresh", tick=60)                           # the stop's own 30 minutes are not up
+    assert world.client.attempts == 4 and out["stops"][0]["broker_refusing"] is True
+    code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "t", tick=1200)
+    assert world.client.attempts == 5                                      # its own probe, 30 min after the sell
+
+
+def test_refresh_loud_line_changes_only_while_the_broker_is_refusing(world):
+    _held_without_stop(world)
+    world.client.exc = None
+    world.client.orders["o-2"].status = NS(value="canceled")
+    world.client.reject_stop = True
+    code, out, _ = world.run("refresh", tick=300)
+    assert out["loud"] == "STOP MISSING: a held coin has no resting stop. Sell it with sell-target --now."
+    world.client.reject_stop = False
+    world.client.exc = Err403()
+    for _ in range(3):
+        world.run("refresh", tick=300)
+    code, out, _ = world.run("refresh", tick=300)
+    assert out["loud"] == ("STOP MISSING: a held coin has no resting stop and the broker is refusing sends (see "
+                           "broker_refusing). Run sell-target --now once; if it is refused too, wait for next_try.")

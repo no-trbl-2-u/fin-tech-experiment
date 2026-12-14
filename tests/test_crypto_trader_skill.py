@@ -636,3 +636,15 @@ def test_the_shadow_section_adds_no_order_command_no_forbidden_word_no_clock_tim
     bare = s.replace("(spec 40, A11)", "")                  # the name of another section is not a number of ours
     assert not re.search(r"\b\d\d:\d\d\b|\$\s?\d|\b\d+(?:\.\d+)?\s?%|\b\d{2,}\b", bare)
     assert [n for n, *_ in commands() if n == "crypto_shadow.py"] == ["crypto_shadow.py"] * 3
+
+
+def test_broker_refusing_is_in_the_skill():
+    assert "`broker_refusing`" in SKILL
+    para = next(p for p in SKILL.split("\n\n") if "`broker_refusing`" in p and "Enter nothing" in p)
+    flat = " ".join(para.split()).lower()
+    assert "http status" in flat and "code" in flat and "tell the owner once" in flat
+    assert "for a held coin with no stop, run `sell-target --now` once" in flat
+    assert "another kind of order" in flat
+    assert "do not run it again for that coin before its `next_try`" in flat
+    assert "keep the 15-minute checks" in flat and "`refresh` probes by itself" in flat
+    assert "first in the session note" in flat

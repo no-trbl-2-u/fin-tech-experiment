@@ -49,10 +49,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
-from engine.alpaca_adapter import DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, send_error_detail  # noqa: E402
 from engine.broker import Pending, Rejection  # noqa: E402
 from engine.cryptotrade import coins as ccoins  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
+from engine.cryptotrade import refusing  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.cryptotrade.calllog import logged  # noqa: E402
 
@@ -179,6 +180,26 @@ def _sellable(sym, net, specs):
     return qty, net - qty
 
 
+def _cap_by_account(broker, sym, qty, specs):
+    """(qty, {"qty_capped_by_account": {...}} or {}) (chunk 37.22): `qty` held down to what the account can still sell
+    of the coin. None when that floors under the coin's minimum order. No change when the position list cannot be read
+    or does not name the coin (never read as zero: a skipped sale would leave the coin held)."""
+    try:
+        acct = broker.crypto_qty_available().get(sym)
+    except Exception:
+        return qty, {}
+    if acct is None:
+        return qty, {}
+    spec = specs.get(sym)
+    grain = spec.min_trade_increment if spec else PLACES
+    capped = min(qty, (acct // grain * grain) if grain > 0 else acct)
+    if capped >= qty:
+        return qty, {}
+    cap = {"account": _s(acct), "computed": _s(qty)}
+    out, _rest = _sellable(sym, capped, specs)
+    return out, {"qty_capped_by_account": cap}
+
+
 def _s(x):
     t = format(x, "f")
     return t.rstrip("0").rstrip(".") if "." in t else t
@@ -234,6 +255,13 @@ def _flatten(a, d):
             res["outcome"] = "too_early"
             return res, 0
         ledger = Ledger(a.ledger)
+        try:             # report only: the flatten is the last line and sends its one sell per coin whatever this says
+            rs = refusing.state([r for r in ledger if isinstance(r.get("payload"), dict)
+                                 and r["payload"].get("broker") == cfg.broker], cfg.broker, now)
+            if rs:
+                res["broker_refusing"] = refusing.public(rs)
+        except Exception:
+            pass
         try:
             broker = d.make_broker(ledger, limits, cfg, d.stop_path)
         except Exception as e:
@@ -319,6 +347,16 @@ def _follow(broker, now):
         pass
 
 
+def _answer(broker, coid, exc=None):
+    """The broker's answer to a send that raised (chunk 37.20); all null when there is none. Never raises."""
+    try:
+        d = broker.send_detail(coid)
+        return dict(d if d is not None else send_error_detail(exc) if exc is not None else
+                    dict.fromkeys(("http_status", "broker_code", "request_id", "broker_message")))
+    except Exception:
+        return dict.fromkeys(("http_status", "broker_code", "request_id", "broker_message"))
+
+
 def _act(d, now, cfg, broker, ledger, orders, specs, res):
     prefix = cfg.client_order_id_prefix
     date = now.astimezone(UTC).date().isoformat()
@@ -328,7 +366,13 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
     _orders, positions = _read(broker, cfg, now)
     for n, (sym, p) in enumerate(sorted(positions.items()), start=1):
         qty, _rest = _sellable(sym, p["net_qty"], specs)
+        cap = {}
+        if qty is not None and sym not in blocked:
+            qty, cap = _cap_by_account(broker, sym, qty, specs)
         if qty is None:
+            if cap:
+                res["sell_failed"].append({"symbol": sym, "qty": "0", "reasons": [
+                    "nothing to sell: the account holds less than the coin's minimum order"], **cap})
             continue                                                          # dust: reported below
         if sym in blocked:
             res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": ["a cdt- order for this coin is "
@@ -338,13 +382,17 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
         try:
             r = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=p["net_qty"])
         except Exception as e:
-            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__})
+            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__,
+                                       "broker_answer": _answer(broker, coid, e), **cap})
             continue
         if isinstance(r, Rejection):
-            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": [f"{r.source}: {w}" for w in r.reasons]})
+            res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "reasons": [f"{r.source}: {w}" for w in r.reasons],
+                                       **cap})
         else:
             res["sold"].append({"symbol": sym, "qty": _s(qty), "client_order_id": coid,
-                                **({"status": r.status} if isinstance(r, Pending) else {})})
+                                **({"status": r.status} if isinstance(r, Pending) else {}), **cap,
+                                **({"broker_answer": _answer(broker, coid)}
+                                   if isinstance(r, Pending) and r.status == UNKNOWN else {})})
     orders, positions = [], {}
     for i in range(SETTLE_TRIES):
         _follow(broker, now)
