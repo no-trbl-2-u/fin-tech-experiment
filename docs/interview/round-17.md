@@ -123,6 +123,21 @@ Then, in chat (2026-12-14): "Okay, did we do a proper plot pointing to these ref
 
 The answer to the first sentence was no: plan spec 41 and the two pending plots named the mockup, the wireframes and the design system in words only, and no link or copy was in the repository. Put right the same day: `design/handoff/2026-12-14/` holds the three artifacts byte for byte with their links and versions, and `plan/pending/plot-the-handoff.md` adds the pointer to plan spec 41 and one chunk for the port map. The build of plan spec 41 was started on that instruction, after the references were in (Claude's reading of "If so": the owner wants the build to run against the references, so the references came first; confidence 80).
 
+## Bundle 10: landing, the site's name, login, and what the build needs
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 19 | PR #269 holds only the design references and the plan pointer. How should the work land? | Merge #269 when green, then one build PR (Recommended); everything in #269; one PR per chunk. | "Merge #269 when green, then one build PR". |
+| 20 | Chunk 41.5 is the only large chunk. Which model builds it? | Sonnet build + Sonnet reviewer (Recommended); Opus build + Sonnet reviewer. | "Opus build + Sonnet reviewer". |
+| 21 | What should the Cloudflare Worker be called? | cockpit (Recommended); fin-tech-cockpit; my own domain. | "fin-tech-cockpit". |
+| 22 | Who may log in, and how? | Only me, emailed one-time code (Recommended); only me, Google sign-in; me plus other people. | "Only me, emailed one-time code". |
+| 23 | Cloudflare Access runs on the Zero Trust Free plan, which wants a payment method on file. Acceptable? | Yes, I add a card, $0 plan (Recommended); already set up; no card on Cloudflare. | "Already set up". |
+| 24 | Who creates the D1 database for the real-money page? | Claude, through your Cloudflare connector (Recommended); I create it myself. | "Claude, through your Cloudflare connector". |
+| 25 | How often is the Robinhood copy made? | Once a day after the stock close (Recommended); twice a day; build it, do not schedule yet. | "Once a day after the stock close". |
+| 26 | The reason sheet can only show what the ledgers log today. What now? | Ship with what is logged (Recommended); plot the ledger changes now; add refusal fields in this build. | "Plot the ledger changes now". |
+
+PR #269 was merged on answer 19 after both checks passed (merge commit `0d11654`). Answer 25 settles open question 4 of plan spec 41, and answer 22 its question 5 (the owner still sets the email in Cloudflare; it is not written in the repository). Answer 26: the reason sheet is built on what is logged, and the missing ledger fields are plotted on their own, with no code in this build.
+
 ## Still open
 
 In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
