@@ -47,6 +47,7 @@ The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89.
 | `ledger-etf.jsonl` | `paper-ledger:ledger.jsonl`: decision, order, fill, note, reconcile | `/api/ledger/etf` |
 | `ledger-stock.jsonl` | `daytrade-ledger:ledger.jsonl`: decision, order, fill, refusal, note | `/api/ledger/stock` |
 | `ledger-crypto.jsonl` | `crypto-ledger:ledger.jsonl`: decision, order, fill, note (`stop_placed`) | `/api/ledger/crypto` |
+| `real-money.json` | the rows of the D1 table `real_money` (`cockpit/schema.sql`), positions as a list: two fake accounts, last4 `0000` (copied 2 h before now, so live) and `1111` (40 h before, so stale), with older copies for the history | `/api/real` (through a fake `DB`) |
 | `loop-decisions.jsonl` | `paper-config:log/decisions.jsonl` (not hash-chained) | `/api/loop-decisions` |
 
 `/api/stop-flag` has no fixture: `main:config/STOP` is a 404 when the flag is not set, and a file of text when it is.

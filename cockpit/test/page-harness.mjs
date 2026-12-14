@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { handle, makeCache } from "../src/worker.js";
-import { FAKE_ENV, upstreamFetch } from "./fixture-upstream.mjs";
+import { fixtureEnv, upstreamFetch } from "./fixture-upstream.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PUB = path.join(here, "..", "public");
@@ -34,11 +34,11 @@ export class Clock {
 
 /** Run the poller against the Worker until every panel has answered, set the bars query as the page does, and return
  *  {state, poller, clock, render(hash)}. opts: {fail, mutate (see fixture-upstream), extraOrders, ageMs (clock moved on
- *  after the reads), now, limits}. */
+ *  after the reads), now, limits, db ("none" = no DB binding, as the dev server without one; or a fakeRealDb opts object)}. */
 export async function load(opts = {}) {
   const clock = new Clock(opts.t0 || T0);
   const cache = makeCache();
-  const worker = (url) => handle(new Request("https://cockpit.test" + url), FAKE_ENV, { fetch: upstreamFetch(opts), now: clock.now, cache });
+  const worker = (url) => handle(new Request("https://cockpit.test" + url), fixtureEnv({ db: opts.db }), { fetch: upstreamFetch(opts), now: clock.now, cache });
   const poller = createPoller({ fetch: worker, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
   poller.start();
   await flush();

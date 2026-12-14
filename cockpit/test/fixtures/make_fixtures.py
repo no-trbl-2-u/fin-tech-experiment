@@ -207,3 +207,20 @@ for name, obj in [("account", account), ("positions", positions), ("orders", ord
                   ("account-history", history), ("bars-stock", stock_bars), ("bars-crypto", crypto_bars)]:
     (OUT / f"{name}.json").write_text(js(obj))
 print("pnl parts", {"etf": sl["pnl_usd"], "stock": float(dt.equity - 2000), "crypto": float(cd.equity - 2000)})
+
+# real-money.json: the rows of the D1 table real_money (cockpit/schema.sql) as the Robinhood copy writes them, with the
+# positions as a list (the fake DB of fixture-upstream.mjs turns them into positions_json). Two obviously fake accounts,
+# last4 0000 and 1111. Times are hours before the fixtures' "now": account 0000 was copied 2 hours ago (fresh) and
+# account 1111 40 hours ago (past the 36-hour stale mark); each has one or two older copies for the history.
+from datetime import timedelta
+_now = datetime.fromisoformat(NOW.replace("Z", "+00:00"))
+def hours_ago(h): return (_now - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def rcopy(h, label, last4, total, cash, eq, cr, positions): return {"as_of_utc": hours_ago(h), "account_label": label, "last4": last4, "total_value": total, "cash": cash, "equity_value": eq, "crypto_value": cr, "positions": positions}
+real_rows = [
+    rcopy(2, "Fixture account A", "0000", 1250.5, 250.5, 1000.0, 0.0, [{"symbol": "TEST", "quantity": 10, "value": 1000.0}]),
+    rcopy(26, "Fixture account A", "0000", 1200.0, 250.5, 949.5, 0.0, [{"symbol": "TEST", "quantity": 10, "value": 949.5}]),
+    rcopy(50, "Fixture account A", "0000", 1210.25, 250.5, 959.75, 0.0, [{"symbol": "TEST", "quantity": 10, "value": 959.75}]),
+    rcopy(40, "Fixture account B", "1111", 800.0, 300.0, 0.0, 500.0, [{"symbol": "COIN", "quantity": 0.5, "value": 500.0}]),
+    rcopy(64, "Fixture account B", "1111", 790.0, 300.0, 0.0, 490.0, [{"symbol": "COIN", "quantity": 0.5, "value": 490.0}]),
+]
+(OUT / "real-money.json").write_text(js({"rows": real_rows}))

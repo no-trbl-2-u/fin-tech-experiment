@@ -8,7 +8,7 @@
     "Phone-Track": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/track.js", "cockpit/public/chart.js"],
     "Trends": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/trends.js", "cockpit/public/chart.js"],
     "Architecture": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/architecture.js", "cockpit/public/architecture.json"],
-    "Real": { "pending": "41.9" },
+    "Real": ["cockpit/public/index.html", "cockpit/public/cockpit.css", "cockpit/public/page.js", "cockpit/public/views/real.js", "cockpit/public/views/real-strip.js"],
     "Why": { "pending": "41.?why (plan/pending/plot-reason-sheet.md)" },
     "Why-Phone": { "pending": "41.?why (plan/pending/plot-reason-sheet.md)" },
     "Tabs": { "skip": "an option board: the owner chose folder tabs (round 17), drawn on Main" },

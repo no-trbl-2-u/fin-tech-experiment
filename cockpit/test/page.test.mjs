@@ -73,13 +73,39 @@ test("A12: one tile for each track, each opening its view, with its own today an
 test("A12: the checks strip (above every view) and the real-money strip (overview), each saying what it has", () => {
   for (const hash of page.VIEWS) {
     const p = L.render(hash).page;
-    for (const c of ["positions", "money", "ledgers"]) has(p, `data-check="${c}"`, hash);
+    for (const c of ["positions", "money", "ledgers"]) has(p, `data-check="${c}" data-status="ok"`, hash);
   }
+  // the checks strip: all three pass, with the sums behind them (the pots add up to the account less its base)
+  const potsPnl = TR.reduce((a, t) => a + X[t].m.pnl, 0);
+  const strip0 = L.render("overview").checks;
+  has(strip0, "pots sum</span> <b class=\"num\">" + ui.usd(potsPnl));
+  has(strip0, "account P&amp;L</span> <b class=\"num\">" + ui.usd(Number(account.equity) - 100000));
+  // the real-money strip: both fixture accounts' last copy, the fresh one and the stale one
+  const real = json("real-money.json").rows, newest = (l4) => real.filter((r) => r.last4 === l4).sort((a, b) => (a.as_of_utc < b.as_of_utc ? 1 : -1))[0];
   const strip = section(ov, "realstrip");
+  has(strip, 'data-fresh="live"');
+  for (const l4 of ["0000", "1111"]) {
+    const r = newest(l4), row = strip.slice(strip.indexOf(`data-account="${l4}"`));
+    has(row, "····" + l4);
+    has(row, ui.money(r.total_value));
+    has(row, "copied " + ((Date.parse("2026-12-12T23:30:05Z") - Date.parse(r.as_of_utc)) / 3600000).toFixed(1) + " h ago");
+  }
+  has(strip, 'data-account="0000" data-stale="0"');
+  has(strip, 'data-account="1111" data-stale="1"');
+  has(strip, ">stale<");
+  hasNot(strip, "/api/real</code>", "a read that worked names no failure");
+  assert.ok(!/log ?in|sign ?in/i.test(strip));
+});
+
+test("A12: with no DB binding /api/real answers 503, and the real-money strip says so (never a zero, never a login)", async () => {
+  const N = await load({ db: "none" });
+  const strip = section(N.render("overview").page, "realstrip");
   has(strip, "/api/real");
-  has(strip, "HTTP 501: not implemented yet");
+  has(strip, "HTTP 503");
+  has(strip, "database not bound");
   has(strip, 'data-fresh="failed"');
   has(strip, ui.NONE);
+  has(strip, "is-grey");
   assert.ok(!/\$\d/.test(strip), "no money figure in the real-money strip");
   assert.ok(!/log ?in|sign ?in/i.test(strip), "a failed read is never shown as a login problem");
 });
@@ -246,7 +272,7 @@ test("a failed read greys its own panel, names its route, and leaves the rest", 
 
 test("empty data reads No record yet, never zero", async () => {
   const all = ["account", "positions", "open-orders", "clock", "orders", "fees", "history", "bars-stock", "bars-crypto", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions"];
-  const E = await load({ fail: Object.fromEntries(all.map((k) => [k, 503])) });
+  const E = await load({ fail: Object.fromEntries(all.map((k) => [k, 503])), db: "none" });   // no DB binding: /api/real fails too
   for (const hash of ["overview", ...TR]) {
     const p = E.render(hash).page;
     has(p, ui.NONE, hash);

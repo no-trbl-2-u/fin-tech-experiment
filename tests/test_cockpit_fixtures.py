@@ -19,7 +19,7 @@ FILES = {
     "account": "account.json", "positions": "positions.json", "orders": "orders.json", "orders_open": "orders-open.json",
     "fees": "fees.json", "bars_stock": "bars-stock.json", "bars_crypto": "bars-crypto.json", "history": "account-history.json",
     "clock": "clock.json", "etf": "ledger-etf.jsonl", "stock": "ledger-stock.jsonl", "crypto": "ledger-crypto.jsonl",
-    "loop": "loop-decisions.jsonl",
+    "loop": "loop-decisions.jsonl", "real": "real-money.json",
 }
 SCANNED = (".json", ".jsonl", ".md", ".txt")
 HASH_KEYS = ("hash", "prev_hash")
@@ -175,6 +175,22 @@ def test_fees_bars_history_clock_shapes():
     assert len(h["timestamp"]) == len(h["equity"]) == len(h["profit_loss"]) == len(h["profit_loss_pct"])
     assert h["timeframe"] == "1D" and h["base_value"] == 100000.0
     assert set(load("clock")) == {"timestamp", "is_open", "next_open", "next_close"}
+
+
+def test_real_money_rows_are_two_fake_accounts_with_a_fresh_and_a_stale_copy():
+    """41.9: the rows of the D1 table real_money; account 0000 copied 2 hours before the fixtures' now, 1111 40 hours before."""
+    from datetime import datetime
+    rows = load("real")["rows"]
+    now = datetime.fromisoformat("2026-12-12T23:30:00+00:00")
+    cols = {"as_of_utc", "account_label", "last4", "total_value", "cash", "equity_value", "crypto_value", "positions"}
+    assert all(set(r) == cols for r in rows)
+    assert {r["last4"] for r in rows} == {"0000", "1111"}
+    age = lambda r: (now - datetime.fromisoformat(r["as_of_utc"].replace("Z", "+00:00"))).total_seconds() / 3600
+    newest = {k: min(age(r) for r in rows if r["last4"] == k) for k in ("0000", "1111")}
+    assert newest == {"0000": 2.0, "1111": 40.0}
+    assert len({(r["as_of_utc"], r["last4"]) for r in rows}) == len(rows)         # the table's primary key
+    assert all(r["total_value"] == r["cash"] + r["equity_value"] + r["crypto_value"] for r in rows)
+    assert all(set(p) == {"symbol", "quantity", "value"} for r in rows for p in r["positions"])
 
 
 @pytest.mark.parametrize("track,broker,prefix", [("etf", "alpaca_paper", None), ("stock", "alpaca_paper_dt", "dt-"),

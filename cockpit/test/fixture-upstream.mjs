@@ -64,3 +64,46 @@ export function upstreamFetch(opts = {}) {
     return new Response(body, { status: 200 });
   };
 }
+
+// ---- /api/real: a fake D1 binding fed from fixtures/real-money.json (chunk 41.9) ----
+// The Worker's `real()` only calls env.DB.prepare(sql).all(). This answers that one statement the way D1 would for the
+// table real_money: the newest 30 rows of each last4, ordered by last4 then newest first, with `rn` and `positions_json`.
+const REAL_NOW = Date.parse("2026-12-12T23:30:00Z");   // the fixtures' "now"; rows are written as hours before it
+
+/** A fake DB. opts: {rows (default: the fixture's), shiftMs (move every as_of_utc later by this much, for the dev server,
+ *  whose clock is the real one), throws (the statement fails), results (answer this instead of rows, as D1's `results`)}. */
+export function fakeRealDb(opts = {}) {
+  const rows = (opts.rows || JSON.parse(fx("real-money.json")).rows).map((r) => ({ ...r }));
+  const calls = [];
+  return {
+    calls,
+    prepare(sql) {
+      calls.push(sql);
+      return {
+        all: async () => {
+          if (opts.throws) throw new Error("fixture D1 failure");
+          if (opts.results !== undefined) return { results: opts.results };
+          const by = {};
+          for (const r of rows) (by[r.last4] ||= []).push(r);
+          const out = [];
+          for (const k of Object.keys(by).sort()) {
+            by[k].sort((a, b) => (a.as_of_utc < b.as_of_utc ? 1 : -1)).forEach((r, i) => {
+              const { positions, ...cols } = r;
+              if (i < 30) out.push({ ...cols, as_of_utc: opts.shiftMs ? new Date(Date.parse(r.as_of_utc) + opts.shiftMs).toISOString().replace(".000", "") : r.as_of_utc,
+                                     positions_json: typeof positions === "string" ? positions : JSON.stringify(positions), rn: i + 1 });
+            });
+          }
+          return { results: out };
+        },
+      };
+    },
+  };
+}
+
+/** The Worker's env for the fixtures: the two fake secret names and, unless opts.db === "none", a fake DB.
+ *  opts.db: "none" (no binding: /api/real answers 503), a fakeRealDb opts object, or omitted (the fixture rows). */
+export function fixtureEnv(opts = {}) {
+  if (opts.db === "none") return FAKE_ENV;
+  return { ...FAKE_ENV, DB: fakeRealDb(opts.db || {}) };
+}
+export { REAL_NOW };

@@ -171,7 +171,8 @@
    *    range: {from, to} (the day boundaries every track uses), prices: {symbol: price}, priceSource,
    *    attributed: core.attribute(orders) | null, fees: core.attributeFees(...) | null,
    *    unknown: {orders: [broker orders no track can place], rows: tape rows of them},
-   *    tracks: {etf|stock|crypto: TRACK}, combined: COMBINED, wantBars: {symbols, from} | null }
+   *    tracks: {etf|stock|crypto: TRACK}, combined: COMBINED, wantBars: {symbols, from} | null,
+   *    checks: core.reconcile(...) (41.8), real: core.realView(raw.real, now) (41.9) }
    *  TRACK = {key, ready, start, equity, pnl, sincePct (time-weighted), today, todayNote, dayStart, marked (core.mark),
    *    parts (core.pnlParts), estimatedFees, slippageMissing, problems, days, series [{x, y = equity - start}],
    *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, limits (core.limitsView | null), positions [...],
@@ -310,6 +311,20 @@
       } else C.spy = { ready: false, note: "bars not read yet" };
     }
     state.combined = C;
+
+    // ---- the strips (41.8 checks, 41.9 real money): the arguments of reconcile and realView, built once here ----
+    // reconcile wants each track as mark() plus its fills array; a track that is not ready, or any failed read, is null
+    // (the check then says unknown). The account base is the broker's own (portfolio history base_value), never typed.
+    var rtracks = {};
+    // A pot worked out without an input it needs (the fee rows, its own ledger, the price of a position) would differ from the
+    // broker for that reason alone, so such a track is passed with its fills only and Positions and Money say unknown, not red.
+    TRACKS.forEach(function (t) {
+      var T = state.tracks[t], whole = T && T.ready && by && feeRows !== null && ledgers[t] !== null && !(T.unmarked && T.unmarked.length);
+      rtracks[t] = whole ? Object.assign({}, T.marked, { fills: core.fillsOf(by[t]) }) : by ? { fills: core.fillsOf(by[t]) } : null;   // the fills alone still serve the ledgers check
+    });
+    var hist = state.raw.accountHistory, baseUsd = hist && typeof hist.base_value === "number" && isFinite(hist.base_value) ? hist.base_value : undefined;
+    state.checks = core.reconcile(rtracks, live, ledgers, { accountBaseUsd: baseUsd, unplaced: by ? by.unknown : undefined });
+    state.real = core.realView(state.raw.real, nowMs);
     return state;
   }
 
@@ -388,6 +403,8 @@
       Array.prototype.forEach.call(view.querySelectorAll("[data-num]"), function (el) { old[el.getAttribute("data-num")] = el.getAttribute("data-v"); });
       Array.prototype.forEach.call(view.querySelectorAll(".tr[data-event-id]"), function (el) { oldRows[el.getAttribute("data-event-id")] = 1; });
       $("#checks").innerHTML = out.checks;
+      var cm = chkOpen === null ? null : $("#checks .chkmore");   // 41.8: the checks strip is redrawn on every poll; keep the open or closed state the reader chose
+      if (cm) cm.open = chkOpen;
       var hs = $("#stamp");
       if (hs) { var cls = hs.classList.contains("beat"); hs.outerHTML = win.CockpitUI.stamp(state, ["live"], { label: "Alpaca" }).replace('class="stamp', 'id="stamp" class="stamp' + (cls ? " beat" : "")); }
       view.innerHTML = out.html;
@@ -480,6 +497,11 @@
       draw(false);
       var card = $("#adet");
       if (card && !reduce) { card.classList.remove("in"); void card.offsetWidth; card.classList.add("in"); }
+    });
+    var chkOpen = null;
+    doc.addEventListener("click", function (e) {
+      var s = e.target.closest && e.target.closest("#checks .chkmore > summary");
+      if (s) chkOpen = !s.parentNode.open;
     });
     var rz = null;
     win.addEventListener("resize", function () { win.clearTimeout(rz); rz = win.setTimeout(function () { draw(false); }, 150); });
