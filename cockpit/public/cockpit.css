@@ -711,3 +711,8 @@ div.tr:first-child{border-top:0}
 #whyB .wcard .row b{overflow-wrap:anywhere;text-align:right;min-width:0}
 #whyB .wstamp{margin:0}
 #whyB .wx:focus-visible,#whyB .wb:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* ---- 41.5 review fixes: a pot whose replay has problems (finding 1) ---- */
+.warn{border:1px solid var(--bad);border-left-width:4px;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13px;color:var(--ink);background:var(--card);overflow-wrap:anywhere;min-width:0}
+.warn b{color:var(--bad)}.warn ul{margin:4px 0 0;padding-left:18px}.warn li{margin:2px 0}
+.tcard .warn{margin:0 0 8px;font-size:12px}

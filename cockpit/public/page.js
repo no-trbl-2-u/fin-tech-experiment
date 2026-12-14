@@ -240,7 +240,7 @@
 
     TRACKS.forEach(function (t) {
       var T = { key: t, ready: false, start: null, equity: null, pnl: null, sincePct: null, today: null, todayNote: null, dayStart: null,
-                marked: null, parts: null, estimatedFees: 0, slippageMissing: 0, problems: [], days: [], series: [], drawdown: null, limits: null,
+                marked: null, parts: null, estimatedFees: 0, slippageMissing: 0, problems: [], limitsError: null, days: [], series: [], drawdown: null, limits: null,
                 positions: [], tape: [], feed: [], ledger: { ready: ledgers[t] !== null, panel: "ledger-" + t, lastRecordAt: panels["ledger-" + t].meta ? panels["ledger-" + t].meta.lastRecordAt || null : null, lines: ledgers[t] ? ledgers[t].length : 0 } };
       if (t === "etf") {
         var last = loop && loop.length ? loop[loop.length - 1] : null;
@@ -278,14 +278,16 @@
       var withNow = days.concat([{ day: "now", equity: m.equity }]);
       var dd = core.drawdown(withNow);
       T.drawdown = { currentPct: dd.currentPct, currentUsd: dd.currentUsd, maxPct: dd.maxPct, maxUsd: dd.maxUsd, peak: dd.peak };
-      T.sincePct = core.twr(withNow, []).pct;
+      var tw = core.twr(withNow, []);
+      T.sincePct = tw.pct;
+      (tw.problems || []).forEach(function (x) { T.problems.push("time-weighted return: " + x); });
       if (limits) {
         try {
           T.limits = core.limitsView({
             track: t, now: nowMs, orders: own, days: days, marked: m,
             account: live && live.account ? { equity: live.account.equity, last_equity: live.account.last_equity, positions: live.positions || [] } : undefined
           }, limits, ledgers[t] || []);
-        } catch (e) { T.problems.push("limits: " + (e && e.message)); }
+        } catch (e) { T.limitsError = "limits: " + (e && e.message); }
       }
       // positions: the pot's lots at the marks, with the entry, stop and target of the decision that opened them
       var openStops = {};

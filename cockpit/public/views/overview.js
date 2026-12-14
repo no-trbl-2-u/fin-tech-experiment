@@ -25,10 +25,18 @@
     return best;
   }
 
+  /** [{track, text}] of every replay problem of every track (the money of that pot cannot be trusted). */
+  function problemsOf(state) {
+    var out = [];
+    T3.forEach(function (t) { var T = state.tracks[t]; if (T) T.problems.forEach(function (x) { out.push({ track: t, text: x }); }); });
+    return out;
+  }
+
   function hero(state) {
-    var C = state.combined, f = ui.freshOf(state, ALPACA);
+    var C = state.combined, f = ui.freshOf(state, ALPACA), probs = problemsOf(state);
     var spy = C.spy && C.spy.ready ? ui.signed(C.spy.pnl, { key: "spy.all" }) + ' <span class="sub">' + esc(ui.pct(C.spy.pct)) + "</span>" : ui.none();
-    return '<section class="hero' + (f.grey ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '">' +
+    return ui.problemsBlock("all", probs, "The combined figures cannot be trusted") +
+      '<section class="hero' + (f.grey || probs.length ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '"' + (probs.length ? ' data-unreliable="1"' : "") + ">" +
       '<div><h2 class="vt">' + ui.icon("overview") + "All three, today</h2>" +
       (C.ready ? ui.signed(C.today, { key: "today.all", cls: "big", none: C.today === null ? ui.NONE : null }) : ui.none()) +
       '<div class="sub">today, since 00:00 UTC</div></div>' +
@@ -53,7 +61,7 @@
     var body = '<div class="ends"><span>lost</span><span>won</span></div>' +
       '<div class="split" role="img" aria-label="Today by track, losses left of zero, wins right">' + '<div class="neg">' + (mx > 0 ? seg("n", neg) : "") + '</div><div class="pos">' + (mx > 0 ? seg("p", pos) : "") + "</div></div>" +
       '<div class="key">' + key + "</div>";
-    return ui.card(state, { names: ALPACA, title: "Today, by track", label: "Alpaca", body: body });
+    return ui.card(state, { names: ALPACA, title: "Today, by track", label: "Alpaca", body: body, unreliable: problemsOf(state).length > 0 });
   }
 
   function tile(state, t, ctx) {
@@ -61,8 +69,9 @@
     var w = ctx.width > 899 ? Math.round((ctx.width - 24) / 3) - 30 : ctx.width - 30;
     var mini = T && T.ready && T.series.length > 1 ? chart.render({ width: w, height: 70, mini: true, zero: true, series: [{ key: t, cls: t, points: T.series, area: true }], ariaLabel: ui.NAME[t] + ": P&L since the start, by day" }) : "";
     var open = T && T.ready ? (T.positions.length ? "open: " + T.positions.map(function (p) { return p.symbol + " " + ui.qty(p.qty); }).join(", ") : "flat") : ui.NONE;
-    var f = ui.freshOf(state, ALPACA);
-    return '<a class="card tcard tap' + (f.grey ? " is-grey" : "") + '" href="#' + t + '" data-track="' + t + '" aria-label="Open ' + esc(ui.NAME[t]) + '">' +
+    var f = ui.freshOf(state, ALPACA), bad = T && T.problems.length > 0;
+    return '<a class="card tcard tap' + (f.grey || bad ? " is-grey" : "") + '" href="#' + t + '" data-track="' + t + '"' + (bad ? ' data-unreliable="1"' : "") + ' aria-label="Open ' + esc(ui.NAME[t]) + (bad ? ": the money figures cannot be trusted" : "") + '">' +
+      (bad ? '<div class="warn" data-problems="' + t + '"><b>Cannot be trusted.</b> The replay said: ' + T.problems.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("; ") + "</div>" : "") +
       '<div class="row"><span class="tname">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</span>" + (mu ? ui.ring(mu.row.label, mu.f, "", true) : "") + "</div>" +
       '<div class="row">' + (T && T.ready ? ui.signed(T.today, { key: "today." + t, cls: "mid" }) : ui.none()) +
       '<span class="sub">since ' + (T && T.ready ? ui.signed(T.pnl, { key: "since." + t }) : ui.none()) + "</span></div>" +
@@ -73,6 +82,7 @@
   function lines(state, ctx) {
     var C = state.combined;
     if (!C.ready) return ui.card(state, { names: ALPACA, title: "Since the start, by day", label: "Alpaca", body: '<p>' + ui.none() + "</p>" });
+    var unrel = problemsOf(state).length > 0;
     var series = T3.map(function (t) { return { key: t, cls: t, points: state.tracks[t].series, label: ui.SHORT[t] }; });
     series.push({ key: "all", cls: "all", points: C.series, label: "All three" });
     if (C.spySeries.length) series.push({ key: "spy", cls: "spy", points: C.spySeries, label: "SPY" });
@@ -84,7 +94,7 @@
       var mark = s.key === "spy" ? '<span class="dot spy" aria-hidden="true"></span>' : s.key === "all" ? '<span class="dot all" aria-hidden="true"></span>' : ui.dot(s.key);
       return '<span class="chip">' + mark + esc(s.label) + " <b>" + (last === null ? ui.none() : ui.signed(last)) + "</b></span>";
     }).join("") + "</div>";
-    return ui.card(state, { names: ALPACA, title: "Since the start, by day (UTC)", label: "Alpaca", body: legend + svg });
+    return ui.card(state, { names: ALPACA, title: "Since the start, by day (UTC)", label: "Alpaca", body: legend + svg, unreliable: unrel });
   }
 
   function unknown(state) {

@@ -153,9 +153,18 @@
   function card(state, o) {
     var f = freshOf(state, o.names);
     var tag = o.tag || "section";
-    return "<" + tag + ' class="card' + (o.cls ? " " + o.cls : "") + (f.grey ? " is-grey" : "") + '" data-panels="' + esc(o.names.join(" ")) + '" data-fresh="' + f.state + '"' + (o.attrs || "") + ">" +
+    return "<" + tag + ' class="card' + (o.cls ? " " + o.cls : "") + (f.grey || o.unreliable ? " is-grey" : "") + '" data-panels="' + esc(o.names.join(" ")) + '" data-fresh="' + f.state + '"' + (o.unreliable ? ' data-unreliable="1"' : "") + (o.attrs || "") + ">" +
       '<div class="cardhead">' + (o.title ? '<h2 class="eyebrow">' + o.title + "</h2>" : "") + stamp(state, o.names, { label: o.label, lastLineAt: o.lastLineAt }) + "</div>" +
       failLines(state, o.names) + o.body + "</" + tag + ">";
+  }
+
+  /** The warning for a pot whose orders the ledger replay could not make sense of (41.5 review): each problem text, escaped,
+   *  and the plain statement that the money figures cannot be trusted. who: the track key, or "all". items: [{track, text}]. */
+  function problemsBlock(who, items, lead) {
+    if (!items || !items.length) return "";
+    return '<div class="warn" role="alert" data-problems="' + esc(who) + '"><b>' + esc(lead || "These money figures cannot be trusted") + ".</b> " +
+      "The replay of the orders could not make sense of them, so the equity, the P&amp;L and the four parts are not reliable. The replay said:" +
+      "<ul>" + items.map(function (i) { return "<li>" + (i.track ? esc(SHORT[i.track] || i.track) + ": " : "") + "<span>" + esc(i.text) + "</span></li>"; }).join("") + "</ul></div>";
   }
 
   // ---------- shared pieces: a tape row, a ring, a gauge ----------
@@ -223,6 +232,6 @@
     esc: esc, usd: usd, money: money, price: price, qty: qty, pct: pct, share: share, pts: pts, c2: c2,
     hms: hms, timeUtc: timeUtc, stampUtc: stampUtc, tapeTime: tapeTime,
     icon: icon, dot: dot, none: none, signed: signed, plain: plain,
-    freshOf: freshOf, stamp: stamp, failLines: failLines, card: card
+    freshOf: freshOf, stamp: stamp, failLines: failLines, card: card, problemsBlock: problemsBlock
   };
 });

@@ -21,9 +21,10 @@
   function isNum(x) { return typeof x === "number" && x === x && isFinite(x); }
 
   function hero(state, t) {
-    var T = state.tracks[t], f = ui.freshOf(state, ALPACA);
+    var T = state.tracks[t], f = ui.freshOf(state, ALPACA), bad = T.problems.length > 0;
     var dd = T.ready ? '<span class="num">' + esc(ui.share(T.drawdown.currentPct, 2)) + '</span> <span class="sub">' + "worst " + esc(ui.share(T.drawdown.maxPct, 2)) + "</span>" : ui.none();
-    return '<section class="hero' + (f.grey ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '">' +
+    return ui.problemsBlock(t, T.problems.map(function (x) { return { text: x }; })) +
+      '<section class="hero' + (f.grey || bad ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '"' + (bad ? ' data-unreliable="1"' : "") + ">" +
       '<div><h2 class="vt">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</h2>" +
       (T.ready ? ui.signed(T.today, { key: "today." + t, cls: "big" }) : ui.none()) +
       '<div class="sub">today, since 00:00 UTC' + (T.todayNote ? ": " + esc(T.todayNote) : "") + "</div></div>" +
@@ -51,7 +52,7 @@
       }) + '<div class="tip" aria-hidden="true"></div></div>' +
         '<div class="key"><span>high <b>' + ui.signed(hi.y) + "</b></span><span>low <b>" + ui.signed(lo.y) + "</b></span><span>now <b>" + ui.signed(T.pnl) + "</b></span></div>";
     }
-    return ui.card(state, { names: ALPACA, title: "Won and lost since the start, by day · UTC", label: "Alpaca", body: body, cls: "daychart", attrs: ' data-cc="' + t + '"' });
+    return ui.card(state, { names: ALPACA, title: "Won and lost since the start, by day · UTC", label: "Alpaca", body: body, cls: "daychart", unreliable: T.problems.length > 0, attrs: ' data-cc="' + t + '"' });
   }
 
   var PARTS = [["realized", "Realized"], ["unrealized", "Unrealized"], ["fees", "Fees"], ["slippage", "Slippage"]];
@@ -77,7 +78,7 @@
         '<div class="key eq">' + eq + "</div>" + (notes.length ? '<ul class="notes sub">' + notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" : "") +
         '<p class="sub">Realized and unrealized are stated before fees and slippage; slippage is the fill price against the order’s reference price.</p>';
     }
-    return ui.card(state, { names: ALPACA, title: "P&L in four parts", label: "Alpaca", body: body, cls: "fourparts", attrs: ' data-parts="' + t + '"' });
+    return ui.card(state, { names: ALPACA, title: "P&L in four parts", label: "Alpaca", body: body, cls: "fourparts", unreliable: T.problems.length > 0, attrs: ' data-parts="' + t + '"' });
   }
 
   function posCard(t, p) {
@@ -104,7 +105,7 @@
     var inner = !T.ready ? '<div class="card"><span class="unk">' + esc(ui.NONE) + "</span></div>" :
       T.positions.length ? T.positions.map(function (p) { return posCard(t, p); }).join("") :
       '<div class="card"><span class="unk">Flat</span><div class="sub">No open position</div></div>';
-    return ui.card(state, { names: ALPACA, title: "Positions", label: "Alpaca", body: '<div class="posns">' + inner + "</div>", cls: "bare", attrs: ' data-positions="' + t + '"' });
+    return ui.card(state, { names: ALPACA, title: "Positions", label: "Alpaca", body: '<div class="posns">' + inner + "</div>", cls: "bare", unreliable: T.problems.length > 0, attrs: ' data-positions="' + t + '"' });
   }
 
   function limitsCard(state, t) {
@@ -119,6 +120,7 @@
       var word = function (r, v) { return r.unit === "usd" ? ui.money(v) : r.unit === "pct" ? ui.share(v, 1) : String(Math.round(v)); };
       if (used.length) body += '<div class="rings">' + used.map(function (u) { return ui.ring(u.r.label, u.f, word(u.r, u.r.value) + " of " + word(u.r, u.r.limit)); }).join("") + "</div>";
       body += T.limits.rows.map(ui.gauge).join("");
+      if (T.limitsError) body += '<p class="fail" role="status">' + esc(T.limitsError) + "</p>";
       if (T.limits.latches.length) body += '<p class="sub">Latched: ' + esc(T.limits.latches.map(function (l) { return l.kind + " since " + (ui.stampUtc(l.at) || ui.NONE); }).join(", ")) + "</p>";
       body += '<p class="sub">Limits read from limits.json (written from the config files).</p>';
     }
