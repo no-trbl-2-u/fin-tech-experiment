@@ -55,6 +55,17 @@ Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`
 
 Each track view has a "Money at work" panel: the latest day's four figures (average invested in dollars and as a share of the pot, peak, time in market, average idle) and one bar a day for the last 14 days, bar height being average invested over the pot. Tests: `cockpit/test/exposure.test.mjs`, `cockpit/test/atwork.test.mjs`.
 
+## Passed over
+
+`core.passedOver(file)` reads the `passed_over` list of one day file of `/api/analytics/stock` or `/api/analytics/crypto` and returns `{date, rows, count, gained, sumR, withResult, forCash}`. A row is `{symbol, seenUtc, outcome, why, resultR, resultPct, exitKind, missing}`, in the file's own order.
+
+- `why` is the record's `reason`, else its `refusal_code`, else "No reason on record". The code is shown as the file has it.
+- A record with no `result_r` gets `missing`: the `why` sentence of the file's `missing` entry for `"passed_over " + symbol` (the first one, an entry for `result_r` first). The same symbol can be passed over twice and the file does not say which record, so each gets the first sentence.
+- `gained` counts `result_r > 0`. `sumR` adds the `result_r` that are not null. A null is no result, never a zero.
+- `forCash` counts `reason` "cap" and `refusal_code` "cash_short". Day files written before the skip log have no `outcome` key on any record. Then `forCash` is null and the header says the day's file holds no reasons.
+
+The stock and crypto track views have a "Passed over" panel after "Money at work". The ETF track has no skip log. The panel shows the latest day with a file. A row of buttons picks any of the last ten UTC days, with or without a file. A day with no file says "No skip log for this day". A line holds the symbol, the time seen, why it was passed and what it would have made in R and percent. The column head says hypothetical. The page keeps the pick in `uiState.skipDay` for each track, so a poll's redraw keeps it. The panel is a `ui.card` of its analytics panel, so it follows the live, stale and dead marks. A failed route shows "No answer from" and "No record yet", not "No skip log".
+
 ## Where the limits come from
 
 `scripts/cockpit_limits.py` writes `cockpit/public/limits.json` from the governor and the two day-trader configs. The file is committed and a test fails when it differs from a fresh run (plan spec 41, A2). The site deploys from `main`, so the limits it shows are `main`'s. The file holds numbers, and the repository is public, so it is not a secret; behind Access it is also not reachable without the login.

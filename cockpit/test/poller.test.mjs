@@ -74,8 +74,7 @@ function make(over = {}, extra = {}) {
 
 test("the panel table matches the route table of the Worker: names, paths and pollSec", () => {
   const byName = Object.fromEntries(ROUTES.map((r) => [r.name, r]));
-  // The analytics routes have no panel yet: the page side is a later chunk. Take this exemption out with that chunk.
-  assert.deepEqual(PANELS.map((x) => x.name).sort(), ROUTES.map((r) => r.name).filter((n) => !n.startsWith("analytics-")).sort());
+  assert.deepEqual(PANELS.map((x) => x.name).sort(), ROUTES.map((r) => r.name).sort());
   for (const x of PANELS) {
     assert.equal(x.path, byName[x.name].path, x.name);
     assert.equal(x.pollSec, byName[x.name].pollSec, x.name);

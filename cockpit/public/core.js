@@ -1151,8 +1151,48 @@
     return out;
   }
 
+
+  // ---------- passed over: what a session saw and did not trade ----------
+
+  function str(x) { return typeof x === "string" && x.trim() !== "" ? x : null; }
+  function numOrNull(x) { return typeof x === "number" && x === x && isFinite(x) ? x : null; }
+  /** The skip log of one day file (analytics route): `file.passed_over`, one record for each candidate the session saw and did not trade.
+   *  Returns {date, rows, count, gained, sumR, withResult, forCash}. A row is {symbol, seenUtc|null, outcome|null, why, resultR|null,
+   *  resultPct|null, exitKind|null, missing|null}, in the file's own order. `why` is the record's reason, else its refusal_code, else
+   *  "No reason on record". `missing` is, for a record with no result_r, the `why` sentence of the file's `missing` entry for
+   *  "passed_over <symbol>" (the first one, preferring field result_r), else null. gained counts result_r > 0; sumR adds the
+   *  result_r that are not null (a null is no result, never a zero). forCash counts reason "cap" and refusal_code "cash_short";
+   *  it is null when no record carries the `outcome` key (a file written before the skip log, which holds no reasons). */
+  function passedOver(file) {
+    var f = file && typeof file === "object" ? file : {};
+    var list = Array.isArray(f.passed_over) ? f.passed_over : [], miss = Array.isArray(f.missing) ? f.missing : [];
+    var sentence = function (symbol) {
+      var first = null;
+      for (var i = 0; i < miss.length; i++) {
+        var m = miss[i];
+        if (!m || m.where !== "passed_over " + symbol || str(m.why) === null) continue;
+        if (m.field === "result_r") return m.why;
+        if (first === null) first = m.why;
+      }
+      return first;
+    };
+    var rows = [], gained = 0, sum = 0, withResult = 0, cash = 0, anyOutcome = false;
+    list.forEach(function (r) {
+      r = r && typeof r === "object" ? r : {};
+      var R = numOrNull(r.result_r);
+      if (R !== null) { withResult++; sum += R; if (R > 0) gained++; }
+      if (Object.prototype.hasOwnProperty.call(r, "outcome")) anyOutcome = true;
+      if (r.reason === "cap" || r.refusal_code === "cash_short") cash++;
+      rows.push({
+        symbol: typeof r.symbol === "string" ? r.symbol : "", seenUtc: str(r.seen_utc), outcome: str(r.outcome), why: str(r.reason) || str(r.refusal_code) || "No reason on record",
+        resultR: R, resultPct: numOrNull(r.result_pct), exitKind: str(r.exit_kind), missing: R === null ? sentence(r.symbol) : null
+      });
+    });
+    return { date: typeof f.date === "string" ? f.date : null, rows: rows, count: rows.length, gained: gained, sumR: Math.round(sum * 1e6) / 1e6, withResult: withResult, forCash: anyOutcome ? cash : null };
+  }
+
   return {
-    TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
+    TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
