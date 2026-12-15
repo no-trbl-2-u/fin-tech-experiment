@@ -53,7 +53,7 @@ Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`
 - Workers Builds puts the commit in the build variable `WORKERS_CI_COMMIT_SHA`. Source: `/workers/ci-cd/builds/configuration/#default-variables`.
 - So the build command is `node scripts/write-commit.mjs` (root directory `/cockpit`). It writes `cockpit/src/commit.js` in the build container from that variable. Wrangler then bundles the Worker with it. The committed `commit.js` exports `"unknown"`; the written one is never committed.
 - Why this and not `npx wrangler deploy --var GIT_SHA:$WORKERS_CI_COMMIT_SHA`: that flag is not documented as working with Workers Builds, and it cannot be tried without deploying. The file route is plain Node and is tested here (`cockpit/test/commit.test.mjs`). It rests on one documented fact: the root directory "defines where the build command will be run" (`/workers/ci-cd/builds/configuration/`).
-- A value that is not 7 to 64 hex characters stops the build. It is never written into source.
+- A value that is not 7 to 64 hex characters is never written into source. A manual deploy from the dashboard sets one (the first build, 2026-12-15, stopped on it under the first version of the script). The script then asks git for the clone's `HEAD`; with no sha from git either it leaves `commit.js` as it is and `/api/health` says `unknown`. The stamp never stops a build.
 
 ## `pnpm deploy:check`
 
