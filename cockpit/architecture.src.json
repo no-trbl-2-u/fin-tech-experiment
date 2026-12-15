@@ -1,0 +1,406 @@
+{
+  "note": "Lane data for scripts/cockpit_architecture.py. Each cell's checks are strings that must be in the named file today; the generator fails when one is not, and does not copy them to cockpit/public/architecture.json.",
+  "cells": {
+    "when": {
+      "etf": {
+        "title": "Once a day, after the close",
+        "text": "A forward simulation starts at 00:10 UTC, Tuesday to Saturday, on the day that just finished. The paper order run starts at 01:15 UTC on the same days and sends orders only when the repository variable PAPER_RUN_ACTIVE is true.",
+        "facts": [
+          {"label": "Simulation", "value": "00:10 UTC"},
+          {"label": "Order run", "value": "01:15 UTC"},
+          {"label": "Days", "value": "Tuesday to Saturday"}
+        ],
+        "picture": "clock",
+        "picture_data": {
+          "bands": [{"from": "00:10", "to": "01:15", "label": "simulation, then order run"}],
+          "marks": [{"at": "00:10", "label": "simulation"}, {"at": "01:15", "label": "order run"}],
+          "note": "UTC. Tuesday to Saturday, for the Monday to Friday session."
+        },
+        "files": [".github/workflows/daily-sim.yml", ".github/workflows/paper-run.yml"],
+        "checks": [
+          {"file": ".github/workflows/daily-sim.yml", "contains": "cron: \"10 0 * * 2-6\""},
+          {"file": ".github/workflows/paper-run.yml", "contains": "cron: \"15 1 * * 2-6\""},
+          {"file": ".github/workflows/paper-run.yml", "contains": "vars.PAPER_RUN_ACTIVE == 'true'"}
+        ]
+      },
+      "stock": {
+        "title": "US market hours",
+        "text": "One session per market day, from 09:35 New York time (14:35 UTC in winter). The flatten workflow sells whatever is left from 15:50 New York time (20:50 UTC in winter), or 10 minutes before an early close.",
+        "facts": [
+          {"label": "Entries from", "value": "09:35 New York"},
+          {"label": "Entries stop", "value": "30 minutes before flat-by"},
+          {"label": "Flat by", "value": "15:50 New York"}
+        ],
+        "picture": "clock",
+        "picture_data": {
+          "bands": [{"from": "14:35", "to": "20:50", "label": "entries, then flat by"}],
+          "marks": [{"at": "14:35", "label": "entries from"}, {"at": "20:20", "label": "entries stop"}, {"at": "20:50", "label": "flat by"}],
+          "note": "UTC in winter. One hour earlier in summer."
+        },
+        "files": ["config/daytrade.yaml", ".github/workflows/daytrade-flatten.yml", "scripts/daytrade_flatten.py"],
+        "checks": [
+          {"file": "config/daytrade.yaml", "contains": "entry_open: \"09:35\""},
+          {"file": "config/daytrade.yaml", "contains": "entry_stops_minutes_before_flat: 30"},
+          {"file": "config/daytrade.yaml", "contains": "flat_by: \"15:50\""},
+          {"file": "config/daytrade.yaml", "contains": "flat_by_early_close_minutes_before_close: 10"},
+          {"file": ".github/workflows/daytrade-flatten.yml", "contains": "cron: \"50,53,56 19,20 * * 1-5\""},
+          {"file": ".github/workflows/daytrade-flatten.yml", "contains": "cron: \"50,53,56 16,17 * * 1-5\""}
+        ]
+      },
+      "crypto": {
+        "title": "13:00 to 21:00 UTC",
+        "text": "One session per UTC day, from 13:00 to 21:00, with no new entry after 20:30. A separate flatten task acts from 23:55 UTC and sells what is still held.",
+        "facts": [
+          {"label": "Session", "value": "13:00 to 21:00 UTC"},
+          {"label": "Last entry", "value": "20:30 UTC"},
+          {"label": "Flatten from", "value": "23:55 UTC"}
+        ],
+        "picture": "clock",
+        "picture_data": {
+          "bands": [{"from": "13:00", "to": "21:00", "label": "session"}],
+          "marks": [{"at": "13:00", "label": "start"}, {"at": "20:30", "label": "last entry"}, {"at": "21:00", "label": "end"}, {"at": "23:55", "label": "flatten"}],
+          "note": "UTC. The crypto day is the UTC day."
+        },
+        "files": ["config/crypto_daytrade.yaml", "scripts/crypto_flatten.py"],
+        "checks": [
+          {"file": "config/crypto_daytrade.yaml", "contains": "session_start: \"13:00\""},
+          {"file": "config/crypto_daytrade.yaml", "contains": "session_end: \"21:00\""},
+          {"file": "config/crypto_daytrade.yaml", "contains": "last_entry: \"20:30\""},
+          {"file": "config/crypto_daytrade.yaml", "contains": "flat_from: \"23:55\""},
+          {"file": "scripts/crypto_flatten.py", "contains": "started by a scheduled Claude task at 23:55 UTC"}
+        ]
+      }
+    },
+    "reads": {
+      "etf": {
+        "title": "Daily bars, the simulation and the ledger",
+        "text": "The simulation fetches daily bars from Alpaca on the IEX feed and keeps its result on the daily-sim branch. The daily loop reads that result and the paper-ledger branch before it decides.",
+        "facts": [
+          {"label": "Bars", "value": "daily, IEX feed"},
+          {"label": "Result kept on", "value": "daily-sim branch"},
+          {"label": "Read by", "value": "the daily loop"}
+        ],
+        "picture": "flow",
+        "picture_data": {
+          "inputs": ["Daily bars", "Forward simulation", "Paper ledger"],
+          "outputs": [{"title": "Daily loop", "sub": "reads the simulation and the ledger"}]
+        },
+        "files": [".github/workflows/daily-sim.yml", "scripts/fetch_bars.py", "scripts/forward_sim.py", ".claude/skills/daily-loop/SKILL.md"],
+        "checks": [
+          {"file": ".github/workflows/daily-sim.yml", "contains": "--feed iex"},
+          {"file": ".github/workflows/daily-sim.yml", "contains": "Add today's result to the daily-sim branch"},
+          {"file": ".claude/skills/daily-loop/SKILL.md", "contains": "git fetch origin daily-sim"},
+          {"file": ".claude/skills/daily-loop/SKILL.md", "contains": "git fetch origin paper-ledger"}
+        ]
+      },
+      "stock": {
+        "title": "Prices, news and filings",
+        "text": "The session scans on IEX prices, then reads 1-minute and 5-minute bars, the latest quote, news and filings through scripts/daytrade_data.py. It may start up to five read-only helpers at a time to read news and filings.",
+        "facts": [
+          {"label": "Prices", "value": "IEX feed"},
+          {"label": "Helpers", "value": "up to 5 at a time"},
+          {"label": "Skips", "value": "a halt, an offering, a deal"}
+        ],
+        "picture": "flow",
+        "picture_data": {
+          "inputs": ["IEX scan", "Bars", "Quote", "News", "Filings"],
+          "outputs": [{"title": "Session", "sub": "scans, then reads"}]
+        },
+        "files": ["scripts/daytrade_data.py", "config/daytrade.yaml", ".claude/skills/day-trader/SKILL.md"],
+        "checks": [
+          {"file": "config/daytrade.yaml", "contains": "feed: iex"},
+          {"file": "scripts/daytrade_data.py", "contains": "bars SYMBOL --timeframe 1Min|5Min"},
+          {"file": ".claude/skills/day-trader/SKILL.md", "contains": "at most five at a time"},
+          {"file": ".claude/skills/day-trader/SKILL.md", "contains": "Skip the symbol for a halt, an offering, a deal"}
+        ]
+      },
+      "crypto": {
+        "title": "Coin prices",
+        "text": "The session ranks Alpaca USD coins by the last 60 minutes of dollar volume, then reads 5-minute bars, the latest quote and news through scripts/crypto_data.py. It re-checks each open position at least every 15 minutes until 21:00 UTC.",
+        "facts": [
+          {"label": "Coins", "value": "USD pairs, stablecoins out"},
+          {"label": "Re-check", "value": "at least every 15 minutes"},
+          {"label": "Looks for", "value": "the target price"}
+        ],
+        "picture": "flow",
+        "picture_data": {
+          "inputs": ["USD pairs", "Bars", "Quote", "News"],
+          "outputs": [{"title": "Session", "sub": "scans, then watches"}]
+        },
+        "files": ["scripts/crypto_data.py", "config/crypto_daytrade.yaml", ".claude/skills/crypto-trader/SKILL.md"],
+        "checks": [
+          {"file": "scripts/crypto_data.py", "contains": "ranks the tradable USD coins"},
+          {"file": "scripts/crypto_data.py", "contains": "by the last 60 minutes' dollar"},
+          {"file": "config/crypto_daytrade.yaml", "contains": "stablecoins: ["},
+          {"file": ".claude/skills/crypto-trader/SKILL.md", "contains": "at least every 15 minutes"}
+        ]
+      }
+    },
+    "decides": {
+      "etf": {
+        "title": "A rules file, not a judgement",
+        "text": "The paper run reads a rules file: the copy on the paper-config branch, else config/paper_rules.yaml. The daily loop may change it only past the evidence bar and logs each decision on that branch.",
+        "facts": [
+          {"label": "Set by", "value": "the daily loop"},
+          {"label": "Change needs", "value": "the evidence bar"},
+          {"label": "Logged on", "value": "paper-config branch"}
+        ],
+        "picture": "file",
+        "picture_data": {
+          "name": "config/paper_rules.yaml",
+          "keys": ["symbol", "strategy", "vol_target", "set_on", "set_by", "reason", "min_order_usd"]
+        },
+        "files": ["config/paper_rules.yaml", ".github/workflows/paper-run.yml", ".claude/skills/daily-loop/SKILL.md"],
+        "checks": [
+          {"file": "config/paper_rules.yaml", "contains": "vol_target:"},
+          {"file": "config/paper_rules.yaml", "contains": "min_order_usd:"},
+          {"file": ".github/workflows/paper-run.yml", "contains": "git show origin/paper-config:paper_rules.yaml"},
+          {"file": ".claude/skills/daily-loop/SKILL.md", "contains": "only past the evidence bar"}
+        ]
+      },
+      "stock": {
+        "title": "The agent writes a decision file",
+        "text": "Before each buy the session writes one decision file with seven keys, and the order script sizes the order from its stop. The script puts the decision in the ledger first, then sends the order.",
+        "facts": [
+          {"label": "Keys", "value": "7"},
+          {"label": "Reason", "value": "in words"},
+          {"label": "Sized by", "value": "the order script, not by hand"}
+        ],
+        "picture": "file",
+        "picture_data": {
+          "name": "decision file",
+          "keys": ["symbol", "entry", "stop", "target", "reason", "inputs", "written_at"]
+        },
+        "files": ["engine/daytrade/decision.py", "scripts/daytrade_order.py", ".claude/skills/day-trader/SKILL.md"],
+        "checks": [
+          {"file": "engine/daytrade/decision.py", "contains": "KEYS = (\"symbol\", \"entry\", \"stop\", \"target\", \"reason\", \"inputs\", \"written_at\")"},
+          {"file": "scripts/daytrade_order.py", "contains": "the decision record goes into the ledger FIRST"},
+          {"file": ".claude/skills/day-trader/SKILL.md", "contains": "Do not size by hand"}
+        ]
+      },
+      "crypto": {
+        "title": "The agent writes a decision file",
+        "text": "Before each buy the session writes one decision file with the same seven keys, and the order script puts it in the ledger first. The target is a price the session watches, because no target order is sent.",
+        "facts": [
+          {"label": "Keys", "value": "7"},
+          {"label": "Reason", "value": "in words"},
+          {"label": "Target order", "value": "none"}
+        ],
+        "picture": "file",
+        "picture_data": {
+          "name": "decision file",
+          "keys": ["symbol", "entry", "stop", "target", "reason", "inputs", "written_at"]
+        },
+        "files": ["engine/cryptotrade/decision.py", "scripts/crypto_order.py", ".claude/skills/crypto-trader/SKILL.md"],
+        "checks": [
+          {"file": "engine/cryptotrade/decision.py", "contains": "KEYS = (\"symbol\", \"entry\", \"stop\", \"target\", \"reason\", \"inputs\", \"written_at\")"},
+          {"file": "scripts/crypto_order.py", "contains": "the `decision` record goes into the ledger FIRST"},
+          {"file": "scripts/crypto_order.py", "contains": "so there is no target order"}
+        ]
+      }
+    },
+    "governor": {
+      "title": "One gate for every order",
+      "text": "Every order from the three tracks is judged by engine/governor.py, a pure function that reads its limits from config/limits.yaml. A malformed input or an internal error is a refusal, and a refusal is written to the ledger.",
+      "facts": [
+        {"label": "Limits from", "value": "config/limits.yaml"},
+        {"label": "On error", "value": "refuse"},
+        {"label": "Sells that only reduce a long", "value": "allowed"}
+      ],
+      "picture": "gate",
+      "picture_data": {
+        "checks": ["Asset class and blocked symbols", "No shorting", "Permanent stop", "Drawdown halt and de-risk", "Daily loss stop", "Order size", "Position size", "Risk per trade", "Orders per day"],
+        "verdicts": ["allowed", "refused"]
+      },
+      "files": ["engine/governor.py", "config/limits.yaml", "engine/alpaca_adapter.py"],
+      "checks": [
+        {"file": "engine/governor.py", "contains": "Fails closed"},
+        {"file": "engine/governor.py", "contains": "No I/O in check()"},
+        {"file": "engine/governor.py", "contains": "A sell that only reduces an existing long (qty <= held) is"},
+        {"file": "engine/alpaca_adapter.py", "contains": "Every submit goes through engine.governor.check first"},
+        {"file": "scripts/crypto_order.py", "contains": "verdict = governor.check(order, gs, limits)"},
+        {"file": "scripts/daytrade_order.py", "contains": "the governor refuses"}
+      ]
+    },
+    "order": {
+      "etf": {
+        "title": "One plain order",
+        "text": "Each run sends market orders that move the held amount toward the strategy's target, with no stop and no target. A fractional buy goes as a dollar amount rounded down to whole cents.",
+        "facts": [
+          {"label": "Type", "value": "market"},
+          {"label": "Id", "value": "bare UUID"},
+          {"label": "Exit legs", "value": "none"}
+        ],
+        "picture": "legs",
+        "picture_data": {
+          "legs": [{"kind": "entry", "label": "Order", "note": "a market buy or sell, no stop and no target", "order": true}]
+        },
+        "files": ["scripts/daily_paper_run.py", "engine/alpaca_adapter.py"],
+        "checks": [
+          {"file": "engine/alpaca_adapter.py", "contains": "coid = str(uuid.uuid4()) if client_order_id is None else client_order_id"},
+          {"file": "engine/alpaca_adapter.py", "contains": "rounded DOWN to whole cents"},
+          {"file": "scripts/daily_paper_run.py", "absent": "stop_price"}
+        ]
+      },
+      "stock": {
+        "title": "Bracket: entry, stop, target",
+        "text": "One bracket request: a day market buy with a stop-loss leg and a take-profit leg that Alpaca holds. Shares are whole, and the id starts with dt-.",
+        "facts": [
+          {"label": "Id starts", "value": "dt-"},
+          {"label": "Exit legs", "value": "2: stop-loss and take-profit"},
+          {"label": "Shares", "value": "whole only"}
+        ],
+        "picture": "legs",
+        "picture_data": {
+          "legs": [
+            {"kind": "target", "label": "Target", "note": "take-profit leg, held by Alpaca", "order": true},
+            {"kind": "entry", "label": "Entry", "note": "market buy", "order": true},
+            {"kind": "stop", "label": "Stop", "note": "stop-loss leg, held by Alpaca", "order": true}
+          ]
+        },
+        "files": ["scripts/daytrade_order.py", "engine/alpaca_adapter.py", "config/daytrade.yaml"],
+        "checks": [
+          {"file": "engine/alpaca_adapter.py", "contains": "an entry as a day MARKET buy with a stop-loss leg and a"},
+          {"file": "engine/alpaca_adapter.py", "contains": "whole shares only"},
+          {"file": "config/daytrade.yaml", "contains": "client_order_id_prefix: \"dt-\""}
+        ]
+      },
+      "crypto": {
+        "title": "Entry, then a resting stop",
+        "text": "Alpaca has no bracket for crypto, so the order script sends a market buy and then a resting stop-limit sell for the held quantity. No target order is sent: the session sells at market when the price reaches the target.",
+        "facts": [
+          {"label": "Id starts", "value": "cdt-"},
+          {"label": "Stop", "value": "resting stop-limit, id ends -stop"},
+          {"label": "Target order", "value": "none"}
+        ],
+        "picture": "legs",
+        "picture_data": {
+          "legs": [
+            {"kind": "target", "label": "Target", "note": "no order: the session watches the price", "order": false},
+            {"kind": "entry", "label": "Entry", "note": "market buy", "order": true},
+            {"kind": "stop", "label": "Stop", "note": "resting stop-limit sell", "order": true}
+          ]
+        },
+        "files": ["scripts/crypto_order.py", "config/crypto_daytrade.yaml"],
+        "checks": [
+          {"file": "scripts/crypto_order.py", "contains": "Alpaca has no bracket for crypto"},
+          {"file": "scripts/crypto_order.py", "contains": "coid=f\"{coid}-stop\""},
+          {"file": "scripts/crypto_order.py", "contains": "the resting stop-limit sell for the HELD"},
+          {"file": "config/crypto_daytrade.yaml", "contains": "client_order_id_prefix: \"cdt-\""}
+        ]
+      }
+    },
+    "broker": {
+      "title": "One paper account, three tracks",
+      "text": "All three tracks send paper orders to one Alpaca paper account through engine/alpaca_adapter.py, which accepts only a paper client. The client order id tells the tracks apart: a bare UUID, dt- or cdt-.",
+      "facts": [
+        {"label": "Account", "value": "Alpaca paper"},
+        {"label": "Told apart by", "value": "client order id prefix"},
+        {"label": "Endpoint", "value": "paper only"}
+      ],
+      "picture": "pots",
+      "picture_data": {
+        "pots": [
+          {"track": "etf", "label": "ETF", "id_prefix": "bare UUID"},
+          {"track": "stock", "label": "Stock", "id_prefix": "dt-"},
+          {"track": "crypto", "label": "Crypto", "id_prefix": "cdt-"}
+        ]
+      },
+      "files": ["engine/alpaca_adapter.py", "engine/dt_filter.py", "config/daytrade.yaml", "config/crypto_daytrade.yaml"],
+      "checks": [
+        {"file": "engine/alpaca_adapter.py", "contains": "the client is always built with paper=True"},
+        {"file": "engine/dt_filter.py", "contains": "prefixes (\"dt-\", \"cdt-\")"},
+        {"file": "config/daytrade.yaml", "contains": "client_order_id_prefix: \"dt-\""},
+        {"file": "config/crypto_daytrade.yaml", "contains": "client_order_id_prefix: \"cdt-\""}
+      ]
+    },
+    "ledger": {
+      "etf": {
+        "title": "The paper-ledger branch",
+        "text": "Each run appends lines to a hash-chained ledger, and the paper-run workflow commits it to the paper-ledger branch only when the new file extends the stored one. Each line holds the hash of the line before it, so a changed or missing line shows.",
+        "facts": [
+          {"label": "Branch", "value": "paper-ledger"},
+          {"label": "Line kinds", "value": "6"},
+          {"label": "Check", "value": "hash chain"}
+        ],
+        "picture": "chain",
+        "picture_data": {
+          "fields": ["seq", "kind", "prev_hash", "hash"],
+          "blocks": ["decision", "order", "fill"]
+        },
+        "files": ["engine/ledger.py", "engine/ledger_branch.py", ".github/workflows/paper-run.yml"],
+        "checks": [
+          {"file": "engine/ledger.py", "contains": "KINDS = (\"decision\", \"order\", \"fill\", \"refusal\", \"note\", \"reconcile\")"},
+          {"file": "engine/ledger.py", "contains": "prev_hash, hash"},
+          {"file": "engine/ledger_branch.py", "contains": "the new file is a STRICT extension"},
+          {"file": ".github/workflows/paper-run.yml", "contains": "Update the paper-ledger branch (append-only)"}
+        ]
+      },
+      "stock": {
+        "title": "The daytrade-ledger branch",
+        "text": "scripts/daytrade_ledger.py carries the pot's ledger between sessions on its own branch, and the flatten workflow updates that branch too. A push is refused unless both hash chains verify and the new file extends the stored one.",
+        "facts": [
+          {"label": "Branch", "value": "daytrade-ledger"},
+          {"label": "Line kinds", "value": "6"},
+          {"label": "Check", "value": "hash chain"}
+        ],
+        "picture": "chain",
+        "picture_data": {
+          "fields": ["seq", "kind", "prev_hash", "hash"],
+          "blocks": ["decision", "order", "fill"]
+        },
+        "files": ["engine/ledger.py", "scripts/daytrade_ledger.py", "config/daytrade.yaml", ".github/workflows/daytrade-flatten.yml"],
+        "checks": [
+          {"file": "engine/ledger.py", "contains": "KINDS = (\"decision\", \"order\", \"fill\", \"refusal\", \"note\", \"reconcile\")"},
+          {"file": "scripts/daytrade_ledger.py", "contains": "both hash chains verify"},
+          {"file": "config/daytrade.yaml", "contains": "ledger_branch: daytrade-ledger"},
+          {"file": ".github/workflows/daytrade-flatten.yml", "contains": "Update the daytrade-ledger branch (append-only)"}
+        ]
+      },
+      "crypto": {
+        "title": "The crypto-ledger branch",
+        "text": "scripts/crypto_ledger.py carries the pot's ledger between sessions on its own branch. A push is refused unless both hash chains verify and the new file extends the stored one.",
+        "facts": [
+          {"label": "Branch", "value": "crypto-ledger"},
+          {"label": "Line kinds", "value": "6"},
+          {"label": "Check", "value": "hash chain"}
+        ],
+        "picture": "chain",
+        "picture_data": {
+          "fields": ["seq", "kind", "prev_hash", "hash"],
+          "blocks": ["decision", "order", "fill"]
+        },
+        "files": ["engine/ledger.py", "scripts/crypto_ledger.py", "config/crypto_daytrade.yaml"],
+        "checks": [
+          {"file": "engine/ledger.py", "contains": "KINDS = (\"decision\", \"order\", \"fill\", \"refusal\", \"note\", \"reconcile\")"},
+          {"file": "scripts/crypto_ledger.py", "contains": "both hash chains"},
+          {"file": "config/crypto_daytrade.yaml", "contains": "ledger_branch: crypto-ledger"}
+        ]
+      }
+    },
+    "cockpit": {
+      "title": "Reads only",
+      "text": "A Cloudflare Worker answers only GET requests and reads Alpaca paper, Alpaca market data and the three ledger branches on GitHub. The page's own script, cockpit/public/core.js, does the sums.",
+      "facts": [
+        {"label": "Methods", "value": "GET only"},
+        {"label": "Upstream hosts", "value": "3, fixed in a table"},
+        {"label": "Sums", "value": "in the browser"}
+      ],
+      "picture": "flow",
+      "picture_data": {
+        "inputs": ["Alpaca paper", "Alpaca market data", "Three ledger branches"],
+        "outputs": [{"title": "Worker", "sub": "GET only"}, {"title": "Browser", "sub": "does the sums"}]
+      },
+      "files": ["cockpit/src/worker.js", "cockpit/src/routes.js", "cockpit/public/core.js", "cockpit/wrangler.jsonc"],
+      "checks": [
+        {"file": "cockpit/src/worker.js", "contains": "any method but GET is answered 405"},
+        {"file": "cockpit/src/routes.js", "contains": "\"paper-api.alpaca.markets\","},
+        {"file": "cockpit/src/routes.js", "contains": "\"data.alpaca.markets\","},
+        {"file": "cockpit/src/routes.js", "contains": "\"raw.githubusercontent.com\","},
+        {"file": "cockpit/src/routes.js", "contains": "[\"etf\", \"paper-ledger\"], [\"stock\", \"daytrade-ledger\"], [\"crypto\", \"crypto-ledger\"]"},
+        {"file": "cockpit/public/core.js", "contains": "No network, no DOM"},
+        {"file": "cockpit/wrangler.jsonc", "contains": "\"main\": \"src/worker.js\""}
+      ]
+    }
+  }
+}

@@ -1,0 +1,184 @@
+// Spec 41, chunk 41.8 (A17): reconcile() in cockpit/public/core.js on the fixtures, then one mutation per kind of difference.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIX = path.join(here, "fixtures");
+const require = createRequire(import.meta.url);
+const core = require(path.join(here, "..", "public", "core.js"));
+const json = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
+const jsonl = (f) => fs.readFileSync(path.join(FIX, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const limits = json("../../public/limits.json");
+const BASE = 100000; // the page reads the account base from a data source; the test supplies it as an argument
+const PRICES = { QQQ: 640, "ETH/USD": 1456 };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+function build({ orders = json("orders.json"), live, ledgers } = {}) {
+  const fees = json("fees.json");
+  live = live || { account: json("account.json"), positions: json("positions.json"), openOrders: json("orders-open.json"), clock: json("clock.json") };
+  ledgers = ledgers || { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl") };
+  const by = core.attribute(orders), fe = core.attributeFees(orders, fees), tracks = {};
+  for (const t of core.TRACKS) {
+    const st = core.replay(by[t], fe, limits.stock.pot_usd, { ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
+    tracks[t] = Object.assign({}, core.mark(st, PRICES), { fills: core.fillsOf(by[t]) });
+  }
+  return { tracks, live, ledgers, opts: { accountBaseUsd: BASE, unplaced: by.unknown } };
+}
+const run = (a) => core.reconcile(a.tracks, a.live, a.ledgers, a.opts);
+const kinds = (r) => r.checks.map((c) => c.key + ":" + c.status).join(" ");
+
+test("fixtures: all three checks are ok with no difference", () => {
+  const r = run(build());
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:ok");
+  assert.equal(r.ok, true);
+  for (const c of r.checks) { assert.deepEqual(c.differences, [], c.key); assert.deepEqual(c.reasons, []); }
+  assert.equal(r.byKey.money.diff, 0);
+  assert.ok(Math.abs(r.byKey.money.potsPnl - -2.93) < 1e-6, "pots' P&L add up to -2.93");
+  assert.equal(r.byKey.money.accountPnl.toFixed(2), "-2.93");
+});
+
+test("fixtures: positions reconcile with ETHUSD against ETH/USD, and the coin fee is already inside the pot", () => {
+  const p = run(build()).byKey.positions;
+  assert.deepEqual(p.rows.map((x) => x.symbol), ["ETH/USD", "QQQ"]);
+  const eth = p.rows[0], qqq = p.rows[1];
+  assert.equal(eth.broker, 0.49875); assert.equal(eth.trackSum, 0.49875); assert.equal(eth.diff, 0);
+  assert.equal(qqq.broker, 1.28125); assert.equal(qqq.tracks.etf, 1.28125); assert.equal(qqq.diff, 0);
+  assert.equal(p.tolerance, 1e-8);
+});
+
+test("fixtures: ledger counts and dollars per track match the broker's (ETF reconcile record is shown, not counted)", () => {
+  const l = run(build()).byKey.ledgers;
+  assert.deepEqual(l.rows.map((x) => [x.track, x.ledgerCount, x.brokerCount]), [["etf", 2, 2], ["stock", 4, 4], ["crypto", 3, 3]]);
+  for (const x of l.rows) { assert.equal(x.usdDiff, 0); assert.equal(x.behind, null); }
+  const etf = l.rows[0];
+  assert.equal(etf.engineReconcile.ok, false, "the engine's own record is passed on for the page to show");
+  assert.equal(etf.status, "ok", "and it does not change this check (it is about a missing starting-cash note)");
+});
+
+test("a missing ledger fill: ledgers red, count -1 and dollars -925.68, others stay ok", () => {
+  const a = build(); const led = a.ledgers.crypto;
+  const i = led.findIndex((r) => r.kind === "fill" && r.payload.client_order_id.endsWith("-stop"));
+  assert.ok(i >= 0 && i < led.length - 1, "a hole, not the tail");
+  led.splice(i, 1);
+  const r = run(a);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:red");
+  const d = r.byKey.ledgers.differences;
+  assert.equal(d.length, 1);
+  assert.deepEqual([d[0].kind, d[0].track, d[0].value, d[0].unit, d[0].usd], ["missing_in_ledger", "crypto", -1, "fills", -925.68]);
+  const row = r.byKey.ledgers.rows.find((x) => x.track === "crypto");
+  assert.deepEqual([row.countDiff, row.usdDiff, row.behind], [-1, -925.68, null]);
+  assert.equal(r.ok, false);
+});
+
+test("a ledger behind: the broker's fills after the ledger's last line say how many and since when", () => {
+  const a = build(); const led = a.ledgers.crypto;
+  const i = led.findIndex((r) => r.kind === "fill" && r.payload.symbol === "ETH/USD");
+  a.ledgers.crypto = led.slice(0, i);
+  const r = run(a);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:red");
+  const d = r.byKey.ledgers.differences;
+  assert.equal(d.length, 1);
+  assert.deepEqual([d[0].kind, d[0].value, d[0].usd, d[0].since], ["behind", -1, -725, "2026-12-12T14:10:03.200000Z"]);
+  const b = r.byKey.ledgers.rows.find((x) => x.track === "crypto").behind;
+  assert.deepEqual([b.count, b.usd, b.since], [1, 725, "2026-12-12T14:10:03.200000Z"]);
+});
+
+test("a ledger fill the broker lacks is a difference of its own kind", () => {
+  const a = build();
+  const extra = clone(a.ledgers.etf.find((r) => r.kind === "fill"));
+  extra.payload.order_id = "a9999999-0000-4000-8000-000000000009"; extra.seq = 99;
+  a.ledgers.etf.push(extra);
+  const d = run(a).byKey.ledgers.differences;
+  assert.deepEqual(d.map((x) => [x.kind, x.track, x.value, x.unit]), [["missing_at_broker", "etf", 1, "fills"]]);
+  assert.equal(d[0].usd, 500);
+});
+
+test("a changed fill price: count equal, dollars differ by the signed amount", () => {
+  const a = build();
+  a.ledgers.stock.find((r) => r.kind === "fill" && r.payload.symbol === "DAL" && r.payload.side === "sell").payload.price = 47.0; // broker 47.95, qty 5
+  const r = run(a);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:red");
+  const d = r.byKey.ledgers.differences;
+  assert.deepEqual([d.length, d[0].kind, d[0].unit], [1, "mismatch", "usd"]);
+  assert.ok(Math.abs(d[0].value - -4.75) < 1e-6);
+  const row = r.byKey.ledgers.rows.find((x) => x.track === "stock");
+  assert.deepEqual([row.countDiff, row.usdDiff], [0, -4.75]);
+});
+
+test("an extra broker position turns positions red only, with the signed quantity", () => {
+  const a = build();
+  a.live.positions.push({ symbol: "SPY", qty: "3", side: "long", asset_class: "us_equity" });
+  const r = run(a);
+  assert.equal(kinds(r), "positions:red money:ok ledgers:ok");
+  const d = r.byKey.positions.differences;
+  assert.deepEqual(d.map((x) => [x.kind, x.symbol, x.value, x.unit]), [["broker_only", "SPY", -3, "qty"]]);
+});
+
+test("a position some track holds that the broker lacks, and a wrong quantity", () => {
+  const a = build();
+  a.live.positions = a.live.positions.filter((p) => p.symbol !== "QQQ");
+  assert.deepEqual(run(a).byKey.positions.differences.map((x) => [x.kind, x.value]), [["tracks_only", 1.28125]]);
+  const b = build();
+  b.live.positions.find((p) => p.symbol === "ETHUSD").qty = "0.5";
+  const d = run(b).byKey.positions.differences;
+  assert.deepEqual(d.map((x) => [x.kind, x.symbol]), [["quantity", "ETH/USD"]]);
+  assert.ok(Math.abs(d[0].value - -0.00125) < 1e-9, "the coin fee: the pot holds 0.49875, a broker that said 0.5 would differ by it");
+});
+
+test("a stray unplaced order: money red, named, and the account's P&L difference is shown to the cent", () => {
+  const orders = clone(json("orders.json"));
+  orders.push({ id: "f0000000-0000-4000-8000-000000000001", client_order_id: "manual-1", symbol: "IWM", asset_class: "us_equity", side: "buy", type: "market",
+    order_class: "simple", status: "filled", qty: "2", filled_qty: "2", filled_avg_price: "200", filled_at: "2026-12-11T15:00:00Z", created_at: "2026-12-11T14:59:00Z" });
+  const a = build({ orders });
+  a.live.account.equity = "99996.07"; // the stray order's P&L is in the account and in no pot: -1.00 more than the pots' -2.93... less 1
+  const r = run(a);
+  assert.equal(kinds(r).split(" ")[1], "money:red");
+  const m = r.byKey.money;
+  assert.equal(m.unplaced.length, 1);
+  assert.deepEqual([m.unplaced[0].symbol, m.unplaced[0].usd], ["IWM", 400]);
+  assert.deepEqual(m.differences.map((x) => [x.kind, x.value, x.unit]), [["money", 1, "usd"], ["unplaced_order", 400, "usd"]]);
+  assert.equal(m.diff, 1);
+});
+
+test("money: the pots and the account differ by cents -> red with the signed cents", () => {
+  const a = build(); a.live.account.equity = "99997.10";
+  const m = run(a).byKey.money;
+  assert.equal(m.status, "red");
+  assert.deepEqual([m.differences[0].value, m.differences[0].unit], [-0.03, "usd"]);
+  const b = build(); b.live.account.equity = "99997.074"; // under half a cent: ok
+  assert.equal(run(b).byKey.money.status, "ok");
+});
+
+test("missing inputs are unknown with the reason, never ok and never red by themselves", () => {
+  const noBase = build(); delete noBase.opts.accountBaseUsd;
+  let r = run(noBase);
+  assert.equal(kinds(r), "positions:ok money:unknown ledgers:ok");
+  assert.match(r.byKey.money.reasons[0], /account base/);
+  assert.equal(r.ok, false); assert.equal(r.status, "unknown");
+
+  const noLive = build(); noLive.live = null;
+  r = run(noLive);
+  assert.equal(kinds(r), "positions:unknown money:unknown ledgers:ok");
+
+  const noLedger = build(); noLedger.ledgers.stock = null;
+  r = run(noLedger);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:unknown");
+  assert.equal(r.byKey.ledgers.rows.find((x) => x.track === "stock").status, "unknown");
+  assert.equal(r.status, "unknown");
+
+  const noTrack = build(); noTrack.tracks.crypto = null;
+  assert.equal(kinds(run(noTrack)), "positions:unknown money:unknown ledgers:unknown");
+
+  assert.equal(core.reconcile(null, null, null).status, "unknown");
+});
+
+test("red wins over unknown: a difference found while another input is missing stays red", () => {
+  const a = build(); a.ledgers.stock = null; a.live.positions.push({ symbol: "SPY", qty: "1", side: "long", asset_class: "us_equity" });
+  const r = run(a);
+  assert.equal(r.status, "red");
+  assert.equal(kinds(r), "positions:red money:ok ledgers:unknown");
+});

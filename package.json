@@ -8,6 +8,6 @@
     "test:run": "python -m pytest -q tests",
     "workflow:lint": "node scripts/workflow-lint.mjs",
     "verify": "pnpm plan:check && pnpm workflow:lint && pnpm test:run",
-    "deploy:check": "node scripts/deploy-none.mjs"
+    "deploy:check": "node scripts/deploy-check-cloudflare.mjs"
   }
 }

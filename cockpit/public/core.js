@@ -1,0 +1,1081 @@
+/* Cockpit core (spec 41, chunks 41.2 and 41.3): the sums of the page, as pure functions.
+ *
+ * No network, no DOM, no clock of its own, no dependency, no build step. One file that loads two ways:
+ *   - in a browser as a classic script (<script src="core.js">): one global, `CockpitCore`;
+ *   - in Node as a CommonJS module (require / createRequire): module.exports is the same object.
+ * (public/ has no package.json and the repo root has no "type", so Node reads this .js as CommonJS.)
+ *
+ * MONEY. Quantities and prices are JS numbers (IEEE doubles), parsed from the broker's decimal strings. Every running
+ * sum (cash, cost) is rounded to 8 decimals after each fill, as engine/daytrade/pot.py does (cash = round(cash, 8)),
+ * so float drift never builds up. Nothing is rounded to cents until it is shown or compared: `cents()` rounds half
+ * away from zero after a 6-decimal clean-up, so 0.125 -> 0.13 and a binary 1.0049999999 is not read as 1.00. The
+ * Python pots use Decimal (crypto) or floats (stock, slice); on the fixtures both agree with these sums to < 1e-6.
+ *
+ * TRACKS. 'etf' (daily loop; client_order_id is a bare UUID), 'stock' ('dt-' prefix), 'crypto' ('cdt-' prefix; its
+ * resting stop is '<parent>-stop'). A bracket leg belongs to its parent's track. Anything else is 'unknown'.
+ *
+ * FEES (rule, one place). The broker bills a fee as an account activity row (fees.json), not on the order. A row is
+ * attached to the filled order(s) it can only be about, by `attributeFees`:
+ *   - FEE  (stock/ETF regulatory fee on a SALE): symbol = the sold symbol, date = the New York trading date. It goes
+ *          to the filled us_equity SELL fills of that symbol on that date (UTC date also accepted when no sell is
+ *          found that way).
+ *   - CFEE with a coin as symbol (BTC/USD, BTCUSD or BTC): the fee on a BUY, taken in the coin. It goes to the filled
+ *          crypto BUY fills of that coin on that UTC date.
+ *   - CFEE with symbol USD: the fee on a SELL, taken in dollars. It goes to the filled crypto SELL fills of that
+ *          UTC date (any coin; the row does not say which).
+ *   When several fills match one row, the fee is split by fill notional (qty * price), rounded to 8 decimals, the
+ *   last fill taking the remainder, so the parts add to the row exactly. A row that matches no fill is returned in
+ *   `unmatched` (the page shows it); it is never dropped silently and never spread over a track.
+ *   Because two tracks might sell one symbol on one day, attribution runs once over ALL orders; each track's replay
+ *   then reads the result (`replay` also accepts the raw rows and matches inside the orders it is given).
+ *   How a fee enters the pot sums (as the pots do): stock/ETF fee = dollars, in the lot's cost on a buy and off the
+ *   proceeds on a sell; crypto buy fee = coins lost (fee / price), the cost stays q*p so the fee is in the average
+ *   cost; crypto sell fee = dollars off the proceeds. A crypto fill with no fee row yet is estimated at
+ *   opts.takerBps (limits.json crypto.fee_taker_bps) when given, and counted in `estimatedFees`.
+ *
+ * SLIPPAGE. The fill price against a reference price, in dollars, positive = it cost money: buy (fill - ref) * qty,
+ * sell (ref - fill) * qty. Reference, first found: a stop/limit trigger on the order itself for an exit (a bracket
+ * leg, or a stop order: stop_price, else limit_price); the ledger `order` record's est_price; the ledger `decision`'s
+ * entry; none (then 0, counted in `missing`). Slippage is ALREADY INSIDE the fill prices, so it is already inside
+ * realized and unrealized. It is never subtracted again from the total.
+ *
+ * FOUR PARTS (A5), `pnlParts`. total = equity - start = realized + unrealized (the pots' own figures, which are net of
+ * fees and slippage). To show fees and slippage as parts without counting them twice, realized and unrealized are
+ * stated BEFORE fees and BEFORE slippage, and the two costs are shown on their own, negative:
+ *   realized   = pot realized  + fees and slippage that sit in the realized figure (closed lots)
+ *   unrealized = pot unrealized + fees and slippage that sit in the open lots' cost
+ *   fees       = - every fee billed on the track        slippage = - every dollar of slippage on the track
+ * so realized + unrealized + fees + slippage = total with nothing counted twice. Each lot carries its own buy fee and
+ * buy slippage (feeIn, slipIn) and gives them up pro rata when sold. The `cents` object rounds the first three and
+ * takes the fourth as the remainder, so the four cent figures add to the total's cents exactly.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.CockpitCore = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  var TRACKS = ["etf", "stock", "crypto"];
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var EPS = 1e-9;
+
+  function num(x) { return x === null || x === undefined || x === "" ? NaN : Number(x); }
+  function r8(x) { return Math.round(x * 1e8) / 1e8; }
+  function cents(x) {
+    var v = Number(Math.abs(x).toFixed(6));
+    var c = Math.round(v * 100) / 100;
+    return (x < 0 && c !== 0 ? -c : c) + 0;
+  }
+
+  // ---------- attribute ----------
+
+  function trackOfClientOrderId(id) {
+    if (typeof id !== "string") return "unknown";
+    if (id.indexOf("cdt-") === 0) return "crypto";
+    if (id.indexOf("dt-") === 0) return "stock";
+    if (UUID.test(id)) return "etf";
+    return "unknown";
+  }
+
+  /** Each top-level order to a track. Returns {etf: [], stock: [], crypto: [], unknown: []} of the orders given
+   *  (a parent keeps its nested `legs`). A leg listed on its own is placed through `parent_order_id`; a flat bracket
+   *  leg with no resolvable parent is `unknown`, never the daily loop's, because its id is a bare UUID too. */
+  function attribute(orders) {
+    var out = { etf: [], stock: [], crypto: [], unknown: [] };
+    var list = orders || [];
+    var byId = {}, legIds = {};
+    list.forEach(function (o) {
+      byId[o.id] = o;
+      (o.legs || []).forEach(function (l) { byId[l.id] = o; legIds[l.id] = true; });
+    });
+    var seen = {};
+    list.forEach(function (o) {
+      if (legIds[o.id] || seen[o.id]) return;          // already carried by its parent
+      seen[o.id] = true;
+      var parent = o.parent_order_id ? byId[o.parent_order_id] : null;
+      var track;
+      if (parent && parent !== o) track = trackOfClientOrderId(parent.client_order_id);
+      else if (o.parent_order_id) track = "unknown";
+      else {
+        track = trackOfClientOrderId(o.client_order_id);
+        var isLegShape = ["bracket", "oco", "oto"].indexOf(o.order_class) >= 0 && !(o.legs && o.legs.length);
+        if (track === "etf" && isLegShape) track = "unknown";
+      }
+      out[track].push(o);
+    });
+    return out;
+  }
+
+  // ---------- fills ----------
+
+  /** The fills of some orders: the order and each nested leg with filled_qty > 0, oldest first.
+   *  Each: {key, coid, parentKey, symbol, side, qty, price, filledAt, assetClass, ref, trigger}. */
+  function fillsOf(orders) {
+    var out = [];
+    function add(o, parent) {
+      var q = num(o.filled_qty), px = num(o.filled_avg_price);
+      if (!(q > 0) || !(px > 0)) return;
+      var isExit = !!parent || o.type === "stop" || o.type === "stop_limit" || o.order_type === "stop" || o.order_type === "stop_limit";
+      var trig = null;
+      if (isExit) {
+        var t = num(o.stop_price); if (!(t > 0)) t = num(o.limit_price);
+        if (t > 0) trig = t;
+      }
+      out.push({
+        key: o.id, coid: parent ? parent.client_order_id : o.client_order_id, parentKey: parent ? parent.id : null,
+        symbol: o.symbol, side: o.side, qty: q, price: px, filledAt: o.filled_at || o.updated_at || o.created_at,
+        assetClass: o.asset_class, trigger: trig, seq: out.length
+      });
+    }
+    (orders || []).forEach(function (o) {
+      add(o, null);
+      (o.legs || []).forEach(function (l) { add(l, o); });
+    });
+    out.sort(function (a, b) {
+      var d = Date.parse(a.filledAt) - Date.parse(b.filledAt);
+      return d || a.seq - b.seq;
+    });
+    return out;
+  }
+
+  function isCrypto(f) { return f.assetClass === "crypto"; }
+  function utcDate(iso) { return String(iso).slice(0, 10); }
+  var nyFmt = null;
+  function nyDate(iso) {
+    nyFmt = nyFmt || new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+    return nyFmt.format(new Date(iso));
+  }
+  function coinOf(sym) {
+    var s = String(sym || "").toUpperCase().replace("/", "");
+    return s.length > 3 && s.slice(-3) === "USD" ? s.slice(0, -3) : s;
+  }
+
+  // ---------- fees ----------
+
+  /** Attach broker fee rows to fills (rule in the header). Returns {byFill: {fillKey: usd}, unmatched: [rows],
+   *  totalUsd, matchedUsd}. */
+  function attributeFees(orders, fees) {
+    var fills = fillsOf(orders);
+    var byFill = {}, unmatched = [], total = 0, matched = 0;
+    (fees || []).forEach(function (row) {
+      var usd = Math.abs(num(row.net_amount));
+      if (!(usd > 0)) return;
+      total += usd;
+      var type = row.activity_type, cands = [];
+      if (type === "FEE") {
+        var sym = String(row.symbol);
+        var sells = fills.filter(function (f) { return !isCrypto(f) && f.side === "sell" && f.symbol === sym; });
+        cands = sells.filter(function (f) { return nyDate(f.filledAt) === row.date; });
+        if (!cands.length) cands = sells.filter(function (f) { return utcDate(f.filledAt) === row.date; });
+      } else if (type === "CFEE") {
+        var crypto = fills.filter(function (f) { return isCrypto(f) && utcDate(f.filledAt) === row.date; });
+        if (String(row.symbol).toUpperCase() === "USD") cands = crypto.filter(function (f) { return f.side === "sell"; });
+        else cands = crypto.filter(function (f) { return f.side === "buy" && coinOf(f.symbol) === coinOf(row.symbol); });
+      }
+      if (!cands.length) { unmatched.push(row); return; }
+      var w = cands.map(function (f) { return f.qty * f.price; });
+      var sum = w.reduce(function (a, b) { return a + b; }, 0), left = usd;
+      cands.forEach(function (f, i) {
+        var part = i === cands.length - 1 ? r8(left) : r8(usd * w[i] / sum);
+        left = r8(left - part);
+        byFill[f.key] = r8((byFill[f.key] || 0) + part);
+      });
+      matched += usd;
+    });
+    return { byFill: byFill, unmatched: unmatched, totalUsd: r8(total), matchedUsd: r8(matched) };
+  }
+
+  // ---------- slippage ----------
+
+  function ledgerRefs(ledger) {
+    var est = {}, entry = {};
+    (ledger || []).forEach(function (r) {
+      var p = r && r.payload; if (!p || !p.client_order_id) return;
+      if (r.kind === "order" && p.order && num(p.order.est_price) > 0) est[p.client_order_id] = num(p.order.est_price);
+      if (r.kind === "decision" && p.decision && num(p.decision.entry) > 0) entry[p.client_order_id] = num(p.decision.entry);
+    });
+    return { est: est, entry: entry };
+  }
+
+  /** Fill price against its reference, in dollars, positive = cost. `fills` come from fillsOf (or are the orders'
+   *  fills); `ledger` is the track's ledger records (or none).
+   *  Returns {perFill: [{key, symbol, side, qty, price, ref, source, usd}], totalUsd, byKey, missing}. */
+  function slippage(fills, ledger) {
+    var refs = ledgerRefs(ledger), perFill = [], byKey = {}, total = 0, missing = 0;
+    (fills || []).forEach(function (f) {
+      var ref = null, source = null;
+      if (f.trigger > 0) { ref = f.trigger; source = "trigger"; }
+      else if (refs.est[f.coid] > 0) { ref = refs.est[f.coid]; source = "est_price"; }
+      else if (refs.entry[f.coid] > 0) { ref = refs.entry[f.coid]; source = "decision"; }
+      var usd = 0;
+      if (ref === null) missing++;
+      else usd = r8((f.side === "buy" ? f.price - ref : ref - f.price) * f.qty);
+      total += usd; byKey[f.key] = usd;
+      perFill.push({ key: f.key, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price, ref: ref, source: source, usd: usd });
+    });
+    return { perFill: perFill, totalUsd: r8(total), byKey: byKey, missing: missing };
+  }
+
+  // ---------- replay and mark ----------
+
+  /** One track's money from its orders. `fees`: the result of attributeFees over all orders, or raw fee rows.
+   *  opts: {ledger: records of this track (slippage references), takerBps: crypto fee when no row is there,
+   *  until: epoch ms, only fills before it count (days() uses it)}.
+   *  Returns the state: {startUsd, cash, realized, feesUsd, slippageUsd, feeInRealized, slipInRealized, positions:
+   *  [{symbol, qty, cost, avg, last, feeIn, slipIn}], closed: [...], problems: [...], estimatedFees, fills}.
+   *  `realized` is net of fees and slippage (the pots' figure). A sell of more than is held is a problem and is
+   *  clamped to what is held (the pots fail closed there). */
+  function replay(orders, fees, startUsd, opts) {
+    opts = opts || {};
+    var fl = fillsOf(orders);
+    if (opts.until !== undefined) fl = fl.filter(function (f) { return Date.parse(f.filledAt) < opts.until; }); // days(): the state just before a boundary
+    var fee = fees && fees.byFill ? fees : attributeFees(orders, fees);
+    var slip = slippage(fl, opts.ledger);
+    var cash = Number(startUsd), realized = 0, feesUsd = 0, slipUsd = 0, feeInReal = 0, slipInReal = 0;
+    var lots = {}, closed = [], problems = [], estimated = 0;
+    if (!(cash >= 0)) throw new Error("replay: startUsd must be a number >= 0");
+    fl.forEach(function (f) {
+      var lot = lots[f.symbol] || { qty: 0, cost: 0, feeIn: 0, slipIn: 0, last: f.price };
+      var billed = fee.byFill[f.key];
+      var haveFee = billed !== undefined;
+      var feeUsd = haveFee ? billed : 0;
+      if (!haveFee && isCrypto(f) && opts.takerBps > 0) { feeUsd = r8(f.qty * f.price * opts.takerBps / 10000); estimated++; }
+      var s = slip.byKey[f.key] || 0;
+      feesUsd += feeUsd; slipUsd += s;
+      if (f.side === "buy") {
+        var got = f.qty, cost = f.qty * f.price;
+        if (isCrypto(f)) { got = f.qty - feeUsd / f.price; if (got <= 0) { problems.push("buy fee leaves no coins: " + f.key); got = f.qty; } }
+        else cost += feeUsd;
+        lot.qty = r8(lot.qty + got); lot.cost = r8(lot.cost + cost);
+        lot.feeIn = r8(lot.feeIn + feeUsd); lot.slipIn = r8(lot.slipIn + s);
+        cash = r8(cash - (f.qty * f.price + (isCrypto(f) ? 0 : feeUsd)));
+      } else {
+        var q = f.qty;
+        if (q > lot.qty + 1e-9) { problems.push("sell of " + q + " " + f.symbol + " but " + lot.qty + " held: " + f.key); q = lot.qty; }
+        if (!(q > 0)) { lots[f.symbol] = lot; return; }
+        var avg = lot.cost / lot.qty, frac = q / lot.qty;
+        var proceeds = q * f.price - feeUsd;
+        var pnl = proceeds - avg * q;
+        var outFee = lot.feeIn * frac, outSlip = lot.slipIn * frac;
+        realized = r8(realized + pnl); feeInReal += outFee + feeUsd; slipInReal += outSlip + s;
+        cash = r8(cash + proceeds);
+        closed.push({ key: f.key, symbol: f.symbol, qty: q, entry: avg, exit: f.price, pnl: r8(pnl), filledAt: f.filledAt, coid: f.coid });
+        var left = lot.qty - q;
+        if (left <= EPS) { lot.qty = 0; lot.cost = 0; lot.feeIn = 0; lot.slipIn = 0; }
+        else { lot.qty = r8(left); lot.cost = r8(lot.cost - avg * q); lot.feeIn = r8(lot.feeIn - outFee); lot.slipIn = r8(lot.slipIn - outSlip); }
+      }
+      lot.last = f.price; lots[f.symbol] = lot;
+    });
+    var positions = Object.keys(lots).sort().filter(function (k) { return lots[k].qty > EPS; }).map(function (k) {
+      var l = lots[k];
+      return { symbol: k, qty: l.qty, cost: l.cost, avg: l.cost / l.qty, last: l.last, feeIn: l.feeIn, slipIn: l.slipIn };
+    });
+    return {
+      startUsd: Number(startUsd), cash: cash, realized: realized, feesUsd: r8(feesUsd), slippageUsd: r8(slipUsd),
+      feeInRealized: r8(feeInReal), slipInRealized: r8(slipInReal), positions: positions, closed: closed,
+      problems: problems, estimatedFees: estimated, fills: fl.length, unmatchedFees: fee.unmatched, slippageMissing: slip.missing
+    };
+  }
+
+  function priceFor(prices, symbol) {
+    if (!prices) return undefined;
+    var alt = symbol.indexOf("/") >= 0 ? symbol.replace("/", "") : symbol.length > 3 && symbol.slice(-3) === "USD" ? symbol.slice(0, -3) + "/USD" : symbol;
+    var v = prices[symbol] !== undefined ? prices[symbol] : prices[alt];
+    v = num(v);
+    return v > 0 ? v : undefined;
+  }
+
+  /** Unrealized P&L and equity at `prices` ({symbol: price}; a crypto symbol with or without the slash). A position
+   *  with no price is valued at its last fill price and flagged `marked: false`. */
+  function mark(state, prices) {
+    var value = 0, unreal = 0, feeOpen = 0, slipOpen = 0;
+    var positions = state.positions.map(function (p) {
+      var px = priceFor(prices, p.symbol), marked = px !== undefined;
+      if (!marked) px = p.last;
+      var v = p.qty * px, u = v - p.cost;
+      value += v; unreal += u; feeOpen += p.feeIn; slipOpen += p.slipIn;
+      return { symbol: p.symbol, qty: p.qty, avg: p.avg, cost: p.cost, price: px, value: v, unrealized: u, marked: marked };
+    });
+    var equity = state.cash + value;
+    return {
+      cash: state.cash, value: value, equity: equity, realized: state.realized, unrealized: unreal,
+      pnl: equity - state.startUsd, startUsd: state.startUsd, positions: positions,
+      feesUsd: state.feesUsd, slippageUsd: state.slippageUsd,
+      feeInRealized: state.feeInRealized, slipInRealized: state.slipInRealized, feeInOpen: feeOpen, slipInOpen: slipOpen
+    };
+  }
+
+  /** The four parts of a track's P&L and its total (rule in the header). `m` is the result of mark().
+   *  {realized, unrealized, fees, slippage, total, cents: {realized, unrealized, fees, slippage, total}}.
+   *  realized + unrealized + fees + slippage = total (to float precision); the cents figures add exactly. */
+  function pnlParts(m) {
+    var realized = m.realized + m.feeInRealized + m.slipInRealized;
+    var unrealized = m.unrealized + m.feeInOpen + m.slipInOpen;
+    var fees = 0 - (m.feeInRealized + m.feeInOpen);
+    var slip = 0 - (m.slipInRealized + m.slipInOpen);
+    var total = m.realized + m.unrealized;
+    var c = { realized: cents(realized), fees: cents(fees), slippage: cents(slip), total: cents(total) };
+    c.unrealized = cents(c.total - c.realized - c.fees - c.slippage);
+    return { realized: realized, unrealized: unrealized, fees: fees, slippage: slip, total: total, cents: c };
+  }
+
+  // ---------- days, returns, drawdown, the SPY yardstick (41.3, A6) ----------
+  //
+  // ONE BOUNDARY. 00:00 UTC, for every track. The equity "at" the boundary of day D is the state just BEFORE it: every
+  // fill with filledAt < D 00:00:00Z counted, nothing after.
+  // WHICH BAR MARKS A POSITION AT A BOUNDARY (the broker's /api/bars gives stock DAY bars and crypto HOUR bars):
+  //   - stock / ETF: the close of the latest day bar dated before D. A bar is dated by the first 10 characters of its
+  //     `t` (the broker stamps a day bar at the New York midnight, always the same UTC date). Mark = the last session's
+  //     close, which is right because the 00:00 UTC boundary falls after the New York close.
+  //   - crypto: the close of the latest hour bar that has ended by the boundary (t + 1 h <= B), so the bar that starts
+  //     at 23:00 the day before. Its close is the price at the boundary.
+  //   - no bar yet: the position is valued at its last fill price (source "fill", the same rule as mark()).
+  //   - A day with no bar of its own (a weekend or holiday for a stock, a gap in the hours for a coin) keeps the last
+  //     known price; the position says so (`carried: true`, `barAt` = the bar used) and so does the day.
+  // `to` defaults to the day after the last fill, so every fill sits inside some boundary.
+
+  function dayMs(day) { return Date.parse(day + "T00:00:00Z"); }
+  function addDays(day, n) { return new Date(dayMs(day) + n * 86400000).toISOString().slice(0, 10); }
+  function dayList(from, to) {
+    var out = [];
+    if (!from || !to) return out;
+    for (var d = from, n = 0; d <= to && n < 4000; d = addDays(d, 1), n++) out.push(d);
+    return out;
+  }
+
+  /** Bars as {symbol: [{t, ms, c, o}]} oldest first, from the /api/bars answer ({stock: {bars}, crypto: {bars}}), one
+   *  broker body ({bars}), or a plain {symbol: [bar]} map. */
+  function barIndex(bars) {
+    var out = {};
+    function add(map) {
+      Object.keys(map || {}).forEach(function (sym) {
+        var list = map[sym];
+        if (!Array.isArray(list)) return;
+        out[sym] = (out[sym] || []).concat(list.map(function (b) {
+          return { t: b.t, ms: Date.parse(b.t), c: num(b.c), o: num(b.o) };
+        }).filter(function (b) { return b.ms === b.ms && b.c > 0; }));
+        out[sym].sort(function (a, b) { return a.ms - b.ms; });
+      });
+    }
+    if (!bars) return out;
+    if (bars.stock || bars.crypto) { add(bars.stock && bars.stock.bars); add(bars.crypto && bars.crypto.bars); }
+    else if (bars.bars) add(bars.bars);
+    else add(bars);
+    return out;
+  }
+
+  /** The bar series for a symbol: {key, list}. A key with a slash (BTC/USD) is a coin, with hour bars; any other key is a
+   *  stock, with day bars. A position symbol is matched with or without the slash. */
+  function seriesFor(idx, symbol) {
+    var alt = symbol.indexOf("/") >= 0 ? symbol.replace("/", "") : symbol.length > 3 && symbol.slice(-3) === "USD" ? symbol.slice(0, -3) + "/USD" : symbol;
+    var key = idx[symbol] ? symbol : idx[alt] ? alt : null;
+    return key ? { key: key, list: idx[key] } : null;
+  }
+
+  /** The mark for `symbol` at boundary day D: {price, bar: bar t, carried} or null (no bar yet). */
+  function barMark(idx, symbol, day) {
+    var s = seriesFor(idx, symbol);
+    if (!s || !s.list.length) return null;
+    var b = dayMs(day), hit = null, i, list = s.list;
+    if (s.key.indexOf("/") >= 0) {
+      for (i = list.length - 1; i >= 0; i--) if (list[i].ms + 3600000 <= b) { hit = list[i]; break; }
+      return hit ? { price: hit.c, bar: hit.t, carried: hit.ms + 3600000 !== b } : null;
+    }
+    for (i = list.length - 1; i >= 0; i--) if (list[i].t.slice(0, 10) < day) { hit = list[i]; break; }
+    return hit ? { price: hit.c, bar: hit.t, carried: hit.t.slice(0, 10) !== addDays(day, -1) } : null;
+  }
+
+  /** Equity at each 00:00 UTC for ONE track. `orders`: that track's orders (attribute()), `fees`: attributeFees() over all
+   *  orders, `bars`: the /api/bars answer, `startUsd`, `opts`: {from, to ('YYYY-MM-DD', inclusive boundaries; pass the
+   *  same two for every track so the days line up), ledger, takerBps (as replay)}.
+   *  Returns [{day, t (ISO of the boundary), ms, equity, cash, value, carried (any position on a carried price),
+   *  marked (every position had a bar), positions: [{symbol, qty, price, source: 'bar'|'fill', carried, barAt}]}]. */
+  function days(orders, fees, bars, startUsd, opts) {
+    opts = opts || {};
+    var fl = fillsOf(orders);
+    var from = opts.from, to = opts.to;
+    if (!from && fl.length) from = utcDate(fl[0].filledAt);
+    if (!to && fl.length) to = addDays(utcDate(fl[fl.length - 1].filledAt), 1);
+    if (!from || !to) return [];
+    var idx = barIndex(bars), fee = fees && fees.byFill ? fees : attributeFees(orders, fees);
+    return dayList(from, to).map(function (day) {
+      var st = replay(orders, fee, startUsd, { ledger: opts.ledger, takerBps: opts.takerBps, until: dayMs(day) });
+      var carried = false, allMarked = true, value = 0;
+      var positions = st.positions.map(function (p) {
+        var m = barMark(idx, p.symbol, day), px = m ? m.price : p.last;
+        if (!m) allMarked = false;
+        if (m && m.carried) carried = true;
+        value += p.qty * px;
+        return { symbol: p.symbol, qty: p.qty, price: px, source: m ? "bar" : "fill", carried: m ? m.carried : false, barAt: m ? m.bar : null };
+      });
+      return { day: day, t: day + "T00:00:00Z", ms: dayMs(day), equity: st.cash + value, cash: st.cash, value: value,
+               carried: carried, marked: allMarked, positions: positions };
+    });
+  }
+
+  /** SPY bought with `startUsd` at the open of the first SPY day bar dated on or after `firstDay`, and held: the
+   *  yardstick (ADR-0018). Same boundaries and the same bar rule as days(). Before the buy the equity is `startUsd`.
+   *  opts: {to (default the day after the last SPY bar), symbol (default 'SPY')}.
+   *  Returns [{day, t, ms, equity, shares, price, held, carried, barAt}] ([] when there is no bar to buy at). */
+  function spyHold(bars, startUsd, firstDay, opts) {
+    opts = opts || {};
+    var sym = opts.symbol || "SPY", idx = barIndex(bars), s = idx[sym] || [];
+    var buy = null, i;
+    for (i = 0; i < s.length; i++) if (s[i].t.slice(0, 10) >= firstDay) { buy = s[i]; break; }
+    if (!buy || !(buy.o > 0)) return [];
+    var buyDay = buy.t.slice(0, 10), shares = Number(startUsd) / buy.o;
+    var to = opts.to || addDays(s[s.length - 1].t.slice(0, 10), 1);
+    return dayList(firstDay, to).map(function (day) {
+      var row = { day: day, t: day + "T00:00:00Z", ms: dayMs(day), equity: Number(startUsd), shares: shares, price: buy.o, held: false, carried: false, barAt: null, boughtOn: buyDay };
+      if (day <= buyDay) return row;
+      var m = barMark(idx, sym, day);
+      if (m) { row.equity = shares * m.price; row.price = m.price; row.held = true; row.carried = m.carried; row.barAt = m.bar; }
+      return row;
+    });
+  }
+
+  function flowDay(f, dayRows) {
+    if (f.day) return f.day;
+    var ms = Date.parse(f.at);               // an instant: it belongs to the first boundary at or after it
+    for (var i = 0; i < dayRows.length; i++) if (dayRows[i].ms >= ms) return dayRows[i].day;
+    return null;
+  }
+
+  /** Time-weighted return over the rows of days(). `flows`: money put in (+) or taken out (-) by the owner,
+   *  [{day: 'YYYY-MM-DD', usd}] or [{at: ISO, usd}]. A flow dated D is in the equity AT boundary D (it arrives at its
+   *  start), so the period that ends at D is measured on (equity_D - flow) over equity_(D-1); the flow earns nothing in
+   *  the period it arrives and is in the base of the next. Sub-period returns are chained: (1+r1)(1+r2)... - 1.
+   *  A deposit therefore leaves the return of the same period unchanged. A period whose start equity is not above 0
+   *  is skipped and listed in `problems`.
+   *  Returns {value (fraction), pct, from, to, series: [{day, r, flow, cum}], problems}. */
+  function twr(dayRows, flows) {
+    var rows = dayRows || [], by = {}, problems = [];
+    (flows || []).forEach(function (f) {
+      var d = flowDay(f, rows);
+      if (d === null) { problems.push("flow after the last day: " + (f.at || f.day)); return; }
+      by[d] = (by[d] || 0) + Number(f.usd);
+    });
+    var cum = 1, series = [];
+    for (var i = 1; i < rows.length; i++) {
+      var prev = rows[i - 1].equity, flow = by[rows[i].day] || 0, r = 0;
+      if (prev > 0) r = (rows[i].equity - flow) / prev - 1;
+      else problems.push("equity at " + rows[i - 1].day + " is not above 0: period skipped");
+      cum *= 1 + r;
+      series.push({ day: rows[i].day, r: r, flow: flow, cum: cum - 1 });
+    }
+    return { value: cum - 1, pct: (cum - 1) * 100, from: rows.length ? rows[0].day : null, to: rows.length ? rows[rows.length - 1].day : null, series: series, problems: problems };
+  }
+
+  /** Drawdown of an equity series (rows with `equity`, `day`): the percent and dollars below the running peak.
+   *  Returns {series: [{day, equity, peak, ddPct, ddUsd}], maxPct, maxUsd, maxDay, currentPct, currentUsd, peak, peakDay}.
+   *  The first row is the first peak, so a series that only rises has a drawdown of 0. */
+  function drawdown(dayRows) {
+    var rows = dayRows || [], peak = -Infinity, peakDay = null, maxPct = 0, maxUsd = 0, maxDay = null, series = [];
+    rows.forEach(function (r) {
+      if (r.equity > peak) { peak = r.equity; peakDay = r.day; }
+      var usd = Math.max(0, peak - r.equity), pct = peak > 0 ? usd / peak * 100 : 0;
+      if (pct > maxPct) { maxPct = pct; maxDay = r.day; }
+      if (usd > maxUsd) maxUsd = usd;
+      series.push({ day: r.day, equity: r.equity, peak: peak, ddPct: pct, ddUsd: usd });
+    });
+    var last = series.length ? series[series.length - 1] : null;
+    return { series: series, maxPct: maxPct, maxUsd: maxUsd, maxDay: maxDay, currentPct: last ? last.ddPct : 0,
+             currentUsd: last ? last.ddUsd : 0, peak: series.length ? peak : null, peakDay: peakDay };
+  }
+
+  // ---------- freshness ----------
+
+  var LIVE_UNDER_SEC = 60, DEAD_FROM_SEC = 300;   // the spec's three ages: live under 60 s, stale from 60 s, dead from 5 min
+
+  function toMs(x) {
+    if (x === null || x === undefined) return NaN;
+    if (typeof x === "number") return x;
+    if (x instanceof Object && typeof x.getTime === "function") return x.getTime();
+    return Date.parse(x);
+  }
+
+  /** 'live' (under 60 s old), 'stale' (60 s up to 5 min), 'dead' (5 min and more, or never fetched, or a time that cannot
+   *  be read). `now` and `fetchedAt` are epoch ms, ISO text or a Date; the caller supplies the clock. A fetchedAt in
+   *  the future (a skewed clock) counts as age 0. */
+  function freshness(now, fetchedAt) {
+    var n = toMs(now), f = toMs(fetchedAt);
+    if (!(n === n) || !(f === f)) return "dead";
+    var age = Math.max(0, n - f) / 1000;
+    return age < LIVE_UNDER_SEC ? "live" : age < DEAD_FROM_SEC ? "stale" : "dead";
+  }
+
+  // ---------- limits (41.3, A7) ----------
+  //
+  // No limit value lives here: every limit is read from `limits` (cockpit/public/limits.json, written from the config
+  // files). Only the way each is MEASURED is code, and it follows the engine:
+  //
+  // DAILY ETF TRACK ('etf'): engine/governor.py is handed the WHOLE PAPER ACCOUNT (engine/alpaca_adapter.py
+  //   _account_state), not the $2,000 slice (chunk 24.8 is held on ADR-0046). So every row of this track is measured on
+  //   the account (equity, last_equity, the account's positions) and says `accountWide: true, measuredOn: 'account'`.
+  //   permanent_stop_usd   max(0, deposited - account equity) against limits.account.permanent_stop_usd. `deposited` is
+  //                        the daily run's --deposited-usd, not in any config file: pass it as state.depositedUsd or
+  //                        the row has no value (status 'unknown').
+  //   daily_loss_stop_pct  max(0, last_equity - equity) in dollars against equity * pct / 100.
+  //   derisk_/halt_drawdown_pct   percent below the equity peak (the largest `safety_peak` note of the ledger).
+  //   max_position_pct     the account position with the least room (index ETFs and BTC/ETH have a 100% cap).
+  //   max_order_pct        the largest order created today, as a percent of equity.
+  //   max_orders_per_day   the track's orders created today (UTC).
+  //   risk_per_trade_pct   needs an order stop; the daily loop's orders carry none, so no value.
+  // STOCK and CRYPTO POTS: each limit is measured on the pot (the pot's own equity from mark()), as engine/daytrade/pot.py
+  //   and engine/cryptotrade/pot.py do. Day-start equity = the days() row of today's 00:00 UTC (the crypto pot's own day;
+  //   the stock pot's day is the New York day, so its figure is an approximation, `dayBasis: 'utc'`). The peak is the
+  //   largest of the start, every days() equity and the equity now (the pots also look at every fill, so a peak between
+  //   two boundaries can be missed: `peakBasis: 'days'`). The de-risk scaling of a cap applies while the percent below
+  //   the peak is at or over derisk_drawdown_pct (the pots' hysteresis down to derisk_resume_pct is not replayed).
+  //   stock: max_position_usd (scaled by equity / pot_usd and the de-risk factor, ADR-0051).
+  //   crypto: max_position_pct of equity (scaled by the de-risk factor).
+  //   both: daily_loss_stop_pct, derisk_/halt_drawdown_pct, risk_per_trade_pct (the largest planned loss, qty * (entry -
+  //   stop), of today's ledger decisions, in dollars against equity * pct / 100), max_trades_per_day (null in the config
+  //   = no cap, status 'none').
+  // LATCHES come only from ledger notes (engine/safety.py): `safety_latch_set` / `safety_latch_cleared` with
+  //   latch 'permanent_stop' or 'halt', and `safety_derisk_on` / `safety_derisk_off`. The last note of each kind wins;
+  //   a note with a `broker` of another track is ignored (one with no broker counts, as in the pots). The pots read only
+  //   the halt latch, so only a halt note counts on a pot. A latch is listed only when a note says it stands.
+  // STATUS of a row: 'breached' at or over the limit (over, for per-order caps), 'near' from `nearFrac` (default 0.8,
+  //   a display choice) of the limit, 'ok', 'none' (no cap), 'unknown' (no value to measure).
+
+  var LATCH_KINDS = { permanent_stop: 1, halt: 1 };
+
+  function symKey(sym) { return String(sym).replace("/", "").toUpperCase(); }
+
+  /** The standing latches from a ledger's notes: {standing: [{kind, state, at, why}], log: [{kind, state, at}], peak}. */
+  function latchesFrom(ledger, broker, onlyHalt) {
+    var last = {}, log = [], peak = null;
+    (ledger || []).forEach(function (r) {
+      if (!r || r.kind !== "note" || !r.payload) return;
+      var p = r.payload;
+      if (p.broker !== undefined && broker && p.broker !== broker) return;
+      var kind = null, state = null;
+      if (p.msg === "safety_latch_set" && LATCH_KINDS[p.latch]) { kind = p.latch; state = "set"; }
+      else if (p.msg === "safety_latch_cleared" && LATCH_KINDS[p.latch]) { kind = p.latch; state = "cleared"; }
+      else if (p.msg === "safety_derisk_on") { kind = "derisk"; state = "on"; }
+      else if (p.msg === "safety_derisk_off") { kind = "derisk"; state = "off"; }
+      else if (p.msg === "safety_peak" && num(p.peak_equity) > 0) { if (peak === null || num(p.peak_equity) > peak) peak = num(p.peak_equity); return; }
+      if (!kind || (onlyHalt && kind !== "halt")) return;
+      last[kind] = { kind: kind, state: state, at: r.ts_utc || null, why: p.why || p.reason || null };
+      log.push({ kind: kind, state: state, at: r.ts_utc || null });
+    });
+    var standing = Object.keys(last).map(function (k) { return last[k]; }).filter(function (x) { return x.state === "set" || x.state === "on"; });
+    return { standing: standing, log: log, peak: peak };
+  }
+
+  function orderNotional(o) {
+    var n = num(o.notional);
+    if (n > 0) return n;
+    var q = num(o.filled_qty), px = num(o.filled_avg_price);
+    if (q > 0 && px > 0) return q * px;
+    q = num(o.qty); px = num(o.limit_price);
+    return q > 0 && px > 0 ? q * px : 0;
+  }
+
+  function mkRow(o, nearFrac) {
+    var v = o.value === undefined ? null : o.value, l = o.limit === undefined ? null : o.limit;
+    var r = { key: o.key, label: o.label, unit: o.unit, value: v, limit: l, distance: null, distanceUsd: null, distancePct: null,
+              status: "unknown", measuredOn: o.measuredOn, accountWide: !!o.accountWide, symbol: o.symbol || null,
+              latched: !!o.latched, note: o.note || null };
+    if (l === null || l === undefined) { r.status = v === null ? "unknown" : "none"; r.limit = null; if (o.noCap) r.status = "none"; return r; }
+    if (v === null) return r;
+    r.distance = l - v;
+    r.distancePct = l > 0 ? r.distance / l * 100 : null;
+    r.distanceUsd = o.unit === "usd" ? r.distance : o.usdPerUnit !== undefined ? r.distance * o.usdPerUnit : null;
+    var over = o.strict ? v > l + 1e-9 : v >= l - 1e-9;
+    r.status = over || o.latched ? "breached" : l > 0 && v / l >= nearFrac ? "near" : "ok";
+    return r;
+  }
+
+  /** The limits of one track beside their values now. `state`: {track: 'etf'|'stock'|'crypto', now (ms or ISO),
+   *  orders (this track's orders), days (this track's days() rows), marked (mark() result: required for stock and crypto),
+   *  account ({equity, last_equity, positions: [{symbol, market_value, asset_class}]} from /api/live: required for etf),
+   *  depositedUsd (etf permanent stop)}. `limits`: the parsed limits.json. `ledger`: that track's ledger records.
+   *  Returns {track, measuredOn: 'account'|'pot', accountWide, equity, peakEquity, peakBasis, drawdownPct, dayBasis,
+   *  rows: [{key, label, unit: 'usd'|'pct'|'count', value, limit, distance (limit - value, same unit), distanceUsd,
+   *  distancePct (room left as a percent of the limit), status, measuredOn, accountWide, symbol, latched, note}],
+   *  latches: [{kind, state, at, why}] (standing only), latchLog, problems}. */
+  function pctOf(v, rest) { return typeof v === "number" && isFinite(v) ? v + "% " + rest : "no limit on record"; }
+  function limitsView(state, limits, ledger, opts) {
+    opts = opts || {};
+    var nearFrac = opts.nearFrac > 0 ? opts.nearFrac : 0.8;
+    var track = state.track, isEtf = track === "etf", problems = [];
+    if (TRACKS.indexOf(track) < 0) throw new Error("limitsView: track must be one of " + TRACKS.join(", "));
+    var cfg = isEtf ? null : limits[track], acc = limits.account, ddl = isEtf ? limits.drawdown : cfg;
+    var broker = isEtf ? (limits.etf && limits.etf.broker) : cfg.broker;
+    var measuredOn = isEtf ? "account" : "pot";
+    var nowMs = toMs(state.now), today = nowMs === nowMs ? new Date(nowMs).toISOString().slice(0, 10) : null;
+    var lat = latchesFrom(ledger, broker, !isEtf);   // the pots write and read only the halt latch (engine/daytrade/pot.py)
+    var A = state.account || {}, M = state.marked || null;
+    var equity = isEtf ? num(A.equity) : (M ? M.equity : NaN);
+    if (!(equity === equity)) { problems.push(isEtf ? "no account equity" : "no marked state"); equity = null; }
+    var rows = state.days || [];
+    var peak = null, peakBasis = isEtf ? "ledger" : "days";
+    if (isEtf) peak = lat.peak;
+    else {
+      peak = cfg.pot_usd;
+      rows.forEach(function (r) { if (r.equity > peak) peak = r.equity; });
+      if (equity !== null && equity > peak) peak = equity;
+    }
+    if (isEtf && equity !== null && peak !== null && equity > peak) peak = equity;
+    var ddPct = equity !== null && peak > 0 ? Math.max(0, Math.round((peak - equity) / peak * 100 * 1e9) / 1e9) : 0;
+    var deriskOn = ddPct >= ddl.derisk_drawdown_pct || lat.standing.some(function (x) { return x.kind === "derisk"; });
+    var latched = function (k) { return lat.standing.some(function (x) { return x.kind === k; }); };
+    var out = [];
+    function add(o) { o.measuredOn = measuredOn; o.accountWide = isEtf; out.push(mkRow(o, nearFrac)); }
+    var eq = equity === null ? 0 : equity;
+    var created = (state.orders || []).filter(function (o) {
+      if (!today || !o.created_at) return false;
+      return (track === "stock" ? nyDate(o.created_at) : utcDate(o.created_at)) === today;
+    });
+    var dayStart = null;
+    rows.forEach(function (r) { if (r.day === today) dayStart = r.equity; });
+
+    if (isEtf) {
+      var dep = state.depositedUsd === undefined || state.depositedUsd === null ? null : Number(state.depositedUsd);
+      add({ key: "permanent_stop_usd", label: "Permanent stop (loss since deposit)", unit: "usd", limit: acc.permanent_stop_usd,
+            value: dep === null || equity === null ? null : Math.max(0, dep - equity), latched: latched("permanent_stop"),
+            note: dep === null ? "the deposited amount (the daily run's --deposited-usd) was not given" : null });
+      add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * acc.daily_loss_stop_pct / 100,
+            value: equity === null || !(num(A.last_equity) >= 0) ? null : Math.max(0, num(A.last_equity) - equity),
+            note: pctOf(acc.daily_loss_stop_pct, "of account equity") });
+    } else {
+      add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * cfg.daily_loss_stop_pct / 100,
+            value: equity === null || dayStart === null ? null : Math.max(0, dayStart - equity),
+            note: pctOf(cfg.daily_loss_stop_pct, "of the pot's equity") + (track === "stock" ? " (day taken as the UTC day)" : "") });
+    }
+    add({ key: "derisk_drawdown_pct", label: "De-risk (below the peak)", unit: "pct", limit: ddl.derisk_drawdown_pct,
+          value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("derisk"),
+          note: peak === null ? "no equity peak on record" : null });
+    add({ key: "halt_drawdown_pct", label: "Halt (below the peak)", unit: "pct", limit: ddl.halt_drawdown_pct,
+          value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("halt"),
+          note: peak === null ? "no equity peak on record" : null });
+
+    if (isEtf) {
+      var best = null;
+      var exSt = {}, exCo = {};
+      (acc.index_etf_symbols || []).forEach(function (x) { exSt[symKey(x)] = 1; });
+      (acc.crypto_exempt_symbols || []).forEach(function (x) { exCo[symKey(x)] = 1; });
+      (A.positions || []).forEach(function (p) {
+        var mv = Math.abs(num(p.market_value)), cls = p.asset_class;
+        if (!(mv >= 0) || !(eq > 0)) return;
+        var exempt = (cls === "us_equity" && exSt[symKey(p.symbol)]) || (cls === "crypto" && exCo[symKey(p.symbol)]);
+        var cap = exempt ? 100 : acc.max_position_pct, share = mv / eq * 100;
+        if (!best || cap - share < best.cap - best.share) best = { symbol: p.symbol, share: share, cap: cap };
+      });
+      add({ key: "max_position_pct", label: "Largest position (share of equity)", unit: "pct", limit: best ? best.cap : acc.max_position_pct,
+            value: best ? best.share : (equity === null ? null : 0), symbol: best ? best.symbol : null, usdPerUnit: eq / 100, strict: true,
+            note: best && best.cap === 100 ? "exempt symbol: capped at 100%" : null });
+      var big = 0;
+      created.forEach(function (o) { big = Math.max(big, orderNotional(o)); });
+      add({ key: "max_order_pct", label: "Largest order today (share of equity)", unit: "pct", limit: acc.max_order_pct,
+            value: equity === null || !(eq > 0) ? null : big / eq * 100, usdPerUnit: eq / 100, strict: true });
+      add({ key: "max_orders_per_day", label: "Orders today", unit: "count", limit: acc.max_orders_per_day, value: created.length });
+      add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * acc.risk_per_trade_pct / 100, value: null, strict: true,
+            note: "the daily loop's orders carry no stop, so there is nothing to measure" });
+    } else {
+      var f = deriskOn ? cfg.derisk_exposure_factor : 1;
+      var biggest = null;
+      (M ? M.positions : []).forEach(function (p) { if (!biggest || p.value > biggest.value) biggest = p; });
+      if (track === "stock") {
+        add({ key: "max_position_usd", label: "Largest position", unit: "usd", limit: cfg.max_position_usd * Math.max(0, eq) / cfg.pot_usd * f,
+              value: equity === null ? null : (biggest ? biggest.value : 0), symbol: biggest ? biggest.symbol : null, strict: true,
+              note: "scales with the pot's equity (ADR-0051)" + (deriskOn ? " and the de-risk factor" : "") });
+      } else {
+        add({ key: "max_position_pct", label: "Largest position (share of equity)", unit: "pct", limit: cfg.max_position_pct * f,
+              value: equity === null || !(eq > 0) ? null : (biggest ? biggest.value / eq * 100 : 0), symbol: biggest ? biggest.symbol : null,
+              usdPerUnit: eq / 100, strict: true, note: deriskOn ? "cut by the de-risk factor" : null });
+      }
+      var risk = null;
+      (ledger || []).forEach(function (r) {
+        if (!r || r.kind !== "decision" || !r.payload || !today || String(r.ts_utc || "").slice(0, 10) !== today) return;
+        var p = r.payload, d = p.decision || {}, q = num(p.qty), entry = num(d.entry), stop = num(d.stop);
+        if (q > 0 && entry > 0 && stop > 0) risk = Math.max(risk === null ? 0 : risk, q * Math.abs(entry - stop));
+      });
+      add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * cfg.risk_per_trade_pct / 100, value: risk, strict: true,
+            note: risk === null ? "no decision with a stop today" : pctOf(cfg.risk_per_trade_pct, "of the pot's equity") });
+      var buys = created.filter(function (o) { return o.side === "buy"; }).length;
+      add({ key: "max_trades_per_day", label: "Trades today", unit: "count", limit: cfg.max_trades_per_day, value: buys, noCap: cfg.max_trades_per_day === null || cfg.max_trades_per_day === undefined,
+            note: cfg.max_trades_per_day === null ? "the config sets no daily cap" : null });
+    }
+    return { track: track, measuredOn: measuredOn, accountWide: isEtf, equity: equity, peakEquity: peak, peakBasis: peakBasis,
+             drawdownPct: ddPct, dayBasis: isEtf ? "account last_equity" : "utc", rows: out, latches: lat.standing, latchLog: lat.log, problems: problems };
+  }
+
+  // ---------- reconcile: the checks strip (41.8, A17) ----------
+  //
+  // reconcile(tracks, live, ledgers, opts?) -> three checks and an overall verdict, so the page draws the strip with no sums.
+  //
+  // ARGUMENTS (a missing or failed input is passed as null/undefined and makes the check that needs it `unknown`):
+  //   tracks  {etf, stock, crypto}: each `Object.assign({}, mark(state, prices), {fills: fillsOf(attribute(orders)[name])})`.
+  //           Read: `positions` [{symbol, qty}] (mark's; a crypto buy fee in coin is already out of qty), `pnl` (equity - start),
+  //           `fills` an ARRAY from fillsOf (replay().fills is only a count and is not used).
+  //   live    the /api/live answer {account, positions, ...}: account.equity, positions [{symbol, qty, side, asset_class}].
+  //   ledgers {etf, stock, crypto}: arrays of ledger records ({kind, ts_utc, payload}); the `fill` ones are read.
+  //   opts    accountBaseUsd (REQUIRED for money; no constant in config/ or engine/ holds the paper account's base, so the
+  //           page must give it, or money is `unknown`), qtyTolerance (default QTY_TOL), unplaced (attribute(orders).unknown).
+  // SIGN. Every difference is OURS minus the BROKER's: tracks - broker, pots - account, ledger - broker.
+  // STATUS. Each check and the whole: "red" if any difference, else "unknown" if any input is missing, else "ok". `ok` is
+  //   status === "ok". Unknown is never ok and never red by itself (but a difference found with a part missing stays red).
+  // A difference: {kind, value (signed number), unit ("qty" | "usd" | "fills"), ...detail}.
+
+  var QTY_TOL = 1e-8;      // shares or coins: fractional amounts are 8 decimals; the pots round every sum to 8 (r8)
+  var PRICE_TOL = 1e-6;    // a ledger fill price against the broker's average price (both are decimal strings of the same number)
+  var MONEY_CENTS = 0;     // money must agree to the cent: cents(diff) must be 0
+
+  function isNum(x) { return typeof x === "number" && isFinite(x); }
+  function normSym(s) { return String(s || "").toUpperCase().replace("/", ""); }
+  function status(diffs, reasons) { return diffs.length ? "red" : reasons.length ? "unknown" : "ok"; }
+  function mkCheck(key, label, diffs, reasons, extra) {
+    var st = status(diffs, reasons);
+    var o = { key: key, label: label, status: st, ok: st === "ok", differences: diffs, reasons: reasons };
+    Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+    return o;
+  }
+  function trackPresent(t, name) { return !!t && !!t[name] && typeof t[name] === "object"; }
+
+  function checkPositions(tracks, live, tol) {
+    var reasons = [], diffs = [], rows = [];
+    TRACKS.forEach(function (n) { if (!trackPresent(tracks, n) || !Array.isArray(tracks[n].positions)) reasons.push("track " + n + " is not loaded"); });
+    if (!live || !Array.isArray(live.positions)) reasons.push("the broker's positions are not loaded");
+    if (reasons.length) return mkCheck("positions", "Positions", diffs, reasons, { rows: rows, tolerance: tol });
+    var by = {};
+    function row(sym, crypto) {
+      var k = normSym(sym);
+      if (!by[k]) by[k] = { symbol: sym, tracks: { etf: 0, stock: 0, crypto: 0 }, trackSum: 0, broker: 0, crypto: false };
+      if (crypto) { by[k].crypto = true; by[k].symbol = coinOf(sym) + "/USD"; }
+      return by[k];
+    }
+    TRACKS.forEach(function (n) {
+      tracks[n].positions.forEach(function (p) { var r = row(p.symbol, n === "crypto" || String(p.symbol).indexOf("/") >= 0); r.tracks[n] = r8(r.tracks[n] + num(p.qty)); });
+    });
+    live.positions.forEach(function (p) {
+      var q = Math.abs(num(p.qty)); if (String(p.side).toLowerCase() === "short") q = -q;
+      var r = row(p.symbol, p.asset_class === "crypto");
+      r.broker = r8(r.broker + q);
+    });
+    Object.keys(by).sort().forEach(function (k) {
+      var r = by[k];
+      r.trackSum = r8(r.tracks.etf + r.tracks.stock + r.tracks.crypto);
+      r.diff = r8(r.trackSum - r.broker);
+      var bad = !(Math.abs(r.diff) <= tol);
+      r.ok = !bad; r.unit = "qty";
+      r.kind = !bad ? null : Math.abs(r.trackSum) <= tol ? "broker_only" : Math.abs(r.broker) <= tol ? "tracks_only" : "quantity";
+      if (Math.abs(r.trackSum) <= tol && Math.abs(r.broker) <= tol) return;      // flat on both sides: no row
+      rows.push(r);
+      if (bad) diffs.push({ kind: r.kind, symbol: r.symbol, value: r.diff, unit: "qty", tracks: r.tracks, trackSum: r.trackSum, broker: r.broker });
+    });
+    return mkCheck("positions", "Positions", diffs, [], { rows: rows, tolerance: tol });
+  }
+
+  function checkMoney(tracks, live, opts) {
+    var reasons = [], diffs = [];
+    var base = opts.accountBaseUsd;
+    if (!isNum(base)) reasons.push("the account base (opts.accountBaseUsd) was not given");
+    var eq = live && live.account ? num(live.account.equity) : NaN;
+    if (!(isFinite(eq))) reasons.push("the account's equity is not loaded");
+    var per = {}, sum = 0;
+    TRACKS.forEach(function (n) {
+      var v = trackPresent(tracks, n) ? tracks[n].pnl : NaN;
+      if (!isNum(v)) reasons.push("track " + n + " has no P&L"); else { per[n] = v; sum += v; }
+    });
+    var unplaced = [];
+    (opts.unplaced || []).forEach(function (o) {
+      fillsOf([o]).forEach(function (f) {
+        var usd = r8(f.qty * f.price) * (f.side === "sell" ? -1 : 1);
+        unplaced.push({ id: f.key, clientOrderId: f.coid, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price, filledAt: f.filledAt, usd: usd });
+        diffs.push({ kind: "unplaced_order", value: usd, unit: "usd", id: f.key, clientOrderId: f.coid, symbol: f.symbol, side: f.side, note: "filled order no track owns (signed notional, not P&L): its P&L is in the account and in no pot" });
+      });
+    });
+    var extra = { perTrack: per, potsPnl: null, accountEquity: isFinite(eq) ? eq : null, accountBaseUsd: isNum(base) ? base : null, accountPnl: null, diff: null, unplaced: unplaced };
+    if (!reasons.length) {
+      extra.potsPnl = sum; extra.accountPnl = eq - base;
+      extra.diff = cents(sum - extra.accountPnl);
+      if (extra.diff !== MONEY_CENTS) diffs.unshift({ kind: "money", value: extra.diff, unit: "usd", potsPnl: cents(sum), accountPnl: cents(extra.accountPnl) });
+    }
+    return mkCheck("money", "Money", diffs, reasons, extra);
+  }
+
+  function ledgerFills(records) {
+    return (records || []).filter(function (r) { return r && r.kind === "fill" && r.payload; }).map(function (r) {
+      var p = r.payload;
+      return { orderId: p.order_id, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price), ts: r.ts_utc };
+    });
+  }
+
+  function checkLedgers(tracks, ledgers) {
+    var reasons = [], diffs = [], rows = [];
+    TRACKS.forEach(function (n) {
+      var recs = ledgers ? ledgers[n] : null, tr = tracks ? tracks[n] : null;
+      if (!Array.isArray(recs)) { reasons.push("ledger " + n + " is not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "ledger not loaded", differences: [] }); return; }
+      if (!tr || !Array.isArray(tr.fills)) { reasons.push("the broker's fills for " + n + " are not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "broker fills not loaded", differences: [] }); return; }
+      var lf = ledgerFills(recs), bf = tr.fills, td = [];
+      var lastTs = 0;
+      recs.forEach(function (r) { var t = r && Date.parse(r.ts_utc); if (t > lastTs) lastTs = t; });
+      var byId = {}, usedL = {};
+      lf.forEach(function (f, i) { (byId[f.orderId] = byId[f.orderId] || []).push(i); });
+      var behind = [];
+      bf.forEach(function (b) {
+        var idxs = byId[b.key];
+        if (!idxs || !idxs.length) {
+          if (Date.parse(b.filledAt) > lastTs) behind.push(b);
+          else td.push({ kind: "missing_in_ledger", track: n, value: -1, unit: "fills", orderId: b.key, symbol: b.symbol, side: b.side, usd: -r8(b.qty * b.price), filledAt: b.filledAt });
+          return;
+        }
+        var l = lf[idxs.shift()]; usedL[lf.indexOf(l)] = true;
+        var dq = l.qty - b.qty, dp = l.price - b.price;
+        if (!(Math.abs(dq) <= QTY_TOL) || !(Math.abs(dp) <= PRICE_TOL)) {
+          td.push({ kind: "mismatch", track: n, value: r8(l.qty * l.price - b.qty * b.price), unit: "usd", orderId: b.key, symbol: b.symbol,
+                    ledger: { qty: l.qty, price: l.price }, broker: { qty: b.qty, price: b.price } });
+        }
+      });
+      lf.forEach(function (l, i) {
+        if (usedL[i]) return;
+        var dup = bf.some(function (b) { return b.key === l.orderId; });
+        td.push({ kind: dup ? "ledger_duplicate" : "missing_at_broker", track: n, value: 1, unit: "fills", orderId: l.orderId, symbol: l.symbol, side: l.side, usd: r8(l.qty * l.price), ts: l.ts });
+      });
+      var behindInfo = null;
+      if (behind.length) {
+        behind.sort(function (a, b) { return Date.parse(a.filledAt) - Date.parse(b.filledAt); });
+        var busd = r8(behind.reduce(function (a, b) { return a + b.qty * b.price; }, 0));
+        behindInfo = { count: behind.length, usd: busd, since: behind[0].filledAt, orderIds: behind.map(function (b) { return b.key; }),
+                       ledgerLastLine: lastTs ? new Date(lastTs).toISOString() : null };
+        td.push({ kind: "behind", track: n, value: -behind.length, unit: "fills", usd: -busd, since: behindInfo.since, orderIds: behindInfo.orderIds });
+      }
+      var lUsd = r8(lf.reduce(function (a, f) { return a + f.qty * f.price; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
+      var rec = null;
+      recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
+      var st = td.length ? "red" : "ok";
+      rows.push({ track: n, status: st, ok: st === "ok", ledgerCount: lf.length, brokerCount: bf.length, countDiff: lf.length - bf.length,
+                  ledgerUsd: lUsd, brokerUsd: bUsd, usdDiff: cents(lUsd - bUsd), behind: behindInfo, lastLedgerLine: lastTs ? new Date(lastTs).toISOString() : null,
+                  engineReconcile: rec, differences: td });
+      td.forEach(function (d) { diffs.push(d); });
+    });
+    return mkCheck("ledgers", "Ledgers", diffs, reasons, { rows: rows });
+  }
+
+  function reconcile(tracks, live, ledgers, opts) {
+    opts = opts || {};
+    var tol = isNum(opts.qtyTolerance) ? opts.qtyTolerance : QTY_TOL;
+    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers)];
+    var st = checks.some(function (c) { return c.status === "red"; }) ? "red" : checks.some(function (c) { return c.status === "unknown"; }) ? "unknown" : "ok";
+    return { ok: st === "ok", status: st, checks: checks, byKey: { positions: checks[0], money: checks[1], ledgers: checks[2] } };
+  }
+
+
+
+  // ---------- real money (41.9, A18) ----------
+
+  var REAL_STALE_HOURS = 36;
+  // The three real-money tracks of ADR-0064, in the order of TRACKS. A slot is empty until a track goes live: no number.
+  var REAL_SLOTS = [
+    { track: "etf", name: "Daily ETF loop" },
+    { track: "stock", name: "Stock day trader" },
+    { track: "crypto", name: "Crypto day trader" }
+  ];
+
+  /** The page's view of the /api/real answer. `now` is epoch ms, ISO text or a Date (the caller supplies the clock).
+   *  Returns { accounts, empty, anyStale, staleAfterHours, slots }: each account is the answer's account plus
+   *  `ageHours` (null when its time cannot be read; a time in the future counts as 0) and `stale` (36 hours or more, or
+   *  unreadable). `empty` is true when there are no accounts: the page says nothing has been copied yet. `slots` is
+   *  always the three real-money tracks, each { track, name, empty: true, label: "not live" } and nothing else. */
+  function realView(realAnswer, now) {
+    var list = realAnswer && Array.isArray(realAnswer.accounts) ? realAnswer.accounts : [];
+    var n = toMs(now);
+    var accounts = list.map(function (a) {
+      var t = toMs(a && a.as_of_utc);
+      var age = n === n && t === t ? Math.max(0, n - t) / 3600000 : null;
+      var out = {};
+      Object.keys(a || {}).forEach(function (k) { out[k] = a[k]; });
+      out.ageHours = age;
+      out.stale = age === null || age >= REAL_STALE_HOURS;
+      return out;
+    });
+    return {
+      accounts: accounts, empty: accounts.length === 0, anyStale: accounts.some(function (a) { return a.stale; }),
+      staleAfterHours: REAL_STALE_HOURS,
+      slots: REAL_SLOTS.map(function (s) { return { track: s.track, name: s.name, empty: true, label: "not live" }; })
+    };
+  }
+
+  // ---------- events: the one list the chart, the tape and the decision cards agree on (marks chunk, A?marks) ----------
+
+  /** The ledger notes that are an agent's own act and so a mark of their own. Every other note (stop_placed, order_final,
+   *  dry_run, a latch ...) is the bookkeeping of an order and rides on that order's event. */
+  var NOTE_MSGS = ["target_sell"];
+
+  function recSeq(r, i) { return r && r.seq !== undefined && r.seq !== null ? r.seq : i + 1; }
+  function isoOf(t) { var ms = Date.parse(t); return ms === ms ? new Date(ms).toISOString() : null; }
+  function isStopTyped(o) { var t = o && (o.type || o.order_type); return t === "stop" || t === "stop_limit" || t === "trailing_stop"; }
+  /** A client_order_id with its `-stop` tail taken off: the id of the order a crypto stop belongs to. */
+  function baseCoid(id) { return typeof id === "string" ? id.replace(/-stop$/, "") : id; }
+  /** What the id itself says about an order, nothing more: "stop" (`...-stop`), "flatten" (`-f-`), "sell" (`-sell-`) or null. */
+  function idSuffix(id) {
+    if (typeof id !== "string") return null;
+    if (/-stop$/.test(id)) return "stop";
+    if (/-f-/.test(id)) return "flatten";
+    if (/-sell-/.test(id)) return "sell";
+    return null;
+  }
+
+  /** One ordered list (oldest first) of what happened on ONE track, from its broker orders and its ledger records.
+   *    events(orders, ledger, opts) -> [event]
+   *    orders: that track's top-level broker orders (core.attribute), legs nested; ledger: that track's ledger records.
+   *    opts: {track ('etf'|'stock'|'crypto'; stamps the events and builds the ids of ledger events), closed (replay().closed:
+   *           the realized result of each closing fill)}.
+   *  event = {id (stable), kind: "buy"|"sell"|"stop_out"|"refusal"|"note"|"decision", at (UTC ISO), track, symbol, side?, qty?,
+   *    price?, pnl? (realized, a closing fill only), orderId?, parentOrderId?, clientOrderId?, decisionCoid?, leg? ("stop_loss"|
+   *    "take_profit"|null), suffix? (what the id says: "stop"|"flatten"|"sell"|null), from ("broker"|"ledger"), ledgerSeqs: [..],
+   *    records: {order, parentOrder, decision, ledgerOrder, fill, refusal, note, related: [bookkeeping notes]}}.
+   *  A fill is one event: "buy" for a buy, "stop_out" for a sell by a stop order (a filled stop or stop-limit order or leg,
+   *  a `-stop` client_order_id, or a ledger fill whose `leg` is stop_loss), "sell" for any other sell. Each ledger refusal and
+   *  each agent note (NOTE_MSGS) is one event; a decision whose order never filled is a "decision" event. The id of a fill
+   *  is the broker's order (or leg) id; of the others '<track>-seq-<ledger seq>'. Records join by client_order_id (a crypto
+   *  stop is '<parent>-stop', a stock bracket leg rides with its parent); the daily loop's decision, which has no
+   *  client_order_id, joins to the ledger `order` line that follows it with the same symbol and signal date. */
+  function events(orders, ledger, opts) {
+    opts = opts || {};
+    var track = opts.track || null, recs = (ledger || []).filter(function (r) { return r && typeof r === "object" && r.payload; });
+    var closedBy = {};
+    (opts.closed || []).forEach(function (c) { closedBy[c.key] = (closedBy[c.key] || 0) + c.pnl; });
+
+    // ledger side
+    var decisions = {}, ledgerOrders = {}, ledgerFills = [], notes = [], decisionRecs = [];
+    recs.forEach(function (r, i) {
+      var p = r.payload, kind = r.kind;
+      if (kind === "decision") {
+        var coid = p.client_order_id || null, o = p.intended_orders && p.intended_orders[0];
+        if (!coid && o) {
+          for (var j = i + 1; j < recs.length; j++) {
+            var rj = recs[j];
+            if (rj.kind === "decision") break;
+            var oj = rj.kind === "order" && rj.payload.order;
+            if (oj && oj.symbol === o.symbol && (oj.signal_date || null) === (o.signal_date || null)) { coid = rj.payload.client_order_id || null; break; }
+          }
+        }
+        decisionRecs.push({ rec: r, coid: coid });
+        if (coid && !decisions[coid]) decisions[coid] = r;
+      } else if (kind === "order") { if (p.client_order_id && !ledgerOrders[p.client_order_id]) ledgerOrders[p.client_order_id] = r; }
+      else if (kind === "fill") ledgerFills.push(r);
+      else if (kind === "note") notes.push(r);
+    });
+
+    // the broker's orders: every order and nested leg by id
+    var byId = {};
+    (orders || []).forEach(function (o) { byId[o.id] = { order: o, parent: null }; (o.legs || []).forEach(function (l) { byId[l.id] = { order: l, parent: o }; }); });
+
+    var out = [], usedLedgerFill = {};
+    function seqsOf(list) { var s = []; list.forEach(function (r) { if (r && s.indexOf(recSeq(r, recs.indexOf(r))) < 0) s.push(recSeq(r, recs.indexOf(r))); }); return s.sort(function (a, b) { return a - b; }); }
+    function notesFor(key, parentKey, ownCoid) {
+      return notes.filter(function (n) {
+        var p = n.payload;
+        if (NOTE_MSGS.indexOf(p.msg) >= 0) return false;
+        if (p.order_id && (p.order_id === key || p.order_id === parentKey)) return true;
+        if ((p.legs || []).some(function (l) { return l.order_id === key; })) return true;
+        return !!ownCoid && (p.client_order_id === ownCoid || p.parent_client_order_id === ownCoid);
+      });
+    }
+    function ledgerFillFor(f) {
+      for (var i = 0; i < ledgerFills.length; i++) {
+        var lf = ledgerFills[i], p = lf.payload;
+        if (usedLedgerFill[i]) continue;
+        if (p.order_id === f.key || (p.client_order_id === f.coid && p.side === f.side && Math.abs(num(p.qty) - f.qty) < 1e-8 && Math.abs(num(p.price) - f.price) < 1e-6 && (!p.order_id || !byId[p.order_id]))) { usedLedgerFill[i] = true; return lf; }
+      }
+      return null;
+    }
+    function fillKind(side, order, lf, coid) {
+      if (side === "buy") return "buy";
+      var stopLeg = lf && lf.payload.leg === "stop_loss";
+      return stopLeg || isStopTyped(order) || /-stop$/.test(coid || "") ? "stop_out" : "sell";
+    }
+
+    fillsOf(orders || []).forEach(function (f) {
+      var ref = byId[f.key] || { order: null, parent: null }, own = ref.order ? ref.order.client_order_id : f.coid;
+      var base = baseCoid(f.coid), dec = decisions[base] || null, lo = ledgerOrders[base] || ledgerOrders[f.coid] || null, lf = ledgerFillFor(f);
+      var rel = notesFor(f.key, f.parentKey, ref.parent ? null : own);
+      var kind = fillKind(f.side, ref.order, lf, own);
+      var leg = lf && lf.payload.leg ? lf.payload.leg : ref.parent ? (isStopTyped(ref.order) ? "stop_loss" : "take_profit") : null;
+      var ev = {
+        id: String(f.key), kind: kind, at: isoOf(f.filledAt), track: track, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price,
+        orderId: String(f.key), parentOrderId: f.parentKey ? String(f.parentKey) : null, clientOrderId: f.coid, decisionCoid: dec ? base : null,
+        leg: leg, suffix: idSuffix(own) || idSuffix(f.coid), from: "broker",
+        records: { order: ref.order, parentOrder: ref.parent, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+      };
+      if (closedBy[f.key] !== undefined) ev.pnl = closedBy[f.key];
+      ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
+      out.push(ev);
+    });
+
+    // a ledger fill with no broker order behind it still happened: one event, said to come from the ledger
+    ledgerFills.forEach(function (lf, i) {
+      if (usedLedgerFill[i]) return;
+      var p = lf.payload;
+      if (p.order_id && byId[p.order_id]) return;
+      var base = baseCoid(p.client_order_id), dec = decisions[base] || null, lo = ledgerOrders[base] || null, at = isoOf(p.filled_at || lf.ts_utc);
+      var rel = notesFor(p.order_id, null, p.client_order_id), seq = recSeq(lf, recs.indexOf(lf));
+      var ev = {
+        id: p.order_id ? String(p.order_id) : (track + "-seq-" + seq), kind: fillKind(p.side, null, lf, p.client_order_id), at: at, track: track, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price),
+        orderId: p.order_id ? String(p.order_id) : null, parentOrderId: null, clientOrderId: p.client_order_id || null, decisionCoid: dec ? base : null,
+        leg: p.leg || null, suffix: idSuffix(p.client_order_id), from: "ledger",
+        records: { order: null, parentOrder: null, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+      };
+      if (p.order_id && closedBy[p.order_id] !== undefined) ev.pnl = closedBy[p.order_id];
+      ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
+      out.push(ev);
+    });
+
+    var filledCoids = {};
+    out.forEach(function (e) { if (e.decisionCoid) filledCoids[e.decisionCoid] = true; });
+
+    decisionRecs.forEach(function (d) {
+      if (d.coid && filledCoids[baseCoid(d.coid)]) return;
+      var p = d.rec.payload, dd = p.decision || {}, io = p.intended_orders && p.intended_orders[0] || {}, seq = recSeq(d.rec, recs.indexOf(d.rec));
+      out.push({
+        id: track + "-seq-" + seq, kind: "decision", at: isoOf(d.rec.ts_utc), track: track, symbol: dd.symbol || p.symbol || io.symbol || null,
+        side: io.side || "buy", clientOrderId: d.coid, decisionCoid: d.coid, leg: null, suffix: null, from: "ledger",
+        qty: num(p.qty !== undefined ? p.qty : io.qty), price: num(dd.entry !== undefined ? dd.entry : io.est_price),
+        records: { order: null, parentOrder: null, decision: d.rec, ledgerOrder: d.coid ? ledgerOrders[d.coid] || null : null, fill: null, refusal: null, note: null, related: [] },
+        ledgerSeqs: seqsOf([d.rec, d.coid ? ledgerOrders[d.coid] : null])
+      });
+    });
+    out.forEach(function (e) { if (e.kind === "decision") { if (!(e.qty === e.qty)) delete e.qty; if (!(e.price === e.price)) delete e.price; } });
+
+    recs.forEach(function (r, i) {
+      var p = r.payload, seq = recSeq(r, i);
+      if (r.kind === "refusal") {
+        var dd = p.decision || {};
+        out.push({
+          id: track + "-seq-" + seq, kind: "refusal", at: isoOf(r.ts_utc), track: track, symbol: dd.symbol || p.symbol || null, side: p.command === "sell" ? "sell" : "buy",
+          clientOrderId: p.client_order_id || null, decisionCoid: null, leg: null, suffix: null, from: "ledger",
+          records: { order: null, parentOrder: null, decision: null, ledgerOrder: null, fill: null, refusal: r, note: null, related: [] }, ledgerSeqs: [seq]
+        });
+      } else if (r.kind === "note" && NOTE_MSGS.indexOf(p.msg) >= 0) {
+        var coid = p.client_order_id || null, bo = null;
+        for (var k in byId) if (byId[k].order.client_order_id === coid && coid) bo = byId[k].order;
+        out.push({
+          id: track + "-seq-" + seq, kind: "note", at: isoOf(r.ts_utc), track: track, symbol: p.symbol || null, side: "sell", clientOrderId: coid, decisionCoid: null,
+          orderId: bo ? String(bo.id) : null, leg: null, suffix: idSuffix(coid), from: "ledger",
+          records: { order: bo, parentOrder: null, decision: null, ledgerOrder: coid ? ledgerOrders[coid] || null : null, fill: null, refusal: null, note: r, related: [] }, ledgerSeqs: [seq]
+        });
+        var last = out[out.length - 1];
+        if (p.qty !== undefined && num(p.qty) === num(p.qty)) last.qty = num(p.qty);
+        if (p.price !== undefined && p.price !== null && num(p.price) === num(p.price)) last.price = num(p.price);
+      }
+    });
+
+    out.forEach(function (e) { e.__t = Date.parse(e.at); e.__s = e.ledgerSeqs.length ? e.ledgerSeqs[e.ledgerSeqs.length - 1] : 0; });
+    out.sort(function (a, b) { return (a.__t - b.__t) || (a.__s - b.__s) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
+    out.forEach(function (e) { delete e.__t; delete e.__s; });
+    return out;
+  }
+
+  return {
+    TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
+    attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
+    barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
+    realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
+    events: events, NOTE_MSGS: NOTE_MSGS
+  };
+});

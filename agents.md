@@ -283,8 +283,10 @@ per machine.
 
 ### Deploy gate: no token
 
-Nothing is deployed. `pnpm deploy:check` runs with
-`DEPLOY_PROVIDER=none` and needs no token.
+`pnpm deploy:check` runs `scripts/deploy-check-cloudflare.mjs`: it reads
+Cloudflare's build check on the commit from GitHub's public check-runs
+API and needs no token (`GITHUB_TOKEN` or `GH_TOKEN` is used if set). It
+exits 0 when nothing under `cockpit/` changed. Spec: `docs/specs/cockpit.md`.
 
 ### `ALPACA_API_KEY` / `ALPACA_API_SECRET` — the owner's
 
