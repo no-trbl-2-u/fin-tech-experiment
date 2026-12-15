@@ -1140,6 +1140,7 @@ def test_dust_is_not_a_held_coin_for_the_probe(world):
     for _ in range(3):
         world.run("refresh", tick=300)
     world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.02"), Decimal("0.000001"), Decimal("0.1"))}
+    world.quote_answer = world.good_quote(bid="1000", ask="1001")        # a cheap bid keeps the minimum order under the cap
     code, out, _ = world.run("refresh", tick=3600)
     assert out["probe"]["outcome"] == "accepted_cancelled" and len(_order_records(world)) == 1   # buys go through here
 
@@ -1179,12 +1180,12 @@ def test_the_probe_goes_for_the_coin_of_the_last_refused_send_else_btc(world):
 
 
 def test_the_probe_is_at_least_the_coins_minimum_order(world):
-    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.01"), Decimal("0.001"), Decimal("0.1"))}
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.0008"), Decimal("0.0001"), Decimal("0.1"))}
     _nothing_held_three_refused(world)
     world.client.exc = None
     world.run("refresh", tick=1800)
     (sent,) = _probes(world)
-    assert sent["qty"] == "0.01"                                        # $10 at 24997.5 is 0.0004: under the minimum
+    assert sent["qty"] == "0.0008"                                      # $10 at 24997.5 is 0.0004: under the minimum
 
 
 def test_the_probe_passes_the_stop_flag_like_any_buy(world):
@@ -1314,3 +1315,55 @@ def test_not_due_next_try_is_30_minutes_after_the_latest_probe_attempt(world, mo
     from datetime import datetime as dt
     want = dt.fromisoformat(attempt) + timedelta(minutes=30)
     assert dt.fromisoformat(out["probe"]["next_try"]) == want
+
+
+# ---- chunk 37.23, review fix 2: the probe is capped at PROBE_MAX_USD ------------------------------------------------------
+
+BIG = coinlist.CoinSpec(Decimal("0.02"), Decimal("0.001"), Decimal("0.1"))      # minimum 0.02 coin: $500 at 24997.5
+
+
+def _eth_refused(world, eth_spec, btc_spec=SPEC):
+    world.coins_answer = {"BTC/USD": btc_spec, "ETH/USD": eth_spec}
+    world.quote_answer = {"symbol": "ETH/USD", "bid": Decimal("2999"), "ask": Decimal("3000"), "time": world.clock.t}
+    _refusing_client(world, only_sells=False)
+    for _ in range(3):
+        world.clock.advance(1)
+        world.quote_answer["time"] = world.clock.t
+        world.buy(symbol="ETH/USD", entry=3000, stop=2900.37, target=3200)
+    assert world.client.attempts == 3
+    world.quote_answer = None                                            # the default quote: BTC at 49995
+
+
+def test_the_probe_cap_is_20_dollars():
+    assert cli.PROBE_MAX_USD == Decimal(20)
+
+
+def test_a_coin_whose_minimum_makes_the_probe_too_large_falls_back_to_btc(world):
+    world.coins_answer = {"BTC/USD": SPEC, "ETH/USD": BIG}
+    _eth_refused(world, BIG)
+    before = len(world.records())
+    code, out, _ = world.run("refresh", tick=1800)
+    assert code == 0 and out["probe"]["symbol"] == "BTC/USD" and out["probe"]["outcome"] == "send_raised"
+    assert out["probe"]["fell_back_from"] == "ETH/USD"
+    assert Decimal(out["probe"]["notional_usd"]) <= 20
+    assert _order_records(world)[-1]["order"]["symbol"] == "BTC/USD"
+
+
+def test_when_btc_is_over_the_cap_too_nothing_is_sent_and_no_record_is_written(world):
+    _eth_refused(world, BIG, btc_spec=BIG)
+    before = (world.client.attempts, len(_probe_attempts(world)), len(world.records()))
+    code, out, _ = world.run("refresh", tick=1800)
+    p = out["probe"]
+    assert code == 0 and p["outcome"] == "probe_too_large" and p["symbol"] == "ETH/USD"
+    assert Decimal(p["notional_usd"]) > 20 and p["max_usd"] == "20" and p["why"] and p["fallback"]["symbol"] == "BTC/USD"
+    assert world.client.attempts == before[0] and len(_probe_attempts(world)) == before[1]
+    assert not [r for r in world.records()[before[2]:] if r["kind"] in ("order", "refusal")]
+    code, out, _ = world.run("refresh", tick=1)                          # no clock held: it is tried again at once
+    assert out["probe"]["outcome"] == "probe_too_large"
+
+
+def test_a_probe_just_within_the_cap_is_sent(world):
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.0008"), Decimal("0.0001"), Decimal("0.1"))}
+    _nothing_held_three_refused(world)
+    code, out, _ = world.run("refresh", tick=1800)           # 0.0008 x 24997.5 = 19.998
+    assert out["probe"]["outcome"] == "send_raised" and Decimal(out["probe"]["notional_usd"]) <= 20

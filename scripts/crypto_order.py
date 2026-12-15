@@ -38,7 +38,8 @@ the session calls `sell-target` when the price is there.
                and holds no coin (dust aside), 30 minutes after the run's last refused send and the last probe attempt of
                any outcome (refused by the governor or the stop flag, rejected at once, raised, accepted) it sends the probe
                (chunk 37.23): ONE limit buy, gtc, at half the coin's bid (floored to the price step), about $10 at
-               that limit (rounded up to the quantity step, not under the coin's minimum order), client order id
+               that limit (rounded up to the quantity step, not under the coin's minimum order, and never worth more than
+               $20: a coin whose probe would be over that falls back to BTC/USD, else none is sent), client order id
                `cdt-probe-<UTC date>-<uuid8>`, for the coin of the last refused send (else BTC/USD). It is not an entry:
                no decision, no trade. If Alpaca takes it, it is cancelled at once by its order id (`probe_accepted`,
                then `probe_cancelled`; `probe_cancel_failed` is a loud line and the next run tries again; `probe_filled`
@@ -100,6 +101,7 @@ PROBE_USD = Decimal(10)                    # chunk 37.23: the probe is worth abo
 PROBE_PRICE_FACTOR = Decimal("0.5")        # ... and its limit is this share of the coin's bid
 PROBE_ID = "probe-"                        # the probe's client order id is <pot prefix>probe-<UTC date>-<uuid8>
 PROBE_FALLBACK_COIN = "BTC/USD"
+PROBE_MAX_USD = Decimal(20)                # a probe worth more than this at its limit is never sent (the owner said ~$10)
 
 
 class UsageError(Exception):
@@ -970,6 +972,34 @@ def _probe_size(bid, spec):
     return limit, max(qty, floor)
 
 
+def _probe_plan(d, specs, sym):
+    """{symbol, bid, limit, qty} for the probe of `sym`, or a dict with an "outcome" saying why there is none
+    (no_coin_spec, no_bid, probe_too_large). Reads the coin's quote; writes and sends nothing."""
+    spec = specs.get(sym)
+    if spec is None:
+        return {"outcome": "no_coin_spec", "symbol": sym,
+                "why": f"{sym} is not on Alpaca's tradable USD coin list; no probe"}
+    try:
+        q = d.quote(sym)
+        bid = _dec(q["bid"])
+        if bid <= 0:
+            raise ValueError("bid")
+    except Exception as e:
+        return {"outcome": "no_bid", "symbol": sym, "why": f"no usable bid for {sym} ({type(e).__name__}); no probe"}
+    limit, qty = _probe_size(bid, spec)
+    if limit is None:
+        return {"outcome": "no_bid", "symbol": sym, "bid": _plain(bid),
+                "why": f"half the bid of {sym} is under its price step; no probe"}
+    notional = limit * qty
+    if notional > PROBE_MAX_USD:
+        return {"outcome": "probe_too_large", "symbol": sym, "bid": _plain(bid), "limit_price": _plain(limit),
+                "qty": _plain(qty), "notional_usd": _plain(notional), "max_usd": _plain(PROBE_MAX_USD),
+                "min_order_size": _plain(spec.min_order_size),
+                "why": f"the probe of {sym} would be worth ${_plain(notional)} at its limit (its minimum order is "
+                       f"{_plain(spec.min_order_size)}), over the cap of ${_plain(PROBE_MAX_USD)}; none sent"}
+    return {"symbol": sym, "bid": bid, "limit": limit, "qty": qty}
+
+
 def _send_probe(d, cfg, limits, ledger, broker, rs, now, ledger_path):
     """The one probe of a refresh run (chunk 37.23). Returns a dict whose "outcome" says what happened; nothing is
     sent unless it is "send_raised", "refused_by_adapter" (nothing reached Alpaca), or one of the accepted_* ones."""
@@ -992,23 +1022,23 @@ def _send_probe(d, cfg, limits, ledger, broker, rs, now, ledger_path):
     if specs is None:
         return {"outcome": "no_coin_spec", "why": f"{spec_err}; no probe"}
     sym = rs.get("last_symbol") if rs.get("last_symbol") in specs else PROBE_FALLBACK_COIN
-    spec = specs.get(sym)
-    if spec is None:
-        return {"outcome": "no_coin_spec", "symbol": sym, "why": f"{sym} is not on Alpaca's tradable USD coin list; no probe"}
-    try:
-        q = d.quote(sym)
-        bid = _dec(q["bid"])
-        if bid <= 0:
-            raise ValueError("bid")
-    except Exception as e:
-        return {"outcome": "no_bid", "symbol": sym, "why": f"no usable bid for {sym} ({type(e).__name__}); no probe"}
-    limit, qty = _probe_size(bid, spec)
-    if limit is None:
-        return {"outcome": "no_bid", "symbol": sym, "bid": _plain(bid),
-                "why": f"half the bid of {sym} is under its price step; no probe"}
+    plan = _probe_plan(d, specs, sym)
+    fell_back_from = None
+    if plan.get("outcome") == "probe_too_large" and sym != PROBE_FALLBACK_COIN:
+        alt = _probe_plan(d, specs, PROBE_FALLBACK_COIN)
+        if "outcome" not in alt:
+            fell_back_from, plan = sym, alt
+        else:
+            plan = {**plan, "fallback": {"symbol": PROBE_FALLBACK_COIN, "outcome": alt["outcome"],
+                                         **{k: alt[k] for k in ("notional_usd", "why") if k in alt}}}
+            plan["why"] += f"; the fallback {PROBE_FALLBACK_COIN} cannot take it either ({alt['outcome']})"
+    if "outcome" in plan:
+        return plan
+    sym, bid, limit, qty = plan["symbol"], plan["bid"], plan["limit"], plan["qty"]
     coid = f"{cfg.client_order_id_prefix}{PROBE_ID}{state.session_date}-{uuid.uuid4().hex[:8]}"
     shown = {"symbol": sym, "client_order_id": coid, "bid": _plain(bid), "limit_price": _plain(limit),
-             "qty": _plain(qty), "notional_usd": _plain(limit * qty)}
+             "qty": _plain(qty), "notional_usd": _plain(limit * qty),
+             **({"fell_back_from": fell_back_from} if fell_back_from else {})}
     try:
         r = broker.submit_crypto_probe_buy(sym, qty, limit, coid, probe_prefix=cfg.client_order_id_prefix + PROBE_ID,
                                            gov_state=_gov_state(state))
