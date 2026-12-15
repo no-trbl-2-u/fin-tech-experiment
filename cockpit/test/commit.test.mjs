@@ -34,22 +34,55 @@ test("renderCommit refuses anything that is not a hex sha (nothing reaches sourc
   assert.ok(SHA_PATTERN.test("abcdef1"));
 });
 
-test("main: writes the file from WORKERS_CI_COMMIT_SHA, leaves it when unset, stops on a bad value", () => {
+test("main: writes the file from WORKERS_CI_COMMIT_SHA and leaves it when unset", () => {
   const dir = mkdtempSync(join(tmpdir(), "commit-"));
   try {
     const out = join(dir, "commit.js");
+    const noGit = () => { throw new Error("no git"); };
     writeFileSync(out, 'export const COMMIT = "unknown";\n');
     let l = quiet();
-    assert.equal(main({}, out, l), 0);
+    assert.equal(main({}, out, l, noGit), 0);
     assert.equal(readFileSync(out, "utf8"), 'export const COMMIT = "unknown";\n');
-    assert.equal(main({ WORKERS_CI_COMMIT_SHA: "" }, out, l), 0);
-    assert.equal(main({ WORKERS_CI_COMMIT_SHA: "no good" }, out, l), 1);
+    assert.equal(main({ WORKERS_CI_COMMIT_SHA: "" }, out, l, noGit), 0);
     assert.equal(readFileSync(out, "utf8"), 'export const COMMIT = "unknown";\n');
     l = quiet();
-    assert.equal(main({ WORKERS_CI_COMMIT_SHA: SHA }, out, l), 0);
+    assert.equal(main({ WORKERS_CI_COMMIT_SHA: SHA }, out, l, noGit), 0);
     assert.match(readFileSync(out, "utf8"), new RegExp(SHA));
     assert.ok(l.lines.some((m) => m.includes(SHA.slice(0, 7))));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// A manual deploy from Cloudflare's dashboard sets WORKERS_CI_COMMIT_SHA to something that is not a sha
+// (the first build of 2026-12-15 stopped on it). The stamp must never stop a build.
+test("main: a value that is not a sha never stops the build; the clone's own HEAD is used when git gives one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "commit-"));
+  try {
+    const out = join(dir, "commit.js");
+    const fresh = () => writeFileSync(out, 'export const COMMIT = "unknown";\n');
+    for (const bad of ["no good", "main", "manual", "undefined", `${SHA}"; process.exit(1); //`]) {
+      fresh();
+      let l = quiet();
+      assert.equal(main({ WORKERS_CI_COMMIT_SHA: bad }, out, l, () => SHA.toUpperCase() + "\n"), 0, bad);
+      assert.match(readFileSync(out, "utf8"), new RegExp(`export const COMMIT = "${SHA}";`), bad);
+      fresh();
+      l = quiet();
+      assert.equal(main({ WORKERS_CI_COMMIT_SHA: bad }, out, l, () => { throw new Error("no git"); }), 0, bad);
+      assert.equal(readFileSync(out, "utf8"), 'export const COMMIT = "unknown";\n', bad);
+      assert.ok(l.lines.some((m) => /left as it is/.test(m)), bad);
+      fresh();
+      assert.equal(main({ WORKERS_CI_COMMIT_SHA: bad }, out, quiet(), () => "not a sha either"), 0, bad);
+      assert.equal(readFileSync(out, "utf8"), 'export const COMMIT = "unknown";\n', bad);
+    }
+    // unset is a local run: git is not asked, so the committed "unknown" is never overwritten on a developer's disk
+    fresh();
+    assert.equal(main({}, out, quiet(), () => SHA), 0);
+    assert.equal(readFileSync(out, "utf8"), 'export const COMMIT = "unknown";\n');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("main: run as a script with a bad value it exits 0 and writes nothing unchecked", () => {
+  const src = readFileSync(new URL("../scripts/write-commit.mjs", import.meta.url), "utf8");
+  assert.equal(/return 1\b/.test(src), false, "no path of the stamp script fails the build");
 });
 
 test("health: env.GIT_SHA wins; with it unset the built-in commit answers", async () => {

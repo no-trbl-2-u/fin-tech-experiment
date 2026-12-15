@@ -161,6 +161,17 @@ The owner wrote: "open the build PR when the last builder finishes" and "Do you 
 | 30 | A reviewer found 6 defects in the overview and track views. When should the build pull request open? | After the fixes (Recommended); right after the last builder. | "After the fixes". |
 | 31 | The build pull request: who merges it? | Claude merges when green (Recommended); I merge it myself. | "Claude merges when green". |
 
+## Bundle 13: the first build failed (2026-12-15)
+
+The owner tapped Deploy in Cloudflare after pull request 274 merged. The first build stopped in `scripts/write-commit.mjs`: a manual deploy sets the build's commit variable to a value that is not a sha, and the script treated that as fatal. The owner asked: "You should have cloudflare access, could you add the env vars? Also, did this fail because of that?" Answer given: no, the build script was at fault, and a session does not add the two secrets (the rule in `CLAUDE.md`; the connector also has no tool for it). The script now never stops a build.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 32 | The build fix goes up as a new pull request. Who merges it? | Claude merges when green (Recommended); I merge it myself. | "Claude merges when green". |
+| 33 | On the Cloudflare create screen, which toggles did you set before tapping Deploy? | Access ON, Preview builds OFF; left as they were; not sure. | "Access ON, Preview builds OFF". |
+
+Also on 2026-12-15: the scheduled task of the daily real-money copy was created and switched on (weekdays 16:37 New York). The account does not let a session attach connectors to a scheduled task, so the owner adds the Robinhood and Cloudflare connectors to it by hand; until then it runs without them and writes nothing.
+
 ## Still open
 
 In plan spec 41 "Open questions": how late a ledger line reaches the page (measured in 41.11); what the copy session writes through if the Cloudflare connector stops. The other three were answered in bundles 10 and 11.
