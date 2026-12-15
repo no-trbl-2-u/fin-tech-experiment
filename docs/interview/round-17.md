@@ -115,9 +115,66 @@ So the mockup is now ahead of the wireframes and the design system on four point
 
 Both checks had already passed, so auto-merge could not be switched on; PR #267 was merged directly on that answer (merge commit `9baba58`). The four points went onto the wireframes and into the design system the same day. The plan side is `plan/pending/plot-reason-sheet.md`: three chunks added to plan spec 41 (chart marks, the reason sheet, the architecture step card) and one open question.
 
+## Bundle 9: the references and the build
+
+PR #268 (the three chunks of bundle 8) was merged on the owner's word, in chat: "merge PR #268 when green" (merge commit `deba8d8`).
+
+Then, in chat (2026-12-14): "Okay, did we do a proper plot pointing to these references? If so, spawn subagents to get this all built. Use the appropriate models for each. While it's building, ask me whatever is needed to get this site configured".
+
+The answer to the first sentence was no: plan spec 41 and the two pending plots named the mockup, the wireframes and the design system in words only, and no link or copy was in the repository. Put right the same day: `design/handoff/2026-12-14/` holds the three artifacts byte for byte with their links and versions, and `plan/pending/plot-the-handoff.md` adds the pointer to plan spec 41 and one chunk for the port map. The build of plan spec 41 was started on that instruction, after the references were in (Claude's reading of "If so": the owner wants the build to run against the references, so the references came first; confidence 80).
+
+## Bundle 10: landing, the site's name, login, and what the build needs
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 19 | PR #269 holds only the design references and the plan pointer. How should the work land? | Merge #269 when green, then one build PR (Recommended); everything in #269; one PR per chunk. | "Merge #269 when green, then one build PR". |
+| 20 | Chunk 41.5 is the only large chunk. Which model builds it? | Sonnet build + Sonnet reviewer (Recommended); Opus build + Sonnet reviewer. | "Opus build + Sonnet reviewer". |
+| 21 | What should the Cloudflare Worker be called? | cockpit (Recommended); fin-tech-cockpit; my own domain. | "fin-tech-cockpit". |
+| 22 | Who may log in, and how? | Only me, emailed one-time code (Recommended); only me, Google sign-in; me plus other people. | "Only me, emailed one-time code". |
+| 23 | Cloudflare Access runs on the Zero Trust Free plan, which wants a payment method on file. Acceptable? | Yes, I add a card, $0 plan (Recommended); already set up; no card on Cloudflare. | "Already set up". |
+| 24 | Who creates the D1 database for the real-money page? | Claude, through your Cloudflare connector (Recommended); I create it myself. | "Claude, through your Cloudflare connector". |
+| 25 | How often is the Robinhood copy made? | Once a day after the stock close (Recommended); twice a day; build it, do not schedule yet. | "Once a day after the stock close". |
+| 26 | The reason sheet can only show what the ledgers log today. What now? | Ship with what is logged (Recommended); plot the ledger changes now; add refusal fields in this build. | "Plot the ledger changes now". |
+
+PR #269 was merged on answer 19 after both checks passed (merge commit `0d11654`). Answer 25 settles open question 4 of plan spec 41, and answer 22 its question 5 (the owner still sets the email in Cloudflare; it is not written in the repository). Answer 26: the reason sheet is built on what is logged, and the missing ledger fields are plotted on their own, with no code in this build.
+
+## Bundle 11: the key, the copy's schedule, and one isolation exception
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 27 | Which Alpaca paper key goes into Cloudflare? Alpaca's documents show no read-only key for the Trading API and do not say whether a paper account can hold two keys. | The existing paper key (Recommended); I check Alpaca for a second key first. | "The existing paper key". |
+| 28 | Who creates the schedule of the daily Robinhood copy once the copy skill is merged? | Claude creates it, paused until I say go (Recommended); Claude creates it and switches it on; I create it myself. | "Claude creates it and switches it on". |
+| 29 | Five isolation tests fail because `scripts/cockpit_limits.py` reads the stock and crypto day-trader configs to write the site's limits file. May it be named as a second read-only exception? | Yes, read-only exception with a guard test (Recommended); no, keep isolation as it is. | "Yes, read-only exception with a guard test". |
+
+Answer 27 settles open question 1 of plan spec 41 (the key is stored as it is; the Worker sends `GET` only). Answer 28 changes the spec's "The owner starts the schedule": Claude creates the scheduled task after the merge, with the Robinhood and Cloudflare connectors only, and it runs from the first market day. Answer 29 is in the three isolation tests and in `tests/test_cockpit_limits_isolation.py`.
+
+Done outside the repository on answer 24: the D1 database `fin-tech-cockpit` was created through the owner's Cloudflare connector, then its one table `real_money` and one index from `cockpit/schema.sql`. The table is empty.
+
+Found while building: the architecture texts of the mockup were samples and several were wrong against the code (the stock track's first entry time, "nothing held overnight", the crypto flatten's time and who starts it, the governor's number of checks). The site draws `cockpit/public/architecture.json`, which is checked against the code; the mockup artifact still shows the old sample texts.
+
+## Bundle 12: when the build pull request opens and who merges it
+
+The owner wrote: "open the build PR when the last builder finishes" and "Do you need anything from me or do you see this being able to go live right away?"
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 30 | A reviewer found 6 defects in the overview and track views. When should the build pull request open? | After the fixes (Recommended); right after the last builder. | "After the fixes". |
+| 31 | The build pull request: who merges it? | Claude merges when green (Recommended); I merge it myself. | "Claude merges when green". |
+
+## Bundle 13: the first build failed (2026-12-15)
+
+The owner tapped Deploy in Cloudflare after pull request 274 merged. The first build stopped in `scripts/write-commit.mjs`: a manual deploy sets the build's commit variable to a value that is not a sha, and the script treated that as fatal. The owner asked: "You should have cloudflare access, could you add the env vars? Also, did this fail because of that?" Answer given: no, the build script was at fault, and a session does not add the two secrets (the rule in `CLAUDE.md`; the connector also has no tool for it). The script now never stops a build.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 32 | The build fix goes up as a new pull request. Who merges it? | Claude merges when green (Recommended); I merge it myself. | "Claude merges when green". |
+| 33 | On the Cloudflare create screen, which toggles did you set before tapping Deploy? | Access ON, Preview builds OFF; left as they were; not sure. | "Access ON, Preview builds OFF". |
+
+Also on 2026-12-15: the scheduled task of the daily real-money copy was created and switched on (weekdays 16:37 New York). The account does not let a session attach connectors to a scheduled task, so the owner adds the Robinhood and Cloudflare connectors to it by hand; until then it runs without them and writes nothing.
+
 ## Still open
 
-In plan spec 41 "Open questions": whether a read-only paper key exists; how late a ledger line reaches the page; what the copy session writes through if the Cloudflare connector stops; whether one copy a day is enough; which email logs in. None was asked this round.
+In plan spec 41 "Open questions": how late a ledger line reaches the page (measured in 41.11); what the copy session writes through if the Cloudflare connector stops. The other three were answered in bundles 10 and 11.
 
 The reason sheet (question 15): which of the gaps above to close, and where (the ledger line, a new field, or a recompute in the browser from `limits.json`). The owner set this aside for the build. It is an open question of plan spec 41 (added by `plan/pending/plot-reason-sheet.md`).
 

@@ -1,0 +1,33 @@
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "offering", "refusal_code": null, "scan_rank": 7, "seen_utc": "2026-12-14T14:45:59Z", "symbol": "CRWV"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 11.1, "symbol": "CRWV", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "helper_unreadable", "refusal_code": null, "scan_rank": 1, "seen_utc": "2026-12-14T14:45:59Z", "symbol": "ORKA"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 12.6, "symbol": "ORKA", "verdict": "unclear"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "helper_unreadable", "refusal_code": null, "scan_rank": 3, "seen_utc": "2026-12-14T14:45:59Z", "symbol": "LNC"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 12.3, "symbol": "LNC", "verdict": "unclear"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "legal", "refusal_code": null, "scan_rank": 8, "seen_utc": "2026-12-14T14:46:22Z", "symbol": "TSLA"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 16.1, "symbol": "TSLA", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "deal", "refusal_code": null, "scan_rank": 4, "seen_utc": "2026-12-14T14:50:27Z", "symbol": "BHF"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 12.6, "symbol": "BHF", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "deal", "refusal_code": null, "scan_rank": 9, "seen_utc": "2026-12-14T14:50:27Z", "symbol": "GEV"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 10.8, "symbol": "GEV", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "helper_unreadable", "refusal_code": null, "scan_rank": 6, "seen_utc": "2026-12-14T14:50:27Z", "symbol": "CIEN"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 13.2, "symbol": "CIEN", "verdict": "unclear"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T14:50:43Z", "symbol": "NET"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": true, "seconds": 11.3, "symbol": "NET", "verdict": "go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 5, "seen_utc": "2026-12-14T14:50:43Z", "symbol": "TWST"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": false, "seconds": 15.2, "symbol": "TWST", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "refused", "reason": null, "refusal_code": "price_moved", "scan_rank": 4, "seen_utc": "2026-12-14T14:56:16Z", "symbol": "INCY"}}
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 9, "seen_utc": "2026-12-14T14:59:52Z", "symbol": "SKYD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T15:15:36Z", "symbol": "TH"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 7, "seen_utc": "2026-12-14T15:25:33Z", "symbol": "RPD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "deal", "refusal_code": null, "scan_rank": 9, "seen_utc": "2026-12-14T15:25:42Z", "symbol": "CSCO"}}
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 2, "seen_utc": "2026-12-14T16:16:11Z", "symbol": "PRM"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": true, "seconds": 10.4, "symbol": "PRM", "verdict": "go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 7, "seen_utc": "2026-12-14T16:25:36Z", "symbol": "VKTX"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T16:25:36Z", "symbol": "LSCC"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T16:35:35Z", "symbol": "SNPS"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T16:55:49Z", "symbol": "SNOW"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-14T17:12:38Z", "symbol": "CEG"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 7, "seen_utc": "2026-12-14T18:43:26Z", "symbol": "PFG"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 9, "seen_utc": "2026-12-14T19:19:26Z", "symbol": "LQDA"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 8, "seen_utc": "2026-12-14T20:15:30Z", "symbol": "FIGR"}}

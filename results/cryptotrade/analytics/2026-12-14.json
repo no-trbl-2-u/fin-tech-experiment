@@ -1,0 +1,720 @@
+{
+  "date": "2026-12-14",
+  "day": {
+    "benchmark_return_pct": -0.6635,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-14",
+    "pot_return_pct": 0.0,
+    "trades": 0,
+    "window_end_utc": "2026-12-14T21:00:00Z",
+    "window_start_utc": "2026-12-14T13:00:00Z"
+  },
+  "estimates": {
+    "best_named": 12,
+    "checks": 33,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-14T21:01:20Z",
+        "result_r": null,
+        "result_usd": -35.55,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 0.0
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over LTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over LTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-0401c48f",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-0401c48f",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-0401c48f",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-0401c48f",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-0401c48f",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-bc710d0e",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-bc710d0e",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-bc710d0e",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-bc710d0e",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-bc710d0e",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-5bea96f1",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-5bea96f1",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-5bea96f1",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-5bea96f1",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-5bea96f1",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-5724f42d",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-5724f42d",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-5724f42d",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-5724f42d",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-5724f42d",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-c772fdc9",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-c772fdc9",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-c772fdc9",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-c772fdc9",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-c772fdc9",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-78135689",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-78135689",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-78135689",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-78135689",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-78135689",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-908c2af3",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-908c2af3",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-908c2af3",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-908c2af3",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-908c2af3",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-bc52c3f6",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-bc52c3f6",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-bc52c3f6",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-bc52c3f6",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-bc52c3f6",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-cc5124d7",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-cc5124d7",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-cc5124d7",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-cc5124d7",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-cc5124d7",
+      "why": "the sale has no time to pair a buy by"
+    },
+    {
+      "field": "realized_usd",
+      "where": "sold_early cdt-2026-12-14-sell-8071f0e5",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-14-sell-8071f0e5",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_usd",
+      "where": "sold_early cdt-2026-12-14-sell-8071f0e5",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-14-sell-8071f0e5",
+      "why": "the sale has no fill record in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-14-sell-8071f0e5",
+      "why": "the sale has no time to pair a buy by"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "LTC/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.0,
+    "actual_result_usd": 0.0,
+    "difference_usd": -13.11,
+    "end_equity_usd": 1944.73,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.6695,
+    "shadow_result_usd": -13.11,
+    "start_at": "2026-12-14T13:00:17Z",
+    "start_equity_usd": 1957.83,
+    "trades": [
+      {
+        "at_utc": "2026-12-14T13:30:44Z",
+        "fee_usd": 1.25,
+        "kind": "buy",
+        "price": 57.4027,
+        "qty": 8.710391671,
+        "reason": "own judgment: SOL breaking its 2-hour high with BTC turning up; would cut under 57.2",
+        "symbol": "SOL/USD"
+      },
+      {
+        "at_utc": "2026-12-14T15:15:58Z",
+        "fee_usd": 1.5,
+        "kind": "buy",
+        "price": 1459.385,
+        "qty": 0.411132086,
+        "reason": "own judgment: ETH broke its 2-hour high on the session's largest bar and holds above it; would cut under 1455",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2026-12-14T15:31:01Z",
+        "fee_usd": 1.25,
+        "kind": "buy",
+        "price": 47110.052,
+        "qty": 0.010613446,
+        "reason": "own judgment: BTC broke its 2-hour high 47093 on the day's largest 5-minute volume; would cut under 46950",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-14T16:01:48Z",
+        "fee_usd": 1.247,
+        "kind": "sell",
+        "price": 46996.028,
+        "qty": 0.010613446,
+        "reason": "own judgment: the break of 47093 failed and breadth turned down",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-14T16:01:49Z",
+        "fee_usd": 1.4979,
+        "kind": "sell",
+        "price": 1457.344,
+        "qty": 0.411132086,
+        "reason": "own judgment: the break of 1460 failed and breadth turned down",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2026-12-14T16:45:52Z",
+        "fee_usd": 1.2556,
+        "kind": "sell",
+        "price": 57.6606,
+        "qty": 8.710391671,
+        "reason": "own judgment: SOL bid 57.03 is under the 57.2 cut level in a broad slide (the shadow fill uses a 23-minute-old last trade, so it is flattered)",
+        "symbol": "SOL/USD"
+      },
+      {
+        "at_utc": "2026-12-14T19:45:59Z",
+        "fee_usd": 1.25,
+        "kind": "buy",
+        "price": 46779.74,
+        "qty": 0.010688388,
+        "reason": "own judgment, low conviction: BTC over its 2-hour high after a two-hour base, no volume; would cut under 46650",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-14T20:15:55Z",
+        "fee_usd": 1.243,
+        "kind": "sell",
+        "price": 46516.71,
+        "qty": 0.010688388,
+        "reason": "own judgment: BTC fell through the 46650 cut level, the break failed",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-0401c48f",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-bc710d0e",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-5bea96f1",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-5724f42d",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-c772fdc9",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-78135689",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-908c2af3",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-bc52c3f6",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-cc5124d7",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    },
+    {
+      "avg_entry": null,
+      "client_order_id": "cdt-2026-12-14-sell-8071f0e5",
+      "hypothetical": true,
+      "hypothetical_exit_kind": null,
+      "hypothetical_exit_price": null,
+      "hypothetical_r": null,
+      "hypothetical_usd": null,
+      "quantity": null,
+      "realized_r": null,
+      "realized_usd": null,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "the sale has no time to pair a buy by"
+      },
+      "sell_price": null,
+      "sell_time_utc": null,
+      "stop": null,
+      "symbol": "BTC/USD",
+      "target": null
+    }
+  ],
+  "trades": []
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "asset_id": "5a000000-0000-4000-8000-000000000001",
+    "symbol": "QQQ",
+    "exchange": "NASDAQ",
+    "asset_class": "us_equity",
+    "avg_entry_price": "640.78125",
+    "qty": "1.28125",
+    "qty_available": "1.28125",
+    "side": "long",
+    "market_value": "820.00",
+    "cost_basis": "821.00",
+    "unrealized_pl": "-1.00",
+    "unrealized_plpc": "-0.0012180268",
+    "unrealized_intraday_pl": "-1.00",
+    "unrealized_intraday_plpc": "-0.0012180268",
+    "current_price": "640",
+    "lastday_price": "640",
+    "change_today": "0.0000000000",
+    "asset_marginable": true
+  },
+  {
+    "asset_id": "5a000000-0000-4000-8000-000000000005",
+    "symbol": "ETHUSD",
+    "exchange": "CRYPTO",
+    "asset_class": "crypto",
+    "avg_entry_price": "1453.634085",
+    "qty": "0.49875",
+    "qty_available": "0.49875",
+    "side": "long",
+    "market_value": "726.18",
+    "cost_basis": "725.00",
+    "unrealized_pl": "1.18",
+    "unrealized_plpc": "0.0016275862",
+    "unrealized_intraday_pl": "1.18",
+    "unrealized_intraday_plpc": "0.0016275862",
+    "current_price": "1456",
+    "lastday_price": "1450",
+    "change_today": "0.0041379310",
+    "asset_marginable": false
+  }
+]
