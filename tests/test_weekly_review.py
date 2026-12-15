@@ -1500,3 +1500,18 @@ def test_37_17_the_weekly_page_draws_the_shadow_book_as_hypothetical():
     assert "function shadowView(" in html and "an.shadow" in html and "Shadow book (hypothetical)" in html
     body = html.split("function shadowView(")[1][:2200].lower()
     assert "hypothetical" in body and "not recorded" in body and "difference" in body and "actual" in body
+
+
+def test_skipfields_the_weekly_reader_reads_passed_over_records_with_and_without_the_four_fields():
+    old = [FXS["passed_over"], {**FXS["passed_over"], "symbol": "CCC", "exit_kind": "target", "result_r": 2.0,
+                                "result_pct": 1.0}]
+    said = {"outcome": "skipped", "reason": "spread", "refusal_code": None, "seen_utc": "2026-12-08T15:00:00Z"}
+    new = [{**old[0], **said}, {**old[1], **said, "outcome": "refused", "reason": None, "refusal_code": "quote_stale"}]
+    for rec in new:
+        assert shapes.validate("passed_over", rec) == rec
+    mixed = [new[0], old[1]]
+    want, _ = analytics_blocks._passed_over(old, "why")
+    assert want["count"] == 2
+    for po in (new, mixed):
+        got, why = analytics_blocks._passed_over(po, "why")
+        assert why is None and got == want

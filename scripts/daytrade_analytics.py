@@ -374,7 +374,7 @@ def _hypothetical(c, bars_of, day, w_start, w_end, miss):
         miss.add(where, "result_r", why)
         miss.add(where, "result_pct", why)
         return shapes.validate("passed_over", {"symbol": sym, "hypothetical": True, "exit_kind": "other",
-                                               "result_r": None, "result_pct": None})
+                                               "result_r": None, "result_pct": None, **shapes.candidate_said(c)})
     bars, why = bars_of(sym)
     if why is not None:
         return null(why)
@@ -399,7 +399,7 @@ def _hypothetical(c, bars_of, day, w_start, w_end, miss):
     kind, exit_px = _first_exit(after, stop, target)
     return shapes.validate("passed_over", {
         "symbol": sym, "hypothetical": True, "exit_kind": kind, "result_r": round((exit_px - entry) / risk, 4),
-        "result_pct": round((exit_px / entry - 1) * 100, 4)})
+        "result_pct": round((exit_px / entry - 1) * 100, 4), **shapes.candidate_said(c)})
 
 
 # ---- the positions the session sold (ADR-0062 item 3) ---------------------------------------------------------------------------
