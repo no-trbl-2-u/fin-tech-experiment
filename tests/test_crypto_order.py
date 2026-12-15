@@ -1241,3 +1241,76 @@ def test_probe_notes_carry_the_pots_broker_key_and_no_credential(world):
         if r["kind"] == "note" and str(r["payload"].get("msg", "")).startswith("probe_"):
             assert r["payload"]["broker"] == "alpaca_paper_cdt"
     assert "dummy-secret" not in json.dumps(world.records())
+
+
+# ---- chunk 37.23, review fix 1: the probe clock holds for every probe attempt, whatever its outcome ----------------------
+
+def _governor_refuses(monkeypatch):
+    import engine.alpaca_adapter as adapter
+    real = adapter.check
+    monkeypatch.setattr(adapter, "check", lambda o, s, l: real(o, {**s, "orders_today": l["max_orders_per_day"]}, l))
+
+
+def _attempt_then_clock(world, attempts_after_first):
+    code, out, _ = world.run("refresh", tick=1800)
+    assert out["probe"]["outcome"] != "not_due"
+    code, out, _ = world.run("refresh", tick=600)                      # 10 minutes later: inside the 30
+    assert out["probe"]["outcome"] == "not_due" and len(_probe_attempts(world)) == attempts_after_first
+    code, out, _ = world.run("refresh", tick=1199)
+    assert out["probe"]["outcome"] == "not_due"
+    code, out, _ = world.run("refresh", tick=1)                        # 30 minutes after the attempt
+    assert out["probe"]["outcome"] != "not_due" and len(_probe_attempts(world)) == attempts_after_first + 1
+    return out
+
+
+def _probe_attempts(world):
+    return [r for r in world.records() if r["payload"].get("probe") is True and r["kind"] in ("order", "refusal")]
+
+
+def test_a_governor_refused_probe_holds_the_30_minute_clock(world, monkeypatch):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    _governor_refuses(monkeypatch)
+    out = _attempt_then_clock(world, 1)
+    assert out["probe"]["outcome"] == "refused_by_adapter" and world.client.submitted == []
+
+
+def test_a_stop_flag_refused_probe_holds_the_30_minute_clock(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    flag = world.tmp / "STOP"
+    flag.write_text("x")
+    world.deps.stop_path = flag
+    out = _attempt_then_clock(world, 1)
+    assert out["probe"]["outcome"] == "refused_by_adapter"
+
+
+def test_a_probe_alpaca_rejects_at_once_holds_the_30_minute_clock(world):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    real = world.client.submit_order
+
+    def reject(order_data):
+        o = real(order_data)
+        o.status = NS(value="rejected")
+        return o
+    world.client.submit_order = reject
+    code, out, _ = world.run("refresh", tick=1800)
+    assert len(_probes(world)) == 1
+    code, out, _ = world.run("refresh", tick=600)
+    assert out["probe"]["outcome"] == "not_due" and len(_probes(world)) == 1
+    assert out["probe"]["next_try"] > out["fetched_at"]
+    code, out, _ = world.run("refresh", tick=1200)
+    assert len(_probes(world)) == 2
+
+
+def test_not_due_next_try_is_30_minutes_after_the_latest_probe_attempt(world, monkeypatch):
+    _nothing_held_three_refused(world)
+    world.client.exc = None
+    _governor_refuses(monkeypatch)
+    world.run("refresh", tick=1800)
+    attempt = [r for r in world.records() if r["payload"].get("probe") is True][-1]["ts_utc"]
+    code, out, _ = world.run("refresh", tick=60)
+    from datetime import datetime as dt
+    want = dt.fromisoformat(attempt) + timedelta(minutes=30)
+    assert dt.fromisoformat(out["probe"]["next_try"]) == want

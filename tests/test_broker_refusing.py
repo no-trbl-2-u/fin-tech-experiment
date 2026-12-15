@@ -224,3 +224,26 @@ def test_open_probes_keeps_a_failed_cancel_and_ignores_other_brokers_and_other_o
     g.note("probe_cancelled", order_id="o-other")                       # another order id closes nothing
     assert [p["order_id"] for p in rf.open_probes(g.recs, B)] == ["o-1"]
     assert rf.open_probes(g.recs, "alpaca_paper_other") == []
+
+
+def test_last_probe_attempt_is_the_newest_probe_order_or_refusal_of_the_broker():
+    g = three()
+    assert rf.last_probe_attempt(g.recs, B) is None
+    g.probe()
+    t1 = g.t
+    g.t += timedelta(minutes=5)
+    g._add("refusal", {"probe": True, "source": "governor", "reasons": ["x"]})
+    t2 = g.t
+    g.t += timedelta(minutes=5)
+    g._add("refusal", {"source": "governor", "reasons": ["not a probe"]})
+    g._add("refusal", {"probe": True, "source": "stop"}, broker="alpaca_paper_other")
+    assert rf.last_probe_attempt(g.recs, B) == t2 and t2 > t1
+
+
+def test_probe_due_at_is_30_minutes_after_the_later_of_last_send_and_last_attempt():
+    g = three()
+    s = g.st()
+    assert rf.probe_due_at(s, g.recs, B) == (g.t + timedelta(minutes=30)).isoformat()
+    g.t += timedelta(minutes=10)
+    g._add("refusal", {"probe": True, "source": "stop"})
+    assert rf.probe_due_at(s, g.recs, B) == (g.t + timedelta(minutes=30)).isoformat()

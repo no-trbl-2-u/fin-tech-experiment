@@ -19,7 +19,9 @@ Any raised send with another status or code, a 5xx, or no HTTP answer ends the r
 
 The probe (chunk 37.23). While the state holds, `buy` is always refused. `refresh` sends one probe when the pot holds
 no coin (dust aside) and `probe_minutes` have passed since the run's last refused send: a limit buy, gtc, at half the
-coin's bid and worth about $10 there, under the client order id `cdt-probe-<UTC date>-<uuid8>`. A probe is never an
+coin's bid and worth about $10 there, under the client order id `cdt-probe-<UTC date>-<uuid8>`. No probe goes inside
+`probe_minutes` of the last probe attempt of ANY outcome (`last_probe_attempt`: the newest `order` or `refusal` record
+with probe true) nor of the run's last refused send (`probe_due_at` takes the later). A probe is never an
 entry: it has no decision record and the pot, the report and the weekly counts do not count it. Its ledger records,
 all with the pot's `broker` key:
 
@@ -162,6 +164,28 @@ def probe_next_try(st, probe_minutes=PROBE_MINUTES):
     """ISO time of the next probe the run allows: `probe_minutes` after its last refused send (None when unreadable)."""
     t = _parse(st["last"])
     return None if t is None else _iso(t + timedelta(minutes=probe_minutes))
+
+
+def last_probe_attempt(records, broker_name):
+    """The newest time (aware datetime) of an `order` or `refusal` record of the pot with probe true, whatever became
+    of it (raised, refused by the governor or the stop flag, rejected at once, accepted); None when there is none."""
+    best = None
+    for r in records:
+        p = r.get("payload")
+        if r.get("kind") not in ("order", "refusal") or not isinstance(p, dict) or p.get("probe") is not True \
+                or p.get("broker") != broker_name:
+            continue
+        t = _parse(r.get("ts_utc"))
+        if t is not None and (best is None or t > best):
+            best = t
+    return best
+
+
+def probe_due_at(st, records, broker_name, probe_minutes=PROBE_MINUTES):
+    """ISO time the next probe may go: `probe_minutes` after the later of the run's last refused send and the last
+    probe attempt of any outcome (chunk 37.23). None when neither time is readable."""
+    times = [t for t in (_parse(st["last"]), last_probe_attempt(records, broker_name)) if t is not None]
+    return _iso(max(times) + timedelta(minutes=probe_minutes)) if times else None
 
 
 def open_probes(records, broker_name):

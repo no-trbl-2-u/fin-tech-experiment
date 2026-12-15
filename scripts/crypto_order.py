@@ -35,7 +35,8 @@ the session calls `sell-target` when the price is there.
   refresh      asks Alpaca about the ledger's open orders and writes their fills (buys, stops, sells); for every held
                coin with no live resting stop, places one (`stop_placed`), adopting a live one the ledger lacks.
                First it cancels again any probe left open (see below). While the pot is `broker_refusing` (chunk 37.21)
-               and holds no coin (dust aside), 30 minutes after the run's last refused send it sends the probe
+               and holds no coin (dust aside), 30 minutes after the run's last refused send and the last probe attempt of
+               any outcome (refused by the governor or the stop flag, rejected at once, raised, accepted) it sends the probe
                (chunk 37.23): ONE limit buy, gtc, at half the coin's bid (floored to the price step), about $10 at
                that limit (rounded up to the quantity step, not under the coin's minimum order), client order id
                `cdt-probe-<UTC date>-<uuid8>`, for the coin of the last refused send (else BTC/USD). It is not an entry:
@@ -983,10 +984,11 @@ def _send_probe(d, cfg, limits, ledger, broker, rs, now, ledger_path):
     if state.positions:
         if specs is None or not all(_is_dust(p, specs.get(p.symbol), cfg) for p in state.positions):
             return {"outcome": "coin_held", "why": "the pot holds a coin: its stop and its sell are their own probes"}
-    if not refusing.last_probe_due(rs, now):
-        return {"outcome": "not_due", "next_try": refusing.probe_next_try(rs),
-                "why": f"the run's last refused send was at {rs['last']}; a probe goes {refusing.PROBE_MINUTES} "
-                       "minutes after it"}
+    due = refusing.probe_due_at(rs, _records(ledger, cfg), cfg.broker)
+    if due is not None and now < refusing._parse(due):
+        return {"outcome": "not_due", "next_try": due,
+                "why": f"a probe goes {refusing.PROBE_MINUTES} minutes after the run's last refused send ({rs['last']}) "
+                       "and after the last probe attempt of any outcome"}
     if specs is None:
         return {"outcome": "no_coin_spec", "why": f"{spec_err}; no probe"}
     sym = rs.get("last_symbol") if rs.get("last_symbol") in specs else PROBE_FALLBACK_COIN
