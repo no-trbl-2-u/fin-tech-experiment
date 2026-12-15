@@ -81,6 +81,34 @@
     return ui.card(state, { names: ALPACA, title: "P&L in four parts", label: "Alpaca", body: body, cls: "fourparts", unreliable: T.problems.length > 0, attrs: ' data-parts="' + t + '"' });
   }
 
+  /** "Money at work": the latest day's four figures of core.exposure and one bar a day (height = average invested over the pot). */
+  function figs(x, t) {
+    var has = x && isNum(x.avgInvestedUsd) && isNum(x.potUsd);
+    var cell = function (label, v) { return '<div class="xf"><span class="sub">' + label + "</span><b>" + (v === null ? esc(ui.NONE) : v) + "</b></div>"; };
+    if (!has) return '<div class="xfigs">' + cell("Average invested", null) + "</div>";
+    var of = x.potUsd > 0 ? " <span class=\"sub\">" + esc(ui.share(x.avgInvestedUsd / x.potUsd * 100, 0)) + " of the pot</span>" : "";
+    return '<div class="xfigs">' + cell("Average invested", esc(ui.money(x.avgInvestedUsd)) + of) + cell("Peak invested", esc(ui.money(x.peakInvestedUsd))) +
+      cell("Time in market", esc(ui.share(x.inMarketShare * 100, 0))) + cell("Average idle", esc(ui.money(x.avgIdleUsd))) + "</div>";
+  }
+  var XWIN = { etf: "the UTC day", stock: "09:30 to 16:00 New York", crypto: "the UTC day" };
+  function atWork(state, t) {
+    var T = state.tracks[t], rows = T.exposure, body;
+    if (!T.ready || !rows || !rows.length) body = "<p>" + ui.none() + "</p>" + (T.exposureError ? '<p class="fail" role="status">' + esc(T.exposureError) + "</p>" : "");
+    else {
+      var last = rows[rows.length - 1], sess = last.session;
+      body = '<div class="xhead sub">' + esc(last.day) + ", " + esc(XWIN[t]) + (last.partial ? ", to now" : "") + "</div>" + figs(last, t) +
+        (sess ? '<div class="xhead sub">the session, 13:00 to 21:00 UTC' + (sess.partial ? ", to now" : "") + "</div>" + figs(sess, t) : "") +
+        '<div class="xstrip" role="img" aria-label="Average dollars invested over the pot, one bar a day">' + rows.map(function (r, i) {
+          var f = isNum(r.avgInvestedUsd) && r.potUsd > 0 ? Math.max(0, Math.min(1, r.avgInvestedUsd / r.potUsd)) : null;
+          var tip = r.day + (f === null ? ": " + ui.NONE : ": " + ui.money(r.avgInvestedUsd) + " on average, " + ui.share(f * 100, 0) + " of the pot");
+          return '<div class="xbar' + (i === rows.length - 1 ? " now" : "") + '" data-day="' + esc(r.day) + '" title="' + esc(tip) + '"><i class="' + t + '" style="height:' + (f === null ? 0 : (f * 100).toFixed(1)) + '%"></i></div>';
+        }).join("") + "</div>" +
+        '<div class="xaxis sub"><span>' + esc(rows[0].day) + "</span><span>" + esc(last.day) + "</span></div>" +
+        '<p class="sub">Dollars invested are the cost of the open positions; bars show the share of the pot.</p>';
+    }
+    return ui.card(state, { names: ALPACA, title: "Money at work", label: "Alpaca", body: body, cls: "atwork", unreliable: T.problems.length > 0, attrs: ' data-atwork="' + t + '"' });
+  }
+
   function posCard(t, p) {
     var marks = [p.price, p.avg];
     if (isNum(p.stop)) marks.push(p.stop);
@@ -192,7 +220,7 @@
 
   function render(state, ctx) {
     var t = ctx.track;
-    return hero(state, t) + marks.card(state, t, ctx) + dayChart(state, t, ctx) + parts(state, t) +
+    return hero(state, t) + marks.card(state, t, ctx) + dayChart(state, t, ctx) + parts(state, t) + atWork(state, t) +
       '<section class="grid g2">' + positions(state, t) + limitsCard(state, t) + "</section>" +
       (t === "etf" ? loopLine(state) : "") + feed(state, t) + tape(state, t);
   }

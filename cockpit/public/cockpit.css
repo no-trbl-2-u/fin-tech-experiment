@@ -556,6 +556,16 @@ path.ln.k-all{stroke-width:2.5}
 .eq .total{font-weight:600;color:var(--ink)}
 .notes{margin:8px 0 0;padding-left:18px}
 .fourparts>.sub{margin-top:8px}
+/* money at work: four figures and one bar a day */
+.atwork .xhead{margin:0 0 4px}.atwork .xhead:not(:first-child){margin-top:10px}
+.xfigs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px 14px}
+.xf{display:flex;flex-direction:column;font-variant-numeric:tabular-nums}.xf b{font-size:16px}
+.xstrip{display:flex;align-items:flex-end;gap:3px;height:56px;margin-top:12px}
+.xbar{flex:1 1 0;height:100%;display:flex;align-items:flex-end;background:var(--trough);border-radius:3px;overflow:hidden}
+.xbar i{display:block;width:100%;min-height:0}
+.xbar i.etf{background:var(--etf)}.xbar i.stock{background:var(--stock)}.xbar i.crypto{background:var(--crypto)}
+.xbar.now{outline:2px solid var(--ink);outline-offset:1px}
+.xaxis{display:flex;justify-content:space-between;margin-top:4px}
 /* gauges inside the limits card, one for each limit of limits.json */
 .limits .acct{margin:0 0 6px}
 .ck-gauge.g{background:none;border:0;border-top:1px solid var(--rule);border-radius:0;padding:8px 0;min-width:0}

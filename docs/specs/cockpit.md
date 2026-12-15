@@ -41,6 +41,17 @@ Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`
 - `cockpit/public/` holds no data file but `limits.json` and `architecture.json`. The same test guards it.
 - The two secrets are set in Cloudflare and nowhere else. They are never a build variable, never in `wrangler.jsonc`, never in chat.
 
+## Money at work
+
+`core.exposure(orders, fees, startUsd, {track, from, to, now, ...})` says how much of a track's pot was invested, one row a day, from the broker's order list alone. "Invested" is the cost basis of the open positions from `replay`. No price is read, no route is added, the Worker is unchanged.
+
+- The window is 09:30 to 16:00 New York for the stock track (the regular session, daylight saving handled, not the entry window) and the UTC day for the ETF and crypto tracks. A crypto row also holds `session`: the same figures over 13:00 to 21:00 UTC. Today's window ends at `now`; a window that has not opened has no figure (`null`), not a zero.
+- A row: `day, windowStart, windowEnd, windowMs, partial, potUsd, avgInvestedUsd, peakInvestedUsd, inMarketShare, avgIdleUsd`. The average is time-weighted. The share is the part of the window with any position open. `potUsd` is cash plus cost basis at the window's start; idle is that less the average invested.
+- A position whose cost basis is under one cent is fee dust (a coin's buy fee is taken in the coin) and counts as closed.
+- A position carried in from before the window counts from its start.
+
+Each track view has a "Money at work" panel: the latest day's four figures (average invested in dollars and as a share of the pot, peak, time in market, average idle) and one bar a day for the last 14 days, bar height being average invested over the pot. Tests: `cockpit/test/exposure.test.mjs`, `cockpit/test/atwork.test.mjs`.
+
 ## Where the limits come from
 
 `scripts/cockpit_limits.py` writes `cockpit/public/limits.json` from the governor and the two day-trader configs. The file is committed and a test fails when it differs from a fresh run (plan spec 41, A2). The site deploys from `main`, so the limits it shows are `main`'s. The file holds numbers, and the repository is public, so it is not a secret; behind Access it is also not reachable without the login.

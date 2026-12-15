@@ -217,7 +217,7 @@
    *    checks: core.reconcile(...) (41.8), real: core.realView(raw.real, now) (41.9) }
    *  TRACK = {key, ready, start, equity, pnl, sincePct (time-weighted), today, todayNote, dayStart, marked (core.mark),
    *    parts (core.pnlParts), estimatedFees, slippageMissing, problems, days, series [{x, y = equity - start}],
-   *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, limits (core.limitsView | null), positions [...],
+   *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, exposure (core.exposure rows, last 14 days | null; exposureError), limits (core.limitsView | null), positions [...],
    *    tape [rows], feed [decisions and refusals, newest first], events (core.events), chartDay ('YYYY-MM-DD'), ledger {ready, panel, lastRecordAt, lines},
    *    loop (etf only) {ready, last: the last line of /api/loop-decisions | null} }
    *  COMBINED = {ready, start, equity, today, pnl, sincePct, spy {ready, pnl, pct, rows, boughtOn, lastDay} , vsSpyPts,
@@ -294,6 +294,12 @@
       T.unmarked = m.positions.filter(function (p) { return !p.marked; }).map(function (p) { return p.symbol; });
       var days = core.days(own, fe, bars || {}, T.start, { from: state.range.from, to: today, ledger: ledgers[t] || [], takerBps: taker });
       T.days = days;
+      // money at work: the last 14 UTC days of core.exposure (a bad replay leaves the panel with a word, not a figure)
+      try {
+        var xs = limits && limits.crypto && limits.crypto.session_start && limits.crypto.session_end ? { start: limits.crypto.session_start, end: limits.crypto.session_end } : undefined;
+        var xFrom = addDays(today, -13) > state.range.from ? addDays(today, -13) : state.range.from;
+        T.exposure = core.exposure(own, fe, T.start, { track: t, from: xFrom, to: today, now: nowMs, ledger: ledgers[t] || [], takerBps: taker, session: xs });
+      } catch (e) { T.exposure = null; T.exposureError = "exposure: " + (e && e.message); }
       var row = null;
       days.forEach(function (r) { if (r.day === today) row = r; });
       if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
