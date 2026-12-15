@@ -343,6 +343,87 @@
     return out;
   }
 
+  // ---------- exposure (how much of the pot was at work) ----------
+
+  var nyOffFmt = null;
+  /** What New York's wall clock reads at `ms`, as ms, less the true instant: the zone's offset (daylight saving included). */
+  function nyOffset(ms) {
+    nyOffFmt = nyOffFmt || new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    var p = {};
+    nyOffFmt.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = Number(x.value); });
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+  }
+  /** New York wall-clock "HH:MM" on `day`, as a UTC instant (ms). */
+  function nyToUtc(day, hm) {
+    var wall = Date.parse(day + "T" + hm + ":00Z"), t = wall;
+    for (var i = 0; i < 3; i++) t = wall - nyOffset(t);
+    return t;
+  }
+
+  var EXPOSURE_STOCK = { open: "09:30", close: "16:00" };       // New York, the regular session (not the entry window)
+  var EXPOSURE_CRYPTO_SESSION = { start: "13:00", end: "21:00" }; // UTC, shown beside the UTC day
+  var DUST_USD = 0.01;     // a position whose cost basis is under one cent is fee dust, not a position (a coin's buy fee is taken in the coin)
+
+  /** Dollars at work, one row a day, from the broker's orders of one track alone. `orders` are the track's own orders
+   *  (core.attribute), `fees` as for replay. opts: {track: etf|stock|crypto (required), from, to (UTC days, "YYYY-MM-DD"; default
+   *  the first fill's day to now's day), now (epoch ms; today's window ends there; days after now's day are left out),
+   *  ledger, takerBps (as replay), stockWindow {open, close} New York, session {start, end} UTC (crypto)}.
+   *  Window of a day: stock 09:30 to 16:00 New York, etf and crypto the UTC day; a crypto row also holds `session` (13:00 to
+   *  21:00 UTC) with the same figures. "Invested" is the cost basis of the open positions (a position under one cent of cost,
+   *  fee dust, is closed); no price is read. A figure holds from one fill to the next, so a fill at 10:00 counts from 10:00.
+   *  Row: {day, windowStart, windowEnd (ms), windowMs, partial (the window was cut at now), potUsd (cash plus cost basis at
+   *  the window's start), avgInvestedUsd, peakInvestedUsd, inMarketShare (0 to 1), avgIdleUsd, session?}. A window that has
+   *  not started (or is empty) has windowMs 0 and null figures: test `!= null` before comparing, `null <= 0` is true. */
+  function exposure(orders, fees, startUsd, opts) {
+    opts = opts || {};
+    var track = opts.track;
+    if (TRACKS.indexOf(track) < 0) throw new Error("exposure: track must be etf, stock or crypto");
+    var now = opts.now;
+    if (!(typeof now === "number" && isFinite(now))) throw new Error("exposure: now (epoch ms) is required");
+    var sw = opts.stockWindow || EXPOSURE_STOCK, cs = opts.session || EXPOSURE_CRYPTO_SESSION;
+    var fills = fillsOf(orders), fillMs = fills.map(function (f) { return Date.parse(f.filledAt); });
+    var nowDay = new Date(now).toISOString().slice(0, 10);
+    var from = opts.from || (fills.length ? utcDate(fills[0].filledAt) : nowDay);
+    var to = opts.to && opts.to < nowDay ? opts.to : nowDay;
+    var cache = {};
+    function stateAt(k) {   // the state after the first k fills
+      if (!cache[k]) cache[k] = replay(orders, fees, startUsd, { ledger: opts.ledger, takerBps: opts.takerBps, until: k === 0 ? 0 : fillMs[k - 1] + 1 });
+      return cache[k];
+    }
+    function countAt(ms) { var k = 0; while (k < fillMs.length && fillMs[k] <= ms) k++; return k; }
+    function invested(st) {
+      var sum = 0;
+      st.positions.forEach(function (p) { if (p.cost >= DUST_USD) sum += p.cost; });
+      return sum;
+    }
+    function measure(ws, we) {
+      var end = Math.min(we, now), partial = we > now;
+      var out = { windowStart: ws, windowEnd: Math.max(ws, end), windowMs: 0, partial: partial, potUsd: null, avgInvestedUsd: null, peakInvestedUsd: null, inMarketShare: null, avgIdleUsd: null };
+      if (!(end > ws)) return out;
+      var k0 = countAt(ws), st0 = stateAt(k0);
+      var pot = st0.cash + st0.positions.reduce(function (a, p) { return a + p.cost; }, 0);
+      var cuts = [ws];
+      fillMs.forEach(function (ms) { if (ms > ws && ms < end && cuts[cuts.length - 1] !== ms) cuts.push(ms); });
+      cuts.push(end);
+      var area = 0, peak = 0, open = 0;
+      for (var i = 0; i + 1 < cuts.length; i++) {
+        var len = cuts[i + 1] - cuts[i], inv = invested(stateAt(countAt(cuts[i])));
+        area += inv * len; if (inv > peak) peak = inv; if (inv > 0) open += len;
+      }
+      var len = end - ws, avg = area / len;
+      out.windowMs = len; out.potUsd = pot; out.avgInvestedUsd = avg; out.peakInvestedUsd = peak; out.inMarketShare = open / len; out.avgIdleUsd = pot - avg;
+      return out;
+    }
+    return dayList(from, to).map(function (day) {
+      var d0 = dayMs(day), row;
+      if (track === "stock") row = measure(nyToUtc(day, sw.open), nyToUtc(day, sw.close));
+      else row = measure(d0, d0 + 86400000);
+      row.day = day;
+      if (track === "crypto") row.session = measure(Date.parse(day + "T" + cs.start + ":00Z"), Date.parse(day + "T" + cs.end + ":00Z"));
+      return row;
+    });
+  }
+
   /** Bars as {symbol: [{t, ms, c, o}]} oldest first, from the /api/bars answer ({stock: {bars}, crypto: {bars}}), one
    *  broker body ({bars}), or a plain {symbol: [bar]} map. */
   function barIndex(bars) {
@@ -1073,7 +1154,7 @@
   return {
     TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
-    barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
+    barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
     events: events, NOTE_MSGS: NOTE_MSGS
