@@ -117,11 +117,11 @@
   function sign(v) { return Number(v.toFixed(2)) === 0 ? "zero" : v > 0 ? "up" : "dn"; }
   function skipFig(k, label, v) { return '<div class="xf" data-k="' + k + '"><span class="sub">' + esc(label) + "</span><b>" + v + "</b></div>"; }
   function skipRow(r) {
-    var res;
+    var res, none = '<span class="sub">' + esc(ui.NONE) + "</span>";   // in a table cell the empty word is small text, not the card's big one
     if (r.resultR === null && r.resultPct === null) res = '<span class="sub">' + (r.missing === null ? esc(ui.NONE) : esc(r.missing)) + "</span>";
-    else res = (r.resultR === null ? ui.none() : '<span class="num" data-sign="' + sign(r.resultR) + '">' + esc(rFmt(r.resultR)) + "</span>") + " " +
-      (r.resultPct === null ? ui.none() : '<span class="num" data-sign="' + sign(r.resultPct) + '">' + esc(ui.pct(r.resultPct, 2)) + "</span>");
-    return '<tr class="sk" data-symbol="' + esc(r.symbol) + '"><th scope="row">' + esc(r.symbol) + "</th><td>" + (r.seenUtc === null || ui.hms(r.seenUtc) === null ? ui.none() : esc(ui.hms(r.seenUtc))) + "</td>" +
+    else res = (r.resultR === null ? none : '<span class="num" data-sign="' + sign(r.resultR) + '">' + esc(rFmt(r.resultR)) + "</span>") + " " +
+      (r.resultPct === null ? none : '<span class="num" data-sign="' + sign(r.resultPct) + '">' + esc(ui.pct(r.resultPct, 2)) + "</span>");
+    return '<tr class="sk" data-symbol="' + esc(r.symbol) + '"><th scope="row">' + esc(r.symbol) + "</th><td>" + (r.seenUtc === null || ui.hms(r.seenUtc) === null ? none : esc(ui.hms(r.seenUtc))) + "</td>" +
       "<td>" + esc(r.why) + (r.outcome ? ' <span class="sub">' + esc(r.outcome) + "</span>" : "") + '</td><td class="res">' + res + "</td></tr>";
   }
   function passed(state, t, ctx) {
@@ -137,7 +137,7 @@
       var day = pick && dates[pick] ? pick : withFile.length ? withFile[0] : state.today;
       var file = byDate[day] || null;
       body = '<div class="chips skdays" role="group" aria-label="Day, UTC">' + list.map(function (d) {
-        return '<button type="button" class="chip tap" data-skip-day="' + d + '" data-skip-track="' + t + '" data-fk="skip-' + t + "-" + d + '" aria-pressed="' + (d === day) + '" title="' + d + '">' + d.slice(5) + "</button>";
+        return '<button type="button" class="chip tap' + (byDate[d] ? "" : " nofile") + '" data-skip-day="' + esc(d) + '" data-skip-track="' + t + '" data-fk="skip-' + t + "-" + esc(d) + '" aria-pressed="' + (d === day) + '" title="' + esc(d) + '">' + esc(d.slice(5)) + "</button>";
       }).join("") + '</div><div class="xhead sub">' + esc(day) + ", UTC</div>";
       if (!file) body += "<p>No skip log for this day</p>";
       else {

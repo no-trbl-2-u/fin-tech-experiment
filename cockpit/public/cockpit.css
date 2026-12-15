@@ -572,7 +572,7 @@ path.ln.k-all{stroke-width:2.5}
 .skt{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 .skt th,.skt td{text-align:left;padding:6px 10px 6px 0;border-top:1px solid var(--rule);vertical-align:top}
 .skt thead th{border-top:0;font-weight:600;color:var(--mute);white-space:nowrap}
-.skt tbody th{font-weight:600}.skt td.res{min-width:150px}.skt td.res .num{margin-right:8px;white-space:nowrap}
+.skt tbody th{font-weight:600;white-space:nowrap}.skt{min-width:520px}.skdays .chip.nofile{opacity:.5}.skt td.res{min-width:150px}.skt td.res .num{margin-right:8px;white-space:nowrap}
 /* gauges inside the limits card, one for each limit of limits.json */
 .limits .acct{margin:0 0 6px}
 .ck-gauge.g{background:none;border:0;border-top:1px solid var(--rule);border-radius:0;padding:8px 0;min-width:0}
