@@ -1,0 +1,686 @@
+{
+  "schema": 1,
+  "day": "2026-12-15",
+  "start_date": "2026-12-11",
+  "broker": "alpaca_paper_cdt",
+  "trades": [
+    {
+      "symbol": "BTC/USD",
+      "client_order_id": "cdt-2026-12-11-1-633fa0e0",
+      "entry_time": "2026-12-11T22:29:49.144823+00:00",
+      "entry_price": 46697.73225702,
+      "qty": 0.104941131645,
+      "stop": null,
+      "target": null,
+      "exit_time": null,
+      "exit_price": null,
+      "outcome": "open",
+      "pnl_usd": -80.978,
+      "pnl_is_unrealized": true,
+      "r_multiple": null,
+      "fees_usd": 22.0038
+    },
+    {
+      "symbol": "ETH/USD",
+      "client_order_id": "cdt-2026-12-11-2-474381ff",
+      "entry_time": "2026-12-11T22:30:18.122040+00:00",
+      "entry_price": 1409.46908693,
+      "qty": 2.061778645972,
+      "stop": null,
+      "target": null,
+      "exit_time": null,
+      "exit_price": null,
+      "outcome": "open",
+      "pnl_usd": null,
+      "pnl_is_unrealized": false,
+      "r_multiple": null,
+      "fees_usd": 14.5647
+    }
+  ],
+  "fills": 7,
+  "fees": {
+    "usd": 16.7869,
+    "coin_qty": 0.003548436055
+  },
+  "refusals": {
+    "trade_unavailable": 1
+  },
+  "refusals_total": 1,
+  "pot": {
+    "ok": true,
+    "equity": 1911.017,
+    "equity_basis": "mixed",
+    "since_start_usd": -88.983,
+    "since_start_pct": -4.4491,
+    "realized_today": -16.8372,
+    "realized_total": -83.5886,
+    "open_positions": [
+      {
+        "symbol": "BTC/USD",
+        "qty": 0.021002460645
+      },
+      {
+        "symbol": "ETH/USD",
+        "qty": 9.72e-10
+      }
+    ],
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "entries_blocked": false,
+    "block_reasons": [],
+    "drawdown_pct": 4.4491,
+    "warnings": [
+      "ETH/USD: no mark and no resting stop on record; valued at its average entry"
+    ]
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": false,
+    "differences": [
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-1-067d9edf-stop",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-f-1-c86c2d09-060e-4bee-bd90-dd597acf6368",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-f-1-d8119baa-db48-4556-9d02-f5d1087afe9e",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-03740b13",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-0f2c05e2",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-1105759e",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-1384a101",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-1b15163f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-1b6c7bcb",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-1dd68255",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-27afae3f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-2a45172a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-3fede558",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-406a4eb1",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-42751a2a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-43374e6a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-567ba8c3",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-59dcfd50",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-61c22f7a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-62699e07",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-99a096bc",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-a0ce2d0c",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-a5b7ce5a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-afc28772",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-b1325e43",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-b25ca53b",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-cb7f76cc",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-ce8093bc",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-de590886",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-df463c76",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-ecc82592",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-f07b03a4",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-f2309b3d",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-sell-f88845f9",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-057c1d63",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-06708e33",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-0b1c512a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-0c9d55dc",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-12bc7dcf",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-1e4dcc56",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-1e8333a1",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-420c701a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-42d474e8",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-4e8b8c7e",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-4f60f00a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-615ab264",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-669c2d49",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-6daac92b",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-762d3504",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-871e8221",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-884926b8",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-9acf1996",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-9d573626",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-9efc985b",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-af02d1f4",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-b367917f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-b7d77a41",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-c2e6235b",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-c647fffd",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-c76bbe1e",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-d7b64ee8",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-d8038c18",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-d947bb48",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-da353ae0",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-dde76e61",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-f28d95d2",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-13-stop-f3d58e23",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-0401c48f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-5724f42d",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-5bea96f1",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-78135689",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-8071f0e5",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-908c2af3",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-bc52c3f6",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-bc710d0e",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-c772fdc9",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-sell-cc5124d7",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-03bbdf14",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-11de65c9",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-17332be3",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-1751f894",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-1c3dfccb",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-1e469ade",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-2b360939",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-2d075fac",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-369fb1e7",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-372f2f15",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-3d368e4a",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-433d33a7",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-45bebb8d",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-4b253a57",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-4bc7317f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-5f94a39f",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-6166f21b",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-65007002",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-67602ba9",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-6b4d5ab5",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-74c7e4db",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-7d42afec",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-92eb50e6",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-92f53e8c",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-992ffed7",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-9a35a432",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-9f6b7eb1",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-a962c7be",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-afc9df63",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-c64aefa7",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-ccb02fc8",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-d8f543c3",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-de030549",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-e9a93bab",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-f51a67e3",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-f5cafd70",
+        "symbol": "BTC/USD"
+      },
+      {
+        "code": "missing_in_account",
+        "client_order_id": "cdt-2026-12-14-stop-fd6eec15",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "ledger_orders": 133,
+    "account_orders": 19
+  },
+  "reconciled": false,
+  "spy": {
+    "available": false
+  },
+  "btc": {
+    "available": true,
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-15",
+    "dates": 5,
+    "start_close": 46935.143,
+    "end_close": 45366.998,
+    "final_usd": 1933.18,
+    "return_pct": -3.3411,
+    "max_drawdown_pct": 4.6979
+  },
+  "stage_3": {
+    "days_since_start": 4,
+    "one_month_met": false,
+    "fills_so_far": 15,
+    "fills_needed": 30,
+    "fills_met": false,
+    "pot_max_drawdown_pct": 4.4491,
+    "spy_max_drawdown_pct": null,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": null,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0037)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-15T21:00:35.606165+00:00"
+}
