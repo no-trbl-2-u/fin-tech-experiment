@@ -15,6 +15,8 @@ One module holds every record a track leaves beside its trades, so a writer and 
 Rules the validator enforces:
 
   - A record carries exactly the fields of its shape: a field outside the shape is refused, and so is a missing one.
+    The one exception: a passed_over record may also carry the four keys of PASSED_OVER_OPTIONAL (outcome, reason,
+    refusal_code, seen_utc), or none of them. A key left out is fine; a key put in must fit.
   - Types are checked (a bool is not a number). A field marked optional may be None.
   - A skipped candidate needs a reason code from SKIP_REASONS; an unknown code is refused. A refused candidate needs the
     order script's code. A taken candidate carries no reason.
@@ -70,6 +72,10 @@ TRADE = {"symbol": "str", "client_order_id": "str", "seconds_in_trade": "num?", 
 PASSED_OVER = {"symbol": "str", "hypothetical": "bool", "exit_kind": EXIT_KINDS + ("open",), "result_r": "num?",
                "result_pct": "num?"}
 
+# Keys a passed-over record MAY carry: what its candidate line said. A key may be absent (a day file written before them
+# has none); when present it is checked like any other field. Kept out of PASSED_OVER so that stays the required set.
+PASSED_OVER_OPTIONAL = {"outcome": ("skipped", "refused"), "reason": "str?", "refusal_code": "str?", "seen_utc": "utc"}
+
 DAY = {"date": "str", "window_start_utc": "utc", "window_end_utc": "utc", "benchmark_symbol": "str",
        "benchmark_return_pct": "num?", "pot_return_pct": "num?", "trades": "int"}
 
@@ -104,6 +110,11 @@ FIXTURES = {
             "window_end_utc": "2026-12-11T20:45:00Z", "benchmark_symbol": "SPY", "benchmark_return_pct": 0.3,
             "pot_return_pct": 0.1, "trades": 2},
 }
+
+
+def candidate_said(c):
+    """The four optional passed_over keys, copied from a validated candidate record."""
+    return {k: c[k] for k in PASSED_OVER_OPTIONAL}
 
 
 def _is_num(v):
@@ -166,16 +177,20 @@ def _check(kind, v, where):
         raise ShapeError(f"{where}: unknown field kind {kind!r}")
 
 
-def _check_fields(v, fields, where):
+def _check_fields(v, fields, where, optional=None):
     if not isinstance(v, dict):
         raise ShapeError(f"{where}: must be an object")
-    extra = sorted(set(v) - set(fields))
+    optional = optional or {}
+    extra = sorted(set(v) - set(fields) - set(optional))
     if extra:
         raise ShapeError(f"{where}: field outside the shape: {extra}")
     for name, kind in fields.items():
         if name not in v:
             raise ShapeError(f"{where}.{name}: missing")
         _check_field(kind, v[name], f"{where}.{name}")
+    for name, kind in optional.items():
+        if name in v:
+            _check_field(kind, v[name], f"{where}.{name}")
 
 
 def _check_nested(v, fields, where):
@@ -201,7 +216,7 @@ def validate(kind, record):
         raise ShapeError(f"unknown record kind {kind!r}; known: {sorted(SHAPES)}")
     if not isinstance(record, dict):
         raise ShapeError(f"{kind}: a record is an object")
-    _check_fields(record, SHAPES[kind], kind)
+    _check_fields(record, SHAPES[kind], kind, PASSED_OVER_OPTIONAL if kind == "passed_over" else None)
     _check_rules(kind, record)
     return copy.deepcopy(record)
 
@@ -224,6 +239,8 @@ def _check_rules(kind, r):
     elif kind == "passed_over":
         if r["hypothetical"] is not True:
             raise ShapeError("passed_over.hypothetical: must be true")
+        if r.get("reason") is not None and r["reason"] not in SKIP_REASONS:
+            raise ShapeError(f"passed_over.reason: {r['reason']!r} is not a reason code; known: {list(SKIP_REASONS)}")
     elif kind == "trace":
         if r["status"] == "no_record" and not r["reason"]:
             raise ShapeError("trace.reason: a no_record trace says why")
