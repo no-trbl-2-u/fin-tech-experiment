@@ -27,9 +27,12 @@ The route table is `cockpit/src/routes.js` (`ROUTES`). That file is the source. 
 | `/api/live`, `/api/orders`, `/api/fees`, `/api/account-history` | Alpaca paper API | yes |
 | `/api/bars` | Alpaca market data | yes |
 | `/api/ledger/etf`, `/api/ledger/stock`, `/api/ledger/crypto`, `/api/loop-decisions`, `/api/stop-flag` | `raw.githubusercontent.com` | no |
+| `/api/analytics/stock`, `/api/analytics/crypto` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/` and `main:results/cryptotrade/analytics/`, last 10 UTC days | no |
 | `/api/real` | the D1 table `real_money` | no (D1 binding `DB`) |
 | `/api/health` | none: `{commit, time, version}` | no |
 | any other path | a file of `cockpit/public/` | no |
+
+The analytics routes accept no query key. The ten dates are the Worker's own clock (today in UTC and the nine days before), never the browser's. They answer `{"days":[{"date":"YYYY-MM-DD","file":{...}}, ...]}`, newest first. A day with no file (404) is left out, so no session in ten days is `{"days":[]}`. Any other upstream failure, or a file that is not JSON, fails the whole route in the Worker's own words. The answer is kept for 5 minutes.
 
 Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`). Every other path is a static file.
 

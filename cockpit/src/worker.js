@@ -15,12 +15,15 @@
 // is not passed on, the Worker answers its own small JSON with the status, the route's name and the upstream's key.
 //
 // Bodies are passed through as text and never parsed (free plan: 10 ms CPU a request). A route with several upstreams
-// answers {key: body, ...}, built by joining the raw texts.
+// answers {key: body, ...}, built by joining the raw texts. The one exception is the analytics routes, which parse each
+// day file once to check it is JSON (about 36 KB in all). Their dates come from the Worker's own clock, not the browser.
 
 import { KEYED_HOSTS, ALLOWED_HOSTS, routeFor, checkQuery } from "./routes.js";
 import { COMMIT } from "./commit.js";
 
 export const TTL_MS = 10_000;
+// A day-file answer (analytics) changes at most a few times a day, so it is kept as long as the page polls it.
+export const ANALYTICS_TTL_MS = 300_000;
 export const CACHE_MAX = 64;
 export const SECRET_NAMES = Object.freeze(["APCA_API_KEY_ID", "APCA_API_SECRET_KEY"]);
 
@@ -33,15 +36,15 @@ export function makeCache({ ttlMs = TTL_MS, max = CACHE_MAX } = {}) {
     get(key, nowMs) {
       const e = map.get(key);
       if (!e) return undefined;
-      if (nowMs - e.at >= ttlMs || nowMs < e.at) { map.delete(key); return undefined; }
+      if (nowMs - e.at >= (e.ttl ?? ttlMs) || nowMs < e.at) { map.delete(key); return undefined; }
       return e.value;
     },
-    set(key, value, nowMs) {
+    set(key, value, nowMs, ttl) { // ttl: this entry's own time to live (ms), else the cache's
       map.delete(key);
-      map.set(key, { at: nowMs, value });
+      map.set(key, { at: nowMs, value, ttl });
       for (const [k, e] of map) {
         if (map.size <= max) break;
-        if (nowMs - e.at >= ttlMs) map.delete(k);
+        if (nowMs - e.at >= (e.ttl ?? ttlMs)) map.delete(k);
       }
       while (map.size > max) map.delete(map.keys().next().value); // oldest first
     },
@@ -63,8 +66,10 @@ function fail(status, route, extra = {}) {
 }
 
 // The upstream URL: host and path come from the table; the only browser values are the checked query ones.
-export function upstreamUrl(up, params) {
-  const u = new URL(`https://${up.host}${up.path}`);
+// A day-file upstream (up.days) also takes `date`, a YYYY-MM-DD the Worker formatted from its own clock, never from the
+// browser (A10): the path is the table's fixed prefix plus that date.
+export function upstreamUrl(up, params, date) {
+  const u = new URL(`https://${up.host}${up.path}${date === undefined ? "" : `${date}.json`}`);
   for (const [k, v] of Object.entries(up.fixed)) u.searchParams.set(k, v);
   for (const [from, to] of Object.entries(up.pass)) {
     if (from === "symbols" && up.symbols) {
@@ -89,9 +94,9 @@ function skipped(up, params) {
   return Boolean(up.symbols) && up.pass.symbols !== undefined && syms(params.symbols, up.symbols).length === 0;
 }
 
-async function callUpstream(up, params, env, deps) {
+async function callUpstream(up, params, env, deps, date) {
   if (skipped(up, params)) return { ok: true, status: 200, text: EMPTY_BARS };
-  const url = upstreamUrl(up, params);
+  const url = upstreamUrl(up, params, date);
   if (!ALLOWED_HOSTS.includes(url.hostname) || url.protocol !== "https:") return { ok: false, status: 502 }; // cannot happen
   const headers = { accept: "application/json, text/plain" };
   if (up.keyed && KEYED_HOSTS.includes(url.hostname)) {
@@ -152,6 +157,8 @@ async function answer(route, params, env, deps) {
   const hit = cache.get(key, nowMs());
   if (hit) return new Response(hit.body, { status: hit.status, headers: hit.headers });
 
+  if (route.upstreams.length === 1 && route.upstreams[0].days) return analytics(route, env, cache, key, nowMs, deps);
+
   const needsKey = route.upstreams.some((u) => u.keyed);
   if (needsKey) {
     const missing = SECRET_NAMES.filter((n) => typeof env[n] !== "string" || env[n] === "");
@@ -178,6 +185,32 @@ async function answer(route, params, env, deps) {
     type = "application/json; charset=utf-8";
   }
   return remember(cache, key, nowMs(), new Response(body, { status: 200, headers: { ...BASE, "content-type": type } }));
+}
+
+// ---- /api/analytics/*: the last days' day files (A?analytics-route) ----
+// The dates are the Worker's own clock: today (UTC) and the days before. The ten reads go out together, unkeyed. A 404 is
+// a day without a session and is left out. Any other failure fails the route, worded by the Worker. A body that is not
+// JSON is a 502. Each file is placed in the answer as the text the upstream sent (it was parsed once to check it).
+function utcDays(nowMs, n) {
+  return Array.from({ length: n }, (_, i) => new Date(nowMs - i * 86_400_000).toISOString().slice(0, 10));
+}
+
+async function analytics(route, env, cache, key, nowMs, deps) {
+  const up = route.upstreams[0];
+  const dates = utcDays(nowMs(), up.days);
+  const parts = await Promise.all(dates.map((d) => callUpstream(up, {}, env, deps, d)));
+  const days = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!p.ok && p.status === 404) continue;
+    let status = p.status;
+    if (p.ok) {
+      try { JSON.parse(p.text); days.push(`{"date":"${dates[i]}","file":${p.text.trim()}}`); continue; } catch { status = 502; }
+    }
+    return fail(status, route, { error: "upstream failed", upstream: up.key, status });
+  }
+  const res = new Response(`{"days":[${days.join(",")}]}`, { status: 200, headers: { ...BASE, "content-type": "application/json; charset=utf-8" } });
+  return remember(cache, key, nowMs(), res, ANALYTICS_TTL_MS);
 }
 
 // ---- /api/real: the D1 table real_money (chunk 41.9, A18) ----
@@ -231,10 +264,10 @@ async function real(route, env) {
 }
 
 // Store a successful answer (as text and headers, so each hit is a new Response) and hand one back.
-function remember(cache, key, nowMs, res) {
+function remember(cache, key, nowMs, res, ttl) {
   return res.clone().text().then((body) => {
     const headers = Object.fromEntries(res.headers.entries());
-    cache.set(key, { status: res.status, headers, body }, nowMs);
+    cache.set(key, { status: res.status, headers, body }, nowMs, ttl);
     return res;
   });
 }

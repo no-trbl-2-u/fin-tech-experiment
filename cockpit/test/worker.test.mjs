@@ -108,7 +108,7 @@ test("A10: every upstream URL is on one of the three hosts, at the table's path,
     const f = fakeFetch();
     const res = await handle(req(goodPath(r)), ENV, deps(f));
     assert.ok([200, 503].includes(res.status), `${r.name} ${res.status}`); // real: 503 with no DB binding
-    assert.equal(f.calls.length, r.upstreams.length, r.name);
+    assert.equal(f.calls.length, r.upstreams.reduce((n, u) => n + (u.days || 1), 0), r.name); // a day-file upstream is one call a day
     for (const c of f.calls) {
       assert.ok(ALLOWED_HOSTS.includes(c.host), `${r.name} ${c.host}`);
       assert.equal(c.url.protocol, "https:");
@@ -116,7 +116,7 @@ test("A10: every upstream URL is on one of the three hosts, at the table's path,
       assert.equal(c.url.hash, "");
       assert.equal(c.init.method, "GET");
       assert.equal(c.init.redirect, "manual");
-      assert.ok(r.upstreams.some((u) => u.host === c.host && u.path === c.path), `${r.name} ${c.host}${c.path}`);
+      assert.ok(r.upstreams.some((u) => u.host === c.host && (u.days ? c.path.startsWith(u.path) && /^\d{4}-\d{2}-\d{2}\.json$/.test(c.path.slice(u.path.length)) : u.path === c.path)), `${r.name} ${c.host}${c.path}`);
     }
   }
 });
@@ -126,7 +126,7 @@ test("A10: a route's upstream query holds only the table's fixed keys and the pa
     const f = fakeFetch();
     await handle(req(goodPath(r)), ENV, deps(f));
     for (const c of f.calls) {
-      const up = r.upstreams.find((u) => u.host === c.host && u.path === c.path && Object.entries(u.fixed).every(([k, v]) => c.url.searchParams.get(k) === v));
+      const up = r.upstreams.find((u) => u.host === c.host && (u.days ? c.path.startsWith(u.path) : u.path === c.path) && Object.entries(u.fixed).every(([k, v]) => c.url.searchParams.get(k) === v));
       assert.ok(up, `${r.name} ${c.url}`);
       const allowed = new Set([...Object.keys(up.fixed), ...Object.values(up.pass)]);
       for (const k of c.url.searchParams.keys()) assert.ok(allowed.has(k), `${r.name} key ${k}`);
@@ -164,7 +164,7 @@ test("A10: a header from the browser changes neither host nor path", async () =>
     const res = await handle(req(goodPath(r), "GET", hdrs), ENV, deps(f));
     assert.equal(res.status, 200, r.name);
     for (const c of f.calls) {
-      assert.ok(r.upstreams.some((u) => u.host === c.host && u.path === c.path), `${r.name} ${c.host}${c.path}`);
+      assert.ok(r.upstreams.some((u) => u.host === c.host && (u.days ? c.path.startsWith(u.path) : u.path === c.path)), `${r.name} ${c.host}${c.path}`);
       const sent = JSON.stringify(c.init.headers);
       assert.doesNotMatch(sent, /evil\.test|browser-key|Bearer browser|a=b/);
     }
@@ -324,7 +324,7 @@ test("the upstreams of a route are fetched in parallel", async () => {
 
 test("A11: an upstream failure is passed on as its status with the route's name and the upstream's key", async () => {
   for (const status of [400, 401, 403, 404, 422, 429, 500, 502, 503]) {
-    for (const r of ROUTES.filter((x) => x.upstreams.length && x.name !== "stop-flag")) {
+    for (const r of ROUTES.filter((x) => x.upstreams.length && x.name !== "stop-flag" && !x.upstreams.some((u) => u.days))) { // day-file routes: analytics.test.mjs
       for (const up of r.upstreams) {
         const f = fakeFetch((u) => (u.host === up.host && u.pathname === up.path && (r.name !== "live" || (u.searchParams.get("status") === "open") === (up.key === "openOrders")) ? new Response("upstream says no", { status }) : null));
         const res = await handle(req(goodPath(r)), ENV, deps(f));

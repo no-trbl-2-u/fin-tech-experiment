@@ -17,6 +17,8 @@ export function upstreamName(u) {
     if (u.pathname.endsWith("/crypto-ledger/ledger.jsonl")) return "ledger-crypto";
     if (u.pathname.endsWith("/decisions.jsonl")) return "loop-decisions";
     if (u.pathname.endsWith("/config/STOP")) return "stop-flag";
+    const day = u.pathname.match(/\/results\/(daytrade|cryptotrade)\/analytics\/(\d{4}-\d{2}-\d{2})\.json$/);
+    if (day) return `analytics-${day[1] === "daytrade" ? "stock" : "crypto"}-${day[2]}`; // only the days with a fixture file are in FILES
     return "raw";
   }
   switch (u.pathname) {
@@ -36,7 +38,10 @@ const FILES = {
   "ledger-etf": "ledger-etf.jsonl", "ledger-stock": "ledger-stock.jsonl", "ledger-crypto": "ledger-crypto.jsonl", "loop-decisions": "loop-decisions.jsonl",
   account: "account.json", positions: "positions.json", clock: "clock.json", "open-orders": "orders-open.json", orders: "orders.json",
   fees: "fees.json", history: "account-history.json", "bars-stock": "bars-stock.json", "bars-crypto": "bars-crypto.json",
-  "bars-intraday-stock": "bars-intraday-stock.json", "bars-intraday-crypto": "bars-intraday-crypto.json"
+  "bars-intraday-stock": "bars-intraday-stock.json", "bars-intraday-crypto": "bars-intraday-crypto.json",
+  // the day files of the two day-trading tracks (copies of results/*/analytics/); every other day answers 404
+  "analytics-stock-2026-12-14": "analytics-stock-2026-12-14.json",
+  "analytics-crypto-2026-12-12": "analytics-crypto-2026-12-12.json", "analytics-crypto-2026-12-14": "analytics-crypto-2026-12-14.json",
 };
 
 /** The body for an upstream URL, with the broker's `after` honoured on orders and fees (rows after that time). */
