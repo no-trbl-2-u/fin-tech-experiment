@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "date": "2026-12-11",
- "forward_days": 7,
+ "date": "2026-12-14",
+ "forward_days": 8,
  "rule": {
   "symbol": "QQQ",
   "strategy": "buyhold",
@@ -38,6 +38,10 @@
   [
    "2026-12-11",
    "unknown"
+  ],
+  [
+   "2026-12-14",
+   "unknown"
   ]
  ],
  "worst_days": [
@@ -54,6 +58,12 @@
    "regime": "unknown"
   },
   {
+   "date": "2026-12-14",
+   "return": -0.003139,
+   "benchmark_return": -0.011134,
+   "regime": "unknown"
+  },
+  {
    "date": "2026-12-04",
    "return": -0.002325,
    "benchmark_return": -0.008295,
@@ -64,32 +74,26 @@
    "return": 0.001376,
    "benchmark_return": 5.6e-05,
    "regime": "unknown"
-  },
-  {
-   "date": "2026-12-08",
-   "return": 0.002148,
-   "benchmark_return": 0.00477,
-   "regime": "unknown"
   }
  ],
  "episodes": [
   {
    "peak": "2026-12-03",
-   "trough": "2026-12-10",
+   "trough": "2026-12-14",
    "recovered": null,
-   "depth": 0.0106,
-   "sessions_down": 5,
+   "depth": 0.01076,
+   "sessions_down": 7,
    "regime_at_trough": "unknown"
   }
  ],
  "since_last": {
-  "previous_date": "2026-12-09",
+  "previous_date": "2026-12-11",
   "new_worst_days": [
-   "2026-12-10"
+   "2026-12-14"
   ],
-  "new_episodes": 1,
-  "deepest_now": 0.0106,
-  "deepest_before": 0.0,
+  "new_episodes": 0,
+  "deepest_now": 0.01076,
+  "deepest_before": 0.0106,
   "deeper": true
  },
  "note": "Information only: it changes no rule and no cost. Under 20 forward days the tags read unknown and a few days of losses are mostly noise."
