@@ -41,6 +41,9 @@ all with the pot's `broker` key:
   fill      {..., probe: true}                          a probe that filled is a real fill and a real position
   refusal   {..., probe: true}                          the governor, the stop flag or Alpaca refused it at once
 
+`unsettled_raised_probes(records, broker_name)` is every probe whose send raised and that has no `order_final` yet: Alpaca
+may have taken it. `refresh` then reads the open orders once and cancels a probe-prefixed one that `open_probes` does
+not list, after writing its `probe_accepted` note (so the ledger shows it).
 `open_probes(records, broker_name)` is every `probe_accepted` with no later `probe_cancelled`, `probe_filled` or
 `order_final` for the same order id.
 """
@@ -186,6 +189,24 @@ def probe_due_at(st, records, broker_name, probe_minutes=PROBE_MINUTES):
     probe attempt of any outcome (chunk 37.23). None when neither time is readable."""
     times = [t for t in (_parse(st["last"]), last_probe_attempt(records, broker_name)) if t is not None]
     return _iso(max(times) + timedelta(minutes=probe_minutes)) if times else None
+
+
+def unsettled_raised_probes(records, broker_name):
+    """Client order ids of probes whose send raised (a `submit outcome unknown` note) and that have no `order_final`
+    yet: Alpaca may have taken one (chunk 37.23). `refresh` reads the open orders only while this is not empty."""
+    probes, raised, settled = [], set(), set()
+    for r in records:
+        p = r.get("payload")
+        if not isinstance(p, dict) or p.get("broker") != broker_name:
+            continue
+        coid = p.get("client_order_id")
+        if r.get("kind") == "order" and p.get("probe") is True and coid not in probes:
+            probes.append(coid)
+        elif r.get("kind") == "note" and p.get("msg") == UNKNOWN_MSG:
+            raised.add(coid)
+        elif r.get("kind") == "note" and p.get("msg") == "order_final":
+            settled.add(coid)
+    return [c for c in probes if c in raised and c not in settled]
 
 
 def open_probes(records, broker_name):

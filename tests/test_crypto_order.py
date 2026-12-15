@@ -1367,3 +1367,74 @@ def test_a_probe_just_within_the_cap_is_sent(world):
     _nothing_held_three_refused(world)
     code, out, _ = world.run("refresh", tick=1800)           # 0.0008 x 24997.5 = 19.998
     assert out["probe"]["outcome"] == "send_raised" and Decimal(out["probe"]["notional_usd"]) <= 20
+
+
+# ---- chunk 37.23, review fix 3: a probe open at Alpaca that the ledger does not list is cancelled too ---------------------
+
+def _count_open_order_reads(world):
+    world.client.list_reads = 0
+    real = world.client.get_orders
+
+    def counted(filter=None):
+        world.client.list_reads += 1
+        return real(filter=filter)
+    world.client.get_orders = counted
+
+
+def test_a_raised_probe_that_alpaca_took_is_found_open_and_cancelled_on_the_next_refresh(world):
+    _nothing_held_three_refused(world)
+    raw = Client.submit_order.__get__(world.client)           # the fake's own submit, which stores the order
+    def taken_then_raise(order_data):
+        raw(order_data)
+        raise Err403()
+    world.client.submit_order = taken_then_raise
+    code, out, _ = world.run("refresh", tick=1800)
+    assert out["probe"]["outcome"] == "send_raised"
+    (oid,) = [o.id for o in world.client.orders.values() if o.client_order_id.startswith("cdt-probe-")]
+    assert world.client.orders[oid].status.value == "accepted"
+    assert not world.notes("probe_accepted")
+    _count_open_order_reads(world)
+    code, out, _ = world.run("refresh", tick=60)
+    assert world.client.list_reads >= 1                       # the one extra read of open orders
+    assert world.client.orders[oid].status.value == "canceled" and world.client.cancelled == [oid]
+    assert out["probe_retry"]["order_id"] == oid and out["probe_retry"]["outcome"] == "cancelled"
+    msgs = world.msgs()
+    assert msgs.index("probe_accepted") < msgs.index("probe_cancelled")
+    assert world.notes("probe_accepted")[0]["order_id"] == oid
+    assert "broker_refusing" not in out                         # an accepted order ends the state
+    reads = world.client.list_reads
+    code, out, _ = world.run("refresh", tick=60)                # settled now: nothing more to read or cancel
+    assert world.client.list_reads == reads and "probe_retry" not in out
+
+
+def test_a_failed_open_orders_read_changes_nothing_else_and_is_said(world):
+    _nothing_held_three_refused(world)
+    raw = Client.submit_order.__get__(world.client)
+
+    def taken_then_raise(order_data):
+        raw(order_data)
+        raise Err403()
+    world.client.submit_order = taken_then_raise
+    world.run("refresh", tick=1800)
+    world.client.get_orders = lambda filter=None: (_ for _ in ()).throw(RuntimeError("boom"))
+    code, out, _ = world.run("refresh", tick=60)
+    assert code == 0 and out["outcome"] == "refreshed"
+    assert out["probe_open_read"] == {"ok": False, "error_type": "AdapterError"}
+    assert "probe_retry" not in out and out["probe"]["outcome"] == "not_due"
+    assert "broker_refusing" in out and not world.notes("probe_accepted")
+
+
+def test_no_extra_read_of_open_orders_for_an_accepted_probe(world):
+    _nothing_held_three_refused(world)
+    _count_open_order_reads(world)
+    world.client.exc = None
+    world.run("refresh", tick=1800)                             # an accepted probe, cancelled at once
+    world.run("refresh", tick=60)
+    assert world.client.list_reads == 0
+
+
+def test_no_open_orders_read_at_all_without_any_probe(world):
+    _nothing_held_three_refused(world)
+    _count_open_order_reads(world)
+    world.run("refresh", tick=60)
+    assert world.client.list_reads == 0

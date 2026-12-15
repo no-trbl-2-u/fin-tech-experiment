@@ -247,3 +247,16 @@ def test_probe_due_at_is_30_minutes_after_the_later_of_last_send_and_last_attemp
     g.t += timedelta(minutes=10)
     g._add("refusal", {"probe": True, "source": "stop"})
     assert rf.probe_due_at(s, g.recs, B) == (g.t + timedelta(minutes=30)).isoformat()
+
+
+def test_unsettled_raised_probes_are_raised_probe_orders_with_no_order_final():
+    g = three()
+    assert rf.unsettled_raised_probes(g.recs, B) == []
+    g.probe()
+    g.probe()
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-4", "cdt-probe-5"]
+    g.note("order_final", client_order_id="cdt-probe-4", status="not_received", order_id=None)
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-5"]
+    g.recs.append({"seq": 99, "ts_utc": g.t.isoformat(), "kind": "order", "payload": {
+        "broker": B, "client_order_id": "cdt-probe-7", "probe": True, "order": {}}})          # sent, did not raise
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-5"]

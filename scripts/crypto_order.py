@@ -43,7 +43,9 @@ the session calls `sell-target` when the price is there.
                `cdt-probe-<UTC date>-<uuid8>`, for the coin of the last refused send (else BTC/USD). It is not an entry:
                no decision, no trade. If Alpaca takes it, it is cancelled at once by its order id (`probe_accepted`,
                then `probe_cancelled`; `probe_cancel_failed` is a loud line and the next run tries again; `probe_filled`
-               if it filled first: a real position). If the send raises it counts as a refused send of kind probe.
+               if it filled first: a real position). If the send raises it counts as a refused send of kind probe; if Alpaca had in fact taken it, the next
+               refresh (one extra read of open orders, only while a raised probe has no order_final) finds it open and
+               cancels it the same way (`probe_accepted` with found_open, then `probe_cancelled`).
                The probe goes through the governor and the stop flag like any buy. The output key `probe` says what
                happened or why no probe was sent (not_due, coin_held, no_bid, no_coin_spec ...).
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
@@ -947,6 +949,38 @@ def _retry_probe_cancels(broker, ledger, cfg, d, ledger_path):
             for p in open_]
 
 
+def _cancel_unlisted_probes(broker, ledger, cfg, d, ledger_path, now):
+    """After refresh_pending: a raised probe that Alpaca had in fact taken rests open and `open_probes` does not list
+    it (no `probe_accepted`). Only while the ledger shows a raised probe with no order_final, read the pot's open orders
+    (the one extra read of a refresh; `refresh` makes no other unless a coin is held) and cancel every open order
+    whose client order id starts with the probe prefix and whose order id the ledger does not list, writing its
+    `probe_accepted` first. Returns (results, read) where read is None when no read was needed, else
+    {"ok": bool, "error_type"?}. Never raises."""
+    try:
+        records = _records(ledger, cfg)
+        if not refusing.unsettled_raised_probes(records, cfg.broker):
+            return [], None
+        listed = {p["order_id"] for p in refusing.open_probes(records, cfg.broker)}
+    except Exception:
+        return [], None
+    mark = cfg.client_order_id_prefix + PROBE_ID
+    try:
+        orders = broker.open_orders_by_prefix(cfg.client_order_id_prefix, now=now)
+    except Exception as e:
+        return [], {"ok": False, "error_type": type(e).__name__}
+    out = []
+    for o in orders:
+        if not str(o.get("client_order_id") or "").startswith(mark) or o["order_id"] in listed:
+            continue
+        _note(ledger, "probe_accepted", {"broker": cfg.broker, "order_id": o["order_id"],
+                                         "client_order_id": o["client_order_id"], "symbol": o["symbol"],
+                                         "limit_price": None if o.get("limit_price") is None else _plain(o["limit_price"]),
+                                         "qty": None if o.get("qty") is None else _plain(o["qty"]),
+                                         "found_open": True}, ledger_path)
+        out.append(_cancel_probe(broker, ledger, cfg, d, ledger_path, o["order_id"], o["client_order_id"], o["symbol"]))
+    return out, {"ok": True}
+
+
 def _probe_loud(res):
     if res["outcome"] == "cancel_failed":
         return (f"PROBE NOT CANCELLED: the probe order {res['order_id']} ({res['symbol']}, limit buy) is still open "
@@ -1077,6 +1111,8 @@ def _refresh(a, d):
         before = sum(1 for _ in ledger)
         retries = _retry_probe_cancels(broker, ledger, cfg, d, a.ledger)     # first: a probe left open is cancelled
         fu = broker.refresh_pending(STALE_MINUTES, now=now)      # never cancel_stale: it would cancel a resting stop
+        found, open_read = _cancel_unlisted_probes(broker, ledger, cfg, d, a.ledger, now)
+        retries = retries + found
     except Exception as e:
         return {"command": "refresh", "outcome": "failed", "error_type": type(e).__name__,
                 "fetched_at": _stamp(now)}, 1
@@ -1146,6 +1182,8 @@ def _refresh(a, d):
         out["broker_refusing"] = refusing.public(rs)
     if probe is not None:
         out["probe"] = probe
+    if open_read is not None and not open_read["ok"]:
+        out["probe_open_read"] = open_read
     probe_loud = []
     if retries:
         out["probe_retry"] = retries[0] if len(retries) == 1 else retries
