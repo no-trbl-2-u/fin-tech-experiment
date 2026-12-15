@@ -9,7 +9,11 @@ ledger records (only payloads whose broker is cfg.broker count) into one JSON-ab
                 given, then the unrealized figure), r_multiple (pnl / (coins bought x (entry - stop))).
   fills, fees   the day's fill count; fees in USD (the buy's fee is taken in the coin and valued at the fill price:
                 qty x price x fee_taker_bps/10000, or the record's fee_usd) and the coins taken.
-  refusals      by reason (the record's "code", else "reason", else "unknown").
+  refusals      by reason (the record's "code", else "reason", else "unknown"); a probe's refusal (chunk 37.23) is
+                counted as "probe: <reason>".
+  probes        how many probe orders were sent on the day (chunk 37.23). A probe is a limit buy that is cancelled at
+                once: no trade, no fill, not in the reconcile. One that filled is a real fill and a real trade, and
+                its trade row says probe true.
   pot           equity at the UTC day's end, since start, the day's realized profit and loss, latches (pot.compute).
   reconcile     each ledger cdt- order (order and stop_placed records) against the account's cdt- orders when
                 broker_orders is given: missing_in_account, extra_in_account, qty_mismatch, status_mismatch.
@@ -66,6 +70,14 @@ def _fill_date(r):
     return _when(p["filled_at"] if p.get("filled_at") else r["ts_utc"])
 
 
+PROBE_PREFIX = "cdt-probe-"
+
+
+def _is_probe(p):
+    """An `order` or `refusal` payload of the labelled probe (chunk 37.23)."""
+    return p.get("probe") is True or str(p.get("client_order_id") or "").startswith(PROBE_PREFIX)
+
+
 def _reason(p):
     for k in ("code", "reason"):
         if isinstance(p.get(k), str) and p[k]:
@@ -114,6 +126,7 @@ def _trades_and_fees(records, cfg, end):
         elif kind == "fill":
             sym, side = p["symbol"], p["side"]
             q, px, t = _dec(p["qty"]), _dec(p["price"]), _fill_date(r)
+            from_probe = p.get("probe") is True or str(p.get("client_order_id") or "").startswith(PROBE_PREFIX)
             fee_usd = None if p.get("fee_usd") is None else _dec(p["fee_usd"])
             if side == "buy":
                 fee = q * px * fee_rate if fee_usd is None else fee_usd
@@ -126,7 +139,8 @@ def _trades_and_fees(records, cfg, end):
                     tr = open_t[sym] = {
                         "symbol": sym, "entry_time": t, "bought": ZERO, "paid": ZERO, "held": ZERO, "proceeds": ZERO,
                         "sold": ZERO, "sold_cost": ZERO, "fees": ZERO, "stop": stop, "target": oi.get("target_price"),
-                        "exit_time": None, "exit_value": ZERO, "outcome": None, "client_order_id": p.get("client_order_id")}
+                        "exit_time": None, "exit_value": ZERO, "outcome": None, "client_order_id": p.get("client_order_id"),
+                        "probe": from_probe}
                 tr["bought"] += q
                 tr["paid"] += q * px
                 tr["held"] += coins
@@ -174,7 +188,7 @@ def _trade_row(tr, marks, cfg):
             "exit_price": _f(tr["exit_px"]) if closed else None,
             "outcome": tr["outcome"] if closed else "open",
             "pnl_usd": _f(pnl, 4), "pnl_is_unrealized": bool(pnl is not None and not closed),
-            "r_multiple": _f(r_mult, 3), "fees_usd": _f(tr["fees"], 4)}
+            "r_multiple": _f(r_mult, 3), "fees_usd": _f(tr["fees"], 4), **({"probe": True} if tr.get("probe") else {})}
 
 
 # ---- the reconcile ----------------------------------------------------------------------------------------------------
@@ -192,6 +206,8 @@ def _reconcile(records, cfg, end, broker_orders):
     if broker_orders is None:
         return {"checked": False, "reconciled": None, "differences": [], "note": "account not read"}
     ledger, refused, filled, later = {}, set(), {}, set()
+    probes = {r["payload"].get("client_order_id") for r in records
+              if _mine(r, cfg) and record_kind(r) == "order" and _is_probe(r["payload"])}
     for r in records:
         if not _mine(r, cfg):
             continue
@@ -209,10 +225,13 @@ def _reconcile(records, cfg, end, broker_orders):
             filled[coid] = filled.get(coid, ZERO) + _dec(p["qty"])
     for c in refused:
         ledger.pop(c, None)
+    for c in probes:             # a probe is cancelled at once: neither expected nor extra, unless it filled
+        if c not in filled:
+            ledger.pop(c, None)
     account = {}
     for o in broker_orders:
         coid = str(_get(o, "client_order_id") or "")
-        if coid.startswith(cfg.client_order_id_prefix) and coid not in later:
+        if coid.startswith(cfg.client_order_id_prefix) and coid not in later and (coid not in probes or coid in filled):
             account[coid] = o
     diffs = []
     for coid, info in sorted(ledger.items()):
@@ -297,7 +316,11 @@ def build_report(records, cfg, day, marks, spy_closes, btc_closes, broker_orders
     for r in mine:
         if record_kind(r) == "refusal" and _when(r["ts_utc"]).date() == day:
             k = _reason(r["payload"])
+            if _is_probe(r["payload"]):
+                k = f"probe: {k}"
             refusals[k] = refusals.get(k, 0) + 1
+    probes_sent = sum(1 for r in mine if record_kind(r) == "order" and _is_probe(r["payload"])
+                      and _when(r["ts_utc"]).date() == day)
     fills_total = sum(1 for r in mine if record_kind(r) == "fill")
     pot_usd = float(cfg.pot_usd)
     curve = _pot_curve(records, cfg, start, day, marks, btc_closes)
@@ -323,6 +346,7 @@ def build_report(records, cfg, day, marks, spy_closes, btc_closes, broker_orders
         "fees": {"usd": _f(sum((f["fee_usd"] for f in today), ZERO), 4),
                  "coin_qty": _f(sum((f["fee_coin"] for f in today), ZERO), 12)},
         "refusals": dict(sorted(refusals.items())), "refusals_total": sum(refusals.values()),
+        "probes": probes_sent,
         "pot": {"ok": state.ok, "equity": _f(state.equity, 4), "equity_basis": state.equity_basis,
                 "since_start_usd": _f(state.equity - Decimal(str(cfg.pot_usd)), 4),
                 "since_start_pct": _f((state.equity / Decimal(str(cfg.pot_usd)) - 1) * 100, 4),
@@ -343,9 +367,10 @@ def render_markdown(rep):
              f"realized today ${p['realized_today']:+.2f}",
              f"- Trades {len(rep['trades'])}, fills {rep['fills']}, fees ${rep['fees']['usd']:.2f}, "
              f"refusals {rep['refusals_total']} {rep['refusals'] or ''}".rstrip(),
+             *([f"- Probes (limit buys cancelled at once, not trades) {rep['probes']}"] if rep.get("probes") else []),
              f"- Latches: {p['latches']}"]
     for t in rep["trades"]:
-        lines.append(f"  - {t['symbol']} {t['outcome']}: in {t['entry_price']} out {t['exit_price']}, "
+        lines.append(f"  - {t['symbol']}{' (probe fill)' if t.get('probe') else ''} {t['outcome']}: in {t['entry_price']} out {t['exit_price']}, "
                      f"P&L {t['pnl_usd']}, R {t['r_multiple']}")
     rc = rep["reconcile"]
     lines.append("- Reconcile: " + ("account not read" if not rc["checked"] else

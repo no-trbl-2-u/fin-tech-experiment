@@ -72,10 +72,13 @@ def figures(records, cfg, from_utc, to_utc, due_days):
         day_recs[day.isoformat()] = report.build_report(records, cfg, day, {}, {}, {}, None)
         entries += potmod.compute(records, cfg, datetime.combine(day, time.max, tzinfo=UTC)).trades_today
 
-    # sessions run: UTC dates with a decision, order, fill or refusal in the week; a dry run alone is not one
+    # sessions run: UTC dates with a decision, order, fill or refusal in the week; a dry run alone is not one, and
+    # neither is a probe (chunk 37.23): its order and refusal records are not a session's work
     run_days = set()
     for r in records:
         t = _ts(r)
+        if r.get("payload", {}).get("probe") is True and r.get("kind") in ("order", "refusal"):
+            continue
         if _mine(r, cfg) and t is not None and from_utc <= t < to_utc and potmod.record_kind(r) in SESSION_KINDS:
             run_days.add(t.astimezone(UTC).date().isoformat())
 

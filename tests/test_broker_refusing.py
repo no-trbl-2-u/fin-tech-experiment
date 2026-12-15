@@ -29,6 +29,17 @@ class Log:
         self._add("note", note, broker)
         return self
 
+    def probe(self, sym="BTC/USD", status=403, code=40310000, mins=30):
+        """A probe send that raised: its order record carries probe true (chunk 37.23)."""
+        self.t += timedelta(minutes=mins)
+        self.n += 1
+        coid = f"cdt-probe-{self.n}"
+        self._add("order", {"order": {"symbol": sym, "side": "buy", "order_type": "limit"}, "client_order_id": coid,
+                            "probe": True})
+        self._add("note", {"msg": rf.UNKNOWN_MSG, "error": "APIError", "client_order_id": coid,
+                           "http_status": status, "broker_code": code})
+        return self
+
     def note(self, msg, mins=1, **kw):
         self.t += timedelta(minutes=mins)
         self._add("note", {"msg": msg, **kw})
@@ -157,3 +168,95 @@ def test_stop_kind_is_read_from_type_or_order_type_and_an_unreadable_kind_never_
     s = g.st()
     assert s["count"] == 3 and s["next_try"] == {} and rf.may_send(s, "BTC/USD", "sell", g.t)
     assert rf.may_send(s, "BTC/USD", "stop", g.t) and rf.may_send(s, "BTC/USD", None, g.t)
+
+
+# ---- chunk 37.23: the probe is a limit buy, labelled ---------------------------------------------------------------------
+
+def test_a_raised_probe_counts_in_the_run_as_kind_probe_and_moves_last_and_the_next_try():
+    g = three()
+    last = g.st()["last"]
+    g.probe()
+    s = g.st()
+    assert s["count"] == 4 and s["last"] != last and s["last"] == g.t.isoformat()
+    assert s["probes"]["BTC/USD"]["probe"] == s["last"] and s["last_symbol"] == "BTC/USD"
+    assert s["next_try"]["BTC/USD"]["probe"] == (g.t + timedelta(minutes=30)).isoformat()
+    assert rf.last_probe_due(s, g.t + timedelta(minutes=29, seconds=59)) is False
+    assert rf.last_probe_due(s, g.t + timedelta(minutes=30)) is True
+
+
+def test_a_probe_does_not_block_the_clocks_of_the_other_kinds():
+    g = Log().send(kind="stop_limit").send(kind="stop_limit").send(kind="stop_limit")
+    g.probe(mins=1)
+    s = g.st()
+    assert rf.may_send(s, "BTC/USD", "buy", g.t) is True      # a buy kind has no clock of its own from a probe
+    assert rf.may_send(s, "BTC/USD", "stop", g.t) is False
+
+
+def test_last_symbol_is_the_coin_of_the_last_refused_send():
+    assert Log().send("BTC/USD").send("BTC/USD").send("ETH/USD").st()["last_symbol"] == "ETH/USD"
+    assert Log().send("BTC/USD").send("BTC/USD").send("BTC/USD").probe("SOL/USD").st()["last_symbol"] == "SOL/USD"
+
+
+def test_probe_accepted_ends_the_state():
+    g = three()
+    g.note("probe_accepted", order_id="o-p", client_order_id="cdt-probe-9", symbol="BTC/USD")
+    assert g.st() is None
+    assert g.send().st() is None
+
+
+def test_open_probes_lists_an_accepted_probe_until_it_is_cancelled_filled_or_final():
+    g = Log()
+    g.note("probe_accepted", order_id="o-1", client_order_id="cdt-probe-1", symbol="BTC/USD")
+    g.note("probe_accepted", order_id="o-2", client_order_id="cdt-probe-2", symbol="ETH/USD")
+    g.note("probe_accepted", order_id="o-3", client_order_id="cdt-probe-3", symbol="BTC/USD")
+    assert [p["order_id"] for p in rf.open_probes(g.recs, B)] == ["o-1", "o-2", "o-3"]
+    g.note("probe_cancelled", order_id="o-1")
+    g.note("probe_filled", order_id="o-2")
+    assert [p["order_id"] for p in rf.open_probes(g.recs, B)] == ["o-3"]
+    g.note("order_final", order_id="o-3", status="canceled")
+    assert rf.open_probes(g.recs, B) == []
+
+
+def test_open_probes_keeps_a_failed_cancel_and_ignores_other_brokers_and_other_orders():
+    g = Log()
+    g.note("probe_accepted", order_id="o-1", client_order_id="cdt-probe-1", symbol="BTC/USD")
+    g.note("probe_cancel_failed", order_id="o-1", reason="x")
+    g.note("probe_cancelled", order_id="o-other")                       # another order id closes nothing
+    assert [p["order_id"] for p in rf.open_probes(g.recs, B)] == ["o-1"]
+    assert rf.open_probes(g.recs, "alpaca_paper_other") == []
+
+
+def test_last_probe_attempt_is_the_newest_probe_order_or_refusal_of_the_broker():
+    g = three()
+    assert rf.last_probe_attempt(g.recs, B) is None
+    g.probe()
+    t1 = g.t
+    g.t += timedelta(minutes=5)
+    g._add("refusal", {"probe": True, "source": "governor", "reasons": ["x"]})
+    t2 = g.t
+    g.t += timedelta(minutes=5)
+    g._add("refusal", {"source": "governor", "reasons": ["not a probe"]})
+    g._add("refusal", {"probe": True, "source": "stop"}, broker="alpaca_paper_other")
+    assert rf.last_probe_attempt(g.recs, B) == t2 and t2 > t1
+
+
+def test_probe_due_at_is_30_minutes_after_the_later_of_last_send_and_last_attempt():
+    g = three()
+    s = g.st()
+    assert rf.probe_due_at(s, g.recs, B) == (g.t + timedelta(minutes=30)).isoformat()
+    g.t += timedelta(minutes=10)
+    g._add("refusal", {"probe": True, "source": "stop"})
+    assert rf.probe_due_at(s, g.recs, B) == (g.t + timedelta(minutes=30)).isoformat()
+
+
+def test_unsettled_raised_probes_are_raised_probe_orders_with_no_order_final():
+    g = three()
+    assert rf.unsettled_raised_probes(g.recs, B) == []
+    g.probe()
+    g.probe()
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-4", "cdt-probe-5"]
+    g.note("order_final", client_order_id="cdt-probe-4", status="not_received", order_id=None)
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-5"]
+    g.recs.append({"seq": 99, "ts_utc": g.t.isoformat(), "kind": "order", "payload": {
+        "broker": B, "client_order_id": "cdt-probe-7", "probe": True, "order": {}}})          # sent, did not raise
+    assert rf.unsettled_raised_probes(g.recs, B) == ["cdt-probe-5"]

@@ -646,5 +646,13 @@ def test_broker_refusing_is_in_the_skill():
     assert "for a held coin with no stop, run `sell-target --now` once" in flat
     assert "another kind of order" in flat
     assert "do not run it again for that coin before its `next_try`" in flat
-    assert "keep the 15-minute checks" in flat and "`refresh` probes by itself" in flat
+    assert "keep the 15-minute checks" in flat and "`refresh` sends the probes by itself, never `buy`" in flat
+    assert "`buy` is always refused while it holds, whatever the pot holds" in flat      # chunk 37.23
+    assert "a held coin's stop and sell are their own probes" in flat
+    assert "one labelled probe every 30 minutes: a far-off limit buy that it cancels at once" in flat
+    assert "cannot open a position" in flat and "no entry and needs no decision file" in flat
+    assert "report the probe in the session note" in flat
+    assert "`probe not cancelled` or `probe filled`" in flat
+    assert "probes by itself every 30 minutes" not in flat                                 # the market-buy probe is gone
+    assert "—" not in para                                                                  # the repo's plain style
     assert "first in the session note" in flat

@@ -26,7 +26,11 @@ the coin, from costs.yaml); market-sell each coin's full net quantity, floored t
 list can be read; a remainder under the coin's min_order_size is dust: reported, not sold, not an error; follow the
 sells with bounded polls so their fills reach the ledger; read again. A coin whose stop cancel is not confirmed is not
 sold (the stop may still hold the coin) and is left, loudly. Exit 0 when nothing is left (dust aside), 1 when any
-`cdt-` order is open or any coin is held above dust. A second run finds nothing and does nothing: no order, no
+`cdt-` order is open or any coin is held above dust.
+
+A probe left resting (chunk 37.23: a limit buy under a `cdt-probe-` client order id that Alpaca took and nobody
+cancelled) is one of those open orders. It is cancelled like the rest, written as a `probe_cancelled` note, listed under
+`probes_cancelled` (and in the flatten_run note), and marked `probe: true` where `would_cancel` or `left` lists it. A second run finds nothing and does nothing: no order, no
 record, exit 0 ("nothing_to_do").
 
   --dry   read and print what would be cancelled and sold, send nothing, write nothing, and ignore the time window.
@@ -67,6 +71,7 @@ CANCEL_SECONDS = 1.0          # ... and the wait between them
 STALE_MINUTES = 30            # refresh_pending's staleness line; the flatten never cancels by age
 PLACES = Decimal(1).scaleb(-9)
 STOP_TYPES = ("stop", "stop_limit")
+PROBE_PREFIX = "cdt-probe-"   # chunk 37.23: a probe of a refusing broker is a limit buy under this client order id
 
 
 class UsageError(Exception):
@@ -217,8 +222,13 @@ def _left(orders, positions, specs):
             if rest > 0:
                 dust[sym] = _s(rest)
     return {"orders": [{"order_id": o["order_id"], "client_order_id": o["client_order_id"], "symbol": o["symbol"],
-                        "side": o["side"], "type": o["type"], "qty": o["qty"], "status": o["status"]}
+                        "side": o["side"], "type": o["type"], "qty": o["qty"], "status": o["status"],
+                        **({"probe": True} if _is_probe(o) else {})}
                        for o in orders], "positions": pos, "dust": dust}
+
+
+def _is_probe(o):
+    return str(o.get("client_order_id") or "").startswith(PROBE_PREFIX)
 
 
 def _is_left(left):
@@ -244,7 +254,7 @@ def _plan(orders, positions, specs):
 def _flatten(a, d):
     now = d.now()
     res = {"outcome": None, "dry": bool(a.dry), "fetched_at": _stamp(now), "flat_from": None, "sent": False,
-           "cancelled": [], "cancel_failed": [], "sold": [], "sell_failed": [], "dust": {}, "left": None,
+           "cancelled": [], "probes_cancelled": [], "cancel_failed": [], "sold": [], "sell_failed": [], "dust": {}, "left": None,
            "warnings": [], "reasons": [], "codes": []}
     try:
         cfg, limits = _load_config(d)
@@ -331,6 +341,11 @@ def _cancel(broker, d, cfg, now, ledger, orders, res):
             blocked.add(sym)
         elif c.status == "canceled":
             res["cancelled"].append(oid)
+            if _is_probe(o):      # a probe left resting (chunk 37.23): reported as one, and closed in the ledger
+                res["probes_cancelled"].append({"order_id": oid, "client_order_id": o["client_order_id"], "symbol": sym})
+                _write(ledger, "note", {"msg": "probe_cancelled", "broker": cfg.broker, "order_id": oid,
+                                        "client_order_id": o["client_order_id"], "symbol": sym, "status": c.status,
+                                        "by": SOURCE})
             if o.get("type") in STOP_TYPES:
                 _write(ledger, "note", {"msg": "stop_cancelled", "broker": cfg.broker, "symbol": sym, "order_id": oid})
         else:     # filled (the stop sold), expired, rejected ...: nothing to cancel; refresh_pending books fills
@@ -410,7 +425,8 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
     res["outcome"] = "left_open" if _is_left(left) else "flattened"
     res["record_written"] = _write(ledger, "note", {
         "msg": "flatten_run", "source": SOURCE, "broker": cfg.broker, "date": date, "outcome": res["outcome"],
-        "cancelled": res["cancelled"], "cancel_failed": res["cancel_failed"], "sold": res["sold"],
+        "cancelled": res["cancelled"], "probes_cancelled": res["probes_cancelled"],
+        "cancel_failed": res["cancel_failed"], "sold": res["sold"],
         "sell_failed": res["sell_failed"], "left": left, "at": _stamp(now)})
     if res["outcome"] == "left_open":
         res["reasons"].append("left_open: a cdt- order is still open or a cdt- coin is still held")
