@@ -1,0 +1,917 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-16",
+  "generated_at": "2026-12-16T21:07:38Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 178,
+    "day_records": 30
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-16T21:07:38Z",
+    "pot_usd": 2000.0,
+    "cash": 1985.230007,
+    "equity": 1985.230007,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 1.775236733,
+    "positions": [],
+    "trades_today": 6,
+    "trades_remaining": null,
+    "orders_today": 8,
+    "loss_today_usd": 24.679995,
+    "daily_loss_limit_usd": 59.556900209999995,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -24.679995,
+    "realized_total": -14.769993,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -1.234
+  },
+  "trades": {
+    "entries": 6,
+    "exits": 6,
+    "wins": 2,
+    "losses": 4,
+    "flat": 0,
+    "win_rate": 0.3333333333333333,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-16T15:40:11.891734+00:00",
+        "symbol": "FLNC",
+        "qty": 47.0,
+        "entry": 6.090000000000001,
+        "exit": 5.879149,
+        "leg": "stop",
+        "pnl": -9.909997000000036,
+        "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310"
+      },
+      {
+        "ts_utc": "2026-12-16T16:00:11.715459+00:00",
+        "symbol": "SNDK",
+        "qty": 3.0,
+        "entry": 91.28333300000001,
+        "exit": 88.316667,
+        "leg": "stop",
+        "pnl": -8.899998000000053,
+        "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b"
+      },
+      {
+        "ts_utc": "2026-12-16T16:10:11.833061+00:00",
+        "symbol": "BE",
+        "qty": 2.0,
+        "entry": 190.27,
+        "exit": 186.105,
+        "leg": "stop",
+        "pnl": -8.330000000000041,
+        "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91"
+      },
+      {
+        "ts_utc": "2026-12-16T18:05:11.746401+00:00",
+        "symbol": "HOG",
+        "qty": 30.0,
+        "entry": 28.59,
+        "exit": 28.280000000000005,
+        "leg": "stop",
+        "pnl": -9.299999999999855,
+        "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572"
+      },
+      {
+        "ts_utc": "2026-12-16T20:56:02.800920+00:00",
+        "symbol": "AMD",
+        "qty": 1.0,
+        "entry": 447.5,
+        "exit": 458.45,
+        "leg": "flatten",
+        "pnl": 10.949999999999989,
+        "client_order_id": "dt-2026-12-16-f-1-79021549-ca1a-4685-99fc-4aa109cd315f"
+      },
+      {
+        "ts_utc": "2026-12-16T20:56:02.878606+00:00",
+        "symbol": "ON",
+        "qty": 9.0,
+        "entry": 65.09,
+        "exit": 65.18,
+        "leg": "flatten",
+        "pnl": 0.8100000000000307,
+        "client_order_id": "dt-2026-12-16-f-2-89b12fbf-593b-49e8-bc9a-0eaa57b310eb"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-16",
+    "open": 691.97,
+    "close": 696.11,
+    "return_pct": 0.5983,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 122,
+      "ts_utc": "2026-12-16T15:11:24.691010+00:00",
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "symbol": "SNDK",
+      "qty": 3,
+      "entry": 91.26,
+      "stop": 88.28,
+      "target": 97.22,
+      "risk_usd": 10.04955001,
+      "notional_usd": 273.81,
+      "decision": {
+        "entry": 91.26,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 6)",
+            "time": "2026-12-16T14:46:22Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SNDK-5Min",
+            "time": "2026-12-16T15:10:57Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SNDK-1Min",
+            "time": "2026-12-16T15:10:59Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "SNDK",
+            "time": "2026-12-16T15:11:09Z"
+          },
+          {
+            "kind": "news",
+            "ref": "SNDK news 145521949",
+            "time": "2026-12-16T15:11:01Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "SNDK Form 4 0001242648-26-000077",
+            "time": "2026-12-16T15:11:02Z"
+          }
+        ],
+        "reason": "catalyst: other (analyst price-target change, news 145521949 of 2026-12-16 09:32 ET; the only filing in 7 days is a Form 4 of 2026-12-09, accession 0001242648-26-000077; no halt, offering, deal, legal item or earnings to come was found). Opening-range breakout: range 09:30-09:45 high 89.53, low 87.04 on 168k, 131k and 136k IEX shares. The 10:00 bar was the first close above the range high (90.17, its high, on 106k); the 10:05 bar held above it (low 90.01, close 90.915, high 91.29) and the 1-minute bars to 10:09 show no rejected bar. Entered one bar late (logged as a departure). Entry is the ask of the 10:11:10 quote, 91.26, spread 5 cents. Stop 88.28 is the opening-range midpoint 88.285 rounded down. Target is entry plus twice the risk of 2.98.",
+        "stop": 88.28,
+        "symbol": "SNDK",
+        "target": 97.22,
+        "written_at": "2026-12-16T15:11:22Z"
+      }
+    },
+    {
+      "seq": 127,
+      "ts_utc": "2026-12-16T15:13:13.403898+00:00",
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "symbol": "FLNC",
+      "qty": 47,
+      "entry": 6.08,
+      "stop": 5.88,
+      "target": 6.48,
+      "risk_usd": 10.00450001,
+      "notional_usd": 286.23,
+      "decision": {
+        "entry": 6.08,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 25 (rank 12)",
+            "time": "2026-12-16T15:12:07Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "FLNC-5Min",
+            "time": "2026-12-16T15:12:47Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "FLNC-1Min",
+            "time": "2026-12-16T15:12:56Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "FLNC",
+            "time": "2026-12-16T15:12:58Z"
+          },
+          {
+            "kind": "news",
+            "ref": "FLNC news, 0 articles",
+            "time": "2026-12-16T15:12:46Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "FLNC Form 4 0001104659-26-137460, 0001104659-26-136327",
+            "time": "2026-12-16T15:12:47Z"
+          }
+        ],
+        "reason": "catalyst: none (no news in 24 hours; the only filings in 7 days are two Form 4s, accessions 0001104659-26-137460 of 2026-12-15 and 0001104659-26-136327 of 2026-12-10; no halt, offering, deal, legal item or earnings to come was found). Level setup: the 10:05 5-minute bar closed at 6.08, above the session high 5.935 set by the 10:00 bar, on 42k IEX shares, the heaviest bar of the day (range bars 17k, 4k, 7k; opening-range high 5.70 was first closed above at 09:45). The 1-minute bars 10:09 to 10:11 hold 6.075 to 6.12 with no rejected bar. Entry is the ask of the 10:12:58 quote, 6.08, spread 2 cents. Stop 5.88 is one cent under the low of the trigger bar, 5.89 (a departure from the range midpoint, logged). Target is entry plus twice the risk of 0.20.",
+        "stop": 5.88,
+        "symbol": "FLNC",
+        "target": 6.48,
+        "written_at": "2026-12-16T15:13:10Z"
+      }
+    },
+    {
+      "seq": 132,
+      "ts_utc": "2026-12-16T15:16:41.761919+00:00",
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "symbol": "BE",
+      "qty": 2,
+      "entry": 191.0,
+      "stop": 186.14,
+      "target": 200.72,
+      "risk_usd": 9.955150015,
+      "notional_usd": 382.0,
+      "decision": {
+        "entry": 191.0,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 7, pre-open)",
+            "time": "2026-12-16T14:15:51Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "BE-5Min",
+            "time": "2026-12-16T15:15:36Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "BE-1Min",
+            "time": "2026-12-16T15:15:39Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "BE",
+            "time": "2026-12-16T15:16:14Z"
+          },
+          {
+            "kind": "news",
+            "ref": "BE news, 0 articles",
+            "time": "2026-12-16T15:15:40Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "BE filings, 0 in 7 days",
+            "time": "2026-12-16T15:15:41Z"
+          }
+        ],
+        "reason": "catalyst: none (no news in 24 hours and no filing in 7 days, read at 10:15; the gap has no item on record). Opening-range breakout: range 09:30-09:45 high 189.40, low 182.88 on 20k, 10k and 3k IEX shares. The 10:05 bar was the first close above the range high (190.345, its high, on 8.9k); the 10:10 bar held above it (low 189.69, close 190.48, on 10.2k, the heaviest bar since the open) and the 1-minute bars to 10:14 hold 189.69 to 191.35. Entered one bar after the trigger. Entry is the IEX ask 191.00; the IEX spread is wide (187.10 by 191.00, about 206 bps) while trades print at 190.3 to 190.5, so the ask is about 0.3% over the last trade and that cost is accepted. Stop 186.14 is the opening-range midpoint. Target is entry plus twice the risk of 4.86.",
+        "stop": 186.14,
+        "symbol": "BE",
+        "target": 200.72,
+        "written_at": "2026-12-16T15:16:38Z"
+      }
+    },
+    {
+      "seq": 143,
+      "ts_utc": "2026-12-16T16:51:49.269724+00:00",
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "symbol": "HOG",
+      "qty": 30,
+      "entry": 28.61,
+      "stop": 28.29,
+      "target": 29.25,
+      "risk_usd": 9.91385003,
+      "notional_usd": 858.3,
+      "decision": {
+        "entry": 28.61,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 25 (rank 23)",
+            "time": "2026-12-16T16:50:40Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "HOG-5Min",
+            "time": "2026-12-16T16:51:20Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "HOG-1Min",
+            "time": "2026-12-16T16:51:32Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SPY-5Min",
+            "time": "2026-12-16T16:50:25Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "HOG",
+            "time": "2026-12-16T16:51:33Z"
+          },
+          {
+            "kind": "news",
+            "ref": "HOG news 145521914",
+            "time": "2026-12-16T16:51:18Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "HOG Form 4 0000793952-26-000077, 8-K 0001104659-26-136089",
+            "time": "2026-12-16T16:51:19Z"
+          }
+        ],
+        "reason": "catalyst: other (news 145521914 of 2026-12-16 09:32 ET, a sponsorship partnership extended; filings in 7 days are a Form 4, accession 0000793952-26-000077, and an 8-K item 7.01 of 2026-12-10, accession 0001104659-26-136089; no halt, offering, merger deal, legal item or earnings to come was found). Level setup: the 11:45 5-minute bar closed at 28.565, its high, above the session high 28.36 of 11:20, on 5.4k IEX shares, the heaviest bar in the last hour, after an hour of higher lows from 28.06. SPY's 11:45 bar closed above its own opening-range high. The 1-minute bars 11:48 to 11:50 run 28.385 to 28.63 with no rejected bar. Entry is the ask of the 11:51:33 quote, 28.61, spread 4 cents. Stop 28.29 is under the trigger bar's low 28.305 (a departure from the range midpoint, logged). Target is entry plus twice the risk of 0.32.",
+        "stop": 28.29,
+        "symbol": "HOG",
+        "target": 29.25,
+        "written_at": "2026-12-16T16:51:47Z"
+      }
+    },
+    {
+      "seq": 150,
+      "ts_utc": "2026-12-16T18:41:00.016612+00:00",
+      "client_order_id": "dt-2026-12-16-5-ca7e04c4-168d-41c3-a6b9-968429721ad2",
+      "symbol": "AMD",
+      "qty": 1,
+      "entry": 447.84,
+      "stop": 440.67,
+      "target": 462.18,
+      "risk_usd": 9.86735003,
+      "notional_usd": 447.84,
+      "decision": {
+        "entry": 447.84,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 2, pre-open)",
+            "time": "2026-12-16T14:15:51Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "AMD-5Min",
+            "time": "2026-12-16T18:40:39Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "AMD-1Min",
+            "time": "2026-12-16T18:40:40Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SPY-5Min",
+            "time": "2026-12-16T18:40:23Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "AMD",
+            "time": "2026-12-16T18:40:44Z"
+          },
+          {
+            "kind": "news",
+            "ref": "AMD news 145610631, 145358966",
+            "time": "2026-12-16T18:40:41Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "AMD Form 144 0001950047-26-012292, 0001950047-26-012274, 0001950047-26-012150; Form 4 0000002488-26-000227, 0000002488-26-000225",
+            "time": "2026-12-16T18:40:43Z"
+          }
+        ],
+        "reason": "catalyst: other (news 145610631 of 2026-12-16, a commercial relationship with a consulting firm announced, not a merger or financing; news 145358966 and the filings of 7 days are insider-sale notices and Form 4s: Form 144 accessions 0001950047-26-012292, 0001950047-26-012274, 0001950047-26-012150 and Form 4 accessions 0000002488-26-000227, 0000002488-26-000225; no halt, offering, legal item or earnings to come was found). Opening-range breakout: range 09:30-09:45 high 445.66, low 435.69 on 73k, 29k and 37k IEX shares. The 13:35 bar is the first close above the range high all day (446.13, high 446.325) on 26k shares, five times any bar of the hour before it; SPY's 13:35 bar closed at its session high. The 1-minute bars 13:36 to 13:39 run 443.875 to 446.325; the 13:39 bar dipped to 444.04 and closed at 446.13, so no rejection held. Entry is the ask of the 13:40:43 quote, 447.84, spread 72 cents (16 bps). Stop 440.67 is the opening-range midpoint 440.675 rounded down. Target is entry plus twice the risk of 7.17.",
+        "stop": 440.67,
+        "symbol": "AMD",
+        "target": 462.18,
+        "written_at": "2026-12-16T18:40:57Z"
+      }
+    },
+    {
+      "seq": 154,
+      "ts_utc": "2026-12-16T18:50:50.350316+00:00",
+      "client_order_id": "dt-2026-12-16-6-e6dd4b1e-4492-4930-ae46-eb61d66ea312",
+      "symbol": "ON",
+      "qty": 9,
+      "entry": 65.08,
+      "stop": 64.05,
+      "target": 67.14,
+      "risk_usd": 9.833200035,
+      "notional_usd": 585.72,
+      "decision": {
+        "entry": 65.08,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 25 (rank 15)",
+            "time": "2026-12-16T15:12:07Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "ON-5Min",
+            "time": "2026-12-16T18:50:33Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "ON-1Min",
+            "time": "2026-12-16T18:50:34Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "ON",
+            "time": "2026-12-16T18:50:37Z"
+          },
+          {
+            "kind": "news",
+            "ref": "ON news, 0 articles",
+            "time": "2026-12-16T18:50:36Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "ON filings, 0 in 7 days",
+            "time": "2026-12-16T18:50:36Z"
+          }
+        ],
+        "reason": "catalyst: none (no news in 24 hours and no filing in 7 days, read at 13:50; no halt, offering, deal, legal item or earnings to come was found). Opening-range breakout: range 09:30-09:45 high 64.43, low 63.67 on 16k, 11k and 14k IEX shares. The 13:45 bar is the first close above the range high all day (65.00, high 65.01) on 15.4k shares, about twice the two bars before it and the heaviest since the open; the 1-minute bars 13:46 to 13:49 each close higher, none rejected. AMD broke its own range ten minutes earlier and SPY is at its session high. Entry is the ask of the 13:50:38 quote, 65.08 (bid 64.72). Stop 64.05 is the opening-range midpoint. Target is entry plus twice the risk of 1.03.",
+        "stop": 64.05,
+        "symbol": "ON",
+        "target": 67.14,
+        "written_at": "2026-12-16T18:50:47Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 123,
+      "ts_utc": "2026-12-16T15:11:24.693614+00:00",
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "symbol": "SNDK",
+      "side": "buy",
+      "qty": 3,
+      "est_price": 91.26,
+      "sent_as": "bracket",
+      "stop_price": 88.28,
+      "target_price": 97.22
+    },
+    {
+      "seq": 128,
+      "ts_utc": "2026-12-16T15:13:13.406045+00:00",
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "symbol": "FLNC",
+      "side": "buy",
+      "qty": 47,
+      "est_price": 6.08,
+      "sent_as": "bracket",
+      "stop_price": 5.88,
+      "target_price": 6.48
+    },
+    {
+      "seq": 133,
+      "ts_utc": "2026-12-16T15:16:41.764108+00:00",
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "symbol": "BE",
+      "side": "buy",
+      "qty": 2,
+      "est_price": 191.0,
+      "sent_as": "bracket",
+      "stop_price": 186.14,
+      "target_price": 200.72
+    },
+    {
+      "seq": 144,
+      "ts_utc": "2026-12-16T16:51:49.272439+00:00",
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "symbol": "HOG",
+      "side": "buy",
+      "qty": 30,
+      "est_price": 28.61,
+      "sent_as": "bracket",
+      "stop_price": 28.29,
+      "target_price": 29.25
+    },
+    {
+      "seq": 151,
+      "ts_utc": "2026-12-16T18:41:00.019174+00:00",
+      "client_order_id": "dt-2026-12-16-5-ca7e04c4-168d-41c3-a6b9-968429721ad2",
+      "symbol": "AMD",
+      "side": "buy",
+      "qty": 1,
+      "est_price": 447.84,
+      "sent_as": "bracket",
+      "stop_price": 440.67,
+      "target_price": 462.18
+    },
+    {
+      "seq": 155,
+      "ts_utc": "2026-12-16T18:50:50.351991+00:00",
+      "client_order_id": "dt-2026-12-16-6-e6dd4b1e-4492-4930-ae46-eb61d66ea312",
+      "symbol": "ON",
+      "side": "buy",
+      "qty": 9,
+      "est_price": 65.08,
+      "sent_as": "bracket",
+      "stop_price": 64.05,
+      "target_price": 67.14
+    },
+    {
+      "seq": 168,
+      "ts_utc": "2026-12-16T20:55:50.518061+00:00",
+      "client_order_id": "dt-2026-12-16-f-1-79021549-ca1a-4685-99fc-4aa109cd315f",
+      "symbol": "AMD",
+      "side": "sell",
+      "qty": 1,
+      "est_price": 447.5,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    },
+    {
+      "seq": 170,
+      "ts_utc": "2026-12-16T20:55:50.875268+00:00",
+      "client_order_id": "dt-2026-12-16-f-2-89b12fbf-593b-49e8-bc9a-0eaa57b310eb",
+      "symbol": "ON",
+      "side": "sell",
+      "qty": 9,
+      "est_price": 65.09,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    }
+  ],
+  "fills": [
+    {
+      "seq": 125,
+      "ts_utc": "2026-12-16T15:11:26.265688+00:00",
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "symbol": "SNDK",
+      "side": "buy",
+      "qty": 2.0,
+      "price": 91.28,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 126,
+      "ts_utc": "2026-12-16T15:11:35.687720+00:00",
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "symbol": "SNDK",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 91.28999900000002,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 130,
+      "ts_utc": "2026-12-16T15:13:14.954506+00:00",
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "symbol": "FLNC",
+      "side": "buy",
+      "qty": 5.0,
+      "price": 6.09,
+      "leg": null,
+      "n": 3
+    },
+    {
+      "seq": 131,
+      "ts_utc": "2026-12-16T15:13:43.932389+00:00",
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "symbol": "FLNC",
+      "side": "buy",
+      "qty": 42.0,
+      "price": 6.090000000000001,
+      "leg": null,
+      "n": 4
+    },
+    {
+      "seq": 135,
+      "ts_utc": "2026-12-16T15:16:43.626255+00:00",
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "symbol": "BE",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 190.27,
+      "leg": null,
+      "n": 5
+    },
+    {
+      "seq": 136,
+      "ts_utc": "2026-12-16T15:20:12.545449+00:00",
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "symbol": "BE",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 190.27,
+      "leg": null,
+      "n": 6
+    },
+    {
+      "seq": 137,
+      "ts_utc": "2026-12-16T15:40:11.891734+00:00",
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "symbol": "FLNC",
+      "side": "sell",
+      "qty": 47.0,
+      "price": 5.879149,
+      "leg": "stop_loss",
+      "n": 7
+    },
+    {
+      "seq": 139,
+      "ts_utc": "2026-12-16T16:00:11.715459+00:00",
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "symbol": "SNDK",
+      "side": "sell",
+      "qty": 3.0,
+      "price": 88.316667,
+      "leg": "stop_loss",
+      "n": 8
+    },
+    {
+      "seq": 141,
+      "ts_utc": "2026-12-16T16:10:11.833061+00:00",
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "symbol": "BE",
+      "side": "sell",
+      "qty": 2.0,
+      "price": 186.105,
+      "leg": "stop_loss",
+      "n": 9
+    },
+    {
+      "seq": 146,
+      "ts_utc": "2026-12-16T16:51:50.683096+00:00",
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "symbol": "HOG",
+      "side": "buy",
+      "qty": 29.0,
+      "price": 28.59,
+      "leg": null,
+      "n": 10
+    },
+    {
+      "seq": 147,
+      "ts_utc": "2026-12-16T16:55:12.666886+00:00",
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "symbol": "HOG",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 28.590000000000032,
+      "leg": null,
+      "n": 11
+    },
+    {
+      "seq": 148,
+      "ts_utc": "2026-12-16T18:05:11.746401+00:00",
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "symbol": "HOG",
+      "side": "sell",
+      "qty": 30.0,
+      "price": 28.280000000000005,
+      "leg": "stop_loss",
+      "n": 12
+    },
+    {
+      "seq": 153,
+      "ts_utc": "2026-12-16T18:41:02.176591+00:00",
+      "client_order_id": "dt-2026-12-16-5-ca7e04c4-168d-41c3-a6b9-968429721ad2",
+      "symbol": "AMD",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 447.5,
+      "leg": null,
+      "n": 13
+    },
+    {
+      "seq": 157,
+      "ts_utc": "2026-12-16T18:50:51.595697+00:00",
+      "client_order_id": "dt-2026-12-16-6-e6dd4b1e-4492-4930-ae46-eb61d66ea312",
+      "symbol": "ON",
+      "side": "buy",
+      "qty": 9.0,
+      "price": 65.09,
+      "leg": null,
+      "n": 14
+    },
+    {
+      "seq": 174,
+      "ts_utc": "2026-12-16T20:56:02.800920+00:00",
+      "client_order_id": "dt-2026-12-16-f-1-79021549-ca1a-4685-99fc-4aa109cd315f",
+      "symbol": "AMD",
+      "side": "sell",
+      "qty": 1.0,
+      "price": 458.45,
+      "leg": null,
+      "n": 15
+    },
+    {
+      "seq": 176,
+      "ts_utc": "2026-12-16T20:56:02.878606+00:00",
+      "client_order_id": "dt-2026-12-16-f-2-89b12fbf-593b-49e8-bc9a-0eaa57b310eb",
+      "symbol": "ON",
+      "side": "sell",
+      "qty": 9.0,
+      "price": 65.18,
+      "leg": null,
+      "n": 16
+    }
+  ],
+  "fill_count": 16,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:00",
+        "decisions": 3,
+        "dry_runs": 0,
+        "orders": 3,
+        "trades": 3,
+        "fills": 6,
+        "refusals": 0,
+        "account_fills": 3
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "11:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "13:30",
+        "decisions": 2,
+        "dry_runs": 0,
+        "orders": 2,
+        "trades": 2,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 2,
+        "trades": 0,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 6,
+      "dry_runs": 0,
+      "orders": 8,
+      "trades": 6,
+      "fills": 16,
+      "refusals": 0,
+      "account_fills": 12
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 8,
+      "orders_in_account": 8,
+      "foreign_candidates": 0,
+      "crypto_pot_orders": 9,
+      "coids_compared": 8
+    },
+    "ok": true,
+    "mismatches": []
+  },
+  "warnings": [],
+  "ok": true
+}
