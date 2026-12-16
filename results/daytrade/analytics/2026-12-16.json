@@ -1,0 +1,412 @@
+{
+  "date": "2026-12-16",
+  "day": {
+    "benchmark_return_pct": 0.675,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-16",
+    "pot_return_pct": -1.234,
+    "trades": 6,
+    "window_end_utc": "2026-12-16T20:50:00Z",
+    "window_start_utc": "2026-12-16T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "went on to enter after three bars calls exited 1 (APIError) at 09:18 New York, before the open",
+      "step": "12 When a command fails",
+      "time": "2026-12-16T14:31:39Z",
+      "why": "the same command exits 0 from 09:31; the failure came only while no regular-session bar of the day existed, so it says nothing about the data after the open"
+    },
+    {
+      "did": "entered SNDK about six minutes after its trigger bar (the 10:00 bar) closed, after the 10:05 bar had also closed above the range high",
+      "step": "5 Entry",
+      "time": "2026-12-16T15:11:22Z",
+      "why": "the watch command was moved to the background and its trigger line was read late; the 10:05 bar held above 90.01, the 1-minute bars show no rejection, and the spread is 5 cents"
+    },
+    {
+      "did": "ran scan --top 25, not --top 10, from 10:12",
+      "step": "3 Scan",
+      "time": "2026-12-16T15:12:06Z",
+      "why": "most of the top ten are skipped on news or have spreads of several hundred bps on IEX; a longer list is read for liquid names, and the owner said in the session he was surprised cash was idle"
+    },
+    {
+      "did": "FLNC level setup with the stop at 5.88, under the low of the 10:05 trigger bar (5.89), not the opening-range midpoint 5.59",
+      "step": "6 Exit plan",
+      "time": "2026-12-16T15:13:10Z",
+      "why": "the entry is a close above the session high 5.935, far above the range; a stop at the range midpoint would be 0.49 away and the target above 7.00, out of reach of the day so far"
+    },
+    {
+      "did": "from 11:10, enter only when the trigger bar's volume is above each range bar's or the heaviest of the last hour, and SPY's last closed 5-minute bar is not below its opening-range low",
+      "step": "5 Entry",
+      "time": "2026-12-16T16:10:42Z",
+      "why": "three entries of the morning (SNDK, FLNC, BE) all hit their stops within an hour while SPY drifted under its opening range; a stricter read by the session's judgment, not a rule"
+    },
+    {
+      "did": "HOG level setup with the stop at 28.29, under the low of the 11:45 trigger bar (28.305), not the opening-range midpoint 27.595",
+      "step": "6 Exit plan",
+      "time": "2026-12-16T16:51:47Z",
+      "why": "the entry is a close above the session high 28.36, a dollar above the range midpoint; the trigger bar's low is the level whose loss says the break failed"
+    },
+    {
+      "did": "ran ledger pull, daytrade_flatten.py once and ledger push at 15:55 New York, inside the hold",
+      "step": "11 Stop entering (flatten hold)",
+      "time": "2026-12-16T20:56:14Z",
+      "why": "the flatten task's two ledger records of 15:50 say outcome failed, code read_failed, and status still showed AMD and ON at flat_by plus five minutes; the task's step 6 says to pull and flatten once then; the push carries the flatten's records to the branch before the close"
+    },
+    {
+      "did": "the wake-up armed at 09:16 for 16:10 was removed at 16:02 after the post-close steps had run in the same turn",
+      "step": "11 Wake-up",
+      "time": "2026-12-16T21:01:47Z",
+      "why": "the session never left its turn, so the post-close steps ran at 16:00:49 without it; a second run of them would only repeat them"
+    }
+  ],
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over ALKS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ALKS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ABSI",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ABSI",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over CRTO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over CRTO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over STM",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over STM",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XENE",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XENE",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over AMBA",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over AMBA",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": -0.5188,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-16T14:18:19Z",
+      "symbol": "ASX"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T14:18:19Z",
+      "symbol": "ALKS"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T14:18:19Z",
+      "symbol": "ABSI"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T14:18:24Z",
+      "symbol": "CRTO"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": -0.651,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-16T14:18:24Z",
+      "symbol": "EXK"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": 0.7723,
+      "result_r": 2.0,
+      "seen_utc": "2026-12-16T14:47:10Z",
+      "symbol": "TRMB"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": -1.3933,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-16T14:47:10Z",
+      "symbol": "FRVO"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "offering",
+      "refusal_code": null,
+      "result_pct": 3.1747,
+      "result_r": 0.3952,
+      "seen_utc": "2026-12-16T15:12:06Z",
+      "symbol": "ORKA"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T15:12:55Z",
+      "symbol": "STM"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": -2.8015,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-16T15:12:55Z",
+      "symbol": "CRWV"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.8384,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-16T15:21:12Z",
+      "symbol": "CBRS"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 0.4463,
+      "result_r": 0.1204,
+      "seen_utc": "2026-12-16T17:00:37Z",
+      "symbol": "CDNA"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 2.8417,
+      "result_r": 2.0,
+      "seen_utc": "2026-12-16T18:25:37Z",
+      "symbol": "CLS"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "cap",
+      "refusal_code": null,
+      "result_pct": 0.4164,
+      "result_r": 0.1739,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "WDC"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "XENE"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.4298,
+      "result_r": 0.368,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "JBL"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "AMBA"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 1.2666,
+      "result_r": 0.8627,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "AXTI"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 2.1218,
+      "result_r": 2.0,
+      "seen_utc": "2026-12-16T20:00:29Z",
+      "symbol": "CRDO"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-16-1-22612b59-c542-4ebb-93b7-5c7e8e19109b",
+      "decision_to_order_seconds": 2.694,
+      "exit_kind": "stop",
+      "mae_r": -1.1165,
+      "mfe_r": 0.0988,
+      "order_to_fill_seconds": 1.572,
+      "quote_age_seconds": -0.387977,
+      "seconds_in_trade": 2925.45,
+      "spread_at_entry": 0.03,
+      "symbol": "SNDK"
+    },
+    {
+      "client_order_id": "dt-2026-12-16-2-29dfcda4-cb2a-4c2e-9cef-7bbfe9c24310",
+      "decision_to_order_seconds": 3.406,
+      "exit_kind": "stop",
+      "mae_r": -1.0,
+      "mfe_r": 0.0238,
+      "order_to_fill_seconds": 1.548,
+      "quote_age_seconds": 0.991035,
+      "seconds_in_trade": 1616.937,
+      "spread_at_entry": 0.01,
+      "symbol": "FLNC"
+    },
+    {
+      "client_order_id": "dt-2026-12-16-3-98c0497d-8e95-4b00-b0fc-27737b102c91",
+      "decision_to_order_seconds": 3.764,
+      "exit_kind": "stop",
+      "mae_r": -1.2663,
+      "mfe_r": 0.1065,
+      "order_to_fill_seconds": 1.862,
+      "quote_age_seconds": 3.01332,
+      "seconds_in_trade": 3208.207,
+      "spread_at_entry": 3.4,
+      "symbol": "BE"
+    },
+    {
+      "client_order_id": "dt-2026-12-16-4-f9fca4fa-9811-42fd-8623-59d59faeb572",
+      "decision_to_order_seconds": 2.272,
+      "exit_kind": "stop",
+      "mae_r": -1.15,
+      "mfe_r": 0.6667,
+      "order_to_fill_seconds": 1.411,
+      "quote_age_seconds": -0.009391,
+      "seconds_in_trade": 4401.063,
+      "spread_at_entry": 0.02,
+      "symbol": "HOG"
+    },
+    {
+      "client_order_id": "dt-2026-12-16-5-ca7e04c4-168d-41c3-a6b9-968429721ad2",
+      "decision_to_order_seconds": 3.019,
+      "exit_kind": "flatten",
+      "mae_r": -0.0029,
+      "mfe_r": 1.8887,
+      "order_to_fill_seconds": 2.157,
+      "quote_age_seconds": 0.543898,
+      "seconds_in_trade": 8100.624,
+      "spread_at_entry": 0.58,
+      "symbol": "AMD"
+    },
+    {
+      "client_order_id": "dt-2026-12-16-6-e6dd4b1e-4492-4930-ae46-eb61d66ea312",
+      "decision_to_order_seconds": 3.352,
+      "exit_kind": "flatten",
+      "mae_r": -0.5962,
+      "mfe_r": 0.3654,
+      "order_to_fill_seconds": 1.244,
+      "quote_age_seconds": -0.304744,
+      "seconds_in_trade": 7511.283,
+      "spread_at_entry": 0.03,
+      "symbol": "ON"
+    }
+  ]
+}
