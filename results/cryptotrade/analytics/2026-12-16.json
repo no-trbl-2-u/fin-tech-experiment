@@ -1,0 +1,263 @@
+{
+  "date": "2026-12-16",
+  "day": {
+    "benchmark_return_pct": -0.614,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-16",
+    "pot_return_pct": -1.405525,
+    "trades": 4,
+    "window_end_utc": "2026-12-16T21:00:00Z",
+    "window_start_utc": "2026-12-16T13:00:00Z"
+  },
+  "estimates": {
+    "best_named": 27,
+    "checks": 38,
+    "coins": 2,
+    "held": [
+      {
+        "at_utc": "2026-12-16T21:00:15Z",
+        "result_r": -0.0873,
+        "result_usd": -3.71,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      },
+      {
+        "at_utc": "2026-12-16T19:03:05Z",
+        "result_r": 0.0909,
+        "result_usd": 4.76,
+        "symbol": "ETH/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 18.7043
+  },
+  "missing": [
+    {
+      "field": "seconds_in_trade",
+      "where": "trade cdt-2026-12-16-4-e59e2752",
+      "why": "the position is not closed in the ledger"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-16-sell-9dfbb15f",
+      "why": "the trade was still open at the day's end, so it has no result yet"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.853,
+      "result_r": -1.3621,
+      "seen_utc": "2026-12-16T13:01:51Z",
+      "symbol": "UNI/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -2.443,
+      "result_r": -1.2507,
+      "seen_utc": "2026-12-16T13:01:51Z",
+      "symbol": "ARB/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.6959,
+      "result_r": -3.5239,
+      "seen_utc": "2026-12-16T13:01:51Z",
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.2218,
+      "result_r": -1.6828,
+      "seen_utc": "2026-12-16T13:01:51Z",
+      "symbol": "LINK/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.3573,
+      "result_r": -0.6858,
+      "seen_utc": "2026-12-16T20:24:22Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -1.4762,
+    "actual_result_usd": -28.11,
+    "difference_usd": 27.81,
+    "end_equity_usd": 1903.91,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.0156,
+    "shadow_result_usd": -0.3,
+    "start_at": "2026-12-16T13:00:15Z",
+    "start_equity_usd": 1904.21,
+    "trades": [
+      {
+        "at_utc": "2026-12-16T14:31:39Z",
+        "fee_usd": 1.5,
+        "kind": "buy",
+        "price": 43589.26,
+        "qty": 0.013764859,
+        "reason": "flush to 43218 on the day's higher volume, bought back within one bar; a bounce toward 43900-44000",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-16T15:08:13Z",
+        "fee_usd": 1.4867,
+        "kind": "sell",
+        "price": 43203.57,
+        "qty": 0.013764859,
+        "reason": "bar closed under the flush low 43218; the bounce idea is wrong",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-16T15:52:19Z",
+        "fee_usd": 3.0,
+        "kind": "buy",
+        "price": 42937.2,
+        "qty": 0.027947794,
+        "reason": "same reversal read as the real entry (hammer at 42613 on the day's volume, close above 42911) but larger and with no stop: I would hold through a retest",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-16T19:10:59Z",
+        "fee_usd": 3.0429,
+        "kind": "sell",
+        "price": 43550.5,
+        "qty": 0.027947794,
+        "reason": "BTC reached the 43550-43630 zone where the 14:30 bounce failed; taking the bounce I held for",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-16T19:51:05Z",
+        "fee_usd": 2.25,
+        "kind": "buy",
+        "price": 43727.73,
+        "qty": 0.020581905,
+        "reason": "range break above 43632 after the recovery; same read as the real entry, held without a stop",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-16T21:00:16Z",
+        "fee_usd": 2.2535,
+        "kind": "sell",
+        "price": 43795.945,
+        "qty": 0.020581905,
+        "reason": "end of the watched session: I would not hold unwatched",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [
+    {
+      "avg_entry": 1325.895,
+      "client_order_id": "cdt-2026-12-16-sell-9dfbb15f",
+      "hypothetical": true,
+      "hypothetical_exit_kind": "target",
+      "hypothetical_exit_price": 1345.0,
+      "hypothetical_r": 0.8606,
+      "hypothetical_usd": 8.42,
+      "quantity": 0.678036211,
+      "realized_r": 0.7915,
+      "realized_usd": 7.74,
+      "replacement": {
+        "client_order_id": "cdt-2026-12-16-4-e59e2752",
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": "BTC/USD",
+        "why": "the trade was still open at the day's end, so it has no result yet"
+      },
+      "sell_price": 1344.0,
+      "sell_time_utc": "2026-12-16T19:10:45Z",
+      "stop": 1311.5,
+      "symbol": "ETH/USD",
+      "target": 1345.0
+    }
+  ],
+  "trades": [
+    {
+      "client_order_id": "cdt-2026-12-16-1-2536389e",
+      "decision_to_order_seconds": 3.947,
+      "exit_kind": "stop",
+      "mae_r": -1.1328,
+      "mfe_r": 0.0,
+      "order_to_fill_seconds": 2.736,
+      "quote_age_seconds": 0.945,
+      "seconds_in_trade": 2481.858,
+      "spread_at_entry": 12.915,
+      "symbol": "BTC/USD"
+    },
+    {
+      "client_order_id": "cdt-2026-12-16-2-c7e04f1e",
+      "decision_to_order_seconds": 2.895,
+      "exit_kind": "stop",
+      "mae_r": -1.0195,
+      "mfe_r": 0.4,
+      "order_to_fill_seconds": 2.534,
+      "quote_age_seconds": 0.894,
+      "seconds_in_trade": 2141.141,
+      "spread_at_entry": 10.999,
+      "symbol": "BTC/USD"
+    },
+    {
+      "client_order_id": "cdt-2026-12-16-3-5419c7b5",
+      "decision_to_order_seconds": 2.829,
+      "exit_kind": "target",
+      "mae_r": -0.1175,
+      "mfe_r": 1.4301,
+      "order_to_fill_seconds": 2.457,
+      "quote_age_seconds": 2.827,
+      "seconds_in_trade": 1586.639,
+      "spread_at_entry": 0.433,
+      "symbol": "ETH/USD"
+    },
+    {
+      "client_order_id": "cdt-2026-12-16-4-e59e2752",
+      "decision_to_order_seconds": 2.301,
+      "exit_kind": "open",
+      "mae_r": -0.2812,
+      "mfe_r": 0.711,
+      "order_to_fill_seconds": 2.471,
+      "quote_age_seconds": 1.3,
+      "seconds_in_trade": null,
+      "spread_at_entry": 13.035,
+      "symbol": "BTC/USD"
+    }
+  ]
+}
