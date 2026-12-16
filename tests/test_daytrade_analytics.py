@@ -587,3 +587,33 @@ def test_a9_only_the_passed_over_symbols_are_asked_for_beyond_the_day(pworld):
     pworld.run()
     asked = {c[0] for c in pworld.bars.calls}
     assert {"DDD", "EEE", "GGG", "FFF"} <= asked and "SPY" in asked
+
+
+# ---- skip-fields: a passed-over record says what its candidate line said --------------------------------------------------------
+
+SKIPFIELDS_OLD_KEYS = {"symbol", "hypothetical", "exit_kind", "result_r", "result_pct"}
+SKIPFIELDS_NEW_KEYS = {"outcome", "reason", "refusal_code", "seen_utc"}
+
+
+def test_skipfields_each_record_carries_the_four_fields_of_its_candidate_line(pworld):
+    pworld.run()
+    by = {r["symbol"]: r for r in pworld.rec()["passed_over"]}
+    for r in by.values():
+        assert set(r) == SKIPFIELDS_OLD_KEYS | SKIPFIELDS_NEW_KEYS
+    pick = lambda r: {k: r[k] for k in SKIPFIELDS_NEW_KEYS}
+    seen = "2026-12-10T15:00:00Z"
+    assert pick(by["DDD"]) == {"outcome": "skipped", "reason": "no_setup", "refusal_code": None, "seen_utc": seen}
+    assert pick(by["EEE"]) == {"outcome": "refused", "reason": None, "refusal_code": "quote_stale", "seen_utc": seen}
+    assert pick(by["FFF"]) == {"outcome": "skipped", "reason": "spread", "refusal_code": None, "seen_utc": seen}
+    assert by["FFF"]["result_r"] is None                                   # a null result still says why it was passed over
+
+
+def test_skipfields_the_figures_are_what_they_were_without_the_fields(pworld):
+    pworld.run()
+    by = {r["symbol"]: {k: v for k, v in r.items() if k in SKIPFIELDS_OLD_KEYS} for r in pworld.rec()["passed_over"]}
+    assert by["DDD"] == {"symbol": "DDD", "hypothetical": True, "exit_kind": "target", "result_r": 2.0, "result_pct": 9.5238}
+    assert by["EEE"] == {"symbol": "EEE", "hypothetical": True, "exit_kind": "stop", "result_r": -1.0, "result_pct": -2.439}
+    assert by["GGG"] == {"symbol": "GGG", "hypothetical": True, "exit_kind": "flatten", "result_r": 0.5, "result_pct": 1.6667}
+    assert by["FFF"] == {"symbol": "FFF", "hypothetical": True, "exit_kind": "other", "result_r": None, "result_pct": None}
+    for r in by.values():
+        assert shapes.validate("passed_over", r) == r                      # the old shape of a record still validates

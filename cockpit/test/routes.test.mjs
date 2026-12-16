@@ -21,7 +21,7 @@ test("every route and upstream is GET, on one of the three hosts", () => {
 test("the routes of the design table are all there", () => {
   const paths = ROUTES.map((r) => r.path).sort();
   assert.deepEqual(paths, [
-    "/api/account-history", "/api/bars", "/api/bars-intraday", "/api/fees", "/api/health", "/api/ledger/crypto", "/api/ledger/etf",
+    "/api/account-history", "/api/analytics/crypto", "/api/analytics/stock", "/api/bars", "/api/bars-intraday", "/api/fees", "/api/health", "/api/ledger/crypto", "/api/ledger/etf",
     "/api/ledger/stock", "/api/live", "/api/loop-decisions", "/api/orders", "/api/real", "/api/stop-flag",
   ]);
 });
@@ -105,4 +105,30 @@ test("any other query key, or a key the route does not take, is refused", () => 
 
 test("the patterns are anchored", () => {
   for (const [k, re] of Object.entries(QUERY)) assert.ok(re.source.startsWith("^") && re.source.endsWith("$"), k);
+});
+
+test("the analytics routes accept no query key and read the day files of main, ten days", () => {
+  const want = { stock: "daytrade", crypto: "cryptotrade" };
+  for (const [track, dir] of Object.entries(want)) {
+    const r = routeFor(`/api/analytics/${track}`);
+    assert.deepEqual(r.query, []);
+    assert.equal(r.pollSec, 300);
+    assert.equal(r.upstreams.length, 1);
+    const [u] = r.upstreams;
+    assert.equal(u.host, "raw.githubusercontent.com");
+    assert.equal(u.path, `/${REPO}/main/results/${dir}/analytics/`);
+    assert.equal(u.days, 10);
+    assert.equal(u.keyed, false);
+    assert.equal(checkQuery(r, "from=2026-12-01").ok, false);
+    assert.equal(checkQuery(r, "day=2026-12-01").ok, false);
+  }
+});
+
+test("a days value that is not a small positive whole number is refused", () => {
+  for (const days of [0, -1, 1.5, 32, "10", NaN, null]) {
+    const bad = ROUTES.map((r) => (r.name === "analytics-stock" ? { ...r, upstreams: r.upstreams.map((u) => ({ ...u, days })) } : r));
+    assert.match(validateRoutes(bad).join("\n"), /days must be/, String(days));
+  }
+  const bad = ROUTES.map((r) => (r.name === "analytics-stock" ? { ...r, upstreams: r.upstreams.map((u) => ({ ...u, path: "/x/y.json" })) } : r));
+  assert.match(validateRoutes(bad).join("\n"), /analytics/);
 });

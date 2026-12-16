@@ -26,6 +26,8 @@ export const QUERY = Object.freeze({
   from: /^\d{4}-\d{2}-\d{2}$/, // a date
 });
 
+export const ANALYTICS_DAYS = 10;
+
 const ledger = (branch) => `/${REPO}/${branch}/ledger.jsonl`;
 
 // One route:
@@ -43,6 +45,10 @@ const ledger = (branch) => `/${REPO}/${branch}/ledger.jsonl`;
 //     pass      browser query key -> upstream query key, for the keys the browser may send
 //     symbols   "stock" or "crypto": which of the browser's symbols this upstream is asked for
 //     keyed     true when the broker key goes with the request
+//     days      only on a day-file upstream (the analytics routes): a whole number from 1 to 31. The path is then a fixed
+//               prefix that ends in "/analytics/", and the Worker asks for the last `days` UTC days, one file each
+//               (prefix + YYYY-MM-DD + ".json"). The date is the Worker's own clock, never the browser's: the route
+//               accepts no query key, so A10 holds unchanged. A day with no file (404) is left out of the answer.
 export const ROUTES = Object.freeze([
   {
     name: "live", path: "/api/live", method: "GET", query: [], pollSec: 30,
@@ -95,6 +101,10 @@ export const ROUTES = Object.freeze([
     name: "loop-decisions", path: "/api/loop-decisions", method: "GET", query: [], pollSec: 300,
     upstreams: [{ key: "decisions", method: "GET", host: "raw.githubusercontent.com", path: `/${REPO}/paper-config/log/decisions.jsonl`, fixed: {}, pass: {}, keyed: false }],
   },
+  ...[["stock", "daytrade"], ["crypto", "cryptotrade"]].map(([track, dir]) => ({
+    name: `analytics-${track}`, path: `/api/analytics/${track}`, method: "GET", query: [], pollSec: 300,
+    upstreams: [{ key: "days", method: "GET", host: "raw.githubusercontent.com", path: `/${REPO}/main/results/${dir}/analytics/`, days: ANALYTICS_DAYS, fixed: {}, pass: {}, keyed: false }],
+  })),
   {
     // 404 from upstream means the flag is not set (the Worker passes the status on; the page reads it as "not set")
     name: "stop-flag", path: "/api/stop-flag", method: "GET", query: [], pollSec: 60,
@@ -122,6 +132,10 @@ export function validateRoutes(routes = ROUTES) {
       if (!u || u.method !== "GET") bad.push(`${at}: method must be GET, not ${u && u.method}`);
       if (!u || !ALLOWED_HOSTS.includes(u.host)) bad.push(`${at}: host ${u && u.host} is not one of ${ALLOWED_HOSTS.join(", ")}`);
       if (!u || typeof u.path !== "string" || !u.path.startsWith("/")) bad.push(`${at}: path must start with /`);
+      if (u && u.days !== undefined) {
+        if (!Number.isInteger(u.days) || u.days < 1 || u.days > 31) bad.push(`${at}: days must be a whole number from 1 to 31`);
+        if (typeof u.path !== "string" || !u.path.endsWith("/analytics/")) bad.push(`${at}: a days upstream path must end in /analytics/`);
+      }
       for (const [from] of Object.entries((u && u.pass) || {})) {
         if (!(r.query || []).includes(from)) bad.push(`${at}: passes ${from}, which the route does not accept`);
       }

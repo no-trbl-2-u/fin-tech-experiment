@@ -168,13 +168,19 @@
   // The shape each panel's data must have before anything reads it. A panel that answered something else is treated as unreadable:
   // its data is dropped and its error says why, so it greys and names its route (the stamp's fail line) and the rest of the page draws.
   var SHAPE = { live: "object", orders: "array", fees: "array", "account-history": "object", bars: "object", "bars-intraday": "object",
-                "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "loop-decisions": "array" };
+                "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "loop-decisions": "array",
+                "analytics-stock": "object", "analytics-crypto": "object" };
   function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
   function shapeProblem(name, data) {
     var want = SHAPE[name];
     if (!want) return null;
     if (want === "array" && !Array.isArray(data)) return "expected a list";
     if (want === "object" && !isObj(data)) return "expected an object";
+    if (name === "analytics-stock" || name === "analytics-crypto") {
+      if (!Array.isArray(data.days)) return "days is not a list";
+      for (var i = 0; i < data.days.length; i++) if (!isObj(data.days[i]) || typeof data.days[i].date !== "string" || !isObj(data.days[i].file)) return "a day is not {date, file}";
+      return null;
+    }
     if (name === "live") {
       if (data.positions !== undefined && !Array.isArray(data.positions)) return "positions is not a list";
       if (data.openOrders !== undefined && !Array.isArray(data.openOrders)) return "openOrders is not a list";
@@ -217,7 +223,7 @@
    *    checks: core.reconcile(...) (41.8), real: core.realView(raw.real, now) (41.9) }
    *  TRACK = {key, ready, start, equity, pnl, sincePct (time-weighted), today, todayNote, dayStart, marked (core.mark),
    *    parts (core.pnlParts), estimatedFees, slippageMissing, problems, days, series [{x, y = equity - start}],
-   *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, limits (core.limitsView | null), positions [...],
+   *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, exposure (core.exposure rows, last 14 days | null; exposureError), skips ({ready, panel, days: [{date, file}] newest first}; stock and crypto only), limits (core.limitsView | null), positions [...],
    *    tape [rows], feed [decisions and refusals, newest first], events (core.events), chartDay ('YYYY-MM-DD'), ledger {ready, panel, lastRecordAt, lines},
    *    loop (etf only) {ready, last: the last line of /api/loop-decisions | null} }
    *  COMBINED = {ready, start, equity, today, pnl, sincePct, spy {ready, pnl, pct, rows, boughtOn, lastDay} , vsSpyPts,
@@ -225,7 +231,7 @@
   function assemble(panels, limits, nowMs, opts) {
     opts = opts || {};
     panels = guardShapes(panels || {});
-    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "stop-flag", "real", "health"]
+    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "analytics-stock", "analytics-crypto", "stop-flag", "real", "health"]
       .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
     var today = new Date(nowMs).toISOString().slice(0, 10);
     var live = dataOf(panels.live), orders = dataOf(panels.orders), feeRows = dataOf(panels.fees), bars = dataOf(panels.bars);
@@ -279,6 +285,8 @@
       var idSet = function (list) { var o = {}; list.forEach(function (e) { o[e.id] = true; }); return o; };
       T.events = core.events(own || [], ledgers[t] || [], { track: t });
       T.chartDay = chartDayOf(T.events, today);
+      // passed over: the day files of the last ten UTC days, newest first (the stock and crypto tracks only; the ETF track has no skip log)
+      if (t !== "etf") { var sk = dataOf(panels["analytics-" + t]); T.skips = { ready: sk !== null, panel: "analytics-" + t, days: sk ? sk.days : [] }; }
       if (own) T.tape = tapeRows(own, t, null, idSet(T.events));
       T.feed = ledgers[t] ? feedOf(t, ledgers[t], orders || [], T.events) : [];
       if (!own || T.start === null) { state.tracks[t] = T; return; }
@@ -294,6 +302,12 @@
       T.unmarked = m.positions.filter(function (p) { return !p.marked; }).map(function (p) { return p.symbol; });
       var days = core.days(own, fe, bars || {}, T.start, { from: state.range.from, to: today, ledger: ledgers[t] || [], takerBps: taker });
       T.days = days;
+      // money at work: the last 14 UTC days of core.exposure (a bad replay leaves the panel with a word, not a figure)
+      try {
+        var xs = limits && limits.crypto && limits.crypto.session_start && limits.crypto.session_end ? { start: limits.crypto.session_start, end: limits.crypto.session_end } : undefined;
+        var xFrom = addDays(today, -13) > state.range.from ? addDays(today, -13) : state.range.from;
+        T.exposure = core.exposure(own, fe, T.start, { track: t, from: xFrom, to: today, now: nowMs, ledger: ledgers[t] || [], takerBps: taker, session: xs });
+      } catch (e) { T.exposure = null; T.exposureError = "exposure: " + (e && e.message); }
       var row = null;
       days.forEach(function (r) { if (r.day === today) row = r; });
       if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
@@ -401,7 +415,7 @@
     if (VIEWS.indexOf(hash) < 0) hash = "overview";
     var def = viewFor(views, hash);
     var fail = function (what, e) { return '<p class="fail" role="alert">' + what + " could not be drawn: " + ui.esc(e && e.message ? e.message : String(e)) + "</p>"; };
-    var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100, range: opts.range, ui: opts.ui || { mode: {}, sym: {} } };   // range: 41.6, the trends chips
+    var ctx = { view: hash, track: trackOf(hash), width: opts.width || 1100, range: opts.range, ui: opts.ui || { mode: {}, sym: {}, skipDay: {} } };   // range: 41.6, the trends chips
     ctx.part = function (name) {
       var p = views[name];
       if (!p || typeof p.render !== "function") return "";
@@ -418,7 +432,7 @@
     var doc = win.document, views = win.CockpitViews || {}, Poller = win.CockpitPoller;
     var $ = function (s) { return doc.querySelector(s); };
     var limits = null, limitsError = null, arch = null, archPick = null, hash = "overview", lastBars = null, lastIntra = null, queued = false, prevView = null;
-    var uiState = { mode: {}, sym: {} };   // the session chart's two views and symbol chip, per track (marks chunk)
+    var uiState = { mode: {}, sym: {}, skipDay: {} };   // the session chart's two views and symbol chip, and the "Passed over" day, per track
     var reduce = win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     var poller = Poller.createPoller({
@@ -614,6 +628,13 @@
       if (!b || b.disabled || !b.closest("[data-session]")) return;
       var t = b.closest("[data-session]").getAttribute("data-session");
       if (b.hasAttribute("data-mode")) uiState.mode[t] = b.getAttribute("data-mode"); else uiState.sym[t] = b.getAttribute("data-sym");
+      draw(false);
+    });
+    // "Passed over": a day button picks that day's skip log (kept in uiState, so a poll's redraw keeps it)
+    doc.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("button[data-skip-day]");
+      if (!b || b.disabled) return;
+      uiState.skipDay[b.getAttribute("data-skip-track")] = b.getAttribute("data-skip-day");
       draw(false);
     });
     if (win.CockpitMarks) win.CockpitMarks.wire(win);

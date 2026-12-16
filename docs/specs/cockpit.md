@@ -27,9 +27,12 @@ The route table is `cockpit/src/routes.js` (`ROUTES`). That file is the source. 
 | `/api/live`, `/api/orders`, `/api/fees`, `/api/account-history` | Alpaca paper API | yes |
 | `/api/bars` | Alpaca market data | yes |
 | `/api/ledger/etf`, `/api/ledger/stock`, `/api/ledger/crypto`, `/api/loop-decisions`, `/api/stop-flag` | `raw.githubusercontent.com` | no |
+| `/api/analytics/stock`, `/api/analytics/crypto` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/` and `main:results/cryptotrade/analytics/`, last 10 UTC days | no |
 | `/api/real` | the D1 table `real_money` | no (D1 binding `DB`) |
 | `/api/health` | none: `{commit, time, version}` | no |
 | any other path | a file of `cockpit/public/` | no |
+
+The analytics routes accept no query key. The ten dates are the Worker's own clock (today in UTC and the nine days before), never the browser's. They answer `{"days":[{"date":"YYYY-MM-DD","file":{...}}, ...]}`, newest first. A day with no file (404) is left out, so no session in ten days is `{"days":[]}`. Any other upstream failure, or a file that is not JSON, fails the whole route in the Worker's own words. The answer is kept for 5 minutes.
 
 Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`). Every other path is a static file.
 
@@ -40,6 +43,28 @@ Only `/api/*` reaches the Worker (`run_worker_first` in `cockpit/wrangler.jsonc`
 - `wrangler.jsonc` keeps `workers_dev: true`, `preview_urls: false`, no `routes`, no custom domain. A node test guards it (`cockpit/test/golive.test.mjs`).
 - `cockpit/public/` holds no data file but `limits.json` and `architecture.json`. The same test guards it.
 - The two secrets are set in Cloudflare and nowhere else. They are never a build variable, never in `wrangler.jsonc`, never in chat.
+
+## Money at work
+
+`core.exposure(orders, fees, startUsd, {track, from, to, now, ...})` says how much of a track's pot was invested, one row a day, from the broker's order list alone. "Invested" is the cost basis of the open positions from `replay`. No price is read, no route is added, the Worker is unchanged.
+
+- The window is 09:30 to 16:00 New York for the stock track (the regular session, daylight saving handled, not the entry window) and the UTC day for the ETF and crypto tracks. A crypto row also holds `session`: the same figures over 13:00 to 21:00 UTC. Today's window ends at `now`; a window that has not opened has no figure (`null`), not a zero.
+- A row: `day, windowStart, windowEnd, windowMs, partial, potUsd, avgInvestedUsd, peakInvestedUsd, inMarketShare, avgIdleUsd`. The average is time-weighted. The share is the part of the window with any position open. `potUsd` is cash plus cost basis at the window's start; idle is that less the average invested.
+- A position whose cost basis is under one cent is fee dust (a coin's buy fee is taken in the coin) and counts as closed.
+- A position carried in from before the window counts from its start.
+
+Each track view has a "Money at work" panel: the latest day's four figures (average invested in dollars and as a share of the pot, peak, time in market, average idle) and one bar a day for the last 14 days, bar height being average invested over the pot. Tests: `cockpit/test/exposure.test.mjs`, `cockpit/test/atwork.test.mjs`.
+
+## Passed over
+
+`core.passedOver(file)` reads the `passed_over` list of one day file of `/api/analytics/stock` or `/api/analytics/crypto` and returns `{date, rows, count, gained, sumR, withResult, forCash}`. A row is `{symbol, seenUtc, outcome, why, resultR, resultPct, exitKind, missing}`, in the file's own order.
+
+- `why` is the record's `reason`, else its `refusal_code`, else "No reason on record". The code is shown as the file has it.
+- A record with no `result_r` gets `missing`: the `why` sentence of the file's `missing` entry for `"passed_over " + symbol` (the first one, an entry for `result_r` first). The same symbol can be passed over twice and the file does not say which record, so each gets the first sentence.
+- `gained` counts `result_r > 0`. `sumR` adds the `result_r` that are not null. A null is no result, never a zero.
+- `forCash` counts `reason` "cap" and `refusal_code` "cash_short". Day files written before the skip log have no `outcome` key on any record. Then `forCash` is null and the header says the day's file holds no reasons.
+
+The stock and crypto track views have a "Passed over" panel after "Money at work". The ETF track has no skip log. The panel shows the latest day with a file. A row of buttons picks any of the last ten UTC days, with or without a file. A day with no file says "No skip log for this day". A line holds the symbol, the time seen, why it was passed and what it would have made in R and percent. The column head says hypothetical. The page keeps the pick in `uiState.skipDay` for each track, so a poll's redraw keeps it. The panel is a `ui.card` of its analytics panel, so it follows the live, stale and dead marks. A failed route shows "No answer from" and "No record yet", not "No skip log".
 
 ## Where the limits come from
 

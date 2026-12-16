@@ -6,6 +6,11 @@ the day), so a crypto pot buy's quantity may be up to the taker fee share (confi
 holds; a remainder inside that slack counts as nothing left. Cash is taken out at the fills' gross amounts: a posted
 crypto fee can leave the daily run's cash off by that fee, which its reconcile reports (a report only).
 
+The fee is taken at more decimals than an order's quantity has (QTY_STEP), and the pot sells its own floored
+quantity, so each round trip leaves under one step of the coin in the account and the remainders add up. The slack
+therefore also holds one step for each crypto pot order that filled anything, buy or sell (the paper run of
+2026-12-15 was refused over 0.000000001335 BTC left by three round trips: docs/experiments/fix-coin-remainder-2026-12-15.md).
+
 ADR-0048 puts a second track's paper orders in the same Alpaca paper account. Their client order ids start
 with "dt-". The daily run reconciles, sizes and limit-checks against the account, so what the other track did
 (cash, positions, open orders, equity) would read as the daily ledger's own. `exclude_daytrade(client)` wraps
@@ -42,6 +47,7 @@ PAGE = 500            # Alpaca's largest page of orders
 MAX_PAGES = 40        # 20,000 orders: more than this is not read, so the run stops rather than guess
 OPEN_ORDERS_PAGE = 50   # the adapter's open-order page: a list this long is returned whole so that it fails
 _EPS = 1e-9
+QTY_STEP = 1e-9       # Alpaca's crypto quantity step (9 decimals): the most one crypto pot order's rounding can leave
 
 
 def _query(real, **kw):
@@ -103,8 +109,8 @@ class Activity:
         sign = 1.0 if _status(order.side) == "buy" else -1.0
         sym, flow = _norm_symbol(order), -sign * filled * float(px)
         self.qty[sym] = self.qty.get(sym, 0.0) + sign * filled
-        if fee_share and sign > 0:
-            self.slack[sym] = self.slack.get(sym, 0.0) + filled * fee_share
+        if fee_share:      # a crypto pot order: the buy's coin fee, and one quantity step of rounding an order
+            self.slack[sym] = self.slack.get(sym, 0.0) + (filled * fee_share if sign > 0 else 0.0) + QTY_STEP
         self.cash += flow
         d = _date(getattr(order, "filled_at", None))
         if d is not None and d < today:
