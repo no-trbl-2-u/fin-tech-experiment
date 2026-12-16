@@ -1,0 +1,278 @@
+{
+  "date": "2026-12-15",
+  "day": {
+    "benchmark_return_pct": -1.3397,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-15",
+    "pot_return_pct": -0.078998,
+    "trades": 4,
+    "window_end_utc": "2026-12-15T20:50:00Z",
+    "window_start_utc": "2026-12-15T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "watch cycle (refresh, status, scan, quotes, bars) about every 10 minutes, not at every 5-minute bar",
+      "step": "10 Watch",
+      "time": "2026-12-15T14:51:36Z",
+      "why": "the scan list changes little bar to bar and most IEX quotes are too wide to enter; a 10-minute cycle keeps the session inside the allowance through the close"
+    },
+    {
+      "did": "GENI level setup (close above the session high 5.93) with the stop at 5.85, under the 11:40 bar low 5.86, not the opening-range midpoint 5.54",
+      "step": "6 Exit plan",
+      "time": "2026-12-15T16:55:37Z",
+      "why": "the price is 8% above the opening range; a stop at the range midpoint would be 0.45 away and size the trade to a handful of dollars of reward against a stale level, while the 11:40-11:45 base is the level the breakout left"
+    },
+    {
+      "did": "local status still showed ORCL after flat_by; did not run pull or daytrade_flatten.py in the hold; read the fetched daytrade-ledger branch instead (read-only), which holds the flatten task's flatten_run outcome flattened at 15:50 with nothing left",
+      "step": "task step 6 (flat_by plus five minutes)",
+      "time": "2026-12-15T20:51:46Z",
+      "why": "status reads the local ledger, which cannot hold the flatten task's records before a pull; the remote record shows the account flat, so a second flatten would only write the ledger during the hold"
+    },
+    {
+      "did": "ran the post-close steps at 16:00:44 in the same turn, without waiting for the 16:10 wake-up, and then removed the wake-up",
+      "step": "11 Wake-up",
+      "time": "2026-12-15T21:00:57Z",
+      "why": "the session was still awake at the close with a timed wait, so the wake-up was not needed; leaving it armed would have run the post-close steps twice"
+    }
+  ],
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over META",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over META",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over AMZN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over AMZN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over KOD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over KOD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over LFTO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over LFTO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -1.1043,
+      "result_r": -1.0,
+      "symbol": "TSLA"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -0.8409,
+      "result_r": -1.0,
+      "symbol": "CRWV"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "result_pct": 1.4926,
+      "result_r": 2.0,
+      "symbol": "NET"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "META"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "AMZN"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -2.4476,
+      "result_r": -1.0,
+      "symbol": "RLAY"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.6024,
+      "result_r": -0.3375,
+      "symbol": "CEG"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "KOD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -2.1782,
+      "result_r": -1.0,
+      "symbol": "MANE"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -0.9768,
+      "result_r": -1.0,
+      "symbol": "SYM"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -2.1062,
+      "result_r": -0.7254,
+      "symbol": "VSAT"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "IREN"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.4199,
+      "result_r": -0.3067,
+      "symbol": "CBRS"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.5317,
+      "result_r": -0.1967,
+      "symbol": "BB"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.2561,
+      "result_r": -0.1362,
+      "symbol": "TDW"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": 0.9549,
+      "result_r": 0.1512,
+      "symbol": "WOLF"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.7738,
+      "result_r": -0.1474,
+      "symbol": "CELC"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": 0.0,
+      "result_r": 0.0,
+      "symbol": "ILMN"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "result_pct": null,
+      "result_r": null,
+      "symbol": "LFTO"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-15-1-c116103d-ee13-4f44-ba23-dfd6a39fa798",
+      "decision_to_order_seconds": 2.922,
+      "exit_kind": "stop",
+      "mae_r": -1.0625,
+      "mfe_r": 0.0417,
+      "order_to_fill_seconds": 1.48,
+      "quote_age_seconds": 0.493925,
+      "seconds_in_trade": 2934.348,
+      "spread_at_entry": 0.01,
+      "symbol": "SKYD"
+    },
+    {
+      "client_order_id": "dt-2026-12-15-2-c6e98c07-ec5d-4909-865d-17dc00740991",
+      "decision_to_order_seconds": 2.797,
+      "exit_kind": "target",
+      "mae_r": -0.3333,
+      "mfe_r": 2.2917,
+      "order_to_fill_seconds": 1.551,
+      "quote_age_seconds": -0.365873,
+      "seconds_in_trade": 4580.57,
+      "spread_at_entry": 0.01,
+      "symbol": "GENI"
+    },
+    {
+      "client_order_id": "dt-2026-12-15-3-874e2202-0a9d-4e35-bff3-5c3d8c87bdf0",
+      "decision_to_order_seconds": 4.001,
+      "exit_kind": "flatten",
+      "mae_r": -0.395,
+      "mfe_r": 0.174,
+      "order_to_fill_seconds": 1.63,
+      "quote_age_seconds": -0.349618,
+      "seconds_in_trade": 14067.725,
+      "spread_at_entry": 0.66,
+      "symbol": "ORCL"
+    },
+    {
+      "client_order_id": "dt-2026-12-15-4-7fdde655-1d56-4085-9c31-282dee8bab50",
+      "decision_to_order_seconds": 3.441,
+      "exit_kind": "stop",
+      "mae_r": -1.1672,
+      "mfe_r": 0.0269,
+      "order_to_fill_seconds": 1.634,
+      "quote_age_seconds": 1.211118,
+      "seconds_in_trade": 9881.906,
+      "spread_at_entry": 0.01,
+      "symbol": "OCUL"
+    }
+  ]
+}

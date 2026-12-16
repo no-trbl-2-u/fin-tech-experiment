@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "session_date": "2026-12-15",
-  "generated_at": "2026-12-15T21:00:35Z",
+  "generated_at": "2026-12-15T21:01:15Z",
   "paper_only": true,
   "broker": "alpaca_paper_dt",
   "ledger": {
@@ -12,7 +12,7 @@
   },
   "pot": {
     "ok": true,
-    "as_of": "2026-12-15T21:00:35Z",
+    "as_of": "2026-12-15T21:01:15Z",
     "pot_usd": 2000.0,
     "cash": 2009.910002,
     "equity": 2009.910002,
