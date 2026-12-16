@@ -172,6 +172,53 @@ def test_a_refused_order_is_not_expected_in_the_account():
     assert build(recs, orders=[])["reconciled"] is True
 
 
+def test_a_send_alpaca_never_received_is_not_expected_in_the_account():
+    # 2026-12-15: 114 missing_in_account, all sends of 2026-12-13 and 14 that raised and ended not_received
+    recs = [order("2026-12-11T14:00:00+00:00", "cdt-9-stop", "BTC/USD", "sell", "0.02"),
+            rec("2026-12-11T14:00:01+00:00", "note", client_order_id="cdt-9-stop", msg="submit outcome unknown",
+                error="APIError"),
+            rec("2026-12-11T14:30:00+00:00", "note", client_order_id="cdt-9-stop", msg="order_final",
+                status="not_received", order_id=None, filled_qty=0.0)]
+    assert build(recs, orders=[])["reconciled"] is True
+    unknown = recs[:2]                                    # still unknown: the account must say
+    assert [d["code"] for d in build(unknown, orders=[])["reconcile"]["differences"]] == ["missing_in_account"]
+
+
+def test_a_sale_floored_to_the_step_closes_the_trade_and_the_next_buy_is_a_new_trade():
+    # 2026-12-13 to 15 on crypto-ledger: 0.0206954 bought, 0.020643661 sold (the held 0.0206436615 floored)
+    recs = [order("2026-12-11T13:40:00+00:00", "cdt-a", "BTC/USD", "buy", "0.0206954"),
+            fill("2026-12-11T13:40:01+00:00", "cdt-a", "BTC/USD", "buy", "0.0206954", "47886.078"),
+            fill("2026-12-11T13:50:00+00:00", "cdt-a-flat", "BTC/USD", "sell", "0.020643661", "47754.51"),
+            order("2026-12-11T15:55:00+00:00", "cdt-b", "BTC/USD", "buy", "0.021423979"),
+            fill("2026-12-11T15:55:01+00:00", "cdt-b", "BTC/USD", "buy", "0.021423979", "45126.788")]
+    rows = build(recs)["trades"]
+    assert [(r["client_order_id"], r["outcome"]) for r in rows] == [("cdt-a", "flatten"), ("cdt-b", "open")]
+    assert rows[1]["entry_price"] == pytest.approx(45126.788)
+
+
+def test_a_trades_stop_is_the_one_placed_after_its_buy_never_an_earlier_trades():
+    recs = [order("2026-12-11T13:40:00+00:00", "cdt-a", "BTC/USD", "buy", "0.02"),
+            fill("2026-12-11T13:40:01+00:00", "cdt-a", "BTC/USD", "buy", "0.02", "48000"),
+            rec("2026-12-11T13:40:02+00:00", "stop_placed", client_order_id="cdt-a-stop", symbol="BTC/USD",
+                stop_price="47660"),
+            fill("2026-12-11T13:50:00+00:00", "cdt-a-stop", "BTC/USD", "sell", "0.01995", "47660"),
+            order("2026-12-11T15:55:00+00:00", "cdt-b", "BTC/USD", "buy", "0.02"),
+            fill("2026-12-11T15:55:01+00:00", "cdt-b", "BTC/USD", "buy", "0.02", "45126.788"),
+            rec("2026-12-11T15:55:02+00:00", "stop_placed", client_order_id="cdt-b-stop", symbol="BTC/USD",
+                stop_price="44860"),
+            rec("2026-12-11T16:30:00+00:00", "stop_placed", client_order_id="cdt-b-stop2", symbol="BTC/USD",
+                stop_price="45000")]
+    rows = build(recs)["trades"]
+    assert [r["stop"] for r in rows] == [47660.0, 44860.0]
+
+
+def test_a_sale_short_by_more_than_a_step_leaves_the_trade_open():
+    recs = [order("2026-12-11T13:40:00+00:00", "cdt-a", "BTC/USD", "buy", "0.02"),
+            fill("2026-12-11T13:40:01+00:00", "cdt-a", "BTC/USD", "buy", "0.02", "47886.078"),
+            fill("2026-12-11T13:50:00+00:00", "cdt-a-x", "BTC/USD", "sell", "0.01", "47754.51")]
+    assert [r["outcome"] for r in build(recs)["trades"]] == ["open"]
+
+
 def test_spy_and_btc_held_over_the_same_dates():
     rep = build()
     assert rep["start_date"] == "2026-12-10"

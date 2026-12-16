@@ -18,6 +18,10 @@ sentence); any one makes the record `ok: false` and the script exit non-zero:
   account_order_not_in_ledger a `dt-` order of the day the pot's ledger holds no order record for
   foreign_order               an order of the day held by neither track's ledger (not `dt-`, not in the daily ledger)
   daily_ledger_unreadable     there are orders to place in the daily ledger and it cannot be read or verified
+
+An order of the crypto pot (spec 37, the client order id prefix dt_filter.CRYPTO_PREFIX) is the other day-trading track's, reconciled by its own
+report: it is counted (checked.crypto_pot_orders) and never placed in the daily ledger or called foreign (the flatten
+run of 2026-12-14 and 2026-12-15 exited 1 with daily_ledger_unreadable over cdt- orders alone).
   buy_qty_mismatch, sell_qty_mismatch      shares the ledger's fills and the account's fills disagree on, per order
   buy_value_mismatch, sell_value_mismatch  dollars (quantity x price) they disagree on by more than a cent, per order
   position_mismatch           the pot's open position in a symbol is not the account's `dt-` net position
@@ -34,6 +38,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from engine import alpaca_adapter as aa
+from engine.dt_filter import CRYPTO_PREFIX     # spec 37: the crypto pot's orders, in the same paper account
 from engine.daytrade import pot as potmod
 
 NY = ZoneInfo("America/New_York")
@@ -271,7 +276,7 @@ def _reconcile(records, cfg, day, tables, ids, account_views, account_error, dai
     prefix = cfg.client_order_id_prefix
     day_orders = {o["client_order_id"]: o for o in tables["orders"]}
     checked = {"orders_in_ledger": len(day_orders), "orders_in_account": None, "foreign_candidates": None,
-               "coids_compared": 0}
+               "crypto_pot_orders": None, "coids_compared": 0}
     out = {"account_read": account_views is not None, "error_type": None, "account_positions": None,
            "daily_ledger": daily, "checked": checked}
     if account_views is None:
@@ -327,8 +332,10 @@ def _reconcile(records, cfg, day, tables, ids, account_views, account_error, dai
                     mm.append(_mm("position_mismatch", None, f"the pot holds {held.get(sym, 0.0):g} {sym}; the "
                                   f"account's dt- orders net to {net.get(sym, 0.0):g}", sym, held.get(sym, 0.0),
                                   net.get(sym, 0.0)))
-        cands = [v for v in parents if not v["client_order_id"].startswith(prefix) and v["submitted_at"] is not None
-                 and ny_date(v["submitted_at"]) == day]
+        others = [v for v in parents if not v["client_order_id"].startswith(prefix) and v["submitted_at"] is not None
+                  and ny_date(v["submitted_at"]) == day]
+        checked["crypto_pot_orders"] = sum(1 for v in others if v["client_order_id"].startswith(CRYPTO_PREFIX))
+        cands = [v for v in others if not v["client_order_id"].startswith(CRYPTO_PREFIX)]
         checked["foreign_candidates"] = len(cands)
         if cands and not daily["read"]:
             mm.append(_mm("daily_ledger_unreadable", None, "the account holds orders that are not dt- orders and the "

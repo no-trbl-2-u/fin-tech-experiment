@@ -452,6 +452,19 @@ def test_mismatch_daily_ledger_unreadable_when_there_is_an_order_to_place(tmp_pa
     assert mismatch(w.record(), "foreign_order") == []                 # it cannot tell, so it does not guess
 
 
+def test_crypto_pot_orders_alone_need_no_daily_ledger_and_are_not_foreign(tmp_path):
+    # 2026-12-14 and 2026-12-15: the flatten run exited 1 with daily_ledger_unreadable over cdt- orders alone
+    coins = [order("cdt-2026-12-10-1-aa011547", "c1", "buy", "0.02", "0.02", "45000.00", symbol="BTC/USD",
+                   submitted=datetime.fromisoformat(at("15:00"))),
+             order("cdt-2026-12-10-1-aa011547-stop", "c2", "sell", "0.02", "0.02", "44800.00", symbol="BTC/USD",
+                   submitted=datetime.fromisoformat(at("15:30")))]
+    w = World(tmp_path, orders=[o for o in good_account() if o.client_order_id != DAILY_COID] + coins, daily=False)
+    code, _ = w.run()
+    rec = w.record()
+    assert code == 0 and rec["reconcile"]["mismatches"] == []
+    assert rec["reconcile"]["checked"]["crypto_pot_orders"] == 2 and rec["reconcile"]["checked"]["foreign_candidates"] == 0
+
+
 def test_a_missing_daily_ledger_is_fine_when_the_account_holds_no_other_order(tmp_path):
     w = World(tmp_path, orders=[o for o in good_account() if o.client_order_id != DAILY_COID], daily=False)
     code, _ = w.run()
