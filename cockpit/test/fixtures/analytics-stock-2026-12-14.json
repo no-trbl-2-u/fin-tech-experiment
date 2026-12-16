@@ -1,0 +1,223 @@
+{
+  "date": "2026-12-14",
+  "day": {
+    "benchmark_return_pct": -1.1939,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-14",
+    "pot_return_pct": -0.308001,
+    "trades": 2,
+    "window_end_utc": "2026-12-14T20:50:00Z",
+    "window_start_utc": "2026-12-14T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "re-armed the 16:10 wake-up at 09:56 and hold the session open with timed foreground waits between bars",
+      "step": "11 Wake-up",
+      "time": "2026-12-14T14:55:26Z",
+      "why": "the two wake-ups armed at 09:16 were no longer in the scheduler's list at 09:55, so a turn that ends cannot be trusted to be woken"
+    },
+    {
+      "did": "entered INCY on the second closed bar above the opening-range high (09:50 bar), not on the trigger bar (09:45 bar, closed 09:50)",
+      "step": "5 Entry",
+      "time": "2026-12-14T14:55:59Z",
+      "why": "INCY was not in the 09:45 scan and first appeared in the 09:55 rescan; the 09:50 bar held above the range high 122.89 with the session's largest volume"
+    },
+    {
+      "did": "watch cycle (refresh, status, scan, quotes, bars) every 10 minutes from 10:05, not at every 5-minute bar",
+      "step": "10 Watch",
+      "time": "2026-12-14T15:45:33Z",
+      "why": "the scan list is nearly unchanged bar to bar and most quotes are too wide to enter; a 10-minute cycle keeps the session inside the allowance through the close"
+    },
+    {
+      "did": "PRM level setup entered four bars after its trigger bar, with the stop at 32.48, under the 10:50 base low 32.49, instead of the opening-range midpoint 31.03",
+      "step": "6 Exit plan",
+      "time": "2026-12-14T16:15:59Z",
+      "why": "the quote was too wide to enter at the trigger (127 bps at 11:05) and only tightened at 11:15; with the midpoint stop the 2R target would be 37.6, 13% above the entry on a stock already up 17%, and the base low is the level whose loss would say the breakout failed"
+    },
+    {
+      "did": "at 15:55 status showed SKYD; ran pull, which brought the flatten task's records and showed the pot flat, and did not run daytrade_flatten.py",
+      "step": "task step 6 (flat_by plus five)",
+      "time": "2026-12-14T20:55:28Z",
+      "why": "the position was already sold by the flatten task; the local ledger was only behind, so a second flatten had nothing to close"
+    }
+  ],
+  "missing": [],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -4.5388,
+      "result_r": -1.0,
+      "symbol": "CRWV"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -4.6593,
+      "result_r": -1.0,
+      "symbol": "ORKA"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -2.0188,
+      "result_r": -1.0,
+      "symbol": "LNC"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -1.0891,
+      "result_r": -1.0,
+      "symbol": "TSLA"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": 0.7243,
+      "result_r": 0.2675,
+      "symbol": "BHF"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -1.5882,
+      "result_r": -1.0,
+      "symbol": "GEV"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -2.036,
+      "result_r": -0.6633,
+      "symbol": "CIEN"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -2.8816,
+      "result_r": -1.0,
+      "symbol": "NET"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -3.4154,
+      "result_r": -1.0,
+      "symbol": "TWST"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.2812,
+      "result_r": -0.0852,
+      "symbol": "INCY"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -1.8803,
+      "result_r": -1.0,
+      "symbol": "TH"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.0537,
+      "result_r": -0.0102,
+      "symbol": "RPD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -2.7101,
+      "result_r": -1.0,
+      "symbol": "CSCO"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.716,
+      "result_r": -0.1585,
+      "symbol": "VKTX"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -3.2472,
+      "result_r": -0.5966,
+      "symbol": "LSCC"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -1.1059,
+      "result_r": -0.2938,
+      "symbol": "SNPS"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.139,
+      "result_r": -0.0729,
+      "symbol": "SNOW"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.6079,
+      "result_r": -0.192,
+      "symbol": "CEG"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": 0.9328,
+      "result_r": 0.2876,
+      "symbol": "PFG"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.0976,
+      "result_r": -0.0176,
+      "symbol": "LQDA"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.2978,
+      "result_r": -0.2759,
+      "symbol": "FIGR"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-14-1-b9e3ae47-3d80-42c4-bb17-044f3c359ac1",
+      "decision_to_order_seconds": 2.781,
+      "exit_kind": "flatten",
+      "mae_r": -0.3182,
+      "mfe_r": 1.1591,
+      "order_to_fill_seconds": 1.405,
+      "quote_age_seconds": -0.197261,
+      "seconds_in_trade": 21073.795,
+      "spread_at_entry": 0.01,
+      "symbol": "SKYD"
+    },
+    {
+      "client_order_id": "dt-2026-12-14-2-6c1060d1-903d-488a-a855-3273201dcb06",
+      "decision_to_order_seconds": 2.984,
+      "exit_kind": "stop",
+      "mae_r": -1.1045,
+      "mfe_r": 0.403,
+      "order_to_fill_seconds": 2.208,
+      "quote_age_seconds": -0.25149,
+      "seconds_in_trade": 3370.359,
+      "spread_at_entry": 0.18,
+      "symbol": "PRM"
+    }
+  ]
+}

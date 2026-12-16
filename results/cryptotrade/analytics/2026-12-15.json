@@ -1,0 +1,181 @@
+{
+  "date": "2026-12-15",
+  "day": {
+    "benchmark_return_pct": -1.0145,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-15",
+    "pot_return_pct": -0.84186,
+    "trades": 0,
+    "window_end_utc": "2026-12-15T21:00:00Z",
+    "window_start_utc": "2026-12-15T13:00:00Z"
+  },
+  "estimates": {
+    "best_named": 39,
+    "checks": 50,
+    "coins": 2,
+    "held": [
+      {
+        "at_utc": "2026-12-15T21:00:29Z",
+        "result_r": -0.2614,
+        "result_usd": -8.39,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      },
+      {
+        "at_utc": "2026-12-15T18:05:33Z",
+        "result_r": -0.2852,
+        "result_usd": -4.4,
+        "symbol": "ETH/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 16.7869
+  },
+  "missing": [
+    {
+      "field": "realized_r",
+      "where": "sold_early cdt-2026-12-15-sell-95506ff6",
+      "why": "no readable stop below the entry in the decision, so R is not defined"
+    },
+    {
+      "field": "hypothetical_r",
+      "where": "sold_early cdt-2026-12-15-sell-95506ff6",
+      "why": "no readable stop below the entry in the decision, so R is not defined"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-15-sell-95506ff6",
+      "why": "no buy of the pot was filled after the sale that day"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -0.7216,
+      "result_r": -3.2313,
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.4301,
+      "result_r": -1.1384,
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -0.9688,
+      "result_r": -2.0536,
+      "symbol": "PAXG/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "result_pct": -0.6688,
+      "result_r": -1.5727,
+      "symbol": "ADA/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "result_pct": -0.9536,
+      "result_r": -2.0888,
+      "symbol": "LINK/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -0.8709,
+    "actual_result_usd": -16.84,
+    "difference_usd": 19.31,
+    "end_equity_usd": 1935.72,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": 0.1277,
+    "shadow_result_usd": 2.47,
+    "start_at": "2026-12-15T13:00:23Z",
+    "start_equity_usd": 1933.25,
+    "trades": [
+      {
+        "at_utc": "2026-12-15T15:23:53Z",
+        "fee_usd": 1.75,
+        "kind": "buy",
+        "price": 45014.8,
+        "qty": 0.015550441,
+        "reason": "15:15 bar was the day's largest volume at the low 44588.8 and price snapped back above 44990 within minutes; rebound trade toward 45350",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-15T18:11:12Z",
+        "fee_usd": 1.7726,
+        "kind": "sell",
+        "price": 45596.9,
+        "qty": 0.015550441,
+        "reason": "rebound target passed: BTC surged from 44970 to 45810 in two bars and pulled back to 45530; taking the gain",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-15T18:55:27Z",
+        "fee_usd": 1.75,
+        "kind": "buy",
+        "price": 45309.368,
+        "qty": 0.015449344,
+        "reason": "pullback to the broken range high 45236 held three bars (lows 45206, 45221, 45222) with volume returning on the 18:50 bar; buying the retest, cut under 45190",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-15T21:00:31Z",
+        "fee_usd": 1.7511,
+        "kind": "sell",
+        "price": 45337.9,
+        "qty": 0.015449344,
+        "reason": "end of the watched session: no one watches the book after 21:00 and it holds no stop, so closing the retest trade",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [
+    {
+      "avg_entry": 1409.46908693,
+      "client_order_id": "cdt-2026-12-15-sell-95506ff6",
+      "hypothetical": true,
+      "hypothetical_exit_kind": "stop",
+      "hypothetical_exit_price": 1429.96,
+      "hypothetical_r": null,
+      "hypothetical_usd": 9.15,
+      "quantity": 0.683413517,
+      "realized_r": null,
+      "realized_usd": -3.66,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "no buy of the pot was filled after the sale that day"
+      },
+      "sell_price": 1411.178,
+      "sell_time_utc": "2026-12-15T18:10:46Z",
+      "stop": 1429.96,
+      "symbol": "ETH/USD",
+      "target": 1473.28
+    }
+  ],
+  "trades": []
+}

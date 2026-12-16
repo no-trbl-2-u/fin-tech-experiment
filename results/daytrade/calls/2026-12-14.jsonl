@@ -10,12 +10,12 @@
 {"args": ["bars", "--timeframe", "--limit"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:39Z", "exit": 0, "fetched_at": "2026-12-14T14:45:38Z", "ms": 1317, "outcome": null, "start_utc": "2026-12-14T14:45:38Z"}
 {"args": ["news", "--hours"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:40Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 826, "outcome": null, "start_utc": "2026-12-14T14:45:39Z"}
 {"args": ["news", "--hours"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:40Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1064, "outcome": null, "start_utc": "2026-12-14T14:45:39Z"}
+{"args": ["bars", "--timeframe", "--limit"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:41Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1552, "outcome": null, "start_utc": "2026-12-14T14:45:39Z"}
 {"args": ["news", "--hours"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:41Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1046, "outcome": null, "start_utc": "2026-12-14T14:45:40Z"}
 {"args": ["news", "--hours"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:41Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1163, "outcome": null, "start_utc": "2026-12-14T14:45:40Z"}
 {"args": ["news", "--hours"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:41Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1094, "outcome": null, "start_utc": "2026-12-14T14:45:40Z"}
-{"args": ["bars", "--timeframe", "--limit"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:41Z", "exit": 0, "fetched_at": "2026-12-14T14:45:40Z", "ms": 1552, "outcome": null, "start_utc": "2026-12-14T14:45:39Z"}
-{"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:41Z", "ms": 1096, "outcome": null, "start_utc": "2026-12-14T14:45:41Z"}
 {"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:41Z", "ms": 1603, "outcome": null, "start_utc": "2026-12-14T14:45:40Z"}
+{"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:41Z", "ms": 1096, "outcome": null, "start_utc": "2026-12-14T14:45:41Z"}
 {"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:42Z", "ms": 1088, "outcome": null, "start_utc": "2026-12-14T14:45:41Z"}
 {"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:42Z", "ms": 1038, "outcome": null, "start_utc": "2026-12-14T14:45:41Z"}
 {"args": ["filings", "--days"], "command": "daytrade_data", "end_utc": "2026-12-14T14:45:42Z", "exit": 0, "fetched_at": "2026-12-14T14:45:42Z", "ms": 1162, "outcome": null, "start_utc": "2026-12-14T14:45:41Z"}
@@ -490,11 +490,19 @@
 {"args": ["status"], "command": "daytrade_order", "end_utc": "2026-12-14T20:32:04Z", "exit": 0, "fetched_at": "2026-12-14T20:32:03Z", "ms": 880, "outcome": null, "start_utc": "2026-12-14T20:32:03Z"}
 {"args": ["refresh"], "command": "daytrade_order", "end_utc": "2026-12-14T20:42:05Z", "exit": 0, "fetched_at": "2026-12-14T20:42:04Z", "ms": 1164, "outcome": "refreshed", "start_utc": "2026-12-14T20:42:04Z"}
 {"args": ["push"], "command": "daytrade_ledger", "end_utc": "2026-12-14T20:42:06Z", "exit": 0, "fetched_at": "2026-12-14T20:42:05Z", "ms": 628, "outcome": "nothing_new", "start_utc": "2026-12-14T20:42:05Z"}
+{"args": ["clock"], "command": "daytrade_data", "end_utc": "2026-12-14T20:45:28Z", "exit": 0, "fetched_at": "2026-12-14T20:45:28Z", "ms": 1111, "outcome": null, "start_utc": "2026-12-14T20:45:27Z"}
+{"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-14T20:45:30Z", "exit": 0, "fetched_at": "2026-12-14T20:45:28Z", "ms": 2037, "outcome": "updated", "start_utc": "2026-12-14T20:45:28Z"}
+{"args": [], "command": "daytrade_flatten", "end_utc": "2026-12-14T20:45:33Z", "exit": 0, "fetched_at": "2026-12-14T20:45:32Z", "ms": 721, "outcome": "too_early", "start_utc": "2026-12-14T20:45:32Z"}
+{"args": [], "command": "daytrade_flatten", "end_utc": "2026-12-14T20:51:00Z", "exit": 0, "fetched_at": "2026-12-14T20:50:05Z", "ms": 54239, "outcome": "flattened", "start_utc": "2026-12-14T20:50:05Z"}
 {"args": ["quote"], "command": "daytrade_data", "end_utc": "2026-12-14T20:50:15Z", "exit": 0, "fetched_at": "2026-12-14T20:50:14Z", "ms": 1201, "outcome": null, "start_utc": "2026-12-14T20:50:13Z"}
+{"args": ["push"], "command": "daytrade_ledger", "end_utc": "2026-12-14T20:51:04Z", "exit": 0, "fetched_at": "2026-12-14T20:51:01Z", "ms": 2724, "outcome": "pushed", "start_utc": "2026-12-14T20:51:01Z"}
 {"args": ["status"], "command": "daytrade_order", "end_utc": "2026-12-14T20:55:15Z", "exit": 0, "fetched_at": "2026-12-14T20:55:13Z", "ms": 1213, "outcome": null, "start_utc": "2026-12-14T20:55:13Z"}
 {"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-14T20:55:20Z", "exit": 0, "fetched_at": "2026-12-14T20:55:20Z", "ms": 715, "outcome": "updated", "start_utc": "2026-12-14T20:55:20Z"}
 {"args": ["status"], "command": "daytrade_order", "end_utc": "2026-12-14T20:55:21Z", "exit": 0, "fetched_at": "2026-12-14T20:55:20Z", "ms": 759, "outcome": null, "start_utc": "2026-12-14T20:55:20Z"}
 {"args": ["departures", "--step", "--did", "--why"], "command": "daytrade_order", "end_utc": "2026-12-14T20:55:28Z", "exit": 0, "fetched_at": "2026-12-14T20:55:28Z", "ms": 6, "outcome": "recorded", "start_utc": "2026-12-14T20:55:28Z"}
+{"args": [], "command": "daytrade_flatten", "end_utc": "2026-12-14T21:00:08Z", "exit": 0, "fetched_at": "2026-12-14T21:00:06Z", "ms": 1895, "outcome": "flat", "start_utc": "2026-12-14T21:00:06Z"}
+{"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-14T21:00:11Z", "exit": 0, "fetched_at": "2026-12-14T21:00:10Z", "ms": 773, "outcome": "same", "start_utc": "2026-12-14T21:00:10Z"}
+{"args": ["--date"], "command": "daytrade_report", "end_utc": "2026-12-14T21:00:13Z", "exit": 1, "fetched_at": null, "ms": 1169, "outcome": null, "start_utc": "2026-12-14T21:00:11Z"}
 {"args": ["clock"], "command": "daytrade_data", "end_utc": "2026-12-14T21:04:05Z", "exit": 0, "fetched_at": "2026-12-14T21:04:04Z", "ms": 1106, "outcome": null, "start_utc": "2026-12-14T21:04:03Z"}
 {"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-14T21:07:02Z", "exit": 0, "fetched_at": "2026-12-14T21:07:01Z", "ms": 781, "outcome": "same", "start_utc": "2026-12-14T21:07:01Z"}
 {"args": ["refresh"], "command": "daytrade_order", "end_utc": "2026-12-14T21:07:02Z", "exit": 0, "fetched_at": "2026-12-14T21:07:02Z", "ms": 491, "outcome": "refreshed", "start_utc": "2026-12-14T21:07:02Z"}

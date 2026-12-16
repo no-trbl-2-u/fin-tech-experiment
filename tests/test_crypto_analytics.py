@@ -487,3 +487,37 @@ def test_the_script_main_is_wrapped_and_logs_a_run_with_names_only(world, monkey
     shapes.validate("call", line)
     assert line["command"] == "crypto_analytics" and line["outcome"] == "written" and line["exit"] == 0
     assert "--date" in line["args"] and DAY not in f.read_text().split('"args"')[1].split('"end_utc"')[0]
+
+
+# ---- skip-fields: a passed-over record says what its candidate line said --------------------------------------------------------
+
+SKIPFIELDS_OLD_KEYS = {"symbol", "hypothetical", "exit_kind", "result_r", "result_pct"}
+SKIPFIELDS_NEW_KEYS = {"outcome", "reason", "refusal_code", "seen_utc"}
+
+
+def test_skipfields_each_record_carries_the_four_fields_of_its_candidate_line(world):
+    world.run()
+    by = {p["symbol"]: p for p in world.rec()["passed_over"]}
+    for p in by.values():
+        assert set(p) == SKIPFIELDS_OLD_KEYS | SKIPFIELDS_NEW_KEYS
+    pick = lambda p: {k: p[k] for k in SKIPFIELDS_NEW_KEYS}
+    assert pick(by["ADA/USD"]) == {"outcome": "skipped", "reason": "no_setup", "refusal_code": None,
+                                   "seen_utc": f"{DAY}T14:10:00Z"}
+    assert pick(by["XRP/USD"]) == {"outcome": "refused", "reason": None, "refusal_code": "price_moved",
+                                   "seen_utc": f"{DAY}T18:30:00Z"}
+    assert pick(by["LTC/USD"]) == {"outcome": "skipped", "reason": "spread", "refusal_code": None,
+                                   "seen_utc": f"{DAY}T15:00:00Z"}
+    assert by["LTC/USD"]["result_r"] is None                               # a null result still says why it was passed over
+
+
+def test_skipfields_the_figures_are_what_they_were_without_the_fields(world):
+    world.run()
+    by = {p["symbol"]: {k: v for k, v in p.items() if k in SKIPFIELDS_OLD_KEYS} for p in world.rec()["passed_over"]}
+    pnl = KEEP * 1.04 - 1.0
+    assert by["XRP/USD"] == {"symbol": "XRP/USD", "hypothetical": True, "exit_kind": "target",
+                             "result_r": round(pnl / 0.02, 4), "result_pct": round(pnl * 100, 4)}
+    assert by["ADA/USD"]["exit_kind"] == "stop" and by["ADA/USD"]["result_r"] == round((KEEP * 0.50 - 0.52) / 0.02, 4)
+    assert by["DOGE/USD"] == {"symbol": "DOGE/USD", "hypothetical": True, "exit_kind": "other", "result_r": None,
+                              "result_pct": None}
+    for p in by.values():
+        assert shapes.validate("passed_over", p) == p

@@ -108,3 +108,48 @@ def test_a_stock_pot_order_gets_no_fee_slack():
     c = Client([stock], [pos("QQQ", 9.99, 50.0, "us_equity")])
     with pytest.raises(AdapterError):
         view(c).get_all_positions()
+
+
+# -- the remainder below one quantity step (plan 37, chunk coin-remainder; the paper run of 2026-12-15) -----------
+# Alpaca takes a crypto buy's fee in the coin at more decimals than an order's quantity has (9). The pot sells its
+# own floored quantity, so each round trip leaves under one step (0.000000001) of the coin in the account, and the
+# remainders add up. The three BTC round trips below are the crypto ledger's own fills of 2026-12-11 to 2026-12-14:
+# their remainder was 0.000000001335, over the one fixed 1e-9 the view allowed, and the daily run was refused.
+RT_BTC = [("0.021375148", "0.02132171"), ("0.020654518", "0.020602881"), ("0.0206954", "0.020643661")]
+
+
+def round_trips(pairs, symbol="BTC/USD", price=46_000.0):
+    out = []
+    for i, (bought, sold) in enumerate(pairs, 1):
+        out.append(order(f"cdt-2026-12-1{i}-1-x", symbol, "buy", float(bought), float(bought), price))
+        out.append(order(f"cdt-2026-12-1{i}-f-1-x", symbol, "sell", float(sold), float(sold), price))
+    return out
+
+
+def test_round_trip_remainders_under_one_step_each_are_nothing_left():
+    c = Client(round_trips(RT_BTC), [pos("SPY", 2, 100.0, "us_equity")])
+    v = view(c)
+    assert [p.symbol for p in v.get_all_positions()] == ["SPY"]      # was: AdapterError, "does not list"
+    a = v.get_account()                                              # was: AdapterError, "no price"
+    assert float(a.equity) == pytest.approx(float(a.cash))
+
+
+def test_the_step_allowance_is_one_step_for_each_order_that_filled_and_no_more():
+    orders = round_trips(RT_BTC)
+    left = sum(float(b) - float(s) for b, s in RT_BTC)               # the fees in the coin and the remainders
+    slack = sum(float(b) for b, _ in RT_BTC) * FEE + len(orders) * dt_filter.QTY_STEP
+    assert left < slack
+    extra = order("cdt-2026-12-14-9-x", "BTC/USD", "buy", 0.00001, 0.00001, 46_000.0)   # 10,000 steps unexplained
+    c = Client(orders + [extra], [pos("SPY", 2, 100.0, "us_equity")])
+    with pytest.raises(AdapterError):
+        view(c).get_all_positions()
+    with pytest.raises(AdapterError):
+        view(c).get_account()
+
+
+def test_a_stock_pot_order_gets_no_step_allowance():
+    buy = order("dt-2026-12-14-1-x", "QQQ", "buy", 10, 10, 50.0, asset="us_equity")
+    sell = order("dt-2026-12-14-1-x-s", "QQQ", "sell", 9.999999998, 9.999999998, 50.0, asset="us_equity")
+    c = Client([buy, sell], [])
+    with pytest.raises(AdapterError):
+        view(c).get_all_positions()

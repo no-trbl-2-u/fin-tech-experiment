@@ -11,9 +11,9 @@
  * all are focusable buttons that open the reason sheet (views/why.js).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"), require("../marks.js"));
-  else { var v = factory(root.CockpitUI, root.CockpitChart, root.CockpitMarks); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
-})(typeof self !== "undefined" ? self : this, function (ui, chart, marks) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"), require("../marks.js"), require("../core.js"));
+  else { var v = factory(root.CockpitUI, root.CockpitChart, root.CockpitMarks, root.CockpitCore); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
+})(typeof self !== "undefined" ? self : this, function (ui, chart, marks, core) {
   "use strict";
 
   var esc = ui.esc, ALPACA = ["live", "orders", "fees", "bars"];
@@ -79,6 +79,77 @@
         '<p class="sub">Realized and unrealized are stated before fees and slippage; slippage is the fill price against the order’s reference price.</p>';
     }
     return ui.card(state, { names: ALPACA, title: "P&L in four parts", label: "Alpaca", body: body, cls: "fourparts", unreliable: T.problems.length > 0, attrs: ' data-parts="' + t + '"' });
+  }
+
+  /** "Money at work": the latest day's four figures of core.exposure and one bar a day (height = average invested over the pot). */
+  function figs(x, t) {
+    var has = x && isNum(x.avgInvestedUsd) && isNum(x.potUsd);
+    var cell = function (label, v) { return '<div class="xf"><span class="sub">' + label + "</span><b>" + (v === null ? esc(ui.NONE) : v) + "</b></div>"; };
+    if (!has) return '<div class="xfigs">' + cell("Average invested", null) + "</div>";
+    var of = x.potUsd > 0 ? " <span class=\"sub\">" + esc(ui.share(x.avgInvestedUsd / x.potUsd * 100, 0)) + " of the pot</span>" : "";
+    return '<div class="xfigs">' + cell("Average invested", esc(ui.money(x.avgInvestedUsd)) + of) + cell("Peak invested", esc(ui.money(x.peakInvestedUsd))) +
+      cell("Time in market", esc(ui.share(x.inMarketShare * 100, 0))) + cell("Average idle", esc(ui.money(x.avgIdleUsd))) + "</div>";
+  }
+  var XWIN = { etf: "the UTC day", stock: "09:30 to 16:00 New York", crypto: "the UTC day" };
+  function atWork(state, t) {
+    var T = state.tracks[t], rows = T.exposure, body;
+    if (!T.ready || !rows || !rows.length) body = "<p>" + ui.none() + "</p>" + (T.exposureError ? '<p class="fail" role="status">' + esc(T.exposureError) + "</p>" : "");
+    else {
+      var last = rows[rows.length - 1], sess = last.session;
+      body = '<div class="xhead sub">' + esc(last.day) + ", " + esc(XWIN[t]) + (last.partial ? ", to now" : "") + "</div>" + figs(last, t) +
+        (sess ? '<div class="xhead sub">the session, 13:00 to 21:00 UTC' + (sess.partial ? ", to now" : "") + "</div>" + figs(sess, t) : "") +
+        '<div class="xstrip" role="img" aria-label="Average dollars invested over the pot, one bar a day">' + rows.map(function (r, i) {
+          var f = isNum(r.avgInvestedUsd) && r.potUsd > 0 ? Math.max(0, Math.min(1, r.avgInvestedUsd / r.potUsd)) : null;
+          var tip = r.day + (f === null ? ": " + ui.NONE : ": " + ui.money(r.avgInvestedUsd) + " on average, " + ui.share(f * 100, 0) + " of the pot");
+          return '<div class="xbar' + (i === rows.length - 1 ? " now" : "") + '" data-day="' + esc(r.day) + '" title="' + esc(tip) + '"><i class="' + t + '" style="height:' + (f === null ? 0 : (f * 100).toFixed(1)) + '%"></i></div>';
+        }).join("") + "</div>" +
+        '<div class="xaxis sub"><span>' + esc(rows[0].day) + "</span><span>" + esc(last.day) + "</span></div>" +
+        '<p class="sub">Dollars invested are the cost of the open positions; bars show the share of the pot.</p>';
+    }
+    return ui.card(state, { names: ALPACA, title: "Money at work", label: "Alpaca", body: body, cls: "atwork", unreliable: T.problems.length > 0, attrs: ' data-atwork="' + t + '"' });
+  }
+
+  /** "Passed over": what the session saw and did not trade, for one UTC day of the track's analytics route (core.passedOver).
+   *  The day is the pick in ctx.ui.skipDay[track] (kept by page.js), else the latest day with a file, else today. Every reason and
+   *  sentence is a string of the day file. The results are what the rule WOULD have made, so the column head says hypothetical. */
+  function addDays(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function rFmt(v) { return (v < 0 ? ui.MINUS : "+") + Math.abs(Number(v.toFixed(2))).toFixed(2) + " R"; }
+  function sign(v) { return Number(v.toFixed(2)) === 0 ? "zero" : v > 0 ? "up" : "dn"; }
+  function skipFig(k, label, v) { return '<div class="xf" data-k="' + k + '"><span class="sub">' + esc(label) + "</span><b>" + v + "</b></div>"; }
+  function skipRow(r) {
+    var res, none = '<span class="sub">' + esc(ui.NONE) + "</span>";   // in a table cell the empty word is small text, not the card's big one
+    if (r.resultR === null && r.resultPct === null) res = '<span class="sub">' + (r.missing === null ? esc(ui.NONE) : esc(r.missing)) + "</span>";
+    else res = (r.resultR === null ? none : '<span class="num" data-sign="' + sign(r.resultR) + '">' + esc(rFmt(r.resultR)) + "</span>") + " " +
+      (r.resultPct === null ? none : '<span class="num" data-sign="' + sign(r.resultPct) + '">' + esc(ui.pct(r.resultPct, 2)) + "</span>");
+    return '<tr class="sk" data-symbol="' + esc(r.symbol) + '"><th scope="row">' + esc(r.symbol) + "</th><td>" + (r.seenUtc === null || ui.hms(r.seenUtc) === null ? none : esc(ui.hms(r.seenUtc))) + "</td>" +
+      "<td>" + esc(r.why) + (r.outcome ? ' <span class="sub">' + esc(r.outcome) + "</span>" : "") + '</td><td class="res">' + res + "</td></tr>";
+  }
+  function passed(state, t, ctx) {
+    var S = state.tracks[t].skips, body;
+    if (!S.ready) body = "<p>" + ui.none() + "</p>";
+    else {
+      var byDate = {}, dates = {};
+      S.days.forEach(function (d) { if (!byDate[d.date]) byDate[d.date] = d.file; dates[d.date] = 1; });
+      for (var i = 0; i < 10; i++) dates[addDays(state.today, -i)] = 1;
+      var list = Object.keys(dates).sort().reverse();
+      var withFile = list.filter(function (d) { return byDate[d]; });
+      var pick = ctx && ctx.ui && ctx.ui.skipDay ? ctx.ui.skipDay[t] : null;
+      var day = pick && dates[pick] ? pick : withFile.length ? withFile[0] : state.today;
+      var file = byDate[day] || null;
+      body = '<div class="chips skdays" role="group" aria-label="Day, UTC">' + list.map(function (d) {
+        return '<button type="button" class="chip tap' + (byDate[d] ? "" : " nofile") + '" data-skip-day="' + esc(d) + '" data-skip-track="' + t + '" data-fk="skip-' + t + "-" + esc(d) + '" aria-pressed="' + (d === day) + '" title="' + esc(d) + '">' + esc(d.slice(5)) + "</button>";
+      }).join("") + '</div><div class="xhead sub">' + esc(day) + ", UTC</div>";
+      if (!file) body += "<p>No skip log for this day</p>";
+      else {
+        var P = core.passedOver(file);
+        body += '<div class="xfigs skhead">' + skipFig("count", "Passed over", String(P.count)) + skipFig("gained", "Would have gained", String(P.gained)) +
+          skipFig("sumr", "Sum of R", P.withResult ? esc(rFmt(P.sumR)) : esc(ui.NONE)) +
+          skipFig("cash", "Passed for cap or refused cash_short", P.forCash === null ? '<span class="sub">This day’s file holds no reasons</span>' : String(P.forCash)) + "</div>";
+        body += P.count ? '<div class="skscroll"><table class="skt"><thead><tr><th scope="col">Symbol</th><th scope="col">Seen, UTC</th><th scope="col">Why passed</th><th scope="col">Would have made (hypothetical)</th></tr></thead><tbody>' +
+          P.rows.map(skipRow).join("") + "</tbody></table></div>" : "<p>Nothing was passed over.</p>";
+      }
+    }
+    return ui.card(state, { names: [S.panel], title: "Passed over", label: "analytics of " + ui.NAME[t], body: body, cls: "skips", attrs: ' data-skips="' + t + '"' });
   }
 
   function posCard(t, p) {
@@ -192,7 +263,7 @@
 
   function render(state, ctx) {
     var t = ctx.track;
-    return hero(state, t) + marks.card(state, t, ctx) + dayChart(state, t, ctx) + parts(state, t) +
+    return hero(state, t) + marks.card(state, t, ctx) + dayChart(state, t, ctx) + parts(state, t) + atWork(state, t) + (t === "etf" ? "" : passed(state, t, ctx)) +
       '<section class="grid g2">' + positions(state, t) + limitsCard(state, t) + "</section>" +
       (t === "etf" ? loopLine(state) : "") + feed(state, t) + tape(state, t);
   }

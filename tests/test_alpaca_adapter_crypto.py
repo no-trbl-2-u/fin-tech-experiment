@@ -343,3 +343,103 @@ def test_crypto_qty_available_names_only_the_exception_type_and_sends_nothing(tm
         br.crypto_qty_available()
     assert "RuntimeError" in str(e.value) and "secret" not in str(e.value)
     assert cl.submitted == [] and len(list(led)) == n
+
+
+# -- chunk 37.23: the probe, a labelled far-off limit buy -------------------------------------------------------
+def test_limit_request_fields_have_a_limit_price_and_no_stop_price():
+    f = crypto_request_fields("BTC/USD", "buy", Decimal("0.0002"), "cdt-probe-1", limit_price=Decimal("23500.5"))
+    assert f == {"symbol": "BTC/USD", "side": "buy", "qty": "0.0002", "type": "limit", "time_in_force": "gtc",
+                 "client_order_id": "cdt-probe-1", "limit_price": "23500.5"}
+
+
+def test_real_alpaca_limit_request_builds():
+    if importlib.util.find_spec("alpaca") is None:
+        pytest.skip("alpaca-py is not installed")
+    code = (
+        "from decimal import Decimal\n"
+        "from alpaca.trading.requests import LimitOrderRequest\n"
+        "from engine.alpaca_adapter import _alpaca_crypto_request, crypto_request_fields\n"
+        "m = _alpaca_crypto_request(crypto_request_fields('BTC/USD', 'buy', Decimal('0.0002'), 'cdt-probe-1',"
+        " limit_price=Decimal('23500.5')))\n"
+        "assert isinstance(m, LimitOrderRequest) and m.limit_price == 23500.5 and m.time_in_force.value == 'gtc'\n"
+        "assert m.type.value == 'limit' and m.side.value == 'buy' and m.client_order_id == 'cdt-probe-1'\n")
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_probe_buy_sends_one_gtc_limit_and_labels_the_order_record(tmp_path):
+    br, led, cl = build(tmp_path)
+    r = br.submit_crypto_probe_buy("BTC/USD", Decimal("0.0004"), Decimal("23500.5"), "cdt-probe-2026-12-14-ab12cd34",
+                                   probe_prefix="cdt-probe-", gov_state=GOV)
+    assert isinstance(r, Pending) and r.order_id == "o-1"
+    assert cl.submitted == [{"symbol": "BTC/USD", "side": "buy", "qty": "0.0004", "type": "limit",
+                             "time_in_force": "gtc", "client_order_id": "cdt-probe-2026-12-14-ab12cd34",
+                             "limit_price": "23500.5"}]
+    rec = of(led, "order")[0]
+    assert rec["probe"] is True and rec["type"] == "limit" and rec["limit_price"] == "23500.5"
+    assert rec["order"]["order_type"] == "limit" and rec["order"]["est_price"] == 23500.5 and rec["qty_str"] == "0.0004"
+    assert of(led, "note")[0]["msg"] == "order submitted, not yet filled"
+
+
+@pytest.mark.parametrize("coid", ["cdt-1", "cdt-2026-12-14-1-ab", "probe-x", None])
+def test_probe_buy_refuses_an_id_that_does_not_say_probe(tmp_path, coid):
+    br, led, cl = build(tmp_path)
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", coid, probe_prefix="cdt-probe-", gov_state=GOV)
+    assert isinstance(r, Rejection) and not cl.submitted
+    assert of(led, "refusal") and of(led, "refusal")[0].get("probe") is True
+
+
+def test_probe_buy_stop_flag_sends_nothing_and_records_a_labelled_refusal(tmp_path):
+    flag = tmp_path / "STOP"
+    flag.write_text("x")
+    br, led, cl = build(tmp_path, stop=flag)
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix="cdt-probe-", gov_state=GOV)
+    assert isinstance(r, Rejection) and r.source == "stop" and not cl.submitted
+    assert of(led, "refusal")[0]["probe"] is True and not of(led, "order")
+
+
+def test_probe_buy_governor_refusal_sends_nothing(tmp_path):
+    br, led, cl = build(tmp_path)
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix="cdt-probe-",
+                                   gov_state={**GOV, "orders_today": 10_000})
+    assert isinstance(r, Rejection) and r.source == "governor" and not cl.submitted
+    assert of(led, "refusal")[0]["probe"] is True
+
+
+def test_probe_buy_that_raises_writes_the_usual_unknown_note_with_the_answer(tmp_path):
+    br, led, cl = build(tmp_path)
+
+    class E(Exception):
+        status_code, code, message = 403, 40310000, "request is forbidden"
+    cl.boom = E()
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix="cdt-probe-", gov_state=GOV)
+    assert isinstance(r, Pending) and r.order_id is None and r.status == "submit outcome unknown"
+    n = of(led, "note")[0]
+    assert n["msg"] == "submit outcome unknown" and n["http_status"] == 403 and n["broker_code"] == 40310000
+    assert "request_id" in n and "broker_message" in n and of(led, "order")[0]["probe"] is True
+    assert br.send_detail("cdt-probe-1")["http_status"] == 403
+
+
+def test_a_probe_that_filled_is_a_real_fill_labelled_probe(tmp_path):
+    br, led, cl = build(tmp_path)
+    cl.result = NS(id="o-3", status=NS(value="filled"), filled_qty="0.0004", filled_avg_price="23500.5")
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix="cdt-probe-", gov_state=GOV)
+    assert isinstance(r, Fill)
+    assert of(led, "fill")[0]["probe"] is True and of(led, "fill")[0]["qty"] == 0.0004
+
+
+def test_a_probe_that_fills_later_is_booked_as_a_probe_fill_by_refresh_pending(tmp_path):
+    br, led, cl = build(tmp_path)
+    br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix="cdt-probe-", gov_state=GOV)
+    cl.get_order_by_client_id = lambda c: NS(id="o-1", status=NS(value="filled"), filled_qty="0.0004",
+                                             filled_avg_price="23500.5")
+    br.refresh_pending(30)
+    f = of(led, "fill")
+    assert len(f) == 1 and f[0]["probe"] is True and f[0]["client_order_id"] == "cdt-probe-1"
+
+
+@pytest.mark.parametrize("prefix", [None, "cdt-", "probe", "", 5])
+def test_probe_buy_refuses_a_prefix_that_does_not_end_with_probe(tmp_path, prefix):
+    br, led, cl = build(tmp_path)
+    r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix=prefix, gov_state=GOV)
+    assert isinstance(r, Rejection) and not cl.submitted

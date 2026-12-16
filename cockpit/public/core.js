@@ -343,6 +343,87 @@
     return out;
   }
 
+  // ---------- exposure (how much of the pot was at work) ----------
+
+  var nyOffFmt = null;
+  /** What New York's wall clock reads at `ms`, as ms, less the true instant: the zone's offset (daylight saving included). */
+  function nyOffset(ms) {
+    nyOffFmt = nyOffFmt || new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    var p = {};
+    nyOffFmt.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = Number(x.value); });
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+  }
+  /** New York wall-clock "HH:MM" on `day`, as a UTC instant (ms). */
+  function nyToUtc(day, hm) {
+    var wall = Date.parse(day + "T" + hm + ":00Z"), t = wall;
+    for (var i = 0; i < 3; i++) t = wall - nyOffset(t);
+    return t;
+  }
+
+  var EXPOSURE_STOCK = { open: "09:30", close: "16:00" };       // New York, the regular session (not the entry window)
+  var EXPOSURE_CRYPTO_SESSION = { start: "13:00", end: "21:00" }; // UTC, shown beside the UTC day
+  var DUST_USD = 0.01;     // a position whose cost basis is under one cent is fee dust, not a position (a coin's buy fee is taken in the coin)
+
+  /** Dollars at work, one row a day, from the broker's orders of one track alone. `orders` are the track's own orders
+   *  (core.attribute), `fees` as for replay. opts: {track: etf|stock|crypto (required), from, to (UTC days, "YYYY-MM-DD"; default
+   *  the first fill's day to now's day), now (epoch ms; today's window ends there; days after now's day are left out),
+   *  ledger, takerBps (as replay), stockWindow {open, close} New York, session {start, end} UTC (crypto)}.
+   *  Window of a day: stock 09:30 to 16:00 New York, etf and crypto the UTC day; a crypto row also holds `session` (13:00 to
+   *  21:00 UTC) with the same figures. "Invested" is the cost basis of the open positions (a position under one cent of cost,
+   *  fee dust, is closed); no price is read. A figure holds from one fill to the next, so a fill at 10:00 counts from 10:00.
+   *  Row: {day, windowStart, windowEnd (ms), windowMs, partial (the window was cut at now), potUsd (cash plus cost basis at
+   *  the window's start), avgInvestedUsd, peakInvestedUsd, inMarketShare (0 to 1), avgIdleUsd, session?}. A window that has
+   *  not started (or is empty) has windowMs 0 and null figures: test `!= null` before comparing, `null <= 0` is true. */
+  function exposure(orders, fees, startUsd, opts) {
+    opts = opts || {};
+    var track = opts.track;
+    if (TRACKS.indexOf(track) < 0) throw new Error("exposure: track must be etf, stock or crypto");
+    var now = opts.now;
+    if (!(typeof now === "number" && isFinite(now))) throw new Error("exposure: now (epoch ms) is required");
+    var sw = opts.stockWindow || EXPOSURE_STOCK, cs = opts.session || EXPOSURE_CRYPTO_SESSION;
+    var fills = fillsOf(orders), fillMs = fills.map(function (f) { return Date.parse(f.filledAt); });
+    var nowDay = new Date(now).toISOString().slice(0, 10);
+    var from = opts.from || (fills.length ? utcDate(fills[0].filledAt) : nowDay);
+    var to = opts.to && opts.to < nowDay ? opts.to : nowDay;
+    var cache = {};
+    function stateAt(k) {   // the state after the first k fills
+      if (!cache[k]) cache[k] = replay(orders, fees, startUsd, { ledger: opts.ledger, takerBps: opts.takerBps, until: k === 0 ? 0 : fillMs[k - 1] + 1 });
+      return cache[k];
+    }
+    function countAt(ms) { var k = 0; while (k < fillMs.length && fillMs[k] <= ms) k++; return k; }
+    function invested(st) {
+      var sum = 0;
+      st.positions.forEach(function (p) { if (p.cost >= DUST_USD) sum += p.cost; });
+      return sum;
+    }
+    function measure(ws, we) {
+      var end = Math.min(we, now), partial = we > now;
+      var out = { windowStart: ws, windowEnd: Math.max(ws, end), windowMs: 0, partial: partial, potUsd: null, avgInvestedUsd: null, peakInvestedUsd: null, inMarketShare: null, avgIdleUsd: null };
+      if (!(end > ws)) return out;
+      var k0 = countAt(ws), st0 = stateAt(k0);
+      var pot = st0.cash + st0.positions.reduce(function (a, p) { return a + p.cost; }, 0);
+      var cuts = [ws];
+      fillMs.forEach(function (ms) { if (ms > ws && ms < end && cuts[cuts.length - 1] !== ms) cuts.push(ms); });
+      cuts.push(end);
+      var area = 0, peak = 0, open = 0;
+      for (var i = 0; i + 1 < cuts.length; i++) {
+        var len = cuts[i + 1] - cuts[i], inv = invested(stateAt(countAt(cuts[i])));
+        area += inv * len; if (inv > peak) peak = inv; if (inv > 0) open += len;
+      }
+      var len = end - ws, avg = area / len;
+      out.windowMs = len; out.potUsd = pot; out.avgInvestedUsd = avg; out.peakInvestedUsd = peak; out.inMarketShare = open / len; out.avgIdleUsd = pot - avg;
+      return out;
+    }
+    return dayList(from, to).map(function (day) {
+      var d0 = dayMs(day), row;
+      if (track === "stock") row = measure(nyToUtc(day, sw.open), nyToUtc(day, sw.close));
+      else row = measure(d0, d0 + 86400000);
+      row.day = day;
+      if (track === "crypto") row.session = measure(Date.parse(day + "T" + cs.start + ":00Z"), Date.parse(day + "T" + cs.end + ":00Z"));
+      return row;
+    });
+  }
+
   /** Bars as {symbol: [{t, ms, c, o}]} oldest first, from the /api/bars answer ({stock: {bars}, crypto: {bars}}), one
    *  broker body ({bars}), or a plain {symbol: [bar]} map. */
   function barIndex(bars) {
@@ -1070,10 +1151,50 @@
     return out;
   }
 
+
+  // ---------- passed over: what a session saw and did not trade ----------
+
+  function str(x) { return typeof x === "string" && x.trim() !== "" ? x : null; }
+  function numOrNull(x) { return typeof x === "number" && x === x && isFinite(x) ? x : null; }
+  /** The skip log of one day file (analytics route): `file.passed_over`, one record for each candidate the session saw and did not trade.
+   *  Returns {date, rows, count, gained, sumR, withResult, forCash}. A row is {symbol, seenUtc|null, outcome|null, why, resultR|null,
+   *  resultPct|null, exitKind|null, missing|null}, in the file's own order. `why` is the record's reason, else its refusal_code, else
+   *  "No reason on record". `missing` is, for a record with no result_r, the `why` sentence of the file's `missing` entry for
+   *  "passed_over <symbol>" (the first one, preferring field result_r), else null. gained counts result_r > 0; sumR adds the
+   *  result_r that are not null (a null is no result, never a zero). forCash counts reason "cap" and refusal_code "cash_short";
+   *  it is null when no record carries the `outcome` key (a file written before the skip log, which holds no reasons). */
+  function passedOver(file) {
+    var f = file && typeof file === "object" ? file : {};
+    var list = Array.isArray(f.passed_over) ? f.passed_over : [], miss = Array.isArray(f.missing) ? f.missing : [];
+    var sentence = function (symbol) {
+      var first = null;
+      for (var i = 0; i < miss.length; i++) {
+        var m = miss[i];
+        if (!m || m.where !== "passed_over " + symbol || str(m.why) === null) continue;
+        if (m.field === "result_r") return m.why;
+        if (first === null) first = m.why;
+      }
+      return first;
+    };
+    var rows = [], gained = 0, sum = 0, withResult = 0, cash = 0, anyOutcome = false;
+    list.forEach(function (r) {
+      r = r && typeof r === "object" ? r : {};
+      var R = numOrNull(r.result_r);
+      if (R !== null) { withResult++; sum += R; if (R > 0) gained++; }
+      if (Object.prototype.hasOwnProperty.call(r, "outcome")) anyOutcome = true;
+      if (r.reason === "cap" || r.refusal_code === "cash_short") cash++;
+      rows.push({
+        symbol: typeof r.symbol === "string" ? r.symbol : "", seenUtc: str(r.seen_utc), outcome: str(r.outcome), why: str(r.reason) || str(r.refusal_code) || "No reason on record",
+        resultR: R, resultPct: numOrNull(r.result_pct), exitKind: str(r.exit_kind), missing: R === null ? sentence(r.symbol) : null
+      });
+    });
+    return { date: typeof f.date === "string" ? f.date : null, rows: rows, count: rows.length, gained: gained, sumR: Math.round(sum * 1e6) / 1e6, withResult: withResult, forCash: anyOutcome ? cash : null };
+  }
+
   return {
-    TRACKS: TRACKS, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
+    TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
-    barIndex: barIndex, days: days, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
+    barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
     events: events, NOTE_MSGS: NOTE_MSGS

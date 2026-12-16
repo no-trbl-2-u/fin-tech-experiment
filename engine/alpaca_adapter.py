@@ -414,21 +414,24 @@ def _crypto_qty(qty):
 
 def crypto_request_fields(symbol, side, qty, client_order_id, stop_price=None, limit_price=None):
     """What is sent for a crypto order, as a plain dict of strings (qty and prices are strings). Pure; needs no
-    alpaca-py. type is "market" or, with both prices, "stop_limit"; time_in_force is always "gtc"."""
+    alpaca-py. type is "market", with both prices "stop_limit", with only a limit_price "limit" (the probe, chunk
+    37.23); time_in_force is always "gtc"."""
     f = {"symbol": symbol, "side": side, "qty": _plain(qty), "type": "market", "time_in_force": "gtc",
          "client_order_id": client_order_id}
     if stop_price is not None:
         f.update(type="stop_limit", stop_price=_plain(stop_price), limit_price=_plain(limit_price))
+    elif limit_price is not None:
+        f.update(type="limit", limit_price=_plain(limit_price))
     return f
 
 
 def _alpaca_crypto_request(f):
-    """crypto_request_fields() as an alpaca-py MarketOrderRequest or StopLimitOrderRequest."""
+    """crypto_request_fields() as an alpaca-py MarketOrderRequest, StopLimitOrderRequest or LimitOrderRequest."""
     from alpaca.trading.enums import OrderSide, TimeInForce
-    from alpaca.trading.requests import MarketOrderRequest, StopLimitOrderRequest
+    from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest, StopLimitOrderRequest
     g = {k: v for k, v in f.items() if k != "type"}
     g["side"], g["time_in_force"] = OrderSide(g["side"]), TimeInForce(g["time_in_force"])
-    return (StopLimitOrderRequest if f["type"] == "stop_limit" else MarketOrderRequest)(**g)
+    return {"stop_limit": StopLimitOrderRequest, "limit": LimitOrderRequest}.get(f["type"], MarketOrderRequest)(**g)
 
 
 class AlpacaPaperBroker:
@@ -632,10 +635,12 @@ class AlpacaPaperBroker:
         return bool(self._safety.peek_derisk(float(self._client.get_account().equity)))
 
     # -- orders -------------------------------------------------------------
-    def _refuse(self, source, reasons, order, coid=None):
+    def _refuse(self, source, reasons, order, coid=None, probe=False):
         p = {"source": source, "reasons": list(reasons), "order": order.to_payload(), "broker": self._broker}
         if coid:
             p["client_order_id"] = coid
+        if probe:
+            p["probe"] = True
         self._ledger.append("refusal", p)
         return Rejection(source, tuple(reasons))
 
@@ -716,7 +721,7 @@ class AlpacaPaperBroker:
             if k == "order":
                 t[coid] = {"ts": r["ts_utc"], "order": p["order"], "order_id": None, "qty": 0.0,
                            "notional": 0.0, "final": False, "refused": False, "unknown": False,
-                           "bracket": p.get("sent_as") == "bracket", "legs": {}}
+                           "bracket": p.get("sent_as") == "bracket", "legs": {}, "probe": p.get("probe") is True}
             elif coid in t:
                 e = t[coid]
                 if k == "refusal":
@@ -773,7 +778,7 @@ class AlpacaPaperBroker:
                 "symbol": e["order"]["symbol"], "side": e["order"]["side"], "qty": dq, "price": price,
                 "order_id": oid, "client_order_id": coid, "status": status,
                 "cumulative_qty": cum, "cumulative_avg_price": float(res.filled_avg_price),
-                "broker": self._broker})
+                "broker": self._broker, **({"probe": True} if e.get("probe") else {})})
             wrote = True
         if status in FINAL_STATUSES:
             self._ledger.append("note", {
@@ -1185,7 +1190,9 @@ class AlpacaPaperBroker:
 
     def _crypto_send(self, order, coid, fields, sent):
         """Ledger-first send of one crypto order whose checks have passed. Same outcomes as submit():
-        Fill, Pending (also an outcome-unknown send) or Rejection (ended at once by Alpaca)."""
+        Fill, Pending (also an outcome-unknown send) or Rejection (ended at once by Alpaca). An order whose `sent`
+        carries probe true (chunk 37.23) labels its refusal and fill records the same way."""
+        label = {"probe": True} if sent.get("probe") is True else {}
         self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker,
                                       "client_order_id": coid, **sent})
         try:   # building the request sends nothing: a failure here is a plain refusal
@@ -1204,14 +1211,14 @@ class AlpacaPaperBroker:
         if filled <= 0 and _status(status) in ENDED_AT_ONCE:
             p = {"source": "alpaca", "reasons": [f"order {_status(status)} at once by alpaca"],
                  "order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
-                 "order_id": oid, "status": _status(status)}
+                 "order_id": oid, "status": _status(status), **label}
             self._ledger.append("refusal", p)
             return Rejection("alpaca", tuple(p["reasons"]))
         if filled > 0 and res.filled_avg_price is not None:
             price = float(res.filled_avg_price)
             self._ledger.append("fill", {"symbol": order.symbol, "side": order.side, "qty": filled,
                                          "price": price, "order_id": oid, "client_order_id": coid,
-                                         "status": _status(status), "broker": self._broker})
+                                         "status": _status(status), "broker": self._broker, **label})
             return Fill(order.symbol, order.side, filled, price, 0.0, datetime.now(timezone.utc).date(), 0.0, oid)
         self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
                                      "status": status, "client_order_id": coid, "broker": self._broker})
@@ -1268,6 +1275,40 @@ class AlpacaPaperBroker:
             return self._refuse("governor", decision.reasons, order, coid)
         sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid), sent)
+
+    def submit_crypto_probe_buy(self, symbol, qty, limit_price, client_order_id, *, probe_prefix, gov_state=None):
+        """The labelled probe of a broker that keeps refusing (chunk 37.23): ONE crypto limit buy, gtc, far below the
+        market so that it cannot fill. The client order id must start with `probe_prefix`, which the caller builds
+        from its pot's prefix and which must end with "probe-". Same
+        STOP flag, governor (judged at the limit price, no stop_price: it is not an entry) and ledger-first "order"
+        record as submit_crypto_buy; every record it writes carries probe true. A refusal (stop flag, governor, a
+        bad argument) sends nothing and writes a "refusal" with probe true. Returns Pending, Fill or Rejection.
+        Ledger "order" record: sent_as "qty", type "limit", qty_str, limit_price, probe true. The caller cancels it
+        by order id when Alpaca takes it; this method never cancels."""
+        pre = _safe_order(symbol, "buy", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
+        coid = client_order_id if isinstance(client_order_id, str) else None
+        if is_stopped(self._stop_path):   # fail closed; cancels are not affected
+            return self._refuse("stop", ["stop flag is set (or unreadable): no new orders"], pre, coid, probe=True)
+        d, reasons = self._crypto_checks(symbol, qty, client_order_id)
+        lp, why = _dec(limit_price, "limit_price")
+        if why:
+            reasons.append(why)
+        if not (isinstance(probe_prefix, str) and probe_prefix.endswith("probe-") and len(probe_prefix) > len("probe-")):
+            reasons.append("probe_prefix must be a prefix that ends with probe-")
+        elif coid is None or not coid.startswith(probe_prefix):
+            reasons.append(f"a probe's client_order_id must start with {probe_prefix}")
+        if reasons:
+            return self._refuse("broker", reasons, pre, coid, probe=True)
+        order = Order(symbol, "buy", float(d), float(lp), asset_class="crypto", order_type="limit")
+        try:
+            state = (self._gov_state({symbol: float(lp)}, "buy") if gov_state is None else dict(gov_state))
+            decision = check(order.to_governor(), state, self._limits)
+        except Exception as e:  # fail closed
+            return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid, probe=True)
+        if not decision.allowed:
+            return self._refuse("governor", decision.reasons, order, coid, probe=True)
+        sent = {"sent_as": "qty", "type": "limit", "qty_str": _plain(d), "limit_price": _plain(lp), "probe": True}
+        return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid, limit_price=lp), sent)
 
     def submit_crypto_stop_limit_sell(self, symbol, qty, stop_price, limit_price, client_order_id, max_qty=None):
         """A resting crypto stop-limit sell, gtc. Refuses (a "refusal" record, nothing sent) a non-crypto symbol,

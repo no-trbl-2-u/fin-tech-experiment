@@ -373,7 +373,7 @@ def _hypothetical(c, cfg, bars_of, day, miss):
         miss.add(where, "result_r", why)
         miss.add(where, "result_pct", why)
         return shapes.validate("passed_over", {"symbol": sym, "hypothetical": True, "exit_kind": "other",
-                                               "result_r": None, "result_pct": None})
+                                               "result_r": None, "result_pct": None, **shapes.candidate_said(c)})
     bars, why = bars_of(sym)
     if why is not None:
         return null(why)
@@ -403,7 +403,7 @@ def _hypothetical(c, cfg, bars_of, day, miss):
     pnl = keep * exit_px - entry                      # per coin bought, after both fees
     return shapes.validate("passed_over", {
         "symbol": sym, "hypothetical": True, "exit_kind": kind, "result_r": round(pnl / risk, 4),
-        "result_pct": round(pnl / entry * 100, 4)})
+        "result_pct": round(pnl / entry * 100, 4), **shapes.candidate_said(c)})
 
 
 # ---- the coins the session sold early (spec 37, A?cpt-sold-early) ------------------------------------------------------------

@@ -186,3 +186,37 @@ def test_the_real_skill_and_config_hash_by_absolute_or_relative_path():
                               "m", "t")
     assert rel == absolute
     assert len(rel["skill_sha256"]) == 64 and len(rel["config_sha256"]) == 64
+
+
+# ---- skip-fields: a passed-over record may say what its candidate line said ----------------------------------------------------
+
+SKIPFIELDS_SAID = {"outcome": "skipped", "reason": "spread", "refusal_code": None, "seen_utc": "2026-12-11T14:45:00Z"}
+
+
+def test_skipfields_a_passed_over_record_with_the_four_fields_validates():
+    rec = dict(sh.FIXTURES["passed_over"], **SKIPFIELDS_SAID)
+    assert sh.validate("passed_over", rec) == rec
+    refused = dict(sh.FIXTURES["passed_over"], outcome="refused", reason=None, refusal_code="over_cap",
+                   seen_utc="2026-12-11T14:50:00Z")
+    assert sh.validate("passed_over", refused) == refused
+
+
+def test_skipfields_a_passed_over_record_without_them_still_validates():
+    assert sh.validate("passed_over", sh.FIXTURES["passed_over"]) == sh.FIXTURES["passed_over"]
+
+
+def test_skipfields_the_four_fields_are_not_in_the_required_shape():
+    assert not set(sh.PASSED_OVER_OPTIONAL) & set(sh.SHAPES["passed_over"])
+    assert set(sh.PASSED_OVER_OPTIONAL) == set(SKIPFIELDS_SAID)
+
+
+@pytest.mark.parametrize("bad", [{"outcome": "taken"}, {"outcome": "other"}, {"reason": "not_a_reason"},
+                                 {"seen_utc": "yesterday"}, {"refusal_code": 5}])
+def test_skipfields_a_wrong_value_is_refused(bad):
+    with pytest.raises(sh.ShapeError):
+        sh.validate("passed_over", dict(sh.FIXTURES["passed_over"], **{**SKIPFIELDS_SAID, **bad}))
+
+
+def test_skipfields_an_optional_key_does_not_open_the_shape_to_other_fields():
+    with pytest.raises(sh.ShapeError, match="outside the shape"):
+        sh.validate("passed_over", dict(sh.FIXTURES["passed_over"], **SKIPFIELDS_SAID, message_text="x"))
