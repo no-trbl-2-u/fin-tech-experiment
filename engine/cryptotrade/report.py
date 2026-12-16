@@ -16,7 +16,9 @@ ledger records (only payloads whose broker is cfg.broker count) into one JSON-ab
                 its trade row says probe true.
   pot           equity at the UTC day's end, since start, the day's realized profit and loss, latches (pot.compute).
   reconcile     each ledger cdt- order (order and stop_placed records) against the account's cdt- orders when
-                broker_orders is given: missing_in_account, extra_in_account, qty_mismatch, status_mismatch.
+                broker_orders is given: missing_in_account, extra_in_account, qty_mismatch, status_mismatch. A
+                refused order, or a send whose order_final note says not_received (the send raised and Alpaca has no
+                such order), is not expected in the account (the 114 refused sends of 2026-12-13 and 14 were).
   spy, btc      the same $2,000 held from the pot's first day to `day` (SPY from the closes passed, BTC from the daily
                 closes passed): final value, return, max drawdown, dates used.
   stage_3       days since start, fills so far (need 30), the pot's max drawdown against SPY's on the same dates
@@ -41,6 +43,8 @@ FILLS_NEEDED = 30
 DRAWDOWN_RATIO = 0.75
 ONE_MONTH_DAYS = 30
 QTY_TOLERANCE = Decimal("1e-8")
+QTY_STEP = Decimal("1e-9")      # Alpaca's crypto quantity step: a sale floors to it, so each can leave under one step
+NOT_RECEIVED = "not_received"   # engine.alpaca_adapter.NOT_RECEIVED: an order_final of a send Alpaca never received
 NOTE = "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0037)."
 
 
@@ -106,7 +110,7 @@ def _classify(p, t, cfg, stop_ids, target_ids, pending_target):
 def _trades_and_fees(records, cfg, end):
     keep = 1 - _dec(cfg.fee_taker_bps) / 10000
     fee_rate = _dec(cfg.fee_taker_bps) / 10000
-    order_info, stop_ids, target_ids, stop_prices = {}, set(), set(), {}
+    order_info, stop_ids, target_ids = {}, set(), set()
     open_t, trades, fills, pending_target = {}, [], [], {}
     for r in records:
         if not _mine(r, cfg) or _when(r["ts_utc"]) > end:
@@ -117,7 +121,9 @@ def _trades_and_fees(records, cfg, end):
         elif kind == "stop_placed":
             if p.get("client_order_id"):
                 stop_ids.add(p["client_order_id"])
-            stop_prices[p.get("symbol")] = p.get("stop_price")
+            tr = open_t.get(p.get("symbol"))
+            if tr is not None and tr["stop"] is None:     # the first stop placed after the buy is the trade's stop
+                tr["stop"] = p.get("stop_price")
         elif kind == "target_sell":
             if p.get("client_order_id"):
                 target_ids.add(p["client_order_id"])
@@ -135,7 +141,7 @@ def _trades_and_fees(records, cfg, end):
                 tr = open_t.get(sym)
                 if tr is None:
                     oi = order_info.get(p.get("client_order_id"), {})
-                    stop = oi.get("stop_price", stop_prices.get(sym))
+                    stop = oi.get("stop_price")    # else the stop_placed after this buy; never an earlier trade's
                     tr = open_t[sym] = {
                         "symbol": sym, "entry_time": t, "bought": ZERO, "paid": ZERO, "held": ZERO, "proceeds": ZERO,
                         "sold": ZERO, "sold_cost": ZERO, "fees": ZERO, "stop": stop, "target": oi.get("target_price"),
@@ -156,9 +162,13 @@ def _trades_and_fees(records, cfg, end):
                 tr["proceeds"] += q * px - fee
                 tr["exit_value"] += q * px
                 tr["sold"] += q
+                tr["sales"] = tr.get("sales", 0) + 1
                 tr["fees"] += fee
                 tr["exit_time"], tr["outcome"] = t, outcome
-                if tr["sold"] >= tr["held"] - DUST:
+                # the coins held are the buy less a fee taken at more decimals than a sale's floored quantity: under
+                # one step a sale left is nothing (2026-12-15: 0.0206954 bought, 0.020643661 sold, 5e-10 left, and the
+                # trade stayed open into the next day's buys)
+                if tr["sold"] >= tr["held"] - DUST - QTY_STEP * tr["sales"]:
                     tr["exit_px"] = tr["exit_value"] / tr["sold"]
                     tr["closed"] = True
                     trades.append(open_t.pop(sym))
@@ -221,6 +231,8 @@ def _reconcile(records, cfg, end, broker_orders):
             ledger.setdefault(coid, {"kind": kind, "symbol": o.get("symbol"), "qty": o.get("qty")})
         elif kind == "refusal" and coid:
             refused.add(coid)
+        elif kind == "note" and coid and p.get("msg") == "order_final" and p.get("status") == NOT_RECEIVED:
+            refused.add(coid)          # a send that raised and that Alpaca never received: as a refusal
         elif kind == "fill" and coid:
             filled[coid] = filled.get(coid, ZERO) + _dec(p["qty"])
     for c in refused:
