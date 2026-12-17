@@ -59,7 +59,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import governor  # noqa: E402
-from engine.alpaca_adapter import ALREADY_CLOSED, DEFAULT_STOP_PATH, AlpacaPaperBroker  # noqa: E402
+from engine.alpaca_adapter import ALREADY_CLOSED, DEFAULT_STOP_PATH, AdapterError, AlpacaPaperBroker  # noqa: E402
 from engine.broker import Rejection  # noqa: E402
 from engine.daytrade import config as dtconfig  # noqa: E402
 from engine.daytrade.calllog import logged  # noqa: E402
@@ -207,7 +207,10 @@ def _read(broker, prefix, now):
     try:
         return _snapshot(broker, prefix, now)
     except Exception as e:
-        raise Failed("read_failed", f"the account's dt- orders or positions could not be read ({type(e).__name__})")
+        # an AdapterError's text is the adapter's own (a full page, a list that could not be read, by type only), so it
+        # is kept; any other exception is named by type alone, in case it echoes request details (#285: no cause known)
+        why = f"{type(e).__name__}: {e}" if isinstance(e, AdapterError) else type(e).__name__
+        raise Failed("read_failed", f"the account's dt- orders or positions could not be read ({why})")
 
 
 def _plan(orders, positions):

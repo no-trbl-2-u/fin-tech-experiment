@@ -125,6 +125,19 @@ Two places where the applied text differs from the wrap-up text proposed above, 
 
 Not tested by a session yet: the first session under these prompts is the one of the next trading day.
 
+## 2026-12-17: the flatten task writes only its own files
+
+Dated 2026-12-17. Why: on 2026-12-16 the session's pull request and the flatten task's pull request both carried `results/daytrade/calls/DATE.jsonl` and `results/daytrade/DATE.json`/`.md`, so the second to land conflicted and waited for the owner. Trader data pull requests merge without the owner (ADR-0068) only when they do not conflict.
+
+What changed:
+
+- The flatten task writes its day record to `results/daytrade/flatten/DATE.json` and `DATE.md` (`daytrade_report.py --out-dir results/daytrade/flatten`) and writes only the call-log lines of its own runs (those after the line count it noted at checkout) to `results/daytrade/calls/flatten/DATE.jsonl`, so no line is counted twice. It adds only those files. The session never adds them.
+- The crypto flatten task (23:52 UTC) lands its calls in `results/cryptotrade/calls/flatten/DATE.jsonl` by its own pull request, so the calls it makes after the crypto session's pull request are kept.
+- The weekly review adds the lines of `calls/flatten/DATE.jsonl` to the day's calls for both tracks (`scripts/weekly/stock_track.py`, `scripts/weekly/coin_track.py`).
+- Step 11 of the day-trader skill: the session opens its own pull request whether or not the flatten's is open.
+
+The two scheduled tasks' prompts are changed in the Claude app on the owner's request of 2026-12-17 ("fix the flatten call log conflict"). No trading rule, limit or order path is changed.
+
 ## Records per session from 2026-12-11 (plan 40, A16, stock day trader only)
 
 Added with the skill's section "End-of-session records". Nothing here changes a trading rule, a limit or an order path. From a live session on, these files exist for each session day `DATE`, all in `results/daytrade/` and landed with the session's pull request: `analytics/DATE.json` (each trade's time in trade, exit kind, furthest move for and against in R, quote age and delays; passed-over candidates marked hypothetical; the day against SPY), `calls/DATE.jsonl` (one line for each script run), `candidates/DATE.jsonl` (each symbol looked at and what became of it, with the helper answers), `stamps/DATE.json` (the commit, the skill and config hashes, the model id and task name when known) and `traces/DATE.json` (counts and times from the session's own transcript; never a message or a tool's output). The weekly review reads all five folders by default. A command that fails is said in the note as "no analytics today", "no stamp today" or "no trace today" and never stops the session. The dry session writes no analytics, stamp or trace. The crypto-trader skill and the scheduled tasks' prompts are not covered by this entry; they are changed separately.

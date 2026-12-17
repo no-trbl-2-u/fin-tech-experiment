@@ -63,6 +63,7 @@ ACTIONS = ROOT / ".github" / "actions"
 # non-loop workflow: the required check that holds a pull request from outside .github/trusted-authors.json.
 EXISTING = {
     "author-gate.yml": "55a6e337540b3c53c63fc80139d1f69909e86180",
+    "data-automerge.yml": "f50b7b7275ba868d11a22a1e15fba69a4963ff63",   # ADR-0068: the trader data auto-merge, outside the loop
     "daytrade-flatten.yml": "cb0e8ebdca0e9334f9e6e6852519724237844efe",
     "daily-sim.yml": "d54b5e0430c3b43e4f555853114bab612d64fe12",
     "heartbeat.yml": "ca9275e4787855aa8ba437badd8fa5a59b98fa51",

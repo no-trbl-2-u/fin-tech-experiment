@@ -88,6 +88,8 @@ FENCED = (
     (".github/workflows/daytrade-flatten.yml", 3),  # plan/35 chunk 35.7: the day-trading flatten job, owner 2026-12-10
     (".github/workflows/author-gate.yml", 3),  # ADR-0060: the loop never edits the gate that holds strangers' PRs
     (".github/trusted-authors.json", 3),  # ADR-0060: nor who counts as trusted
+    (".github/workflows/data-automerge.yml", 3),  # ADR-0068: nor what merges without review
+    (".github/data-automerge.json", 3),  # ADR-0068: nor which folders count as trader data
     (".claude/settings.json", 3),
 )
 
