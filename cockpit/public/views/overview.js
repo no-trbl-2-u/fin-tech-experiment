@@ -72,7 +72,7 @@
     var f = ui.freshOf(state, ALPACA), bad = T && T.problems.length > 0;
     return '<a class="card tcard tap' + (f.grey || bad ? " is-grey" : "") + '" href="#' + t + '" data-track="' + t + '"' + (bad ? ' data-unreliable="1"' : "") + ' aria-label="Open ' + esc(ui.NAME[t]) + (bad ? ": the money figures cannot be trusted" : "") + '">' +
       (bad ? '<div class="warn" data-problems="' + t + '"><b>Cannot be trusted.</b> The replay said: ' + T.problems.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("; ") + "</div>" : "") +
-      '<div class="row"><span class="tname">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</span>" + (mu ? ui.ring(mu.row.label, mu.f, "", true) : "") + "</div>" +
+      '<div class="row"><span class="tname">' + ui.icon(t, t) + esc(ui.NAME[t]) + "</span>" + (mu ? '<span class="tring" title="The limit nearest its cap: ' + esc(mu.row.label) + '">' + ui.ring(mu.row.label, mu.f, "", true) + '<span class="tring-l">' + esc(mu.row.label) + "</span></span>" : "") + "</div>" +
       '<div class="row">' + (T && T.ready ? ui.signed(T.today, { key: "today." + t, cls: "mid" }) : ui.none()) +
       '<span class="sub">since ' + (T && T.ready ? ui.signed(T.pnl, { key: "since." + t }) : ui.none()) + "</span></div>" +
       '<div class="sub">' + esc(open) + "</div>" + mini +
