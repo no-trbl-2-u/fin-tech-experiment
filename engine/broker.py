@@ -331,10 +331,12 @@ class SimBroker:
             raise BrokerError(f"no model price for {contract.root} option: {e}")
 
     def _settle_expired(self, day):
-        """Close in cash every option position whose expiry date is before `day` (ADR-0040): the intrinsic value
-        at the underlying's close on the expiry date (the latest close on or before it), x100 per contract. A
-        ledger `fill` with settlement true, no fee; not an order, so it skips the governor."""
-        for sym in sorted(s for s in self._options if self._pos.get(s, 0) > 0):
+        """Close in cash every option position, bought or sold, whose expiry date is before `day` (ADR-0040): the
+        intrinsic value at the underlying's close on the expiry date (the latest close on or before it), x100 per
+        contract. A bought leg receives it, a sold leg pays it. A ledger `fill` with settlement true, no fee; not an
+        order, so it skips the governor. A spread unit past expiry is removed with its legs, which releases the cash
+        a credit held back."""
+        for sym in sorted(s for s in self._options if self._pos.get(s, 0) != 0):
             c = opt.parse_occ(sym)
             if c.expiry >= day:
                 continue
@@ -344,17 +346,31 @@ class SimBroker:
             cd = max(closes)
             px = opt.intrinsic(c.right, closes[cd], c.strike)
             q = self._pos[sym]
-            proceeds = q * opt.MULTIPLIER * px
-            pnl = proceeds - self._avg[sym] * q
-            self._cash += proceeds
+            units = sorted(k for k, u in self._units.items() if sym in (u["long_symbol"], u["short_symbol"]))
+            if q > 0:
+                proceeds = q * opt.MULTIPLIER * px
+                pnl = proceeds - self._avg[sym] * q
+                self._cash += proceeds
+                side, n = "sell", q
+            else:           # a sold leg: _avg holds the net proceeds a contract at the open
+                n = -q
+                pay = n * opt.MULTIPLIER * px
+                pnl = self._avg[sym] * n - pay
+                self._cash -= pay
+                side = "buy"
             self._realised += pnl
             self._pos[sym] = 0.0
             self._avg.pop(sym, None)
-            self._ledger.append("fill", {"symbol": sym, "side": "sell", "qty": q, "price": px, "fee": 0.0,
-                                         "date": day.isoformat(), "realised_pnl": pnl, "asset_class": "us_option",
-                                         "multiplier": opt.MULTIPLIER, "settlement": True,
-                                         "expiry": c.expiry.isoformat(), "underlying_close": closes[cd],
-                                         "underlying_close_date": cd.isoformat()})
+            rec = {"symbol": sym, "side": side, "qty": n, "price": px, "fee": 0.0,
+                   "date": day.isoformat(), "realised_pnl": pnl, "asset_class": "us_option",
+                   "multiplier": opt.MULTIPLIER, "settlement": True,
+                   "expiry": c.expiry.isoformat(), "underlying_close": closes[cd],
+                   "underlying_close_date": cd.isoformat()}
+            if units:
+                rec.update(spread=True, units=units)
+            self._ledger.append("fill", rec)
+        for k in [k for k, u in self._units.items() if date.fromisoformat(u["expiry"]) < day]:
+            del self._units[k]
 
     # -- state --------------------------------------------------------------
     def positions(self):

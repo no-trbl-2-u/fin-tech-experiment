@@ -7,7 +7,8 @@ The simulator fills option orders with a simple model of our own (ADR-0023). The
 ## Scope
 
 - Long calls and long puts on US equities and ETFs, held or sold, or held to expiry. Order type `market` only. `asset_class: us_option`.
-- No writing (selling to open), no spreads, no early exercise, no assignment, no index options, no dividends.
+- A two-leg, 1:1 spread with a covered sold leg (plan 44, chunks 44.4 and 44.5; see "Spreads"). No other writing: a single order never sells to open.
+- No early exercise, no assignment, no index options, no dividends.
 - Options on a blocked symbol are refused by the governor (`docs/specs/governor.md`, rule 3a: an OCC symbol is blocked by its underlying). Nothing real is blocked since ADR-0061; the test blocks a made-up ticker, `ZZZT`, through the limits.
 
 ## The symbol
@@ -49,11 +50,11 @@ No commission (ADR-0040). The regulatory fees Alpaca passes through, from `confi
 
 - Quantities are whole contracts: a fraction is refused (source `broker`), before the governor.
 - Every order goes through the governor, which prices a `us_option` order's notional at est_price x 100 (`engine/governor.py`). When an order carries no est_price, the broker hands the governor the model price.
-- Long only: selling more contracts than held is refused, counting the contract under every spelling.
+- A single option order is long only: selling more contracts than held is refused, counting the contract under every spelling. A short position exists only as the sold leg of a spread (see "Spreads").
 - No buy on or after the expiry date (24.26, D36, A48): a buy filled in a session dated the contract's expiry date or later is refused (source `broker`). On its expiry date the model price is the intrinsic value at the open, which a far out-of-the-money contract rounds to 0, so it could be bought for nothing. A buy whose fill price is 0, below 0 or not a number is refused too. Sells, marks and settlement are unchanged (a sell on the expiry date still fills; `OPTION_MODEL` stays 2: no price changed, only what is refused).
 - Unadjusted underlying (24.26, A49): `engine.options.underlying_is_unadjusted(meta)` is True only when the bars file's meta says `adjustment: "raw"`; adjusted, missing or malformed meta is False. `require_unadjusted(meta)` raises `OptionsError` for anything else. Pure: it reads only its argument. No option runner calls it yet (the future one must); the broker does not read files.
 - No options config (`SimBroker(..., options=None)`, the default) refuses every option order, the way a crypto order with no crypto costs is refused.
-- Equity marks each option held at its model price (the mid) x 100 x contracts.
+- Equity marks each option held at its model price (the mid) x 100 x contracts; a sold leg is a negative quantity and marks at minus that.
 - Realised P&L uses average cost per contract, fees included, as for shares.
 - The ledger: an option fill is a `fill` record like any other, with `asset_class: us_option` and `multiplier: 100` added; its `price` is per share and its `qty` is contracts. `engine.reconcile` multiplies by `multiplier` (1 when absent).
 
@@ -63,6 +64,15 @@ No commission (ADR-0040). The regulatory fees Alpaca passes through, from `confi
 - The settlement price is the intrinsic value at the underlying's close on the expiry date (the latest close the broker has on or before that date, when the expiry date had no session).
 - In the money: credits `(S - K) x 100 x contracts` for a call, `(K - S) x 100 x contracts` for a put. At or out of the money: $0.
 - It is a `fill` record: `side: sell`, `price` the intrinsic value per share, `fee` 0, `settlement: true`, with `expiry`, `underlying_close` and `underlying_close_date`, and the realised P&L. It does not pass the governor and does not count as an order: it is not a trade.
+
+## Spreads
+
+Plan 44, chunks 44.4 and 44.5 (docs/specs/sim-broker.md has the broker side). `SimBroker.submit_spread(SpreadOrder)` is one order of two legs, 1:1, a bought leg and a sold leg on the same underlying, expiry and right. The unit is a debit spread (the bought leg is the dearer; paid on the open, received on the close) or a credit spread (the sold leg is the dearer; received on the open, paid on the close), keyed as `engine.governor.spread_key`.
+
+- Modelled: the governor's `check_spread` first; the bought leg a positive quantity and the sold leg a negative one, both keyed by compact OCC; a credit unit holding back width x 100 x contracts from free cash until it closes or settles; the most possible loss of the open units for the governor's rooms; a close that reverses both legs at once and must match a held unit; both legs settled on the first session after expiry at the intrinsic value of the expiry-date close (the bought leg receives it, the sold leg pays it, no fee), the unit removed and its held-back cash released, as `fill` records with `settlement: true`, `spread: true` and `units`; equity, positions and the reconcile counting the sold leg.
+- Interim fill rule (OPTION_MODEL stays 2): each leg is priced by the model at the underlying's open and filled at the far side as a single option is (the bought leg at mid x (1 + half_spread), the sold leg at mid x (1 - half_spread)), each leg with its own fees as above. The net price a share is the difference. Chunk 44.7 replaces this with a fill at the model's net mid moved by both legs' half-widths and raises `OPTION_MODEL` to 3; a single option's fill does not change then either.
+- Refused: an expired leg; an open on or after the expiry date; a bought-side leg price under `OPTION_MIN_TICK` (on a close the bought-side leg is the sold leg being bought back); an open whose net fill price is not above 0 and below the width of the strikes; not enough free cash; a net mid whose sign does not match the unit's kind (the governor's estimate of the net price is the model's net mid, floored at one cent). A sold option with no covering bought leg is still refused: a single sell of more than is held, a single buy of a sold leg and a single sell of the bought leg of an open unit are all refused.
+- Not modelled: early exercise and assignment (a sold call can be assigned before a dividend in real trading), dividends, a net-price fill rule (chunk 44.7), more than two legs, a ratio other than 1:1, margin beyond the width held back.
 
 ## The model's version
 
