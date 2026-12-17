@@ -3,8 +3,9 @@
 Spec 37 adds a second day-trading pot, crypto, in the same account, its ids starting "cdt-": by default both
 prefixes ("dt-", "cdt-") are taken out. Alpaca takes a crypto buy's fee in the coin (and may post it at the end of
 the day), so a crypto pot buy's quantity may be up to the taker fee share (config/costs.yaml) above what the account
-holds; a remainder inside that slack counts as nothing left. Cash is taken out at the fills' gross amounts: a posted
-crypto fee can leave the daily run's cash off by that fee, which its reconcile reports (a report only).
+holds; a remainder inside that slack counts as nothing left. A crypto pot sale's fee is taken in dollars, so its cash
+is taken out net of the taker fee share (the reconcile of 2026-12-17 01:17 UTC showed the slice's cash 9.37 low, the
+0.25% fee on 3,736.09 of the pot's sales since the starting-cash note). Stock pot cash is taken out at gross amounts.
 
 The fee is taken at more decimals than an order's quantity has (QTY_STEP), and the pot sells its own floored
 quantity, so each round trip leaves under one step of the coin in the account and the remainders add up. The slack
@@ -108,6 +109,8 @@ class Activity:
         self.fills += 1
         sign = 1.0 if _status(order.side) == "buy" else -1.0
         sym, flow = _norm_symbol(order), -sign * filled * float(px)
+        if fee_share and sign < 0:   # a crypto pot sale: Alpaca takes its fee in dollars, so the account got the net
+            flow *= 1 - fee_share
         self.qty[sym] = self.qty.get(sym, 0.0) + sign * filled
         if fee_share:      # a crypto pot order: the buy's coin fee, and one quantity step of rounding an order
             self.slack[sym] = self.slack.get(sym, 0.0) + (filled * fee_share if sign > 0 else 0.0) + QTY_STEP
