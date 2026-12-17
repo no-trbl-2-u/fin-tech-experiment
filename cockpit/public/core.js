@@ -922,7 +922,7 @@
       if (Date.parse(r.ts_utc) > Date.parse(g.ts)) g.ts = r.ts_utc;
     });
     return order.map(function (id) {
-      var g = groups[id], qty = r8(g.qty), extra = isNum(g.cumQty) ? r8(qty - g.cumQty) : 0;
+      var g = groups[id], qty = rq(g.qty), extra = isNum(g.cumQty) ? rq(qty - g.cumQty) : 0;
       return { orderId: id, symbol: g.symbol, side: g.side, qty: qty, usd: g.usd, price: qty ? g.usd / qty : NaN, ts: g.ts, lines: g.lines,
                extraQty: extra > QTY_TOL ? extra : 0 };
     });

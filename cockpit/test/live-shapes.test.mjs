@@ -71,3 +71,10 @@ test("a daily decision with no order says so, with what was too small to send", 
   assert.equal(core.noOrderOf({ intended_orders: [{ symbol: "QQQ" }] }), null);
   assert.equal(core.noOrderOf({ decision: { symbol: "AAL" } }), null, "a trader's decision carries no such list");
 });
+
+test("a nine-decimal ledger fill equals the broker's: the ledgers check stays ok", () => {
+  const led = C.map((o, i) => ({ kind: "fill", seq: i + 1, ts_utc: o.filled_at, payload: { order_id: o.id, client_order_id: o.client_order_id, symbol: o.symbol, side: o.side, qty: Number(o.filled_qty), price: Number(o.filled_avg_price), cumulative_qty: Number(o.filled_qty) } }));
+  const t = (fills) => ({ positions: [], pnl: 0, fills });
+  const r = core.reconcile({ etf: t([]), stock: t([]), crypto: t(core.fillsOf(C)) }, { positions: [], account: { equity: "100000" } }, { etf: [], stock: [], crypto: led }, { accountBaseUsd: 100000 });
+  assert.deepEqual(r.byKey.ledgers.differences, []);
+});
