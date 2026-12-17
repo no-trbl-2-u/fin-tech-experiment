@@ -271,3 +271,183 @@ def check(order, account_state, limits):
     except Exception as e:  # fail closed
         return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"])
     return Decision(not reasons, reasons)
+
+
+# -- check_spread: a two-leg option spread as one unit of risk (plan 43.3, ADR-0069 items 2 and 7) ---------------
+# `check` is unchanged and still refuses a single us_option sell with nothing held. check_spread is its own
+# pure function. Its two limit keys are not in config/limits.yaml and validate_limits does not read them: the
+# pot passes them in memory, so under the shared limits file alone every spread is refused.
+SPREAD_LIMIT_KEYS = ("spread_max_loss_pct", "spread_open_risk_pct")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_KIND_ORDER = {("debit", "call"): "long<short", ("debit", "put"): "long>short",
+               ("credit", "call"): "long>short", ("credit", "put"): "long<short"}
+
+
+def _strike_text(x):
+    if not _num(x, positive=True):
+        raise ValueError("strike must be a positive number")
+    return f"{float(x):.3f}".rstrip("0").rstrip(".")
+
+
+def spread_key(order):
+    """The unit's key: "<UNDERLYING>|<expiry>|<right>|<long_strike>|<short_strike>". 717 and 717.0 give the same key.
+    Raises on a field that is not usable (check_spread turns that into a refusal)."""
+    und = _key(order["underlying"])
+    if not und:
+        raise ValueError("underlying is empty")
+    return "|".join((und, str(order["expiry"]), str(order["right"]),
+                     _strike_text(order["long_strike"]), _strike_text(order["short_strike"])))
+
+
+def _blocked_reason(sym, blocked):
+    key = _key(sym)
+    occ, root = _OCC.match(key), _ROOT.match(key)
+    return key in blocked or bool(occ and occ.group(1) in blocked) or bool(root and root.group(1) in blocked)
+
+
+def _check_spread(order, state, limits, reasons):
+    from datetime import date
+    from engine.options import parse_occ      # lazy: engine.options imports this module
+    validate_limits(limits)
+    spread_ok = all(_num(limits.get(k), positive=True) and limits[k] <= 100 for k in SPREAD_LIMIT_KEYS)
+    if not spread_ok:
+        reasons.append("spread limits missing or invalid: spread_max_loss_pct and spread_open_risk_pct "
+                       "must be numbers in (0, 100]; every spread refused")
+    if not isinstance(order, dict) or not isinstance(state, dict):
+        return reasons.append("malformed input")
+    if order.get("kind") != "spread":
+        return reasons.append("malformed: kind")
+    intent = order.get("intent")
+    if intent not in ("open", "close"):
+        return reasons.append("malformed: intent")
+    und, expiry, right = order.get("underlying"), order.get("expiry"), order.get("right")
+    lsym, ssym = order.get("long_symbol"), order.get("short_symbol")
+    if not isinstance(und, str) or not _key(und):
+        return reasons.append("malformed: underlying")
+    if not isinstance(expiry, str) or not _ISO_DATE.match(expiry):
+        return reasons.append("malformed: expiry")
+    if right not in ("call", "put"):
+        return reasons.append("malformed: right")
+    if not isinstance(lsym, str) or not lsym.strip() or not isinstance(ssym, str) or not ssym.strip():
+        return reasons.append("malformed: leg symbol")
+    net_side = order.get("net_side")
+    if net_side not in ("debit", "credit"):
+        return reasons.append("malformed: net_side")
+    if order.get("order_type") != "limit":
+        return reasons.append("malformed: order_type")
+    qty, px = order.get("qty"), order.get("net_price")
+    if isinstance(qty, bool) or not isinstance(qty, int) or qty <= 0:
+        return reasons.append("qty must be a whole number of contracts, 1 or more")
+    if not _num(px, positive=True):
+        return reasons.append("missing or invalid net_price")
+    ls, ss = order.get("long_strike"), order.get("short_strike")
+    if not _num(ls, positive=True) or not _num(ss, positive=True):
+        return reasons.append("malformed: strikes")
+    pos = state.get("positions")
+    spreads = state.get("spreads")
+    if (not isinstance(pos, dict) or not all(_num(v) for v in pos.values())
+            or not _num(state.get("equity"), nonneg=True) or not _num(state.get("cash"))
+            or not _num(state.get("cumulative_loss_usd")) or not _num(state.get("today_loss_usd"))
+            or isinstance(state.get("orders_today"), bool)
+            or not isinstance(state.get("orders_today"), int) or state["orders_today"] < 0
+            or not _num(state.get("free_cash")) or not _num(state.get("open_spread_risk_usd"), nonneg=True)
+            or not isinstance(spreads, dict)
+            or not all(isinstance(k, str) and not isinstance(v, bool) and isinstance(v, int) and v >= 0
+                       for k, v in spreads.items())):
+        return reasons.append("malformed: account_state")
+    for k in LATCH_FLAGS:
+        if k in state and not isinstance(state[k], bool):
+            return reasons.append("malformed: account_state")
+    if "peak_equity" in state and not _num(state["peak_equity"], positive=True):
+        return reasons.append("malformed: account_state")
+
+    opens = intent == "open"
+    eq = state["equity"]
+    # 1. the shared rules, as _check applies them to an opening order (open) or a reducing sell (close)
+    if limits["mode"] == "live" and limits["armed"] is not True:
+        reasons.append("live mode refused: not armed")
+    if "us_option" not in limits["allowed_asset_classes"]:
+        reasons.append("asset class not allowed: us_option")
+    blocked = {_key(s) for s in limits["blocked_symbols"]} | ALWAYS_BLOCKED
+    for sym in (und, lsym, ssym):
+        if _blocked_reason(sym, blocked):
+            reasons.append(f"symbol blocked (block list): {sym}")
+    if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
+        reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
+    if state.get("permanent_stop_latched") is True and opens:
+        reasons.append("permanent stop latched (ADR-0038): opening orders refused until the owner clears it")
+    dd_lim = drawdown_limits(limits)
+    below_peak = drawdown_pct(eq, state.get("peak_equity"))
+    if (state.get("halt_latched") is True or below_peak >= dd_lim["halt_drawdown_pct"]) and opens:
+        reasons.append(f"drawdown halt (ADR-0038): {dd_lim['halt_drawdown_pct']:g}% below the equity peak, "
+                       "opening orders refused until the owner clears it")
+    daily_stop = (eq * limits["daily_loss_stop_pct"] / 100 if "daily_loss_stop_pct" in limits
+                  else limits["daily_loss_stop_usd"])
+    if state["today_loss_usd"] >= daily_stop and opens:
+        reasons.append("daily loss stop reached: opening orders refused")
+    if state["orders_today"] >= limits["max_orders_per_day"]:
+        reasons.append("max_orders_per_day reached")
+
+    # 2. structure: this exact two-leg shape, so the bought leg covers the sold leg 1:1 (allow_short is not read)
+    bad = len(reasons)
+    try:
+        want_expiry = date.fromisoformat(expiry)
+    except ValueError:
+        return reasons.append("malformed: expiry")
+    for which, sym, strike in (("long", lsym, ls), ("short", ssym, ss)):
+        try:
+            c = parse_occ(sym)
+        except Exception:
+            reasons.append(f"spread leg is not an OCC option symbol: {sym}")
+            continue
+        if (c.root != _key(und) or c.expiry != want_expiry or c.right != right[0].upper()
+                or abs(c.strike - strike) > 1e-9):
+            reasons.append(f"spread {which} leg does not match the stated underlying, expiry, right and strike: {sym}")
+    structure_ok = len(reasons) == bad
+    if ls == ss:
+        structure_ok = False
+        reasons.append("spread strikes must differ")
+    if _key(lsym) == _key(ssym):
+        structure_ok = False
+        reasons.append("spread legs must differ: the sold leg has no covering bought leg")
+    width = abs(ls - ss)
+    if ls != ss and px >= width:
+        structure_ok = False
+        reasons.append("net_price must be below the width of the strikes")
+    if ls != ss:
+        order_ok = (ls < ss) if _KIND_ORDER[(net_side, right)] == "long<short" else (ls > ss)
+        if not order_ok:
+            structure_ok = False
+            reasons.append("spread kind does not match the strikes")
+    if not structure_ok:
+        return
+    key = spread_key(order)
+    if opens:       # 3. the three rooms, each compared to 9 decimals so an exact fit to the cent reads as exact
+        loss = round(qty * 100 * (px if net_side == "debit" else width - px), 9)
+        derisk = state.get("derisk") is True or below_peak >= dd_lim["derisk_drawdown_pct"]
+        f = dd_lim["derisk_exposure_factor"] if derisk else 1
+        note = " (halved under de-risk, ADR-0038)" if derisk else ""
+        if spread_ok:
+            if loss > round(eq * limits["spread_max_loss_pct"] / 100 * f, 9):
+                reasons.append("spread: most possible loss exceeds spread_max_loss_pct of equity" + note)
+            if round(state["open_spread_risk_usd"] + loss, 9) > round(eq * limits["spread_open_risk_pct"] / 100 * f, 9):
+                reasons.append("spread: open spread risk with this unit exceeds spread_open_risk_pct of equity" + note)
+        if loss > state["free_cash"]:
+            reasons.append("spread: most possible loss exceeds the pot's free cash")
+    else:           # 4. a close: a held unit, no more than held; it passes under any latch
+        held = spreads.get(key)
+        if held is None:
+            reasons.append("spread close: no held unit with this key")
+        elif qty > held:
+            reasons.append("spread close: qty exceeds the contracts held")
+
+
+def check_spread(order, account_state, limits):
+    """Pure check of a two-leg option spread (open or close) as one unit. Same Decision shape as `check`;
+    fails closed on any exception. See docs/specs/governor.md, "Spreads"."""
+    reasons = []
+    try:
+        _check_spread(order, account_state, limits, reasons)
+    except Exception as e:  # fail closed
+        return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"])
+    return Decision(not reasons, reasons)
