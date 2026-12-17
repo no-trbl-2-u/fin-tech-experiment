@@ -69,4 +69,4 @@ Limits of this reading:
 
 - One window, in-sample for the step, numbers seen before the entry was written. The long-history window was not run.
 - Cash earns zero here. With ADR-0043 (idle cash in a T-bill fund) a finer step leaves less cash to earn the T-bill rate; the two were not run together.
-- Nothing is adopted. The paper rule keeps step 0.25. Open question Q-R18-2 (`docs/QUESTIONS.md`) holds the decision.
+- Nothing is adopted. The paper rule keeps step 0.25. Experiment 0031 ran the two runs this entry did not; the owner then chose "Keep 25-point steps" (`docs/interview/round-18.md`, question 16).

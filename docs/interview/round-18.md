@@ -6,7 +6,7 @@ So the eleven questions were asked inside a Claude artifact page ("Risk dials"),
 
 Misses against `docs/interview/RULES.md`, recorded as they happened:
 
-- Rule 5: the eleven questions were a form on a page, not dialogs (the owner asked for that). Rule 10: eleven questions in one sitting, not three bundles.
+- Rule 5: the eleven questions were a form on a page, not dialogs (the owner asked for that). Rule 10: eleven questions in one sitting, then three dialogs, not three bundles.
 - Rule 8: question 1 had four options then, five after the fix below.
 - Question 1's first option, "More of each pot invested", had two meanings (in the market; not earning $0), and its text named only the ETF dials although the stock and crypto dials serve the same goal. The owner asked whether the answer changed anything; it changed no dial and no recommendation. The owner then wrote: "Do the fix, split 'invested' into the two meanings". The page was changed (the goal now marks the options that move toward it, and the option is split), and the meaning was asked again in the dialog.
 - Rule 13: no first instinct was asked for before the drawdown question, the one tagged hard to reverse. The owner kept the numbers as they are.
@@ -54,6 +54,17 @@ The owner chose the marked favourite on all ten decisions.
 
 Question 12's "Both" option read: "Recorded as two goals. The T-bill fund serves one now; the in-market goal is parked until the 30-trade evidence your keeps wait on."
 
+## The weight step, after the simulations
+
+The first dialog for question 15 closed unanswered when the session's worker restarted. Nothing was recorded, and the same question was asked again unchanged.
+
+| # | Question | Options shown | Answer |
+|---|---|---|---|
+| 15 | Step simulation is done (experiment 0030, 2016-2024, SPY 14.93% a year). Which QQQ weight step should the paper ETF rule use? | Keep 25, run 2 more sims (Recommended, confidence 60); switch paper to 10-point steps; switch paper to 5-point steps; not sure yet. | "Keep 25, run 2 more sims (Recommended)". |
+| 16 | Both extra simulations ran (experiment 0031). The two periods disagree on finer steps. Which QQQ weight step should the paper ETF rule use? | Keep 25-point steps (Recommended, confidence 70); switch paper to 10-point steps; switch paper to 5-point steps; not sure yet. | "Keep 25-point steps (Recommended)". |
+
+Figures in question 16's options, from experiment 0031: step 0.25 gives 11.78% a year and a largest drop of 25.5% on 1987 to 2015, and 14.60% with a worst-days ratio of 0.739 on 2016 to 2024 with cash at the T-bill rate; step 0.10 gives 11.82%, 37.1%, 15.70% and 0.783; step 0.05 gives 12.11%, 39.0%, 16.05% and 0.799. Dollars in QQQ on 2026-12-17: $499, $598 and $698.
+
 ## What came of it
 
 - **Goal, as the owner gave it:** more of each pot at work, in both senses. "No cash earning $0" is served by ADR-0043. "More in the market" is parked as Q-R18-1: the owner kept the ETF target, the stock risk a trade and went down, not up, on the crypto cap.
@@ -62,7 +73,8 @@ Question 12's "Both" option read: "Recorded as two goals. The T-bill fund serves
 - **Kept, no change:** the ETF target 15% (ADR-0030 rule in force); stock risk a trade 0.5% and position cap 50% (ADR-0049, ADR-0053); crypto risk a trade 0.5% (ADR-0056 item 5); the daily loss stop 3% and the drawdown lines -15% and -22% (ADR-0038).
 - **The drawdown numbers are keys in `config/limits.yaml`** (answers 10 and 14): 15, 10, 22 and 0.5, the numbers the code carried. No behaviour changes.
 - **The order limits are limits** (answer 11): `CHARTER.md` s9 no longer lists them as not decided, and s4 carries them with ADR-0027. The charter is re-signed by the owner merging the pull request.
-- **The step simulation ran** (answer 3): experiment 0030. Steps of 0.10 and 0.05 give 15.20% and 15.58% a year on 2016 to 2024 against SPY's 14.93% and the stored rule's 13.99%; both pass the drop limb and fail the worst-days limb (0.784 and 0.799 against 0.75). No row passes the gate. Nothing is adopted; the decision the owner said comes after is Q-R18-2.
+- **The step simulation ran** (answer 3): experiment 0030. Steps of 0.10 and 0.05 give 15.20% and 15.58% a year on 2016 to 2024 against SPY's 14.93% and the stored rule's 13.99%; both pass the drop limb and fail the worst-days limb (0.784 and 0.799 against 0.75). No row passes the gate. The owner then asked for two more runs (question 15): experiment 0031, the same steps with cash at the T-bill rate and on the 1987 to 2015 history. There every row passes the gate, and the finer steps add 0.04 and 0.33 of a point a year while the largest drop goes from 25.5% to 37.1% and 39.0%.
+- **The weight step stays 0.25** (question 16). No rule, config or code changes for it. Q-R18-2 is closed.
 
 Not asked and not decided: the stock pot's and the crypto pot's idle cash (ADR-0043 covers the daily run's sleeve); a change to the gate's worst-days limb; anything for real money.
 

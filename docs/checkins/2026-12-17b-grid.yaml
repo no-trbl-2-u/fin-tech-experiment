@@ -1,0 +1,19 @@
+# Experiment 0031 grid, run 1: the experiment 0030 rows (weight steps 0.25, 0.10, 0.05) on the 2016-2024 ETF window,
+# with idle cash at the T-bill rate (ADR-0043, Accepted 2026-12-17). Mirrors 2026-12-17a-grid.yaml plus `cash_rate`.
+# Owner decision: "Keep 25, run 2 more sims", round 18, 2026-12-17 (docs/interview/round-18.md, question 15).
+symbols: [QQQ]
+csv: {QQQ: data/verified/qqq_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15}                    # reference: weekly, step 0.25
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.10}    # S10
+  - {name: buyhold, vol_target: 0.15, vol_step: 0.05}    # S5
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}         # dashboard view only, not a gate (ADR-0028)
