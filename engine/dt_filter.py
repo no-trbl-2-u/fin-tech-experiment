@@ -12,6 +12,14 @@ quantity, so each round trip leaves under one step of the coin in the account an
 therefore also holds one step for each crypto pot order that filled anything, buy or sell (the paper run of
 2026-12-15 was refused over 0.000000001335 BTC left by three round trips: docs/experiments/fix-coin-remainder-2026-12-15.md).
 
+Spec 43 adds a third pot, options spreads, its client order ids starting "osp-" (SPREAD_PREFIX): its orders are
+multi-leg (mleg), the parent carrying the pot's id and a net price while each leg, with an id of its own, carries its
+OCC symbol, side, filled quantity (contracts) and average price. Only the legs are added up (the parent's net fill
+would count twice), at 100 shares a contract, so the pot's option positions, cash, equity and open orders leave the
+daily run's view. An option position the pot has no filled order for is the account's and is left in the view. An
+option the pot holds that the account no longer lists (expired, exercised or assigned) fails closed like any
+position the account does not list; the spread guard halts the pot on those (spec 43, A10).
+
 ADR-0048 puts a second track's paper orders in the same Alpaca paper account. Their client order ids start
 with "dt-". The daily run reconciles, sizes and limit-checks against the account, so what the other track did
 (cash, positions, open orders, equity) would read as the daily ledger's own. `exclude_daytrade(client)` wraps
@@ -36,6 +44,7 @@ than the account's, and a dt- position the account has no price for. Read only: 
 nothing. Everything else on the client is passed through unchanged.
 """
 import copy
+import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -43,7 +52,10 @@ from engine.alpaca_adapter import AdapterError, _norm_symbol, _status
 
 PREFIX = "dt-"
 CRYPTO_PREFIX = "cdt-"              # spec 37: the crypto day-trading pot's orders, in the same paper account
-PREFIXES = (PREFIX, CRYPTO_PREFIX)  # what the daily run takes out by default
+SPREAD_PREFIX = "osp-"              # spec 43: the options spread pot's orders, in the same paper account
+PREFIXES = (PREFIX, CRYPTO_PREFIX, SPREAD_PREFIX)   # what the daily run takes out by default
+_OCC = re.compile(r"^[A-Z.]{1,6}\d{6}[CP]\d{8}$")  # an OCC option symbol, whitespace removed
+OPTION_MULTIPLIER = 100   # shares a contract: an option's cash and value are its price a share times this
 PAGE = 500            # Alpaca's largest page of orders
 MAX_PAGES = 40        # 20,000 orders: more than this is not read, so the run stops rather than guess
 OPEN_ORDERS_PAGE = 50   # the adapter's open-order page: a list this long is returned whole so that it fails
@@ -77,6 +89,11 @@ def _crypto_fee_share():
     return float(c["crypto"]["fee_taker_bps"]) / 10000
 
 
+def _mult(sym):
+    """Shares a contract of `sym`: 100 for an OCC option symbol, 1 for anything else."""
+    return OPTION_MULTIPLIER if _OCC.match(str(sym)) else 1
+
+
 def _walk(order):
     yield order
     for leg in (getattr(order, "legs", None) or []):
@@ -108,7 +125,8 @@ class Activity:
             raise AdapterError(f"a dt- order filled {filled} {order.symbol} with no average price")
         self.fills += 1
         sign = 1.0 if _status(order.side) == "buy" else -1.0
-        sym, flow = _norm_symbol(order), -sign * filled * float(px)
+        sym = _norm_symbol(order)
+        flow = -sign * filled * float(px) * _mult(sym)
         if fee_share and sign < 0:   # a crypto pot sale: Alpaca takes its fee in dollars, so the account got the net
             flow *= 1 - fee_share
         self.qty[sym] = self.qty.get(sym, 0.0) + sign * filled
@@ -158,6 +176,8 @@ class ExcludeDayTrading:
                 if _is_dt(o, self._prefix):
                     fee = self._crypto_fee() if _is_dt(o, CRYPTO_PREFIX) else 0.0
                     for part in _walk(o):
+                        if part is o and getattr(o, "legs", None) and _is_dt(o, SPREAD_PREFIX):
+                            continue    # a spread's parent holds the net fill: its legs are what moved
                         act.add(part, self._today, fee)
             if len(page) < PAGE:
                 return act
@@ -223,7 +243,7 @@ class ExcludeDayTrading:
                 if abs(q) > _EPS:
                     if sym not in price:
                         raise AdapterError(f"no price for day-trading position {sym}")
-                    total += q * price[sym]
+                    total += q * price[sym] * _mult(sym)
             return total
         out = copy.copy(acct)
         out.cash = str(float(acct.cash) - act.cash)
