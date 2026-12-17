@@ -3,6 +3,7 @@
   python scripts/fetch_option_bars.py --fetch [--out data/options]
   python scripts/fetch_option_bars.py --compare [--out data/options] [--rate FILE|0] [--json FILE]
   python scripts/fetch_option_bars.py --fit [--out data/options] [--rate FILE|0] [--json FILE]
+  python scripts/fetch_option_bars.py --pairs [--pairs-out data/options/pairs] [--raw-dir data/options/raw]
 
 Read-only market data; no orders. Keys come from the environment only (engine.envkeys: APCA_API_KEY_ID /
 APCA_API_SECRET_KEY, else ALPACA_API_KEY / ALPACA_API_SECRET). This script never reads .env. Keys are never
@@ -15,6 +16,11 @@ run. Alpaca's historical option data starts February 2024, from the free plan.
 
 The holdout (ADR-0039): no request reaches past 2024-12-02, and a returned bar dated after it stops the run
 before anything is written.
+
+--pairs (plan 44.2) fetches, for SPY, QQQ and IWM and each of those expiries, calls and puts at the whole-dollar
+strike nearest the unadjusted close on the first day of the window (data/options/raw) and at 1, 2 and 5 dollars
+either side, over the same window, feed and date rules. One CSV per underlying and expiry goes to --pairs-out,
+with a meta.json that counts, for each pair of strikes (same right), the days both legs traded.
 
 --fetch writes into --out: spy_raw_daily.csv (+ .meta.json, unadjusted, IEX), one <OCC symbol>.csv per contract
 and meta.json (the contract list, windows, source, fetch time, row counts).
@@ -189,6 +195,159 @@ def run_fetch(out, stock_client, option_client, stock_request=None, option_reque
     return meta
 
 
+# ---- strike pairs of the 2024 expiries (plan 44.2) -------------------------------------------------------------
+PAIR_UNDERLYINGS = ("SPY", "QQQ", "IWM")
+PAIR_OFFSETS = (-5, -2, -1, 0, 1, 2, 5)          # dollars from the at-the-money strike
+PAIR_WIDTHS = (1, 2, 3, 4, 5, 7, 10)             # the widths the seven strikes can form (6 is not one)
+DEFAULT_PAIRS_OUT = ROOT / "data" / "options" / "pairs"
+DEFAULT_RAW = ROOT / "data" / "options" / "raw"
+PAIR_COLUMNS = ["date", "symbol", "right", "strike", "open", "high", "low", "close", "volume"]
+RETRIES = 4
+PAUSE_SECONDS = 20.0
+
+
+def atm_strike(raw_closes, first_day):
+    """The whole dollar nearest the unadjusted close on or before `first_day`."""
+    known = [d for d in raw_closes if d <= first_day]
+    if not known:
+        raise FetchError(f"no close on or before {first_day}")
+    return float(round(raw_closes[max(known)]))
+
+
+def pair_contracts(underlying, expiry, atm):
+    """[(symbol, right, strike)]: 7 strikes x call and put."""
+    return [(occ_symbol(underlying, expiry, r, atm + o), r, atm + o) for r in ("C", "P") for o in PAIR_OFFSETS]
+
+
+def _rate_limited(e):
+    return getattr(e, "status_code", None) == 429 or "ratelimit" in type(e).__name__.lower() \
+        or "too many requests" in str(e).lower()
+
+
+def fetch_batch_rows(client, symbols, start, end, request_builder=None, sleep=None, retries=RETRIES):
+    """{symbol: validated Rows} for a batch of contracts in one request. Pauses and retries on a rate-limit
+    answer; any other failure names its type only. A bar dated after TUNING_END stops the run."""
+    import time
+    sleep = sleep or time.sleep
+    if end > TUNING_END:
+        raise FetchError(f"end {end} is after {TUNING_END} (the holdout)")
+    build = request_builder or _option_request
+    for attempt in range(retries + 1):
+        try:
+            res = client.get_option_bars(build(list(symbols), start, end))
+            data = res.data if hasattr(res, "data") else res
+            break
+        except Exception as e:      # name the type only: messages may echo request details
+            if _rate_limited(e) and attempt < retries:
+                sleep(PAUSE_SECONDS * (attempt + 1))
+                continue
+            raise FetchError(f"option fetch failed for a batch of {len(symbols)}: {type(e).__name__}")
+    out = {}
+    for sym in symbols:
+        try:
+            rows = [Row(_to_date(b.timestamp), float(b.open), float(b.high), float(b.low), float(b.close),
+                        float(b.volume)) for b in data.get(sym, [])]
+        except Exception as e:
+            raise FetchError(f"option fetch failed for {sym}: {type(e).__name__}")
+        rows.sort(key=lambda r: r.date)
+        out[sym] = refuse_after_cut(validate_rows(rows), sym)
+    return out
+
+
+def pair_days(rows_by_symbol, contracts):
+    """{(right, low_strike, high_strike): days both legs have a bar with volume above zero}, for every pair of
+    the contracts' strikes (same right) whose width is in PAIR_WIDTHS."""
+    traded = {sym: {r.date for r in rows_by_symbol.get(sym, []) if r.volume > 0} for sym, _, _ in contracts}
+    res = {}
+    for sa, ra, ka in contracts:
+        for sb, rb, kb in contracts:
+            if ra == rb and ka < kb and (kb - ka) in PAIR_WIDTHS:
+                res[(ra, ka, kb)] = len(traded[sa] & traded[sb])
+    return res
+
+
+def _fmt(x):
+    return f"{x:.10g}"
+
+
+def run_pairs(out, raw_dir, option_client, option_request=None, now=None, sleep=None, pause=1.0):
+    """Fetch the strike pairs, check all of it, then write one CSV per underlying and expiry plus meta.json.
+    Returns the meta mapping. Groups that come back empty or fail are recorded; every group failing stops the run."""
+    import time
+    sleep = sleep or time.sleep
+    out, raw_dir = Path(out), Path(raw_dir)
+    if (out / "meta.json").exists():
+        raise FetchError(f"{out / 'meta.json'} already exists; refusing to overwrite")
+    groups, files = {}, {}
+    asked = with_data = failed = 0
+    for u in PAIR_UNDERLYINGS:
+        closes = {d: v[3] for d, v in read_csv_rows(raw_dir / f"{u.lower()}_daily.csv").items() if d <= TUNING_END}
+        for e in expiries():
+            s, t = window(e)
+            k = atm_strike(closes, s)
+            cons = pair_contracts(u, e, k)
+            asked += len(cons)
+            rec = {"atm_strike": k, "start": s.isoformat(), "end": t.isoformat(), "contracts": {}, "pairs": {}}
+            try:
+                got = fetch_batch_rows(option_client, [c[0] for c in cons], s, t, option_request, sleep)
+            except FetchError as err:
+                if "after" in str(err) and "holdout" in str(err):
+                    raise
+                got = {}
+                rec["error"] = str(err)
+                failed += 1
+            for sym, right, strike in cons:
+                rec["contracts"][sym] = {"right": right, "strike": strike, "rows": len(got.get(sym, []))}
+            with_data += sum(1 for c in rec["contracts"].values() if c["rows"] > 0)
+            pd = pair_days(got, cons)
+            rec["pairs"] = {f"{r}:{_fmt(a)}-{_fmt(b)}": {"width": b - a, "days": n} for (r, a, b), n in sorted(pd.items())}
+            rec["pair_days"] = sum(pd.values())
+            rec["empty"] = not any(c["rows"] for c in rec["contracts"].values())
+            groups.setdefault(u, {})[e.isoformat()] = rec
+            rows = [(sym, right, strike, r) for sym, right, strike in cons for r in got.get(sym, [])]
+            if rows:
+                files[f"{u.lower()}_{e.isoformat()}.csv"] = sorted(rows, key=lambda x: (x[3].date, x[0]))
+            sleep(pause)
+    if failed == len(PAIR_UNDERLYINGS) * len(expiries()):
+        raise FetchError("every request failed; nothing written")
+    by_width = {str(w): 0 for w in PAIR_WIDTHS}
+    by_und = {}
+    for u, g in groups.items():
+        by_und[u] = {"contracts_asked": sum(len(r["contracts"]) for r in g.values()),
+                     "contracts_with_data": sum(1 for r in g.values() for c in r["contracts"].values() if c["rows"]),
+                     "pair_days": sum(r["pair_days"] for r in g.values())}
+        for r in g.values():
+            for p in r["pairs"].values():
+                by_width[str(int(p["width"]))] += p["days"]
+    now = now or datetime.now(timezone.utc)
+    meta = {"source": "alpaca-py OptionHistoricalDataClient.get_option_bars (free plan), 1Day",
+            "feed": "alpaca option bars, as the account's plan serves them (no feed argument is sent)",
+            "fetched_at_utc": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "last_allowed_date": TUNING_END.isoformat(),
+            "rule": f"strike = whole dollar nearest the raw close on or before the first day of the window "
+                    f"({WINDOW[0]} to {WINDOW[1]} days before expiry); calls and puts at it and at "
+                    f"{', '.join(f'{o:+d}' for o in PAIR_OFFSETS if o)} dollars; a pair is two strikes of one right "
+                    f"with width in {list(PAIR_WIDTHS)}; a pair-day is a day both legs have a bar with volume above zero",
+            "totals": {"contracts_asked": asked, "contracts_with_data": with_data,
+                       "pair_days": sum(v["pair_days"] for v in by_und.values()),
+                       "by_underlying": by_und, "pair_days_by_width": by_width},
+            "underlyings": groups}
+    if any(d > TUNING_END.isoformat() for rows in files.values() for _, _, _, r in rows for d in [r.date.isoformat()]):
+        raise FetchError("a bar is after the holdout; nothing written")
+    out.mkdir(parents=True, exist_ok=True)       # write only after every fetch passed
+    for name, rows in files.items():
+        with open(out / name, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f, lineterminator="\n")
+            w.writerow(PAIR_COLUMNS)
+            for sym, right, strike, r in rows:
+                w.writerow([r.date.isoformat(), sym, right, _fmt(strike), _fmt(r.open), _fmt(r.high), _fmt(r.low),
+                            _fmt(r.close), _fmt(r.volume)])
+    with open(out / "meta.json", "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=1)
+        f.write("\n")
+    return meta
+
+
 def _quantile(xs, q):
     xs = sorted(xs)
     i = (len(xs) - 1) * q
@@ -329,15 +488,26 @@ def main(argv=None, stock_client=None, option_client=None, stock_request=None, o
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--fetch", action="store_true")
+    g.add_argument("--pairs", action="store_true", help="fetch the strike pairs of the 2024 expiries (plan 44.2)")
     g.add_argument("--compare", action="store_true")
     g.add_argument("--fit", action="store_true", help="fit the volatility premium on Feb-Jun, report Jul-Nov")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--pairs-out", default=str(DEFAULT_PAIRS_OUT))
+    ap.add_argument("--raw-dir", default=str(DEFAULT_RAW))
     ap.add_argument("--rate", default=str(DEFAULT_RATE),
                     help="a date,rf file (default data/long/rf_daily.csv, as the model uses it); 0 for rate 0")
     ap.add_argument("--options-config", default=str(ROOT / "config" / "options.yaml"))
     ap.add_argument("--json", default=None, help="also write the comparison summary here")
     a = ap.parse_args(argv)
     try:
+        if a.pairs:
+            if option_client is None:
+                option_client = _clients(os.environ if env is None else env)[1]
+            meta = run_pairs(a.pairs_out, a.raw_dir, option_client, option_request)
+            t = meta["totals"]
+            print(f"wrote pairs to {a.pairs_out}: {t['contracts_with_data']}/{t['contracts_asked']} contracts, "
+                  f"{t['pair_days']} pair-days")
+            return 0
         if a.fetch:
             if stock_client is None or option_client is None:
                 stock_client, option_client = _clients(os.environ if env is None else env)
