@@ -46,3 +46,11 @@ fees:
   sec_fee_rate_sell: 0.0000206      # SOURCE: SEC transaction fee, sells only, $0.0000206 x trade value (premium x
                                     # 100 x contracts). The one fee that is not per contract; kept because Alpaca
                                     # passes it through.
+
+# Spread cost numbers (plan 44.7; docs/specs/options-fill.md, "Spreads"). Chunk 44.6 writes them from
+# `python scripts/spread_cost_sample.py --summarise` (three market days of live quotes). While they are absent a spread
+# fills by the interim per-leg rule and OPTION_MODEL is 2; with both present the net-price rule applies and it is 3.
+# Both or neither. Do not add them without the reading.
+# spread:
+#   leg_half_width_usd: <dollars a share>    # the floor: median of half the quoted width, from the cost sample
+#   leg_half_width_frac: <share of the mid>  # the share: median of half the quoted width over the leg's mid

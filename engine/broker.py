@@ -283,7 +283,7 @@ def load_costs(path):
 
 class SimBroker:
     def __init__(self, starting_cash, limits, costs, ledger, fractional=True, safety=None, cash_rate=None,
-                 options=None):
+                 options=None, spread_cost_multiple=1.0):
         self._safety = safety     # engine.safety.Safety or None (off: backtests and grids run without latches)
         self._fractional = bool(fractional)
         self._start = _fnn(starting_cash, "starting_cash")
@@ -307,6 +307,10 @@ class SimBroker:
             self._opts = None if options is None else opt.validate_options_config(options)
         except opt.OptionsError as e:
             raise BrokerError(str(e))
+        m = spread_cost_multiple
+        if isinstance(m, bool) or not isinstance(m, (int, float)) or not math.isfinite(m) or m < 0:
+            raise BrokerError("spread_cost_multiple must be a finite number, 0 or more")
+        self._spread_mult = float(m)    # 1 or 2: the net-price spread fill's cost multiple (44.7); unused while off
         self._closes = {}       # symbol -> {date: close}, from mark_close (the option model's volatility input)
         self._options = set()   # symbols ever filled as us_option (marked by the model, x100 per contract)
         self._units = {}        # spread unit key -> {contracts, fields, risk_per_contract, entry_net} (44.4)
@@ -677,9 +681,11 @@ class SimBroker:
     def submit_spread(self, order):
         """Fill a two-leg, 1:1 spread as one order (see the module note). Returns a SpreadFill or a Rejection.
 
-        INTERIM fill rule (chunk 44.7 replaces it with a net-price rule and raises OPTION_MODEL): each leg is priced
-        with `_option_mid` and filled at the existing far-side `opt.fill_price` (the bought leg at the buy price, the
-        sold leg at the sell price), with the existing per-leg `opt.fees`; the net price a share is the difference.
+        Fill rule: while the options config has no `spread` cost numbers, the INTERIM rule (OPTION_MODEL 2): each leg
+        is priced with `_option_mid` and filled at the far-side `opt.fill_price`, with the per-leg `opt.fees`; the
+        net price a share is the difference. With both numbers (plan 44.7, OPTION_MODEL 3) each leg is moved
+        against the trader by its own half-width, the larger of the dollar floor and the share of its mid, times
+        `spread_cost_multiple`; the net price is then the net mid moved against the trader by both half-widths.
         """
         try:
             if self._opts is None:
@@ -735,10 +741,22 @@ class SimBroker:
             lmid, smid = self._option_mid(lc, bar.date), self._option_mid(sc, bar.date)
         except BrokerError as e:
             return self._refuse("broker", [str(e)], order)
-        # INTERIM per-leg far-side rule (44.7 replaces it): the bought leg at the buy price, the sold leg at the sell price
         l_side, s_side = ("buy", "sell") if opens else ("sell", "buy")
-        lpx = opt.fill_price(lmid, l_side, self._opts["fill_point"], self._opts["half_spread"])
-        spx = opt.fill_price(smid, s_side, self._opts["fill_point"], self._opts["half_spread"])
+        costs = opt.spread_costs(self._opts)
+        if costs is None:       # INTERIM per-leg far-side rule: the bought leg at the buy price, the sold leg at the sell price
+            lpx = opt.fill_price(lmid, l_side, self._opts["fill_point"], self._opts["half_spread"])
+            spx = opt.fill_price(smid, s_side, self._opts["fill_point"], self._opts["half_spread"])
+        else:                   # net-price rule (44.7): each leg moved against the trader by its own half-width
+            lhw = opt.leg_half_width(lmid, costs[0], costs[1], self._spread_mult)
+            shw = opt.leg_half_width(smid, costs[0], costs[1], self._spread_mult)
+            lpx = lmid + lhw if l_side == "buy" else lmid - lhw
+            spx = smid + shw if s_side == "buy" else smid - shw
+            # a sold leg never fills below 0: what its half-width cannot take off its price goes onto the bought leg,
+            # so the net price stays the net mid moved by both half-widths
+            if l_side == "sell" and lpx < 0:
+                lpx, spx = 0.0, spx - lpx
+            elif s_side == "sell" and spx < 0:
+                spx, lpx = 0.0, lpx - spx
         bought_px = lpx if opens else spx
         if not bought_px >= OPTION_MIN_TICK:        # never a free option, nor one under a tick (also refuses nan)
             return self._refuse("broker", [f"option fill price is under one tick of {OPTION_MIN_TICK} ({bought_px})"], order)
@@ -760,7 +778,8 @@ class SimBroker:
         if round(cash_after - hold_after, 9) < 0:
             return self._refuse("broker", ["insufficient free cash"], order)
 
-        self._ledger.append("order", {"order": {**order.to_payload(), "unit": key, "net_price": net,
+        extra = {} if costs is None else {"option_model": opt.OPTION_MODEL_SPREAD, "cost_multiple": self._spread_mult}
+        self._ledger.append("order", {"order": {**order.to_payload(), "unit": key, "net_price": net, **extra,
                                                 "legs": [{"symbol": order.long_symbol, "side": l_side, "price": lpx},
                                                          {"symbol": order.short_symbol, "side": s_side, "price": spx}]},
                                       "sim_date": self._today.isoformat()})
@@ -809,5 +828,5 @@ class SimBroker:
                                          "signal_date": order.signal_date.isoformat(), "asset_class": "us_option",
                                          "multiplier": opt.MULTIPLIER, "model_price": mid,
                                          "fill_point": self._opts["fill_point"], "unit": key, "intent": order.intent,
-                                         "spread": True, "leg": role, "net_side": order.net_side})
+                                         "spread": True, "leg": role, "net_side": order.net_side, **extra})
         return SpreadFill(key, order.intent, order.net_side, q, net, l_fee + s_fee, bar.date, pnl_l + pnl_s, tuple(legs))
