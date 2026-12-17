@@ -1,0 +1,86 @@
+name: data-automerge
+run-name: data-automerge PR ${{ github.event.pull_request.number }}
+
+# ADR-0068: a trader data pull request merges by itself once its required checks pass. A pull
+# request qualifies when its author is in .github/trusted-authors.json, it comes from this
+# repository, it has no `plot` label, and every changed file is added or modified (never removed
+# or renamed) under one of the folders listed in .github/data-automerge.json. Then this job switches GitHub's
+# auto-merge on (squash). If a later push adds any other file, the auto-merge this job switched on
+# is switched off again; one switched on by someone else is left alone.
+#
+# pull_request_target runs this file from the default branch with the run's own token and never
+# checks out the pull request's code: it reads the list of changed files through the API and the
+# trusted-authors and folder files from the default branch. No broker or alert secret is named. No model runs.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+concurrency:
+  group: data-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # the auto-merge switch needs write on the repository
+      pull-requests: write   # read the changed files, switch auto-merge on or off
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/trusted-authors.json
+            .github/data-automerge.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Switch auto-merge on for a trader data pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")"
+          author="$(jq -r '.user.login // "" | ascii_downcase' <<<"$pull")"
+          node_id="$(jq -r '.node_id' <<<"$pull")"
+          plot="$(jq -r '[.labels[].name] | index("plot") != null' <<<"$pull")"
+          trusted=false
+          if [ -n "$author" ] && jq -e --arg a "$author" '[.logins[] | ascii_downcase] | index($a) != null' .github/trusted-authors.json >/dev/null; then
+            trusted=true
+          fi
+          files="[]"
+          page=1
+          while :; do
+            batch="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100&page=$page")"
+            n="$(jq 'length' <<<"$batch")"
+            files="$(jq -s 'add' <(echo "$files") <(echo "$batch"))"
+            [ "$n" -lt 100 ] && break
+            page=$((page + 1))
+            [ "$page" -gt 30 ] && { echo "more than 3,000 files: not a data pull request"; files='[{"filename":"too-many","status":"modified"}]'; break; }
+          done
+          data="$(jq -r --slurpfile cfg .github/data-automerge.json '
+            ($cfg[0].folders) as $dirs
+            | def ok: (.status == "added" or .status == "modified")
+                and (.filename | test("^[^\\s]+$"))
+                and (.filename as $f | any($dirs[]; . as $d | ($d | endswith("/")) and ($f | startswith($d))));
+              (length > 0) and all(.[]; ok)' <<<"$files")"
+          state="$(gh api graphql -f query='query($id:ID!){node(id:$id){... on PullRequest{autoMergeRequest{enabledBy{login}}}}}' -f id="$node_id")"
+          by="$(jq -r '.data.node.autoMergeRequest.enabledBy.login // ""' <<<"$state")"
+          echo "author=$author trusted=$trusted plot=$plot data_only=$data auto_merge_by=${by:-none}"
+          if [ "$trusted" = true ] && [ "$plot" = false ] && [ "$data" = true ]; then
+            if [ -z "$by" ]; then
+              gh api graphql -f query='mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}' -f id="$node_id" >/dev/null
+              echo "auto-merge on: a trader data pull request (ADR-0068)"
+            fi
+          elif [ "$by" = "github-actions" ] || [ "$by" = "github-actions[bot]" ]; then
+            gh api graphql -f query='mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}' -f id="$node_id" >/dev/null
+            echo "auto-merge off: no longer a trader data pull request"
+          else
+            echo "not a trader data pull request: nothing to do"
+          fi
