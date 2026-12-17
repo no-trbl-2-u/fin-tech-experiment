@@ -787,6 +787,16 @@ def test_A13_the_agent_block_holds_the_call_log_and_the_trace_totals(tmp_path):
     assert t["tool_times"]["Bash"] == {"count": 12, "total_seconds": 30.0, "longest_seconds": 9.0}
 
 
+def test_the_flatten_tasks_own_call_log_is_added_to_the_days_calls(tmp_path):
+    # the flatten task writes calls/flatten/<DATE>.jsonl so its pull request never conflicts with the session's
+    extra = records(tmp_path)
+    res = tmp_path / "res"
+    _w(res / "calls" / "flatten" / "2026-12-08.jsonl", _jl([{**FXS["call"], "ms": 300}]))
+    _w(res / "calls" / "flatten" / "2026-12-09.jsonl", _jl([{**FXS["call"], "exit": 1, "outcome": "error", "ms": 100}]))
+    c = stock_ana(tmp_path, *extra)["agent"]["calls"]
+    assert (c["count"], c["failed"], c["total_ms"], c["days"]) == (4, 2, 2900, 2)
+
+
 def test_A13_the_decisions_block_counts_candidates_by_outcome_and_reason_and_the_helper_answers(tmp_path):
     d = stock_ana(tmp_path, *records(tmp_path))["decisions"]
     assert d["candidates"] == {"seen": 3, "symbols": 3, "taken": 1, "skipped": 1, "refused": 1,
@@ -994,6 +1004,13 @@ def coin_ana(tmp_path, *extra):
     w = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", *extra)
     assert w["tracks"]["crypto_trader"]["status"] == "ok"
     return w["tracks"]["crypto_trader"]["analytics"]
+
+
+def test_the_crypto_flatten_tasks_own_call_log_is_added_to_the_days_calls(tmp_path):
+    extra = coin_records(tmp_path)
+    _w(tmp_path / "res" / "calls" / "flatten" / "2026-12-08.jsonl", _jl([{**FXS["call"], "ms": 300}]))
+    c = coin_ana(tmp_path, *extra)["agent"]["calls"]
+    assert (c["count"], c["days"]) == (3, 1)
 
 
 def test_A11_the_crypto_trader_blocks_are_filled_from_its_own_records(tmp_path):
