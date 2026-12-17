@@ -151,16 +151,17 @@ test("A17: a stray filled order no track owns turns Money red and is listed with
 });
 
 test("A17: money off by cents is red with the signed cents, in dollars and cents", async () => {
-  const x = await load({ mutate: only("account", (b) => JSON.stringify({ ...JSON.parse(b), equity: "99997.10" })) });
+  const x = await load({ mutate: only("account", (b) => JSON.stringify({ ...JSON.parse(b), equity: "99997.00" })) });
   const s = x.render("overview").checks;
   assert.deepEqual(statuses(s), { positions: "ok", money: "red", ledgers: "ok" });
   const m = detail(s, "money");
   const pots = TR.reduce((a, t) => a + x.state.tracks[t].pnl, 0);
-  assert.equal(core.cents(pots - (99997.10 - 100000)), -0.03);
-  has(m, `data-diff="money"><b class="num dn" data-value="-0.03" data-unit="usd">${MINUS}$0.03</b>`);
-  has(m, `pots' P&amp;L ${ui.usd(pots)} against the account's ${ui.usd(-2.9)}`);
-  has(m, `difference, pots less account</span> <b class="num dn" data-value="-0.03" data-unit="usd">${MINUS}$0.03</b>`);
-  has(s, `Money <span class="sub">fail: ${MINUS}$0.03</span>`);
+  assert.equal(core.cents(pots - (99997.00 - 100000)), 0.07);
+  has(m, `data-diff="money"><b class="num dn" data-value="0.07" data-unit="usd">+$0.07</b>`);
+  has(m, `pots' P&amp;L ${ui.usd(pots)} against the account's ${ui.usd(-3)}`);
+  has(m, `difference, pots less account</span> <b class="num dn" data-value="0.07" data-unit="usd">+$0.07</b>`);
+  has(s, `Money <span class="sub">fail: +$0.07</span>`);
+  has(m, 'allowance for cent rounding $0.03');
   // under half a cent is not a difference
   const ok = await load({ mutate: only("account", (b) => JSON.stringify({ ...JSON.parse(b), equity: "99997.074" })) });
   assert.equal(statuses(ok.render("overview").checks).money, "ok");

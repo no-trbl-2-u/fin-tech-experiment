@@ -145,10 +145,13 @@ test("a stray unplaced order: money red, named, and the account's P&L difference
 });
 
 test("money: the pots and the account differ by cents -> red with the signed cents", () => {
-  const a = build(); a.live.account.equity = "99997.10";
+  const a = build(); a.live.account.equity = "99997.00";
   const m = run(a).byKey.money;
   assert.equal(m.status, "red");
-  assert.deepEqual([m.differences[0].value, m.differences[0].unit], [-0.03, "usd"]);
+  assert.deepEqual([m.differences[0].value, m.differences[0].unit], [0.07, "usd"]);
+  const c = build(); c.live.account.equity = "99997.10"; // 3 cents over nine fills: inside the cent-rounding allowance, still shown
+  const mc = run(c).byKey.money;
+  assert.deepEqual([mc.status, mc.diff, mc.tolerance], ["ok", -0.03, 0.03]);
   const b = build(); b.live.account.equity = "99997.074"; // under half a cent: ok
   assert.equal(run(b).byKey.money.status, "ok");
 });
