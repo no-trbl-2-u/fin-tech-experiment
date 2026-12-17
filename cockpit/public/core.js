@@ -181,7 +181,6 @@
     (fees || []).forEach(function (row) {
       var usd = feeUsdOf(row);
       if (!(usd > 0)) return;
-      total += usd;
       var type = row.activity_type, sym = row.symbol ? String(row.symbol).toUpperCase() : "", cands = [];
       if (type === "FEE") {
         var salesOnly = !!sym || row.activity_sub_type === "REG" || !row.activity_sub_type;
@@ -196,8 +195,11 @@
           var best = null, gap = FEE_NEAR_MS;
           crypto.forEach(function (f) { var d = Math.abs(Date.parse(f.filledAt) - at); if (d <= gap) { gap = d; best = f; } });
           if (best) cands = [best];
+          // a fee in coins: valued at the fill's own price, so the same coins come off the lot (the row's price is rounded)
+          if (best && !onSell && !(Math.abs(num(row.net_amount)) > 0)) usd = Math.abs(num(row.qty)) * best.price;
         } else cands = crypto.filter(function (f) { return utcDate(f.filledAt) === row.date; });
       }
+      total += usd;
       if (!cands.length) { unmatched.push(row); return; }
       var w = cands.map(function (f) { return f.qty * f.price; });
       var sum = w.reduce(function (a, b) { return a + b; }, 0), left = usd;

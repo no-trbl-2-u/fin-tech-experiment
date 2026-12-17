@@ -78,3 +78,9 @@ test("a nine-decimal ledger fill equals the broker's: the ledgers check stays ok
   const r = core.reconcile({ etf: t([]), stock: t([]), crypto: t(core.fillsOf(C)) }, { positions: [], account: { equity: "100000" } }, { etf: [], stock: [], crypto: led }, { accountBaseUsd: 100000 });
   assert.deepEqual(r.byKey.ledgers.differences, []);
 });
+
+test("a coin fee row with a rounded price still takes its exact coins: buying and selling all leaves nothing", () => {
+  const o = [coin("e", "ETH/USD", "buy", "0.690050665", "1444.799", "2026-12-11T22:30:16Z"), coin("x", "ETH/USD", "sell", "0.688325538", "1448.95", "2026-12-11T23:55:06Z")];
+  const st = core.replay(o, [coinFee("f", "ETHUSD", "-0.001725127", "1444.79", "2026-12-11T22:30:18Z", "2026-12-11")], 2000, { takerBps: 25 });
+  assert.deepEqual([st.positions, st.problems], [[], []]);
+});
