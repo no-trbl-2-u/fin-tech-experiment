@@ -8,7 +8,7 @@ All twelve decisions are reversible: paper only, and nothing is sent to a broker
 
 ## Facts given to the owner before the questions
 
-In chat and in two pages (Claude artifacts "Options spread track difficulty" and "Round 18 options spread explainer", both private to the owner):
+In chat and in two pages (Claude artifacts "Options spread track difficulty" and "Round 19 options spread explainer", titled round 18 when the owner saw it; both private to the owner):
 
 - Options are in scope for the simulator and for paper (`CHARTER.md` s2, ADR-0010). The Alpaca paper account has options level 3, which allows spreads (account read 2026-12-17).
 - The simulator fills one option at a time, bought only (`engine/broker.py`). The governor refuses a sale of more than is held (`engine/governor.py`, `allow_short: false`), so it refuses the sold leg of a spread today.
