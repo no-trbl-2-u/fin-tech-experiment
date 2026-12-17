@@ -5,7 +5,7 @@ description: Run one crypto day-trading PAPER session for fin-tech-experiment (s
 
 # Crypto-trader session (spec 37, ADR-0056, ADR-0049)
 
-One session covers one UTC trading window on the crypto pot's own virtual money in the paper account. Read `CLAUDE.md` first. This is a paper stage: it checks plumbing and gross failure, and nothing here is evidence of an edge. The entry it runs is CDT-0001 (`docs/experiments/crypto-paper-stage-2026-12-11.md`).
+One session covers one UTC trading window on the crypto pot's own virtual money in the paper account. Read `CLAUDE.md` first. This is a paper stage: it checks plumbing and gross failure, and nothing here is evidence of an edge. The entry it runs is CDT-0001 (`docs/experiments/crypto-paper-stage-2026-12-11.md`). A met gross-failure line does not wait for the owner (ADR-0067): enter again once its cause is gone (pot flat or every coin with its resting stop, an order taken by the broker since, no latch, block or `broker_refusing`), tell the owner once and write it first in the note.
 
 ## The law
 
