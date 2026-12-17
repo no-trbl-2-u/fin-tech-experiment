@@ -14,16 +14,16 @@ const mk = (arch, pick, now = T0) => page.assemble({}, limits, now, { architectu
 const draw = (pick, arch, now) => view.render(mk(arch, pick, now), { view: "architecture" });
 const count = (html, re) => (html.match(re) || []).length;
 const cellsOf = (s) => (s.shared ? [["", s.cell]] : ARCH.tracks.map((t) => [t.key, s.cells[t.key]]));
-const ALL = ARCH.steps.flatMap((s) => cellsOf(s).map(([tk, c]) => ({ s, tk, c })));   // 18 cells
+const ALL = ARCH.steps.flatMap((s) => cellsOf(s).map(([tk, c]) => ({ s, tk, c })));   // 23 cells
 const pickOf = (x) => ({ track: x.tk || ARCH.tracks[0].key, step: x.s.key });
 const cardOf = (html) => html.slice(html.indexOf('id="adet"'));
 const lanesOf = (html) => html.slice(html.indexOf('id="lanes"'), html.indexOf('id="adet"'));
 
 // ---------------- A16: the lanes ----------------
-test("A16: the file has 3 tracks and 8 steps, 18 clickable cells (5 differing x 3 + 3 shared)", () => {
-  assert.equal(ARCH.tracks.length, 3);
+test("A16: the file has 4 tracks and 8 steps, 23 clickable cells (5 differing x 4 + 3 shared)", () => {
+  assert.equal(ARCH.tracks.length, 4);
   assert.equal(ARCH.steps.length, 8);
-  assert.equal(ALL.length, 18);
+  assert.equal(ALL.length, 23);
   assert.equal(ARCH.steps.filter((s) => s.shared).length, 3);
 });
 
@@ -42,8 +42,8 @@ test("A16: the view names every track, every step label in order, and every cell
     assert.ok(html.includes(`class="ic ${esc(t.key)}"`), "the track's mark " + t.key);
   });
   ALL.forEach(({ c }) => assert.ok(html.includes("<b>" + esc(c.title) + "</b>"), "cell title " + c.title));
-  assert.equal(count(html, /<button type="button" class="cell/g), 18);
-  assert.equal(count(html, /class="cell sh"/g), ARCH.steps.filter((s) => s.shared).length, "a shared step is drawn once, spanning three lanes (cell sh: grid rows 2 / span 3)");
+  assert.equal(count(html, /<button type="button" class="cell/g), 23);
+  assert.equal(count(html, /class="cell sh"/g), ARCH.steps.filter((s) => s.shared).length, "a shared step is drawn once, spanning four lanes (cell sh: grid rows 2 / span 4)");
   ARCH.steps.forEach((s, si) => {
     if (s.shared) assert.equal(count(html, new RegExp(`data-arch-pick="[^"]*/${s.key}"`, "g")), 1, s.key + " once");
     else ARCH.tracks.forEach((t) => assert.ok(html.includes(`data-arch-pick="${t.key}/${s.key}"`) && html.includes(`style="--t:${ARCH.tracks.indexOf(t) + 1};--s:${si + 1};--kc:var(--${t.key})"`), `${t.key} ${s.key} in its lane and colour`));
@@ -79,10 +79,10 @@ test("A16: a pick survives a re-render of the same state (the poll draws the sam
 });
 
 // ---------------- A?step: the card ----------------
-test("A?step: picking each of the 18 cells shows that cell's title, text, facts, picture kind and files from the JSON", () => {
+test("A?step: picking each of the 23 cells shows that cell's title, text, facts, picture kind and files from the JSON", () => {
   for (const x of ALL) {
     const html = draw(pickOf(x)), card = cardOf(html);
-    const who = x.s.shared ? "All three" : ARCH.tracks.find((t) => t.key === x.tk).label;
+    const who = x.s.shared ? "All four" : ARCH.tracks.find((t) => t.key === x.tk).label;
     assert.ok(card.includes(`${esc(who)} · ${esc(x.s.label)}`), "head " + who + " " + x.s.label);
     assert.ok(card.includes(`<b class="wt">${esc(x.c.title)}</b><p>${esc(x.c.text)}</p>`));
     assert.equal(count(card, /<div><span class="sub">/g), x.c.facts.length);

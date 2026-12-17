@@ -1,4 +1,4 @@
-/* View #architecture (spec 41, chunk 41.7, A16, and the step card, A?step): the three lanes from trigger to report, and
+/* View #architecture (spec 41, chunk 41.7, A16, and the step card, A?step): the four lanes from trigger to report, and
  * under them the card of the step that was picked. Everything on it comes from cockpit/public/architecture.json, which
  * page.js reads once as a static file into state.architecture (its own panel, state.panels.architecture). Nothing the
  * file holds is typed here: lane labels, the eight steps in order, which step is shared, each cell's title, text, facts,
@@ -63,11 +63,11 @@
     d.tracks.forEach(function (t, ti) {
       h += '<div class="lhead" style="--t:' + (ti + 1) + '">' + ui.icon(t.key, esc(t.key)) + esc(t.label) + "</div>";
       d.steps.forEach(function (s, si) {
-        if (s.shared && ti > 0) return;   // a shared step is one cell, placed in the first lane's order and spanning all three
+        if (s.shared && ti > 0) return;   // a shared step is one cell, placed in the first lane's order and spanning all four
         var c = s.shared ? s.cell : s.cells[t.key], pressed = p.si === si && (s.shared || p.track === t.key);
         var pickTrack = s.shared ? p.track : t.key;
         h += '<button type="button" class="cell' + (s.shared ? " sh" : "") + '" data-arch-pick="' + esc(pickTrack + "/" + s.key) + '" data-focus-key="' + esc("arch-" + (s.shared ? "all" : t.key) + "-" + s.key) +
-          '" data-step="' + esc(s.label) + '" aria-pressed="' + (pressed ? "true" : "false") + '" aria-label="' + esc((s.shared ? "All three" : t.label) + ", " + s.label + ": " + str(c.title)) + '" style="--t:' + (s.shared ? 1 : ti + 1) + ";--s:" + (si + 1) +
+          '" data-step="' + esc(s.label) + '" aria-pressed="' + (pressed ? "true" : "false") + '" aria-label="' + esc((s.shared ? "All four" : t.label) + ", " + s.label + ": " + str(c.title)) + '" style="--t:' + (s.shared ? 1 : ti + 1) + ";--s:" + (si + 1) +
           ";--kc:" + (s.shared ? "var(--ink)" : "var(--" + esc(t.key) + ")") + '"><b>' + esc(c.title) + "</b></button>";
       });
     });
@@ -143,7 +143,7 @@
   function card(d, p) {
     var s = d.steps[p.si], c = cellOf(d, p), n = d.steps.length;
     var mark = s.shared ? ui.icon("tracks") : ui.icon(p.track, esc(p.track));
-    var who = s.shared ? "All three" : trackLabel(d, p.track);
+    var who = s.shared ? "All four" : trackLabel(d, p.track);
     var btn = function (i, label, key, path, ok) {
       return '<button type="button" class="wb tap" data-focus-key="arch-' + key + '" ' + (ok ? 'data-arch-pick="' + esc(p.track + "/" + d.steps[i].key) + '"' : "disabled") + ' aria-label="' + label +
         '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg></button>';

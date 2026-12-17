@@ -44,7 +44,7 @@ test("A15: the view is registered on #trends and the fixtures give days for ever
   has(html, 'data-trend="all"'); for (const t of TR) has(html, 'data-trend="' + t + '" data-ready="1"');
 });
 
-test("A15: each series' day equities, time-weighted return and worst drawdown are core's, for the three tracks and all three", () => {
+test("A15: each series' day equities, time-weighted return and worst drawdown are core's, for the four tracks and all four", () => {
   for (const k of [...TR, "all"]) {
     const rows = SRC[k].rows, tw = core.twr(rows, []), dd = core.drawdown(rows), s = M.S[k];
     assert.deepEqual(s.rows.map((r) => r.equity), rows.map((r) => r.equity), k + " equities");
@@ -114,7 +114,7 @@ test("A15: SPY held over the same days, and the difference in points", () => {
 
 test("A15: every number has its age: each card carries the Alpaca stamp, live here", () => {
   const n = (html.match(/class="stamp ck-stamp live"/g) || []).length;
-  assert.equal(n, 1 + 1 + 4 + 1 + 1, "hero, overlay, four series, bars, table");
+  assert.equal(n, 1 + 1 + 5 + 1 + 1, "hero, overlay, five series (four tracks and all), bars, table");
   has(html, "fetched " + ui.timeUtc(T0));
   const aged = await_(load({ ageMs: 700000 }));
   return aged.then((A) => { const h = A.render("trends").html; has(h, 'data-fresh="dead"'); has(h, "is-grey"); });
@@ -185,7 +185,7 @@ test("A15: the range: ten or thirty days, the chips only when there are more tha
   const mk = (n, f) => Array.from({ length: n }, (_, i) => ({ day: new Date(t0 + i * DAY).toISOString().slice(0, 10), ms: t0 + i * DAY, equity: f(i), carried: false, marked: true, positions: [] }));
   const n = 40;
   const st = { now: t0 + n * DAY, panels: {}, raw: {}, tracks: {}, combined: { spy: { ready: false, note: "no SPY bar on record" } } };
-  const f = { etf: (i) => 2000 + i * 3, stock: (i) => 2000 + (i % 5) * 4 - i, crypto: (i) => 2000 + Math.sin(i) * 30 };
+  const f = { etf: (i) => 2000 + i * 3, stock: (i) => 2000 + (i % 5) * 4 - i, crypto: (i) => 2000 + Math.sin(i) * 30, options: (i) => 2000 + (i % 3) * 5 };
   for (const t of TR) { const days = mk(n, f[t]); st.tracks[t] = { key: t, ready: true, start: 2000, days, equity: f[t](n) }; }
   const all = (i) => TR.reduce((a, t) => a + f[t](i), 0);
   const full = [...mk(n, all), { day: "now", ms: st.now, equity: all(n) }];

@@ -127,6 +127,7 @@ WEEKLY_OPTIONS_READER = {"scripts/weekly/options_track.py":
                          "the weekly review adds the pot's week up as its fourth track, read only (plan 38, ADR-0069)"}
 COCKPIT_OPTIONS_READERS = {
     "scripts/cockpit_limits.py": "plan 41: the cockpit's limits file takes the pot's numbers through its config loader only (tests/test_cockpit_limits_isolation.py)",
+    "cockpit/src/routes.js": "plan 41: the cockpit's read-only route table names the pot's ledger branch, spread-ledger, and no other part of the pot (cockpit/test/routes.test.mjs)",
 }
 NAMED_READERS_OF_THE_POT = {**WEEKLY_OPTIONS_READER, **COCKPIT_OPTIONS_READERS}
 

@@ -51,7 +51,7 @@ test("three empty slots, always, one for each track, with no number", () => {
   for (const a of [{ accounts: [] }, { accounts: [acct("0001", 1), acct("0002", 1)] }, null]) {
     const { slots } = realView(a, NOW);
     assert.equal(slots.length, 3);
-    assert.deepEqual(slots.map((s) => s.track), TRACKS);
+    assert.deepEqual(slots.map((s) => s.track), ["etf", "stock", "crypto"]);   // the three real-money tracks of ADR-0064; the options pot has no real-money slot
     assert.deepEqual(slots.map((s) => s.name), ["Daily ETF loop", "Stock day trader", "Crypto day trader"]);
     for (const s of slots) {
       assert.equal(s.empty, true);

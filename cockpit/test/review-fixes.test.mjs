@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { load, core, ui, page, limits, VIEWS, PUB, T0 } from "./page-harness.mjs";
+const SHARE_TRACKS = core.TRACKS.filter((t) => t !== "options");   // the three pots of shares; the options pot has its own tests (options.test.mjs)
 
 const FIX = path.join(PUB, "..", "test", "fixtures");
 const json = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
@@ -115,7 +116,7 @@ for (const [name, opts] of Object.entries(DAMAGED)) {
       const m = t.match(new RegExp(".{0,50}(" + BAD.source + ").{0,30}"));
       assert.ok(!m, h + ": " + (m && m[0]));
     }
-    for (const t of core.TRACKS) for (const e of L.state.tracks[t].events) {
+    for (const t of SHARE_TRACKS) for (const e of L.state.tracks[t].events) {
       const t2 = text(VIEWS.why.render(L.state, { id: e.id, kind: e.kind, track: t }));
       const m = t2.match(new RegExp(".{0,50}(" + BAD.source + ").{0,30}"));
       assert.ok(!m, "reason sheet " + e.id + ": " + (m && m[0]));
@@ -236,7 +237,7 @@ const by = core.attribute(orders), fe = core.attributeFees(orders, fees);
 const prices = Object.fromEntries(positions.map((p) => [p.symbol, Number(p.current_price)]));
 const TODAY = new Date(T0).toISOString().slice(0, 10);
 const X = {};
-for (const t of core.TRACKS) {
+for (const t of SHARE_TRACKS) {
   const start = limits[t].pot_usd;
   const st = core.replay(by[t], fe, start, { ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
   const m = core.mark(st, prices);
@@ -246,13 +247,13 @@ for (const t of core.TRACKS) {
 }
 const LW = { usd: (v) => ui.money(v), pct: (v) => ui.share(v, 2), count: (v) => String(Math.round(v)) };
 const L5 = await load();
-const view5 = Object.fromEntries(core.TRACKS.map((t) => [t, L5.render(t).html]));
+const view5 = Object.fromEntries(SHARE_TRACKS.map((t) => [t, L5.render(t).html]));
 const cardOf = (html, attr) => { const i = html.indexOf(attr); assert.ok(i >= 0, "no " + attr); const s = html.lastIndexOf("<section", i); return html.slice(s, html.indexOf("</section>", i)); };
 const gaugeOf = (html, key) => { const i = html.indexOf('data-limit="' + key + '"'); assert.ok(i >= 0, "no gauge " + key); return html.slice(html.lastIndexOf("<div", i), html.indexOf('<div class="foot">', i)); };
 
 test("5: each gauge's head shows the value of the limit and then the limit, and its bar is that share of the limit (value, not limit; width not 0)", () => {
   let widthChecked = 0;
-  for (const t of core.TRACKS) {
+  for (const t of SHARE_TRACKS) {
     const card = cardOf(view5[t], `data-limits="${t}"`);
     for (const r of X[t].lv.rows) {
       const g = gaugeOf(card, r.key);
@@ -289,7 +290,7 @@ test("5: the position card shows the entry, the mark, the stop and the target ea
 });
 
 test("5: a track's tape is newest first, and starts with the newest order or leg", () => {
-  for (const t of core.TRACKS) {
+  for (const t of SHARE_TRACKS) {
     const body = view5[t].slice(view5[t].indexOf(`data-tape="${t}"`));
     const times = [...body.slice(0, body.indexOf("</section>")).matchAll(/<span class="t">(\d\d-\d\d \d\d:\d\d:\d\d)<\/span>/g)].map((m) => m[1]);
     assert.ok(times.length >= 2, t + " has rows");

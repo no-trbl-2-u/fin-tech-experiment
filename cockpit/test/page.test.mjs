@@ -13,9 +13,11 @@ const json = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
 const jsonl = (f) => fs.readFileSync(path.join(FIX, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const orders = json("orders.json"), fees = json("fees.json"), positions = json("positions.json"), account = json("account.json");
 const bars = { stock: json("bars-stock.json"), crypto: json("bars-crypto.json") };
-const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl") };
+const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl"), options: [] };   // the fixture world's options pot is flat: no spread order, an empty ledger
 const loopLines = jsonl("loop-decisions.jsonl");
-const TR = core.TRACKS;
+const TR = core.TRACKS;                      // the four pots
+const SH = TR.filter((t) => t !== "options");   // the three that hold shares (decision cards, chart marks, positions)
+assert.deepEqual(TR, [...SH, "options"]);
 const TODAY = new Date(T0).toISOString().slice(0, 10);
 const FETCHED = ui.timeUtc(T0);   // every read of the harness answers at T0
 
@@ -23,8 +25,18 @@ const FETCHED = ui.timeUtc(T0);   // every read of the harness answers at T0
 const by = core.attribute(orders), fe = core.attributeFees(orders, fees);
 const prices = Object.fromEntries(positions.map((p) => [p.symbol, Number(p.current_price)]));
 const START = Object.fromEntries(TR.map((t) => [t, limits[t].pot_usd]));
+const TOTAL_START = TR.reduce((a, t) => a + START[t], 0);
 const X = {};
 for (const t of TR) {
+  if (t === "options") {   // spread orders: none in the fixture world, so the pot is flat at its start
+    const st = core.replaySpreads(by.options, START.options), m = core.markSpreads(st, {});
+    const days = core.spreadDays(by.options, ledgers.options, START.options, { from: "2026-12-10", to: TODAY });
+    const row = days.find((r) => r.day === TODAY);
+    const dd = core.drawdown(days.concat([{ day: "now", equity: m.equity }]));
+    const lv = core.limitsView({ track: t, now: T0, orders: by.options, days, marked: m, account: { equity: account.equity, last_equity: account.last_equity, positions } }, limits, ledgers.options);
+    X[t] = { st, m, days, today: m.equity - row.equity, parts: core.pnlParts(m), dd, lv };
+    continue;
+  }
   const st = core.replay(by[t], fe, START[t], { ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
   const m = core.mark(st, prices);
   const days = core.days(by[t], fe, bars, START[t], { from: "2026-12-10", to: TODAY, ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
@@ -46,21 +58,21 @@ const section = (html, attr) => { const i = html.indexOf(attr); assert.ok(i >= 0
 test("A12: combined equity, today, since the start (the money check, -2.93) and SPY over the same days", () => {
   const equity = TR.reduce((a, t) => a + X[t].m.equity, 0), pnl = TR.reduce((a, t) => a + X[t].m.pnl, 0), today = TR.reduce((a, t) => a + X[t].today, 0);
   assert.equal(core.cents(pnl), -2.93);
-  assert.equal(core.cents(pnl), core.cents(Number(account.equity) - 100000), "the three pots add up to the account less its base");
+  assert.equal(core.cents(pnl), core.cents(Number(account.equity) - 100000), "the four pots add up to the account less its base");
   has(ov, "equity <b>" + ui.plain(ui.money(equity)));
   has(ov, 'data-num="since.all" data-v="-2.93"');
   has(ov, "−$2.93");
   has(ov, 'data-num="today.all" data-v="' + core.cents(today) + '"');
   has(ov, ui.usd(today));
-  const spy = core.spyHold(bars, 6000, "2026-12-10", { to: TODAY }).filter((r) => r.held).at(-1);
-  has(ov, 'data-num="spy.all" data-v="' + core.cents(spy.equity - 6000) + '"');
-  has(ov, ui.usd(spy.equity - 6000));
+  const spy = core.spyHold(bars, TOTAL_START, "2026-12-10", { to: TODAY }).filter((r) => r.held).at(-1);
+  has(ov, 'data-num="spy.all" data-v="' + core.cents(spy.equity - TOTAL_START) + '"');
+  has(ov, ui.usd(spy.equity - TOTAL_START));
   has(ov, 'data-num="vs.spy"');
   has(ov, "at the open of 2026-12-10");
 });
 
 test("A12: one tile for each track, each opening its view, with its own today and since-start", () => {
-  assert.equal(count(ov, /<a class="card tcard/g), 3);
+  assert.equal(count(ov, /<a class="card tcard/g), 4);
   for (const t of TR) {
     has(ov, `href="#${t}" data-track="${t}"`);
     has(ov, `data-num="today.${t}" data-v="${core.cents(X[t].today)}"`);
@@ -181,7 +193,7 @@ test("A13: the daily track's limits say they are measured on the whole paper acc
 
 // ---------------- A14: decisions and refusals ----------------
 test("A14: each decision with its reason, entry, stop, target and its broker order; each refusal as recorded", () => {
-  for (const t of TR) {
+  for (const t of SH) {
     const v = views[t];
     for (const r of ledgers[t]) {
       if (r.kind === "decision") {
@@ -231,7 +243,7 @@ test("A14: the daily track shows the loop's last kept-or-changed line, with its 
 });
 
 test("A14: a ledger card carries the time it was fetched and the time of the ledger's last line", () => {
-  for (const t of TR) {
+  for (const t of SH) {
     const feed = section(views[t], `data-feed="${t}"`);
     has(feed, "fetched " + FETCHED);
     has(feed, "last line " + ui.stampUtc(ledgers[t].at(-1).ts_utc));
@@ -277,7 +289,7 @@ test("a failed read greys its own panel, names its route, and leaves the rest", 
 });
 
 test("empty data reads No record yet, never zero", async () => {
-  const all = ["account", "positions", "open-orders", "clock", "orders", "fees", "history", "bars-stock", "bars-crypto", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions"];
+  const all = ["account", "positions", "open-orders", "clock", "orders", "fees", "history", "bars-stock", "bars-crypto", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions"];
   const E = await load({ fail: Object.fromEntries(all.map((k) => [k, 503])), db: "none" });   // no DB binding: /api/real fails too
   for (const hash of ["overview", ...TR]) {
     const p = E.render(hash).page;
@@ -322,8 +334,8 @@ test("the page asks for the bars it needs: the orders' symbols and SPY, from bef
   assert.ok(L.state.panels.bars.hasData);
 });
 
-test("the seven hashes keep their names; an unknown hash draws the overview; tabs are four", () => {
-  assert.deepEqual(page.VIEWS, ["overview", "etf", "stock", "crypto", "trends", "architecture", "real"]);
+test("the eight hashes keep their names; an unknown hash draws the overview; tabs are four", () => {
+  assert.deepEqual(page.VIEWS, ["overview", "etf", "stock", "crypto", "options", "trends", "architecture", "real"]);
   for (const h of page.VIEWS) assert.ok(page.renderView(VIEWS, h, L.state).def, h);
   assert.equal(page.renderView(VIEWS, "nope", L.state).hash, "overview");
   const html = fs.readFileSync(path.join(PUB, "index.html"), "utf8");
@@ -367,7 +379,7 @@ test("no sample value of the mockup and no emoji in any file under public/", () 
 
 test("each view and ui module loads as a classic script (globals) and in Node, and draws with no DOM, clock or network", () => {
   const ctx = vm.createContext({});
-  for (const f of ["core.js", "ui.js", "chart.js", "views/checks-strip.js", "views/real-strip.js", "views/overview.js", "views/track.js", "views/trends.js", "views/architecture.js", "views/real.js", "views/why.js"])
+  for (const f of ["core.js", "ui.js", "chart.js", "views/checks-strip.js", "views/real-strip.js", "views/overview.js", "views/track.js", "views/options.js", "views/trends.js", "views/architecture.js", "views/real.js", "views/why.js"])
     vm.runInContext(fs.readFileSync(path.join(PUB, f), "utf8"), ctx, { filename: f });
   assert.deepEqual(Object.keys(ctx.CockpitViews).sort(), Object.keys(VIEWS).sort());
   assert.equal(typeof ctx.CockpitUI.esc, "function");
@@ -381,7 +393,7 @@ test("each view and ui module loads as a classic script (globals) and in Node, a
 });
 
 test("tape rows and decision cards are focusable buttons with stable event ids", () => {
-  for (const t of TR) {
+  for (const t of SH) {
     const v = views[t];
     assert.ok(count(v, /<button type="button" class="tr tap" data-event-id="/g) > 0);
     assert.ok(count(v, /<button type="button" class="card dec tap" data-event-id="[\w-]+"/g) > 0);

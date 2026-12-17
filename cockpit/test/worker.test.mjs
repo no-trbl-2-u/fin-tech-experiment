@@ -18,6 +18,7 @@ function fixtureFor(u) {
     if (u.pathname.endsWith("/paper-ledger/ledger.jsonl")) return fx("ledger-etf.jsonl");
     if (u.pathname.endsWith("/daytrade-ledger/ledger.jsonl")) return fx("ledger-stock.jsonl");
     if (u.pathname.endsWith("/crypto-ledger/ledger.jsonl")) return fx("ledger-crypto.jsonl");
+    if (u.pathname.endsWith("/spread-ledger/ledger.jsonl")) return fx("ledger-options.jsonl");
     if (u.pathname.endsWith("/decisions.jsonl")) return fx("loop-decisions.jsonl");
     return "1\n";
   }
@@ -226,6 +227,8 @@ test("a single upstream is passed through as its raw text; a ledger is text, a b
   res = await handle(req("/api/ledger/etf"), ENV, deps(fakeFetch()));
   assert.match(res.headers.get("content-type"), /text\/plain/);
   assert.equal(await res.text(), fx("ledger-etf.jsonl"));
+  res = await handle(req("/api/ledger/options"), {}, deps(fakeFetch())); // the options pot's ledger is the spread-ledger branch
+  assert.equal(await res.text(), fx("ledger-options.jsonl"));
   res = await handle(req("/api/ledger/crypto"), {}, deps(fakeFetch())); // a ledger needs no secret
   assert.equal(res.status, 200);
   assert.equal(await res.text(), fx("ledger-crypto.jsonl"));

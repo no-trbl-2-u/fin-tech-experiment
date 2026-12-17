@@ -11,6 +11,10 @@
     {
       "key": "crypto",
       "label": "Crypto"
+    },
+    {
+      "key": "options",
+      "label": "Options"
     }
   ],
   "steps": [
@@ -160,6 +164,54 @@
             "config/crypto_daytrade.yaml",
             "scripts/crypto_flatten.py"
           ]
+        },
+        "options": {
+          "title": "New York 10:00 to 15:30",
+          "text": "The options session sends orders from 10:00 to 15:30 New York time on a market day, and starts at 10:15. A separate close guard acts from 15:15 New York.",
+          "facts": [
+            {
+              "label": "Orders from",
+              "value": "10:00 New York"
+            },
+            {
+              "label": "Orders until",
+              "value": "15:30 New York"
+            },
+            {
+              "label": "Guard from",
+              "value": "15:15 New York"
+            }
+          ],
+          "picture": "clock",
+          "picture_data": {
+            "bands": [
+              {
+                "from": "15:00",
+                "to": "20:30",
+                "label": "orders may be sent"
+              }
+            ],
+            "marks": [
+              {
+                "at": "15:00",
+                "label": "open"
+              },
+              {
+                "at": "20:15",
+                "label": "guard from"
+              },
+              {
+                "at": "20:30",
+                "label": "last order"
+              }
+            ],
+            "note": "UTC in winter. One hour earlier in summer."
+          },
+          "files": [
+            "config/options_spread.yaml",
+            "scripts/spread_guard.py",
+            ".claude/skills/options-trader/SKILL.md"
+          ]
         }
       }
     },
@@ -282,6 +334,43 @@
             "config/crypto_daytrade.yaml",
             ".claude/skills/crypto-trader/SKILL.md"
           ]
+        },
+        "options": {
+          "title": "Prices and volume only",
+          "text": "The session reads bars, quotes and the option chain with Alpaca's data tools, prices and volume only, and never the news. A leg needs a fresh quote and enough open interest before an order is sent.",
+          "facts": [
+            {
+              "label": "Reads",
+              "value": "prices and volume only"
+            },
+            {
+              "label": "Option feed",
+              "value": "indicative"
+            },
+            {
+              "label": "Each leg",
+              "value": "fresh quote, open interest"
+            }
+          ],
+          "picture": "flow",
+          "picture_data": {
+            "inputs": [
+              "Stock bars",
+              "Option chain",
+              "Leg quotes"
+            ],
+            "outputs": [
+              {
+                "title": "Session",
+                "sub": "picks a spread"
+              }
+            ]
+          },
+          "files": [
+            "engine/spreadtrade/quotes.py",
+            "config/options_spread.yaml",
+            ".claude/skills/options-trader/SKILL.md"
+          ]
         }
       }
     },
@@ -397,6 +486,48 @@
             "scripts/crypto_order.py",
             ".claude/skills/crypto-trader/SKILL.md"
           ]
+        },
+        "options": {
+          "title": "The agent writes a decision file",
+          "text": "Before each spread the session writes one decision file with thirteen keys, and the order script puts it in the ledger first. The target and the stop are net prices a share, and exit_by is the last day the unit may be held.",
+          "facts": [
+            {
+              "label": "Keys",
+              "value": "13"
+            },
+            {
+              "label": "Reason",
+              "value": "in words"
+            },
+            {
+              "label": "Exit",
+              "value": "exit_by, before the expiry"
+            }
+          ],
+          "picture": "file",
+          "picture_data": {
+            "name": "decision file",
+            "keys": [
+              "underlying",
+              "kind",
+              "right",
+              "expiry",
+              "long_strike",
+              "short_strike",
+              "limit_net",
+              "target_net",
+              "stop_net",
+              "exit_by",
+              "reason",
+              "inputs",
+              "written_at"
+            ]
+          },
+          "files": [
+            "engine/spreadtrade/decision.py",
+            "scripts/spread_order.py",
+            ".claude/skills/options-trader/SKILL.md"
+          ]
         }
       }
     },
@@ -406,7 +537,7 @@
       "shared": true,
       "cell": {
         "title": "One gate for every order",
-        "text": "Every order from the three tracks is judged by engine/governor.py, a pure function that reads its limits from config/limits.yaml. A malformed input or an internal error is a refusal, and a refusal is written to the ledger.",
+        "text": "Every order from the four tracks is judged by engine/governor.py, a pure function that reads its limits from config/limits.yaml. A malformed input or an internal error is a refusal, and a refusal is written to the ledger.",
         "facts": [
           {
             "label": "Limits from",
@@ -432,7 +563,8 @@
             "Order size",
             "Position size",
             "Risk per trade",
-            "Orders per day"
+            "Orders per day",
+            "Spread loss and open risk (spreads)"
           ],
           "verdicts": [
             "allowed",
@@ -574,6 +706,52 @@
             "scripts/crypto_order.py",
             "config/crypto_daytrade.yaml"
           ]
+        },
+        "options": {
+          "title": "One two-leg limit order",
+          "text": "The order script sends one two-leg limit order for the day at a net price a share, never a single leg. No exit order rests: the session closes a unit with the reverse order, and the guard enforces exit_by.",
+          "facts": [
+            {
+              "label": "Id starts",
+              "value": "osp-"
+            },
+            {
+              "label": "Legs",
+              "value": "2, in one order"
+            },
+            {
+              "label": "Exit order",
+              "value": "none resting"
+            }
+          ],
+          "picture": "legs",
+          "picture_data": {
+            "legs": [
+              {
+                "kind": "target",
+                "label": "Target",
+                "note": "no order: the session watches the net price",
+                "order": false
+              },
+              {
+                "kind": "entry",
+                "label": "Entry",
+                "note": "two-leg limit order",
+                "order": true
+              },
+              {
+                "kind": "stop",
+                "label": "Stop",
+                "note": "no order: the session watches the net price",
+                "order": false
+              }
+            ]
+          },
+          "files": [
+            "scripts/spread_order.py",
+            "engine/alpaca_adapter.py",
+            "config/options_spread.yaml"
+          ]
         }
       }
     },
@@ -582,8 +760,8 @@
       "label": "Broker",
       "shared": true,
       "cell": {
-        "title": "One paper account, three tracks",
-        "text": "All three tracks send paper orders to one Alpaca paper account through engine/alpaca_adapter.py, which accepts only a paper client. The client order id tells the tracks apart: a bare UUID, dt- or cdt-.",
+        "title": "One paper account, four tracks",
+        "text": "All four tracks send paper orders to one Alpaca paper account through engine/alpaca_adapter.py, which accepts only a paper client. The client order id tells the tracks apart: a bare UUID, dt-, cdt- or osp-.",
         "facts": [
           {
             "label": "Account",
@@ -615,6 +793,11 @@
               "track": "crypto",
               "label": "Crypto",
               "id_prefix": "cdt-"
+            },
+            {
+              "track": "options",
+              "label": "Options",
+              "id_prefix": "osp-"
             }
           ]
         },
@@ -622,7 +805,8 @@
           "engine/alpaca_adapter.py",
           "engine/dt_filter.py",
           "config/daytrade.yaml",
-          "config/crypto_daytrade.yaml"
+          "config/crypto_daytrade.yaml",
+          "config/options_spread.yaml"
         ]
       }
     },
@@ -742,6 +926,43 @@
             "scripts/crypto_ledger.py",
             "config/crypto_daytrade.yaml"
           ]
+        },
+        "options": {
+          "title": "The spread-ledger branch",
+          "text": "scripts/spread_ledger.py carries the pot's ledger between sessions on its own branch. A push is refused unless the new file is a strict extension of the stored one and both hash chains verify.",
+          "facts": [
+            {
+              "label": "Branch",
+              "value": "spread-ledger"
+            },
+            {
+              "label": "Line kinds",
+              "value": "6"
+            },
+            {
+              "label": "Check",
+              "value": "hash chain"
+            }
+          ],
+          "picture": "chain",
+          "picture_data": {
+            "fields": [
+              "seq",
+              "kind",
+              "prev_hash",
+              "hash"
+            ],
+            "blocks": [
+              "decision",
+              "order",
+              "fill"
+            ]
+          },
+          "files": [
+            "engine/ledger.py",
+            "scripts/spread_ledger.py",
+            "config/options_spread.yaml"
+          ]
         }
       }
     },
@@ -751,7 +972,7 @@
       "shared": true,
       "cell": {
         "title": "Reads only",
-        "text": "A Cloudflare Worker answers only GET requests and reads Alpaca paper, Alpaca market data and the three ledger branches on GitHub. The page's own script, cockpit/public/core.js, does the sums.",
+        "text": "A Cloudflare Worker answers only GET requests and reads Alpaca paper, Alpaca market data and the four ledger branches on GitHub. The page's own script, cockpit/public/core.js, does the sums.",
         "facts": [
           {
             "label": "Methods",
@@ -771,7 +992,7 @@
           "inputs": [
             "Alpaca paper",
             "Alpaca market data",
-            "Three ledger branches"
+            "Four ledger branches"
           ],
           "outputs": [
             {

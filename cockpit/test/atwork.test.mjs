@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { load, core, ui, limits, PUB, T0 } from "./page-harness.mjs";
+const SHARE_TRACKS = core.TRACKS.filter((t) => t !== "options");   // the three pots of shares; the options pot has its own tests (options.test.mjs)
 
 const FIX = path.join(PUB, "..", "test", "fixtures");
 const json = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
@@ -31,7 +32,7 @@ const panel = (t) => {
 };
 const figs = (x) => [ui.money(x.avgInvestedUsd), ui.money(x.peakInvestedUsd), ui.share(x.inMarketShare * 100, 0), ui.money(x.avgIdleUsd)];
 
-for (const t of core.TRACKS) {
+for (const t of SHARE_TRACKS) {
   test(`#${t}: the Money at work panel shows the latest day's four figures and a bar a day`, () => {
     const rows = expected(t), last = rows[rows.length - 1], html = panel(t);
     assert.ok(html.includes("Money at work"));

@@ -308,7 +308,7 @@ test("A18: the short history of the last copies, newest first, with the signed c
 test("A18: three empty real-money track slots, named, marked not live, with no number", () => {
   const slots = section(R.html, 'data-slots="3"');
   assert.equal((slots.match(/class="card slot"/g) || []).length, 3);
-  for (const [i, t] of TR.entries()) {
+  for (const [i, t] of ["etf", "stock", "crypto"].entries()) {
     const s = slots.slice(slots.indexOf(`data-slot="${t}"`));
     has(s, ui.NAME[t]);
     assert.equal(L.state.real.slots[i].name, ui.NAME[t]);

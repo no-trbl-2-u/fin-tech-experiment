@@ -27,7 +27,7 @@ Numbers (from the engine's own pots on these ledgers, marks QQQ 640.00 and ETH/U
 | Stock (`engine/daytrade/pot.py`) | 2009.52 | 2009.52 | +9.52 | realized +19.78 and -10.26 (fees 0.02 and 0.01 included) |
 | Crypto (`engine/cryptotrade/pot.py`) | 1262.37 | 1988.55 | -11.45 | realized -12.63 (fees 2.34 and 2.31 included), unrealized +1.18 |
 
-The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89. The three pots' P&L add up to
+The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89. The four pots' P&L (the options pot is flat: no spread order, an empty ledger) add up to
 -2.93, which is the account's equity less its $100,000 base, to the cent. The positions are QQQ 1.28125 and ETHUSD
 0.49875 (what the pots hold: the ETH buy fee was taken in the coin).
 

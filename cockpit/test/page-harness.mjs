@@ -18,7 +18,7 @@ export const marks = require(path.join(PUB, "marks.js"));
 export const page = require(path.join(PUB, "page.js"));
 const { createPoller } = require(path.join(PUB, "poller.js"));
 export const limits = JSON.parse(readFileSync(path.join(PUB, "limits.json"), "utf8"));
-export const VIEWS = Object.fromEntries(["overview", "track", "trends", "architecture", "real", "checks-strip", "real-strip", "why"].map((n) => {
+export const VIEWS = Object.fromEntries(["overview", "track", "options", "trends", "architecture", "real", "checks-strip", "real-strip", "why"].map((n) => {
   const v = require(path.join(PUB, "views", n + ".js"));
   return [v.name, v];
 }));

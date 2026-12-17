@@ -1,4 +1,4 @@
-/* View #trends (spec 41, chunk 41.6, A15): day by day. One curve for each track and one for the three together (the
+/* View #trends (spec 41, chunk 41.6, A15): day by day. One curve for each track and one for the four together (the
  * time-weighted return from the first shown day, SPY held beside the combined one), the drawdown under each, and the
  * daily P&L bars with a table that says the same in words.
  *
@@ -17,10 +17,10 @@
 })(typeof self !== "undefined" ? self : this, function (core, ui, chart) {
   "use strict";
 
-  var T3 = ui.TRACKS, ALPACA = ["live", "orders", "fees", "bars"], esc = ui.esc;
+  var T4 = ui.TRACKS, ALPACA = ["live", "orders", "fees", "bars"], esc = ui.esc;
   var RANGES = [10, 30], DEFAULT_RANGE = 30;
-  var KEYS = T3.concat(["all"]);
-  var NAMES = { etf: "Daily ETF loop", stock: "Stock day trader", crypto: "Crypto day trader", all: "All three" };
+  var KEYS = T4.concat(["all"]);
+  var NAMES = { etf: "Daily ETF loop", stock: "Stock day trader", crypto: "Crypto day trader", options: "Options spread trader", all: "All four" };
 
   function isNum(x) { return typeof x === "number" && x === x && isFinite(x); }
   function pctAxis(v) { var a = Math.abs(v), r = Number(a.toFixed(a >= 0.095 ? 1 : 2)); return (r === 0 ? "" : v < 0 ? "\u2212" : "+") + r + "%"; }
@@ -53,20 +53,20 @@
     };
   }
 
-  /** Everything the view shows, from the state: {S: {etf, stock, crypto, all}, spy, range, periods}. */
+  /** Everything the view shows, from the state: {S: {etf, stock, crypto, options, all}, spy, range, periods}. */
   function model(state, range) {
     var S = {}, rowsOf = {};
-    T3.forEach(function (t) {
+    T4.forEach(function (t) {
       var T = state.tracks && state.tracks[t];
       if (!T || !T.ready || !T.days || T.days.length < 2 || !isNum(T.equity)) { rowsOf[t] = null; return; }
       rowsOf[t] = T.days.concat([{ day: "now", ms: state.now, equity: T.equity, carried: false, marked: true }]);
     });
-    T3.forEach(function (t) { S[t] = rowsOf[t] ? seriesModel(t, rowsOf[t], range) : { key: t, name: NAMES[t], ready: false, periods: 0 }; });
+    T4.forEach(function (t) { S[t] = rowsOf[t] ? seriesModel(t, rowsOf[t], range) : { key: t, name: NAMES[t], ready: false, periods: 0 }; });
     var allRows = null;
-    if (T3.every(function (t) { return rowsOf[t]; }) && T3.every(function (t) { return rowsOf[t].length === rowsOf.etf.length; })) {
+    if (T4.every(function (t) { return rowsOf[t]; }) && T4.every(function (t) { return rowsOf[t].length === rowsOf.etf.length; })) {
       allRows = rowsOf.etf.map(function (r, i) {
-        return { day: r.day, ms: r.ms, equity: T3.reduce(function (a, t) { return a + rowsOf[t][i].equity; }, 0),
-                 carried: T3.some(function (t) { return rowsOf[t][i].carried; }), marked: T3.every(function (t) { return rowsOf[t][i].marked !== false; }) };
+        return { day: r.day, ms: r.ms, equity: T4.reduce(function (a, t) { return a + rowsOf[t][i].equity; }, 0),
+                 carried: T4.some(function (t) { return rowsOf[t][i].carried; }), marked: T4.every(function (t) { return rowsOf[t][i].marked !== false; }) };
       });
     }
     S.all = allRows ? seriesModel("all", allRows, range) : { key: "all", name: NAMES.all, ready: false, periods: 0 };
@@ -113,10 +113,10 @@
       '<span class="chip">SPY, same days <b>' + (spy.ready ? ui.signed(spy.pct, { fmt: "pct", key: "trend.spy" }) : ui.none()) + "</b></span>" +
       '<span class="chip">vs SPY <b>' + (spy.ready ? ui.signed(spy.vsPts, { fmt: "pts", key: "trend.vs" }) : ui.none()) + "</b></span>" + ui.stamp(state, ALPACA, { label: "Alpaca" });
     var note = A.ready
-      ? '<p class="sub note">Time-weighted return of the three pots together, ' + esc(A.first.day) + " 00:00 UTC to now. No deposit or withdrawal is on record, so every flow is 0.</p>"
-      : '<p class="sub note">Needs two days of equity from all three tracks.</p>';
+      ? '<p class="sub note">Time-weighted return of the four pots together, ' + esc(A.first.day) + " 00:00 UTC to now. No deposit or withdrawal is on record, so every flow is 0.</p>"
+      : '<p class="sub note">Needs two days of equity from all four tracks.</p>';
     return '<section class="hero' + (f.grey ? " is-grey" : "") + '" data-panels="' + ALPACA.join(" ") + '" data-fresh="' + f.state + '">' +
-      '<div><h2 class="vt">' + ui.icon("trends") + "Return, all three</h2>" + main + '<div class="sub">time-weighted, over the shown days</div></div>' +
+      '<div><h2 class="vt">' + ui.icon("trends") + "Return, all four</h2>" + main + '<div class="sub">time-weighted, over the shown days</div></div>' +
       '<div class="chips">' + chips + "</div>" + note + ui.failLines(state, ALPACA) + "</section>";
   }
 
@@ -129,17 +129,17 @@
   function overlay(state, M, ctx) {
     var A = M.S.all;
     if (!A.ready) return ui.card(state, { names: ALPACA, title: "Return by day (UTC)", label: "Alpaca", body: "<p>" + ui.none() + "</p>", attrs: ' data-trend="overlay"' });
-    var series = T3.filter(function (t) { return M.S[t].ready; }).map(function (t) { return { key: t, cls: t, points: M.S[t].points, label: NAMES[t] }; });
+    var series = T4.filter(function (t) { return M.S[t].ready; }).map(function (t) { return { key: t, cls: t, points: M.S[t].points, label: NAMES[t] }; });
     series.push({ key: "all", cls: "all", points: A.points, label: NAMES.all });
     if (M.spy.ready) series.push({ key: "spy", cls: "spy", points: M.spy.points, label: "SPY" });
     var svg = chart.render({ id: "trends.all", width: Math.max(280, ctx.width - 32), height: 220, zero: true, series: series, xTicks: chart.dayTicks(A.points),
       x: { from: A.points[0].x, to: A.points[A.points.length - 1].x }, yFmt: pctAxis,
-      ariaLabel: "Time-weighted return by day for each track, all three together and SPY held, in percent" });
+      ariaLabel: "Time-weighted return by day for each track, all four together and SPY held, in percent" });
     var items = series.map(function (s) {
       return { key: s.key, label: s.label, pct: s.key === "spy" ? M.spy.pct : s.key === "all" ? A.pct : M.S[s.key].pct };
     });
     var spyNote = M.spy.ready
-      ? '<p class="sub note">SPY: bought with the three pots\' start money at the open of ' + esc(M.spy.boughtOn) + " and held, marked at each 00:00 UTC. The curves of the tracks and of all three end at now; SPY ends at " + esc(M.spy.to) + " 00:00 UTC.</p>"
+      ? '<p class="sub note">SPY: bought with the four pots\' start money at the open of ' + esc(M.spy.boughtOn) + " and held, marked at each 00:00 UTC. The curves of the tracks and of all four end at now; SPY ends at " + esc(M.spy.to) + " 00:00 UTC.</p>"
       : '<p class="sub note">SPY: ' + esc(M.spy.note || ui.NONE) + "</p>";
     return ui.card(state, { names: ALPACA, title: "Return by day (UTC)", label: "Alpaca", body: legend(items) + svg + spyNote, attrs: ' data-trend="overlay"' });
   }
@@ -194,31 +194,31 @@
         '<text class="bv" x="' + cx.toFixed(1) + '" y="' + (up ? Math.max(10, y - 3) : Math.min(H - B - 2, y + h + 11)).toFixed(1) + '" text-anchor="middle">' + esc((zero ? "" : up ? "↑" : "↓") + val) + "</text></g>");
       if (i % step === 0 && (n - 1 - i >= step || i === n - 1) || i === n - 1) out.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === n - 1 && n > 1 ? "end" : "middle") + '">' + esc(b.day.slice(5)) + "</text>");
     });
-    return '<svg class="ch bars-svg" data-chart="trends.bars" viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="Won and lost by day, all three pots together. Each bar is one UTC day; the table below lists the same values.">' + out.join("") + "</svg>";
+    return '<svg class="ch bars-svg" data-chart="trends.bars" viewBox="0 0 ' + W + " " + H + '" role="group" aria-label="Won and lost by day, all four pots together. Each bar is one UTC day; the table below lists the same values.">' + out.join("") + "</svg>";
   }
 
   function barsCard(state, M, ctx) {
     var A = M.S.all;
     if (!A.ready) return ui.card(state, { names: ALPACA, title: "Won and lost by day", label: "Alpaca", body: "<p>" + ui.none() + "</p>", attrs: ' data-trend="bars"' });
-    return ui.card(state, { names: ALPACA, title: "Won and lost by day (UTC), all three", label: "Alpaca",
-      body: barsSvg(A.bars, Math.max(280, ctx.width - 32)) + '<p class="sub note">A bar is the change of the three pots\' equity from 00:00 UTC to the next 00:00 UTC; the last bar runs to now. Up and green is a win, down and red a loss.</p>',
+    return ui.card(state, { names: ALPACA, title: "Won and lost by day (UTC), all four", label: "Alpaca",
+      body: barsSvg(A.bars, Math.max(280, ctx.width - 32)) + '<p class="sub note">A bar is the change of the four pots\' equity from 00:00 UTC to the next 00:00 UTC; the last bar runs to now. Up and green is a win, down and red a loss.</p>',
       attrs: ' data-trend="bars"' });
   }
 
   function tableCard(state, M) {
     var A = M.S.all;
     if (!A.ready) return "";
-    var cols = T3.concat(["all"]);
-    var head = "<th scope=\"col\">Day (UTC)</th>" + cols.map(function (k) { return '<th scope="col">' + dotOf(k) + esc(k === "all" ? "All three" : ui.SHORT[k]) + "</th>"; }).join("") + '<th scope="col">' + dotOf("spy") + "SPY</th><th scope=\"col\">Prices</th>";
+    var cols = T4.concat(["all"]);
+    var head = "<th scope=\"col\">Day (UTC)</th>" + cols.map(function (k) { return '<th scope="col">' + dotOf(k) + esc(k === "all" ? "All four" : ui.SHORT[k]) + "</th>"; }).join("") + '<th scope="col">' + dotOf("spy") + "SPY</th><th scope=\"col\">Prices</th>";
     var rows = A.bars.map(function (b, i) {
       var cells = cols.map(function (k) { var s = M.S[k]; return "<td>" + (s.ready && s.bars[i] ? ui.signed(s.bars[i].usd) : ui.none()) + "</td>"; }).join("");
       var sp = M.spy.ready && M.spy.usd[i] ? ui.signed(M.spy.usd[i].usd) : ui.none();
       var notes = [];
-      T3.forEach(function (k) { var s = M.S[k]; if (s.ready && s.bars[i] && s.bars[i].carried) notes.push(ui.SHORT[k] + " carried"); if (s.ready && s.bars[i] && s.bars[i].unmarked) notes.push(ui.SHORT[k] + " at fill price"); });
+      T4.forEach(function (k) { var s = M.S[k]; if (s.ready && s.bars[i] && s.bars[i].carried) notes.push(ui.SHORT[k] + " carried"); if (s.ready && s.bars[i] && s.bars[i].unmarked) notes.push(ui.SHORT[k] + " at fill price"); });
       return '<tr data-day="' + esc(b.day) + '"><th scope="row">' + esc(b.day) + (b.partial ? ' <span class="sub">so far</span>' : "") + "</th>" + cells + "<td>" + sp + "</td><td>" + (notes.length ? esc(notes.join(", ")) : '<span class="sub">bar</span>') + "</td></tr>";
     }).reverse().join("");
     return ui.card(state, { names: ALPACA, title: "Daily P&amp;L, in dollars", label: "Alpaca", cls: "tw", attrs: ' data-trend="table"',
-      body: '<table><caption class="sub">Each row is the UTC day that starts at 00:00. SPY is the same start money as all three, held; it has no value for the day that is still running.</caption><thead><tr>' + head + "</tr></thead><tbody>" + rows + "</tbody></table>" });
+      body: '<table><caption class="sub">Each row is the UTC day that starts at 00:00. SPY is the same start money as all four, held; it has no value for the day that is still running.</caption><thead><tr>' + head + "</tr></thead><tbody>" + rows + "</tbody></table>" });
   }
 
   /** The whole view, with the range given: 10 or 30 (days). */
