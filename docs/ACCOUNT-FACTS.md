@@ -114,3 +114,13 @@ Consequences for the engine: shorting is impossible with fractional shares (ADR-
 | Order types market, limit, stop_limit; time in force gtc or ioc; no margin, no shorting | same | page's order tables | 85 |
 
 Alpaca's page gives sizes per asset (a coin's minimum and increment), not one dollar minimum. `min_order_notional_usd` ($10) in `config/crypto_daytrade.yaml` is our own floor, not Alpaca's. The engine reads each coin's `min_order_size`, `min_trade_increment` and `price_increment` from the asset list at run time (`engine/cryptotrade/coins.py`).
+
+### Option activity types and the free option quote (read 2026-12-17, chunk 43.6)
+
+| Fact | Source | Quote | Confidence |
+|---|---|---|---|
+| Non-trade account activity types for options: `OPASN` (option assignment), `OPEXC` (option exercise), `OPEXP` (option expiration); also `OPCA` (option corporate action), `OPCSH` (option cash), `OPTRD` (option trade) | alpaca-py 0.45.0, `alpaca.trading.enums.ActivityType`, read in the installed package 2026-12-17 | the enum members `OPASN`, `OPEXC`, `OPEXP`; names only, the package carries no description text | 80 (names from the client library, not seen on an account activity) |
+| A latest option quote on the free `indicative` feed carries `bid_price`, `bid_size`, `bid_exchange`, `ask_price`, `ask_size`, `ask_exchange`, `conditions`, `tape`, `symbol` and `timestamp` (aware UTC); the request is `OptionLatestQuoteRequest(symbol_or_symbols=[...], feed=OptionsFeed.INDICATIVE)` through `OptionHistoricalDataClient.get_option_latest_quote` and both legs go in one request | live read of two SPY contracts through `engine/spreadtrade/quotes.py`, 2026-12-17 after the close | field names as listed; the two legs answered with their own timestamps | 90 |
+| A contract record (`TradingClient.get_option_contract`) carries `open_interest` and `open_interest_date` | alpaca-py 0.45.0 `OptionContract` model | field names | 85 |
+
+The reading was made with the market closed, so it says nothing about quote age in market hours; `max_quote_age_s` stays the placeholder until chunk 43.17.
