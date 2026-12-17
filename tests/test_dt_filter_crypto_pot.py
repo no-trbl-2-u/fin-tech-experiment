@@ -50,7 +50,7 @@ def view(client, **kw):
 
 
 def test_both_pots_are_taken_out_by_default():
-    assert dt_filter.PREFIXES == ("dt-", "cdt-")
+    assert dt_filter.PREFIXES == ("dt-", "cdt-", "osp-")
     stock = order("dt-2026-12-14-1-x", "QQQ", "buy", 10, 10, 50.0, asset="us_equity")
     coin = order("cdt-2026-12-14-1-x", "ETH/USD", "buy", 1, 1, 3000.0)
     c = Client([stock, coin], [pos("QQQ", 10, 50.0, "us_equity"), pos("ETHUSD", 1 - FEE, 3000.0),

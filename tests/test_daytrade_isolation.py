@@ -70,6 +70,14 @@ DAYTRADE_NAMES = re.compile(
     r"|daytrade_ledger|alpaca_paper_dt|\bdaytrade_(?:order|data|report|flatten)\b|daytrade\.yaml"
     r"|from\s+engine\s+import\s+[^\n]*\bdaytrade\b")
 
+# Spec 43 (43.15): the options spread pot's names. No daily file and no day-trading file names them; engine/dt_filter.py and
+# engine/alpaca_adapter.py (NOT_DAILY) are the daily run's way of leaving the pot's orders out and are not scanned here
+# (tests/test_spread_trade_isolation.py pins what those two may name).
+SPREAD_NAMES = re.compile(
+    r"engine[./\\]spreadtrade|data\s*[/\\]\s*spreadtrade|results\s*[/\\]\s*spreadtrade|config[/\\]options_spread"
+    r"|spread-ledger|alpaca_paper_osp|\bspread_(?:order|guard|ledger|report|whatif|cost_sample)\b|options-trader"
+    r"|from\s+engine\s+import\s+[^\n]*\bspreadtrade\b|[\"']osp-")
+
 DAYTRADE_FILES = ("engine/daytrade/*.py", "scripts/daytrade_*.py")
 # What only the daily track writes: the attempt registry, the daily ledger and its branches, the forward and held-out
 # data, the paper rules. The day-trading code may not name them (the report reads the daily ledger's order ids, below).
@@ -127,6 +135,13 @@ def test_no_daily_file_names_the_day_trading_results_code_config_or_branch():
         if hit:
             offenders[rel(p)] = hit
     assert offenders == {}
+
+
+def test_no_daily_file_names_the_options_spread_pot():
+    offenders = {rel(p): sorted({m.group(0) for m in SPREAD_NAMES.finditer(p.read_text(encoding="utf-8"))})
+                 for p in daily_files() if not p.name.startswith("spread_") and SPREAD_NAMES.search(p.read_text(encoding="utf-8"))}
+    assert offenders == {}                           # the pot's own scripts (scripts/spread_*.py) are not the daily track
+    assert SPREAD_NAMES.search('X = "osp-1"') and SPREAD_NAMES.search("data/spreadtrade/x") and not SPREAD_NAMES.search("half_spread_bps")
 
 
 def test_the_two_named_readers_are_the_only_exceptions():
@@ -244,6 +259,12 @@ def test_no_day_trading_file_names_a_file_only_the_daily_track_writes():
         hit = [(ln, s[:60]) for ln, s in _strings(p) if DAILY_OWN.search(s)]
         if hit:
             offenders[rel(p)] = hit
+    assert offenders == {}
+
+
+def test_no_day_trading_file_names_the_options_spread_pot():
+    offenders = {rel(p): hit for p in daytrade_files()
+                 for hit in [[(ln, s[:60]) for ln, s in _strings(p) if SPREAD_NAMES.search(s)]] if hit}
     assert offenders == {}
 
 

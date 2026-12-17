@@ -1,0 +1,15 @@
+{
+  "adjustment": "raw",
+  "asset_class": "us_equity",
+  "csv_sha256": "9bf093b9e545ccf63c7b84cfcd1795d4bda16eeddb5a7d5d7ef00ef3ef73a298",
+  "feed": "sip",
+  "fetched_at_utc": "2026-12-17T21:12:26Z",
+  "first_date": "2016-01-04",
+  "gaps": [],
+  "last_date": "2024-12-02",
+  "notes": [],
+  "row_count": 2244,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "SPY",
+  "timeframe": "1Day"
+}

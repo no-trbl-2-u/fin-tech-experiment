@@ -1,0 +1,15 @@
+{
+  "adjustment": "raw",
+  "asset_class": "us_equity",
+  "csv_sha256": "d5a284a3cfba7305583ffde8d6d1d02c2fdc4f1a1e9b9da2beebd96b47245817",
+  "feed": "sip",
+  "fetched_at_utc": "2026-12-17T21:12:26Z",
+  "first_date": "2016-01-04",
+  "gaps": [],
+  "last_date": "2024-12-02",
+  "notes": [],
+  "row_count": 2244,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "QQQ",
+  "timeframe": "1Day"
+}

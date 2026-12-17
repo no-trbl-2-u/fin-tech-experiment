@@ -1,0 +1,27 @@
+# The options spread paper pot's limits (spec 43, chunk 43.2). Read by engine/spreadtrade/config.py, whose validator
+# refuses a missing key, an unknown key, a time out of order, a percentage out of range, and a prefix, broker or
+# ledger branch equal to either other pot's. Times are New York wall-clock, quoted so YAML keeps them as text.
+
+pot_usd: 2000                 # the pot's own virtual $2,000.
+spread_max_loss_pct: 5        # most possible loss of one spread, % of the pot's equity.
+spread_open_risk_pct: 75      # most possible loss of all open spreads together, % of the pot's equity.
+daily_loss_stop_pct: 10       # no new spread once today's loss reaches this % of the pot's equity.
+
+session_open: "10:00"         # New York.
+session_close: "15:30"
+guard_from: "15:15"           # the close guard acts from here.
+
+expiry_min_days: 14           # calendar days to expiry, at least.
+expiry_max_days: 42           # and at most.
+etfs: [SPY, QQQ, IWM]         # the ETF underlyings.
+min_stock_dollar_volume: 500000000   # a stock underlying must trade at least this many dollars a day.
+min_stock_price: 20
+min_open_interest: 500        # each leg.
+max_leg_width_frac: 0.10      # a leg's bid-ask width, at most this fraction of its mid ...
+max_leg_width_usd: 0.10       # ... and at most this many dollars.
+max_quote_age_s: 60           # placeholder: chunk 43.6 sets it from a reading of the feed.
+max_price_move_frac: 0.10     # the underlying's move since the last mark, at most this fraction.
+
+prefix: "osp-"                # every order id of this pot starts with this.
+broker: alpaca_paper_osp      # the ledger's broker name.
+ledger_branch: spread-ledger  # the pot's own ledger branch.

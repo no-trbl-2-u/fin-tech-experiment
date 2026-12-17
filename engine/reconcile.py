@@ -3,7 +3,8 @@
 reconcile(ledger, broker_positions, broker_cash, tolerance) rebuilds positions and cash
 from the ledger: starting cash (note with msg "starting_cash", or the starting_cash
 argument) plus every "fill" record (buys cost qty*price + fee, sells return qty*price - fee; an option fill
-carries multiplier 100 and counts qty*multiplier*price).
+carries multiplier 100 and counts qty*multiplier*price). The sold leg of a spread is a sell fill with no earlier
+buy, so its position is rebuilt NEGATIVE and a position is compared whatever its sign (plan 44.5).
 It compares them with the broker's and returns a Report. The report is appended to the
 ledger as kind "reconcile" unless record=False. Read-only against the broker. The record carries
 "fills", the number of fill records it was rebuilt from (31.2); a record written before that has none.

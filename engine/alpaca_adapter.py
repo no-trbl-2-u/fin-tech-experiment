@@ -109,7 +109,7 @@ from pathlib import Path
 
 from engine import envkeys
 from engine.broker import Fill, Order, Pending, Rejection
-from engine.governor import check
+from engine.governor import check, check_spread
 from engine.stop import is_stopped
 
 DEFAULT_STOP_PATH = Path(__file__).resolve().parent.parent / "config" / "STOP"
@@ -180,6 +180,8 @@ ORDERS_PAGE_MAX = 500     # alpaca-py GetOrdersRequest.limit maximum; a full pag
 LOOKBACK_DAYS = 5         # how far back open_orders_by_prefix / positions_by_prefix read when since is not given
 MIN_PREFIX_LEN = 3        # a shorter prefix could match another track's ids ("dt-" is the shortest in use)
 MAX_COID_LEN = 128        # Alpaca's client_order_id limit
+SPREAD_OPEN = "spread_open"     # _refresh_spread status: the order may be final but its legs cannot be recorded yet
+SPREAD_UNEVEN = "spread_legs_uneven"   # note msg: the two legs of a spread order filled different quantities
 BRACKET_OPEN = "bracket_open"   # _refresh_bracket status: the entry may be final but the group is not
 
 
@@ -266,6 +268,7 @@ class FollowUp:
     still_open: list = field(default_factory=list)
     stale: list = field(default_factory=list)        # open and older than max_age_minutes
     errors: list = field(default_factory=list)       # (client_order_id, exception type name)
+    warnings: list = field(default_factory=list)     # (client_order_id, what): a spread order the ledger could not follow
 
 
 @dataclass(frozen=True)
@@ -434,6 +437,95 @@ def _alpaca_crypto_request(f):
     return {"stop_limit": StopLimitOrderRequest, "limit": LimitOrderRequest}.get(f["type"], MarketOrderRequest)(**g)
 
 
+# -- two-leg option spreads (plan 43, chunk 43.7): one multi-leg limit order, day, ratio 1:1 -----------------
+# A spread is one unit (engine.governor.spread_key). The adapter knows nothing of the pot that sends it: the
+# prefix and the broker name arrive as arguments and constructor values, and the pot's account_state arrives as
+# gov_state, as for submit_bracket. Prices are dollars a share and never negative in our records.
+MLEG = "mleg"
+
+
+def _mleg_limit_price(intent, net_side, net_price):
+    """The limit_price Alpaca takes for a multi-leg order: positive when the order PAYS (an open of a debit
+    unit, a close of a credit unit), negative when it RECEIVES (an open of a credit unit, a close of a debit
+    unit). net_price is the non-negative net price a share. UNCONFIRMED for a negative price: Alpaca's docs
+    show only positive debit examples and treat a credit as a negative net price in the cost basis text; the
+    sign for a credit order is confirmed only by the first paper credit spread (plan chunk 43.16). This is the
+    one place the rule lives."""
+    pays = (intent == "open") == (net_side == "debit")
+    return round(float(net_price) if pays else -float(net_price), 2)
+
+
+@dataclass(frozen=True)
+class SpreadOrder:
+    """One two-leg spread order, open or close, as one unit (plan 43, Record shapes). The bought leg is the
+    unit's long leg and the sold leg its short leg, whatever the intent: a close reverses both."""
+    unit: str
+    underlying: str
+    expiry: str
+    right: str                 # "call" | "put"
+    long_symbol: str
+    short_symbol: str
+    long_strike: float
+    short_strike: float
+    qty: int
+    net_side: str              # "debit" | "credit": the unit's kind, on open and close alike
+    limit_net: float           # the net price a share, never negative
+    intent: str                # "open" | "close"
+    coid: str
+    max_loss_usd: float
+    target_net: object = None  # an open only
+    stop_net: object = None
+    exit_by: object = None
+
+    def to_governor(self):
+        """The order dict engine.governor.check_spread reads."""
+        return {"kind": "spread", "intent": self.intent, "underlying": self.underlying, "expiry": self.expiry,
+                "right": self.right, "long_symbol": self.long_symbol, "short_symbol": self.short_symbol,
+                "long_strike": self.long_strike, "short_strike": self.short_strike, "net_side": self.net_side,
+                "order_type": "limit", "qty": self.qty, "net_price": self.limit_net}
+
+    def to_payload(self, broker):
+        """The ledger "order" record's payload (exactly the Record shapes of plan 43, plus broker)."""
+        p = {"client_order_id": self.coid, "intent": self.intent, "unit": self.unit, "underlying": self.underlying,
+             "expiry": self.expiry, "right": self.right, "long_symbol": self.long_symbol,
+             "short_symbol": self.short_symbol, "long_strike": self.long_strike, "short_strike": self.short_strike,
+             "qty": self.qty, "net_side": self.net_side, "limit_net": self.limit_net,
+             "max_loss_usd": self.max_loss_usd, "order_class": MLEG, "broker": broker}
+        if self.intent == "open":
+            p.update(target_net=self.target_net, stop_net=self.stop_net, exit_by=self.exit_by)
+        return p
+
+
+def spread_request_fields(o):
+    """What is sent for a spread order, as a plain dict. Pure; needs no alpaca-py. Open: the bought leg is
+    buy / buy_to_open and the sold leg sell / sell_to_open; close: the bought leg is sold (sell_to_close) and
+    the sold leg bought back (buy_to_close). Legs are ratio 1, qty whole contracts, limit, day."""
+    if o.intent == "open":
+        long_leg, short_leg = ("buy", "buy_to_open"), ("sell", "sell_to_open")
+    else:
+        long_leg, short_leg = ("sell", "sell_to_close"), ("buy", "buy_to_close")
+    return {"qty": int(o.qty), "order_class": MLEG, "type": "limit", "time_in_force": "day",
+            "limit_price": _mleg_limit_price(o.intent, o.net_side, o.limit_net), "client_order_id": o.coid,
+            "legs": [{"symbol": o.long_symbol, "ratio_qty": "1", "side": long_leg[0], "position_intent": long_leg[1]},
+                     {"symbol": o.short_symbol, "ratio_qty": "1", "side": short_leg[0],
+                      "position_intent": short_leg[1]}]}
+
+
+def _alpaca_spread_request(f):
+    """spread_request_fields() as an alpaca-py LimitOrderRequest with order_class MLEG."""
+    from alpaca.trading.enums import OrderClass, OrderSide, PositionIntent, TimeInForce
+    from alpaca.trading.requests import LimitOrderRequest, OptionLegRequest
+    legs = [OptionLegRequest(symbol=g["symbol"], ratio_qty=float(g["ratio_qty"]), side=OrderSide(g["side"]),
+                             position_intent=PositionIntent(g["position_intent"])) for g in f["legs"]]
+    return LimitOrderRequest(qty=f["qty"], order_class=OrderClass.MLEG, time_in_force=TimeInForce(f["time_in_force"]),
+                             limit_price=f["limit_price"], client_order_id=f["client_order_id"], legs=legs)
+
+
+def _cents(x):
+    return round(float(x), 2) == float(x)
+
+
+
 class AlpacaPaperBroker:
     def __init__(self, ledger, limits, deposited_usd, paper=True, client=None,
                  env=None, request_builder=None, stop_path=DEFAULT_STOP_PATH, safety=None, broker_name=BROKER):
@@ -441,6 +533,7 @@ class AlpacaPaperBroker:
             raise AdapterError("paper must be True: this adapter is paper only")
         if not isinstance(broker_name, str) or not broker_name.strip() or broker_name != broker_name.strip():
             raise AdapterError("broker_name must be a non-empty string with no outer spaces")
+        self._spread_warnings = []  # (client_order_id, what) a spread follow-up could not record (chunk 43.7)
         self._send_details = {}     # client_order_id -> _send_error_detail, for a send that raised (chunk 37.20)
         env = os.environ if env is None else env
         key, secret = envkeys.resolve(env)
@@ -534,7 +627,7 @@ class AlpacaPaperBroker:
             return None
         for r in self._ledger:
             if r["kind"] == "order" and r["payload"].get("client_order_id") == coid:
-                return r["payload"]["order"].get("est_price")
+                return r["payload"].get("order", {}).get("est_price")
         return None
 
     def positions(self, prices=None, side=None):
@@ -719,13 +812,21 @@ class AlpacaPaperBroker:
                 continue
             k = r["kind"]
             if k == "order":
-                t[coid] = {"ts": r["ts_utc"], "order": p["order"], "order_id": None, "qty": 0.0,
+                mleg = p.get("order_class") == "mleg"
+                t[coid] = {"ts": r["ts_utc"], "order": p if mleg else p["order"], "order_id": None, "qty": 0.0,
                            "notional": 0.0, "final": False, "refused": False, "unknown": False,
-                           "bracket": p.get("sent_as") == "bracket", "legs": {}, "probe": p.get("probe") is True}
+                           "bracket": p.get("sent_as") == "bracket", "legs": {}, "probe": p.get("probe") is True,
+                           "mleg": mleg, "long_notional": 0.0, "short_notional": 0.0, "uneven": None}
             elif coid in t:
                 e = t[coid]
                 if k == "refusal":
                     e["refused"] = True
+                elif k == "fill" and e["mleg"]:      # a spread fill: contracts and each leg's price (chunk 43.7)
+                    e["qty"] += float(p["qty"])
+                    e["long_notional"] += float(p["qty"]) * float(p["long_price"])
+                    e["short_notional"] += float(p["qty"]) * float(p["short_price"])
+                elif k == "note" and p.get("msg") == SPREAD_UNEVEN:
+                    e["uneven"] = (p.get("long_filled_qty"), p.get("short_filled_qty"))
                 elif k == "fill":
                     if p.get("leg"):      # an exit leg of a bracket: kept apart from the entry's quantity
                         lg = e["legs"].setdefault(p["leg"], {"qty": 0.0, "notional": 0.0})
@@ -766,6 +867,8 @@ class AlpacaPaperBroker:
         """Fetch one order and append whatever is new. Returns (wrote_any, status)."""
         if e.get("bracket"):
             return self._refresh_bracket(coid, e)
+        if e.get("mleg"):
+            return self._refresh_spread(coid, e)
         res = self._client.get_order_by_client_id(coid)
         status = _status(res.status)
         oid = str(res.id)
@@ -797,6 +900,7 @@ class AlpacaPaperBroker:
         """Follow up every order with no final outcome. See the module docstring."""
         now = now or datetime.now(timezone.utc)
         out = FollowUp()
+        self._spread_warnings = []
         for coid, e in self._open_orders().items():
             try:
                 wrote, status = self._refresh_one(coid, e)
@@ -815,6 +919,8 @@ class AlpacaPaperBroker:
                 out.still_open.append(coid)
                 if self._age_min(e["ts"], now) > max_age_minutes:
                     out.stale.append(coid)
+        out.warnings.extend(self._spread_warnings)
+        self._spread_warnings = []
         return out
 
     def _not_received(self, e, ex, now, max_age_minutes):
@@ -1455,6 +1561,238 @@ class AlpacaPaperBroker:
             if n > 0:
                 out[sym] = {"gross_qty": gross[sym], "net_qty": n, "avg_entry_price": cost[sym] / bought[sym]}
         return out
+
+    # -- two-leg spreads (plan 43, chunk 43.7) --------------------------------------------------------------
+    _spread_builder = None      # tests inject a builder (fields dict -> request); None means _alpaca_spread_request
+
+    def _spread_reasons(self, o, prefix):
+        r = []
+        why = _prefix_reason(prefix)
+        if why:
+            r.append(why)
+        elif (why := _coid_reason(o.coid, prefix)):
+            r.append(why)
+        paper = self._crypto_paper_reason()
+        if paper:
+            r.append(paper)
+        if o.intent not in ("open", "close"):
+            r.append("intent must be open or close")
+        if o.net_side not in ("debit", "credit"):
+            r.append("net_side must be debit or credit")
+        if o.right not in ("call", "put"):
+            r.append("right must be call or put")
+        if not _whole_qty(o.qty) or not isinstance(o.qty, int):
+            r.append("qty must be a whole number of contracts, 1 or more")
+        if not _good_number(o.limit_net) or not _cents(o.limit_net):
+            r.append("limit_net must be a positive number in whole cents")
+        if isinstance(o.max_loss_usd, bool) or not isinstance(o.max_loss_usd, (int, float)) \
+                or not math.isfinite(o.max_loss_usd) or o.max_loss_usd < 0:
+            r.append("max_loss_usd must be a number, 0 or more")
+        for name in ("long_symbol", "short_symbol", "underlying", "expiry"):
+            if not isinstance(getattr(o, name), str) or not getattr(o, name).strip():
+                r.append(f"{name} must be a non-empty string")
+        if o.intent == "open" and (o.target_net is None or o.stop_net is None or not o.exit_by):
+            r.append("an opening order needs target_net, stop_net and exit_by")
+        if not r:
+            try:
+                from engine.governor import spread_key
+                if o.unit != spread_key(o.to_governor()):
+                    r.append("unit does not match the spread's underlying, expiry, right and strikes")
+            except Exception as e:
+                r.append(f"unit key could not be built: {type(e).__name__}")
+        return r
+
+    def _spread_refuse(self, source, reasons, o, coid=None, **extra):
+        p = {"source": source, "reasons": list(reasons), "order": o.to_payload(self._broker), "broker": self._broker, **extra}
+        if coid:
+            p["client_order_id"] = coid
+        self._ledger.append("refusal", p)
+        return Rejection(source, tuple(reasons))
+
+    def submit_spread(self, o, prefix, gov_state):
+        """Send one two-leg limit order (day) for a SpreadOrder, open or close, and write it to the ledger.
+        Refuses (a "refusal" record, nothing sent) unless the client is paper, the coid starts with `prefix`, the
+        fields are well formed, the STOP flag is clear (an open only: a close reduces risk), and
+        engine.governor.check_spread(o.to_governor(), gov_state, the broker's limits) allows it. gov_state is the
+        pot's account_state (a copy is judged; the account is not read). Then ledger-first: the "order" record,
+        then the send. Returns Pending (accepted, or an outcome-unknown send), Fill (filled at once, with the
+        legs) or Rejection. The sign of a credit's limit price is unconfirmed (see _mleg_limit_price)."""
+        coid = o.coid if isinstance(o.coid, str) else None
+        try:
+            if getattr(o, "intent", None) == "open" and is_stopped(self._stop_path):
+                return self._spread_refuse("stop", ["stop flag is set (or unreadable): no new orders"], o, coid)
+            reasons = self._spread_reasons(o, prefix)
+            if reasons:
+                return self._spread_refuse("broker", reasons, o, coid)
+            if not isinstance(gov_state, dict):
+                return self._spread_refuse("broker", ["gov_state (the pot's account_state) is required"], o, coid)
+            decision = check_spread(o.to_governor(), dict(gov_state), self._limits)
+        except Exception as e:  # fail closed
+            return self._spread_refuse("governor", [f"error before check: {type(e).__name__}"], o, coid)
+        if not decision.allowed:
+            return self._spread_refuse("governor", decision.reasons, o, coid)
+        fields = spread_request_fields(o)
+        self._ledger.append("order", o.to_payload(self._broker))
+        try:   # building the request sends nothing: a failure here is a plain refusal
+            req = (self._spread_builder or _alpaca_spread_request)(fields)
+        except Exception as e:
+            return self._spread_refuse("alpaca", [f"request could not be built: {type(e).__name__}"], o, coid)
+        try:
+            res = self._client.submit_order(order_data=req)
+        except Exception as e:     # D27: Alpaca may have taken it; refresh_pending looks it up
+            self._ledger.append("note", {"msg": UNKNOWN, "error": type(e).__name__,
+                                         **self._remember_send_error(coid, e),
+                                         "client_order_id": coid, "broker": self._broker})
+            return Pending(None, UNKNOWN)
+        oid, status = str(res.id), str(getattr(res.status, "value", res.status))
+        filled = float(res.filled_qty or 0)
+        if filled <= 0 and _status(status) in ENDED_AT_ONCE:
+            return self._spread_refuse("alpaca", [f"order {_status(status)} at once by alpaca"], o, coid,
+                                       order_id=oid, status=_status(status))
+        if filled > 0:
+            e = {"qty": 0.0, "long_notional": 0.0, "short_notional": 0.0, "uneven": None,
+                 "order": o.to_payload(self._broker), "order_id": oid}
+            try:
+                wrote, _blocked = self._spread_record(coid, e, _status(status), filled, list(getattr(res, "legs", None) or []))
+            except Exception:
+                wrote = False
+            if wrote:
+                last = [r["payload"] for r in self._ledger if r["kind"] == "fill"
+                        and r["payload"].get("client_order_id") == coid]
+                if last:
+                    f = last[-1]
+                    return Fill(o.unit, "buy" if o.intent == "open" else "sell", f["qty"], f["net_price"], 0.0,
+                                datetime.now(timezone.utc).date(), 0.0, oid)
+        self._ledger.append("note", {"msg": "order submitted, not yet filled", "order_id": oid,
+                                     "status": status, "client_order_id": coid, "broker": self._broker})
+        return Pending(oid, status)
+
+    def _spread_legs(self, e, legs):
+        """(long_qty, long_avg, short_qty, short_avg) from an order's legs matched by symbol, or None when a
+        leg is missing or one of them filled with no price."""
+        want = {str(e["order"]["long_symbol"]).strip().upper(): "long", str(e["order"]["short_symbol"]).strip().upper(): "short"}
+        got = {}
+        for lg in legs:
+            side = want.get(str(getattr(lg, "symbol", "")).strip().upper())
+            if side is None or side in got:
+                return None
+            q = float(getattr(lg, "filled_qty", 0) or 0)
+            px = getattr(lg, "filled_avg_price", None)
+            if q > _EPS and px is None:
+                return None
+            got[side] = (q, None if px is None else float(px), getattr(lg, "filled_at", None))
+        if set(got) != {"long", "short"}:
+            return None
+        return got
+
+    def _spread_record(self, coid, e, status, cum, legs):
+        """Write what is new for one spread order: a "fill" record for each new filled quantity and, once the
+        status is final and the legs agree, one "order_final" note. Returns (wrote, blocked): blocked is True when
+        the legs could not be recorded (missing, no price, or filled unevenly): nothing is written for them,
+        a warning is noted once and reported, and the order stays open (fail closed: never half a unit)."""
+        o = e["order"]
+        wrote = blocked = False
+        got = self._spread_legs(e, legs) if legs else ({"long": (0.0, None, None), "short": (0.0, None, None)}
+                                                       if cum <= _EPS else None)
+        if got is None:
+            blocked = True
+            self._spread_warn(coid, e, None, None, "legs missing or unmatched")
+        else:
+            lq, sq = got["long"][0], got["short"][0]
+            if abs(lq - sq) > _EPS:
+                blocked = True
+                self._spread_warn(coid, e, lq, sq, "legs filled unevenly")
+            elif lq > e["qty"] + _EPS:
+                dq = lq - e["qty"]
+                lpx = (lq * got["long"][1] - e["long_notional"]) / dq
+                spx = (lq * got["short"][1] - e["short_notional"]) / dq
+                net = lpx - spx if o["net_side"] == "debit" else spx - lpx
+                at = max((x for x in (got["long"][2], got["short"][2]) if x is not None), default=None, key=str)
+                self._ledger.append("fill", {
+                    "client_order_id": coid, "intent": o["intent"], "unit": o["unit"], "qty": int(round(dq)),
+                    "net_side": o["net_side"], "net_price": max(0.0, round(net, 6)), "long_price": round(lpx, 6),
+                    "short_price": round(spx, 6), "fees_usd": 0.0,
+                    "filled_at": at.isoformat() if hasattr(at, "isoformat") else (at or datetime.now(timezone.utc).isoformat()),
+                    "broker": self._broker})
+                e["qty"] += dq
+                e["long_notional"] += dq * lpx
+                e["short_notional"] += dq * spx
+                wrote = True
+        if status in FINAL_STATUSES and not blocked:
+            self._ledger.append("note", {"msg": "order_final", "client_order_id": coid, "status": status,
+                                         "broker": self._broker})
+            wrote = True
+        return wrote, blocked
+
+    def _spread_warn(self, coid, e, lq, sq, what):
+        self._spread_warnings.append((coid, what))
+        if e.get("uneven") != (lq, sq):     # one note for each distinct reading, not one for each refresh
+            e["uneven"] = (lq, sq)
+            self._ledger.append("note", {"msg": SPREAD_UNEVEN, "client_order_id": coid, "reason": what,
+                                         "long_filled_qty": lq, "short_filled_qty": sq, "broker": self._broker})
+
+    def _refresh_spread(self, coid, e):
+        """_refresh_one for a two-leg order: look it up by client order id, read each leg's filled quantity and
+        average price (the legs asked for by id, nested, when the lookup came without them), and write what is
+        new through _spread_record. Returns (wrote, status); a final order whose legs cannot be recorded
+        answers SPREAD_OPEN so refresh_pending keeps it open."""
+        res = self._client.get_order_by_client_id(coid)
+        status, oid = _status(res.status), str(res.id)
+        cum = float(res.filled_qty or 0)
+        legs = list(getattr(res, "legs", None) or [])
+        if not legs and cum > _EPS:
+            legs = self._nested_legs(oid)
+        wrote, blocked = self._spread_record(coid, e, status, cum, legs)
+        if blocked:
+            return wrote, (SPREAD_OPEN if status in FINAL_STATUSES else status)
+        if not wrote and e.get("unknown") and not e["order_id"]:
+            self._ledger.append("note", {"msg": ORDER_FOUND, "order_id": oid, "status": status,
+                                         "client_order_id": coid, "broker": self._broker})
+        return wrote, status
+
+    def spread_units_by_prefix(self, prefix, since=None, now=None):
+        """Read-only. {unit key: net contracts} for the prefix, from the account's own filled two-leg orders
+        (_prefix_orders, nested): opens minus closes. An order's intent and the unit's bought leg come from its
+        legs' position_intent. AdapterError, never a guess, on an uneven leg pair, a leg with no intent or no
+        price, a mixed open and close order, or a unit that nets below zero (a close whose open lies before
+        `since`). Units that net to zero are left out. Same reading window and limit as positions_by_prefix."""
+        from engine.governor import spread_key
+        from engine.options import parse_occ
+        net = {}
+        for o, _owner, is_leg in self._prefix_orders(prefix, since, now):
+            legs = list(getattr(o, "legs", None) or [])
+            if is_leg or len(legs) != 2:
+                continue
+            q = [float(lg.filled_qty or 0) for lg in legs]
+            if abs(q[0] - q[1]) > _EPS:
+                raise AdapterError("a spread order's legs filled unevenly; units not computed")
+            if q[0] <= _EPS:
+                continue
+            if any(lg.filled_avg_price is None for lg in legs):
+                raise AdapterError("a filled spread leg has no average price; units not computed")
+            if abs(q[0] - round(q[0])) > _EPS:
+                raise AdapterError("a spread order filled a part of a contract; units not computed")
+            ints = [_status(getattr(lg, "position_intent", None)) for lg in legs]
+            opens = [i.endswith("_to_open") for i in ints]
+            closes = [i.endswith("_to_close") for i in ints]
+            if not (all(opens) or all(closes)):
+                raise AdapterError("a spread order's legs have no consistent open or close intent")
+            bought = "buy" if all(opens) else "sell"        # the unit's long leg: bought on open, sold on close
+            lg_long = [lg for lg in legs if _status(lg.side) == bought]
+            lg_short = [lg for lg in legs if _status(lg.side) != bought]
+            if len(lg_long) != 1 or len(lg_short) != 1:
+                raise AdapterError("a spread order's legs are not one bought and one sold")
+            cl, cs = parse_occ(str(lg_long[0].symbol)), parse_occ(str(lg_short[0].symbol))
+            if (cl.root, cl.expiry, cl.right) != (cs.root, cs.expiry, cs.right):
+                raise AdapterError("a spread order's legs differ in underlying, expiry or right")
+            key = spread_key({"underlying": cl.root, "expiry": cl.expiry.isoformat(),
+                              "right": "call" if cl.right == "C" else "put",
+                              "long_strike": cl.strike, "short_strike": cs.strike})
+            net[key] = net.get(key, 0) + (int(round(q[0])) if all(opens) else -int(round(q[0])))
+        bad = sorted(k for k, v in net.items() if v < 0)
+        if bad:
+            raise AdapterError(f"{bad[0]}: closes exceed opens (net below zero); the reading window may cut the open")
+        return {k: v for k, v in net.items() if v > 0}
 
     def cancel_stale(self, max_age_minutes, now=None):
         """Cancel open orders older than the age. Bypasses governor and stop flag (risk-reducing)."""
