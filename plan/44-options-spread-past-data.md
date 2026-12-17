@@ -57,7 +57,9 @@ disk on 2026-12-17:
    trades them, this test does not (Open question 1).
 3. **Raw underlying bars.** Daily bars for the three ETFs,
    2016-01-04 to 2024-12-02, fetched unadjusted into
-   `data/options/`, with a meta file. None of the three split in
+   `data/options/raw/`, with a meta file. The older
+   `data/options/spy_raw_daily.csv` (IEX, from 2023-10-02) stays
+   as the 0025 check left it. None of the three split in
    that window (checked in 44.1 from Alpaca's corporate actions).
 4. **The spread check comes first** (D?ost-check). Option bars
    for strike pairs are fetched for the 2024 expiries: for each
@@ -151,7 +153,7 @@ refuses its source. The paper stage reads nothing of this run.
 
 ## Contracts
 
-- `data/options/<etf>_raw_daily.csv` and `meta.json`
+- `data/options/raw/<etf>_daily.csv` and `meta.json`
   (`adjustment: raw`, `last_allowed_date: 2024-12-02`).
 - `data/options/pairs/`: daily bars for each fetched contract,
   one meta file.
@@ -168,7 +170,7 @@ refuses its source. The paper stage reads nothing of this run.
 ## Acceptance
 
 - **A1** Raw daily bars for SPY, QQQ and IWM, 2016-01-04 to
-  2024-12-02, are in `data/options/` with a meta file; the fetch
+  2024-12-02, are in `data/options/raw/` with a meta file; the fetch
   never asks past 2024-12-02 and stops on a later bar; the
   loader refuses a mix of raw and adjusted bars; no split in the
   window, recorded with its source.
@@ -239,7 +241,7 @@ Rough total: about 3 days of building (confidence 30).
 
 - [ ] **44.1** Raw daily bars for SPY, QQQ and IWM to 2024-12-02 · S · closes A1 · needs —
   - A fetch script beside `scripts/fetch_option_bars.py`,
-    `data/options/*_raw_daily.csv`, the meta file, tests.
+    `data/options/raw/*_daily.csv`, the meta file, tests.
 - [ ] **44.2** Option bars for strike pairs of the 2024 expiries · M · closes A2 · needs 44.1
   - `scripts/fetch_option_bars.py` (a pairs mode),
     `data/options/pairs/`, tests.
