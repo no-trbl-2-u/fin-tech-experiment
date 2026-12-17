@@ -432,7 +432,7 @@ def _check_spread(order, state, limits, reasons):
                 reasons.append("spread: most possible loss exceeds spread_max_loss_pct of equity" + note)
             if round(state["open_spread_risk_usd"] + loss, 9) > round(eq * limits["spread_open_risk_pct"] / 100 * f, 9):
                 reasons.append("spread: open spread risk with this unit exceeds spread_open_risk_pct of equity" + note)
-        if loss > state["free_cash"]:
+        if loss > round(state["free_cash"], 9):
             reasons.append("spread: most possible loss exceeds the pot's free cash")
     else:           # 4. a close: a held unit, no more than held; it passes under any latch
         held = spreads.get(key)
