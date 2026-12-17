@@ -67,3 +67,12 @@ Plain meanings, added the first time a term comes up.
 | Track end | A live track worth less than half the money put into it ends for good (ADR-0064). |
 | Top-up | New money the owner adds to a track: $800 a month to the best track that passes the top-up test (ADR-0064). |
 | SPY money | What a track's money put in would be worth, on the same dates, held in SPY. The top-up test compares a track's value with 75% of it (ADR-0064). |
+| Call | An option that gains when the share rises: the right to buy at the strike. |
+| Put | An option that gains when the share falls: the right to sell at the strike. |
+| Strike | The fixed share price written into an option. |
+| Expiry | The day an option ends. After it the option is worth its difference from the strike, or $0. |
+| Leg | One option inside a trade made of several. A spread has two legs. |
+| Spread (options) | Two options on the same share bought and sold together, one of each. The bought leg caps what the sold leg can lose (ADR-0069). Not the bid-ask spread. |
+| Debit spread | A spread that costs money to open. The most it can lose is the money paid. |
+| Credit spread | A spread that pays money to open. The most it can lose is the gap between the strikes less the money received. |
+| Assignment | The holder of an option we sold uses it, and we must sell or buy 100 shares at the strike. It can happen before expiry. |
