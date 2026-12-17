@@ -45,9 +45,15 @@ SimBroker rules:
 - Options (plan spec 05, ADR-0040, docs/specs/options-fill.md): with options=<config/options.yaml>, a us_option
   order on an OCC symbol fills at the engine.options model price (Black-Scholes on the underlying's open of the
   session, the underlying's realised volatility from the closes marked before today, the cash_rate's rate or 0)
-  moved by the fill point, plus per-contract fees. Whole contracts only, long only, x100 per contract. options=None
-  refuses every option order. Equity marks options at the model price. Option fills carry asset_class and
+  moved by the fill point, plus per-contract fees. Whole contracts only, x100 per contract. A single option order is
+  long only. options=None refuses every option order. Equity marks options at the model price. Option fills carry asset_class and
   multiplier in the ledger. COST_MODEL is unchanged: the option rules are numbered by engine.options.OPTION_MODEL.
+- Spreads (plan 44, chunks 44.4 and 44.5): submit_spread(SpreadOrder) fills a two-leg, 1:1 spread as ONE order. The
+  governor is asked first with engine.governor.check_spread. The bought leg is a positive quantity and the sold leg a
+  NEGATIVE quantity in the same position store; spreads() holds the units (key -> contracts). A credit unit holds back
+  width x 100 x contracts from free_cash() until it closes or settles. No path leaves a sold leg without its bought
+  leg: a single-order buy of a sold leg and a single-order sell of a unit's bought leg are refused. At expiry both legs
+  settle on the first session after it. Early exercise and assignment are not modelled.
 """
 import copy
 import math
@@ -57,7 +63,7 @@ from datetime import date
 from typing import Optional, Protocol, Union
 
 from engine import options as opt
-from engine.governor import check
+from engine.governor import check, check_spread, spread_key
 
 
 class BrokerError(Exception):
@@ -82,6 +88,52 @@ class Order:
         d = asdict(self)
         d["signal_date"] = self.signal_date.isoformat() if self.signal_date else None
         return d
+
+
+@dataclass(frozen=True)
+class SpreadOrder:
+    """One two-leg spread, 1:1 (plan 44.4). `intent` open or close; `net_side` is the unit's kind on open and close
+    alike: debit (the bought leg is the dearer) or credit (the sold leg is the dearer). `expiry` is YYYY-MM-DD,
+    `right` call or put, `qty` whole contracts. The long leg is bought on an open and sold on a close."""
+    intent: str
+    underlying: str
+    expiry: str
+    right: str
+    long_symbol: str
+    short_symbol: str
+    long_strike: float
+    short_strike: float
+    qty: int
+    net_side: str
+    signal_date: Optional[date] = None
+    order_type: str = "limit"
+
+    def to_governor(self, net_price):
+        return {"kind": "spread", "intent": self.intent, "underlying": self.underlying, "expiry": self.expiry,
+                "right": self.right, "long_symbol": self.long_symbol, "short_symbol": self.short_symbol,
+                "long_strike": self.long_strike, "short_strike": self.short_strike, "qty": self.qty,
+                "net_side": self.net_side, "net_price": net_price, "order_type": self.order_type}
+
+    def to_payload(self):
+        d = asdict(self)
+        d["kind"] = "spread"
+        d["signal_date"] = self.signal_date.isoformat() if self.signal_date else None
+        return d
+
+
+@dataclass(frozen=True)
+class SpreadFill:
+    """The fill of a spread order: both legs, the net price a share (positive; paid on a debit open or a credit
+    close, received on a credit open or a debit close) and the realised P&L of the unit (0 on an open)."""
+    unit: str
+    intent: str
+    net_side: str
+    qty: int
+    net_price: float
+    fee: float
+    date: date
+    realised_pnl: float
+    legs: tuple
 
 
 @dataclass(frozen=True)
@@ -257,6 +309,7 @@ class SimBroker:
             raise BrokerError(str(e))
         self._closes = {}       # symbol -> {date: close}, from mark_close (the option model's volatility input)
         self._options = set()   # symbols ever filled as us_option (marked by the model, x100 per contract)
+        self._units = {}        # spread unit key -> {contracts, fields, risk_per_contract, entry_net} (44.4)
 
     # -- options ------------------------------------------------------------
     def _option_mid(self, contract, day):
@@ -305,7 +358,7 @@ class SimBroker:
 
     # -- state --------------------------------------------------------------
     def positions(self):
-        return {s: q for s, q in self._pos.items() if q > 0}
+        return {s: q for s, q in self._pos.items() if q != 0}      # a sold leg is a negative quantity
 
     def cash(self):
         return self._cash
@@ -313,7 +366,7 @@ class SimBroker:
     def equity(self):
         total = self._cash
         for s, q in self._pos.items():
-            if q > 0 and s in self._options:        # an option: the model price x 100 per contract
+            if q != 0 and s in self._options:       # an option: the model price x 100 per contract; a sold leg subtracts
                 total += q * opt.MULTIPLIER * self._option_mid(opt.parse_occ(s), self._today)
             elif q > 0:
                 if s not in self._marks:
@@ -331,6 +384,40 @@ class SimBroker:
         if self._safety is not None:
             st.update(self._safety.observe(eq, loss))
         return st
+
+    def spreads(self):
+        """The open spread units: unit key (engine.governor.spread_key) -> contracts held."""
+        return {k: u["contracts"] for k, u in self._units.items() if u["contracts"] > 0}
+
+    def spread_units(self):
+        """A copy of the open units, key -> {contracts, underlying, expiry, right, long_symbol, short_symbol,
+        long_strike, short_strike, net_side, width, risk_per_contract, entry_net}; entry_net is the average net
+        price a share of the fills that opened it."""
+        return {k: dict(u) for k, u in self._units.items()}
+
+    def held_back_cash(self):
+        """Cash a credit spread holds back: width x 100 x contracts, summed over the credit units open."""
+        return sum(u["width"] * opt.MULTIPLIER * u["contracts"] for u in self._units.values()
+                   if u["net_side"] == "credit")
+
+    def free_cash(self):
+        """Cash less what credit spreads hold back."""
+        return self._cash - self.held_back_cash()
+
+    def open_spread_risk_usd(self):
+        """The most the open units can lose: contracts x risk a contract, summed (a debit's net x 100; a credit's
+        (width - net) x 100, both at the entry fill's net price)."""
+        return sum(u["contracts"] * u["risk_per_contract"] for u in self._units.values())
+
+    def _spread_gov_state(self):
+        st = self._gov_state()
+        st.update(free_cash=self.free_cash(), open_spread_risk_usd=self.open_spread_risk_usd(),
+                  spreads=self.spreads())
+        return st
+
+    def _covered(self, symbol):
+        """Contracts of `symbol` that are the bought leg of an open unit (they cover a sold leg)."""
+        return sum(u["contracts"] for u in self._units.values() if u["long_symbol"] == symbol)
 
     @property
     def starting_cash(self):
@@ -505,6 +592,8 @@ class SimBroker:
         # the $1 minimum is tested on the money moved at the fill price, a clipped buy and an exit included
         min_check = not option and (self._fractional or crypto)
         min_why = f"notional under ${MIN_NOTIONAL_USD:g} at the fill price (fractional minimum)"
+        if option and order.side == "buy" and held < 0:
+            return self._refuse("broker", ["no buy of a sold leg: it would close a spread's sold leg on its own"], order)
         if order.side == "buy":
             cost = order.qty * mult * price + fee
             if cost > self._cash and (self._fractional or crypto) and not option:
@@ -541,6 +630,9 @@ class SimBroker:
         else:
             if order.qty > held + 1e-9:
                 return self._refuse("broker", ["insufficient shares (no shorting)"], order)
+            if option and order.qty > held - self._covered(order.symbol) + 1e-9:
+                return self._refuse("broker", ["the bought leg of an open spread covers its sold leg: "
+                                               "close the spread"], order)
             if min_check and order.qty * price < MIN_NOTIONAL_USD:
                 return self._refuse("broker", [min_why], order)
             self._ledger.append("order", {"order": order.to_payload(), "sim_date": self._today.isoformat()})
@@ -564,3 +656,142 @@ class SimBroker:
                            fill_point=self._opts["fill_point"])
         self._ledger.append("fill", payload)
         return fill
+
+    # -- spreads (plan 44, chunk 44.4) ---------------------------------------------------------------------------
+    def submit_spread(self, order):
+        """Fill a two-leg, 1:1 spread as one order (see the module note). Returns a SpreadFill or a Rejection.
+
+        INTERIM fill rule (chunk 44.7 replaces it with a net-price rule and raises OPTION_MODEL): each leg is priced
+        with `_option_mid` and filled at the existing far-side `opt.fill_price` (the bought leg at the buy price, the
+        sold leg at the sell price), with the existing per-leg `opt.fees`; the net price a share is the difference.
+        """
+        try:
+            if self._opts is None:
+                return self._refuse("broker", ["no options config"], order)
+            if self._today is None:
+                return self._refuse("broker", ["no session in progress for this symbol"], order)
+            lsym, ssym = order.long_symbol, order.short_symbol
+            try:        # as submit does: the compact OCC form is the key; one that does not parse is left to the governor
+                if isinstance(lsym, str):
+                    lsym = opt.compact_occ(lsym)
+                if isinstance(ssym, str):
+                    ssym = opt.compact_occ(ssym)
+            except opt.OptionsError:
+                pass
+            order = replace(order, long_symbol=lsym, short_symbol=ssym)
+            est = None
+            try:        # the governor's est net price: the model's net mid, floored at one cent
+                lc, sc = opt.parse_occ(lsym), opt.parse_occ(ssym)
+                signed = self._option_mid(lc, self._today) - self._option_mid(sc, self._today)
+                net_mid = signed if order.net_side == "debit" else -signed
+                if order.net_side in ("debit", "credit"):
+                    if net_mid < 0:         # zero is no mismatch: it floors to one cent
+                        return self._refuse("broker", [f"the model's net mid does not match a {order.net_side} spread "
+                                                       f"({net_mid})"], order)
+                    est = max(net_mid, 0.01)
+            except (opt.OptionsError, BrokerError):
+                pass
+            decision = check_spread(order.to_governor(est), self._spread_gov_state(), self._limits)
+        except Exception as e:  # fail closed
+            return self._refuse("governor", [f"error before check: {type(e).__name__}: {e}"], order)
+        if not decision.allowed:
+            return self._refuse("governor", decision.reasons, order)
+        self._orders_today += 1     # as for any order that passed the governor (D32)
+
+        lc, sc = opt.parse_occ(order.long_symbol), opt.parse_occ(order.short_symbol)
+        key = spread_key(order.to_governor(1.0))
+        bar = self._bars.get(lc.root)
+        if bar is None:
+            return self._refuse("broker", ["no session in progress for this symbol"], order)
+        if order.signal_date is None or bar.date <= order.signal_date:
+            return self._refuse("broker", ["fill bar must be later than the signal bar"], order)
+        opens = order.intent == "open"
+        for c in (lc, sc):
+            if c.expiry < bar.date:
+                return self._refuse("broker", [f"option expired on {c.expiry}"], order)
+        if opens and lc.expiry <= bar.date:
+            return self._refuse("broker", [f"no spread opened on or after the options' expiry date {lc.expiry}"], order)
+        unit = self._units.get(key)     # a close always has its unit: check_spread refused one with fewer contracts held
+        if opens:
+            if self._pos.get(order.short_symbol, 0.0) > 0 or self._pos.get(order.long_symbol, 0.0) < 0:
+                return self._refuse("broker", ["a leg of this spread is already held the other way"], order)
+        try:
+            lmid, smid = self._option_mid(lc, bar.date), self._option_mid(sc, bar.date)
+        except BrokerError as e:
+            return self._refuse("broker", [str(e)], order)
+        # INTERIM per-leg far-side rule (44.7 replaces it): the bought leg at the buy price, the sold leg at the sell price
+        l_side, s_side = ("buy", "sell") if opens else ("sell", "buy")
+        lpx = opt.fill_price(lmid, l_side, self._opts["fill_point"], self._opts["half_spread"])
+        spx = opt.fill_price(smid, s_side, self._opts["fill_point"], self._opts["half_spread"])
+        bought_px = lpx if opens else spx
+        if not bought_px >= OPTION_MIN_TICK:        # never a free option, nor one under a tick (also refuses nan)
+            return self._refuse("broker", [f"option fill price is under one tick of {OPTION_MIN_TICK} ({bought_px})"], order)
+        net = (lpx - spx) if order.net_side == "debit" else (spx - lpx)
+        width = abs(lc.strike - sc.strike)
+        if opens and not 0 < net < width:
+            return self._refuse("broker", [f"net fill price {net} is outside 0 and the width {width}"], order)
+        q = order.qty
+        l_fee = opt.fees(l_side, q, lpx, self._opts["fees"])
+        s_fee = opt.fees(s_side, q, spx, self._opts["fees"])
+        l_cash = (-1 if opens else 1) * q * opt.MULTIPLIER * lpx
+        s_cash = (1 if opens else -1) * q * opt.MULTIPLIER * spx
+        cash_after = self._cash + l_cash + s_cash - l_fee - s_fee
+        hold_after = self.held_back_cash()
+        if opens and order.net_side == "credit":
+            hold_after += width * opt.MULTIPLIER * q
+        if not opens and order.net_side == "credit":
+            hold_after -= width * opt.MULTIPLIER * q
+        if round(cash_after - hold_after, 9) < 0:
+            return self._refuse("broker", ["insufficient free cash"], order)
+
+        self._ledger.append("order", {"order": {**order.to_payload(), "unit": key, "net_price": net,
+                                                "legs": [{"symbol": order.long_symbol, "side": l_side, "price": lpx},
+                                                         {"symbol": order.short_symbol, "side": s_side, "price": spx}]},
+                                      "sim_date": self._today.isoformat()})
+        pnl_l = pnl_s = 0.0
+        ls, ss = order.long_symbol, order.short_symbol
+        if opens:
+            l_cost = q * opt.MULTIPLIER * lpx + l_fee
+            s_in = q * opt.MULTIPLIER * spx - s_fee
+            hl, hs = self._pos.get(ls, 0.0), -self._pos.get(ss, 0.0)
+            self._avg[ls] = (self._avg.get(ls, 0.0) * hl + l_cost) / (hl + q)       # a cost a contract
+            self._avg[ss] = (self._avg.get(ss, 0.0) * hs + s_in) / (hs + q)         # net proceeds a contract (sold leg)
+            self._pos[ls] = round(hl + q, 9)
+            self._pos[ss] = round(-(hs + q), 9)
+            risk = (net if order.net_side == "debit" else width - net) * opt.MULTIPLIER
+            if unit is None:
+                unit = {"contracts": 0, "underlying": order.underlying, "expiry": order.expiry, "right": order.right,
+                        "long_symbol": ls, "short_symbol": ss, "long_strike": lc.strike, "short_strike": sc.strike,
+                        "net_side": order.net_side, "width": width, "risk_per_contract": 0.0, "entry_net": 0.0}
+                self._units[key] = unit
+            n0 = unit["contracts"]
+            unit["risk_per_contract"] = (unit["risk_per_contract"] * n0 + risk * q) / (n0 + q)
+            unit["entry_net"] = (unit["entry_net"] * n0 + net * q) / (n0 + q)
+            unit["contracts"] = n0 + q
+        else:
+            hl, hs = self._pos[ls], -self._pos[ss]
+            pnl_l = q * opt.MULTIPLIER * lpx - l_fee - self._avg[ls] * q
+            pnl_s = self._avg[ss] * q - (q * opt.MULTIPLIER * spx + s_fee)
+            self._pos[ls] = round(hl - q, 9)
+            self._pos[ss] = round(-(hs - q), 9)
+            for sym in (ls, ss):
+                if self._pos[sym] == 0:
+                    self._avg.pop(sym, None)
+            unit["contracts"] -= q
+            if unit["contracts"] == 0:
+                del self._units[key]
+        self._cash = cash_after
+        self._realised += pnl_l + pnl_s
+        self._n_fills += 2
+        self._options.update((ls, ss))
+        legs = []
+        for sym, side, px, fee, pnl, mid, role in ((ls, l_side, lpx, l_fee, pnl_l, lmid, "long"),
+                                                  (ss, s_side, spx, s_fee, pnl_s, smid, "short")):
+            legs.append(Fill(sym, side, q, px, fee, bar.date, pnl))
+            self._ledger.append("fill", {"symbol": sym, "side": side, "qty": q, "price": px, "fee": fee,
+                                         "bar_open": bar.open, "date": bar.date.isoformat(), "realised_pnl": pnl,
+                                         "signal_date": order.signal_date.isoformat(), "asset_class": "us_option",
+                                         "multiplier": opt.MULTIPLIER, "model_price": mid,
+                                         "fill_point": self._opts["fill_point"], "unit": key, "intent": order.intent,
+                                         "spread": True, "leg": role, "net_side": order.net_side})
+        return SpreadFill(key, order.intent, order.net_side, q, net, l_fee + s_fee, bar.date, pnl_l + pnl_s, tuple(legs))
