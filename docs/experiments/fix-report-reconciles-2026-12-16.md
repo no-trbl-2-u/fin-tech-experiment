@@ -27,3 +27,8 @@ Rebuilt from `origin/crypto-ledger` (no broker read): 2026-12-15 gives 4 trades,
 Tests: `tests/test_daytrade_report.py::test_crypto_pot_orders_alone_need_no_daily_ledger_and_are_not_foreign`; `tests/test_crypto_trade_report.py` gained `test_a_send_alpaca_never_received_is_not_expected_in_the_account`, `test_a_sale_floored_to_the_step_closes_the_trade_and_the_next_buy_is_a_new_trade`, `test_a_trades_stop_is_the_one_placed_after_its_buy_never_an_earlier_trades`, `test_a_sale_short_by_more_than_a_step_leaves_the_trade_open`. The first three failed on the base; the full suite passes (8018).
 
 Not done here: the reports of 2026-12-13 to 2026-12-15 already in `results/` are not rewritten. Failure 7 is the owner's.
+
+## Follow-up, 2026-12-17
+
+- `paper-run` 01:17 UTC (run 49949186587): not refused (#276 fixed). Its reconcile, the first since the starting-cash repair of 2026-12-16 15:03 UTC, showed the slice's cash 9.37 low (issue #289). The crypto pot sold 3,736.09 between the two; Alpaca takes 0.25% of a crypto sale in dollars (9.34), and `engine/dt_filter.py` took the pot's sales out at their gross amount. Fixed: a crypto pot sale is taken out net of the taker fee share; a stock pot sale stays gross. Tests in `tests/test_dt_filter_crypto_pot.py`.
+- Day-trading flatten at 15:50 ET on 2026-12-16 (issue #285): two runs exited `read_failed` (the account's `dt-` orders or positions could not be read); the session flattened at 15:55 and the pot ended flat. The cause is not known: the run kept only the exception's type. `scripts/daytrade_flatten.py` now keeps an `AdapterError`'s own text (the adapter's reason, e.g. a full page); any other exception stays type only.

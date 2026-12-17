@@ -83,7 +83,23 @@ def test_a_sold_out_coin_leaves_only_its_fee_and_is_not_listed():
     v = view(c)
     assert [p.symbol for p in v.get_all_positions()] == ["SPY"]
     a = v.get_account()                       # no price is needed for the fee's remainder
-    assert float(a.cash) == pytest.approx(100_000.0 - (-200.0 + (1 - FEE) * 210.0))
+    assert float(a.cash) == pytest.approx(100_000.0 - (-200.0 + (1 - FEE) * 210.0 * (1 - FEE)))
+
+
+def test_a_crypto_pot_sale_is_taken_out_net_of_its_dollar_fee():
+    # 2026-12-17: the slice's cash read 9.37 low, the 0.25% fee on the pot's 3,736.09 of sales
+    buy = order("cdt-2026-12-16-1-x", "BTC/USD", "buy", 0.02, 0.02, 47_000.0)
+    sell = order("cdt-2026-12-16-1-x-stop", "BTC/USD", "sell", 0.02 * (1 - FEE), 0.02 * (1 - FEE), 46_000.0)
+    a = view(Client([buy, sell], [])).get_account()
+    gross_in = 0.02 * (1 - FEE) * 46_000.0
+    assert float(a.cash) == pytest.approx(100_000.0 + 0.02 * 47_000.0 - gross_in * (1 - FEE))
+
+
+def test_a_stock_pot_sale_is_still_taken_out_at_its_gross_amount():
+    buy = order("dt-2026-12-16-1-x", "SPY", "buy", 1, 1, 600.0)
+    sell = order("dt-2026-12-16-1-x-tp", "SPY", "sell", 1, 1, 610.0)
+    a = view(Client([buy, sell], [])).get_account()
+    assert float(a.cash) == pytest.approx(100_000.0 + 600.0 - 610.0)
 
 
 def test_the_daily_sleeve_keeps_its_own_btc_beside_the_pot():

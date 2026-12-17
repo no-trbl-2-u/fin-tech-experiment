@@ -682,6 +682,14 @@ def test_a_full_page_of_orders_is_a_failed_read_not_a_partial_flatten(world, mon
     code, out = world.run()
     assert code == 1 and out["codes"] == ["read_failed"]
     assert world.acct.cancelled == [] and world.acct.submitted == []
+    assert "a full page" in json.dumps(out)              # the adapter's own reason is kept (#285)
+
+
+def test_a_client_error_is_named_by_type_only_in_a_failed_read(world):
+    two_tracks(world)
+    world.acct.list_boom = RuntimeError("echoed request detail")
+    code, out = world.run()
+    assert code == 1 and "echoed request detail" not in json.dumps(out) and "RuntimeError" in json.dumps(out)
 
 
 def test_the_stop_flag_stops_the_flatten_and_leaves_the_bracket_legs_in_place(world):
