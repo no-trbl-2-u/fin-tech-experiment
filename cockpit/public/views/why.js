@@ -77,6 +77,7 @@
     var p = e.records.refusal && e.records.refusal.payload, n = e.records.note && e.records.note.payload;
     if (e.kind === "refusal") return esc(((p && p.command ? p.command.charAt(0).toUpperCase() + p.command.slice(1) + " " : "") + (e.symbol || "")).trim() || ui.NONE);
     if (e.kind === "note") return esc("Sell " + (isNum(num(n && n.qty)) ? ui.qty(num(n.qty)) + " " : "") + (e.symbol || "")) + (isNum(e.price) ? " @ " + esc(ui.price(e.price)) : "");
+    if (e.noOrder) return esc("No trade: " + (e.symbol || ""));
     if (e.kind === "decision") return esc((e.side === "sell" ? "Sell " : "Buy ") + (e.symbol || "") + (isNum(e.qty) ? " · " + ui.qty(e.qty) : ""));
     return esc(ui.qty(e.qty)) + " @ " + esc(ui.price(e.price)) + (isNum(e.pnl) ? ' <span class="num" data-sign="' + (e.pnl < 0 ? "dn" : e.pnl > 0 ? "up" : "zero") + '">' + (e.pnl === 0 ? "" : '<span class="arr" aria-hidden="true">' + (e.pnl > 0 ? "↑" : "↓") + "</span>") + esc(ui.usd(e.pnl)) + "</span>" : "");
   }
@@ -176,7 +177,7 @@
       row("Ledger fill", ui.qty(num(lf.qty)) + " @ " + ui.price(num(lf.price)));
       row("At", ui.stampUtc(lf.filled_at || (e.records.fill && e.records.fill.ts_utc)));
       row("Order id", lf.order_id);
-    } else rows.push('<div class="row"><span class="sub">Order</span><b>' + esc(e.kind === "note" ? "No order on record" : ui.NONE) + "</b></div>");
+    } else rows.push('<div class="row"><span class="sub">Order</span><b>' + esc(e.kind === "note" ? "No order on record" : e.noOrder ? ui.noOrderText(e.noOrder) : ui.NONE) + "</b></div>");
     if (e.leg) row("Leg that filled", e.leg);
     if (e.clientOrderId) row("client_order_id", e.clientOrderId);
     return '<section class="card wcard"><h3 class="eyebrow">Broker</h3>' + rows.join("") + "</section>";

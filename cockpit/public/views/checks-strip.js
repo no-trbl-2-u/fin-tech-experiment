@@ -1,7 +1,7 @@
 /* The checks strip, drawn above every view (chunk 41.8, A17): Positions, Money, Ledgers, always in this order, each
  * ok, red or unknown, from state.checks (CockpitCore.reconcile, built once in page.js assemble).
  *
- *  - ok: the check ran and every difference is zero. red: some difference is not zero (each is listed, signed, with its unit).
+ *  - ok: the check ran and every difference is zero (money: within the cent-rounding allowance of core.js, still shown). red: some difference is not zero (each is listed, signed, with its unit).
  *    unknown: an input is missing or failed, so the check could not run. Unknown is NOT green and NOT red: it says what is missing.
  *  - A difference is ours minus the broker's (tracks - broker, pots - account, ledger - broker); the sign is always printed,
  *    minus as U+2212. The strip is compact when all three are ok; a <details> holds the rows, the sums and the age of
@@ -126,7 +126,8 @@
     var per = ["etf", "stock", "crypto"].map(function (t) { return trackName(t) + " " + ui.usd(c.perTrack[t]); }).join(", ");
     return '<ul class="chkrows"><li data-row="pots"><span class="sub">pots sum</span> <b class="num">' + esc(ui.usd(c.potsPnl)) + '</b> <span class="sub">(' + esc(per) + ")</span></li>" +
       '<li data-row="account"><span class="sub">account P&amp;L</span> <b class="num">' + esc(ui.usd(c.accountPnl)) + '</b> <span class="sub">(equity ' + esc(ui.money(c.accountEquity)) + " less base " + esc(ui.money(c.accountBaseUsd)) + ")</span></li>" +
-      '<li data-row="difference"><span class="sub">difference, pots less account</span> ' + sgn(c.diff, "usd", c.diff === 0 ? "" : "dn") + "</li></ul>";
+      '<li data-row="difference"><span class="sub">difference, pots less account</span> ' + sgn(c.diff, "usd", Math.abs(c.diff) <= c.tolerance ? "" : "dn") +
+      ' <span class="sub">allowance for cent rounding ' + esc(ui.money(c.tolerance)) + "</span></li></ul>";
   }
   function unplacedBody(c) {
     if (!c.unplaced || !c.unplaced.length) return "";

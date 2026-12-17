@@ -124,7 +124,7 @@
         out.push(Object.assign(base, {
           kind: "decision", symbol: sym, side: side, qty: q, entry: entry, stop: num(d.stop), target: num(d.target),
           reason: typeof d.reason === "string" && d.reason.trim() ? d.reason : typeof p.reason === "string" && p.reason.trim() ? p.reason : null,
-          rule: rule, coid: coid, order: orderView(o), stopOrder: stopOrder, ledgerOrder: ledgerOrder
+          rule: rule, coid: coid, noOrder: core.noOrderOf(p), order: orderView(o), stopOrder: stopOrder, ledgerOrder: ledgerOrder
         }));
       } else if (r.kind === "refusal") {
         var dd = p.decision || {};

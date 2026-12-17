@@ -201,6 +201,7 @@
   function lv(label, v) { return '<span class="lvl"><span class="sub">' + label + "</span> <b>" + (isNum(v) ? esc(ui.price(v)) : esc(ui.NONE)) + "</b></span>"; }
   function orderLine(d) {
     var o = d.order;
+    if (!o && d.noOrder) return '<span class="ord sub">Order: ' + esc(ui.noOrderText(d.noOrder)) + "</span>";
     if (!o) return '<span class="ord sub">Order: ' + esc(ui.NONE) + (d.coid ? " (no broker order with client_order_id " + esc(d.coid) + ")" : " (no client_order_id on record)") + "</span>";
     var bits = [(o.status || "status not on record") + (o.filledQty > 0 ? " " + ui.qty(o.filledQty) + " @ " + ui.priceOrNone(o.avg) : isNum(o.notional) ? " " + ui.money(o.notional) : "")];
     o.legs.forEach(function (l) {
@@ -223,14 +224,14 @@
         '<span class="lvls">' + lv("entry", d.entry) + lv("stop", d.stop) + (t === "crypto" ? '<span class="lvl"><span class="sub">target</span> <b>No target: the agent sells</b></span>' : lv("target", d.target)) + "</span>" +
         '<span class="ord sub">Order: none sent</span></span>' + ui.icon("next") + "</button>";
     }
-    var head = (d.side === "sell" ? "Sell " : "Buy ") + (d.symbol || "") + (isNum(d.qty) ? " · " + ui.qty(d.qty) : "");
+    var head = d.noOrder ? "No trade: " + (d.symbol || "") : (d.side === "sell" ? "Sell " : "Buy ") + (d.symbol || "") + (isNum(d.qty) ? " · " + ui.qty(d.qty) : "");
     var tgt = t === "crypto" ? '<span class="lvl"><span class="sub">target</span> <b>No target: the agent sells</b>' + (isNum(d.target) ? ' <span class="sub">(watches ' + esc(ui.price(d.target)) + ")</span>" : "") + "</span>" : lv("target", d.target);
     return '<button type="button" class="card dec tap" data-event-id="' + esc(d.id) + '" data-event-kind="decision" data-track="' + t + '" aria-label="' + esc("Decision: " + head + ", " + when) + '">' +
       '<span class="v' + (d.order ? "" : " none") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (d.order ? ui.ICON.ok : ui.ICON.skip) + '"/></svg></span><span class="dx">' +
       "<b>" + esc(head) + '</b><span class="sub">' + esc(when) + "</span>" +
       '<span class="why">' + (d.reason ? esc(d.reason) : esc(ui.NO_REASON)) + "</span>" +
       (d.rule ? '<span class="sub">rule on record: ' + esc(d.rule) + "</span>" : "") +
-      '<span class="lvls">' + lv("entry", d.entry) + lv("stop", d.stop) + tgt + "</span>" + orderLine(d) + "</span>" + ui.icon("next") + "</button>";
+      (d.noOrder ? "" : '<span class="lvls">' + lv("entry", d.entry) + lv("stop", d.stop) + tgt + "</span>") + orderLine(d) + "</span>" + ui.icon("next") + "</button>";
   }
 
   function feed(state, t) {
