@@ -25,7 +25,8 @@
       "IVV",
       "QQQ",
       "IWM",
-      "IEF"
+      "IEF",
+      "BIL"
     ],
     "crypto_exempt_symbols": [
       "BTC/USD",
@@ -33,6 +34,10 @@
     ],
     "risk_per_trade_pct": 0.5,
     "daily_loss_stop_pct": 3,
+    "derisk_drawdown_pct": 15,
+    "derisk_resume_pct": 10,
+    "derisk_exposure_factor": 0.5,
+    "halt_drawdown_pct": 22,
     "max_order_pct": 100,
     "max_orders_per_day": 50
   },
@@ -70,7 +75,7 @@
   "crypto": {
     "pot_usd": 2000.0,
     "risk_per_trade_pct": 0.5,
-    "max_position_pct": 50.0,
+    "max_position_pct": 25.0,
     "max_trades_per_day": null,
     "long_only": true,
     "session_start": "13:00",

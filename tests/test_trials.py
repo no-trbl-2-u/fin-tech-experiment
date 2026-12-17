@@ -413,9 +413,10 @@ def test_from_results_dir_reads_grids_and_backtests(tmp_path):
 def test_the_repos_result_files_count_as_the_audit_did():
     """The stored grids and backtests: the audit's 38 distinct rules over 153 evaluations, plus the
     three volatility targets of experiments 0026 and 0027 (18%, 20%, 22%), which makes 41, plus experiment 0028's
-    three turnover variants (monthly, step 0.5, both; its reference rows repeat a rule already counted): 44."""
+    three turnover variants (monthly, step 0.5, both; its reference rows repeat a rule already counted): 44, plus
+    experiment 0030's two finer weight steps (0.10 and 0.05; its reference row is counted already): 46."""
     c = trials.counts(trials.from_results_dir(ROOT / "results"))
-    assert c["distinct"] == 44 and c["n"] >= 165
+    assert c["distinct"] == 46 and c["n"] >= 165
 
 
 # ---- the made-up grid is computed once per kind of run (39.4) -------------------------------------

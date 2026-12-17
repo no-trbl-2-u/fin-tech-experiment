@@ -17,11 +17,17 @@ blocked_symbols: []
 max_position_pct: 25          # ADR-0017, owner's number: % of equity per position
 # ADR-0017: exempt from max_position_pct; list is Claude's, owner may edit
 # (exemption applies only to us_equity orders whose symbol is in this list; cap is then 100%)
-index_etf_symbols: [SPY, VOO, VTI, IVV, QQQ, IWM, IEF]   # QQQ, IWM, IEF added by the owner 2026-12-04 (ADR-0029)
+index_etf_symbols: [SPY, VOO, VTI, IVV, QQQ, IWM, IEF, BIL]   # QQQ, IWM, IEF added by the owner 2026-12-04 (ADR-0029); BIL, the T-bill fund that holds idle cash, 2026-12-17 (ADR-0043, round 18)
 crypto_exempt_symbols: [BTC/USD, ETH/USD]   # ADR-0029, owner 2026-12-04: crypto only; a dashboard knob
 risk_per_trade_pct: 0.5       # ADR-0017: refuse if qty*|est_price-stop_price| > this % of equity.
                               # Only checked when the order carries stop_price; no stop_price
                               # (e.g. buy-and-hold has no planned exit) = not checked.
 daily_loss_stop_pct: 3        # ADR-0038 (was 10, ADR-0017): refuse opening orders when today_loss_usd >= this % of equity
+# ADR-0038 drawdown limits, measured down from the equity peak. Written here on the owner's word of 2026-12-17
+# (round 18, answer 10); the same numbers the governor carried as defaults until then.
+derisk_drawdown_pct: 15       # at this % below the peak, exposure is cut
+derisk_resume_pct: 10         # back within this % of the peak, the cut ends
+derisk_exposure_factor: 0.5   # the cut: this share of the rule's target
+halt_drawdown_pct: 22         # at this % below the peak, opening orders are refused until the owner clears it
 max_order_pct: 100           # ADR-0027, owner's number: a BUY may be up to 100% of current equity; reducing sells exempt; a dashboard dial
 max_orders_per_day: 50       # ADR-0027, owner's number: total orders sent per day, buys + sells, all symbols

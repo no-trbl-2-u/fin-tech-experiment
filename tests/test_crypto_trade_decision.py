@@ -125,16 +125,16 @@ def test_load(tmp_path):
     assert e.value.obj == bad
 
 
-# ---- sizing: pot $2,000: risk $10, cap $1,000 -----------------------------------------------------------------
+# ---- sizing: pot $2,000: risk $10, cap $500 ------------------------------------------------------------------
 
 def test_sized_by_risk():
-    # $10 / $1,000 distance = 0.01 ($600 position)
-    assert cd.size_order(60000, 59000, 2000, 2000, CFG, BTC) == (Decimal("0.01"), "risk")
+    # $10 / $2,000 distance = 0.005 ($300 position, under the $500 cap)
+    assert cd.size_order(60000, 58000, 2000, 2000, CFG, BTC) == (Decimal("0.005"), "risk")
 
 
 def test_sized_by_position_cap():
-    # risk would be 0.2 BTC ($12,000); cap $1,000 / 60,000 = 0.01666..., floored to 0.0166
-    assert cd.size_order(60000, 59950, 2000, 2000, CFG, BTC) == (Decimal("0.0166"), "position_cap")
+    # risk would be 0.2 BTC ($12,000); cap $500 / 60,000 = 0.008333..., floored to 0.0083
+    assert cd.size_order(60000, 59950, 2000, 2000, CFG, BTC) == (Decimal("0.0083"), "position_cap")
 
 
 def test_sized_by_cash():
@@ -151,8 +151,8 @@ def test_sized_by_order_cap():
 
 def test_increment_and_decimals_flooring():
     spec = coins.CoinSpec(Decimal("0.01"), Decimal("0.01"), Decimal("0.0001"))
-    # risk 10 / 0.3 = 33.33 -> 33.33 (cap 1000/20 = 50)
-    assert cd.size_order(20, 19.7, 2000, 2000, CFG, spec) == (Decimal("33.33"), "risk")
+    # risk 10 / 0.7 = 14.2857 -> 14.28 (cap 500/20 = 25)
+    assert cd.size_order(20, 19.3, 2000, 2000, CFG, spec) == (Decimal("14.28"), "risk")
     fine = coins.CoinSpec(Decimal("1E-9"), Decimal("1E-12"), Decimal("1E-8"))
     qty, _ = cd.size_order(3, 2.9, 2000, 2000, CFG, fine)
     assert qty.as_tuple().exponent >= -9 and qty <= Decimal(100)

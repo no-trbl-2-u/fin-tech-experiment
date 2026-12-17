@@ -624,3 +624,18 @@ def test_mu3_governor_108_resume_percent_equal_to_the_derisk_percent_is_refused_
         validate_limits(limits(derisk_resume_pct=15, derisk_drawdown_pct=15))
     with pytest.raises(LimitsError, match="derisk_resume_pct < derisk_drawdown_pct"):
         validate_limits(limits(derisk_resume_pct=16, derisk_drawdown_pct=15))
+
+
+def test_the_limits_file_carries_the_adr_0038_drawdown_numbers_and_exempts_the_cash_fund():
+    """Round 18 (owner, 2026-12-17): the four drawdown numbers are keys in config/limits.yaml, equal to what
+    the code carried as defaults, so nothing moves; BIL (ADR-0043, the fund that holds idle cash) is exempt
+    from the 25% position cap as a us_equity order, and is refused above 100% like the other exempt funds."""
+    assert {k: L[k] for k in governor.DRAWDOWN_KEYS} == governor.DRAWDOWN_DEFAULTS
+    assert governor.drawdown_limits(L) == {"derisk_drawdown_pct": 15, "derisk_resume_pct": 10,
+                                           "halt_drawdown_pct": 22, "derisk_exposure_factor": 0.5}
+    eq = 2_000.0
+    lim = limits(max_order_usd=10 * eq)
+    assert "BIL" in L["index_etf_symbols"] and L["max_position_pct"] == 25
+    assert check(order(symbol="BIL", asset_class="us_equity", qty=1_500), state(equity=eq, cash=eq), lim).allowed
+    assert not check(order(symbol="BIL", asset_class="us_equity", qty=eq + 1), state(equity=eq, cash=eq), lim).allowed
+    assert not check(order(symbol="SHV", asset_class="us_equity", qty=1_500), state(equity=eq, cash=eq), lim).allowed

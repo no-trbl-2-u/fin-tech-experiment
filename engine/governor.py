@@ -13,8 +13,8 @@ Judgement calls (documented):
 - Drawdown (ADR-0038): account_state may carry peak_equity (from the ledger, never from the model), derisk
   and halt_latched. A buy is refused when the resulting position is over derisk_exposure_factor (50%) of its
   usual cap while derisk is True or equity is derisk_drawdown_pct (15) below the peak; every opening order is
-  refused while halt_latched is True or equity is halt_drawdown_pct (22) below the peak. The numbers have
-  defaults here (DRAWDOWN_DEFAULTS) and a limits file may override them; the governor cannot see the
+  refused while halt_latched is True or equity is halt_drawdown_pct (22) below the peak. config/limits.yaml
+  carries the numbers (owner, 2026-12-17); a limits file without the keys gets DRAWDOWN_DEFAULTS; the governor cannot see the
   rule's own target, so engine.safety.scale_targets halves the targets and this check is the backstop.
 - Daily loss stop: same treatment (opening orders refused, reducing sells allowed).
 - Order size cap (ADR-0027): exactly one of max_order_pct (% of current equity) or
@@ -51,8 +51,8 @@ REQUIRED = ("permanent_stop_usd", "mode", "armed", "allow_short", "allowed_asset
 DAILY_STOP_KEYS = ("daily_loss_stop_pct", "daily_loss_stop_usd")   # exactly one
 ORDER_CAP_KEYS = ("max_order_pct", "max_order_usd")                # exactly one (ADR-0027)
 LATCH_FLAGS = ("permanent_stop_latched", "derisk", "halt_latched")   # optional account_state flags (engine.safety)
-# ADR-0038 drawdown limits. Not yet keys in config/limits.yaml (the owner's file), so these are the
-# defaults; a limits file may set the same-named keys (DRAWDOWN_KEYS) to override them.
+# ADR-0038 drawdown limits. config/limits.yaml carries the same-named keys (DRAWDOWN_KEYS) since 2026-12-17
+# (owner, round 18); these defaults are what a limits file without the keys gets (the pots' and the tests').
 DRAWDOWN_DEFAULTS = {"derisk_drawdown_pct": 15, "derisk_resume_pct": 10, "halt_drawdown_pct": 22,
                      "derisk_exposure_factor": 0.5}
 DRAWDOWN_KEYS = tuple(DRAWDOWN_DEFAULTS)

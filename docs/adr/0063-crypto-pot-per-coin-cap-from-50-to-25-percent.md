@@ -1,6 +1,6 @@
 # ADR-0063: The crypto pot's per-coin position cap goes from 50% to 25% of the pot's equity, so the money is not wrapped up in one coin
 
-- Status: Proposed (owner's chat answer, 2026-12-12; the 25% is the example figure the owner was shown, not a figure the owner stated; the owner sets the number on acceptance)
+- Status: Accepted (owner, 2026-12-17, round 18, answer 7: "25% ($500)", the owner's number; play-back confirmed the same day: "Correct, record it"; `docs/interview/round-18.md`). Until then: Proposed (owner's chat answer, 2026-12-12; the 25% was the example figure the owner was shown)
 - Date: 2026-12-12
 - Decided by: owner
 
