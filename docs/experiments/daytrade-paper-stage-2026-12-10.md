@@ -131,7 +131,7 @@ Dated 2026-12-17. Why: on 2026-12-16 the session's pull request and the flatten 
 
 What changed:
 
-- The flatten task writes its day record to `results/daytrade/flatten/DATE.json` and `DATE.md` (`daytrade_report.py --out-dir results/daytrade/flatten`) and copies the call log to `results/daytrade/calls/flatten/DATE.jsonl`. It adds only those files. The session never adds them.
+- The flatten task writes its day record to `results/daytrade/flatten/DATE.json` and `DATE.md` (`daytrade_report.py --out-dir results/daytrade/flatten`) and writes only the call-log lines of its own runs (those after the line count it noted at checkout) to `results/daytrade/calls/flatten/DATE.jsonl`, so no line is counted twice. It adds only those files. The session never adds them.
 - The crypto flatten task (23:52 UTC) lands its calls in `results/cryptotrade/calls/flatten/DATE.jsonl` by its own pull request, so the calls it makes after the crypto session's pull request are kept.
 - The weekly review adds the lines of `calls/flatten/DATE.jsonl` to the day's calls for both tracks (`scripts/weekly/stock_track.py`, `scripts/weekly/coin_track.py`).
 - Step 11 of the day-trader skill: the session opens its own pull request whether or not the flatten's is open.
