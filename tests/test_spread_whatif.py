@@ -9,6 +9,7 @@ import io
 import json
 import socket
 import sys
+import tokenize
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -296,10 +297,16 @@ def _py(root):
     return [p for p in Path(root).rglob("*.py") if ".claude" not in p.parts and "node_modules" not in p.parts]
 
 
+def _code_without_comments(text):
+    return " ".join(t.string for t in tokenize.generate_tokens(io.StringIO(text).readline)
+                    if t.type != tokenize.COMMENT)
+
+
 def test_nothing_in_the_engine_names_a_shadow_unit_or_the_report():
+    """No engine code reads a shadow unit or the report. A comment may name the note it skips (the pot's does)."""
     for p in _py(ROOT / "engine"):
-        text = p.read_text(encoding="utf-8")
-        assert "shadow_open" not in text and "spread_whatif" not in text, p
+        code = _code_without_comments(p.read_text(encoding="utf-8"))
+        assert "shadow_open" not in code and "spread_whatif" not in code, p
 
 
 def _imports(path):
