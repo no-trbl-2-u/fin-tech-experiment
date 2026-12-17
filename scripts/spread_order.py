@@ -1,14 +1,16 @@
-"""The ONE way an options spread paper order is sent (spec 43, chunk 43.8, A8; ADR-0069).
+"""The ONE way an options spread paper order is sent (spec 43, chunks 43.8 and 43.9, A8 and A9; ADR-0069).
 
   python3 scripts/spread_order.py [--ledger PATH] status [--mark]
   python3 scripts/spread_order.py [--ledger PATH] open --decision decision.json [--dry]
+  python3 scripts/spread_order.py [--ledger PATH] close --unit KEY --limit-net PRICE [--qty N] [--reason TEXT] [--dry]
+  python3 scripts/spread_order.py [--ledger PATH] cancel (--client-order-id ID | --order-id ID)
+  python3 scripts/spread_order.py [--ledger PATH] refresh
 
 Plain code outside the AI. A spread is ONE unit (underlying, expiry, right, bought strike, sold strike); every order is
 one two-leg limit order for the day at a net price a share, never a single leg. The script sizes the order from the
 pot's three rooms, runs the pot's checks, the quote floor and the governor, writes the decision record, sends the order
 to the Alpaca PAPER endpoint and follows it. It fails closed: anything it cannot read or check is a refusal. There is
-no resting exit: `status` says which units are due and the session closes them (chunk 43.9; the guard,
-chunk 43.10, enforces `exit_by`).
+no resting exit: the session closes a unit with `close` (the guard, chunk 43.10, enforces `exit_by`).
 
   status       the pot's state as JSON: cash, free cash, equity, the day's loss, the latches, the rooms, each open unit
                with its mark, target, stop, exit_by and what is due, the pending orders, the clock. Writes nothing
@@ -23,6 +25,16 @@ chunk 43.10, enforces `exit_by`).
                order id `osp-<NY date>-<n>-<uuid8>`), then the order is sent and followed (bounded polls); the adapter
                writes the `order` and `fill` records. --dry does all but the writes and sends, and writes a `dry_run`
                note (it counts as no order).
+  close        sends the REVERSE two-leg order for a held unit at the session's --limit-net, and nothing else. It
+               passes under any latch, any time the market is open. Refuses when the unit is not held, the quantity is
+               more than is held (less what an open close order already covers), the ledger's held units differ from
+               the account's `osp-` fills (run refresh), the price is not above 0 and below the width, or the governor
+               refuses. A debit unit worth nothing cannot be closed: the governor needs a net price above 0, so the
+               script refuses with `worthless_unit` and the unit is left to expire.
+  cancel       cancels ONE open `osp-` order that has filled nothing, by client order id or Alpaca order id, and
+               confirms it. A partly filled order, another pot's order and a leg are refused.
+  refresh      writes what Alpaca did to the open orders (fills, finals), then reads both legs of every held unit and
+               writes the `marks` note, then compares the ledger's held units with the account's `osp-` fills.
 
 Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or a
 failure; 2 a usage error or an unexpected error. Output is one JSON object on stdout. A client exception is named by its
@@ -82,6 +94,17 @@ def _parser():
     o = sub.add_parser("open")
     o.add_argument("--decision", required=True, help="the decision record: a JSON file")
     o.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
+    c = sub.add_parser("close")
+    c.add_argument("--unit", required=True, help="the held unit's key, like SPY|2027-01-15|call|717|722")
+    c.add_argument("--limit-net", required=True, help="the net price a share, above 0 and below the width")
+    c.add_argument("--qty", type=int, default=None, help="contracts to close; default all that are held")
+    c.add_argument("--reason", default=None, help="why the session closes now")
+    c.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
+    x = sub.add_parser("cancel")
+    g = x.add_mutually_exclusive_group(required=True)
+    g.add_argument("--client-order-id", default=None)
+    g.add_argument("--order-id", default=None)
+    sub.add_parser("refresh")
     return ap
 
 
@@ -390,6 +413,34 @@ def _follow(broker, ledger, cfg, coid, d):
     return s
 
 
+def _held_by_account(broker, cfg, records, now):
+    """(account units {key: contracts}, error type or None) from the account's own `osp-` fills. The reading window
+    starts a day before the pot's first order, so a unit held for weeks is read whole."""
+    since = None
+    for r in records:
+        if r["kind"] == "order":
+            try:
+                since = datetime.fromisoformat(r["ts_utc"].replace("Z", "+00:00")) - timedelta(days=1)
+            except (ValueError, AttributeError):
+                since = None
+            break
+    try:
+        return broker.spread_units_by_prefix(cfg.prefix, since=since, now=now), None
+    except Exception as e:
+        return None, type(e).__name__
+
+
+def _reconcile(broker, cfg, state, records, now):
+    acct, err = _held_by_account(broker, cfg, records, now)
+    mine = {u.key: u.qty for u in state.units}
+    if acct is None:
+        return {"agree": False, "error_type": err, "ledger": mine, "account": None, "differences": []}
+    diffs = [{"unit": k, "ledger": mine.get(k, 0), "account": int(acct.get(k, 0))}
+             for k in sorted(set(mine) | set(acct)) if mine.get(k, 0) != int(acct.get(k, 0))]
+    return {"agree": not diffs, "ledger": mine, "account": {k: int(v) for k, v in acct.items()},
+            "differences": diffs}
+
+
 # ---- marks -------------------------------------------------------------------------------------------------------------
 
 def _previous_marks(records):
@@ -665,6 +716,246 @@ def _send(a, d, cfg, ledger, broker, so, gs, shown, r, now, dd=None):
     return {**out, "outcome": "filled"}, 0
 
 
+# ---- close -----------------------------------------------------------------------------------------------------------------
+
+WORTHLESS = ("a debit unit worth nothing cannot be closed: the governor needs a net price above 0 and no one pays "
+             "for a worthless spread. The unit is left alone: its loss is already capped at its entry debit. The "
+             "pot keeps valuing it at 0")
+
+
+def _close(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r = Reasons()
+        r.add("config_unreadable", cfg_err)
+        ledger = Ledger(a.ledger) if Path(a.ledger).exists() else None
+        return _refusal(a, ledger, "alpaca_paper_osp", r, now, unit=a.unit)
+    ledger = Ledger(a.ledger)
+    state = pot.from_ledger(a.ledger, cfg, now, limits=limits)
+    r = Reasons()
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no order")
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit)
+    try:
+        return _close_checked(a, d, now, cfg, limits, ledger, state)
+    finally:
+        _write_latch_notes(ledger, state, a.ledger)
+
+
+def _close_checked(a, d, now, cfg, limits, ledger, state):
+    r = Reasons()
+    info, merr = _market(d, now)
+    _market_open(info, merr, now, r)
+    u = state.units_by_key().get(a.unit)
+    if u is None:
+        r.add("not_held", f"{a.unit} is not a unit the pot holds")
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit)
+    qty = u.qty if a.qty is None else a.qty
+    covered = sum(e["qty"] - e["filled"] for e in _order_book(_records(ledger, cfg)).values()
+                  if e["intent"] == "close" and e["unit"] == u.key and not e["final"])
+    if qty <= 0:
+        r.add("qty_invalid", "--qty must be 1 or more contracts")
+    elif qty > u.qty:
+        r.add("qty_invalid", f"{qty} contracts asked but {u.qty} are held")
+    elif qty + covered > u.qty:
+        r.add("close_pending", f"a close order for {covered} of the {u.qty} held contracts is not final: refresh, "
+                               "or cancel it")
+    try:
+        limit = Decimal(str(a.limit_net))
+        if not limit.is_finite():
+            raise ValueError
+    except Exception:
+        limit = None
+        r.add("limit_invalid", f"--limit-net {a.limit_net!r} is not a number")
+    if limit is not None:
+        if limit <= 0 or limit >= u.width or limit != limit.quantize(Decimal("0.01")):
+            r.add("limit_invalid", f"--limit-net {limit} must be above 0 and below the width {u.width}, in whole "
+                                   "cents")
+    quote_facts, worthless = _close_quotes(d, cfg, u, now)
+    if worthless:
+        r.add("worthless_unit", WORTHLESS)
+    if r:
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit, qty=qty)
+
+    try:
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit)
+    rec = _reconcile(broker, cfg, state, _records(ledger, cfg), now)
+    if not rec["agree"]:
+        if rec.get("error_type"):
+            r.add("account_unreadable", f"the account's `osp-` orders could not be read ({rec['error_type']}); "
+                                        "no close without them")
+        else:
+            r.add("refresh_needed", f"the ledger's held units differ from the account's `osp-` fills "
+                                    f"({rec['differences']}): run refresh first")
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit, reconcile=rec)
+
+    gs = state.governor_state()
+    per_unit = u.max_loss_usd * qty / u.qty
+    coid = f"{cfg.prefix}{state.session_date}-{state.orders_today + 1}-{uuid.uuid4().hex[:8]}"
+    so = SpreadOrder(
+        unit=u.key, underlying=u.underlying, expiry=u.expiry, right=u.right, long_symbol=u.long_symbol,
+        short_symbol=u.short_symbol, long_strike=float(u.long_strike), short_strike=float(u.short_strike), qty=qty,
+        net_side=u.net_side, limit_net=float(limit), intent="close", coid=coid, max_loss_usd=float(per_unit))
+    verdict = governor.check_spread(so.to_governor(), gs, limits)
+    if not verdict.allowed:
+        for w in verdict.reasons:
+            r.add("governor", w)
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit, qty=qty, limit_net=float(limit))
+    shown = {"command": "close", "dry": bool(a.dry), "unit": u.key, "client_order_id": coid, "kind": u.net_side,
+             "qty": qty, "limit_net": limit, "mark": u.last_mark, "reason": a.reason, "fetched_at": _stamp(now)}
+    body = {"broker": cfg.broker, "client_order_id": coid, "intent": "close", "unit": u.key, "qty": qty,
+            "limit_net": float(limit), "reason": a.reason, "quotes": quote_facts,
+            "pot": {"session_date": state.session_date, "cash": _plain(state.cash), "equity": _plain(state.equity),
+                    "orders_today": state.orders_today}}
+    if a.dry:
+        if not _note(ledger, "dry_run", {**body, "command": "close"}, a.ledger):
+            r.add("ledger_write_failed", "the dry_run note could not be written")
+            return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit)
+        return {**shown, "outcome": "dry_run", "sent": False, "record_written": True, "reasons": [], "codes": []}, 0
+    if not _note(ledger, "close_request", body, a.ledger):     # the request first; no record, no order
+        r.add("ledger_write_failed", "the close request could not be written to the ledger; no order sent")
+        return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit)
+    out, code = _send(a, d, cfg, ledger, broker, so, gs, shown, r, now)
+    if out.get("outcome") == "filled":
+        out["pot"] = _pot_summary(pot.from_ledger(a.ledger, cfg, d.now(), limits=limits), cfg, limits, d.now())
+    return out, code
+
+
+def _close_quotes(d, cfg, u, now):
+    """(facts for the record, worthless). Best effort: a close reduces risk, so a missing quote never blocks it. A debit
+    unit is worthless when what closing it would bring in is not above 0 (the quotes, else the last mark)."""
+    facts = {}
+    try:
+        got = d.leg_quotes([u.long_symbol, u.short_symbol], now)
+        lq, sq = got.get(u.long_symbol), got.get(u.short_symbol)
+    except Exception as e:
+        lq = sq = None
+        facts["error_type"] = type(e).__name__
+    worthless = False
+    if lq is not None and sq is not None:
+        nq = qmod.net_quote(lq, sq, u.width, u.net_side)
+        facts.update(net_mid=_plain(nq.net_mid), natural=_plain(nq.natural), mark=_plain(nq.mark))
+        if u.net_side == "debit":
+            # closing sells the long leg at its bid and buys the short leg back at its ask
+            worthless = lq.bid - sq.ask <= 0 and nq.mark <= 0
+    elif u.net_side == "debit" and u.last_mark is not None:
+        worthless = u.last_mark <= 0
+    return facts, worthless
+
+
+# ---- cancel ----------------------------------------------------------------------------------------------------------------
+
+def _cancel(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r = Reasons()
+        r.add("config_unreadable", cfg_err)
+        ledger = Ledger(a.ledger) if Path(a.ledger).exists() else None
+        return _refusal(a, ledger, "alpaca_paper_osp", r, now)
+    ledger = Ledger(a.ledger)
+    r = Reasons()
+    want = a.client_order_id or a.order_id
+    try:
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+    except Exception as e:
+        r.add("broker_unavailable", f"the paper broker could not be built ({type(e).__name__})")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    if a.client_order_id is not None and not a.client_order_id.startswith(cfg.prefix):
+        r.add("not_ours", f"{a.client_order_id} does not start with {cfg.prefix}: only this pot's orders are cancelled")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    try:
+        open_orders = broker.open_orders_by_prefix(cfg.prefix, now=now)
+    except Exception as e:
+        r.add("orders_unreadable", f"the account's open `osp-` orders could not be read ({type(e).__name__}); no cancel")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    mine = [o for o in open_orders if not o["is_leg"]
+            and (o["client_order_id"] == a.client_order_id if a.client_order_id is not None
+                 else o["order_id"] == a.order_id)]
+    if not mine:
+        r.add("not_open", f"no open `{cfg.prefix}` order matches {want}: it is final, unknown, or another pot's")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    o = mine[0]
+    ours = _order_book(_records(ledger, cfg)).get(o["client_order_id"])
+    if o["filled_qty"] > 0 or (ours is not None and ours["filled"] > 0):
+        r.add("partly_filled", f"{o['client_order_id']} has filled {o['filled_qty']:g} contracts: only an unfilled "
+                               "order is cancelled")
+        return _refusal(a, ledger, cfg.broker, r, now)
+    res = broker.cancel_order_by_id(o["order_id"], prefix=cfg.prefix)
+    out = {"command": "cancel", "client_order_id": o["client_order_id"], "order_id": o["order_id"],
+           "fetched_at": _stamp(now)}
+    if not res.ok:
+        return {**out, "outcome": "cancel_failed", "sent": True, "reasons": list(res.reasons),
+                "codes": ["cancel_failed"]}, 1
+    conf = broker.confirm_cancel(o["order_id"], tries=max(1, min(d.polls, 5)), wait_s=min(d.poll_wait, 1.0),
+                                 sleep=d.sleep)
+    try:
+        broker.refresh_pending(STALE_MINUTES, now=d.now())          # writes the order's final note
+    except Exception:
+        pass
+    if conf.status == "filled" or _dec(conf.filled_qty or 0) > 0:
+        return {**out, "outcome": "filled", "sent": True, "order_status": conf.status,
+                "note": "the order filled before the cancel took: run refresh"}, 1
+    if conf.status in ("canceled", "expired"):
+        return {**out, "outcome": "cancelled", "sent": True, "order_status": conf.status}, 0
+    return {**out, "outcome": "cancel_unconfirmed", "sent": True, "order_status": conf.status or None,
+            "note": "the cancel was accepted but the order does not read back canceled: run refresh"}, 1
+
+
+# ---- refresh ---------------------------------------------------------------------------------------------------------------
+
+def _refresh(a, d):
+    now = d.now()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        return {"command": "refresh", "outcome": "failed", "error": "config_unreadable", "reason": cfg_err,
+                "fetched_at": _stamp(now)}, 1
+    ledger = Ledger(a.ledger)
+    try:
+        _ensure_dir(a.ledger)
+        broker = d.make_broker(ledger, limits, cfg, d.stop_path)
+        before = sum(1 for _ in ledger)
+        fu = broker.refresh_pending(STALE_MINUTES, now=now)     # never cancel_stale: an order lapses at the close
+    except Exception as e:
+        return {"command": "refresh", "outcome": "failed", "error_type": type(e).__name__,
+                "fetched_at": _stamp(now)}, 1
+    state = pot.from_ledger(a.ledger, cfg, d.now(), limits=limits)
+    marks, rec = None, None
+    if state.ok:
+        marks = _write_marks(d, cfg, ledger, a.ledger, state, d.now())
+        state = pot.from_ledger(a.ledger, cfg, d.now(), limits=limits)
+        rec = _reconcile(broker, cfg, state, _records(ledger, cfg), d.now())
+    _write_latch_notes(ledger, state, a.ledger)
+    final = pot.from_ledger(a.ledger, cfg, d.now(), limits=limits)
+    new = [x for x in ledger if x["seq"] > before]
+    fills = [{"seq": x["seq"], "client_order_id": x["payload"].get("client_order_id"),
+              "unit": x["payload"].get("unit"), "intent": x["payload"].get("intent"),
+              "qty": x["payload"].get("qty"), "net_price": x["payload"].get("net_price")}
+             for x in new if x["kind"] == "fill"]
+    brief = [{"seq": x["seq"], "kind": x["kind"], "msg": x["payload"].get("msg"),
+              "client_order_id": x["payload"].get("client_order_id")} for x in new]
+    out = {"command": "refresh", "outcome": "refreshed", "updated": list(fu.updated), "still_open": list(fu.still_open),
+           "stale": list(fu.stale), "errors": [{"client_order_id": c, "error_type": t} for c, t in fu.errors],
+           "warnings": [{"client_order_id": c, "what": w} for c, w in fu.warnings], "fills": fills,
+           "marks": marks, "reconcile": rec, "new_records": brief,
+           "pot": _pot_summary(final, cfg, limits, d.now()), "fetched_at": _stamp(now)}
+    loud = []
+    if fu.warnings:
+        loud.append("A SPREAD ORDER'S LEGS CANNOT BE RECORDED (uneven or missing): its fills are not booked. "
+                    "Look at the order at Alpaca before anything else is sent.")
+    if rec is not None and not rec["agree"]:
+        loud.append("THE LEDGER AND THE ACCOUNT DISAGREE on the held units "
+                    + (f"({rec.get('error_type')})" if rec.get("error_type") else str(rec["differences"]))
+                    + ": do not close or open until they agree.")
+    if loud:
+        out["loud"] = " | ".join(loud)
+    return out, 1 if loud or not final.ok else 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
 def main(argv=None, env=None, out=None, deps=None):
@@ -673,7 +964,8 @@ def main(argv=None, env=None, out=None, deps=None):
         a = _parser().parse_args(argv)
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
-        handler = {"open": _open, "status": _status}[a.command]
+        handler = {"open": _open, "status": _status, "close": _close, "cancel": _cancel,
+                   "refresh": _refresh}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

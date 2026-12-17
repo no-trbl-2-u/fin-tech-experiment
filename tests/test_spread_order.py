@@ -710,3 +710,377 @@ def test_the_shipped_config_and_limits_are_unchanged_by_a_session(w):
     w.run("open", "--decision", w.decision(), "--dry")
     w.run("status")
     assert (cli.LIMITS_PATH.read_bytes(), sconfig.CONFIG_PATH.read_bytes()) == before
+
+
+# ======================================== chunk 43.9: close, cancel, refresh ========================================
+
+def open_filled(w, credit=False):
+    """Open a spread through the script and fill it at once; returns its key."""
+    if credit:
+        w.set_quotes(PUT_LONG, "1.08", "1.12")
+        w.set_quotes(PUT_SHORT, "1.98", "2.02")
+        w.client.fills = [("1.10", "2.00")]
+        out, code = w.run("open", "--decision", w.credit_decision())
+    else:
+        w.client.fills = [("2.00", "1.20")]
+        out, code = w.run("open", "--decision", w.decision())
+    assert code == 0 and out["outcome"] == "filled"
+    return out["unit"]
+
+
+def test_close_sends_the_reverse_two_leg_order_for_the_held_unit_and_nothing_else(w):
+    key = open_filled(w)
+    w.client.fills = [("1.50", "0.50")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00", "--reason", "target reached")
+    assert code == 0 and out["outcome"] == "filled" and out["qty"] == 1 and out["unit"] == key
+    assert len(w.client.submitted) == 2
+    sub = w.client.submitted[1]
+    assert sub["order_class"] == "mleg" and sub["type"] == "limit" and sub["time_in_force"] == "day" and sub["qty"] == 1
+    assert [g["position_intent"] for g in sub["legs"]] == ["sell_to_close", "buy_to_close"]
+    assert [g["symbol"] for g in sub["legs"]] == [SPY_LONG, SPY_SHORT]
+    assert sub["limit_price"] == -1.0                        # a close of a debit unit receives
+    cp = w.payloads("order")[1]
+    assert cp["intent"] == "close" and cp["unit"] == key and cp["net_side"] == "debit" and cp["limit_net"] == 1.0
+    assert not {"target_net", "stop_net", "exit_by"} & set(cp)
+    s = w.state()
+    assert s.units == () and s.cash == Decimal("2020")      # 2000 - 80 + 100
+    assert out["pot"]["cash"] == "2020.0"
+
+
+def test_the_close_request_is_a_note_written_before_the_order(w):
+    key = open_filled(w)
+    seen = []
+    orig = w.client.submit_order
+    w.client.submit_order = lambda order_data: (
+        seen.append([(r["kind"], r["payload"].get("msg")) for r in w.records()][-2:]), orig(order_data))[1]
+    w.run("close", "--unit", key, "--limit-net", "1.00", "--reason", "target")
+    assert seen == [[("note", "close_request"), ("order", None)]]    # the request, then the order, before the send
+    n = w.notes("close_request")[0]
+    assert n["unit"] == key and n["reason"] == "target" and n["limit_net"] == 1.0 and n["broker"] == BROKER
+
+
+def test_a_credit_unit_is_closed_by_paying_to_buy_it_back(w):
+    key = open_filled(w, credit=True)
+    assert w.state().cash == Decimal("2900")
+    w.client.fills = [("0.60", "1.10")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "0.50")
+    assert code == 0 and out["outcome"] == "filled"
+    sub = w.client.submitted[1]
+    assert sub["limit_price"] == 0.5 and [g["position_intent"] for g in sub["legs"]] == ["sell_to_close", "buy_to_close"]
+    s = w.state()
+    assert s.units == () and s.cash == Decimal("2900") - Decimal("500")
+
+
+def test_a_partial_close_leaves_the_rest_held(w):
+    w.pair(717, 722, "1.20", "1.00")
+    w.client.fills = [("1.20", "1.00")]
+    d = w.decision(limit_net=0.2, target_net=1.0, stop_net=0.1)
+    out, _ = w.run("open", "--decision", d)
+    assert out["outcome"] == "filled" and out["qty"] == 5
+    w.client.fills = [("1.50", "0.50")]
+    out, code = w.run("close", "--unit", SPY_KEY, "--limit-net", "1.00", "--qty", "2")
+    assert code == 0 and w.state().units[0].qty == 3
+
+
+def test_close_dry_sends_nothing(w):
+    key = open_filled(w)
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00", "--dry")
+    assert code == 0 and out["outcome"] == "dry_run" and len(w.client.submitted) == 1
+    assert w.notes("dry_run")[-1]["command"] == "close" and w.state().units[0].qty == 1
+
+
+def test_close_refuses_a_unit_that_is_not_held(w):
+    out, code = w.run("close", "--unit", "SPY|2027-01-15|call|1|2", "--limit-net", "1.00")
+    assert code == 1 and "not_held" in out["codes"] and w.client.submitted == []
+    assert w.payloads("refusal")[0]["command"] == "close" and w.payloads("refusal")[0]["unit"] == "SPY|2027-01-15|call|1|2"
+
+
+@pytest.mark.parametrize("args,code_wanted", [
+    (["--qty", "2"], "qty_invalid"), (["--qty", "0"], "qty_invalid"),
+    (["--limit-net", "0"], "limit_invalid"), (["--limit-net", "5"], "limit_invalid"),
+    (["--limit-net", "6"], "limit_invalid"), (["--limit-net", "1.005"], "limit_invalid"),
+    (["--limit-net", "abc"], "limit_invalid"), (["--limit-net", "nan"], "limit_invalid")])
+def test_close_refuses_a_bad_quantity_or_price(w, args, code_wanted):
+    key = open_filled(w)
+    base = {"--limit-net": "1.00"}
+    for i in range(0, len(args), 2):
+        base[args[i]] = args[i + 1]
+    argv = ["close", "--unit", key] + [x for kv in base.items() for x in kv]
+    out, code = w.run(*argv)
+    assert code == 1 and code_wanted in out["codes"] and len(w.client.submitted) == 1
+    assert w.payloads("refusal")[-1]["codes"] == out["codes"]
+
+
+def test_close_needs_the_market_open_but_no_session_window_and_no_latch(w):
+    key = open_filled(w)
+    w.market_info = {"is_open": False, "market_day": True, "date": "2026-12-17"}
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 1 and "market_closed" in out["codes"]
+    w.market_info = None
+    w.clock.t = datetime(2026, 12, 17, 20, 45, tzinfo=UTC)         # 15:45 New York: after session_close
+    _halt(w)                                                       # and the pot is halted
+    assert w.state().halt_latched
+    w.client.fills = [("1.50", "0.50")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 0 and out["outcome"] == "filled"
+
+
+def test_close_is_not_blocked_by_the_stop_flag(w):
+    key = open_filled(w)
+    w.stop_path.write_text("stop")
+    w.client.fills = [("1.50", "0.50")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 0 and out["outcome"] == "filled"
+
+
+def test_a_second_close_while_one_is_open_is_refused(w):
+    key = open_filled(w)
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 0 and out["outcome"] == "pending"
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.10")
+    assert code == 1 and "close_pending" in out["codes"] and len(w.client.submitted) == 2
+
+
+def test_close_says_refresh_when_the_ledger_and_the_account_disagree(w):
+    key = w.seed()                                          # in the ledger, never at the account
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 1 and "refresh_needed" in out["codes"] and w.client.submitted == []
+    assert out["reasons"][0].startswith("refresh_needed") and "refresh" in out["reasons"][0]
+    assert w.payloads("refusal")[-1]["reconcile"]["differences"][0]["unit"] == key
+
+
+def test_close_refuses_when_the_account_cannot_be_read(w):
+    key = open_filled(w)
+    w.client.get_orders = lambda filter=None: (_ for _ in ()).throw(RuntimeError("down"))
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 1 and "account_unreadable" in out["codes"] and len(w.client.submitted) == 1
+
+
+def test_a_worthless_debit_unit_cannot_be_closed_and_the_script_says_why(w):
+    key = open_filled(w)
+    w.set_quotes(SPY_LONG, "0.00", "0.01")
+    w.set_quotes(SPY_SHORT, "0.00", "0.02")
+    out, code = w.run("close", "--unit", key, "--limit-net", "0.01")
+    assert code == 1 and out["outcome"] == "refused" and "worthless_unit" in out["codes"]
+    assert "governor needs a net price above 0" in out["reasons"][0] and len(w.client.submitted) == 1
+    out, code = w.run("close", "--unit", key, "--limit-net", "0")
+    assert code == 1 and {"worthless_unit", "limit_invalid"} <= set(out["codes"])
+    assert w.state().units[0].qty == 1                      # nothing changed: the unit is still held
+
+
+def test_a_worthless_unit_is_read_from_its_last_mark_when_no_quote_comes(w):
+    key = open_filled(w)
+    w.mark(key, 0.0)
+    w.quote_error = RuntimeError("feed down")
+    out, code = w.run("close", "--unit", key, "--limit-net", "0.01")
+    assert code == 1 and "worthless_unit" in out["codes"]
+
+
+def test_a_cheap_but_quoted_unit_can_still_be_closed(w):
+    key = open_filled(w)
+    w.set_quotes(SPY_LONG, "0.03", "0.06")
+    w.set_quotes(SPY_SHORT, "0.01", "0.02")
+    w.client.fills = [("0.03", "0.02")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "0.01")
+    assert code == 0 and out["outcome"] == "filled"
+
+
+def test_a_missing_quote_never_blocks_a_close(w):
+    key = open_filled(w)
+    w.quote_error = RuntimeError("feed down")
+    w.client.fills = [("1.50", "0.50")]
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 0 and out["outcome"] == "filled"
+    assert "error_type" in w.notes("close_request")[0]["quotes"]
+
+
+def test_the_governor_is_called_before_a_close_is_sent(w, monkeypatch):
+    key = open_filled(w)
+    monkeypatch.setattr(cli.governor, "check_spread",
+                        lambda *a, **k: cli.governor.Decision(False, ["test: refused"]))
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00")
+    assert code == 1 and "governor" in out["codes"] and len(w.client.submitted) == 1
+
+
+# ---- cancel ----------------------------------------------------------------------------------------------------------------
+
+def test_cancel_cancels_one_unfilled_osp_order_by_client_order_id(w):
+    out, _ = w.run("open", "--decision", w.decision())
+    coid = out["client_order_id"]
+    out, code = w.run("cancel", "--client-order-id", coid)
+    assert code == 0 and out["outcome"] == "cancelled" and out["client_order_id"] == coid
+    assert w.client.cancelled == ["o-1"]
+    assert w.notes("order_final")[-1]["status"] == "canceled"
+    s = w.state()
+    assert s.pending == () and s.units == () and s.free_cash == Decimal("2000")     # the held loss is released
+
+
+def test_cancel_by_the_brokers_order_id(w):
+    w.run("open", "--decision", w.decision())
+    out, code = w.run("cancel", "--order-id", "o-1")
+    assert code == 0 and out["outcome"] == "cancelled" and w.client.cancelled == ["o-1"]
+
+
+def test_cancel_refuses_a_filled_a_partly_filled_another_pots_and_an_unknown_order(w):
+    d = w.decision(limit_net=0.3, target_net=1.0, stop_net=0.1)
+    w.pair(717, 722, "1.50", "1.20")
+    out, _ = w.run("open", "--decision", d)
+    assert out["qty"] == 3
+    w.client.fill("o-1", "1.50", "1.20", qty=1)
+    out2, code = w.run("cancel", "--client-order-id", out["client_order_id"])
+    assert code == 1 and "partly_filled" in out2["codes"] and w.client.cancelled == []
+    _, code = w.run("cancel", "--client-order-id", "dt-2026-12-17-1-abcd1234")
+    assert code == 1 and w.client.cancelled == []
+    out3, code = w.run("cancel", "--client-order-id", "osp-2026-12-17-9-ffffffff")
+    assert code == 1 and "not_open" in out3["codes"]
+    out4, code = w.run("cancel", "--order-id", "nope")
+    assert code == 1 and "not_open" in out4["codes"]
+    assert [p["command"] for p in w.payloads("refusal") if p.get("source") == "spread_order"] == ["cancel"] * 4
+
+
+def test_cancel_never_cancels_an_order_of_another_prefix_at_the_account(w):
+    w.client.orders["x-1"] = NS(id="x-1", client_order_id="dt-9", status=NS(value="accepted"), filled_qty="0",
+                                filled_avg_price=None, symbol="SPY", side=NS(value="buy"), group_id=None,
+                                group_role=None, type=NS(value="limit"), qty="1", legs=None, limit_price="1",
+                                stop_price=None)
+    out, code = w.run("cancel", "--order-id", "x-1")
+    assert code == 1 and "not_open" in out["codes"] and w.client.cancelled == []
+
+
+def test_cancel_needs_exactly_one_selector(w):
+    assert w.run("cancel")[1] == 2
+    assert w.run("cancel", "--order-id", "a", "--client-order-id", "b")[1] == 2
+
+
+def test_cancel_that_the_broker_refuses_is_reported(w):
+    out, _ = w.run("open", "--decision", w.decision())
+    w.client.cancel_order_by_id = lambda oid: (_ for _ in ()).throw(RuntimeError("no"))
+    out, code = w.run("cancel", "--client-order-id", out["client_order_id"])
+    assert code == 1 and out["outcome"] == "cancel_failed"
+
+
+# ---- refresh ---------------------------------------------------------------------------------------------------------------
+
+def test_refresh_records_the_fill_and_writes_the_marks(w):
+    out, _ = w.run("open", "--decision", w.decision())
+    assert out["outcome"] == "pending"
+    w.client.fill("o-1", "2.00", "1.20")
+    r, code = w.run("refresh")
+    assert code == 0 and r["outcome"] == "refreshed" and r["fills"][0]["unit"] == SPY_KEY
+    assert r["fills"][0]["qty"] == 1 and r["marks"]["written"] is True and r["reconcile"]["agree"] is True
+    s = w.state()
+    assert s.units[0].qty == 1 and s.units[0].last_mark == Decimal("0.8") and s.units[0].mark_basis == "quote"
+    assert w.notes("marks")[0]["units"][SPY_KEY]["long_mid"] == pytest.approx(2.0)
+    assert r["pot"]["units"][0]["mark"] == "0.8"
+    r2, code = w.run("refresh")                              # nothing new: no new fill
+    assert code == 0 and r2["fills"] == []
+
+
+def test_refresh_marks_a_held_unit_between_zero_and_the_width(w):
+    open_filled(w)
+    w.set_quotes(SPY_LONG, "99.98", "100.02")
+    w.set_quotes(SPY_SHORT, "0.98", "1.02")
+    w.leg_mids[SPY_LONG] = (Decimal("99.98"), Decimal("100.02"), 2)
+    r, code = w.run("refresh")
+    assert code == 0 and w.notes("marks")[-1]["units"][SPY_KEY]["value"] == 5.0           # the width
+    w.set_quotes(SPY_LONG, "0.98", "1.02")
+    w.set_quotes(SPY_SHORT, "2.98", "3.02")
+    w.run("refresh")
+    assert w.notes("marks")[-1]["units"][SPY_KEY]["value"] == 0.0
+
+
+def test_a_leg_with_no_fresh_quote_keeps_the_last_mark_and_flags_the_equity_stale(w):
+    open_filled(w)
+    w.run("refresh")                                         # a first mark of 0.80
+    w.set_quotes(SPY_LONG, "2.98", "3.02", age=300)          # too old
+    r, code = w.run("refresh")
+    assert code == 0
+    m = w.notes("marks")[-1]["units"][SPY_KEY]
+    assert m["basis"] == "stale" and m["value"] == pytest.approx(0.8)
+    s = w.state()
+    assert s.equity_basis == "stale" and s.units[0].last_mark == Decimal("0.8") and s.warnings
+
+
+def test_a_unit_with_no_quote_and_no_mark_is_left_unmarked_not_booked_as_zero(w):
+    open_filled(w)
+    w.quote_error = RuntimeError("feed down")
+    r, code = w.run("refresh")
+    assert code == 0 and r["marks"]["written"] is False and r["marks"]["unmarked"] == [SPY_KEY]
+    assert r["marks"]["quotes_error"] == "RuntimeError" and w.notes("marks") == []
+    assert w.state().units[0].mark_basis == "entry"
+
+
+def test_refresh_with_nothing_held_writes_no_marks(w):
+    r, code = w.run("refresh")
+    assert code == 0 and r["marks"] == {"written": False, "reason": "no_units"} and w.notes("marks") == []
+
+
+def test_refresh_ends_an_expired_order_and_releases_what_it_held(w):
+    w.run("open", "--decision", w.decision())
+    assert w.state().pending
+    w.client.orders["o-1"].status = NS(value="expired")
+    r, code = w.run("refresh")
+    assert code == 0 and w.notes("order_final")[-1]["status"] == "expired"
+    assert w.state().pending == () and w.state().free_cash == Decimal("2000")
+
+
+def test_refresh_shouts_when_the_ledger_and_the_account_disagree(w):
+    open_filled(w)
+    ghost = NS(id="g-1", client_order_id="osp-2026-12-17-7-deadbeef", status=NS(value="filled"), filled_qty="2",
+               filled_avg_price=None, symbol=None, side=None, group_id=None, group_role=None, type=NS(value="limit"),
+               qty="2", limit_price="1", stop_price=None, legs=[
+                   NS(id="g-1-0", symbol=occ("SPY", date(2027, 1, 15), "call", 700), side=NS(value="buy"),
+                      position_intent=NS(value="buy_to_open"), filled_qty="2", filled_avg_price="2.0",
+                      status=NS(value="filled"), client_order_id=None, group_id=None, group_role=None, legs=None,
+                      qty="2", type=NS(value="limit"), limit_price=None, stop_price=None),
+                   NS(id="g-1-1", symbol=occ("SPY", date(2027, 1, 15), "call", 705), side=NS(value="sell"),
+                      position_intent=NS(value="sell_to_open"), filled_qty="2", filled_avg_price="1.0",
+                      status=NS(value="filled"), client_order_id=None, group_id=None, group_role=None, legs=None,
+                      qty="2", type=NS(value="limit"), limit_price=None, stop_price=None)])
+    w.client.orders["g-1"] = ghost
+    r, code = w.run("refresh")
+    assert code == 1 and r["reconcile"]["agree"] is False and "DISAGREE" in r["loud"]
+    assert r["reconcile"]["differences"][0] == {"unit": "SPY|2027-01-15|call|700|705", "ledger": 0, "account": 2}
+
+
+def test_refresh_warns_when_a_spread_orders_legs_cannot_be_recorded(w):
+    w.run("open", "--decision", w.decision())
+    o = w.client.orders["o-1"]
+    o.legs[0].filled_qty, o.legs[0].filled_avg_price = "1", "2.0"       # one leg filled, the other not
+    o.filled_qty = "1"
+    r, code = w.run("refresh")
+    assert code == 1 and r["warnings"] and "LEGS CANNOT BE RECORDED" in r["loud"]
+    assert w.payloads("fill") == []
+
+
+def test_refresh_reads_units_held_for_weeks(w):
+    open_filled(w)
+    w.clock.advance(days=20)
+    w.set_quotes(SPY_LONG, "2.98", "3.02")
+    r, code = w.run("refresh")
+    assert code == 0 and r["reconcile"]["agree"] is True and w.notes("marks")[-1]["units"][SPY_KEY]["value"] == \
+        pytest.approx(1.8)
+
+
+def test_refresh_survives_a_broker_that_cannot_be_built(w):
+    def boom(*a):
+        raise RuntimeError("no keys")
+
+    w.deps.make_broker = boom
+    r, code = w.run("refresh")
+    assert code == 1 and r["outcome"] == "failed" and r["error_type"] == "RuntimeError"
+
+
+def test_refresh_writes_a_halt_latch_note_when_the_pot_has_tripped_one(w):
+    k = w.seed(qty=2, entry=9.0, long_k=600, short_k=610)
+    w.mark(k, 4.0)                                           # equity 1000: half the peak
+    assert w.state().halt_latched and w.state().latch_notes()
+    w.run("refresh")
+    assert any(n.get("msg") == "safety_latch_set" and n["latch"] == "halt" for n in w.payloads("note"))
+    assert w.state().latch_notes() == []
+
+
+def test_the_script_never_sends_a_single_leg_order_or_cancel_stale():
+    text = (ROOT / "scripts" / "spread_order.py").read_text()
+    assert "cancel_stale(" not in text and "submit(" not in text and "submit_bracket" not in text
+    assert text.count("submit_spread(") == 1
