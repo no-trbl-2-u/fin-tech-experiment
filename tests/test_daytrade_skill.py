@@ -357,7 +357,9 @@ def test_the_session_arms_its_own_wake_up_and_never_ends_a_turn_on_a_background_
     assert "for 10 minutes after the close" in step
     assert "Never end a turn on a background wait" in step
     assert "the steps after the close do not run" in step
-    assert "daytrade/record-DATE" in step and "never open a second pull request" in step
+    assert "daytrade/record-DATE" in step
+    assert "`calls/flatten/DATE.jsonl`" in step and "by its own pull request" in step
+    assert "never open a second pull request" not in step
     assert NEVER_SELL in FLAT
 
 
@@ -486,3 +488,13 @@ def test_the_dt0001_change_of_2026_12_12_allows_sell_and_proposes_the_task_promp
 
 PROPOSED_TASK_SENTENCE = ("Never cancel an order, and never sell by any path but the sell command of "
                           "scripts/daytrade_order.py, as the skill's section Selling a position says.")
+
+
+def test_the_flatten_task_and_the_session_never_land_the_same_file():
+    """The 2026-12-16 conflict: both pull requests carried calls/DATE.jsonl. The flatten now writes its own files."""
+    assert "`calls/flatten/DATE.jsonl` and `flatten/DATE.json` and `.md`" in SKILL
+    assert "never add those" in SKILL
+    c = _experiment_section("2026-12-17: the flatten task writes only its own files")
+    assert "results/daytrade/flatten/DATE.json" in c
+    assert "results/daytrade/calls/flatten/DATE.jsonl" in c
+    assert "results/cryptotrade/calls/flatten/DATE.jsonl" in c

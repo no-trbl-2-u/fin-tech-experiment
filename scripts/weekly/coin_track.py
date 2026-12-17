@@ -27,6 +27,7 @@ from engine.cryptotrade import report
 
 UTC = timezone.utc
 RESULTS_DIR = "results/cryptotrade"   # the track's own results folder; analytics/, calls/, candidates/, stamps/ and traces/ sit in it
+FLATTEN_SUB = "flatten"             # calls/flatten/<DATE>.jsonl: the flatten task's own call log (ADR-0068 follow-up)
 SESSION_KINDS = ("decision", "order", "fill", "refusal")   # a dry run is not a session: it is dated apart (CDT-0001)
 
 
@@ -285,6 +286,12 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
         if isinstance(po, list):
             passed = (passed or []) + po
     calls = {d: _checked("call", rows, rc) for d, rows in rc.jsonl_files().items()}
+    # the flatten task's own calls land in calls/flatten/<DATE>.jsonl, so its pull request and the session's never
+    # write the same file (2026-12-16: PR #288 conflicted on calls/<DATE>.jsonl); a day's calls are both, by start time
+    rcf = _Reader(sub("calls") / FLATTEN_SUB if base else None, days, ".jsonl")
+    for d, rows in rcf.jsonl_files().items():
+        both = calls.get(d, []) + _checked("call", rows, rcf)
+        calls[d] = sorted(both, key=lambda x: str(x.get("start_utc") or "") if isinstance(x, dict) else "")
     cand, helpers = {}, {}
     for d, rows in rk.jsonl_files().items():
         cand[d], helpers[d] = [], []
