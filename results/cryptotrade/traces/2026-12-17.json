@@ -1,0 +1,38 @@
+{
+  "compactions": 0,
+  "failed_calls": 0,
+  "helpers": [],
+  "longest_idle_seconds": 585.096,
+  "model_wait": {
+    "count": 88,
+    "longest_seconds": 8.614,
+    "median_seconds": 2.946
+  },
+  "reason": null,
+  "status": "ok",
+  "tokens": {
+    "unknown": {
+      "cache_read": 11097586,
+      "cache_written": 151770,
+      "in": 174,
+      "out": 42317
+    }
+  },
+  "tool_calls": {
+    "Bash": 90,
+    "ScheduleWakeup": 1
+  },
+  "tool_times": {
+    "Bash": {
+      "count": 89,
+      "longest_seconds": 585.097,
+      "total_seconds": 28802.541
+    },
+    "ScheduleWakeup": {
+      "count": 1,
+      "longest_seconds": 3.436,
+      "total_seconds": 3.436
+    }
+  },
+  "wall_seconds": 29338.643
+}
