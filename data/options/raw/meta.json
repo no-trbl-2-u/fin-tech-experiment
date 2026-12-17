@@ -1,0 +1,52 @@
+{
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars (SIP, adjustment=raw), 1Day",
+  "feed": "sip",
+  "adjustment": "raw",
+  "fetched_at_utc": "2026-12-17T21:12:26Z",
+  "last_allowed_date": "2024-12-02",
+  "splits": {
+    "in_window": false,
+    "found": [],
+    "window": [
+      "2016-01-04",
+      "2024-12-02"
+    ],
+    "source": "alpaca-py CorporateActionsClient.get_corporate_actions (forward_split, reverse_split, unit_split)",
+    "read_at_utc": "2026-12-17T21:12:26Z"
+  },
+  "symbols": {
+    "SPY": {
+      "file": "spy_daily.csv",
+      "rows": 2244,
+      "first_date": "2016-01-04",
+      "last_date": "2024-12-02",
+      "feed": "sip",
+      "adjustment": "raw",
+      "source": "alpaca-py StockHistoricalDataClient.get_stock_bars (SIP, adjustment=raw), 1Day",
+      "fetched_at_utc": "2026-12-17T21:12:26Z",
+      "last_allowed_date": "2024-12-02"
+    },
+    "QQQ": {
+      "file": "qqq_daily.csv",
+      "rows": 2244,
+      "first_date": "2016-01-04",
+      "last_date": "2024-12-02",
+      "feed": "sip",
+      "adjustment": "raw",
+      "source": "alpaca-py StockHistoricalDataClient.get_stock_bars (SIP, adjustment=raw), 1Day",
+      "fetched_at_utc": "2026-12-17T21:12:26Z",
+      "last_allowed_date": "2024-12-02"
+    },
+    "IWM": {
+      "file": "iwm_daily.csv",
+      "rows": 2244,
+      "first_date": "2016-01-04",
+      "last_date": "2024-12-02",
+      "feed": "sip",
+      "adjustment": "raw",
+      "source": "alpaca-py StockHistoricalDataClient.get_stock_bars (SIP, adjustment=raw), 1Day",
+      "fetched_at_utc": "2026-12-17T21:12:26Z",
+      "last_allowed_date": "2024-12-02"
+    }
+  }
+}
