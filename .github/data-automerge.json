@@ -1,0 +1,9 @@
+{
+  "about": "ADR-0068: a pull request whose every changed file is added or modified under one of these folders, from a trusted author and with no plot label, gets GitHub's auto-merge switched on by .github/workflows/data-automerge.yml. Read from the default branch only, never from a pull request.",
+  "folders": [
+    "results/daytrade/",
+    "results/cryptotrade/",
+    "docs/experiments/daytrade-sessions/",
+    "docs/experiments/crypto-sessions/"
+  ]
+}
