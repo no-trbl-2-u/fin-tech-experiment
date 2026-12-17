@@ -4,7 +4,7 @@ date: 2026-12-17
 
 ## Notes
 - The options spread track is plotted and built under ADR-0069 while it is Proposed, on the owner's word "Plot and build now" (2026-12-17), as plan 37 was under ADR-0056. No option paper order is sent before the owner accepts it: 43.16 is held on that. The charter's s2, s3 and s4 are not edited here.
-- The earlier estimate given to the owner was 20 to 25 chunks. The plot has 27 in two new specs and 3 added to specs 38 and 41. The difference is the past-data test: the price model was never checked on a spread and no two-strike option data is on disk, so spec 44 starts with a fetch and a check.
+- The earlier estimate given to the owner was 20 to 25 chunks. The plot has 28 in two new specs and 3 added to specs 38 and 41. The difference is the past-data test: the price model was never checked on a spread and no two-strike option data is on disk, so spec 44 starts with a fetch and a check.
 
 ## Edit plan/README.md
 ~~~ old
@@ -14,7 +14,7 @@ left |
 ~~~
 ~~~ new
 left |
-| 43 | An options trader holds two-leg spreads in a separate $2,000 paper pot, picked by a daily AI session, each spread one unit of risk with a capped loss | [43-options-spread-paper-stage.md](43-options-spread-paper-stage.md) | planned (**Asap**: each chunk) | 16 left |
+| 43 | An options trader holds two-leg spreads in a separate $2,000 paper pot, picked by a daily AI session, each spread one unit of risk with a capped loss | [43-options-spread-paper-stage.md](43-options-spread-paper-stage.md) | planned (**Asap**: each chunk) | 17 left |
 | 44 | A written spread rule is tested once on past daily bars, after the price model is checked on real spreads and the simulator learns two legs | [44-options-spread-past-data.md](44-options-spread-past-data.md) | planned (**Asap**: each chunk) | 11 left |
 
 > What was built before adoption is in
@@ -48,6 +48,7 @@ left |
 - **43.12** · options paper stage: the options trader skill with a dry mode
 - **44.8** · options past-data test: the experiment entry
 - **43.15** · options paper stage: isolation tests
+- **43.17** · options paper stage: the feed's quote age, read in market hours
 - **44.9** · options past-data test: the rule
 - **44.10** · options past-data test: runner, scorer, attempts, limits table
 

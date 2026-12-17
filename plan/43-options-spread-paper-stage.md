@@ -259,9 +259,7 @@ their own named readers (plans 38 and 41).
 - **A6** The quote reader: both legs' quotes and each contract's
   open interest from Alpaca's option data, the net mid, the
   floor checks, the mark kept between 0 and the width, and the
-  stock floor from daily bars; the feed's observed quote age is
-  read once, recorded with its source in `docs/ACCOUNT-FACTS.md`,
-  and sets `max_quote_age_s`. Tests use a fake client.
+  stock floor from daily bars. Tests use a fake client.
 - **A7** The adapter sends a two-leg limit order for the day
   (open and close), follows it to a final state with each leg's
   fill, cancels by id, and counts a prefix's units from its own
@@ -310,7 +308,11 @@ their own named readers (plans 38 and 41).
 - **A16** One dry session, then one session with paper orders on
   the owner's go after ADR-0069 is accepted, both recorded in the
   entry; the session and guard tasks written and armed by the
-  owner.
+  owner. The first filled credit spread confirms the sign Alpaca
+  takes for a credit's limit price.
+- **A17** The free feed's quote age, read in market hours on both
+  legs of at least three spreads, is recorded with its source in
+  `docs/ACCOUNT-FACTS.md` and sets `max_quote_age_s`.
 
 ## Open questions
 
@@ -346,7 +348,7 @@ Each is the owner's; the default is what the build takes.
   cockpit is added to plans 38 and 41.
 
 ## Chunks
-Measure: 16 open · 0 closed · next A17
+Measure: 17 open · 0 closed · next A18
 Rough total: about 4 days of building (confidence 35).
 
 - [ ] **43.1** The experiment entry for the options paper stage fixes the pot, limits, times, orders, exits, floor, feed and the stage 3 gate before any order · S · closes A1 · needs —
@@ -363,9 +365,9 @@ Rough total: about 4 days of building (confidence 35).
 - [ ] **43.5** The spread decision file and sizing by the three rooms · M · closes A5 · needs 43.2
   - New `engine/spreadtrade/decision.py`, tests.
 - [ ] **43.6** Two-leg quotes, open interest, the floor and the mark from Alpaca's free option feed · M · closes A6 · needs 43.2
-  - New `engine/spreadtrade/quotes.py`; the feed's quote age and
-    the option activity type names read and recorded in
-    `docs/ACCOUNT-FACTS.md`; tests with a fake client.
+  - New `engine/spreadtrade/quotes.py`; the option activity type
+    names read and recorded in `docs/ACCOUNT-FACTS.md`; tests with
+    a fake client.
 - [ ] **43.7** The adapter sends, follows and cancels a two-leg limit order and counts units by prefix · M · closes A7 · needs 43.3
   - `engine/alpaca_adapter.py` (new spread methods; the other
     paths pinned), `tests/test_alpaca_adapter_spread.py`.
@@ -388,7 +390,11 @@ Rough total: about 4 days of building (confidence 35).
 - [ ] **43.15** Tests prove the other tracks read nothing of the options pot, and it nothing of theirs · S · closes A15 · needs 43.11, 43.12, 43.13, 43.14
   - New `tests/test_spread_trade_isolation.py`; the ban lists of
     the two existing isolation tests gain this pot's names.
-- [ ] **43.16** A dry session, then one session with paper orders on the owner's go, then the two scheduled tasks · M · closes A16 · needs 43.15
+- [ ] **43.16** A dry session, then one session with paper orders on the owner's go, then the two scheduled tasks · M · closes A16 · needs 43.15, 43.17
   - The entry's Result lines; the session and guard task prompts
     in `plan/pending/43.16.md`; the owner arms them. Not before
     ADR-0069 is Accepted.
+- [ ] **43.17** The free feed's quote age is read in market hours and sets the quote-age limit · S · closes A17 · needs 43.6
+  - `docs/ACCOUNT-FACTS.md`, `config/options_spread.yaml`
+    (`max_quote_age_s`, 60 until then). Plotted 2026-12-17 after
+    the close, so the reading could not be part of 43.6.
