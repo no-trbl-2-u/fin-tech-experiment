@@ -303,7 +303,11 @@ def imports_stock_pot(source):
 # folder and the daily attempt registry. limits.yaml and costs.yaml may be named (it reads them); it may not write them.
 FOREIGN_STRINGS = re.compile(r"data\s*[/\\]\s*daytrade|results\s*[/\\]\s*daytrade|results\s*[/\\]\s*intraday|data\s*[/\\]\s*intraday"
                              r"|trials\.jsonl|log\s*[/\\]\s*trials|(?<!crypto_)daytrade\.yaml"
-                             r"|config\s*[/\\]\s*daytrade\b|daytrade_ledger")
+                             r"|config\s*[/\\]\s*daytrade\b|daytrade_ledger"
+                             # spec 43 (43.15): the options spread pot's names are as foreign to the crypto pot as the stock pot's
+                             r"|engine[./\\]spreadtrade|data\s*[/\\]\s*spreadtrade|results\s*[/\\]\s*spreadtrade|options_spread"
+                             r"|spread-ledger|alpaca_paper_osp|\bspread_(?:order|guard|ledger|report|whatif|cost_sample)\b"
+                             r"|options-trader|^osp-")
 # The stock pot's ids may be named once, in config.py's guard that refuses a crypto config equal to them.
 STOCK_IDS = re.compile(r"alpaca_paper_dt|daytrade-ledger|[\"']dt-[\"']")
 STOCK_IDS_ALLOWED_IN = ("engine/cryptotrade/config.py",)
@@ -418,6 +422,8 @@ def test_the_crypto_scanners_catch_planted_violations():
         assert write_violations(ok) == [], ok
     assert [s for _n, s in string_literals('"""doc data/daytrade"""\nX = "data/daytrade/x"') if FOREIGN_STRINGS.search(s)] == \
         ["data/daytrade/x"]
+    for spread in ("data/spreadtrade/ledger.jsonl", "alpaca_paper_osp", "osp-1", "spread-ledger", "scripts/spread_order.py"):
+        assert FOREIGN_STRINGS.search(spread), spread
 
 
 @pytest.mark.parametrize("path", crypto_pot_files(), ids=rel)
