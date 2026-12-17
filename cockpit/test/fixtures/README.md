@@ -76,6 +76,6 @@ information only.
 
 ## What is not verified
 
-The `FEE` and `CFEE` activity rows follow Alpaca's documented activity shape but were not read live (the build was
-told not to call the broker). The crypto sell fee row in particular (`symbol` `USD`) is a best reading of how the
-broker posts a sell-side fee. Chunk 41.11 (one live day) is where a real row is compared with these.
+The `FEE` and `CFEE` rows of `fees.json` follow Alpaca's documented shape and were not read live. The real rows, read on
+2026-12-17, differ: a daily `FEE` has no symbol, a coin fee has `net_amount` 0, a sale's `CFEE` has no symbol, and a
+`CFEE`'s `date` is a settlement date. `cockpit/test/live-shapes.test.mjs` holds the real shapes; `core.js` reads both.

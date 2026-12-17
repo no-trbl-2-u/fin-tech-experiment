@@ -6,9 +6,9 @@
  * to the global CockpitViews) or as a Node module (the tests).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"));
-  else { var v = factory(root.CockpitUI, root.CockpitChart); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
-})(typeof self !== "undefined" ? self : this, function (ui, chart) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"), require("../core.js"));
+  else { var v = factory(root.CockpitUI, root.CockpitChart, root.CockpitCore); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
+})(typeof self !== "undefined" ? self : this, function (ui, chart, core) {
   "use strict";
 
   var T3 = ui.TRACKS, ALPACA = ["live", "orders", "fees", "bars"];
@@ -105,7 +105,7 @@
     if (U.orders.length) body += '<p class="sub">Orders whose client_order_id names no track. They are in no pot and in no sum above.</p><div class="tape">' +
       U.rows.map(function (r) { return ui.tapeRow(r) + '<div class="coid sub">client_order_id <code>' + esc(r.coid === undefined || r.coid === null ? ui.NONE : r.coid) + "</code></div>"; }).join("") + "</div>";
     if (unmatched.length) body += '<p class="sub">Fee rows that match no fill, in no pot: ' + unmatched.map(function (r) {
-      return esc((r.activity_type || "") + " " + (r.symbol || "") + " " + (r.date || "") + " " + ui.money(Math.abs(Number(r.net_amount))));
+      return esc((r.activity_type || "") + " " + (r.symbol || "") + " " + (r.date || "") + " " + ui.money(core.feeUsdOf(r)));
     }).join("; ") + "</p>";
     return ui.card(state, { names: ["orders", "fees"], title: "Unknown", label: "Alpaca", cls: "unknown", body: body, attrs: ' data-unknown="' + U.orders.length + '"' });
   }

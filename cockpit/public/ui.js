@@ -21,6 +21,13 @@
   var MINUS = "−";
   var NONE = "No record yet";
   var NO_REASON = "No reason on record";
+  /** Why a daily decision sent nothing, from the trades it left out as too small (core.noOrderOf). */
+  function noOrderText(skipped) {
+    if (!skipped.length) return "none, the rule asked for no trade";
+    return "none, too small to send: " + skipped.map(function (x) {
+      return [x.side, x.symbol, isFinite(Number(x.qty)) ? qty(Number(x.qty)) : "", Number(x.notional) > 0 ? "(" + money(Number(x.notional)) + ")" : ""].filter(Boolean).join(" ");
+    }).join("; ");
+  }
   var TRACKS = ["etf", "stock", "crypto"];
   var NAME = { etf: "Daily ETF loop", stock: "Stock day trader", crypto: "Crypto day trader" };
   var SHORT = { etf: "ETF", stock: "Stock", crypto: "Crypto" };
@@ -243,7 +250,7 @@
 
   return {
     tapeRow: tapeRow, ring: ring, gauge: gauge,
-    MINUS: MINUS, NONE: NONE, NO_REASON: NO_REASON, TRACKS: TRACKS, NAME: NAME, SHORT: SHORT, SOURCE: SOURCE, ICON: ICON,
+    MINUS: MINUS, NONE: NONE, NO_REASON: NO_REASON, noOrderText: noOrderText, TRACKS: TRACKS, NAME: NAME, SHORT: SHORT, SOURCE: SOURCE, ICON: ICON,
     esc: esc, usd: usd, money: money, price: price, qty: qty, pct: pct, share: share, pts: pts, c2: c2,
     hms: hms, timeUtc: timeUtc, stampUtc: stampUtc, tapeTime: tapeTime,
     icon: icon, dot: dot, none: none, recStrings: recStrings, priceOrNone: priceOrNone, signed: signed, plain: plain,

@@ -6,7 +6,7 @@
  * (public/ has no package.json and the repo root has no "type", so Node reads this .js as CommonJS.)
  *
  * MONEY. Quantities and prices are JS numbers (IEEE doubles), parsed from the broker's decimal strings. Every running
- * sum (cash, cost) is rounded to 8 decimals after each fill, as engine/daytrade/pot.py does (cash = round(cash, 8)),
+ * dollar sum (cash, cost) is rounded to 8 decimals after each fill, as engine/daytrade/pot.py does (cash = round(cash, 8)),
  * so float drift never builds up. Nothing is rounded to cents until it is shown or compared: `cents()` rounds half
  * away from zero after a 6-decimal clean-up, so 0.125 -> 0.13 and a binary 1.0049999999 is not read as 1.00. The
  * Python pots use Decimal (crypto) or floats (stock, slice); on the fixtures both agree with these sums to < 1e-6.
@@ -16,16 +16,20 @@
  *
  * FEES (rule, one place). The broker bills a fee as an account activity row (fees.json), not on the order. A row is
  * attached to the filled order(s) it can only be about, by `attributeFees`:
- *   - FEE  (stock/ETF regulatory fee on a SALE): symbol = the sold symbol, date = the New York trading date. It goes
- *          to the filled us_equity SELL fills of that symbol on that date (UTC date also accepted when no sell is
- *          found that way).
- *   - CFEE with a coin as symbol (BTC/USD, BTCUSD or BTC): the fee on a BUY, taken in the coin. It goes to the filled
- *          crypto BUY fills of that coin on that UTC date.
- *   - CFEE with symbol USD: the fee on a SELL, taken in dollars. It goes to the filled crypto SELL fills of that
- *          UTC date (any coin; the row does not say which).
+ *   The shapes are the broker's own, read live on 2026-12-17:
+ *   - FEE  has no symbol: one row a day for the whole account, dated the New York trading date. Sub-type REG is charged on
+ *          the day's sale proceeds and goes to every filled us_equity SELL of that date; any other sub-type (CAT) is
+ *          charged on the day's trades and goes to every filled us_equity fill of that date. (A FEE that does name a
+ *          symbol goes to the sells of that symbol only.)
+ *   - CFEE with a coin as symbol (BTCUSD): the fee on a BUY, taken in the coin. `net_amount` is 0; the fee is `qty` coins
+ *          at `price`. It goes to the BUY fill of that coin nearest in time to the row's `created_at`.
+ *   - CFEE with no symbol (or USD): the fee on a SELL, in dollars in `net_amount`. It goes to the crypto SELL fill nearest
+ *          in time. One sell can have several rows; they add up.
+ *   A CFEE's `date` is a settlement date (a Saturday fill is dated Monday), so the time decides, within FEE_NEAR_MS. A CFEE
+ *   without `created_at` falls back to the fills of its UTC date.
  *   When several fills match one row, the fee is split by fill notional (qty * price), rounded to 8 decimals, the
  *   last fill taking the remainder, so the parts add to the row exactly. A row that matches no fill is returned in
- *   `unmatched` (the page shows it); it is never dropped silently and never spread over a track.
+ *   `unmatched` (the page shows it); it is never dropped silently.
  *   Because two tracks might sell one symbol on one day, attribution runs once over ALL orders; each track's replay
  *   then reads the result (`replay` also accepts the raw rows and matches inside the orders it is given).
  *   How a fee enters the pot sums (as the pots do): stock/ETF fee = dollars, in the lot's cost on a buy and off the
@@ -61,6 +65,7 @@
 
   function num(x) { return x === null || x === undefined || x === "" ? NaN : Number(x); }
   function r8(x) { return Math.round(x * 1e8) / 1e8; }
+  function rq(x) { return Math.round(x * 1e12) / 1e12; }   // a held quantity: the broker counts coins to 9 decimals, so 8 would lose some
   function cents(x) {
     var v = Number(Math.abs(x).toFixed(6));
     var c = Math.round(v * 100) / 100;
@@ -152,26 +157,49 @@
 
   // ---------- fees ----------
 
+  var FEE_NEAR_MS = 10 * 60000;   // a crypto fee row is written seconds after its fill; further off it is not that fill's
+
+  /** A fee row in dollars: its net_amount, or for a fee taken in the coin (net_amount 0) its coins at its price. */
+  function feeUsdOf(row) {
+    var usd = Math.abs(num(row.net_amount));
+    if (usd > 0) return usd;
+    return Math.abs(num(row.qty) * num(row.price !== undefined ? row.price : row.per_share_amount));
+  }
+
+  /** A daily decision that asked for no order (`intended_orders` is an empty list): what it left out as too small to send,
+   *  [{side, qty, symbol, notional}], an empty list when the rule wanted nothing. null for any other decision. */
+  function noOrderOf(p) {
+    if (!p || !Array.isArray(p.intended_orders) || p.intended_orders.length) return null;
+    return (Array.isArray(p.skipped_small) ? p.skipped_small : []).filter(function (x) { return x && typeof x === "object"; });
+  }
+
   /** Attach broker fee rows to fills (rule in the header). Returns {byFill: {fillKey: usd}, unmatched: [rows],
    *  totalUsd, matchedUsd}. */
   function attributeFees(orders, fees) {
     var fills = fillsOf(orders);
     var byFill = {}, unmatched = [], total = 0, matched = 0;
     (fees || []).forEach(function (row) {
-      var usd = Math.abs(num(row.net_amount));
+      var usd = feeUsdOf(row);
       if (!(usd > 0)) return;
-      total += usd;
-      var type = row.activity_type, cands = [];
+      var type = row.activity_type, sym = row.symbol ? String(row.symbol).toUpperCase() : "", cands = [];
       if (type === "FEE") {
-        var sym = String(row.symbol);
-        var sells = fills.filter(function (f) { return !isCrypto(f) && f.side === "sell" && f.symbol === sym; });
-        cands = sells.filter(function (f) { return nyDate(f.filledAt) === row.date; });
-        if (!cands.length) cands = sells.filter(function (f) { return utcDate(f.filledAt) === row.date; });
+        var salesOnly = !!sym || row.activity_sub_type === "REG" || !row.activity_sub_type;
+        var stock = fills.filter(function (f) { return !isCrypto(f) && (!salesOnly || f.side === "sell") && (!sym || f.symbol === sym); });
+        cands = stock.filter(function (f) { return nyDate(f.filledAt) === row.date; });
+        if (!cands.length) cands = stock.filter(function (f) { return utcDate(f.filledAt) === row.date; });
       } else if (type === "CFEE") {
-        var crypto = fills.filter(function (f) { return isCrypto(f) && utcDate(f.filledAt) === row.date; });
-        if (String(row.symbol).toUpperCase() === "USD") cands = crypto.filter(function (f) { return f.side === "sell"; });
-        else cands = crypto.filter(function (f) { return f.side === "buy" && coinOf(f.symbol) === coinOf(row.symbol); });
+        var onSell = !sym || sym === "USD";
+        var crypto = fills.filter(function (f) { return isCrypto(f) && (onSell ? f.side === "sell" : f.side === "buy" && coinOf(f.symbol) === coinOf(sym)); });
+        var at = Date.parse(row.created_at);
+        if (at === at) {
+          var best = null, gap = FEE_NEAR_MS;
+          crypto.forEach(function (f) { var d = Math.abs(Date.parse(f.filledAt) - at); if (d <= gap) { gap = d; best = f; } });
+          if (best) cands = [best];
+          // a fee in coins: valued at the fill's own price, so the same coins come off the lot (the row's price is rounded)
+          if (best && !onSell && !(Math.abs(num(row.net_amount)) > 0)) usd = Math.abs(num(row.qty)) * best.price;
+        } else cands = crypto.filter(function (f) { return utcDate(f.filledAt) === row.date; });
       }
+      total += usd;
       if (!cands.length) { unmatched.push(row); return; }
       var w = cands.map(function (f) { return f.qty * f.price; });
       var sum = w.reduce(function (a, b) { return a + b; }, 0), left = usd;
@@ -246,7 +274,7 @@
         var got = f.qty, cost = f.qty * f.price;
         if (isCrypto(f)) { got = f.qty - feeUsd / f.price; if (got <= 0) { problems.push("buy fee leaves no coins: " + f.key); got = f.qty; } }
         else cost += feeUsd;
-        lot.qty = r8(lot.qty + got); lot.cost = r8(lot.cost + cost);
+        lot.qty = rq(lot.qty + got); lot.cost = r8(lot.cost + cost);
         lot.feeIn = r8(lot.feeIn + feeUsd); lot.slipIn = r8(lot.slipIn + s);
         cash = r8(cash - (f.qty * f.price + (isCrypto(f) ? 0 : feeUsd)));
       } else {
@@ -262,7 +290,7 @@
         closed.push({ key: f.key, symbol: f.symbol, qty: q, entry: avg, exit: f.price, pnl: r8(pnl), filledAt: f.filledAt, coid: f.coid });
         var left = lot.qty - q;
         if (left <= EPS) { lot.qty = 0; lot.cost = 0; lot.feeIn = 0; lot.slipIn = 0; }
-        else { lot.qty = r8(left); lot.cost = r8(lot.cost - avg * q); lot.feeIn = r8(lot.feeIn - outFee); lot.slipIn = r8(lot.slipIn - outSlip); }
+        else { lot.qty = rq(left); lot.cost = r8(lot.cost - avg * q); lot.feeIn = r8(lot.feeIn - outFee); lot.slipIn = r8(lot.slipIn - outSlip); }
       }
       lot.last = f.price; lots[f.symbol] = lot;
     });
@@ -803,7 +831,10 @@
 
   var QTY_TOL = 1e-8;      // shares or coins: fractional amounts are 8 decimals; the pots round every sum to 8 (r8)
   var PRICE_TOL = 1e-6;    // a ledger fill price against the broker's average price (both are decimal strings of the same number)
-  var MONEY_CENTS = 0;     // money must agree to the cent: cents(diff) must be 0
+  // Money: the broker books each fill and fee in whole cents, the pots carry 8 decimals. n roundings to the nearest cent
+  // add up to about 0.29 * sqrt(n) cents, so the pots may differ from the account by 1 cent * sqrt(fills) (3.5 sigma).
+  // The difference is always shown; past the allowance it is red.
+  function moneyTol(fills) { return Math.floor(Math.sqrt(fills)) / 100; }
 
   function isNum(x) { return typeof x === "number" && isFinite(x); }
   function normSym(s) { return String(s || "").toUpperCase().replace("/", ""); }
@@ -856,10 +887,10 @@
     if (!isNum(base)) reasons.push("the account base (opts.accountBaseUsd) was not given");
     var eq = live && live.account ? num(live.account.equity) : NaN;
     if (!(isFinite(eq))) reasons.push("the account's equity is not loaded");
-    var per = {}, sum = 0;
+    var per = {}, sum = 0, nFills = 0;
     TRACKS.forEach(function (n) {
       var v = trackPresent(tracks, n) ? tracks[n].pnl : NaN;
-      if (!isNum(v)) reasons.push("track " + n + " has no P&L"); else { per[n] = v; sum += v; }
+      if (!isNum(v)) reasons.push("track " + n + " has no P&L"); else { per[n] = v; sum += v; nFills += (tracks[n].fills || []).length; }
     });
     var unplaced = [];
     (opts.unplaced || []).forEach(function (o) {
@@ -869,19 +900,33 @@
         diffs.push({ kind: "unplaced_order", value: usd, unit: "usd", id: f.key, clientOrderId: f.coid, symbol: f.symbol, side: f.side, note: "filled order no track owns (signed notional, not P&L): its P&L is in the account and in no pot" });
       });
     });
-    var extra = { perTrack: per, potsPnl: null, accountEquity: isFinite(eq) ? eq : null, accountBaseUsd: isNum(base) ? base : null, accountPnl: null, diff: null, unplaced: unplaced };
+    var extra = { perTrack: per, potsPnl: null, accountEquity: isFinite(eq) ? eq : null, accountBaseUsd: isNum(base) ? base : null, accountPnl: null, diff: null, tolerance: moneyTol(nFills), unplaced: unplaced };
     if (!reasons.length) {
       extra.potsPnl = sum; extra.accountPnl = eq - base;
       extra.diff = cents(sum - extra.accountPnl);
-      if (extra.diff !== MONEY_CENTS) diffs.unshift({ kind: "money", value: extra.diff, unit: "usd", potsPnl: cents(sum), accountPnl: cents(extra.accountPnl) });
+      if (!(cents(Math.abs(extra.diff) - extra.tolerance) <= 0)) diffs.unshift({ kind: "money", value: extra.diff, unit: "usd", potsPnl: cents(sum), accountPnl: cents(extra.accountPnl) });
     }
     return mkCheck("money", "Money", diffs, reasons, extra);
   }
 
+  // One entry per broker order. An order that filled in parts has one ledger line per part: the entry adds up the
+  // parts' quantities and dollars, and its price is their quantity-weighted average. When the parts add up to more
+  // than the largest cumulative_qty any of them names, the ledger holds a line twice: the entry carries `extraQty`.
   function ledgerFills(records) {
-    return (records || []).filter(function (r) { return r && r.kind === "fill" && r.payload; }).map(function (r) {
-      var p = r.payload;
-      return { orderId: p.order_id, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price), ts: r.ts_utc };
+    var groups = {}, order = [];
+    (records || []).forEach(function (r) {
+      if (!(r && r.kind === "fill" && r.payload)) return;
+      var p = r.payload, id = p.order_id, g = groups[id];
+      if (!g) { g = groups[id] = { orderId: id, symbol: p.symbol, side: p.side, qty: 0, usd: 0, cumQty: NaN, ts: r.ts_utc, lines: 0 }; order.push(id); }
+      var q = num(p.qty), cq = num(p.cumulative_qty);
+      g.lines++; g.qty += q; g.usd += q * num(p.price);
+      if (isNum(cq) && !(cq <= g.cumQty)) g.cumQty = cq;
+      if (Date.parse(r.ts_utc) > Date.parse(g.ts)) g.ts = r.ts_utc;
+    });
+    return order.map(function (id) {
+      var g = groups[id], qty = rq(g.qty), extra = isNum(g.cumQty) ? rq(qty - g.cumQty) : 0;
+      return { orderId: id, symbol: g.symbol, side: g.side, qty: qty, usd: g.usd, price: qty ? g.usd / qty : NaN, ts: g.ts, lines: g.lines,
+               extraQty: extra > QTY_TOL ? extra : 0 };
     });
   }
 
@@ -905,8 +950,10 @@
           return;
         }
         var l = lf[idxs.shift()]; usedL[lf.indexOf(l)] = true;
-        var dq = l.qty - b.qty, dp = l.price - b.price;
-        if (!(Math.abs(dq) <= QTY_TOL) || !(Math.abs(dp) <= PRICE_TOL)) {
+        if (l.extraQty) td.push({ kind: "ledger_duplicate", track: n, value: l.lines, unit: "fills", orderId: l.orderId, symbol: l.symbol, side: l.side, usd: r8(l.extraQty * l.price), ts: l.ts });
+        // the broker's average price is rounded, so an order filled in parts is compared in dollars, to half a cent
+        var dq = l.qty - b.qty, dp = l.price - b.price, du = l.usd - b.qty * b.price;
+        if (!(Math.abs(dq) <= QTY_TOL) || (l.lines > 1 ? !(Math.abs(du) < 0.005) : !(Math.abs(dp) <= PRICE_TOL))) {
           td.push({ kind: "mismatch", track: n, value: r8(l.qty * l.price - b.qty * b.price), unit: "usd", orderId: b.key, symbol: b.symbol,
                     ledger: { qty: l.qty, price: l.price }, broker: { qty: b.qty, price: b.price } });
         }
@@ -924,7 +971,7 @@
                        ledgerLastLine: lastTs ? new Date(lastTs).toISOString() : null };
         td.push({ kind: "behind", track: n, value: -behind.length, unit: "fills", usd: -busd, since: behindInfo.since, orderIds: behindInfo.orderIds });
       }
-      var lUsd = r8(lf.reduce(function (a, f) { return a + f.qty * f.price; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
+      var lUsd = r8(lf.reduce(function (a, f) { return a + f.usd; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
       var rec = null;
       recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
       var st = td.length ? "red" : "ok";
@@ -1119,6 +1166,8 @@
         records: { order: null, parentOrder: null, decision: d.rec, ledgerOrder: d.coid ? ledgerOrders[d.coid] || null : null, fill: null, refusal: null, note: null, related: [] },
         ledgerSeqs: seqsOf([d.rec, d.coid ? ledgerOrders[d.coid] : null])
       });
+      var none = noOrderOf(p);
+      if (none) { out[out.length - 1].noOrder = none; delete out[out.length - 1].side; }
     });
     out.forEach(function (e) { if (e.kind === "decision") { if (!(e.qty === e.qty)) delete e.qty; if (!(e.price === e.price)) delete e.price; } });
 
@@ -1193,7 +1242,7 @@
 
   return {
     TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
-    attributeFees: attributeFees, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
+    attributeFees: attributeFees, feeUsdOf: feeUsdOf, noOrderOf: noOrderOf, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
