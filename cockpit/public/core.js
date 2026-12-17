@@ -878,10 +878,24 @@
     return mkCheck("money", "Money", diffs, reasons, extra);
   }
 
+  // One entry per broker order. An order that filled in parts has one ledger line per part: the entry adds up the
+  // parts' quantities and dollars, and its price is their quantity-weighted average. When the parts add up to more
+  // than the largest cumulative_qty any of them names, the ledger holds a line twice: the entry carries `extraQty`.
   function ledgerFills(records) {
-    return (records || []).filter(function (r) { return r && r.kind === "fill" && r.payload; }).map(function (r) {
-      var p = r.payload;
-      return { orderId: p.order_id, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price), ts: r.ts_utc };
+    var groups = {}, order = [];
+    (records || []).forEach(function (r) {
+      if (!(r && r.kind === "fill" && r.payload)) return;
+      var p = r.payload, id = p.order_id, g = groups[id];
+      if (!g) { g = groups[id] = { orderId: id, symbol: p.symbol, side: p.side, qty: 0, usd: 0, cumQty: NaN, ts: r.ts_utc, lines: 0 }; order.push(id); }
+      var q = num(p.qty), cq = num(p.cumulative_qty);
+      g.lines++; g.qty += q; g.usd += q * num(p.price);
+      if (isNum(cq) && !(cq <= g.cumQty)) g.cumQty = cq;
+      if (Date.parse(r.ts_utc) > Date.parse(g.ts)) g.ts = r.ts_utc;
+    });
+    return order.map(function (id) {
+      var g = groups[id], qty = r8(g.qty), extra = isNum(g.cumQty) ? r8(qty - g.cumQty) : 0;
+      return { orderId: id, symbol: g.symbol, side: g.side, qty: qty, usd: g.usd, price: qty ? g.usd / qty : NaN, ts: g.ts, lines: g.lines,
+               extraQty: extra > QTY_TOL ? extra : 0 };
     });
   }
 
@@ -905,8 +919,10 @@
           return;
         }
         var l = lf[idxs.shift()]; usedL[lf.indexOf(l)] = true;
-        var dq = l.qty - b.qty, dp = l.price - b.price;
-        if (!(Math.abs(dq) <= QTY_TOL) || !(Math.abs(dp) <= PRICE_TOL)) {
+        if (l.extraQty) td.push({ kind: "ledger_duplicate", track: n, value: l.lines, unit: "fills", orderId: l.orderId, symbol: l.symbol, side: l.side, usd: r8(l.extraQty * l.price), ts: l.ts });
+        // the broker's average price is rounded, so an order filled in parts is compared in dollars, to half a cent
+        var dq = l.qty - b.qty, dp = l.price - b.price, du = l.usd - b.qty * b.price;
+        if (!(Math.abs(dq) <= QTY_TOL) || (l.lines > 1 ? !(Math.abs(du) < 0.005) : !(Math.abs(dp) <= PRICE_TOL))) {
           td.push({ kind: "mismatch", track: n, value: r8(l.qty * l.price - b.qty * b.price), unit: "usd", orderId: b.key, symbol: b.symbol,
                     ledger: { qty: l.qty, price: l.price }, broker: { qty: b.qty, price: b.price } });
         }
@@ -924,7 +940,7 @@
                        ledgerLastLine: lastTs ? new Date(lastTs).toISOString() : null };
         td.push({ kind: "behind", track: n, value: -behind.length, unit: "fills", usd: -busd, since: behindInfo.since, orderIds: behindInfo.orderIds });
       }
-      var lUsd = r8(lf.reduce(function (a, f) { return a + f.qty * f.price; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
+      var lUsd = r8(lf.reduce(function (a, f) { return a + f.usd; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
       var rec = null;
       recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
       var st = td.length ? "red" : "ok";

@@ -182,3 +182,49 @@ test("red wins over unknown: a difference found while another input is missing s
   assert.equal(r.status, "red");
   assert.equal(kinds(r), "positions:red money:ok ledgers:unknown");
 });
+
+// Seen live on 2026-12-17: the stock trader writes one ledger line per partial fill (SKYD 35 + 10 on one order), and the
+// check paired only the first line with the broker's whole order, so every split order read as short and as a duplicate.
+function splitFill(led, pred, parts) {
+  const i = led.findIndex(pred); const f = led[i]; const p = f.payload;
+  let cum = 0;
+  const lines = parts.map(([q, px], k) => { cum += q; const l = clone(f); Object.assign(l.payload, { qty: q, price: px, cumulative_qty: cum, status: k < parts.length - 1 ? "partially_filled" : "filled" }); l.seq = f.seq + k / 10; return l; });
+  assert.equal(cum, p.qty, "the parts add up to the order");
+  led.splice(i, 1, ...lines);
+  return lines;
+}
+
+test("an order filled in parts: the ledger's lines are added up, and the check stays ok", () => {
+  const a = build();
+  splitFill(a.ledgers.stock, (r) => r.kind === "fill" && r.payload.symbol === "AAL" && r.payload.side === "buy", [[30, 12.67], [7, 12.67], [8, 12.67]]);
+  const r = run(a);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:ok");
+  const row = r.byKey.ledgers.rows.find((x) => x.track === "stock");
+  assert.deepEqual([row.ledgerCount, row.brokerCount, row.usdDiff], [4, 4, 0]);
+});
+
+test("an order filled in parts at prices whose average the broker rounds: equal to the half cent", () => {
+  const a = build();
+  // 45 at a broker average of 12.67: parts at 12.6700004 and 12.669999 leave a few millionths of a dollar
+  splitFill(a.ledgers.stock, (r) => r.kind === "fill" && r.payload.symbol === "AAL" && r.payload.side === "buy", [[20, 12.6700004], [25, 12.669999]]);
+  assert.equal(run(a).byKey.ledgers.status, "ok");
+});
+
+test("an order filled in parts with one part missing is still a difference", () => {
+  const a = build();
+  const lines = splitFill(a.ledgers.stock, (r) => r.kind === "fill" && r.payload.symbol === "AAL" && r.payload.side === "buy", [[30, 12.67], [15, 12.67]]);
+  a.ledgers.stock.splice(a.ledgers.stock.indexOf(lines[1]), 1);
+  const d = run(a).byKey.ledgers.differences;
+  assert.deepEqual(d.map((x) => [x.kind, x.symbol]), [["mismatch", "AAL"]]);
+  assert.ok(Math.abs(d[0].value - -15 * 12.67) < 1e-6);
+});
+
+test("a ledger line written twice is named a duplicate", () => {
+  const a = build();
+  const lines = splitFill(a.ledgers.stock, (r) => r.kind === "fill" && r.payload.symbol === "AAL" && r.payload.side === "buy", [[30, 12.67], [15, 12.67]]);
+  a.ledgers.stock.splice(a.ledgers.stock.indexOf(lines[1]) + 1, 0, clone(lines[1]));
+  const d = run(a).byKey.ledgers.differences;
+  assert.deepEqual(d.map((x) => x.kind).sort(), ["ledger_duplicate", "mismatch"]);
+  const dup = d.find((x) => x.kind === "ledger_duplicate");
+  assert.ok(Math.abs(dup.usd - 15 * 12.67) < 1e-6);
+});
