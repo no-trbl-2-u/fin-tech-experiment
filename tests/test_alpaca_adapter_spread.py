@@ -1,5 +1,6 @@
 """Plan 43, chunk 43.7, acceptance A7: the adapter's two-leg spread methods, with a fake client (no network)."""
 import copy
+import sys
 from datetime import date
 from types import SimpleNamespace as NS
 
@@ -18,6 +19,16 @@ BROKER = "alpaca_paper_osp"
 LIM = {**relaxed_limits(), "spread_max_loss_pct": 5, "spread_open_risk_pct": 75}
 GOV = {"equity": 2000.0, "cash": 2000.0, "positions": {}, "cumulative_loss_usd": 0.0, "today_loss_usd": 0.0,
        "orders_today": 0, "free_cash": 2000.0, "open_spread_risk_usd": 0.0, "spreads": {}}
+
+
+@pytest.fixture(autouse=True)
+def _forget_alpaca_py():
+    """Other tests assert that alpaca-py is not loaded unless a client needs it: forget what a test here loaded."""
+    before = set(sys.modules)
+    yield
+    for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
+        if m == "alpaca" or m.startswith("alpaca."):
+            del sys.modules[m]
 
 # kind, right -> (long strike, short strike, long symbol, short symbol)
 KINDS = {

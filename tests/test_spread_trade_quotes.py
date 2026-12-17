@@ -1,4 +1,5 @@
 """Tests for engine/spreadtrade/quotes.py (spec 43, chunk 43.6, A6), with fake clients."""
+import sys
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal as D
 from types import SimpleNamespace as NS
@@ -12,6 +13,16 @@ NOW = datetime(2026, 12, 17, 15, 0, tzinfo=timezone.utc)
 CFG = sc.load()
 C717, C722 = "SPY270115C00717000", "SPY270115C00722000"
 P705, P700 = "SPY270115P00705000", "SPY270115P00700000"
+
+
+@pytest.fixture(autouse=True)
+def _forget_alpaca_py():
+    """Other tests assert that alpaca-py is not loaded unless a client needs it: forget what a test here loaded."""
+    before = set(sys.modules)
+    yield
+    for m in set(sys.modules) - before:     # alpaca-py only: numpy and other C extensions cannot be re-imported
+        if m == "alpaca" or m.startswith("alpaca."):
+            del sys.modules[m]
 
 
 def lq(sym, bid, ask, age=0.0):
