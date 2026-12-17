@@ -59,12 +59,12 @@
       var c = limits.crypto, at = function (hm) { return hmOk(hm) ? Date.parse(day + "T" + hm + ":00Z") : null; };
       w.from = at(c.session_start); w.to = at(c.session_end);
       w.marks = [{ key: "open", label: "session open", at: at(c.session_start) }, { key: "last_entry", label: "last entry", at: at(c.last_entry) }, { key: "flat_by", label: "flat from", at: at(c.flat_from) }];
-      w.source = "limits.json crypto session_start to session_end, UTC";
+      w.source = "the session, " + c.session_start + " to " + c.session_end + " UTC";
     } else if (track === "stock" && limits.stock && hmOk(limits.stock.entry_open) && hmOk(limits.stock.flat_by)) {
       var s = limits.stock, flat = nyToUtc(day, s.flat_by), mins = num(s.entry_stops_minutes_before_flat);
       w.from = nyToUtc(day, s.entry_open); w.to = flat;
       w.marks = [{ key: "open", label: "entries open", at: w.from }, { key: "last_entry", label: "last entry", at: isNum(mins) ? flat - mins * 60000 : null }, { key: "flat_by", label: "flat by", at: flat }];
-      w.source = "limits.json stock entry_open to flat_by, New York time put on the UTC clock";
+      w.source = "entries open " + s.entry_open + " to flat by " + s.flat_by + " New York, shown on the UTC clock";
     }
     w.marks.forEach(function (m) { m.drawn = isNum(m.at) && m.at >= w.from && m.at <= w.to; });
     return w;

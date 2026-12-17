@@ -489,3 +489,19 @@ test("bars-intraday waits for its query, is read every 5 minutes, and a changed 
   assert.ok(Object.keys(p.get("bars-intraday").data.stock.bars).includes("AAL"));
   p.stop();
 });
+
+test("a panel read every 5 minutes stays live between its reads while every read answers", async () => {
+  const { clock, p } = make();
+  p.setParams("bars", { symbols: "SPY", from: "2026-12-10" });
+  p.start();
+  await clock.advance(1000);
+  await clock.advance(4 * 60 * 1000);                     // 4 min: the 30 s panels have read eight times, fees not again
+  assert.equal(p.get("fees").freshness, "live", "not stale between its own reads");
+  assert.equal(p.get("live").freshness, "live");
+  assert.ok(p.get("real").grey && p.get("real").error, "a route that fails greys only itself");
+  // its limits start from its own interval: stale once a read is 60 s overdue
+  const core = require(path.join(PUB, "core.js"));
+  assert.deepEqual(core.freshLimits(300), { liveUnder: 360, deadFrom: 600 });
+  assert.deepEqual(core.freshLimits(30), { liveUnder: 60, deadFrom: 300 }, "under 60 s the spec's own ages hold");
+  p.stop();
+});

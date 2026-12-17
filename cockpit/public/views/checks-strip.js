@@ -1,5 +1,5 @@
 /* The checks strip, drawn above every view (chunk 41.8, A17): Positions, Money, Ledgers, always in this order, each
- * ok, red or unknown, from state.checks (CockpitCore.reconcile, built once in page.js assemble).
+ * ok, red, unknown or wait (a fill younger than a few minutes not yet in the ledger), from state.checks (CockpitCore.reconcile, built once in page.js assemble).
  *
  *  - ok: the check ran and every difference is zero (money: within the cent-rounding allowance of core.js, still shown). red: some difference is not zero (each is listed, signed, with its unit).
  *    unknown: an input is missing or failed, so the check could not run. Unknown is NOT green and NOT red: it says what is missing.
@@ -24,7 +24,7 @@
     money: ["live", "orders", "fees", "bars", "account-history", "ledger-etf", "ledger-stock", "ledger-crypto"],
     ledgers: ["orders", "ledger-etf", "ledger-stock", "ledger-crypto"]
   };
-  var WORD = { ok: "pass", red: "fail", unknown: "no data" };
+  var WORD = { ok: "pass", red: "fail", unknown: "no data", wait: "waiting" };
   var KIND = {
     broker_only: "the broker holds it, no track does", tracks_only: "the tracks hold it, the broker does not", quantity: "the quantities differ",
     money: "the pots' P&L and the account's P&L differ", unplaced_order: "a filled order no track owns",
@@ -145,6 +145,8 @@
         ' <span class="sub">difference</span> ' + sgn(r.countDiff, "fills", r.countDiff === 0 ? "" : "dn") + ", " + sgn(r.usdDiff, "usd", r.usdDiff === 0 ? "" : "dn");
       if (r.behind) s += '<div class="chkbehind" data-behind="' + esc(r.track) + '">behind by ' + esc(r.behind.count) + (r.behind.count === 1 ? " fill" : " fills") + " since " + esc(ui.stampUtc(r.behind.since)) +
         ' <span class="sub">(' + esc(ui.usd(-r.behind.usd)) + "; the ledger's last line " + esc(ui.stampUtc(r.behind.ledgerLastLine) || ui.NONE) + ")</span></div>";
+      if (r.waiting) s += '<div class="chkwait" data-waiting="' + esc(r.track) + '">waiting for ' + esc(r.waiting.count) + (r.waiting.count === 1 ? " fill" : " fills") + " from " + esc(ui.stampUtc(r.waiting.since)) +
+        ' <span class="sub">(' + esc(ui.usd(r.waiting.usd)) + "; the page reads the ledger through GitHub, a few minutes behind. Red if still missing at " + esc(ui.stampUtc(r.waiting.until)) + ")</span></div>";
       if (r.engineReconcile) {
         var e = r.engineReconcile;
         s += '<div class="chkengine" data-engine-reconcile="' + esc(r.track) + '"><span class="sub">The ledger\'s own reconcile record (' + esc(ui.stampUtc(e.ts) || ui.NONE) + "), the engine's statement, not this page's check:</span> " +
@@ -176,12 +178,15 @@
   // ---------- the pill ----------
   function pill(state, key, c) {
     var f = ui.freshOf(state, INPUTS[key]);
-    var icon = c.status === "ok" ? ui.ICON.ok : c.status === "red" ? ui.ICON.no : ui.ICON.skip;
-    var cls = c.status === "ok" ? "ok" : c.status === "red" ? "red" : "none";
+    var icon = c.status === "ok" ? ui.ICON.ok : c.status === "red" ? ui.ICON.no : c.status === "wait" ? ui.ICON.wait : ui.ICON.skip;
+    var cls = c.status === "ok" ? "ok" : c.status === "red" ? "red" : c.status === "wait" ? "wait" : "none";
     var sub = WORD[c.status];
     if (c.status === "red") {
       var first = c.differences.slice(0, 2).map(function (d) { return valueText(d.value, d.unit) + (d.symbol ? " " + d.symbol : ""); });
       sub += ": " + first.join(", ") + (c.differences.length > 2 ? " and " + (c.differences.length - 2) + " more" : "");
+    } else if (c.status === "wait") {
+      var w = c.waiting.reduce(function (a, x) { return a + x.count; }, 0);
+      sub += ": " + w + (w === 1 ? " new fill" : " new fills") + " not in the ledger yet";
     } else if (c.status === "unknown") {
       sub += ": " + (missing(state, key, c)[0] || "an input is missing");
     } else if (f.state !== "live") sub += ", an input is " + (f.state === "failed" ? "not answering" : f.state);
@@ -201,9 +206,10 @@
     var pills = KEYS.map(function (k) { return pill(state, k, R.byKey[k]); }).join("");
     var red = KEYS.filter(function (k) { return R.byKey[k].status === "red"; }).length;
     var unk = KEYS.filter(function (k) { return R.byKey[k].status === "unknown"; }).length;
+    var wait = KEYS.filter(function (k) { return R.byKey[k].status === "wait"; }).length;
     var sum = R.status === "ok" ? "All three checks pass: the sums and the age of each input" :
-      [red ? red + (red === 1 ? " check fails" : " checks fail") : "", unk ? unk + " without data" : ""].filter(Boolean).join(", ") + ": what differs, and the age of each input";
-    return pills + '<details class="chkmore" data-status="' + R.status + '"' + (R.status === "ok" ? "" : " open") + "><summary>" + esc(sum) + "</summary>" +
+      [red ? red + (red === 1 ? " check fails" : " checks fail") : "", unk ? unk + " without data" : "", wait ? wait + " waiting for the ledger" : ""].filter(Boolean).join(", ") + ": what differs, and the age of each input";
+    return pills + '<details class="chkmore" data-status="' + R.status + '"' + (R.status === "ok" || R.status === "wait" ? "" : " open") + "><summary>" + esc(sum) + "</summary>" +
       '<div class="chkbody">' + KEYS.map(function (k) { return section(state, k, R.byKey[k]); }).join("") + "</div></details>";
   }
   return { name: "checks-strip", render: render, valueText: valueText };
