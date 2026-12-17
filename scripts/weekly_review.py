@@ -1,4 +1,4 @@
-"""The week's paper results of the three tracks, added up in one file (plan 38, chunks 38.2, 38.3, 38.4, 38.5).
+"""The week's paper results of the four tracks, added up in one file (plan 38, chunks 38.2, 38.3, 38.4, 38.5 and the options track).
 
   python3 scripts/weekly_review.py --week YYYY-Www [--out-dir results/weekly] [--repo DIR] [--fetch]
 
@@ -24,6 +24,9 @@ Where the records come from. With --repo (the default when no input option is gi
                          default: the track's own folder in the repo, when the records are read from a repo
   --coin-stamps-dir D    the crypto trader's stamps, one <DATE>.json each (default: stamps/ in the results folder)
   --coin-trace-dir D     the crypto trader's session traces, one <DATE>.json each (default: traces/ in the results folder)
+  --options-ledger FILE  the options pot's ledger                (its own ledger branch, the one file ledger.jsonl)
+  --options-results-dir D  the options pot's day files, one <DATE>.json each; read only for whether each day's ledger and
+                         account agreed (default: the track's own folder in the repo, when the records are read from a repo)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -46,7 +49,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from scripts.weekly import analytics_blocks, coin_track, stock_track  # noqa: E402  (the pots' figures, one folder down)
+from scripts.weekly import analytics_blocks, coin_track, options_track, stock_track  # noqa: E402  (the pots' figures, one folder down)
 
 UTC = timezone.utc
 SCHEMA = 1
@@ -100,6 +103,9 @@ def _parser():
                          "figures are worked from the ledger alone")
     ap.add_argument("--coin-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
     ap.add_argument("--coin-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
+    ap.add_argument("--options-ledger", default=None)
+    ap.add_argument("--options-results-dir", default=None,
+                    help="the options pot's day files, <DATE>.json each; the money figures are worked from the ledger alone")
     ap.add_argument("--actions-json", default=None)
     return ap
 
@@ -176,7 +182,7 @@ class Sources:
     def __init__(self, a):
         self.a = a
         named = any(getattr(a, k) for k in ("paper_ledger", "decisions", "forward_dir", "stock_ledger",
-                                              "coin_ledger", "actions_json"))
+                                              "coin_ledger", "options_ledger", "actions_json"))
         self.repo = a.repo if a.repo else (None if named else str(ROOT))
         self.used = []
 
@@ -414,7 +420,36 @@ def crypto_trader(src, f_utc, t_utc):
     return {"status": "ok", **figs, "analytics": ana}
 
 
+# ---- track 4: the options trader (plan 43 pot; read the way the crypto trader is) ----------------------------------------
+
+def options_trader(src, f_utc, t_utc):
+    try:
+        cfg = options_track.load_config()
+        branch, path = options_track.branch_and_path(cfg)
+        txt, _ = src.text("options_ledger", src.a.options_ledger, branch, path)
+        recs, err = parse_ledger(txt)
+        if err:
+            raise ReadError(err)
+    except ReadError as e:
+        return _no_record(str(e))
+    except Exception as e:
+        return _no_record(f"the options trader's config cannot be read: {type(e).__name__}")
+    try:
+        figs = options_track.figures(recs, cfg, f_utc, t_utc, weekdays(f_utc, t_utc))
+    except Exception as e:
+        return _no_record(f"the pot cannot be worked from its ledger: {type(e).__name__}: {e}"[:200])
+    try:
+        files = options_track.day_files(all_days(f_utc, t_utc), options_track.results_dir(src.a.options_results_dir, src.repo))
+    except Exception as e:     # the day files never take the money figures down with them
+        files = {"dates": None, "why": f"the day files cannot be read: {type(e).__name__}"}
+    return {"status": "ok", **figs, "day_files": files}
+
+
 # ---- combined -----------------------------------------------------------------------------------------------------
+
+TRACKS = ("buy_hold", "stock_daytrader", "crypto_trader", "options_trader")      # the four tracks, in page order
+POT_TRACKS = ("stock_daytrader", "crypto_trader", "options_trader")              # the ones whose pot holds the equity
+
 
 def combined(tracks):
     start = end = 0.0
@@ -422,7 +457,7 @@ def combined(tracks):
     for name, t in tracks.items():
         if t.get("status") != "ok":
             absent.append({"track": name, "why": t.get("reason", "no record")})
-        elif name in ("stock_daytrader", "crypto_trader"):
+        elif name in POT_TRACKS:
             counted.append(name)
             start += t["pot"]["equity_start_usd"]
             end += t["pot"]["equity_end_usd"]
@@ -440,7 +475,7 @@ def combined(tracks):
     spy = (bh.get("forward") or {}).get("spy_return") if bh.get("status") == "ok" else None
     return {"start_usd": _r(start) if counted else None, "end_usd": _r(end) if counted else None,
             "difference_usd": _r(end - start) if counted else None,
-            "tracks_counted": counted, "tracks_absent": absent,
+            "tracks_expected": list(TRACKS), "tracks_counted": counted, "tracks_absent": absent,
             "spy_return": spy,
             "spy_why": None if spy is not None else "SPY's return for the week could not be worked from the forward files",
             "note": NOT_EVIDENCE}
@@ -539,8 +574,14 @@ def build(a):
     except Exception:       # a config that will not load is told by the track itself, as no_record
         pass
     fetch_note = src.fetch(branches)
+    try:      # its own fetch: a pot whose branch is not on the remote yet must not stop the other branches being fetched
+        notes = [n for n in (fetch_note, src.fetch([options_track.branch_and_path()[0]])) if n]
+        fetch_note = "; ".join(notes) or None
+    except Exception:
+        pass
     tracks = {"buy_hold": buy_hold(src, f, t), "stock_daytrader": stock_trader(src, f, t),
-              "crypto_trader": crypto_trader(src, f, t)}
+              "crypto_trader": crypto_trader(src, f, t),
+              "options_trader": options_trader(src, f, t)}
     doc = {"week": name, "from_utc": f.strftime("%Y-%m-%dT%H:%M:%SZ"), "to_utc": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
            "tracks": tracks, "combined": combined(tracks), "costs": costs(src, f, t),
            "small_sample": analytics_blocks.small_sample(),
