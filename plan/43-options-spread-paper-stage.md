@@ -226,6 +226,48 @@ their own named readers (plans 38 and 41).
 - Day files: `results/spreadtrade/<NYdate>.json|.md`; session
   note `docs/experiments/spread-sessions/<NYdate>.md`.
 
+### Record shapes (every chunk builds against these)
+
+Every payload carries `broker: "alpaca_paper_osp"`. A unit's key
+is `engine.governor.spread_key`'s: `SPY|2027-01-15|call|717|722`
+(underlying, expiry, right, bought strike, sold strike). Prices
+are dollars a share and never negative; `net_side` is the unit's
+kind (debit or credit) on every record, open or close.
+
+- `order`: `client_order_id` (`osp-<NYdate>-<n>-<uuid8>`),
+  `intent` (open or close), `unit`, `underlying`, `expiry`,
+  `right`, `long_symbol`, `short_symbol`, `long_strike`,
+  `short_strike`, `qty`, `net_side`, `limit_net`, `max_loss_usd`,
+  `order_class: "mleg"`; an open also carries `target_net`,
+  `stop_net` and `exit_by` from its decision.
+- `fill`: `client_order_id`, `intent`, `unit`, `qty` (contracts
+  in this record), `net_side`, `net_price`, `long_price`,
+  `short_price`, `fees_usd`, `filled_at`. Cash: an open debit and
+  a close of a credit unit pay `qty x 100 x net_price`; an open
+  credit and a close of a debit unit receive it; fees always
+  come off.
+- `note` with `msg: "marks"`: `at`, `units` (unit key to
+  `value`, `long_mid`, `short_mid`, `basis` of quote or stale)
+  and `shadow` (the same for shadow units).
+- `note` with `msg: "order_final"`: `client_order_id`, `status`;
+  an opening order holds its `max_loss_usd` against the rooms and
+  free cash from its `order` record until its fills cover it or
+  this note ends it.
+- `note` with `msg: "assignment_seen"`: the activity as read;
+  the pot is halted from this record on.
+- Latch notes: the names the crypto pot uses.
+
+The pot's `governor_state()` gives `check_spread` its
+`account_state`: `equity`, `cash`, `positions` (empty),
+`cumulative_loss_usd`, `today_loss_usd`, `orders_today`,
+`derisk`, `halt_latched`, `peak_equity`, `free_cash`,
+`open_spread_risk_usd`, `spreads` (unit key to contracts).
+Equity is cash plus each debit unit's value and less each credit
+unit's value (`value x 100 x qty`), the value being the last
+mark, or the entry price until a first mark. Free cash is cash
+less the width times 100 a contract of every credit unit and
+less every pending opening order's `max_loss_usd`.
+
 ## Acceptance
 
 - **A1** The experiment entry for the options paper stage exists
