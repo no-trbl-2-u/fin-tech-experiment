@@ -6,7 +6,7 @@
 
 pot_usd: 2000                 # ADR-0056 item 5: its own virtual $2,000, apart from the stock pot and the daily sleeve.
 risk_per_trade_pct: 0.5       # ADR-0056 item 5 (Q13): % of the pot's equity at risk a trade. Never above limits.yaml's.
-max_position_pct: 50          # ADR-0056 item 5 (Q13): one coin at most 50% of the pot's equity.
+max_position_pct: 25          # ADR-0063 (owner, 2026-12-17: "25% ($500)"; was 50, ADR-0056 item 5): one coin at most 25% of the pot's equity.
 max_trades_per_day: null      # ADR-0056 item 5: no daily cap. A positive integer sets a cap.
 long_only: true               # CHARTER.md s2: no shorting. Only true is accepted.
 

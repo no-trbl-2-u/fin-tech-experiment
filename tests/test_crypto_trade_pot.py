@@ -40,7 +40,7 @@ NOW = utc("2026-12-11T15:00:00")
 def test_fresh_pot():
     s = pot.compute([], CFG, NOW)
     assert s.ok and s.cash == D(2000) and s.equity == D(2000) and s.positions == () and s.equity_basis == "flat"
-    assert s.risk_usd == D(10) and s.max_position_usd == D(1000) and not s.entries_blocked
+    assert s.risk_usd == D(10) and s.max_position_usd == D(500) and not s.entries_blocked
 
 
 def test_buy_fee_in_the_coin_and_fractional_qty():
@@ -155,7 +155,7 @@ def test_caps_follow_equity():
     s = pot.compute(win, CFG, NOW)
     assert s.equity > 2000
     assert s.risk_usd == D(str(CFG.risk_usd(float(s.equity)))) and s.risk_usd > 10
-    assert s.max_position_usd == D(str(CFG.max_position_usd(float(s.equity)))) > 1000
+    assert s.max_position_usd == D(str(CFG.max_position_usd(float(s.equity)))) > 500
 
 
 def test_marks_and_conservative_stop():

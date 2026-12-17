@@ -27,7 +27,7 @@ def _write(tmp_path, **over):
 
 def test_the_file_holds_the_owners_answers():
     c = cc.load()
-    assert (c.pot_usd, c.risk_per_trade_pct, c.max_position_pct, c.max_trades_per_day) == (2000.0, 0.5, 50.0, None)
+    assert (c.pot_usd, c.risk_per_trade_pct, c.max_position_pct, c.max_trades_per_day) == (2000.0, 0.5, 25.0, None)
     assert (c.session_start, c.session_end, c.last_entry, c.flat_from) == (time(13), time(21), time(20, 30), time(23, 55))
     assert (c.broker, c.client_order_id_prefix, c.ledger_branch) == ("alpaca_paper_cdt", "cdt-", "crypto-ledger")
     assert set(c.stablecoins) == {"DAI", "PYUSD", "TUSD", "USDC", "USDG", "USDT"}
@@ -47,7 +47,7 @@ def test_fees_and_drawdown_come_from_their_own_files():
 def test_caps_follow_equity_and_the_stop_limit_band():
     c = cc.load()
     assert c.risk_usd(2000) == 10.0 and c.risk_usd(3000) == 15.0
-    assert c.max_position_usd(2000) == 1000.0 and c.max_position_usd(1500) == 750.0
+    assert c.max_position_usd(2000) == 500.0 and c.max_position_usd(1500) == 375.0
     assert c.stop_limit_price(100.0) == pytest.approx(99.0)
 
 
@@ -96,7 +96,7 @@ def test_scan_top_is_a_width_with_the_default_25_and_is_no_limit(tmp_path):
     assert yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text())["scan_top"] == 25
     assert cc.load(_write(tmp_path, scan_top=1)).scan_top == 1
     # the limits are as they were: the width touches none of them
-    assert (c.pot_usd, c.risk_per_trade_pct, c.max_position_pct, c.max_trades_per_day) == (2000.0, 0.5, 50.0, None)
+    assert (c.pot_usd, c.risk_per_trade_pct, c.max_position_pct, c.max_trades_per_day) == (2000.0, 0.5, 25.0, None)
     assert (c.session_start, c.session_end, c.last_entry, c.flat_from) == (time(13), time(21), time(20, 30), time(23, 55))
 
 

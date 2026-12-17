@@ -297,12 +297,12 @@ test("A7: status is near from 80% of a limit and breached at it; per-order caps 
   assert.equal(row(v, "halt_drawdown_pct").status, "breached");
   assert.equal(row(v, "derisk_drawdown_pct").status, "breached");
   assert.equal(row(v, "max_position_pct").value, 60);
-  assert.equal(row(v, "max_position_pct").status, "breached", "60% of equity is over the 50% cap, which the de-risk factor cuts to 25%");
+  assert.equal(row(v, "max_position_pct").status, "breached", "60% of equity is over the cap (25% since ADR-0063), which the de-risk factor halves");
   const near = core.limitsView({ track: "crypto", now: NOW, orders: [], days: [{ day: "2026-12-12", equity: 2000 }], marked: { equity: 2000 * (1 - 0.8 * limits.crypto.derisk_drawdown_pct / 100), positions: [] } }, limits, []);
   assert.equal(row(near, "derisk_drawdown_pct").status, "near");
   assert.equal(row(near, "halt_drawdown_pct").status, "ok");
-  const atCap = core.limitsView({ track: "crypto", now: NOW, orders: [], days: [{ day: "2026-12-12", equity: 2000 }], marked: { equity: 2000, positions: [{ symbol: "X", value: 1000 }] } }, limits, []);
-  assert.equal(row(atCap, "max_position_pct").value, 50);
+  const atCap = core.limitsView({ track: "crypto", now: NOW, orders: [], days: [{ day: "2026-12-12", equity: 2000 }], marked: { equity: 2000, positions: [{ symbol: "X", value: 2000 * limits.crypto.max_position_pct / 100 }] } }, limits, []);
+  assert.equal(row(atCap, "max_position_pct").value, limits.crypto.max_position_pct);
   assert.equal(row(atCap, "max_position_pct").status, "near", "exactly at a per-order cap is not over it");
 });
 

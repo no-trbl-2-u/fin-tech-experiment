@@ -187,12 +187,12 @@ def test_happy_buy_decision_first_then_order_fill_and_the_stop_at_the_held_quant
     kinds = world.kinds()
     assert kinds[0] == "decision" and kinds.index("decision") < kinds.index("order")
     buy, stop = world.client.submitted
-    assert buy["type"] == "market" and buy["side"] == "buy" and buy["qty"] == "0.010003" and buy["time_in_force"] == "gtc"
-    # held = 0.010003 less the 0.25% coin fee, floored to the increment; prices floored to the 0.1 grid
-    assert stop["type"] == "stop_limit" and stop["side"] == "sell" and stop["qty"] == "0.009977"
+    assert buy["type"] == "market" and buy["side"] == "buy" and buy["qty"] == "0.01" and buy["time_in_force"] == "gtc"
+    # held = 0.01 less the 0.25% coin fee, floored to the increment; prices floored to the 0.1 grid (the $500 cap decides: 500 / 50000 = 0.01)
+    assert stop["type"] == "stop_limit" and stop["side"] == "sell" and stop["qty"] == "0.009975"
     assert stop["stop_price"] == "49000.3" and stop["limit_price"] == "48510.2"
     placed = world.notes("stop_placed")
-    assert len(placed) == 1 and placed[0]["broker"] == "alpaca_paper_cdt" and placed[0]["qty"] == "0.009977"
+    assert len(placed) == 1 and placed[0]["broker"] == "alpaca_paper_cdt" and placed[0]["qty"] == "0.009975"
     assert placed[0]["order_id"] == out["stop"]["order_id"]
     assert all(r["payload"].get("broker") == "alpaca_paper_cdt" for r in world.records() if r["kind"] != "refusal")
     dec_rec = [r for r in world.records() if r["kind"] == "decision"][0]["payload"]
@@ -402,10 +402,10 @@ def test_buy_that_is_not_filled_yet_is_pending_and_refresh_places_the_stop(world
     code, out = world.buy()
     assert code == 0 and out["outcome"] == "pending" and len(world.client.submitted) == 1
     o = world.client.orders["o-1"]
-    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.010003", "50000"
+    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.01", "50000"
     code, out, _ = world.run("refresh")
     assert code == 0 and out["fills"] and out["stops"][0]["action"] == "placed"
-    assert world.client.submitted[-1]["qty"] == "0.009977" and len(world.notes("stop_placed")) == 1
+    assert world.client.submitted[-1]["qty"] == "0.009975" and len(world.notes("stop_placed")) == 1
 
 
 def test_sell_target_cancels_the_stop_confirms_then_sells(world):
@@ -415,7 +415,7 @@ def test_sell_target_cancels_the_stop_confirms_then_sells(world):
     assert code == 0 and out["outcome"] == "sold", out
     assert world.client.cancelled == ["o-2"] and world.client.orders["o-2"].status.value == "canceled"
     sell = world.client.submitted[-1]
-    assert sell["side"] == "sell" and sell["type"] == "market" and sell["qty"] == "0.009977"
+    assert sell["side"] == "sell" and sell["type"] == "market" and sell["qty"] == "0.009975"
     seq = world.msgs()
     assert seq.index("stop_cancelled") < seq.index("target_sell")
     fills = [r["payload"] for r in world.records() if r["kind"] == "fill"]
@@ -436,7 +436,7 @@ def test_sell_target_below_the_target_does_nothing(world):
 def test_sell_target_when_the_stop_already_filled(world):
     assert world.buy()[0] == 0
     stop = world.client.orders["o-2"]
-    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009977", "49000"
+    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009975", "49000"
     world.trade_price = Decimal("52000")
     n = len(world.client.submitted)
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD")
@@ -488,7 +488,7 @@ def test_refresh_replaces_a_missing_stop_and_leaves_a_live_one(world):
     code, out, _ = world.run("refresh")
     assert code == 0 and out["stops"][0]["action"] == "placed" and out["stop_missing"] is False
     new = world.client.submitted[-1]
-    assert new["type"] == "stop_limit" and new["qty"] == "0.009977" and new["stop_price"] == "49000.3"
+    assert new["type"] == "stop_limit" and new["qty"] == "0.009975" and new["stop_price"] == "49000.3"
     assert len(world.notes("stop_placed")) == 2
 
 
@@ -503,7 +503,7 @@ def test_refresh_reports_a_stop_that_cannot_be_replaced(world):
 def test_refresh_writes_a_stop_fill(world):
     assert world.buy()[0] == 0
     stop = world.client.orders["o-2"]
-    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009977", "49000"
+    stop.status, stop.filled_qty, stop.filled_avg_price = NS(value="filled"), "0.009975", "49000"
     code, out, _ = world.run("refresh")
     assert code == 0 and any(f["side"] == "sell" for f in out["fills"]) and all(Decimal(q["qty"]) < Decimal("0.000001") for q in out["pot"]["positions"])
 
@@ -511,14 +511,14 @@ def test_refresh_writes_a_stop_fill(world):
 def test_status_reports_the_pot_and_writes_nothing(world):
     code, out, _ = world.run("status")
     assert code == 0 and Decimal(out["cash"]) == 2000 and out["in_session"] is True and out["entry_allowed"] is True
-    assert out["now_utc"].endswith("Z") and out["risk_usd"] == "10.0" and out["max_position_usd"] == "1000.0"
+    assert out["now_utc"].endswith("Z") and out["risk_usd"] == "10.0" and out["max_position_usd"] == "500.0"
     assert set(out["latches"]) == {"daily_loss_stop", "derisk", "halt"} and out["positions"] == []
     assert not world.ledger_path.exists()
     assert world.buy()[0] == 0
     n = len(world.records())
     code, out, _ = world.run("status")
     pos = out["positions"][0]
-    assert pos["symbol"] == "BTC/USD" and Decimal(pos["qty"]) == Decimal("0.010003") * Decimal("0.9975") and pos["mark"] == "50000"
+    assert pos["symbol"] == "BTC/USD" and Decimal(pos["qty"]) == Decimal("0.01") * Decimal("0.9975") and pos["mark"] == "50000"
     assert len(world.records()) == n
     world.clock.t = datetime(2026, 12, 11, 22, 0, tzinfo=UTC)
     _, out, _ = world.run("status")
@@ -725,25 +725,25 @@ def _pending_buy(world):
     world.client.submit_order = slow
     assert world.buy()[1]["outcome"] == "pending"
     o = world.client.orders["o-1"]
-    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.010003", "50000"
+    o.status, o.filled_qty, o.filled_avg_price = NS(value="filled"), "0.01", "50000"
 
 
 def test_stop_placement_sends_the_account_figure_and_reports_the_cap(world):
     _pending_buy(world)
-    _account_positions(world, "0.009976")
+    _account_positions(world, "0.009974")
     code, out, _ = world.run("refresh")
-    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009976"
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009974"
     stop = out["stops"][0]
     assert stop["action"] == "placed"
-    assert stop["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
-    assert world.notes("stop_placed")[0]["qty"] == "0.009976"
+    assert stop["qty_capped_by_account"] == {"account": "0.009974", "computed": "0.009975"}
+    assert world.notes("stop_placed")[0]["qty"] == "0.009974"
 
 
 def test_stop_placement_unchanged_when_the_account_holds_enough_or_cannot_be_read(world):
     _pending_buy(world)
     _account_positions(world, "0.5")
     code, out, _ = world.run("refresh")
-    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in json.dumps(out)
+    assert world.client.submitted[-1]["qty"] == "0.009975" and "qty_capped_by_account" not in json.dumps(out)
 
 
 def test_stop_placement_position_list_raising_is_as_today(world):
@@ -753,31 +753,31 @@ def test_stop_placement_position_list_raising_is_as_today(world):
         raise RuntimeError("secret-bearing text")
     world.client.get_all_positions = boom
     code, out, text = world.run("refresh")
-    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in text
+    assert world.client.submitted[-1]["qty"] == "0.009975" and "qty_capped_by_account" not in text
 
 
 def test_sell_target_sends_the_account_figure_and_reports_the_cap(world):
     assert world.buy()[0] == 0
-    _account_positions(world, "0.009976")
+    _account_positions(world, "0.009974")
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
     assert code == 0 and out["outcome"] == "sold"
-    assert world.client.submitted[-1]["qty"] == "0.009976"
-    assert out["qty_capped_by_account"] == {"account": "0.009976", "computed": "0.009977"}
-    assert world.notes("target_sell")[0]["qty"] == "0.009976"
+    assert world.client.submitted[-1]["qty"] == "0.009974"
+    assert out["qty_capped_by_account"] == {"account": "0.009974", "computed": "0.009975"}
+    assert world.notes("target_sell")[0]["qty"] == "0.009974"
 
 
 def test_sell_target_unchanged_without_a_lower_account_figure(world):
     assert world.buy()[0] == 0
-    _account_positions(world, "0.009977")
+    _account_positions(world, "0.009975")
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
-    assert world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+    assert world.client.submitted[-1]["qty"] == "0.009975" and "qty_capped_by_account" not in out
 
 
 def test_sell_target_coin_missing_from_a_read_list_sells_as_today(world):
     assert world.buy()[0] == 0
     _account_positions(world, "10", symbol="AAPL", asset="us_equity")      # a stock of another track only
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
-    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009975" and "qty_capped_by_account" not in out
 
 
 def test_sell_target_coin_listed_with_nothing_available_sends_nothing(world):
@@ -786,7 +786,7 @@ def test_sell_target_coin_listed_with_nothing_available_sends_nothing(world):
     n = len(world.client.submitted)
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
     assert code == 1 and "zero_qty" in out["codes"] and len(world.client.submitted) == n
-    assert out["qty_capped_by_account"] == {"account": "0", "computed": "0.009977"}
+    assert out["qty_capped_by_account"] == {"account": "0", "computed": "0.009975"}
 
 
 def test_a_stock_position_in_the_account_never_changes_a_crypto_quantity(world):
@@ -795,7 +795,7 @@ def test_a_stock_position_in_the_account_never_changes_a_crypto_quantity(world):
         NS(symbol="BTC", asset_class=NS(value="us_equity"), qty="1", qty_available="0.000001"),
         NS(symbol="BTCUSD", asset_class=NS(value="crypto"), qty="0.5", qty_available="0.5")]
     code, out, _ = world.run("sell-target", "--symbol", "BTC/USD", "--now", "--reason", "x")
-    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009977" and "qty_capped_by_account" not in out
+    assert code == 0 and world.client.submitted[-1]["qty"] == "0.009975" and "qty_capped_by_account" not in out
 
 
 # ---- chunk 37.21: stop resending while the broker keeps refusing --------------------------------------------------------

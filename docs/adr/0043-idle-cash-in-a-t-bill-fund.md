@@ -1,6 +1,6 @@
 # ADR-0043: Idle cash sits in a T-bill fund, in the simulation and in paper
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-17, round 18, answer 4: "Accept ADR-0043"; play-back confirmed the same day: "Correct, record it"; `docs/interview/round-18.md`)
 - Date: 2026-12-08
 - Decided by: owner, on Claude's proposal (round 6, `docs/interview/round-6.md`, item 9)
 

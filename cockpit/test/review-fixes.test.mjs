@@ -267,7 +267,7 @@ test("5: each gauge's head shows the value of the limit and then the limit, and 
   assert.ok(widthChecked >= 4, "several non-zero bars were checked");
   // two gauges whose value and limit differ must not read alike
   const cg = gaugeOf(cardOf(view5.crypto, 'data-limits="crypto"'), "max_position_pct");
-  assert.ok(cg.includes(`${ui.share(X.crypto.lv.rows.find((r) => r.key === "max_position_pct").value, 2)} of ${ui.share(50, 2)}`) || /<b>[\d.]+% of 50\.00%<\/b>/.test(cg));
+  assert.ok(cg.includes(`${ui.share(X.crypto.lv.rows.find((r) => r.key === "max_position_pct").value, 2)} of ${ui.share(limits.crypto.max_position_pct, 2)}`) || new RegExp(`<b>[\\d.]+% of ${limits.crypto.max_position_pct}\\.00%</b>`).test(cg));
 });
 
 const posCardOf = (html, sym) => { const i = html.indexOf('<div class="card posn" data-symbol="' + sym + '">'); assert.ok(i >= 0, "no position card " + sym); return html.slice(i, html.indexOf("</section>", i)); };
