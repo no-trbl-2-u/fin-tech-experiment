@@ -1084,3 +1084,244 @@ def test_the_script_never_sends_a_single_leg_order_or_cancel_stale():
     text = (ROOT / "scripts" / "spread_order.py").read_text()
     assert "cancel_stale(" not in text and "submit(" not in text and "submit_bracket" not in text
     assert text.count("submit_spread(") == 1
+
+
+# ======================================== chunk 43.14: shadow units (A14) ========================================
+
+LIMIT_ONLY = {"latch", "zero_qty"}
+ZERO_QTY = {"limit_net": 4.5, "target_net": 4.8, "stop_net": 4.0}
+
+
+def shadows(w):
+    return w.notes("shadow_open")
+
+
+def test_a_decision_refused_only_for_the_halt_latch_is_kept_as_a_shadow_unit(w):
+    _halt(w)
+    out, code = w.run("open", "--decision", w.decision())
+    assert code == 1 and out["outcome"] == "refused" and out["sent"] is False and out["codes"] == ["latch"]
+    assert [r["kind"] for r in w.records()][-2:] == ["refusal", "note"]            # the refusal, then the shadow unit
+    (sh,) = shadows(w)
+    assert out["shadow"]["written"] is True and out["shadow"]["shadow_id"] == sh["shadow_id"]
+    assert sh["broker"] == BROKER and sh["unit"] == SPY_KEY and sh["refused_for"] == ["latch"] and sh["reasons"]
+    assert sh["net_side"] == "debit" and sh["entry_net"] == 0.8 and sh["limit_net"] == 0.8
+    assert sh["price_basis"] == "limit" and sh["max_loss_per_contract"] == pytest.approx(80)
+    assert sh["qty"] == 1 and sh["exit_by"] == "2027-01-14" and sh["decision"]["limit_net"] == 0.8
+    assert sh["long_symbol"] == SPY_LONG and sh["short_symbol"] == SPY_SHORT and sh["width"] == 5
+    assert sh["quotes"]["net"]["net_mid"] and sh["pot"]["halt_latched"] is True
+    assert "client_order_id" not in sh
+
+
+def test_a_decision_refused_only_for_the_day_stop_is_kept_as_a_shadow_unit(w):
+    _day_stop(w)
+    out, code = w.run("open", "--decision", w.decision())
+    assert code == 1 and out["codes"] == ["latch"] and out["shadow"]["written"] is True
+    (sh,) = shadows(w)
+    assert sh["refused_for"] == ["latch"] and sh["pot"]["stop_today"] is True
+
+
+def test_a_decision_refused_only_because_no_contract_fits_the_rooms_is_a_shadow_unit_of_zero_contracts(w):
+    out, code = w.run("open", "--decision", w.decision(**ZERO_QTY))
+    assert code == 1 and out["codes"] == ["zero_qty"] and out["shadow"]["written"] is True
+    (sh,) = shadows(w)
+    assert sh["refused_for"] == ["zero_qty"] and sh["qty"] == 0 and sh["entry_net"] == 4.5
+    assert sh["max_loss_per_contract"] == pytest.approx(450)
+
+
+def test_a_governor_refusal_of_a_limit_alone_is_a_shadow_unit_and_any_other_is_not(w, monkeypatch):
+    from engine.governor import Decision
+    monkeypatch.setattr(cli.governor, "check_spread", lambda *a, **k: Decision(
+        False, ["spread: open spread risk with this unit exceeds spread_open_risk_pct of equity"]))
+    out, code = w.run("open", "--decision", w.decision())
+    assert code == 1 and out["codes"] == ["governor"] and out["shadow"]["written"] is True
+    assert shadows(w)[0]["refused_for"] == ["governor"]
+    monkeypatch.setattr(cli.governor, "check_spread", lambda *a, **k: Decision(
+        False, ["spread: open spread risk with this unit exceeds spread_open_risk_pct of equity",
+                "max_orders_per_day reached"]))
+    out, code = w.run("open", "--decision", w.decision("again.json", underlying="SPY", long_strike=700,
+                                                       short_strike=705))
+    assert code == 1 and "shadow" not in out
+    assert len(shadows(w)) == 1 and w.client.submitted == []
+
+
+@pytest.mark.parametrize("code_wanted,setup,over", [x for x in REFUSALS if x[0] not in LIMIT_ONLY],
+                         ids=lambda x: x if isinstance(x, str) else "")
+def test_a_refusal_for_anything_but_a_limit_is_kept_as_no_shadow_unit(w, code_wanted, setup, over):
+    if setup:
+        setup(w)
+    over = dict(over)
+    if over.get("expiry") == "2027-01-19":
+        w.set_quotes(occ("SPY", date(2027, 1, 19), "call", 717), "1.98", "2.02")
+        w.set_quotes(occ("SPY", date(2027, 1, 19), "call", 722), "1.18", "1.22")
+    out, code = w.run("open", "--decision", w.decision(**over))
+    assert code == 1 and code_wanted in out["codes"] and "shadow" not in out
+    assert shadows(w) == []
+
+
+@pytest.mark.parametrize("setup", [_stale, _wide, _moved, _oob, _missing_quote, _low_oi, _market_closed, _before_open,
+                                   _calendar_error])
+def test_a_latch_with_a_floor_or_window_failure_beside_it_is_no_shadow_unit(w, setup):
+    setup(w)
+    _halt(w)
+    out, code = w.run("open", "--decision", w.decision())
+    assert code == 1 and "latch" in out["codes"] and len(out["codes"]) > 1 and "shadow" not in out
+    assert shadows(w) == []
+
+
+def test_a_latch_with_a_held_unit_beside_it_is_no_shadow_unit(w):
+    w.seed()
+    _halt(w)
+    out, code = w.run("open", "--decision", w.decision())
+    assert code == 1 and "already_held" in out["codes"] and shadows(w) == []
+
+
+def test_a_dry_run_keeps_no_shadow_unit(w):
+    _halt(w)
+    out, code = w.run("open", "--decision", w.decision(), "--dry")
+    assert code == 1 and out["codes"] == ["latch"] and out["shadow"] == {"written": False, "reason": "dry"}
+    assert shadows(w) == [] and w.payloads("refusal")[-1]["dry"] is True
+
+
+def test_the_same_unit_is_not_shadowed_twice_while_the_first_is_open(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    out, code = w.run("open", "--decision", w.decision("two.json"))
+    assert code == 1 and out["shadow"] == {"written": False, "reason": "already_shadowed", "unit": SPY_KEY}
+    assert len(shadows(w)) == 1 and len(w.payloads("refusal")) == 2
+
+
+def test_a_shadow_unit_sends_no_order_and_makes_no_order_fill_or_decision_record(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    w.run("open", "--decision", w.decision("b.json", long_strike=700, short_strike=705, limit_net=4.5,
+                                           target_net=4.8, stop_net=4.0))
+    w.run("refresh")
+    w.run("status", "--mark")
+    assert w.client.submitted == [] and w.client.orders == {}
+    assert {r["kind"] for r in w.records()} <= {"refusal", "note"}
+    assert w.payloads("decision") == [] and w.payloads("order") == [] and w.payloads("fill") == []
+    assert w.state().units == () and w.state().pending == () and w.state().orders_today == 0
+
+
+def test_the_pot_reads_nothing_of_a_shadow_unit_for_any_real_figure(w):
+    key = w.seed(qty=1, entry=0.8)
+    w.mark(key, 0.9)
+    base = list(Ledger(w.ledger_path))
+    _halt(w)
+    w.pair(700, 705, "2.90", "1.20")
+    w.run("open", "--decision", w.decision("b.json", long_strike=700, short_strike=705, limit_net=1.5,
+                                           target_net=3.0, stop_net=1.0, exit_by="2027-01-14"))
+    w.run("refresh")
+    assert shadows(w) and any(m.get("shadow") for m in w.notes("marks"))
+    full = [r for r in Ledger(w.ledger_path) if not (r["kind"] == "note" and r["payload"].get("latch"))]
+    bare = []
+    for r in full:
+        p = r["payload"]
+        if r["kind"] == "note" and p.get("msg") == "shadow_open":
+            continue
+        if r["kind"] == "note" and p.get("msg") == "marks":
+            p = {**p, "shadow": {}}
+        if r["kind"] == "refusal":
+            continue
+        bare.append({**r, "payload": p})
+    with_shadow = spot.compute(full, CFG, w.clock.t)
+    without = spot.compute(bare, CFG, w.clock.t)
+    for f in ("cash", "free_cash", "equity", "equity_basis", "day_start_equity", "loss_today", "stop_today", "peak",
+              "drawdown_pct", "derisk", "open_spread_risk_usd", "units", "pending"):
+        assert getattr(with_shadow, f) == getattr(without, f), f
+    assert with_shadow.governor_state()["spreads"] == {key: 1}
+    assert len(base) < len(full)
+
+
+def test_refresh_marks_an_open_shadow_unit_beside_the_real_ones_from_the_same_quotes(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    r, code = w.run("refresh")
+    assert code == 0 and r["marks"]["written"] is True and r["marks"]["units"] == {}
+    (m,) = w.notes("marks")
+    assert m["units"] == {} and set(m["shadow"]) == {SPY_KEY}
+    e = m["shadow"][SPY_KEY]
+    assert e["value"] == pytest.approx(0.8) and e["basis"] == "quote" and "ended" not in e
+    assert e["long_mid"] == pytest.approx(2.0) and e["short_mid"] == pytest.approx(1.2)
+    w.set_quotes(SPY_LONG, "2.98", "3.02")
+    w.run("status", "--mark")                                     # status --mark marks them too
+    assert w.notes("marks")[-1]["shadow"][SPY_KEY]["value"] == pytest.approx(1.8)
+
+
+def test_a_real_unit_and_a_shadow_unit_are_marked_in_the_same_note_in_their_own_parts(w):
+    key = w.seed(qty=1, entry=0.8)
+    _halt(w)
+    w.pair(700, 705, "2.90", "1.20")
+    w.run("open", "--decision", w.decision("b.json", long_strike=700, short_strike=705, limit_net=1.5,
+                                           target_net=3.0, stop_net=1.0))
+    other = "SPY|2027-01-15|call|700|705"
+    w.run("status", "--mark")
+    m = w.notes("marks")[-1]
+    assert set(m["units"]) == {key} and set(m["shadow"]) == {other}
+    assert m["shadow"][other]["value"] == pytest.approx(1.7)
+    assert w.state().units[0].last_mark == Decimal("0.8")
+
+
+def test_a_shadow_unit_with_no_fresh_quote_keeps_its_last_mark_flagged_stale(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    w.run("refresh")
+    w.set_quotes(SPY_LONG, "2.98", "3.02", age=300)
+    w.run("refresh")
+    e = w.notes("marks")[-1]["shadow"][SPY_KEY]
+    assert e["basis"] == "stale" and e["value"] == pytest.approx(0.8)
+
+
+def test_a_shadow_unit_with_no_quote_and_no_mark_is_left_unmarked(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    w.quote_error = RuntimeError("feed down")
+    r, code = w.run("refresh")
+    assert code == 0 and r["marks"]["written"] is False and r["marks"]["shadow_unmarked"] == [SPY_KEY]
+    assert w.notes("marks") == []
+
+
+def test_a_shadow_unit_ends_by_the_exit_date_rule_of_a_real_unit(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())                    # exit_by 2027-01-14
+    w.clock.t = datetime(2027, 1, 13, 20, 30, tzinfo=UTC)         # the day before: 15:30 New York
+    w.run("refresh")
+    assert "ended" not in w.notes("marks")[-1]["shadow"][SPY_KEY]
+    w.clock.t = datetime(2027, 1, 14, 19, 0, tzinfo=UTC)          # exit day, 14:00 New York: before guard_from
+    w.run("refresh")
+    assert "ended" not in w.notes("marks")[-1]["shadow"][SPY_KEY]
+    w.clock.t = datetime(2027, 1, 14, 20, 20, tzinfo=UTC)         # 15:20 New York: from guard_from
+    w.set_quotes(SPY_LONG, "2.48", "2.52")
+    w.run("refresh")
+    e = w.notes("marks")[-1]["shadow"][SPY_KEY]
+    assert e["ended"] is True and e["ended_reason"] == "exit_by" and e["value"] == pytest.approx(1.3)
+    n = len(w.notes("marks"))
+    w.clock.t = datetime(2027, 1, 14, 20, 40, tzinfo=UTC)
+    r, _ = w.run("refresh")                                       # an ended shadow unit is not marked again
+    assert r["marks"] == {"written": False, "reason": "no_units"} and len(w.notes("marks")) == n
+
+
+def test_a_shadow_unit_whose_exit_day_was_missed_ends_on_the_next_marks(w):
+    _halt(w)
+    w.run("open", "--decision", w.decision())
+    w.clock.t = datetime(2027, 1, 15, 15, 0, tzinfo=UTC)
+    w.run("refresh")
+    e = w.notes("marks")[-1]["shadow"][SPY_KEY]
+    assert e["ended"] is True and e["ended_reason"] == "exit_by"
+
+
+def test_an_ended_shadow_unit_is_no_longer_open_and_the_same_unit_can_be_shadowed_again():
+    def rec(msg, **kw):
+        return {"kind": "note", "payload": {"msg": msg, **kw}}
+
+    recs = [rec("shadow_open", unit="K"), rec("marks", units={}, shadow={"K": {"value": 1.0}}),
+            rec("marks", units={}, shadow={"K": {"value": 1.1, "ended": True}})]
+    assert cli._open_shadows(recs)[0] == {}
+    recs.append(rec("shadow_open", unit="K"))
+    open_, last = cli._open_shadows(recs)
+    assert set(open_) == {"K"} and "K" not in last           # a new life starts with no mark
+
+
+def test_the_shadow_code_changes_no_limit_and_names_no_key():
+    text = (ROOT / "scripts" / "spread_order.py").read_text()
+    assert "shadow_open" in text and "submit_spread(" in text and text.count("submit_spread(") == 1

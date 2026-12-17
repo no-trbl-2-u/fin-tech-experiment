@@ -36,6 +36,17 @@ no resting exit: the session closes a unit with `close` (the guard, chunk 43.10,
   refresh      writes what Alpaca did to the open orders (fills, finals), then reads both legs of every held unit and
                writes the `marks` note, then compares the ledger's held units with the account's `osp-` fills.
 
+Shadow units (chunk 43.14, A14, ADR-0069 item 12). A decision `open` refuses ONLY for a limit (the day stop or a latch,
+a per-spread or open-risk room that fits no contract, or a governor refusal whose every reason is one of those) is also
+kept as a `shadow_open` note, after the `refusal` record: the decision, the price it would have been sent at (its
+limit_net, `price_basis` "limit"), the contracts the real rooms would have given (0 when none fits) and a snapshot of
+the pot. Anything else (the floor, the quotes, the window, a bad file, an unreadable ledger, an already held unit) is
+refused and kept as nothing. A shadow unit has no order, no fill and no client order id and is never sent: the pot's
+`compute` reads none of it. `refresh` and `status --mark` mark each open shadow unit in the marks note's `shadow` part
+from the same quotes; it ends on the first marks note at or after `guard_from` on its `exit_by` day (the time the
+guard closes a real unit then) or on any later day, and that note's entry carries `ended` true and `ended_reason`
+`exit_by`: its value is the closing mark. `--dry` keeps no shadow unit. scripts/spread_whatif.py replays them.
+
 Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or a
 failure; 2 a usage error or an unexpected error. Output is one JSON object on stdout. A client exception is named by its
 type only; keys are never read here, put in a record or printed. There is no option for an account, an endpoint or real
@@ -453,26 +464,72 @@ def _previous_marks(records):
     return out
 
 
+def _open_shadows(records):
+    """(open shadow units {key: its shadow_open payload}, the last recorded mark of each {key: entry}). A shadow unit
+    is open from its `shadow_open` note until a marks note's `shadow` part carries it with `ended` true."""
+    open_, last = {}, {}
+    for r in records:
+        p = r["payload"]
+        if r["kind"] != "note":
+            continue
+        if p.get("msg") == "shadow_open" and isinstance(p.get("unit"), str):
+            open_[p["unit"]] = p
+            last.pop(p["unit"], None)
+        elif p.get("msg") == "marks" and isinstance(p.get("shadow"), dict):
+            for k, v in p["shadow"].items():
+                if not isinstance(v, dict):
+                    continue
+                last[k] = v
+                if v.get("ended"):
+                    open_.pop(k, None)
+    return open_, last
+
+
+def _shadow_due(cfg, p, now):
+    """A shadow unit ends by the date rule of a real one: the guard closes a unit from `guard_from` on its exit_by day
+    (and on any later day), so the first marks note then is its closing mark."""
+    exit_by = p.get("exit_by")
+    if not isinstance(exit_by, str):
+        return False
+    day = _ny_date(now).isoformat()
+    return day > exit_by or (day == exit_by and now.astimezone(NY).time() >= cfg.guard_from)
+
+
 def _write_marks(d, cfg, ledger, ledger_path, state, now):
-    """Read both legs of every held unit and write one `marks` note. A unit with no fresh pair of quotes keeps its last
-    mark with basis `stale`; one with no mark ever is left out (nothing to book). Returns a summary dict."""
-    if not state.units:
+    """Read both legs of every held unit and of every open shadow unit and write one `marks` note. A unit with no
+    fresh pair of quotes keeps its last mark with basis `stale`; one with no mark ever is left out (nothing to book).
+    The `units` part is the real units; the `shadow` part is the shadow units, which nothing real reads. Returns a
+    summary dict."""
+    records = _records(ledger, cfg)
+    shadows, shadow_last = _open_shadows(records)
+    if not state.units and not shadows:
         return {"written": False, "reason": "no_units"}
     units = {u.key: (u.net_side, u.long_symbol, u.short_symbol, u.width) for u in state.units}
-    symbols = sorted({s for v in units.values() for s in v[1:3]})
+    shadow_units = {k: (p["net_side"], p["long_symbol"], p["short_symbol"], Decimal(str(p["width"])))
+                    for k, p in shadows.items()}
+    symbols = sorted({s for v in list(units.values()) + list(shadow_units.values()) for s in v[1:3]})
     got, err = {}, None
     try:
         got = d.leg_quotes(symbols, now)
     except Exception as e:
         err = type(e).__name__
-    mu = qmod.marks_units(cfg, units, got, now, _previous_marks(_records(ledger, cfg)))
+    mu = qmod.marks_units(cfg, units, got, now, _previous_marks(records)) if units else {}
     booked = {k: v for k, v in mu.items() if v.get("value") is not None}
     unmarked = sorted(set(mu) - set(booked))
-    out = {"written": False, "units": booked, "unmarked": unmarked, **({"quotes_error": err} if err else {})}
-    if not booked:
+    ms = qmod.marks_units(cfg, shadow_units, got, now, shadow_last) if shadow_units else {}
+    shadow_booked, shadow_unmarked = {}, []
+    for k, v in ms.items():
+        ended = _shadow_due(cfg, shadows[k], now)
+        if v.get("value") is None and not ended:
+            shadow_unmarked.append(k)
+            continue
+        shadow_booked[k] = {**v, **({"ended": True, "ended_reason": "exit_by"} if ended else {})}
+    out = {"written": False, "units": booked, "unmarked": unmarked, "shadow": shadow_booked,
+           "shadow_unmarked": sorted(shadow_unmarked), **({"quotes_error": err} if err else {})}
+    if not booked and not shadow_booked:
         return {**out, "reason": "no_marks"}
-    out["written"] = _note(ledger, "marks", {"broker": cfg.broker, "at": _stamp(now), "units": booked, "shadow": {}},
-                           ledger_path)
+    out["written"] = _note(ledger, "marks", {"broker": cfg.broker, "at": _stamp(now), "units": booked,
+                                             "shadow": shadow_booked}, ledger_path)
     return out
 
 
@@ -578,6 +635,43 @@ def _check_exit_by(d, dd, now, reasons):
         reasons.add("exit_by_late", f"exit_by {dd.exit_by} is after the last market day before the expiry ({last})")
 
 
+# What the governor says when a spread is refused for a limit alone (the rooms, the day stop, the drawdown halt).
+LIMIT_REASONS = ("exceeds spread_max_loss_pct", "exceeds spread_open_risk_pct", "exceeds the pot's free cash",
+                 "daily loss stop reached", "drawdown halt")
+
+
+def _shadow_open(a, ledger, cfg, state, now, r, dd, facts, qty):
+    """Keep a decision refused only for a limit as a shadow unit: one `shadow_open` note. It is no order: nothing is
+    sent, no client order id is made, and the pot's compute reads none of it. Returns what was done, for the output."""
+    if a.dry:
+        return {"written": False, "reason": "dry"}
+    open_, _last = _open_shadows(_records(ledger, cfg))
+    if dd.key in open_:
+        return {"written": False, "reason": "already_shadowed", "unit": dd.key}
+    sid = f"shadow-{state.session_date}-{uuid.uuid4().hex[:8]}"
+    body = {"broker": cfg.broker, "msg": "shadow_open", "shadow_id": sid, "unit": dd.key,
+            "underlying": dd.underlying, "expiry": dd.expiry.isoformat(), "right": dd.right,
+            "long_symbol": dd.long_symbol, "short_symbol": dd.short_symbol, "long_strike": float(dd.long_strike),
+            "short_strike": float(dd.short_strike), "width": float(dd.width), "net_side": dd.kind, "qty": qty,
+            "limit_net": float(dd.limit_net), "entry_net": float(dd.limit_net), "price_basis": "limit",
+            "max_loss_per_contract": float(dd.max_loss_per_contract), "target_net": float(dd.target_net),
+            "stop_net": float(dd.stop_net), "exit_by": dd.exit_by.isoformat(), "refused_for": r.codes,
+            "reasons": r.messages, "decision": dd.record(), "quotes": facts, "at": _stamp(now),
+            "pot": {"session_date": state.session_date, "cash": _plain(state.cash), "equity": _plain(state.equity),
+                    "free_cash": _plain(state.free_cash), "open_spread_risk_usd": _plain(state.open_spread_risk_usd),
+                    "day_start_equity": _plain(state.day_start_equity), "loss_today": _plain(state.loss_today),
+                    "derisk": state.derisk, "halt_latched": state.halt_latched, "stop_today": state.stop_today}}
+    ok = _write(ledger, "note", body, a.ledger)
+    return {"written": ok, "shadow_id": sid, "unit": dd.key, "qty": qty, "entry_net": dd.limit_net}
+
+
+def _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, qty):
+    """The refusal record as always, then the shadow unit. Exit code 1 and no order, as before."""
+    res, code = _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts, **({"qty": qty} if qty else {}))
+    res["shadow"] = _shadow_open(a, ledger, cfg, state, now, r, dd, facts, qty)
+    return res, code
+
+
 def _open(a, d):
     now = d.now()
     cfg, limits, cfg_err = _load_config(d)
@@ -620,13 +714,24 @@ def _open_checked(a, d, now, cfg, limits, ledger, state):
             r.add("already_held", f"{dd.key} is already held: a unit is never added to")
         elif any(p.unit == dd.key for p in state.pending):
             r.add("already_held", f"{dd.key} has an opening order that is not final")
-    if r:
+    latch_items = None
+    if r and dd is not None and r.codes == ["latch"]:
+        # refused only for a latch: read the rest (the exit date, the quotes, the floor) so that, if all is well, the
+        # decision is kept as a shadow unit with a price. A failure there is a plain refusal, the latch included.
+        latch_items, r = r.items, Reasons()
+    elif r:
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, err=derr)
 
     _check_exit_by(d, dd, now, r)
     facts = _check_legs(d, cfg, dd, now, r)
     if r:
+        r.items = (latch_items or []) + r.items
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts)
+    if latch_items is not None:
+        r.items = latch_items
+        qty = dec.size_spread(dd, state.equity, state.open_spread_risk_usd, state.free_cash, cfg,
+                              float(_factor(limits, state)))
+        return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, qty)
 
     f = _factor(limits, state)
     qty = dec.size_spread(dd, state.equity, state.open_spread_risk_usd, state.free_cash, cfg, float(f))
@@ -635,13 +740,15 @@ def _open_checked(a, d, now, cfg, limits, ledger, state):
                           f"${dd.max_loss_per_contract}, equity ${state.equity:.2f}, open risk "
                           f"${state.open_spread_risk_usd:.2f}, free cash ${state.free_cash:.2f}"
                           + (" (rooms halved under de-risk)" if state.derisk else ""))
-        return _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts)
+        return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, 0)
 
     gs = state.governor_state()
     verdict = governor.check_spread(dd.order(qty, "open"), gs, limits)
     if not verdict.allowed:
         for w in verdict.reasons:
             r.add("governor", w)
+        if all(any(m in w for m in LIMIT_REASONS) for w in verdict.reasons):
+            return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, qty)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts, qty=qty)
 
     coid = f"{cfg.prefix}{state.session_date}-{state.orders_today + 1}-{uuid.uuid4().hex[:8]}"
