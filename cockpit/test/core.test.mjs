@@ -52,7 +52,7 @@ test("core.js touches no network, no clock, no DOM", () => {
 test("A3: every fixture order is on one track; a leg rides with its parent", () => {
   const by = core.attribute(orders);
   assert.deepEqual(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.map((o) => o.symbol + ":" + o.side)])), {
-    etf: ["QQQ:buy", "QQQ:buy"], stock: ["AAL:buy", "DAL:buy"], crypto: ["BTC/USD:buy", "BTC/USD:sell", "ETH/USD:buy", "ETH/USD:sell"], unknown: [],
+    etf: ["QQQ:buy", "QQQ:buy"], stock: ["AAL:buy", "DAL:buy"], crypto: ["BTC/USD:buy", "BTC/USD:sell", "ETH/USD:buy", "ETH/USD:sell"], options: [], unknown: [],
   });
   assert.equal(by.stock[0].legs.length, 2, "legs stay on the parent");
   const total = Object.values(by).reduce((n, v) => n + v.length, 0);

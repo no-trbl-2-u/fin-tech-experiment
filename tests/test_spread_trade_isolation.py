@@ -118,14 +118,17 @@ SHARED_CARRIERS = {
     "engine/alpaca_adapter.py": {"submit_spread", "spread_units_by_prefix", "spread_request_fields"},
     "engine/broker.py": set(),          # the plain broker interface: holds no spread function, named in the spec's carrier list
 }
-# Plans 38 and 41 give the weekly review and the cockpit their own named readers of this pot. The weekly review's is the one
-# file below (plan 38, the options chunk; the owner's call of 2026-12-17, ADR-0069): it reads the pot's ledger and day files
+# Plans 38 and 41 give the weekly review and the cockpit their own named readers of this pot. The weekly review's is one
+# file (plan 38, the options chunk; the owner's call of 2026-12-17, ADR-0069): it reads the pot's ledger and day files
 # read only and adds the week up as a fourth track. It imports only the pot's config and state modules (never an order
 # script, the adapter, a quote or decision module) and writes nothing; tests/test_weekly_review.py pins that. The cockpit's
-# reader is not written yet: when it is, its file is added here with the owner's call that allows it, and a test beside it.
+# (plan 41, the options chunks) take the pot's numbers through its config loader, or name its ledger branch to read it.
 WEEKLY_OPTIONS_READER = {"scripts/weekly/options_track.py":
                          "the weekly review adds the pot's week up as its fourth track, read only (plan 38, ADR-0069)"}
-NAMED_READERS_OF_THE_POT = tuple(WEEKLY_OPTIONS_READER)
+COCKPIT_OPTIONS_READERS = {
+    "scripts/cockpit_limits.py": "plan 41: the cockpit's limits file takes the pot's numbers through its config loader only (tests/test_cockpit_limits_isolation.py)",
+}
+NAMED_READERS_OF_THE_POT = {**WEEKLY_OPTIONS_READER, **COCKPIT_OPTIONS_READERS}
 
 # What names the pot: its code, data and results folders, ledger branch, broker, config, scripts, skill, session notes and
 # client order id prefix. "spread_*" scripts are matched by name, so a bid-ask "half_spread_bps" is not flagged.
@@ -221,8 +224,8 @@ READER_MAY_IMPORT = {"engine.spreadtrade.config", "engine.spreadtrade.pot"}
 
 
 def test_the_named_readers_import_only_the_pots_config_and_state_and_name_no_other_pot_path_to_write_or_send():
-    assert set(NAMED_READERS_OF_THE_POT) == {"scripts/weekly/options_track.py"} and all(WEEKLY_OPTIONS_READER.values())
-    for name in NAMED_READERS_OF_THE_POT:
+    assert set(WEEKLY_OPTIONS_READER) == {"scripts/weekly/options_track.py"} and all(NAMED_READERS_OF_THE_POT.values())
+    for name in WEEKLY_OPTIONS_READER:
         src = (ROOT / name).read_text(encoding="utf-8")
         mods = imported_modules(src)
         spread = {m for m in mods if m.split(".")[:2] == ["engine", "spreadtrade"]}
@@ -232,6 +235,21 @@ def test_the_named_readers_import_only_the_pots_config_and_state_and_name_no_oth
                     or (m.startswith("scripts.") and m.split(".")[1] in POT_SCRIPT_MODULES)
                     or m in ("engine.alpaca_adapter", "engine.broker", "engine.ledger", "engine.ledger_branch", "engine.safety")], name
         assert not re.search(r"scripts[/.]spread_|alpaca_adapter|subprocess|urllib|requests|\.open\(", src), name
+
+
+# What a cockpit reader may import of the pot: its config loader, nothing else. A file that is not Python (the Worker's
+# routes) imports nothing of the engine at all and only names the pot's ledger branch.
+COCKPIT_MAY_IMPORT = {"engine.spreadtrade", "engine.spreadtrade.config"}
+
+
+def test_the_cockpits_readers_take_only_the_pots_config_and_send_nothing():
+    assert set(COCKPIT_OPTIONS_READERS) == {"scripts/cockpit_limits.py"} and all(COCKPIT_OPTIONS_READERS.values())
+    for name in COCKPIT_OPTIONS_READERS:
+        src = (ROOT / name).read_text(encoding="utf-8")
+        assert not re.search(r"scripts[/.]spread_|alpaca_adapter|submit_spread|place_order|submit_order", src), name
+        if name.endswith(".py"):
+            mods = imported_modules(src)
+            assert {m for m in mods if m.split(".")[:2] == ["engine", "spreadtrade"]} <= COCKPIT_MAY_IMPORT, name
 
 
 def test_the_other_track_list_is_not_vacuous_and_leaves_out_the_pot():

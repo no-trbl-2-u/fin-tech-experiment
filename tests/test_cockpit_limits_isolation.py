@@ -17,10 +17,11 @@ SCRIPT = ROOT / "scripts" / "cockpit_limits.py"
 COMMITTED = ROOT / "cockpit" / "public" / "limits.json"
 
 # Every module the script imports, exactly. A new import fails the guard until this list is changed on purpose.
-# The two day-trading packages appear only as their config module; engine.governor and engine.slice are the account
-# limits and the daily ETF slice's two constants.
+# The three pot packages (stock, crypto, options spread) appear only as their config module; engine.governor and
+# engine.slice are the account limits and the daily ETF slice's two constants.
 ALLOWED_IMPORTS = {"argparse", "dataclasses", "json", "sys", "datetime", "decimal", "pathlib",
-                   "engine.governor", "engine.slice", "engine.cryptotrade.config", "engine.daytrade.config"}
+                   "engine.governor", "engine.slice", "engine.cryptotrade.config", "engine.daytrade.config",
+                   "engine.spreadtrade.config"}
 BANNED_ROOTS = {"requests", "urllib", "urllib3", "http", "socket", "ssl", "alpaca", "httpx", "aiohttp", "subprocess",
                 "shutil", "os"}
 BANNED_ENGINE = {"engine.alpaca_adapter", "engine.broker", "engine.ledger", "engine.ledger_branch", "engine.safety",
@@ -40,8 +41,8 @@ def imported(tree):
             if n.module == "engine":
                 out |= {f"engine.{a.name}" for a in n.names}
             elif n.module:
-                out |= {f"{n.module}.{a.name}" for a in n.names} if n.module in ("engine.daytrade",
-                                                                                 "engine.cryptotrade") else {n.module}
+                out |= {f"{n.module}.{a.name}" for a in n.names} if n.module in ("engine.daytrade", "engine.cryptotrade",
+                                                                                 "engine.spreadtrade") else {n.module}
     return out
 
 
@@ -62,10 +63,10 @@ def violations(source):
     for m in sorted(mods):
         if m.split(".")[0] in BANNED_ROOTS or m in BANNED_ENGINE:
             bad.append(f"broker, network or writer module: {m}")
-        if re.match(r"(scripts\.)?(daytrade|crypto)_\w+", m) or (
-                m.startswith(("engine.daytrade.", "engine.cryptotrade."))
-                and m not in ("engine.daytrade.config", "engine.cryptotrade.config")):
-            bad.append(f"day-trading module beyond its config: {m}")
+        if re.match(r"(scripts\.)?(daytrade|crypto|spread)_\w+", m) or (
+                m.startswith(("engine.daytrade.", "engine.cryptotrade.", "engine.spreadtrade."))
+                and m not in ("engine.daytrade.config", "engine.cryptotrade.config", "engine.spreadtrade.config")):
+            bad.append(f"pot module beyond its config: {m}")
     # the output path: one constant, cockpit/public/limits.json, and the only write goes to it
     outs = [n for n in tree.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "OUT"
                                                                       for t in n.targets)]
@@ -117,10 +118,10 @@ def test_the_script_stays_inside_its_exception():
     assert imported(ast.parse(source)) == ALLOWED_IMPORTS
 
 
-def test_it_reads_the_two_tracks_only_through_their_config_modules():
+def test_it_reads_the_three_pots_only_through_their_config_modules():
     mods = imported(ast.parse(SCRIPT.read_text(encoding="utf-8")))
-    assert {m for m in mods if m.startswith(("engine.daytrade", "engine.cryptotrade"))} == {
-        "engine.daytrade.config", "engine.cryptotrade.config"}
+    assert {m for m in mods if m.startswith(("engine.daytrade", "engine.cryptotrade", "engine.spreadtrade"))} == {
+        "engine.daytrade.config", "engine.cryptotrade.config", "engine.spreadtrade.config"}
 
 
 def test_the_guard_goes_red_on_planted_bad_sources():
@@ -129,6 +130,9 @@ def test_the_guard_goes_red_on_planted_bad_sources():
         "pot import": "import engine.daytrade.pot\n",
         "pot import, from form": "from engine.cryptotrade import pot\n",
         "from engine import daytrade": "from engine import daytrade\n",
+        "options pot import": "import engine.spreadtrade.pot\n",
+        "options pot, from form": "from engine.spreadtrade import pot, decision\n",
+        "options order script": "import scripts.spread_order\n",
         "order script": "import scripts.daytrade_order\n",
         "crypto script": "from scripts import crypto_ledger\nimport crypto_order\n",
         "broker": "from engine import alpaca_adapter\n",

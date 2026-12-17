@@ -215,6 +215,26 @@ def test_each_ledger_is_a_whole_hash_chain_of_its_track(track, broker, prefix, t
     assert want <= kinds
 
 
+def test_the_options_ledger_is_a_whole_hash_chain_of_the_pot_and_its_fills_are_the_brokers(tmp_path):
+    """Spec 43's pot, in the shapes of plan 43 "Record shapes": the same history as orders-options.json (opts chunk)."""
+    path = FIX / "ledger-options.jsonl"
+    recs = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    assert [r["seq"] for r in recs] == list(range(1, len(recs) + 1))
+    copy = tmp_path / "ledger.jsonl"
+    shutil.copy(path, copy)
+    ok, bad = ledger_mod.Ledger(str(copy)).verify()
+    assert ok, f"options ledger fails at seq {bad}"
+    assert all(r["payload"]["broker"] == "alpaca_paper_osp" for r in recs)
+    assert all(r["payload"]["client_order_id"].startswith("osp-") for r in recs if r["kind"] in ("order", "fill"))
+    parents = {o["client_order_id"]: o for o in json.loads((FIX / "orders-options.json").read_text(encoding="utf-8"))}
+    assert all(o["order_class"] == "mleg" and len(o["legs"]) == 2 for o in parents.values())
+    fills = [r["payload"] for r in recs if r["kind"] == "fill"]
+    assert sorted(f["client_order_id"] for f in fills) == sorted(c for c, o in parents.items() if float(o["filled_qty"]) > 0)
+    for f in fills:
+        assert f["qty"] == float(parents[f["client_order_id"]]["filled_qty"])
+    assert all(p["asset_class"] == "us_option" for p in json.loads((FIX / "positions-options.json").read_text(encoding="utf-8")))
+
+
 def test_the_ledgers_fills_are_the_brokers_fills():
     """Each ledger fill is a filled broker order (or a bracket leg) with the same quantity and price."""
     flat = {}

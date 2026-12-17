@@ -6,8 +6,8 @@
 
 The cockpit page shows each limit beside its value now. No limit is typed here: every number comes through the
 engine's own loaders, engine.governor.load_limits and governor.drawdown_limits (config/limits.yaml),
-engine.slice (the daily ETF slice's start, VIRTUAL_USD), engine.daytrade.config.load (config/daytrade.yaml) and engine.cryptotrade.config.load (config/crypto_daytrade.yaml and the
-fees of config/costs.yaml). A test (tests/test_cockpit_limits.py) fails when the committed file is not what a fresh run
+engine.slice (the daily ETF slice's start, VIRTUAL_USD), engine.daytrade.config.load (config/daytrade.yaml), engine.cryptotrade.config.load (config/crypto_daytrade.yaml and the
+fees of config/costs.yaml) and engine.spreadtrade.config.load (config/options_spread.yaml, the options spread pot). A test (tests/test_cockpit_limits.py) fails when the committed file is not what a fresh run
 writes, so a changed limit cannot reach the page unnoticed. Read only on the config: nothing here edits it.
 
 The site deploys from main, so the limits shown are main's.
@@ -26,11 +26,13 @@ from engine import governor  # noqa: E402
 from engine import slice as eslice  # noqa: E402
 from engine.cryptotrade import config as crypto_config  # noqa: E402
 from engine.daytrade import config as daytrade_config  # noqa: E402
+from engine.spreadtrade import config as spread_config  # noqa: E402
 
 OUT = ROOT / "cockpit" / "public" / "limits.json"
 SOURCES = {"account": "config/limits.yaml", "drawdown": "config/limits.yaml (ADR-0038)",
            "etf": "engine/slice.py (VIRTUAL_USD, BROKER)",
-           "stock": "config/daytrade.yaml", "crypto": "config/crypto_daytrade.yaml and config/costs.yaml"}
+           "stock": "config/daytrade.yaml", "crypto": "config/crypto_daytrade.yaml and config/costs.yaml",
+           "options": "config/options_spread.yaml"}
 
 
 def _plain(v):
@@ -48,16 +50,17 @@ def _cfg(cfg):
     return {f.name: _plain(getattr(cfg, f.name)) for f in dataclasses.fields(cfg)}
 
 
-def build(limits_path=None, daytrade_path=None, crypto_path=None, costs_path=None):
+def build(limits_path=None, daytrade_path=None, crypto_path=None, costs_path=None, options_path=None):
     """The limits as one dict. Each path defaults to the repo's config file; a test passes copies."""
     limits_path = Path(limits_path or governor_limits_path())
     account = governor.load_limits(limits_path)
     dt = daytrade_config.load(path=daytrade_path or daytrade_config.CONFIG_PATH, limits_path=limits_path)
     cdt = crypto_config.load(path=crypto_path or crypto_config.CONFIG_PATH, limits_path=limits_path,
                              costs_path=costs_path or crypto_config.COSTS_PATH)
+    opt = spread_config.load(options_path or spread_config.CONFIG_PATH)
     return {"sources": dict(SOURCES), "account": _plain(account), "drawdown": governor.drawdown_limits(account),
             "etf": {"pot_usd": eslice.VIRTUAL_USD, "broker": eslice.BROKER},
-            "stock": _cfg(dt), "crypto": _cfg(cdt)}
+            "stock": _cfg(dt), "crypto": _cfg(cdt), "options": _cfg(opt)}
 
 
 def governor_limits_path():

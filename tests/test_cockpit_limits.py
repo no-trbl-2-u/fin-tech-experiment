@@ -19,13 +19,14 @@ COMMITTED = ROOT / "cockpit" / "public" / "limits.json"
 
 
 def _fresh_paths(tmp_path):
-    """The three config files copied to a temp folder, as paths for build()."""
+    """The config files copied to a temp folder, as paths for build()."""
     cfg = tmp_path / "config"
     cfg.mkdir()
-    for name in ("limits.yaml", "daytrade.yaml", "crypto_daytrade.yaml", "costs.yaml"):
+    for name in ("limits.yaml", "daytrade.yaml", "crypto_daytrade.yaml", "costs.yaml", "options_spread.yaml"):
         shutil.copy(ROOT / "config" / name, cfg / name)
     return {"limits_path": cfg / "limits.yaml", "daytrade_path": cfg / "daytrade.yaml",
-            "crypto_path": cfg / "crypto_daytrade.yaml", "costs_path": cfg / "costs.yaml"}
+            "crypto_path": cfg / "crypto_daytrade.yaml", "costs_path": cfg / "costs.yaml",
+            "options_path": cfg / "options_spread.yaml"}
 
 
 def test_committed_file_equals_a_fresh_run():
@@ -54,6 +55,13 @@ def test_the_file_carries_every_limit_the_loaders_return():
     assert got["crypto"]["pot_usd"] == cc.load().pot_usd
     assert got["crypto"]["client_order_id_prefix"] == "cdt-"
     assert got["crypto"]["fee_taker_bps"] == cc.load().fee_taker_bps
+    from engine.spreadtrade import config as sc
+    spot = sc.load()
+    assert got["options"]["pot_usd"] == spot.pot_usd
+    assert got["options"]["prefix"] == "osp-" and got["options"]["broker"] == spot.broker
+    assert got["options"]["spread_max_loss_pct"] == spot.spread_max_loss_pct
+    assert got["options"]["spread_open_risk_pct"] == spot.spread_open_risk_pct
+    assert got["options"]["etfs"] == list(spot.etfs)
     # a time of day is text, a tuple is a list: the file is plain JSON
     assert got["stock"]["flat_by"] == "15:50"
     assert isinstance(got["crypto"]["stablecoins"], list)
@@ -87,6 +95,18 @@ def test_a_changed_pot_config_makes_the_file_differ(tmp_path, name, old, new):
     assert old in text
     p.write_text(text.replace(old, new, 1), encoding="utf-8")
     assert cockpit_limits.render(cockpit_limits.build(**paths)) != COMMITTED.read_text(encoding="utf-8")
+
+
+def test_a_changed_options_pot_config_makes_the_file_differ(tmp_path):
+    """The options spread pot's numbers are read through its own loader: a changed dial (a temp copy) moves the file."""
+    paths = _fresh_paths(tmp_path)
+    p = paths["options_path"]
+    text = p.read_text(encoding="utf-8")
+    assert "spread_max_loss_pct: 5 " in text
+    p.write_text(text.replace("spread_max_loss_pct: 5 ", "spread_max_loss_pct: 4 ", 1), encoding="utf-8")
+    changed = cockpit_limits.render(cockpit_limits.build(**paths))
+    assert changed != COMMITTED.read_text(encoding="utf-8")
+    assert json.loads(changed)["options"]["spread_max_loss_pct"] == 4.0
 
 
 def test_check_mode_fails_on_a_stale_file(tmp_path):
