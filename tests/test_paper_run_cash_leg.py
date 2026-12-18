@@ -221,3 +221,36 @@ def test_a_bil_position_of_the_daytrade_pot_is_not_the_daily_slices(env, monkeyp
     sl = notes(env, "slice_state")[-1]["slice"]
     assert sl["ok"] is True and sl["positions"]["BIL"] == pytest.approx(10.0)
     assert all(s[3] <= 10.0 + 1e-9 for s in t.submitted if s[1] == "BIL" and s[2] == "sell")
+
+
+def _real_limits_env(env, peak=None):
+    import shutil
+    shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config", "limits.yaml"),
+                env / "limits.yaml")
+    (env / "p").mkdir(exist_ok=True)
+    if peak:
+        Ledger(env / "p" / "ledger.jsonl").append("note", {"msg": "safety_peak", "peak_equity": peak})
+
+
+def _refusals(env):
+    return [r["payload"] for r in Ledger(env / "p" / "ledger.jsonl") if r["kind"] == "refusal"]
+
+
+def test_23_5_derisk_caps_the_bil_leg_at_the_exposure_factor_and_the_governor_allows_every_order(env):
+    # The real limits file and the real governor: 2,400 peak, 2,000 equity is 16.7% down, so the run is de-risked.
+    # The rule's 25% is cut to 12.5%; BIL would be 87.5% but the governor refuses a buy over 50% of equity.
+    _real_limits_env(env, peak=2400.0)
+    t = FakeTrading(equity=2000.0)
+    assert go(env, "--rules", str(env / "rules.yaml"), "--cash-symbol", "BIL", "--submit", trading=t) == 0
+    d = decision(env)
+    assert d["targets"]["SPY"] == pytest.approx(0.125) and d["targets"]["BIL"] <= 0.5 + 1e-9
+    assert {s[0] for s in sent(t)} == {"SPY", "BIL"} and _refusals(env) == []
+
+
+def test_23_5_an_ordinary_run_keeps_the_whole_unused_share_in_bil(env):
+    _real_limits_env(env, peak=2000.0)
+    t = FakeTrading(equity=2000.0)
+    assert go(env, "--rules", str(env / "rules.yaml"), "--cash-symbol", "BIL", "--submit", trading=t) == 0
+    d = decision(env)
+    assert d["targets"]["SPY"] == pytest.approx(0.25) and d["targets"]["BIL"] == pytest.approx(0.75)
+    assert _refusals(env) == []
