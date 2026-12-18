@@ -2,7 +2,7 @@
 
   python3 scripts/daily_paper_run.py --experiment 0001 [--strategy buyhold|trend] [--symbol SPY]
                                      [--rules config/paper_rules.yaml]
-                                     [--ledger results/paper/ledger.jsonl] [--submit]
+                                     [--ledger results/paper/ledger.jsonl] [--cash-symbol BIL] [--submit]
 
 Default is a DRY RUN: bars are fetched and read-only account state is read, intended orders are
 printed and logged as a decision, nothing is sent. Orders are sent only with --submit, only to the
@@ -23,6 +23,13 @@ exit code. The first submit run writes the slice's starting-cash note (2,000 USD
 Orders whose client order id starts with "dt-" (the day-trading track's, ADR-0048, 35.3) are taken out of every
 account read the run makes (engine.dt_filter): the run never counts, sells or cancels one, and with none in the
 account it reads exactly what it always read.
+--cash-symbol BIL (23.5, ADR-0043) holds the share the rule does not use in that fund: the rule is wrapped in
+`Rotate(rule, "BIL")`, bars and a price are read for both symbols (one asset class, us_equity: the run's legs are a
+list, so spec 20's stage 3 can add a class per symbol), and the sleeve stays the virtual slice, so the BIL leg is at
+most its unused part. Sells go before buys. A BIL price that cannot be read (no bar, a failed read, a stale bar)
+drops the BIL leg only, with the reason on the output and in a `cash_leg_dropped` note; the rule's own leg still goes
+out, and a held BIL position with no price is left unordered, never a stop. Without the flag the run is exactly as
+before. The flag is a run flag, never a key of config/paper_rules.yaml, so it is not part of a rule's identity.
 --repair-starting-cash (31.9) is a one-time repair, never with --submit and never on the schedule: it reads the
 broker's order for each order in the ledger and its cash, and writes the starting-cash note (`repair: true`) on a
 ledger that has fills and no note only when every fill matches the broker's; otherwise it refuses (exit 2) and
@@ -54,7 +61,7 @@ from engine.reconcile import reconcile, record_starting_cash, repair_starting_ca
 from engine.safety import Safety  # noqa: E402
 from engine.slice import ledger_fills, slice_state  # noqa: E402
 from engine.stop import is_stopped  # noqa: E402
-from engine.strategies import BuyAndHold, Context, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
+from engine.strategies import BuyAndHold, Context, Rotate, TrendSMA, TrendSMAWeekly, floor_qty, weights_to_orders  # noqa: E402
 from engine import paper_rules  # noqa: E402
 from run_backtest import find_experiment  # noqa: E402
 
@@ -123,15 +130,33 @@ def ledger_net_qty(ledger, symbol, broker="alpaca_paper"):
     return net
 
 
+def cash_leg_price(symbol, now, a, data_client, request_builder, env):
+    """23.5: (price, None) of the cash symbol's last completed bar, or (None, reason) when it cannot be read: no
+    bars, a failed read, no completed bar, or a newest bar older than MAX_STALE_DAYS. Never raises for those: the
+    BIL leg is dropped, the rule's own leg is not."""
+    try:
+        vis = ClockGate(recent_bars(symbol, now.date(), a.lookback_days, a.feed, data_client, request_builder,
+                                    env, now=now)).visible(now)
+    except (FetchError, DataError) as e:
+        return None, f"no price for {symbol}: {e}"
+    if not vis:
+        return None, f"no price for {symbol}: no completed bars"
+    if (et_date(now) - vis[-1].date).days > MAX_STALE_DAYS:
+        return None, f"newest completed bar of {symbol} is {vis[-1].date}, older than {MAX_STALE_DAYS} days"
+    return vis[-1].close, None
+
+
 def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client, request_builder, env, out,
-                         open_sells=None):
+                         open_sells=None, cash_symbol=None, cash_price=None):
     """P4-B, D56: a symbol the account holds that the rule does not name. The run only ever sells the ledger's
     own net quantity (buy fills minus sell fills) of a long position, priced from its own last completed bar
     (stale beyond MAX_STALE_DAYS refuses), so the rule's weight of 0 sells that much. A symbol the ledger has no
     net quantity in, a short, a crypto pair, and any holding beyond the ledger's net are left alone and noted
     by name. A sellable one with no price stops the run, naming it. `open_sells` is the rest of this account's
     sell orders still open at the broker, by symbol: those shares are already spoken for, so the sell is sized to
-    min(held, max(0, net - open sell)) and the send-time cap (held minus open sells) can never exceed it."""
+    min(held, max(0, net - open sell)) and the send-time cap (held minus open sells) can never exceed it.
+    `cash_symbol` (23.5) is a leg of this run, not an other holding: it is priced by `cash_price` and capped the
+    same way, and with no price (None) it is dropped from `positions` and noted, never a stop."""
     open_sells = open_sells or {}
     def leave(sym, msg, text, **extra):
         out(f"holding {sym} {text}")
@@ -154,17 +179,24 @@ def price_other_holdings(ledger, positions, symbol, prices, a, now, data_client,
             del positions[sym]
             continue
         held = positions[sym]
-        try:
-            vis = ClockGate(recent_bars(sym, now.date(), a.lookback_days, a.feed, data_client, request_builder,
-                                        env, now=now)).visible(now)
-        except (FetchError, DataError) as e:
-            raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
-        if not vis:
-            raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
-        if (et_date(now) - vis[-1].date).days > MAX_STALE_DAYS:
-            raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
-                          f"{MAX_STALE_DAYS} days")
-        prices[sym] = vis[-1].close
+        if sym == cash_symbol:
+            if cash_price is None:
+                leave(sym, "held_cash_leg_no_price", "has no price: the cash leg is dropped, not ordered")
+                del positions[sym]
+                continue
+            prices[sym] = cash_price
+        else:
+            try:
+                vis = ClockGate(recent_bars(sym, now.date(), a.lookback_days, a.feed, data_client, request_builder,
+                                            env, now=now)).visible(now)
+            except (FetchError, DataError) as e:
+                raise Refused(f"no price for held symbol {sym} (bought by this ledger): {e}")
+            if not vis:
+                raise Refused(f"no price for held symbol {sym} (bought by this ledger): no completed bars")
+            if (et_date(now) - vis[-1].date).days > MAX_STALE_DAYS:
+                raise Refused(f"newest completed bar of held symbol {sym} is {vis[-1].date}, older than "
+                              f"{MAX_STALE_DAYS} days")
+            prices[sym] = vis[-1].close
         cap = min(held, max(0.0, net - open_sells.get(sym, 0.0)))
         if held > cap + 1e-9:
             rest = held - cap
@@ -303,10 +335,16 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         except (OSError, paper_rules.RulesError) as e:
             raise Refused(f"rules file {a.rules}: {e}")
         a.symbol = rules["symbol"]
+    cash_symbol = getattr(a, "cash_symbol", None) or None     # 23.5: a run flag, never a rules key
     try:
         paper_rules.refuse_crypto(a.symbol)     # crypto is simulate only (plan/20, A8)
+        if cash_symbol:
+            paper_rules.refuse_crypto(cash_symbol)      # the legs are one class: us_equity
     except paper_rules.RulesError as e:
         raise Refused(str(e))
+    if cash_symbol == a.symbol:
+        raise Refused(f"--cash-symbol {cash_symbol} is the rule's own symbol; it must differ")
+    legs = (a.symbol,) + ((cash_symbol,) if cash_symbol else ())     # the symbols this run trades (23.5)
     limits = load_limits(a.limits)
     if limits.get("mode") != "paper":
         raise Refused("limits mode is not 'paper'; this script is paper only")
@@ -330,8 +368,14 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         strat = TrendSMAWeekly(a.symbol, a.weeks)
     else:
         strat = TrendSMA(a.symbol, a.months)
+    cash_price, cash_drop = None, None
+    if cash_symbol:
+        cash_price, cash_drop = cash_leg_price(cash_symbol, now, a, data_client, request_builder, env)
+        if cash_drop:
+            out(f"cash leg {cash_symbol} dropped: {cash_drop}; the rule's own leg still goes out")
     flag_clock = SessionClock(last.date, last.date)
-    targets = strat.target_weights(visible, Context(now, month_end_flag(visible, flag_clock),
+    targeter = Rotate(strat, cash_symbol) if cash_symbol else strat
+    targets = targeter.target_weights(visible, Context(now, month_end_flag(visible, flag_clock),
                                                     week_end_flag(visible, flag_clock)))
 
     ledger = Ledger(a.ledger)
@@ -362,20 +406,31 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
 
     derisked = broker.derisk_active(write=bool(a.submit))  # ADR-0038: 15% below the peak, the targets are cut to 50%
     if derisked:
-        targets = safety.scale_targets(targets, True)
+        if cash_symbol:     # the cut applies to the rule's weight; what it frees goes to the cash leg
+            targets = safety.scale_targets({a.symbol: targets[a.symbol]}, True)
+            targets[cash_symbol] = 1.0 - targets[a.symbol]
+        else:
+            targets = safety.scale_targets(targets, True)
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
 
     # ADR-0024: trade as a virtual $2,000 account inside the larger paper balance; ADR-0058 (25.11): that stake
     # compounds, so the orders are sized on the slice's own equity (never above the account's).
     # S5-C: orders still open at the broker count in the position, so a repeat run sizes to zero.
     prices = {a.symbol: last.close}
+    if cash_price is not None:
+        prices[cash_symbol] = cash_price
+    elif cash_symbol:        # no price: the cash leg is dropped, and the rule's own leg is not touched
+        targets.pop(cash_symbol, None)
+        ledger.append("note", {"msg": "cash_leg_dropped", "symbol": cash_symbol, "reason": cash_drop,
+                               "signal_date": last.date.isoformat()})
     pending = broker.open_order_positions(prices)
     account_equity = broker.equity()
     positions = broker.positions(prices)
     held = broker.held_positions()
-    slice_now = note_slice(ledger, broker, a.symbol, last, account_equity, slice_view_of_held(ledger, held), prices)   # S5-A, 24.6
+    slice_now = note_slice(ledger, broker, a.symbol, last, account_equity,
+                           slice_view_of_held(ledger, held), prices)   # S5-A, 24.6
     equity = sizing_equity(slice_now, account_equity)    # refuses on an unreadable slice, before any order
-    for sym in sorted(set(pending) - {a.symbol}):     # open orders in symbols this run does not trade
+    for sym in sorted(set(pending) - set(legs)):     # open orders in symbols this run does not trade
         if abs(pending[sym]) > 1e-9:
             out(f"open order in {sym}, not traded by this run: not counted in sizing")
         if sym in held:
@@ -383,7 +438,8 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         else:
             positions.pop(sym, None)
     price_other_holdings(ledger, positions, a.symbol, prices, a, now, data_client, request_builder, env, out,
-                         open_sells=broker.open_sell_positions(prices))
+                         open_sells=broker.open_sell_positions(prices), cash_symbol=cash_symbol,
+                         cash_price=cash_price)
     # 25.32 (D?paper-dust-floor): no order under the floor; each one left out is said, and kept in the decision.
     floor = float(rules.get("min_order_usd", paper_rules.MIN_ORDER_USD)) if rules else paper_rules.MIN_ORDER_USD
     skipped_small = []
@@ -410,7 +466,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
                                    "intended_orders": [o.to_payload() for o in orders],
                                    "skipped_small": [{"symbol": x["symbol"], "side": x["side"], "qty": x["qty"],
                                                       "notional": round(x["notional"], 2)}
-                                                     for x in skipped_small]})
+                                                     for x in skipped_small],
+                                   **({"cash_symbol": cash_symbol, "cash_leg_dropped": cash_drop}
+                                      if cash_symbol else {})})
     if not submit:
         write_decision()
         out("dry run: nothing sent")
@@ -462,6 +520,9 @@ def main(argv=None, **injected):
     ap.add_argument("--strategy", default="buyhold", choices=["buyhold", "trend", "trend_weekly"])
     ap.add_argument("--symbol", default="SPY")
     ap.add_argument("--rules", help="paper rules YAML (ADR-0030); overrides --strategy/--symbol")
+    ap.add_argument("--cash-symbol", default=None, metavar="SYMBOL",
+                    help="hold the share the rule does not use in this fund, e.g. BIL (23.5, ADR-0043); "
+                         "off by default; a run flag, not a rules key")
     ap.add_argument("--months", type=int, default=10)
     ap.add_argument("--weeks", type=int, default=40)
     ap.add_argument("--feed", default="iex", choices=["iex", "sip"])
