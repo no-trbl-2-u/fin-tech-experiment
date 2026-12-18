@@ -67,7 +67,7 @@ EXISTING = {
     "daytrade-flatten.yml": "cb0e8ebdca0e9334f9e6e6852519724237844efe",
     "daily-sim.yml": "7633df2cd0306532cdc893717a2337c160089787",   # 23.3: --cash-symbol BIL on the fetch list and the run
     "heartbeat.yml": "ca9275e4787855aa8ba437badd8fa5a59b98fa51",
-    "paper-run.yml": "489ce6409e8485399b833e8c2d07e7490dd06681",
+    "paper-run.yml": "305886742f86d11dd84ae7ec87f7a4d43b32609b",   # 23.5: --cash-symbol BIL on the paper session
     "tests.yml": "49e59e8f33073d3b6f85308bb5fcfff9f9c86e46",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
