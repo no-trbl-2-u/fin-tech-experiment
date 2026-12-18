@@ -55,7 +55,7 @@ from engine.broker import Fill, Pending, Rejection  # noqa: E402
 from engine.data import NY, ClockGate, DataError, SessionClock, build_bar, validate_bars  # noqa: E402
 from engine.dt_filter import exclude_daytrade  # noqa: E402
 from engine.fetch import FetchError, fetch_daily_bars  # noqa: E402
-from engine.governor import load_limits  # noqa: E402
+from engine.governor import drawdown_limits, load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.reconcile import reconcile, record_starting_cash, repair_starting_cash, slice_order_ids  # noqa: E402
 from engine.safety import Safety  # noqa: E402
@@ -406,9 +406,11 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
 
     derisked = broker.derisk_active(write=bool(a.submit))  # ADR-0038: 15% below the peak, the targets are cut to 50%
     if derisked:
-        if cash_symbol:     # the cut applies to the rule's weight; what it frees goes to the cash leg
+        if cash_symbol:     # the cut applies to the rule's weight; what it frees goes to the cash leg, but the
+            # governor refuses a buy over derisk_exposure_factor of equity (ADR-0038), BIL included, so the cash
+            # leg is capped at that factor and the rest stays idle cash
             targets = safety.scale_targets({a.symbol: targets[a.symbol]}, True)
-            targets[cash_symbol] = 1.0 - targets[a.symbol]
+            targets[cash_symbol] = min(1.0 - targets[a.symbol], drawdown_limits(limits)["derisk_exposure_factor"])
         else:
             targets = safety.scale_targets(targets, True)
         out("de-risk (ADR-0038): targets cut to 50% until equity is back within 10% of its peak")
