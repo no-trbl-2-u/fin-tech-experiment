@@ -1401,3 +1401,56 @@ def test_a47_a_scored_change_says_helped_is_return_only():
     assert list(c)[-1] == "helped_note"                                 # appended: the other keys keep their order
     unscored = sc.score([line("2026-12-09", QQQ, WEEKLY)], FIVE)["changes"][0]
     assert unscored["helped"] is None and "helped_note" not in unscored
+
+
+# ---- 23.3 (A5): the cash basis beside each return; BIL's series is held to the benchmark's adjustment -----------
+
+def _bil(adjustment="all", **kv):
+    """FIVE on the BIL cash basis, with BIL's series described as forward_sim.py writes it."""
+    f = json.loads(json.dumps(FIVE))
+    f["series"] = {**f["series"], "BIL": series("BIL", adjustment)}
+    f["cash_basis"] = "bil"
+    f.update(kv)
+    return f
+
+
+def test_23_3_a_bil_series_with_the_benchmarks_adjustment_is_accepted_and_the_basis_is_in_the_card():
+    out = sc.score([], _bil())
+    assert out["forward"]["cash_basis"] == "bil"
+    assert "cash_basis_note" not in out["forward"]
+
+
+def test_23_3_a_bil_series_with_another_adjustment_is_refused_like_any_series():
+    for other in ("raw", "split", None):
+        with pytest.raises(sc.ScorecardError) as e:
+            sc.score([], _bil(other))
+        assert str(e.value).startswith("series.BIL") and "benchmark" in str(e.value)
+
+
+def test_23_3_a_file_without_the_key_is_basis_none_and_its_card_is_as_it_was():
+    assert "cash_basis" not in FIVE and "cash_basis" not in sc.score([], FIVE)["forward"]
+    assert sc.cash_basis(FIVE) == "none"
+
+
+def test_23_3_a_fall_back_note_is_carried_word_for_word():
+    note = "basis none for every entry: BIL: no bars file"
+    out = sc.score([], _series(cash_basis_note=note))
+    assert out["forward"]["cash_basis_note"] == note and "cash_basis" not in out["forward"]
+
+
+@pytest.mark.parametrize("bad", ["", "none", 1, None, True, ["bil"]])
+def test_23_3_a_malformed_cash_basis_is_bad_input(bad):
+    with pytest.raises(sc.ScorecardError, match="cash_basis"):
+        sc.score([], _bil(cash_basis=bad))
+
+
+def test_23_3_the_screen_names_the_basis_beside_the_returns(tmp_path, capsys):
+    for n, (fwd_file, word) in enumerate(((_bil(), "cash basis bil"), (FIVE, "cash basis none"))):
+        (tmp_path / str(n)).mkdir()
+        dec, fwd, out = files(tmp_path / str(n), [line("2026-12-04", QQQ, WEEKLY)], fwd_file)
+        assert cli(dec, fwd, out) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert any(word in x and "not comparable" in x for x in lines)
+        returns = [x for x in lines if x.startswith(("loop_scorecard: baseline ", "loop_scorecard: never-change"))
+                   and "%" in x]
+        assert all(f"[{word}]" in x for x in returns)

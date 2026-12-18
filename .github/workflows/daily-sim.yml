@@ -80,7 +80,7 @@ jobs:
           set -e
           mkdir -p data/forward results/forward
           # D70: one list for what is scored and what is fetched: SPY, the rules, and every symbol an AI decision names.
-          SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader --generated config/generated.yaml)
+          SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader --generated config/generated.yaml --cash-symbol BIL)
           fetch() {    # symbol, asset class, file name without .csv
             python scripts/fetch_bars.py --symbol "$1" --asset-class "$2" --start 2025-01-01 \
               --end "$(date -u +%F)" --feed iex --adjustment all --out "data/forward/$3.csv"
@@ -100,7 +100,7 @@ jobs:
           done
           [ -e "data/forward/BTC_USD.csv" ] || fetch BTC/USD crypto BTC_USD || echo "NOTICE: no bars for BTC/USD; a baseline will read no bars."
           python scripts/forward_sim.py --bars-dir data/forward --ai-decisions ai_trader \
-            --generated config/generated.yaml --out "results/forward/$(date -u +%F).json"
+            --generated config/generated.yaml --cash-symbol BIL --out "results/forward/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4
         if: steps.keys.outputs.present == 'true'
         with:
