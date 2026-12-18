@@ -54,6 +54,17 @@ key, so without the flag (or with an empty file) the forward file is byte for by
 scored generated entry is a registry line like any other result, so N counts it.
 Crypto drawdown (plan/27, chunk 27.9): a crypto entry of `results` and the btc-trend baseline row also carry
 `max_drawdown_all_days`, the drawdown of the curve before the cut to the benchmark's dates. Reported only.
+Idle cash in a T-bill fund (plan/23, chunk 23.2; ADR-0043): with --cash-symbol BIL every entry of `results` (the rule
+in force, each candidate, each generated rule, the AI trader's replay) and the shadow hold their idle share in BIL: a rule
+runs as engine.strategies.Rotate(rule, "BIL") through run_multi on {symbol, BIL}, so a rule at 100% holds no BIL; the AI
+trader's targets get the rest of 1 in BIL (`IdleIn`). The benchmark (SPY held) and the fixed baselines hold no idle cash
+and are the same on both bases. The file then has a top-level `cash_basis: "bil"`, just before `costs_used`. One basis for
+the whole file: when BIL's bars cannot serve every forward day (no file, a missing or extra date, another clock, another
+adjustment than the benchmark's), every entry is scored on basis none, there is no `cash_basis`, and `cash_basis_note`
+says why. A crypto pair holds no BIL (another asset class and calendar): with the flag on, a crypto entry is not run,
+with that reason, so no entry of the file is on basis none. The flag never enters a rule (results[].rule and
+engine.loop_log.rule_key are the same). Without the flag the file is byte for byte what it was. BIL's bars come from
+<bars-dir>/BIL.csv like any symbol's; --list-symbols names it when the flag is given.
 Paper simulation only; no orders, no keys.
 """
 import argparse
@@ -79,6 +90,7 @@ from engine.fetch import includes_dividends, meta_path  # noqa: E402
 from engine.governor import load_limits  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.metrics import compare, max_drawdown  # noqa: E402
+from engine.strategies import Rotate  # noqa: E402
 
 FORWARD_START = date(2026, 12, 3)
 CAPITAL = 2000.0
@@ -91,6 +103,19 @@ AI_KIND, AI_LABEL = "ai_trader", "AI trader"    # the AI trader's entry of `resu
 # log/decisions.jsonl on paper-config (2026-12-05), carried forward without change. Fixed here: no file or flag moves it.
 SHADOW_RULE = {"symbol": "QQQ", "strategy": "buyhold", "vol_target": 0.15}
 SHADOW_SINCE = "2026-12-05"
+
+
+class IdleIn:
+    """The AI trader's replay with its idle share in `alt` (23.2): its targets, and `alt` gets the rest of 1 on top of
+    any weight the targets give it. `{}` (cash) is all `alt`. Rotate is this for a one-symbol rule."""
+
+    def __init__(self, inner, alt):
+        self.inner, self.alt = inner, alt
+
+    def target_weights(self, bars, ctx):
+        w = dict(self.inner.target_weights(bars, ctx))
+        w[self.alt] = w.get(self.alt, 0.0) + max(0.0, 1.0 - sum(w.values()))
+        return w
 
 
 def candidates(path, rules_path, generated_path=None):
@@ -136,15 +161,22 @@ def decision_weights(led, curve):
     return out
 
 
-def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False, *, weights=None):
+def _curve(rule, bars, end, limits, costs, pnl=False, keep=None, all_days=False, *, weights=None, cash=None):
     """`_run` of the rule's strategy. A crypto pair runs as crypto, as the btc-trend baseline does (20.6): the run
     steps through every calendar day, then the curve is cut to the dates in `keep` (the benchmark's), so the base
     run and the doubled-cost run both cover exactly those dates. With `all_days`, a crypto rule's answer has one
-    more item at the end: the drawdown of the curve before that cut (27.9)."""
+    more item at the end: the drawdown of the curve before that cut (27.9).
+    `cash`, (symbol, bars) of the cash fund (23.2): the rule runs as Rotate(rule, symbol) through run_multi on
+    {rule's symbol: bars, symbol: its bars}, so its idle share is held in the fund. Never for a crypto pair."""
     crypto = paper_rules.is_crypto(rule["symbol"])
     extra = {"runner": partial(run, asset_class="crypto")} if crypto else {}   # equity keeps `_run`'s own default
-    got = _run(paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"}), bars, end, limits, costs,
-               pnl=pnl, weights=weights, **extra)
+    strategy = paper_rules.build({**rule, "set_on": FORWARD_START, "reason": "-"})
+    if cash is not None:
+        if crypto:
+            raise ValueError(f"{rule['symbol']}: a crypto pair holds no {cash[0]}")
+        strategy, bars = Rotate(strategy, cash[0]), {rule["symbol"]: bars, cash[0]: cash[1]}
+        extra = {"runner": run_multi}
+    got = _run(strategy, bars, end, limits, costs, pnl=pnl, weights=weights, **extra)
     full = _all_days_drawdown(got[0]) if crypto else None
     if crypto and keep is not None:
         got = ([p for p in got[0] if p.date in keep],) + got[1:]
@@ -334,12 +366,13 @@ def _result(rule, label, current, base, curve2, bcurve, bcurve2):
         "realised_pnl": realised, "start_equity": s["start_equity"], "end_equity": s["end_equity"]}
 
 
-def list_symbols(cands, ai_dir=None, bench="SPY"):
+def list_symbols(cands, ai_dir=None, bench="SPY", cash=None):
     """26.6 (D70): the sorted symbols the daily simulation must fetch, from the one place that knows what it scores:
     the benchmark, every rule in `cands` (the rule in force, the candidates, the generated rules) and every symbol
     a decision file in `ai_dir` names, whether or not it is still a candidate. A log that cannot be loaded
-    (no folder, a refused file) adds none: ai_replay says why in ai_trader_note and scores the rules alone."""
-    out = {bench} | {c[0]["symbol"] for c in cands}
+    (no folder, a refused file) adds none: ai_replay says why in ai_trader_note and scores the rules alone.
+    `cash`: the --cash-symbol (23.2), fetched too when given."""
+    out = {bench} | {c[0]["symbol"] for c in cands} | ({cash} if cash else set())
     if ai_dir is not None:
         try:
             out |= {sym for d in ai_trader.load_dir(ai_dir) for sym in d["targets"]}
@@ -403,8 +436,9 @@ def ai_replay(folder, bench, fwd, read, describe):
     return replay, feeds, series, (_left_out(replay, fwd) if replay.unused else None)
 
 
-def score_shadow(read, bcurve, limits, costs):
+def score_shadow(read, bcurve, limits, costs, cash=None):
     """The forward file's `shadow` (18.8): SHADOW_RULE scored from FORWARD_START at the base costs, as a candidate is.
+    `cash`: (symbol, bars) of the cash fund, as for a candidate (23.2), or None.
 
     {rule, label, since, status, ...}: with status "ran", total_return, max_drawdown, fills, refusals and curve on the
     benchmark's dates; otherwise "no bars" and `reason`. It never stops the rules from being scored."""
@@ -421,7 +455,7 @@ def score_shadow(read, bcurve, limits, costs):
         return {**row, "status": "no bars", "reason": f"{sym}: bars file not readable ({type(e).__name__})"}
     if [x.date for x in bars if x.date >= FORWARD_START] != want:
         return {**row, "status": "no bars", "reason": f"{sym}: its forward dates are not the benchmark's"}
-    curve, fills, refusals = _curve(SHADOW_RULE, bars, want[-1], limits, costs)
+    curve, fills, refusals = _curve(SHADOW_RULE, bars, want[-1], limits, costs, cash=cash)
     m = compare(curve, [(p.date, p.equity) for p in bcurve])["strategy"]
     return {**row, "status": "ran", "total_return": m["total_return"], "max_drawdown": m["max_drawdown"],
             "fills": fills, "refusals": refusals, "curve": [[p.date.isoformat(), round(p.equity, 2)] for p in curve]}
@@ -483,8 +517,57 @@ def check_benchmark(bars_dir, bench, now):
         raise ForwardDataError(f"benchmark {bench} has an extra date {d.isoformat()} that is not an XNYS session")
 
 
-def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None):
-    """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out."""
+def cash_refusal(rule, cash):
+    """Why a rule cannot hold its idle share in the fund `cash`, or None (23.2). A crypto pair: another asset class
+    and calendar (the grid refuses such an `out` too). A rule on the fund itself: Rotate needs another symbol."""
+    sym = rule["symbol"]
+    if paper_rules.is_crypto(sym):
+        return (f"{sym}: a crypto pair holds no {cash} (another asset class and calendar), and this file is on the "
+                f"{cash} cash basis; it is scored on basis none, in a run without --cash-symbol")
+    if sym == cash:
+        return f"{sym}: the rule trades the cash fund itself, so its idle share has no other place on the {cash} basis"
+    return None
+
+
+def _on(cash):
+    """The `cash` keyword for a call, only when the run is on a cash basis: off, every call is the one it was."""
+    return {} if cash is None else {"cash": cash}
+
+
+def _basis(res, cash, note):
+    """23.2: `cash_basis` when the run is on the fund, `cash_basis_note` when it was asked for and fell back; neither
+    without the flag. Just before `costs_used`."""
+    if cash is not None:
+        res["cash_basis"] = cash[0].lower()
+    elif note is not None:
+        res["cash_basis_note"] = note
+
+
+def cash_gap(cash, mine, bench_bars, fwd, mine_series, bench_series):
+    """Why the cash fund's bars cannot serve this run, or None (23.2, decision 7). `mine`: its completed bars; `fwd`:
+    the benchmark's forward dates; `*_series`: `price_series` of the fund and of the benchmark. It needs exactly the
+    benchmark's forward dates, the benchmark's clock on each (run_multi sizes on one clock) and the benchmark's
+    adjustment (the scorecard refuses a file that mixes them)."""
+    have = {x.date: x for x in mine}
+    lost = next((d for d in fwd if d not in have), None)
+    if lost is not None:
+        return f"{cash}: no completed bar on {lost.isoformat()}, a forward day of the benchmark's"
+    extra = next((d for d in sorted(have) if d >= FORWARD_START and d not in set(fwd)), None)
+    if extra is not None:
+        return f"{cash}: has a bar on {extra.isoformat()}, not a forward day of the benchmark's"
+    clock = {x.date: x.known_at for x in bench_bars}
+    off = next((d for d in fwd if have[d].known_at != clock[d]), None)
+    if off is not None:
+        return f"{cash}: its bar of {off.isoformat()} is complete at another time than the benchmark's"
+    if mine_series["adjustment"] != bench_series["adjustment"]:
+        return (f"{cash}: its bars' adjustment is {mine_series['adjustment']!r}, the benchmark's is "
+                f"{bench_series['adjustment']!r}")
+    return None
+
+
+def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None, cash_symbol=None):
+    """The forward file as a dict. `ai_dir`: the AI trader's decision folder, or None to leave it out.
+    `cash_symbol` (23.2): hold every entry's idle share in this fund (BIL), or None for basis none, as before."""
     now = now or datetime.now(timezone.utc)
     load, series = {}, {}
 
@@ -503,6 +586,24 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     used = copy.deepcopy(costs)                           # the costs as loaded, for `costs_used`
     b = bars(bench)
     fwd = [x.date for x in b if x.date >= FORWARD_START]
+    cash, cash_note = None, None                          # 23.2: (symbol, bars) when on; one basis for the whole file
+    if cash_symbol is not None:
+        had = set(load)
+        try:
+            mine = read(cash_symbol)
+        except (OSError, DataError, ValueError) as e:     # load_bars_csv turns a missing file into a DataError
+            missing = isinstance(e, FileNotFoundError) or isinstance(e.__context__, FileNotFoundError)
+            cash_note = f"{cash_symbol}: " + ("no bars file" if missing else f"bars file not readable ({type(e).__name__})")
+        else:
+            cash_note = cash_gap(cash_symbol, mine, b, fwd, price_series(bars_file(bars_dir, cash_symbol), cash_symbol),
+                                 series[bench])
+        if cash_note is None:
+            bars(cash_symbol)                             # in `series`, so the scorecard checks its adjustment
+            cash = (cash_symbol, read(cash_symbol))
+        else:
+            cash_note = f"basis none for every entry: {cash_note}"
+            for sym in set(load) - had:                   # loaded for the fund alone: as if never asked for
+                del load[sym]
     res = {"forward_start": FORWARD_START.isoformat(), "last_date": fwd[-1].isoformat() if fwd else None,
            "days": len(fwd), "benchmark": bench, "benchmark_series": series[bench], "series": series,
            "results": []}
@@ -510,10 +611,11 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         rows = score_baselines(read, None, limits, costs)
         if ai_dir is not None:
             res["ai_trader_note"] = ai_replay(ai_dir, bench, fwd, read, None)[3]
+        _basis(res, cash, cash_note)
         res["costs_used"], res["cost_model"] = used, COST_MODEL
         res["opens"], res["baselines"] = forward_opens(load), rows
         res["last_bars"] = last_bars(b)                   # 20.1: additive, before the shadow, which stays last
-        res["shadow"] = score_shadow(read, None, limits, costs)
+        res["shadow"] = score_shadow(read, None, limits, costs, **_on(cash))
         return res
     bcurve, _, _, bpnl = _curve({"symbol": bench, "strategy": "buyhold"}, b, fwd[-1], limits, costs, pnl=True)
     res["benchmark_curve"] = [[p.date.isoformat(), round(p.equity, 2)] for p in bcurve]
@@ -524,16 +626,18 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     keep, not_run, few = set(fwd), [], len(fwd) < 2       # one day has no return: every entry says so (26.4)
     for c, current, *made in cands:                      # a third item, true: a generated rule (19.3)
         gap = TOO_FEW.format(n=len(fwd)) if few else candidate_gap(c, read, fwd, costs)   # 20.6, 26.4: this entry's alone
+        if not gap and cash is not None:                  # 23.2: never scored on basis none in a file on the cash basis
+            gap = cash_refusal(c, cash[0])
         if gap:
             not_run.append({"rule": c, "label": paper_rules.label(c), "current": current, "reason": gap})
             continue
         asset_class = "crypto" if paper_rules.is_crypto(c["symbol"]) else "us_equity"
         wt = []
         base = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, costs, pnl=True, keep=keep, all_days=True,
-                      weights=wt)
+                      weights=wt, cash=cash)
         full = base[4] if len(base) > 4 else None         # 27.9: a pair's drawdown before the cut
         base = base[:4]
-        curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep)
+        curve2, _, _ = _curve(c, bars(c["symbol"], asset_class), fwd[-1], limits, doubled, keep=keep, cash=cash)
         res["results"].append(_result(c, paper_rules.label(c), current, base, curve2, bcurve, bcurve2))
         if wt and wt[0] is not None:                      # 26.13: right after the tax fields; `generated` stays last
             res["results"][-1]["weights"] = wt[0]
@@ -547,9 +651,12 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
         replay, feeds, described, note = (None, None, None, TOO_FEW.format(n=len(fwd))) if few else \
             ai_replay(ai_dir, bench, fwd, read, lambda sym: price_series(bars_file(bars_dir, sym), sym))
         if replay is not None:
+            strategy = replay
+            if cash is not None:                          # 23.2: the rest of its targets in the fund, as a rule's
+                strategy, feeds = IdleIn(replay, cash[0]), {**feeds, cash[0]: cash[1]}
             try:
-                base = _run(replay, feeds, fwd[-1], limits, costs, run_multi, pnl=True)
-                curve2, _, _ = _run(replay, feeds, fwd[-1], limits, doubled, run_multi)
+                base = _run(strategy, feeds, fwd[-1], limits, costs, run_multi, pnl=True)
+                curve2, _, _ = _run(strategy, feeds, fwd[-1], limits, doubled, run_multi)
             except (DataError, ValueError) as e:          # an AITraderError is a ValueError
                 replay, note = None, f"replay failed ({type(e).__name__}: {e})"
         if replay is None:
@@ -564,10 +671,11 @@ def simulate(cands, bars_dir, limits, costs, bench="SPY", now=None, ai_dir=None)
     if not_run:                                           # 20.6: only when there is one, so older files keep their keys
         res["not_run"] = not_run
     rows = score_baselines(read, bcurve, limits, costs)                 # at the base costs only
+    _basis(res, cash, cash_note)
     res["costs_used"], res["cost_model"] = used, COST_MODEL
     res["opens"], res["baselines"] = forward_opens(load), rows          # every field above is as before
     res["last_bars"] = last_bars(b)                                    # 20.1: additive, before the shadow, which stays last
-    res["shadow"] = score_shadow(read, bcurve, limits, costs)          # 18.8: last, after `opens`, which stays as it was
+    res["shadow"] = score_shadow(read, bcurve, limits, costs, **_on(cash))   # 18.8: last, after `opens`, as it was
     return res
 
 
@@ -587,12 +695,17 @@ def main(argv=None):
                                      "or without it")
     ap.add_argument("--generated", help="optional: generated.yaml (plan/19); its entries are scored like candidates "
                                         "and marked \"generated\": true. A missing file is an empty list")
+    ap.add_argument("--cash-symbol", help="optional (plan/23, ADR-0043): hold every rule's idle share in this fund, "
+                                          "e.g. BIL; the file gets cash_basis. Default: off, idle cash earns nothing")
     ap.add_argument("--list-symbols", action="store_true",
                     help="print the symbols to fetch, one per line (the benchmark, every rule, every symbol the "
                          "AI decisions name), and exit; needs no bars or --out")
     a = ap.parse_args(argv)
+    if a.cash_symbol is not None and (not paper_rules.is_equity_ticker(a.cash_symbol) or a.cash_symbol == "SPY"):
+        ap.error("--cash-symbol must be a US equity ticker other than the benchmark (SPY), e.g. BIL")
     if a.list_symbols:                                    # 26.6 (D70): one source for what is scored and fetched
-        print("\n".join(list_symbols(candidates(a.candidates, a.rules, a.generated), a.ai_decisions)))
+        print("\n".join(list_symbols(candidates(a.candidates, a.rules, a.generated), a.ai_decisions,
+                                      cash=a.cash_symbol)))
         return 0
     if not (a.bars_dir and a.out):
         ap.error("--bars-dir and --out are required (unless --list-symbols)")
@@ -603,7 +716,7 @@ def main(argv=None):
         print(f"REFUSED: {e}; no forward file is written", file=sys.stderr)
         return 1
     res = simulate(candidates(a.candidates, a.rules, a.generated), a.bars_dir, load_limits(a.limits), load_costs(a.costs),
-                   now=now, ai_dir=a.ai_decisions)
+                   now=now, ai_dir=a.ai_decisions, cash_symbol=a.cash_symbol)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=1, default=str))
     if a.trials:
@@ -614,6 +727,8 @@ def main(argv=None):
     bs = res["benchmark_series"]
     print(f"benchmark {bs['symbol']}: feed {bs['feed']}, adjustment {bs['adjustment']}, "
           f"dividends {({True: 'yes', False: 'no'}).get(bs['dividends'], 'unknown')}")
+    if a.cash_symbol is not None:
+        print(f"cash basis: {res['cash_basis']}" if "cash_basis" in res else f"cash basis: none ({res['cash_basis_note']})")
     for r in res["results"]:
         print(f"  {'*' if r['current'] else ' '} {r['label']}{' (generated)' if r.get('generated') else ''}: {r['total_return']:+.2%} vs SPY "
               f"{r['benchmark_return']:+.2%}, drop {r['max_drawdown']:.2%}; at {r['stressed']['cost_multiplier']}x "
