@@ -1,0 +1,5 @@
+symbol: QQQ
+strategy: buyhold
+vol_target: 0.15
+set_on: 2026-12-04
+reason: x

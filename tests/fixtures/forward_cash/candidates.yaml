@@ -1,0 +1,8 @@
+- symbol: SPY
+  strategy: buyhold
+- symbol: QQQ
+  strategy: buyhold
+  vol_target: 0.15
+- symbol: QQQ
+  strategy: trend_weekly
+  weeks: 4
