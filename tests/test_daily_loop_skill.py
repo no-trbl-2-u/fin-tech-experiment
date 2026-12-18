@@ -1277,3 +1277,13 @@ def test_40_8_hard_limits_and_branches_are_unchanged():
     limits = section("Hard limits")
     assert "Push only to the `paper-config` branch, and to one `idea/<date>` branch" in limits
     assert "Never to `main`" in limits
+
+
+def test_23_3_the_skill_says_what_the_cash_basis_means():
+    """Plan/23 chunk 23.3 (A5, ADR-0043): numbers before the switch date are on basis none, from it on basis bil,
+    and a window that mixes them compares unlike numbers."""
+    text = FLAT
+    assert "before the cash switch date" in text and "cash basis none (idle cash at zero)" in text
+    assert "basis `bil` (idle cash held in BIL" in text and "ADR-0043" in text
+    assert "a file without `cash_basis` is basis none" in text
+    assert "mixes the two bases compares unlike numbers" in text
