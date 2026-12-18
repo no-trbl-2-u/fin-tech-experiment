@@ -32,7 +32,7 @@ Verdict (the last line; ADR-0043 "What would change this", the kill line of spec
                   was refused for "max_orders_per_day" (the extra orders used the day's allowance);
   "not killed"    otherwise, and only when the return test ran (dividends read); at 60 sessions or more with
                   the dividends unread and no kill reason, the verdict is NO_VERDICT and the exit is 2 (fail closed).
-Exit 0 for every successful read; 2 for input it cannot read (a ledger that is missing or fails its hash chain, a
+Exit 0 for every successful read with a verdict; 2 for no verdict (above) or for input it cannot read (a ledger that is missing or fails its hash chain, a
 forward file that is missing or has no `opens`). Read only: no broker client, no network, no order.
 """
 import argparse
