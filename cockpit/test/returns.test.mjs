@@ -10,6 +10,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(here, "fixtures");
 const require = createRequire(import.meta.url);
 const core = require(path.join(here, "..", "public", "core.js"));
+const SHARE_TRACKS = core.TRACKS.filter((t) => t !== "options");   // the three pots of shares; the options pot has its own tests (options.test.mjs)
 const json = (f) => JSON.parse(fs.readFileSync(path.join(FIX, f), "utf8"));
 const jsonl = (f) => fs.readFileSync(path.join(FIX, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const limits = json("../../public/limits.json");
@@ -28,8 +29,8 @@ test("limits.json carries the daily ETF slice's start (read from engine/slice.py
 
 // ---------------- A6: days ----------------
 test("A6: days gives each track's equity at each 00:00 UTC, the same boundaries for all tracks", () => {
-  const d = Object.fromEntries(core.TRACKS.map((t) => [t, daysOf(t)]));
-  for (const t of core.TRACKS) assert.deepEqual(d[t].map((r) => r.day), ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"], t);
+  const d = Object.fromEntries(SHARE_TRACKS.map((t) => [t, daysOf(t)]));
+  for (const t of SHARE_TRACKS) assert.deepEqual(d[t].map((r) => r.day), ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"], t);
   assert.equal(d.etf[0].t, "2026-12-10T00:00:00Z");
   // ETF: nothing before 12-10; bought 0.78125 QQQ on 12-10 marked at the 12-10 close (640); 12-11 buy at 642 against the 12-11 close (640)
   assert.deepEqual(d.etf.map((r) => core.cents(r.equity)), [2000, 2000, 1999, 1999]);
@@ -198,7 +199,7 @@ function view(t, extra = {}) {
 const row = (v, k) => v.rows.find((r) => r.key === k);
 
 test("A7: every row has a value, a limit and a distance", () => {
-  for (const t of core.TRACKS) {
+  for (const t of SHARE_TRACKS) {
     const v = view(t);
     assert.ok(v.rows.length >= 6, t);
     for (const r of v.rows) {
@@ -323,7 +324,7 @@ const note = (payload, ts = "2026-12-12T10:00:00+00:00", extra = {}) => ({ kind:
 test("A7: a latch is shown only when a ledger note says so, and a later clear note ends it", () => {
   const none = view("etf");
   assert.deepEqual(none.latches, [], "the fixture ledgers hold no latch note");
-  for (const t of core.TRACKS) assert.deepEqual(view(t).latches, [], t);
+  for (const t of SHARE_TRACKS) assert.deepEqual(view(t).latches, [], t);
   const set = note({ msg: "safety_latch_set", latch: "halt", why: "equity at or below the drawdown halt", broker: "alpaca_paper" });
   const v = core.limitsView({ track: "etf", now: NOW, orders: [], days: [], account, depositedUsd: 100000 }, limits, [...ledgers.etf, set]);
   assert.equal(v.latches.length, 1);

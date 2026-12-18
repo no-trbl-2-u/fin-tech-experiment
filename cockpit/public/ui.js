@@ -28,13 +28,13 @@
       return [x.side, x.symbol, isFinite(Number(x.qty)) ? qty(Number(x.qty)) : "", Number(x.notional) > 0 ? "(" + money(Number(x.notional)) + ")" : ""].filter(Boolean).join(" ");
     }).join("; ");
   }
-  var TRACKS = ["etf", "stock", "crypto"];
-  var NAME = { etf: "Daily ETF loop", stock: "Stock day trader", crypto: "Crypto day trader" };
-  var SHORT = { etf: "ETF", stock: "Stock", crypto: "Crypto" };
+  var TRACKS = ["etf", "stock", "crypto", "options"];
+  var NAME = { etf: "Daily ETF loop", stock: "Stock day trader", crypto: "Crypto day trader", options: "Options spread trader" };
+  var SHORT = { etf: "ETF", stock: "Stock", crypto: "Crypto", options: "Options" };
   // Where each panel's data comes from, in words (the stamp's source name).
   var SOURCE = {
     live: "Alpaca account", orders: "Alpaca orders", fees: "Alpaca fees", bars: "Alpaca bars", "bars-intraday": "Alpaca 5-minute bars", "account-history": "Alpaca history",
-    "ledger-etf": "paper-ledger", "ledger-stock": "daytrade-ledger", "ledger-crypto": "crypto-ledger",
+    "ledger-etf": "paper-ledger", "ledger-stock": "daytrade-ledger", "ledger-crypto": "crypto-ledger", "ledger-options": "spread-ledger",
     "loop-decisions": "paper-config decisions", "stop-flag": "STOP flag", real: "Real-money copy", health: "Site"
   };
   // Navigation icons, 24px line icons (the design system's Tabs and PhoneNav paths).
@@ -43,6 +43,7 @@
     etf: "M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14z",
     stock: "M6 6h12v12H6z",
     crypto: "M12 4l8 8-8 8-8-8z",
+    options: "M12 4l9 15H3z",
     trends: "M3 17l5-6 4 3 6-8 3 3",
     architecture: "M3 6h5M12 6h9M3 12h9M16 12h5M3 18h7M14 18h7",
     real: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v10M14.5 9.6c-.7-1.2-4.6-1.3-4.6 .9 0 2.3 4.7 1.1 4.7 3.3 0 2-4 2-4.9 .7",
@@ -190,13 +191,13 @@
 
   // ---------- shared pieces: a tape row, a ring, a gauge ----------
 
-  var KIND_CLS = { BUY: "BUY", SELL: "SELL", "STOP-OUT": "STOP", STOP: "REST", REFUSED: "REFUSED" };
+  var KIND_CLS = { BUY: "BUY", SELL: "SELL", "STOP-OUT": "STOP", STOP: "REST", REFUSED: "REFUSED", OPEN: "BUY", CLOSE: "SELL" };   // a spread order opens or closes a unit: coloured as a buy or a sell
   /** One order or leg on the tape (a page.js tapeRows row). A button with a stable data-event-id (the broker order id),
    *  so the reason sheet can be opened from it later; it does nothing yet. */
   function tapeRow(r, opts) {
     opts = opts || {};
     var d = r.detail || {}, parts = [];
-    if (d.price !== undefined) parts.push(qty(d.qty) + " @ " + price(d.price));
+    if (d.price !== undefined) parts.push(qty(d.qty) + (r.track === "options" ? " contracts @ net " : " @ ") + price(d.price));
     else if (d.stop !== undefined) parts.push("stop " + price(d.stop) + (isNum(d.qty) ? " for " + qty(d.qty) : ""));
     else if (d.limit !== undefined) parts.push("limit " + price(d.limit) + (isNum(d.qty) ? " for " + qty(d.qty) : ""));
     else if (d.notional !== undefined) parts.push(money(d.notional));

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import cockpit_architecture as gen  # noqa: E402
 
 COMMITTED = ROOT / "cockpit" / "public" / "architecture.json"
-TRACK_KEYS = ["etf", "stock", "crypto"]
+TRACK_KEYS = ["etf", "stock", "crypto", "options"]
 STEP_KEYS = ["when", "reads", "decides", "governor", "order", "broker", "ledger", "cockpit"]
 SHARED = {"governor", "broker", "cockpit"}
 PATH_IN_TEXT = re.compile(r"[\w.\-]+(?:/[\w.\-]+)+\.(?:py|mjs|js|yml|yaml|json|jsonc|md)\b")
@@ -104,10 +104,10 @@ def test_the_committed_file_breaks_no_rule():
     assert problems(load()) == []
 
 
-def test_three_tracks_in_order_and_eight_steps_in_order():
+def test_four_tracks_in_order_and_eight_steps_in_order():
     d = load()
     assert [t["key"] for t in d["tracks"]] == TRACK_KEYS
-    assert [t["label"] for t in d["tracks"]] == ["ETF", "Stock", "Crypto"]
+    assert [t["label"] for t in d["tracks"]] == ["ETF", "Stock", "Crypto", "Options"]
     assert [s["key"] for s in d["steps"]] == STEP_KEYS
     assert {s["key"] for s in d["steps"] if s["shared"]} == SHARED
 
@@ -196,6 +196,7 @@ def test_red_a_differing_step_whose_tracks_name_the_same_files():
         c = step(d, "ledger")["cells"]
         c["stock"]["files"] = list(c["etf"]["files"])
         c["crypto"]["files"] = list(c["etf"]["files"])
+        c["options"]["files"] = list(c["etf"]["files"])
     assert any("ledger: every track names the same files" in p for p in planted(f))
 
 

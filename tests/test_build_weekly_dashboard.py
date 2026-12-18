@@ -48,14 +48,14 @@ def build(tmp_path, weekly_file, retro, name="out"):
     return code, out.getvalue(), tmp_path / name
 
 
-def test_builds_a_page_with_four_views_combined_note_and_suggestions(tmp_path, weekly_file):
+def test_builds_a_page_with_a_view_for_each_of_the_four_tracks_the_combined_note_and_suggestions(tmp_path, weekly_file):
     retro = good_retro()
     code, text, out_dir = build(tmp_path, weekly_file, retro)
     assert code == 0, text
     page = out_dir / f"weekly-{WEEK}.html"
     assert text.strip() == str(page)
     html = page.read_text(encoding="utf-8")
-    for v in ("view-buy_hold", "view-stock_daytrader", "view-crypto_trader", "view-combined"):
+    for v in ("view-buy_hold", "view-stock_daytrader", "view-crypto_trader", "view-options_trader", "view-combined"):
         assert f'id="{v}"' in html
     weekly = json.loads(weekly_file.read_text(encoding="utf-8"))
     assert weekly["combined"]["note"] in html
@@ -187,6 +187,32 @@ def test_the_crypto_trader_figures_and_fees_reach_the_page(tmp_path):
     html = (out_dir / f"weekly-{WEEK}.html").read_text(encoding="utf-8")
     assert '"fees_paid_usd": 22.85' in html or '"fees_paid_usd":22.85' in html
     assert 'tile("Fees paid", t.fees_paid_usd' in TEMPLATE.read_text(encoding="utf-8")
+
+
+def test_the_options_trader_figures_reach_the_page_and_the_page_says_all_four_are_counted(tmp_path):
+    """Plan 38, the options chunk: the page has a view for the options track (its profit and loss after fees, spreads
+    opened and closed, the open units at their last mark, the latches), and a retro may quote a figure from its block."""
+    out = io.StringIO()
+    assert wr.main(["--week", WEEK, "--out-dir", str(tmp_path / "w"),
+                    "--options-ledger", str(FX / "options_ledger.jsonl")], out=out) == 0
+    wf = tmp_path / "w" / f"{WEEK}.json"
+    o = json.loads(wf.read_text(encoding="utf-8"))["tracks"]["options_trader"]
+    assert o["status"] == "ok" and o["pot"]["pnl_usd"] == 158.05
+    retro = {"week": WEEK, "went_well": ["The options pot made 158.05 dollars after fees on paper."], "did_not": [],
+             "suggestions": []}
+    code, text, out_dir = build(tmp_path, wf, retro)
+    assert code == 0, text
+    html = (out_dir / f"weekly-{WEEK}.html").read_text(encoding="utf-8")
+    assert '"pnl_usd": 158.05' in html or '"pnl_usd":158.05' in html
+    t = TEMPLATE.read_text(encoding="utf-8")
+    assert "function optionsView(" in t and 'id="tab-options_trader"' in t and "all four counted" in t
+    assert "all three" not in t
+    body = t.split("function optionsView(")[1].split("function buyHoldView(")[0]
+    for what in ("Spreads opened", "Spreads closed", "Open units at their last mark", "Latches", "after fees"):
+        assert what in body
+    # a refused retro still holds for the new block: a number the file does not hold is refused
+    bad = dict(retro, went_well=["The options pot made 999.5 dollars."])
+    assert build(tmp_path, wf, bad, "bad")[0] == 2
 
 
 # ---- plan 40, chunk 40.9 (A13, A14): the agent, decisions, trades and what-changed blocks on the page ----------------------

@@ -27,7 +27,7 @@ Numbers (from the engine's own pots on these ledgers, marks QQQ 640.00 and ETH/U
 | Stock (`engine/daytrade/pot.py`) | 2009.52 | 2009.52 | +9.52 | realized +19.78 and -10.26 (fees 0.02 and 0.01 included) |
 | Crypto (`engine/cryptotrade/pot.py`) | 1262.37 | 1988.55 | -11.45 | realized -12.63 (fees 2.34 and 2.31 included), unrealized +1.18 |
 
-The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89. The three pots' P&L add up to
+The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89. The four pots' P&L (the options pot is flat: no spread order, an empty ledger) add up to
 -2.93, which is the account's equity less its $100,000 base, to the cent. The positions are QQQ 1.28125 and ETHUSD
 0.49875 (what the pots hold: the ETH buy fee was taken in the coin).
 
@@ -52,12 +52,21 @@ The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89.
 | `real-money.json` | the rows of the D1 table `real_money` (`cockpit/schema.sql`), positions as a list: two fake accounts, last4 `0000` (copied 2 h before now, so live) and `1111` (40 h before, so stale), with older copies for the history | `/api/real` (through a fake `DB`) |
 | `loop-decisions.jsonl` | `paper-config:log/decisions.jsonl` (not hash-chained) | `/api/loop-decisions` |
 
+| `orders-options.json` | `GET /v2/orders?status=all&nested=true` for the options spread pot (written by `make_options_fixtures.py`): five two-leg `mleg` parents with `osp-` ids, each with its two OCC-symbol legs under `legs` (one partly closed, one part-filled and still open, one cancelled) | `/api/orders` |
+| `positions-options.json` | `GET /v2/positions`: the pot's six option legs, `us_option`, with `current_price` | `/api/live` |
+| `ledger-options.jsonl` | `spread-ledger:ledger.jsonl`: order, fill, note (`order_final`, `marks`) of the same history | `/api/ledger/options` |
+
 The 5-minute bars are made-up paths that pass through each fill's own price, so every fill's price lies within the
 high and low of the 5-minute bar its time falls in. The crypto ledger ends with one agent `target_sell` note (an early
 sell whose send never reached the broker: no order carries its client_order_id, ETH is still held); the pot reads it as
 information only.
 
 `/api/stop-flag` has no fixture: `main:config/STOP` is a 404 when the flag is not set, and a file of text when it is.
+
+The options files are apart from the three tracks' history on purpose: the numbers above stay as they are. The pot's
+numbers on its own history (`engine/spreadtrade/pot.py`, "now" 2026-12-12 23:30 UTC): cash 1710.00, free cash 110.00
+(less 1,000 held back for the QQQ credit's width and 600 for the IWM order's three contracts still to fill), equity
+2200.00 at the note's marks, open spread risk 1,925.00. The options files are paper figures.
 
 ## How the files fit
 

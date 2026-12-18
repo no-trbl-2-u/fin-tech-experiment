@@ -4,6 +4,7 @@
 // the Node tests. Chunk 41.4 builds the Worker on top of it. Nothing in the Worker may choose an upstream host or
 // path from anything a browser sends: the only upstream a request can reach is one entry of ROUTES, and the only
 // browser values that reach it are the three query keys of QUERY, each checked against its pattern.
+// Four tracks have a ledger route: etf, stock and crypto, and options (the options spread pot, branch spread-ledger).
 //
 // Every route is GET. Every upstream host is one of ALLOWED_HOSTS. validateRoutes() says what is wrong with a table;
 // the node test refuses a table with a non-GET method or a host outside the three.
@@ -93,7 +94,7 @@ export const ROUTES = Object.freeze([
       { key: "crypto", method: "GET", host: "data.alpaca.markets", path: "/v1beta3/crypto/us/bars", fixed: { timeframe: "5Min", limit: "1000" }, pass: { symbols: "symbols", from: "start" }, symbols: "crypto", keyed: true },
     ],
   },
-  ...[["etf", "paper-ledger"], ["stock", "daytrade-ledger"], ["crypto", "crypto-ledger"]].map(([track, branch]) => ({
+  ...[["etf", "paper-ledger"], ["stock", "daytrade-ledger"], ["crypto", "crypto-ledger"], ["options", "spread-ledger"]].map(([track, branch]) => ({
     name: `ledger-${track}`, path: `/api/ledger/${track}`, method: "GET", query: [], pollSec: 60,
     upstreams: [{ key: "ledger", method: "GET", host: "raw.githubusercontent.com", path: ledger(branch), fixed: {}, pass: {}, keyed: false }],
   })),

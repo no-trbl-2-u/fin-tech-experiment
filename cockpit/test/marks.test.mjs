@@ -13,7 +13,7 @@ const jsonl = (f) => fs.readFileSync(path.join(FIX, f), "utf8").split("\n").filt
 const orders = json("orders.json");
 const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl") };
 const by = core.attribute(orders);
-const TR = core.TRACKS;
+const TR = core.TRACKS.filter((t) => t !== "options");   // the three pots of shares: the options pot has no events or reason sheet
 const L = await load();
 const has = (html, s, msg) => assert.ok(html.includes(s), `${msg || ""} expected to find ${JSON.stringify(s)}`);
 const hasNot = (html, s, msg) => assert.ok(!html.includes(s), `${msg || ""} did not expect ${JSON.stringify(s)}`);

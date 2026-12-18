@@ -25,6 +25,8 @@ from datetime import date
 from engine.governor import _OCC, _key
 
 OPTION_MODEL = 2          # numbers the option price and fee rules; raise by one on any change to them
+OPTION_MODEL_SPREAD = 3   # the version while a spread fills at the net price (plan 44.7): see model_version()
+SPREAD_COST_KEYS = ("leg_half_width_usd", "leg_half_width_frac")
 MULTIPLIER = 100          # shares per contract (engine.governor.MULTIPLIER["us_option"])
 TRADING_DAYS = 252
 _OCC_PARTS = re.compile(r"^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
@@ -71,6 +73,16 @@ def validate_options_config(d):
         _fnn(fees[k], f"fees.{k}")
     if fees["sec_fee_rate_sell"] >= 1:
         raise OptionsError("fees.sec_fee_rate_sell is a fraction of trade value and must be under 1")
+    if "spread" in d and d["spread"] is not None:       # optional (44.7): absent or null leaves the interim spread rule on
+        sp = d["spread"]
+        if not isinstance(sp, dict):
+            raise OptionsError("spread must be a mapping")
+        for k in SPREAD_COST_KEYS:
+            if k not in sp:
+                raise OptionsError(f"missing spread key: {k} (both cost numbers or neither)")
+            _fnn(sp[k], f"spread.{k}")
+        if sp["leg_half_width_frac"] >= 1:
+            raise OptionsError("spread.leg_half_width_frac is a share of the leg's price and must be under 1")
     return d
 
 
@@ -218,6 +230,26 @@ def fees(side, contracts, price, fee_cfg):
         total += fee_cfg["taf_per_contract_sell"] * contracts
         total += fee_cfg["sec_fee_rate_sell"] * contracts * MULTIPLIER * price
     return total
+
+
+def spread_costs(cfg):
+    """(leg_half_width_usd, leg_half_width_frac) when the validated options config carries the spread cost
+    numbers (plan 44.6 writes them), else None: the net-price spread fill is off (plan 44.7)."""
+    sp = cfg.get("spread") if isinstance(cfg, dict) else None
+    if not isinstance(sp, dict):
+        return None
+    return float(sp["leg_half_width_usd"]), float(sp["leg_half_width_frac"])
+
+
+def model_version(cfg):
+    """OPTION_MODEL_SPREAD (3) when the spread cost numbers are in `cfg`, else OPTION_MODEL (2)."""
+    return OPTION_MODEL_SPREAD if spread_costs(cfg) is not None else OPTION_MODEL
+
+
+def leg_half_width(mid, usd, frac, multiple=1.0):
+    """One leg's half-width a share: the larger of the dollar floor and the share of the leg's mid, times the
+    cost multiple (1 or 2)."""
+    return multiple * max(usd, frac * mid)
 
 
 def underlying_is_unadjusted(meta):

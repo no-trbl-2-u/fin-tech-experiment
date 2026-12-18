@@ -16,7 +16,7 @@
  * Strips have no hashes: `checks-strip` is drawn above every view, `real-strip` is drawn by the overview through
  * ctx.part('real-strip'). `why` (the reason sheet) is opened from any [data-event-id] element when its render is a
  * function: render(state, {eventId, kind, track}) -> html for the dialog.
- * ctx = {view (the hash), track ('etf'|'stock'|'crypto'|null), width (px of the view's box), ui ({mode: {track: 'pnl'|'price'}, sym: {track: symbol}}, the session chart's chips), part(name) -> html}.
+ * ctx = {view (the hash), track ('etf'|'stock'|'crypto'|'options'|null), width (px of the view's box), ui ({mode: {track: 'pnl'|'price'}, sym: {track: symbol}}, the session chart's chips), part(name) -> html}.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory(require("./core.js"), require("./ui.js"));
@@ -30,8 +30,8 @@
 })(typeof self !== "undefined" ? self : this, function (core, ui) {
   "use strict";
 
-  var TRACKS = ["etf", "stock", "crypto"];
-  var VIEWS = ["overview", "etf", "stock", "crypto", "trends", "architecture", "real"];
+  var TRACKS = ["etf", "stock", "crypto", "options"];
+  var VIEWS = ["overview", "etf", "stock", "crypto", "options", "trends", "architecture", "real"];
   var FINAL = { filled: 1, canceled: 1, expired: 1, rejected: 1, replaced: 1, done_for_day: 1 };
   var DAY = 86400000;
 
@@ -157,6 +157,112 @@
     return { prices: prices, source: source };
   }
 
+  // ---------- the options pot (spec 43 beside spec 41): rebuilt from the broker's spread orders and its own ledger ----------
+
+  /** A unit's words: "SPY call 717/722 2027-01-15" (bought strike first). */
+  function unitLabel(u) { return u.underlying + " " + u.right + " " + core.spreadKey("", "", "", u.longStrike, u.shortStrike).split("|").slice(3).join("/") + " " + u.expiry; }
+
+  /** One row for each spread order, newest first: the tape of the options pot. A close shows what the unit earned (core.replaySpreads closed). */
+  function spreadTape(own, closedBy) {
+    var rows = core.spreadOrders(own || []).orders.map(function (x) {
+      var pnl = closedBy && closedBy[x.id] !== undefined ? closedBy[x.id] : null;
+      return {
+        id: String(x.id), eventId: null, at: x.filled > 0 ? x.filledAt : x.createdAt, track: "options", kind: x.intent === "open" ? "OPEN" : "CLOSE",
+        result: pnl === null ? null : pnl < 0 ? "lost" : "won", symbol: x.underlying + " " + x.right + " " + core.spreadKey("", "", "", x.longStrike, x.shortStrike).split("|").slice(3).join("/") + " " + x.expiry,
+        detail: x.filled > 0 ? { qty: x.filled, price: x.netPrice } : { limit: x.limitNet, qty: x.qty }, status: x.status || null, pnl: pnl, isLeg: false, parentId: null,
+        coid: x.coid, type: "mleg"
+      };
+    });
+    rows.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || (a.id < b.id ? 1 : -1); });
+    return rows;
+  }
+
+  /** The pot's own ledger as a feed, newest first: one row for each `order` record (what was sent: the unit, the net limit, the target and stop
+   *  nets, the day to be out by, whether the broker's fill is written) and each `refusal` record (the codes and reasons it was turned down). */
+  function optionsFeed(ledger) {
+    var recs = ledger || [], fills = {}, finals = {}, out = [];
+    recs.forEach(function (r) {
+      if (!r || !r.payload) return;
+      if (r.kind === "fill" && r.payload.client_order_id) fills[r.payload.client_order_id] = (fills[r.payload.client_order_id] || 0) + (num(r.payload.qty) || 0);
+      if (r.kind === "note" && r.payload.msg === "order_final" && r.payload.client_order_id) finals[r.payload.client_order_id] = r.payload.status || null;
+    });
+    recs.forEach(function (r, i) {
+      if (!r || !r.payload) return;
+      var p = r.payload, seq = r.seq === undefined ? i + 1 : r.seq, base = { id: "options-seq-" + seq, seq: seq, at: r.ts_utc || r.ts || p.filled_at || null, track: "options" };
+      if (r.kind === "order") {
+        out.push(Object.assign(base, {
+          kind: "order", coid: p.client_order_id || null, unit: p.unit || null, underlying: p.underlying || null, intent: p.intent || null, netSide: p.net_side || null,
+          right: p.right || null, longStrike: num(p.long_strike), shortStrike: num(p.short_strike), expiry: p.expiry || null, qty: num(p.qty), limitNet: num(p.limit_net),
+          target: num(p.target_net) > 0 ? num(p.target_net) : null, stop: num(p.stop_net) > 0 ? num(p.stop_net) : null, exitBy: p.exit_by || null, maxLossUsd: num(p.max_loss_usd),
+          filled: fills[p.client_order_id] || 0, final: finals[p.client_order_id] || null
+        }));
+      } else if (r.kind === "refusal") {
+        var dd = p.decision || {};
+        out.push(Object.assign(base, {
+          kind: "refusal", coid: p.client_order_id || null, unit: p.unit || null, underlying: dd.underlying || p.underlying || null, command: p.command || null,
+          codes: ui.recStrings(p.codes), reasons: ui.recStrings(p.reasons), dry: !!p.dry
+        }));
+      }
+    });
+    out.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || b.seq - a.seq; });
+    return out;
+  }
+
+  /** The options track, built apart from the three share pots: T is the track object assemble made, `own` the pot's spread orders. */
+  function buildOptions(state, T, own, ledger, nowMs, today, limits, live, bars) {
+    T.feed = optionsFeed(ledger);
+    T.events = []; T.chartDay = today; T.units = []; T.pending = []; T.rooms = null; T.markAt = null;
+    T.tape = spreadTape(own, null);
+    if (!own || T.start === null) return;
+    var st = core.replaySpreads(own, T.start);
+    var lm = core.latestMarks(ledger || []), fromLedger = core.marksFor(st, lm), marks = {}, source = {};
+    st.units.forEach(function (u) {
+      var m = core.spreadMarkOf(u, state.prices);
+      if (m !== undefined) { marks[u.key] = m; source[u.key] = "account"; }
+      else if (fromLedger[u.key] !== undefined) { marks[u.key] = fromLedger[u.key]; source[u.key] = lm.units[u.key].stale ? "ledger (stale)" : "ledger"; }
+    });
+    var m = core.markSpreads(st, marks);
+    var closedBy = {};
+    st.closed.forEach(function (c) { closedBy[c.key] = (closedBy[c.key] || 0) + c.pnl; });
+    T.tape = spreadTape(own, closedBy);
+    T.ready = true; T.marked = m; T.equity = m.equity; T.pnl = m.pnl; T.parts = core.pnlParts(m);
+    T.problems = st.problems.slice();
+    T.unmarked = m.units.filter(function (u) { return !u.marked; }).map(function (u) { return u.key; });
+    T.markAt = lm.at;
+    var decided = {};
+    (ledger || []).forEach(function (r) {   // the open order's target, stop and exit date, from the ledger's `order` record of the unit's first open
+      if (r && r.kind === "order" && r.payload && r.payload.intent === "open" && r.payload.unit && !decided[r.payload.unit]) decided[r.payload.unit] = r.payload;
+    });
+    T.units = st.units.map(function (u, i) {
+      var mu = m.units[i], d = decided[u.key] || {};
+      return { key: u.key, label: unitLabel(u), underlying: u.underlying, right: u.right, expiry: u.expiry, longStrike: u.longStrike, shortStrike: u.shortStrike, width: u.width,
+               qty: u.qty, netSide: u.netSide, entry: u.entry, mark: mu.price, marked: mu.marked, markSource: source[u.key] || null, value: mu.signedValue, riskUsd: u.riskUsd,
+               unrealized: mu.unrealized, target: num(d.target_net) > 0 ? num(d.target_net) : null, stop: num(d.stop_net) > 0 ? num(d.stop_net) : null, exitBy: d.exit_by || null,
+               longSymbol: u.longSymbol, shortSymbol: u.shortSymbol };
+    });
+    T.pending = st.pending;
+    T.positions = T.units.map(function (u) { return { symbol: u.label, qty: u.qty, avg: u.entry, cost: u.riskUsd, price: u.mark, value: u.value, unrealized: u.unrealized, marked: u.marked }; });
+    T.rooms = { cash: m.cash, freeCash: m.freeCash, creditWidthUsd: st.creditWidthUsd, heldBackUsd: st.heldBackUsd, openRiskUsd: m.openRiskUsd };
+    var days = core.spreadDays(own, ledger || [], T.start, { from: state.range.from, to: today });
+    T.days = days;
+    var row = null;
+    days.forEach(function (r) { if (r.day === today) row = r; });
+    if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
+    else T.todayNote = "a held spread has no mark yet from before the start of the day";
+    var pts = days.map(function (r) { return { x: r.ms, y: r.equity - T.start }; });
+    pts.push({ x: nowMs, y: m.equity - T.start });
+    T.series = pts;
+    var withNow = days.concat([{ day: "now", equity: m.equity }]), dd = core.drawdown(withNow);
+    T.drawdown = { currentPct: dd.currentPct, currentUsd: dd.currentUsd, maxPct: dd.maxPct, maxUsd: dd.maxUsd, peak: dd.peak };
+    var tw = core.twr(withNow, []);
+    T.sincePct = tw.pct;
+    (tw.problems || []).forEach(function (x) { T.problems.push("time-weighted return: " + x); });
+    if (limits) {
+      try { T.limits = core.limitsView({ track: "options", now: nowMs, orders: own, days: days, marked: m }, limits, ledger || []); }
+      catch (e) { T.limitsError = "limits: " + (e && e.message); }
+    }
+  }
+
   /** The UTC day a track's session chart shows: today when the track has an event today, else the day of its latest event
    *  (so a quiet morning still shows the last session, and says which day), else today. */
   function chartDayOf(events, today) {
@@ -168,7 +274,7 @@
   // The shape each panel's data must have before anything reads it. A panel that answered something else is treated as unreadable:
   // its data is dropped and its error says why, so it greys and names its route (the stamp's fail line) and the rest of the page draws.
   var SHAPE = { live: "object", orders: "array", fees: "array", "account-history": "object", bars: "object", "bars-intraday": "object",
-                "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "loop-decisions": "array",
+                "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "ledger-options": "array", "loop-decisions": "array",
                 "analytics-stock": "object", "analytics-crypto": "object" };
   function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
   function shapeProblem(name, data) {
@@ -215,28 +321,30 @@
    *  Returns {
    *    now, nowIso, today ('YYYY-MM-DD', the 00:00 UTC day), liveSec, limits, limitsError,
    *    panels: {name: panel view (freshness, fetchedAt, error, grey, meta, path, hasData, waiting)},
-   *    raw: {live, orders, fees, accountHistory, bars, ledgers: {etf, stock, crypto}, loopDecisions, stopFlag, real, health},
+   *    raw: {live, orders, fees, accountHistory, bars, ledgers: {etf, stock, crypto, options}, loopDecisions, stopFlag, real, health},
    *    range: {from, to} (the day boundaries every track uses), prices: {symbol: price}, priceSource,
    *    attributed: core.attribute(orders) | null, fees: core.attributeFees(...) | null,
    *    unknown: {orders: [broker orders no track can place], rows: tape rows of them},
-   *    tracks: {etf|stock|crypto: TRACK}, combined: COMBINED, wantBars: {symbols, from} | null, wantIntraday: {symbols, from} | null,
+   *    tracks: {etf|stock|crypto|options: TRACK}, combined: COMBINED, wantBars: {symbols, from} | null, wantIntraday: {symbols, from} | null,
    *    checks: core.reconcile(...) (41.8), real: core.realView(raw.real, now) (41.9) }
+   *  The options track is built by buildOptions (core.replaySpreads/markSpreads/spreadDays, one row for each spread order on the tape, a unit table in
+   *  `units`, the rooms in `rooms`, the pot's ledger decisions and refusals in `feed`); it has no exposure, skips, events or chart day.
    *  TRACK = {key, ready, start, equity, pnl, sincePct (time-weighted), today, todayNote, dayStart, marked (core.mark),
    *    parts (core.pnlParts), estimatedFees, slippageMissing, problems, days, series [{x, y = equity - start}],
    *    drawdown {currentPct, currentUsd, maxPct, maxUsd}, exposure (core.exposure rows, last 14 days | null; exposureError), skips ({ready, panel, days: [{date, file}] newest first}; stock and crypto only), limits (core.limitsView | null), positions [...],
    *    tape [rows], feed [decisions and refusals, newest first], events (core.events), chartDay ('YYYY-MM-DD'), ledger {ready, panel, lastRecordAt, lines},
    *    loop (etf only) {ready, last: the last line of /api/loop-decisions | null} }
    *  COMBINED = {ready, start, equity, today, pnl, sincePct, spy {ready, pnl, pct, rows, boughtOn, lastDay} , vsSpyPts,
-   *    series [{x, y}], spySeries [{x, y}], tape [rows of all three tracks]} */
+   *    series [{x, y}], spySeries [{x, y}], tape [rows of all four tracks]} */
   function assemble(panels, limits, nowMs, opts) {
     opts = opts || {};
     panels = guardShapes(panels || {});
-    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "loop-decisions", "analytics-stock", "analytics-crypto", "stop-flag", "real", "health"]
+    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions", "analytics-stock", "analytics-crypto", "stop-flag", "real", "health"]
       .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
     var today = new Date(nowMs).toISOString().slice(0, 10);
     var live = dataOf(panels.live), orders = dataOf(panels.orders), feeRows = dataOf(panels.fees), bars = dataOf(panels.bars);
     if (orders && opts.extraOrders) orders = orders.concat(opts.extraOrders);
-    var ledgers = { etf: dataOf(panels["ledger-etf"]), stock: dataOf(panels["ledger-stock"]), crypto: dataOf(panels["ledger-crypto"]) };
+    var ledgers = { etf: dataOf(panels["ledger-etf"]), stock: dataOf(panels["ledger-stock"]), crypto: dataOf(panels["ledger-crypto"]), options: dataOf(panels["ledger-options"]) };
     var loop = dataOf(panels["loop-decisions"]);
     var state = {
       now: nowMs, nowIso: new Date(nowMs).toISOString(), today: today, liveSec: opts.liveSec || 30, limits: limits || null,
@@ -281,6 +389,7 @@
       var start = limits && limits[t] ? num(limits[t].pot_usd) : NaN;
       T.start = start > 0 ? start : null;
       var own = by ? by[t] : null;
+      if (t === "options") { buildOptions(state, T, own, ledgers.options, nowMs, today, limits, live, bars); state.tracks[t] = T; return; }
       // the events of the track (core.events): the chart's marks, the tape rows and the decision cards open these ids
       var idSet = function (list) { var o = {}; list.forEach(function (e) { o[e.id] = true; }); return o; };
       T.events = core.events(own || [], ledgers[t] || [], { track: t });
@@ -353,12 +462,12 @@
     TRACKS.forEach(function (t) {
       var T = state.tracks[t], any = false;
       T.events.forEach(function (e) { if (e.symbol && e.at && e.at.slice(0, 10) === T.chartDay && e.kind !== "refusal" && e.kind !== "note" && e.kind !== "decision") { iSyms[e.symbol] = 1; any = true; } });
-      if (T.chartDay === today && T.marked) T.marked.positions.forEach(function (p) { iSyms[p.symbol] = 1; any = true; });
+      if (t !== "options" && T.chartDay === today && T.marked) T.marked.positions.forEach(function (p) { iSyms[p.symbol] = 1; any = true; });
       if (any && (iFrom === null || T.chartDay < iFrom)) iFrom = T.chartDay;
     });
     if (iFrom !== null) state.wantIntraday = { symbols: Object.keys(iSyms).sort().join(","), from: iFrom };
 
-    // the three pots as one, beside SPY held over the same days
+    // the four pots as one, beside SPY held over the same days
     var C = { ready: false, start: null, equity: null, today: null, pnl: null, sincePct: null, spy: { ready: false }, vsSpyPts: null, series: [], spySeries: [], tape: [] };
     var all = TRACKS.map(function (t) { return state.tracks[t]; });
     C.tape = [].concat.apply([], all.map(function (T) { return T.tape; })).sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
@@ -393,7 +502,8 @@
     // broker for that reason alone, so such a track is passed with its fills only and Positions and Money say unknown, not red.
     TRACKS.forEach(function (t) {
       var T = state.tracks[t], whole = T && T.ready && by && feeRows !== null && ledgers[t] !== null && !(T.unmarked && T.unmarked.length);
-      rtracks[t] = whole ? Object.assign({}, T.marked, { fills: core.fillsOf(by[t]) }) : by ? { fills: core.fillsOf(by[t]) } : null;   // the fills alone still serve the ledgers check
+      var fl = !by ? null : t === "options" ? core.spreadFills(by[t]) : core.fillsOf(by[t]);
+      rtracks[t] = whole ? Object.assign({}, T.marked, { fills: fl }) : by ? { fills: fl } : null;   // the fills alone still serve the ledgers check
     });
     var hist = state.raw.accountHistory, baseUsd = hist && typeof hist.base_value === "number" && isFinite(hist.base_value) ? hist.base_value : undefined;
     state.checks = core.reconcile(rtracks, live, ledgers, { accountBaseUsd: baseUsd, unplaced: by ? by.unknown : undefined });

@@ -11,7 +11,7 @@ import { load, core, ui, marks, VIEWS, PUB } from "./page-harness.mjs";
 const FIX = path.join(PUB, "..", "test", "fixtures");
 const jsonl = (f) => fs.readFileSync(path.join(FIX, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const L = await load();
-const TR = core.TRACKS;
+const TR = core.TRACKS.filter((t) => t !== "options");   // the three pots of shares: the options pot has no events or reason sheet
 const why = VIEWS.why;
 const has = (h, s, m) => assert.ok(h.includes(s), `${m || ""} expected ${JSON.stringify(s)}`);
 const hasNot = (h, s, m) => assert.ok(!h.includes(s), `${m || ""} did not expect ${JSON.stringify(s)}`);

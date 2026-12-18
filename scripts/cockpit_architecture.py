@@ -4,7 +4,7 @@
     python3 scripts/cockpit_architecture.py            write the file
     python3 scripts/cockpit_architecture.py --check    exit 1 when the committed file differs from a fresh run
 
-WHAT THIS HOLDS. The structure: the three tracks and their order, the eight steps from trigger to report and which of
+WHAT THIS HOLDS. The structure: the four tracks and their order, the eight steps from trigger to report and which of
 them every track shares, the pictures a card may use and the limits on a cell. The words and facts of each cell live in
 cockpit/architecture.src.json, written by hand from the code. This script copies them, and fails when:
   - a cell is missing, or one is there that the structure does not have;
@@ -19,11 +19,11 @@ a workflow or an engine file. No limit value is written anywhere: the limits are
 
 OUTPUT SHAPE (cockpit/public/architecture.json):
   {
-    "tracks": [ {"key": "etf"|"stock"|"crypto", "label"} x3, in this order ],
+    "tracks": [ {"key": "etf"|"stock"|"crypto"|"options", "label"} x4, in this order ],
     "steps":  [ eight, in this order: when, reads, decides, governor, order, broker, ledger, cockpit ]
   }
   A step is {"key", "label", "shared": true, "cell": CELL}   when every track shares it (governor, broker, cockpit), or
-            {"key", "label", "shared": false, "cells": {"etf": CELL, "stock": CELL, "crypto": CELL}}.
+            {"key", "label", "shared": false, "cells": {"etf": CELL, "stock": CELL, "crypto": CELL, "options": CELL}}.
   A CELL is {
     "title":        the card's headline,
     "text":         one or two plain sentences,
@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "cockpit" / "architecture.src.json"
 OUT = ROOT / "cockpit" / "public" / "architecture.json"
 
-TRACKS = (("etf", "ETF"), ("stock", "Stock"), ("crypto", "Crypto"))
+TRACKS = (("etf", "ETF"), ("stock", "Stock"), ("crypto", "Crypto"), ("options", "Options"))
 STEPS = (("when", "When", False), ("reads", "Reads", False), ("decides", "Decides", False),
          ("governor", "Governor", True), ("order", "Order", False), ("broker", "Broker", True),
          ("ledger", "Ledger", False), ("cockpit", "Cockpit", True))

@@ -107,3 +107,16 @@ def test_a_missing_record_is_never_filled_in():
 def test_it_lands_by_one_pull_request_from_its_own_branch():
     assert "weekly/YYYY-Www" in SKILL and "open one pull request" in FLAT and "Do not merge it." in FLAT
     assert not re.search(r"git push[^\n]*\bmain\b", SKILL)
+
+
+def test_the_skill_says_four_tracks_and_names_each_one_and_the_absent_ones():
+    """Plan 38, the options chunk: the options pot is the fourth track; nothing in the skill says three."""
+    meta = yaml.safe_load(SKILL.split("---\n")[1])
+    assert "four tracks" in meta["description"] and "three" not in meta["description"].lower()
+    assert "three tracks" not in FLAT.lower() and "3 tracks" not in FLAT.lower()
+    assert weekly.TRACKS == ("buy_hold", "stock_daytrader", "crypto_trader", "options_trader")
+    for name in weekly.TRACKS:
+        assert f"`{name}`" in SKILL
+    assert "`combined.tracks_absent`" in SKILL and "which of the four are absent" in FLAT
+    assert "one line for each of the four tracks" in FLAT
+    assert "never writes to that pot's ledger, branch or results" in FLAT

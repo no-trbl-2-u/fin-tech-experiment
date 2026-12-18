@@ -12,7 +12,8 @@
  * Python pots use Decimal (crypto) or floats (stock, slice); on the fixtures both agree with these sums to < 1e-6.
  *
  * TRACKS. 'etf' (daily loop; client_order_id is a bare UUID), 'stock' ('dt-' prefix), 'crypto' ('cdt-' prefix; its
- * resting stop is '<parent>-stop'). A bracket leg belongs to its parent's track. Anything else is 'unknown'.
+ * resting stop is '<parent>-stop'), 'options' ('osp-' prefix; a two-leg spread, see OPTIONS POT below). A bracket leg
+ * belongs to its parent's track. Anything else is 'unknown'.
  *
  * FEES (rule, one place). The broker bills a fee as an account activity row (fees.json), not on the order. A row is
  * attached to the filled order(s) it can only be about, by `attributeFees`:
@@ -59,7 +60,9 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var TRACKS = ["etf", "stock", "crypto"];
+  var TRACKS = ["etf", "stock", "crypto", "options"];
+  var SPREAD_PREFIX = "osp-";            // the options spread pot's client order ids (spec 43; config/options_spread.yaml prefix)
+  var SPREAD_MULT = 100;                 // shares a contract
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var EPS = 1e-9;
 
@@ -76,17 +79,18 @@
 
   function trackOfClientOrderId(id) {
     if (typeof id !== "string") return "unknown";
+    if (id.indexOf(SPREAD_PREFIX) === 0) return "options";
     if (id.indexOf("cdt-") === 0) return "crypto";
     if (id.indexOf("dt-") === 0) return "stock";
     if (UUID.test(id)) return "etf";
     return "unknown";
   }
 
-  /** Each top-level order to a track. Returns {etf: [], stock: [], crypto: [], unknown: []} of the orders given
+  /** Each top-level order to a track. Returns {etf: [], stock: [], crypto: [], options: [], unknown: []} of the orders given
    *  (a parent keeps its nested `legs`). A leg listed on its own is placed through `parent_order_id`; a flat bracket
    *  leg with no resolvable parent is `unknown`, never the daily loop's, because its id is a bare UUID too. */
   function attribute(orders) {
-    var out = { etf: [], stock: [], crypto: [], unknown: [] };
+    var out = { etf: [], stock: [], crypto: [], options: [], unknown: [] };
     var list = orders || [];
     var byId = {}, legIds = {};
     list.forEach(function (o) {
@@ -114,7 +118,9 @@
   // ---------- fills ----------
 
   /** The fills of some orders: the order and each nested leg with filled_qty > 0, oldest first.
-   *  Each: {key, coid, parentKey, symbol, side, qty, price, filledAt, assetClass, ref, trigger}. */
+   *  Each: {key, coid, parentKey, symbol, side, qty, price, filledAt, assetClass, ref, trigger}.
+   *  A two-leg option spread order (isSpreadOrder) gives none: its legs are contracts at 100 shares, counted by
+   *  spreadFills(), and a stock fee row must never attach to one. */
   function fillsOf(orders) {
     var out = [];
     function add(o, parent) {
@@ -133,6 +139,7 @@
       });
     }
     (orders || []).forEach(function (o) {
+      if (isSpreadOrder(o)) return;
       add(o, null);
       (o.legs || []).forEach(function (l) { add(l, o); });
     });
@@ -347,6 +354,263 @@
     return { realized: realized, unrealized: unrealized, fees: fees, slippage: slip, total: total, cents: c };
   }
 
+  // ---------- OPTIONS POT (spec 43 beside spec 41: A?options-pot) ----------
+  //
+  // The options spread pot's sums, rebuilt from the broker's order list alone and meant to equal engine/spreadtrade/pot.py
+  // on the pot's own ledger to the cent (tests/test_cockpit_options_matches_engine.py runs both on one history).
+  //   ORDER. A spread is ONE parent order, client_order_id 'osp-...', order_class 'mleg', qty in contracts, with two nested
+  //   legs: each has an OCC symbol, a side, a position_intent (buy_to_open ... sell_to_close), its own filled_qty
+  //   (contracts) and filled_avg_price (dollars a share). The parent's own filled_avg_price is a net price, not used: only
+  //   the legs are priced (the ledger does the same), so a net price never counts twice.
+  //   UNIT. The key is spreadKey(): UNDERLYING|expiry|right|bought strike|sold strike. The bought leg is the unit's
+  //   `long` leg: bought on an open, sold on a close. Debit or credit is told from the strikes (a call is a debit when
+  //   the bought strike is below the sold one, a put when it is above), the kind the decision file is held to.
+  //   NET PRICE a share = bought leg's price less the sold leg's (debit), sold less bought (credit), never below 0.
+  //   CASH. x100 a contract. An open debit and a close of a credit unit pay qty * 100 * net; an open credit and a close of
+  //   a debit unit receive it. Fees are 0: the pot's ledger writes fees_usd 0 and the broker bills no option fee row
+  //   the cockpit reads (attributeFees never sees a spread fill).
+  //   FREE CASH = cash less width * 100 * contracts of every credit unit (held back until it closes) and less every
+  //   unfinished opening order's most possible loss for the contracts not yet filled.
+  //   EQUITY = cash + each debit unit's value - each credit unit's value, value = contracts * 100 * (mark, else entry
+  //   net), the mark kept between 0 and the width. A mark comes from the caller (marks, unit key -> a share's value,
+  //   or spreadMarkOf() from the account's option prices).
+  //   A leg pair that filled unevenly, a close of more than is held, a close of a unit not held, a net price above the
+  //   width, or an order with no consistent intent is a `problem` and is not counted (the pot fails closed on each).
+
+  var FINAL_STATUSES = { filled: 1, canceled: 1, cancelled: 1, expired: 1, rejected: 1, replaced: 1, done_for_day: 1, stopped: 1, suspended: 1 };
+  var OCC_RE = /^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/;
+
+  /** A parent order of the options pot: its id starts 'osp-' or it is a multi-leg ('mleg') order. */
+  function isSpreadOrder(o) {
+    return !!o && (String(o.client_order_id || "").indexOf(SPREAD_PREFIX) === 0 || o.order_class === "mleg");
+  }
+
+  /** An OCC contract symbol (spaces ignored) as {root, expiry 'YYYY-MM-DD', right 'call'|'put', strike}, or null. */
+  function parseOcc(sym) {
+    var m = OCC_RE.exec(String(sym || "").replace(/\s+/g, "").toUpperCase());
+    if (!m) return null;
+    var strike = Number(m[6]) / 1000;
+    if (!(strike > 0)) return null;
+    return { root: m[1], expiry: "20" + m[2] + "-" + m[3] + "-" + m[4], right: m[5] === "C" ? "call" : "put", strike: strike };
+  }
+
+  /** A strike as engine.governor spread_key writes it: 3 decimals, trailing zeros and point dropped (717 and 717.0 agree). */
+  function strikeText(x) { return Number(x).toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
+  function spreadKey(root, expiry, right, longStrike, shortStrike) {
+    return [String(root).toUpperCase(), expiry, right, strikeText(longStrike), strikeText(shortStrike)].join("|");
+  }
+
+  /** One spread parent order read as a unit order, or {problem} when it cannot be read. Returns
+   *  {id, coid, status, final, intent: 'open'|'close', key, underlying, expiry, right, longSymbol, shortSymbol, longStrike,
+   *  shortStrike, width, netSide: 'debit'|'credit', qty (ordered), filled (contracts, both legs equal or 0), uneven, longPx,
+   *  shortPx, netPrice (a share), limitNet (a share, from the limit price's size), maxLossUsd (ordered contracts), filledAt,
+   *  createdAt}. */
+  function readSpreadOrder(o) {
+    var legs = (o.legs || []).filter(function (l) { return l && l.symbol; });
+    var id = o.id, coid = o.client_order_id;
+    if (legs.length !== 2) return { problem: "spread order " + coid + " has " + legs.length + " legs, not 2", id: id, coid: coid };
+    var cs = legs.map(function (l) { return parseOcc(l.symbol); });
+    if (!cs[0] || !cs[1]) return { problem: "spread order " + coid + ": a leg is not an OCC symbol", id: id, coid: coid };
+    if (cs[0].root !== cs[1].root || cs[0].expiry !== cs[1].expiry || cs[0].right !== cs[1].right || cs[0].strike === cs[1].strike) {
+      return { problem: "spread order " + coid + ": legs differ in underlying, expiry or right, or share a strike", id: id, coid: coid };
+    }
+    var ints = legs.map(function (l) { return String(l.position_intent || ""); });
+    var opens = ints.every(function (i) { return /_to_open$/.test(i); }), closes = ints.every(function (i) { return /_to_close$/.test(i); });
+    if (!opens && !closes) return { problem: "spread order " + coid + ": legs have no consistent open or close intent", id: id, coid: coid };
+    var bought = opens ? "buy" : "sell";
+    var li = legs.filter(function (l) { return String(l.side).toLowerCase() === bought; });
+    if (li.length !== 1) return { problem: "spread order " + coid + ": legs are not one bought and one sold", id: id, coid: coid };
+    var lg = li[0], sg = legs[0] === lg ? legs[1] : legs[0];
+    var lc = parseOcc(lg.symbol), sc = parseOcc(sg.symbol);
+    var netSide = lc.right === "call" ? (lc.strike < sc.strike ? "debit" : "credit") : (lc.strike > sc.strike ? "debit" : "credit");
+    var lq = num(lg.filled_qty), sq = num(sg.filled_qty);
+    lq = lq === lq ? lq : 0; sq = sq === sq ? sq : 0;
+    var uneven = Math.abs(lq - sq) > 1e-9, filled = uneven ? 0 : lq;
+    var lpx = num(lg.filled_avg_price), spx = num(sg.filled_avg_price), net = 0;
+    if (filled > 0) {
+      if (!(lpx >= 0) || !(spx >= 0)) return { problem: "spread order " + coid + ": a filled leg has no average price", id: id, coid: coid };
+      net = Math.max(0, Math.round((netSide === "debit" ? lpx - spx : spx - lpx) * 1e6) / 1e6);
+    }
+    var width = Math.abs(lc.strike - sc.strike), qty = num(o.qty), limit = Math.abs(num(o.limit_price));
+    var limitNet = limit === limit ? limit : 0;
+    var perShare = netSide === "debit" ? limitNet : Math.max(0, width - limitNet);
+    var at = [lg.filled_at, sg.filled_at].filter(Boolean).sort().pop() || o.filled_at || o.updated_at || o.created_at;
+    return {
+      id: id, coid: coid, status: String(o.status || ""), final: !!FINAL_STATUSES[String(o.status || "").toLowerCase()], intent: opens ? "open" : "close",
+      key: spreadKey(lc.root, lc.expiry, lc.right, lc.strike, sc.strike), underlying: lc.root, expiry: lc.expiry, right: lc.right,
+      longSymbol: String(lg.symbol), shortSymbol: String(sg.symbol), longStrike: lc.strike, shortStrike: sc.strike, width: width, netSide: netSide,
+      qty: qty === qty ? qty : 0, filled: filled, uneven: uneven, longPx: lpx, shortPx: spx, netPrice: net, limitNet: limitNet,
+      maxLossUsd: (qty === qty ? qty : 0) * SPREAD_MULT * perShare, filledAt: at, createdAt: o.created_at
+    };
+  }
+
+  /** The spread orders among `orders` (top-level, legs nested), read; oldest fill first. {orders: [read], problems: [text]}. */
+  function spreadOrders(orders) {
+    var out = [], problems = [];
+    (orders || []).forEach(function (o) {
+      if (!isSpreadOrder(o)) return;
+      var r = readSpreadOrder(o);
+      if (r.problem) problems.push(r.problem); else out.push(r);
+    });
+    out.forEach(function (r, i) { r.seq = i; });
+    out.sort(function (a, b) { return (Date.parse(a.filledAt || a.createdAt) - Date.parse(b.filledAt || b.createdAt)) || a.seq - b.seq; });
+    return { orders: out, problems: problems };
+  }
+
+  function spreadFill(x) {
+    return { key: x.id, coid: x.coid, unit: x.key, symbol: x.key, side: x.intent, qty: x.filled, price: x.netPrice, netSide: x.netSide, filledAt: x.filledAt,
+             usd: r8(x.filled * SPREAD_MULT * x.netPrice) };
+  }
+
+  /** The fills of the spread orders, one for each order that filled: [{key (order id), coid, unit, symbol: unit key, side:
+   *  'open'|'close', qty (contracts), price (net a share), netSide, filledAt, usd (qty * 100 * price)}]. The ledgers check
+   *  (an order's whole fill against the ledger's fill records) reads these. */
+  function spreadFills(orders) {
+    return spreadOrders(orders).orders.filter(function (x) { return x.filled > 0; }).map(spreadFill);
+  }
+
+  /** The pot's money from the broker's spread orders. `orders`: this pot's orders (attribute().options, or any list: other
+   *  orders are ignored). opts.until: epoch ms, only fills before it count (days() style). Returns
+   *  {startUsd, cash, freeCash, units: [{key, underlying, expiry, right, longSymbol, shortSymbol, longStrike, shortStrike, width,
+   *  qty, netSide, entry (a share, quantity weighted), riskUsd, openedAt}], pending: [{coid, unit, qty, filled, holdUsd}],
+   *  creditWidthUsd, heldBackUsd, openRiskUsd, realized (closed units' result, no fee is billed), closed: [{key, unit, qty,
+   *  entry, exit, pnl, filledAt, coid}], positions: [{symbol (OCC), qty (contracts, + bought, - sold)}], fills, problems}. */
+  function replaySpreads(orders, startUsd, opts) {
+    opts = opts || {};
+    var read = spreadOrders(orders), problems = read.problems.slice();
+    var cash = Number(startUsd);
+    if (!(cash >= 0)) throw new Error("replaySpreads: startUsd must be a number >= 0");
+    var units = {}, closed = [], realized = 0, fills = [], held = [];
+    read.orders.forEach(function (x) {
+      if (x.uneven) problems.push("spread order " + x.coid + " filled its two legs unevenly: not counted");
+      var inWindow = opts.until === undefined || !(Date.parse(x.filledAt || x.createdAt) >= opts.until);
+      if (x.filled > 0 && inWindow) {
+        var q = x.filled, u = units[x.key];
+        if (x.netPrice > x.width + 1e-9) { problems.push("net price above the width: " + x.coid); }
+        else if (x.intent === "open") {
+          if (!u) u = units[x.key] = { key: x.key, underlying: x.underlying, expiry: x.expiry, right: x.right, longSymbol: x.longSymbol, shortSymbol: x.shortSymbol,
+                                       longStrike: x.longStrike, shortStrike: x.shortStrike, width: x.width, qty: 0, netSide: x.netSide, entry: 0, openedAt: x.filledAt };
+          else if (u.netSide !== x.netSide) { problems.push("open's net side differs from its unit's: " + x.coid); return; }
+          var total = u.qty + q;
+          u.entry = (u.entry * u.qty + x.netPrice * q) / total; u.qty = total;
+          cash = r8(cash + (x.netSide === "debit" ? -1 : 1) * q * SPREAD_MULT * x.netPrice);
+          fills.push(spreadFill(x));
+        } else {
+          if (!u) { problems.push("close of a unit not held: " + x.key); return; }
+          if (q > u.qty + 1e-9) { problems.push("close of " + q + " contracts of " + x.key + " but " + u.qty + " held: " + x.coid); return; }
+          var pnl = (x.netSide === "debit" ? x.netPrice - u.entry : u.entry - x.netPrice) * q * SPREAD_MULT;
+          cash = r8(cash + (x.netSide === "debit" ? 1 : -1) * q * SPREAD_MULT * x.netPrice);
+          realized = r8(realized + pnl);
+          closed.push({ key: x.id, unit: x.key, qty: q, entry: u.entry, exit: x.netPrice, pnl: r8(pnl), filledAt: x.filledAt, coid: x.coid });
+          u.qty -= q;
+          if (u.qty <= 1e-9) delete units[x.key];
+          fills.push(spreadFill(x));
+        }
+      }
+      if (x.intent === "open" && !x.final && x.filled < x.qty && inWindow) held.push(x);
+    });
+    var creditWidth = 0, risk = 0, heldBack = 0, pending = [];
+    held.forEach(function (x) {
+      var left = x.qty - x.filled, hold = x.qty > 0 ? x.maxLossUsd * left / x.qty : 0;
+      pending.push({ coid: x.coid, unit: x.key, qty: x.qty, filled: x.filled, holdUsd: hold });
+      heldBack += hold;
+    });
+    var list = Object.keys(units).sort().map(function (k) {
+      var u = units[k];
+      u.riskUsd = u.qty * SPREAD_MULT * (u.netSide === "debit" ? u.entry : u.width - u.entry);
+      risk += u.riskUsd;
+      if (u.netSide === "credit") creditWidth += u.width * SPREAD_MULT * u.qty;
+      return u;
+    });
+    var positions = [];
+    list.forEach(function (u) { positions.push({ symbol: u.longSymbol, qty: u.qty }); positions.push({ symbol: u.shortSymbol, qty: -u.qty }); });
+    return {
+      startUsd: Number(startUsd), cash: cash, freeCash: cash - creditWidth - heldBack, units: list, pending: pending, creditWidthUsd: creditWidth,
+      heldBackUsd: heldBack, openRiskUsd: heldBack + risk, realized: realized, closed: closed, positions: positions, fills: fills, problems: problems
+    };
+  }
+
+  /** A unit's value a share from the account's option prices ({OCC symbol: price a share}): the bought leg less the sold
+   *  leg, kept between 0 and the width; undefined when either leg has no price. */
+  function spreadMarkOf(u, prices) {
+    function px(sym) {
+      if (!prices) return NaN;
+      var v = prices[sym] !== undefined ? prices[sym] : prices[String(sym).replace(/\s+/g, "")];
+      return num(v);
+    }
+    var lp = px(u.longSymbol), sp = px(u.shortSymbol);
+    if (!(lp >= 0) || !(sp >= 0)) return undefined;
+    return Math.min(Math.max(lp - sp, 0), u.width);
+  }
+
+  /** Equity and the figures the page shows, at `marks` ({unit key: value a share}, kept between 0 and the width, a unit with
+   *  none is valued at its entry net price: `marked: false`). `state` is replaySpreads(). `pnl` = equity - start; `unrealized`
+   *  = pnl - realized. The shape follows mark(): cash, value, equity, pnl, startUsd, positions. */
+  function markSpreads(state, marks) {
+    var signed = 0;
+    var units = state.units.map(function (u) {
+      var m = marks && marks[u.key] !== undefined ? num(marks[u.key]) : NaN, marked = m === m;
+      var px = marked ? Math.min(Math.max(m, 0), u.width) : u.entry;
+      var v = u.qty * SPREAD_MULT * px, sv = u.netSide === "debit" ? v : -v;
+      signed += sv;
+      return { key: u.key, qty: u.qty, netSide: u.netSide, entry: u.entry, price: px, value: v, signedValue: sv, marked: marked, riskUsd: u.riskUsd, width: u.width,
+               unrealized: (u.netSide === "debit" ? px - u.entry : u.entry - px) * u.qty * SPREAD_MULT };
+    });
+    var equity = state.cash + signed;
+    return {
+      cash: state.cash, freeCash: state.freeCash, value: signed, equity: equity, realized: state.realized, unrealized: equity - state.startUsd - state.realized,
+      pnl: equity - state.startUsd, startUsd: state.startUsd, openRiskUsd: state.openRiskUsd, units: units, positions: state.positions,
+      feesUsd: 0, slippageUsd: 0, feeInRealized: 0, slipInRealized: 0, feeInOpen: 0, slipInOpen: 0
+    };
+  }
+
+  /** The units' last marks in the pot's ledger (`note` records with msg "marks": units {key: {value, basis}}), as the pot reads them:
+   *  each record sets the value of the units it lists, the latest wins, a basis of "stale" says the quote was old. `beforeMs`: only
+   *  records before it count. Returns {at (epoch ms of the last record, or null), units: {key: {value, at, stale}}}. */
+  function latestMarks(ledger, beforeMs) {
+    var out = { at: null, units: {} };
+    (ledger || []).forEach(function (r) {
+      if (!r || r.kind !== "note" || !r.payload || r.payload.msg !== "marks" || !r.payload.units || typeof r.payload.units !== "object") return;
+      var t = Date.parse(r.payload.at || r.ts_utc);
+      if (!(t === t) || (beforeMs !== undefined && !(t < beforeMs))) return;
+      if (out.at === null || t > out.at) out.at = t;
+      Object.keys(r.payload.units).forEach(function (k) {
+        var m = r.payload.units[k], v = m && typeof m === "object" ? num(m.value) : num(m);
+        if (v === v) out.units[k] = { value: v, at: t, stale: !!(m && typeof m === "object" && m.basis === "stale") };
+      });
+    });
+    return out;
+  }
+
+  /** The marks to give markSpreads for the units of `state` (replaySpreads): a ledger mark counts for a unit only when it was written
+   *  after the unit was opened. {key: value a share}. */
+  function marksFor(state, lm) {
+    var out = {};
+    state.units.forEach(function (u) {
+      var m = lm && lm.units[u.key];
+      if (m && !(m.at < Date.parse(u.openedAt))) out[u.key] = m.value;
+    });
+    return out;
+  }
+
+  /** Equity of the options pot at each 00:00 UTC, like days(): the state just before the boundary, each held unit at its last
+   *  ledger mark written before it (no option price history is read, so a unit with no mark is at its entry price: `marked`
+   *  false). `opts`: {from, to ('YYYY-MM-DD')}. Rows as days(): {day, t, ms, equity, cash, value, carried: false, marked,
+   *  positions: [{symbol: unit key, qty, price, source: 'mark'|'entry', carried: false, barAt: null}]}. */
+  function spreadDays(orders, ledger, startUsd, opts) {
+    opts = opts || {};
+    var fl = spreadFills(orders), from = opts.from, to = opts.to;
+    if (!from && fl.length) from = utcDate(fl[0].filledAt);
+    if (!to && fl.length) to = addDays(utcDate(fl[fl.length - 1].filledAt), 1);
+    if (!from || !to) return [];
+    return dayList(from, to).map(function (day) {
+      var ms = dayMs(day), st = replaySpreads(orders, startUsd, { until: ms });
+      var m = markSpreads(st, marksFor(st, latestMarks(ledger, ms)));
+      return { day: day, t: day + "T00:00:00Z", ms: ms, equity: m.equity, cash: st.cash, value: m.value, carried: false, marked: m.units.every(function (u) { return u.marked; }),
+               positions: m.units.map(function (u) { return { symbol: u.key, qty: u.qty, price: u.price, source: u.marked ? "mark" : "entry", carried: false, barAt: null }; }) };
+    });
+  }
+
   // ---------- days, returns, drawdown, the SPY yardstick (41.3, A6) ----------
   //
   // ONE BOUNDARY. 00:00 UTC, for every track. The equity "at" the boundary of day D is the state just BEFORE it: every
@@ -405,7 +669,8 @@
   function exposure(orders, fees, startUsd, opts) {
     opts = opts || {};
     var track = opts.track;
-    if (TRACKS.indexOf(track) < 0) throw new Error("exposure: track must be etf, stock or crypto");
+    if (TRACKS.indexOf(track) < 0) throw new Error("exposure: track must be etf, stock or crypto (the options pot holds spreads, not shares)");
+    if (track === "options") throw new Error("exposure: the options pot has no share exposure");
     var now = opts.now;
     if (!(typeof now === "number" && isFinite(now))) throw new Error("exposure: now (epoch ms) is required");
     var sw = opts.stockWindow || EXPOSURE_STOCK, cs = opts.session || EXPOSURE_CRYPTO_SESSION;
@@ -709,13 +974,20 @@
   function limitsView(state, limits, ledger, opts) {
     opts = opts || {};
     var nearFrac = opts.nearFrac > 0 ? opts.nearFrac : 0.8;
-    var track = state.track, isEtf = track === "etf", problems = [];
+    var track = state.track, isEtf = track === "etf", isOpt = track === "options", problems = [];
     if (TRACKS.indexOf(track) < 0) throw new Error("limitsView: track must be one of " + TRACKS.join(", "));
-    var cfg = isEtf ? null : limits[track], acc = limits.account, ddl = isEtf ? limits.drawdown : cfg;
+    var cfg = isEtf ? null : limits[track], acc = limits.account, ddl = isEtf || isOpt ? limits.drawdown : cfg;   // the options pot has no de-risk numbers of its own: the shared ADR-0038 ones
     var broker = isEtf ? (limits.etf && limits.etf.broker) : cfg.broker;
     var measuredOn = isEtf ? "account" : "pot";
     var nowMs = toMs(state.now), today = nowMs === nowMs ? new Date(nowMs).toISOString().slice(0, 10) : null;
     var lat = latchesFrom(ledger, broker, !isEtf);   // the pots write and read only the halt latch (engine/daytrade/pot.py)
+    if (isOpt) {   // the options pot also halts on an assignment, exercise or expiry (a `note` of msg assignment_seen, plan 43 A10)
+      (ledger || []).forEach(function (r) {
+        if (r && r.kind === "note" && r.payload && r.payload.msg === "assignment_seen" && r.payload.broker === broker && !lat.standing.some(function (x) { return x.kind === "halt"; })) {
+          lat.standing.push({ kind: "halt", state: "set", at: r.ts_utc || null, why: "an assignment, exercise or expiry was seen" });
+        }
+      });
+    }
     var A = state.account || {}, M = state.marked || null;
     var equity = isEtf ? num(A.equity) : (M ? M.equity : NaN);
     if (!(equity === equity)) { problems.push(isEtf ? "no account equity" : "no marked state"); equity = null; }
@@ -736,7 +1008,7 @@
     var eq = equity === null ? 0 : equity;
     var created = (state.orders || []).filter(function (o) {
       if (!today || !o.created_at) return false;
-      return (track === "stock" ? nyDate(o.created_at) : utcDate(o.created_at)) === today;
+      return (track === "stock" || isOpt ? nyDate(o.created_at) : utcDate(o.created_at)) === today;
     });
     var dayStart = null;
     rows.forEach(function (r) { if (r.day === today) dayStart = r.equity; });
@@ -752,7 +1024,7 @@
     } else {
       add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * cfg.daily_loss_stop_pct / 100,
             value: equity === null || dayStart === null ? null : Math.max(0, dayStart - equity),
-            note: pctOf(cfg.daily_loss_stop_pct, "of the pot's equity") + (track === "stock" ? " (day taken as the UTC day)" : "") });
+            note: pctOf(cfg.daily_loss_stop_pct, "of the pot's equity") + (track === "stock" || isOpt ? " (day taken as the UTC day)" : "") + (isOpt ? "; closing a spread stays allowed" : "") });
     }
     add({ key: "derisk_drawdown_pct", label: "De-risk (below the peak)", unit: "pct", limit: ddl.derisk_drawdown_pct,
           value: equity === null || peak === null ? null : ddPct, usdPerUnit: peak ? peak / 100 : undefined, latched: latched("derisk"),
@@ -783,6 +1055,16 @@
       add({ key: "max_orders_per_day", label: "Orders today", unit: "count", limit: acc.max_orders_per_day, value: created.length });
       add({ key: "risk_per_trade_pct", label: "Planned loss of a trade", unit: "usd", limit: eq * acc.risk_per_trade_pct / 100, value: null, strict: true,
             note: "the daily loop's orders carry no stop, so there is nothing to measure" });
+    } else if (isOpt) {
+      var fo = deriskOn ? ddl.derisk_exposure_factor : 1, held = M ? M.units : [], big1 = null;
+      held.forEach(function (u) { if (!big1 || u.riskUsd > big1.riskUsd) big1 = u; });
+      add({ key: "spread_max_loss_pct", label: "Largest open spread (possible loss, share of equity)", unit: "pct", limit: cfg.spread_max_loss_pct * fo,
+            value: equity === null || !(eq > 0) ? null : (big1 ? big1.riskUsd / eq * 100 : 0), symbol: big1 ? big1.key : null, usdPerUnit: eq / 100, strict: true,
+            note: deriskOn ? "halved under de-risk (ADR-0038)" : null });
+      add({ key: "spread_open_risk_pct", label: "All open spreads (possible loss, share of equity)", unit: "pct", limit: cfg.spread_open_risk_pct * fo,
+            value: equity === null || !(eq > 0) || !M ? null : M.openRiskUsd / eq * 100, usdPerUnit: eq / 100, strict: true,
+            note: "counts the contracts of unfilled opening orders too" + (deriskOn ? "; halved under de-risk (ADR-0038)" : "") });
+      add({ key: "max_orders_per_day", label: "Orders today (New York day)", unit: "count", limit: acc.max_orders_per_day, value: created.length });
     } else {
       var f = deriskOn ? cfg.derisk_exposure_factor : 1;
       var biggest = null;
@@ -817,11 +1099,11 @@
   // reconcile(tracks, live, ledgers, opts?) -> three checks and an overall verdict, so the page draws the strip with no sums.
   //
   // ARGUMENTS (a missing or failed input is passed as null/undefined and makes the check that needs it `unknown`):
-  //   tracks  {etf, stock, crypto}: each `Object.assign({}, mark(state, prices), {fills: fillsOf(attribute(orders)[name])})`.
+  //   tracks  {etf, stock, crypto, options}: each `Object.assign({}, mark(state, prices), {fills: fillsOf(attribute(orders)[name])})`.
   //           Read: `positions` [{symbol, qty}] (mark's; a crypto buy fee in coin is already out of qty), `pnl` (equity - start),
   //           `fills` an ARRAY from fillsOf (replay().fills is only a count and is not used).
   //   live    the /api/live answer {account, positions, ...}: account.equity, positions [{symbol, qty, side, asset_class}].
-  //   ledgers {etf, stock, crypto}: arrays of ledger records ({kind, ts_utc, payload}); the `fill` ones are read.
+  //   ledgers {etf, stock, crypto, options}: arrays of ledger records ({kind, ts_utc, payload}); the `fill` ones are read.
   //   opts    accountBaseUsd (REQUIRED for money; no constant in config/ or engine/ holds the paper account's base, so the
   //           page must give it, or money is `unknown`), qtyTolerance (default QTY_TOL), unplaced (attribute(orders).unknown).
   // SIGN. Every difference is OURS minus the BROKER's: tracks - broker, pots - account, ledger - broker.
@@ -855,7 +1137,7 @@
     var by = {};
     function row(sym, crypto) {
       var k = normSym(sym);
-      if (!by[k]) by[k] = { symbol: sym, tracks: { etf: 0, stock: 0, crypto: 0 }, trackSum: 0, broker: 0, crypto: false };
+      if (!by[k]) by[k] = { symbol: sym, tracks: { etf: 0, stock: 0, crypto: 0, options: 0 }, trackSum: 0, broker: 0, crypto: false };
       if (crypto) { by[k].crypto = true; by[k].symbol = coinOf(sym) + "/USD"; }
       return by[k];
     }
@@ -869,7 +1151,7 @@
     });
     Object.keys(by).sort().forEach(function (k) {
       var r = by[k];
-      r.trackSum = r8(r.tracks.etf + r.tracks.stock + r.tracks.crypto);
+      r.trackSum = r8(r.tracks.etf + r.tracks.stock + r.tracks.crypto + r.tracks.options);
       r.diff = r8(r.trackSum - r.broker);
       var bad = !(Math.abs(r.diff) <= tol);
       r.ok = !bad; r.unit = "qty";
@@ -930,13 +1212,36 @@
     });
   }
 
+  // The options pot's ledger holds one fill record for each part of a two-leg order (contracts, `net_price` a share); the
+  // broker's order list gives the whole order (spreadFills). Both are brought to the entry shape above, keyed by the order's
+  // client_order_id, with the price in dollars a contract (net x 100), so a difference in dollars is a difference in money.
+  function ledgerSpreadFills(records) {
+    var groups = {}, order = [];
+    (records || []).forEach(function (r) {
+      if (!(r && r.kind === "fill" && r.payload)) return;
+      var p = r.payload, id = p.client_order_id, g = groups[id];
+      if (!g) { g = groups[id] = { orderId: id, symbol: p.unit, side: p.intent, qty: 0, usd: 0, ts: r.ts_utc, lines: 0 }; order.push(id); }
+      var q = num(p.qty);
+      g.lines++; g.qty += q; g.usd += q * r8(num(p.net_price) * SPREAD_MULT);
+      var at = p.filled_at || r.ts_utc;
+      if (Date.parse(at) > Date.parse(g.ts)) g.ts = at;
+    });
+    return order.map(function (id) {
+      var g = groups[id], qty = rq(g.qty);
+      return { orderId: id, symbol: g.symbol, side: g.side, qty: qty, usd: g.usd, price: qty ? g.usd / qty : NaN, ts: g.ts, lines: g.lines, extraQty: 0 };
+    });
+  }
+  function brokerSpreadFills(fills) {
+    return (fills || []).map(function (f) { return { key: f.coid, symbol: f.symbol, side: f.side, qty: f.qty, price: r8(f.price * SPREAD_MULT), filledAt: f.filledAt }; });
+  }
+
   function checkLedgers(tracks, ledgers) {
     var reasons = [], diffs = [], rows = [];
     TRACKS.forEach(function (n) {
       var recs = ledgers ? ledgers[n] : null, tr = tracks ? tracks[n] : null;
       if (!Array.isArray(recs)) { reasons.push("ledger " + n + " is not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "ledger not loaded", differences: [] }); return; }
       if (!tr || !Array.isArray(tr.fills)) { reasons.push("the broker's fills for " + n + " are not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "broker fills not loaded", differences: [] }); return; }
-      var lf = ledgerFills(recs), bf = tr.fills, td = [];
+      var opt = n === "options", lf = opt ? ledgerSpreadFills(recs) : ledgerFills(recs), bf = opt ? brokerSpreadFills(tr.fills) : tr.fills, td = [];
       var lastTs = 0;
       recs.forEach(function (r) { var t = r && Date.parse(r.ts_utc); if (t > lastTs) lastTs = t; });
       var byId = {}, usedL = {};
@@ -1246,6 +1551,9 @@
     barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
     LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
-    events: events, NOTE_MSGS: NOTE_MSGS
+    events: events, NOTE_MSGS: NOTE_MSGS,
+    SPREAD_PREFIX: SPREAD_PREFIX, SPREAD_MULT: SPREAD_MULT, isSpreadOrder: isSpreadOrder, parseOcc: parseOcc, spreadKey: spreadKey,
+    spreadOrders: spreadOrders, spreadFills: spreadFills, replaySpreads: replaySpreads, spreadMarkOf: spreadMarkOf, markSpreads: markSpreads,
+    latestMarks: latestMarks, marksFor: marksFor, spreadDays: spreadDays
   };
 });

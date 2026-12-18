@@ -15,6 +15,7 @@ export function upstreamName(u) {
     if (u.pathname.endsWith("/paper-ledger/ledger.jsonl")) return "ledger-etf";
     if (u.pathname.endsWith("/daytrade-ledger/ledger.jsonl")) return "ledger-stock";
     if (u.pathname.endsWith("/crypto-ledger/ledger.jsonl")) return "ledger-crypto";
+    if (u.pathname.endsWith("/spread-ledger/ledger.jsonl")) return "ledger-options";
     if (u.pathname.endsWith("/decisions.jsonl")) return "loop-decisions";
     if (u.pathname.endsWith("/config/STOP")) return "stop-flag";
     const day = u.pathname.match(/\/results\/(daytrade|cryptotrade)\/analytics\/(\d{4}-\d{2}-\d{2})\.json$/);
@@ -35,7 +36,9 @@ export function upstreamName(u) {
 }
 
 const FILES = {
-  "ledger-etf": "ledger-etf.jsonl", "ledger-stock": "ledger-stock.jsonl", "ledger-crypto": "ledger-crypto.jsonl", "loop-decisions": "loop-decisions.jsonl",
+  "ledger-etf": "ledger-etf.jsonl", "ledger-stock": "ledger-stock.jsonl", "ledger-crypto": "ledger-crypto.jsonl",
+  // the options pot of the fixture world is flat: its ledger is empty (fixtures/ledger-options.jsonl and orders-options.json are the pot with history, used by the tests that add it)
+  "ledger-options": "ledger-options-empty.jsonl", "loop-decisions": "loop-decisions.jsonl",
   account: "account.json", positions: "positions.json", clock: "clock.json", "open-orders": "orders-open.json", orders: "orders.json",
   fees: "fees.json", history: "account-history.json", "bars-stock": "bars-stock.json", "bars-crypto": "bars-crypto.json",
   "bars-intraday-stock": "bars-intraday-stock.json", "bars-intraday-crypto": "bars-intraday-crypto.json",

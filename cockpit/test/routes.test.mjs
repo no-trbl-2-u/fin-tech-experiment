@@ -22,7 +22,7 @@ test("the routes of the design table are all there", () => {
   const paths = ROUTES.map((r) => r.path).sort();
   assert.deepEqual(paths, [
     "/api/account-history", "/api/analytics/crypto", "/api/analytics/stock", "/api/bars", "/api/bars-intraday", "/api/fees", "/api/health", "/api/ledger/crypto", "/api/ledger/etf",
-    "/api/ledger/stock", "/api/live", "/api/loop-decisions", "/api/orders", "/api/real", "/api/stop-flag",
+    "/api/ledger/options", "/api/ledger/stock", "/api/live", "/api/loop-decisions", "/api/orders", "/api/real", "/api/stop-flag",
   ]);
 });
 
@@ -31,8 +31,8 @@ test("/api/real and /api/health have no upstream", () => {
   assert.deepEqual(routeFor("/api/health").upstreams, []);
 });
 
-test("the ledger routes read ledger.jsonl on the three ledger branches of the repository", () => {
-  const want = { etf: "paper-ledger", stock: "daytrade-ledger", crypto: "crypto-ledger" };
+test("the ledger routes read ledger.jsonl on the four ledger branches of the repository", () => {
+  const want = { etf: "paper-ledger", stock: "daytrade-ledger", crypto: "crypto-ledger", options: "spread-ledger" };
   for (const [track, branch] of Object.entries(want)) {
     const [u] = routeFor(`/api/ledger/${track}`).upstreams;
     assert.equal(u.host, "raw.githubusercontent.com");

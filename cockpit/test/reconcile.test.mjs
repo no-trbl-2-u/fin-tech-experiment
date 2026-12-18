@@ -20,9 +20,15 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 function build({ orders = json("orders.json"), live, ledgers } = {}) {
   const fees = json("fees.json");
   live = live || { account: json("account.json"), positions: json("positions.json"), openOrders: json("orders-open.json"), clock: json("clock.json") };
-  ledgers = ledgers || { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl") };
+  ledgers = ledgers || { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl"), options: [] };   // the options pot of the base fixtures is flat
   const by = core.attribute(orders), fe = core.attributeFees(orders, fees), tracks = {};
   for (const t of core.TRACKS) {
+    if (t === "options") {
+      const st = core.replaySpreads(by.options, limits.options.pot_usd), px = Object.fromEntries(live.positions.map((p) => [p.symbol, Number(p.current_price)])), marks = {};
+      for (const u of st.units) { const m = core.spreadMarkOf(u, px); if (m !== undefined) marks[u.key] = m; }
+      tracks[t] = Object.assign({}, core.markSpreads(st, marks), { fills: core.spreadFills(by.options) });
+      continue;
+    }
     const st = core.replay(by[t], fe, limits.stock.pot_usd, { ledger: ledgers[t], takerBps: limits.crypto.fee_taker_bps });
     tracks[t] = Object.assign({}, core.mark(st, PRICES), { fills: core.fillsOf(by[t]) });
   }
@@ -52,7 +58,7 @@ test("fixtures: positions reconcile with ETHUSD against ETH/USD, and the coin fe
 
 test("fixtures: ledger counts and dollars per track match the broker's (ETF reconcile record is shown, not counted)", () => {
   const l = run(build()).byKey.ledgers;
-  assert.deepEqual(l.rows.map((x) => [x.track, x.ledgerCount, x.brokerCount]), [["etf", 2, 2], ["stock", 4, 4], ["crypto", 3, 3]]);
+  assert.deepEqual(l.rows.map((x) => [x.track, x.ledgerCount, x.brokerCount]), [["etf", 2, 2], ["stock", 4, 4], ["crypto", 3, 3], ["options", 0, 0]]);
   for (const x of l.rows) { assert.equal(x.usdDiff, 0); assert.equal(x.behind, null); }
   const etf = l.rows[0];
   assert.equal(etf.engineReconcile.ok, false, "the engine's own record is passed on for the page to show");
@@ -230,4 +236,21 @@ test("a ledger line written twice is named a duplicate", () => {
   assert.deepEqual(d.map((x) => x.kind).sort(), ["ledger_duplicate", "mismatch"]);
   const dup = d.find((x) => x.kind === "ledger_duplicate");
   assert.ok(Math.abs(dup.usd - 15 * 12.67) < 1e-6);
+});
+
+test("fixtures with the options pot's history: its legs, its money and its ledger's fills reconcile with the broker, and a dollar off is caught", () => {
+  const account = json("account.json"), OPT_PNL = 440;   // the pot at the account's own option prices: 2440 on a 2000 start
+  const orders = json("orders.json").concat(json("orders-options.json"));
+  const live = { account: { ...account, equity: String(Number(account.equity) + OPT_PNL) }, positions: json("positions.json").concat(json("positions-options.json")), openOrders: json("orders-open.json"), clock: json("clock.json") };
+  const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl"), options: jsonl("ledger-options.jsonl") };
+  const a = build({ orders, live, ledgers });
+  assert.equal(core.cents(a.tracks.options.equity), 2440);
+  const r = run(a);
+  assert.equal(kinds(r), "positions:ok money:ok ledgers:ok");
+  assert.ok(r.byKey.positions.rows.some((x) => x.symbol === "SPY270115C00722000" && x.tracks.options === -2 && x.broker === -2), "a sold leg is negative on both sides");
+  assert.deepEqual(r.byKey.ledgers.rows.map((x) => [x.track, x.ledgerCount, x.brokerCount]).filter((x) => x[0] === "options"), [["options", 4, 4]]);
+  const off = clone(a); off.live.account.equity = String(Number(off.live.account.equity) + 1);
+  assert.equal(kinds(run(off)), "positions:ok money:red ledgers:ok");
+  const gone = clone(a); gone.ledgers.options = gone.ledgers.options.filter((x) => !(x.kind === "fill" && x.payload.client_order_id.endsWith("00000002")));
+  assert.equal(run(gone).byKey.ledgers.status, "red");
 });

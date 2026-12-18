@@ -119,7 +119,7 @@ def test_A2_the_second_run_writes_the_same_bytes_and_the_file_has_no_run_time(tm
     assert list(doc) == sorted(doc) and a.endswith(b"\n")
     assert {"week", "from_utc", "to_utc", "tracks", "combined", "costs", "sources", "generated_by"} <= set(doc)
     assert doc["week"] == WEEK and doc["from_utc"] == "2026-12-05T00:00:00Z" and doc["to_utc"] == "2026-12-12T00:00:00Z"
-    assert set(doc["tracks"]) == {"buy_hold", "stock_daytrader", "crypto_trader"}
+    assert set(doc["tracks"]) == {"buy_hold", "stock_daytrader", "crypto_trader", "options_trader"}     # four tracks
     assert not re.search(r"generated_at|run_at|\bnow\b", a.decode()), "no run time in the file"
     assert {s["name"] for s in doc["sources"]} >= {"paper_ledger", "decisions", "stock_ledger", "forward/2026-12-11.json"}
     assert all(len(s["sha256"]) == 64 for s in doc["sources"])
@@ -145,7 +145,7 @@ def test_A5_a_missing_ledger_makes_that_track_no_record_and_leaves_the_others_wh
     assert st["status"] == "no_record" and "nope.jsonl" in st["reason"]
     assert doc["tracks"]["buy_hold"]["status"] == "ok" and doc["costs"]["status"] == "ok"
     assert doc["combined"]["tracks_counted"] == []
-    assert {a["track"] for a in doc["combined"]["tracks_absent"]} == {"buy_hold", "stock_daytrader", "crypto_trader"}
+    assert {a["track"] for a in doc["combined"]["tracks_absent"]} == {"buy_hold", "stock_daytrader", "crypto_trader", "options_trader"}
     assert doc["combined"]["start_usd"] is None and doc["combined"]["difference_usd"] is None
 
 
@@ -191,7 +191,7 @@ def test_A5_with_no_input_option_and_a_repo_that_has_no_such_branches_every_trac
     code, res, out_dir = run(tmp_path, "--repo", tmp_path / "r")
     doc = json.loads((out_dir / f"{WEEK}.json").read_text())
     assert code == 0
-    assert [t["status"] for t in doc["tracks"].values()] == ["no_record"] * 3
+    assert [t["status"] for t in doc["tracks"].values()] == ["no_record"] * 4
     assert doc["costs"]["status"] == "no_record"
 
 
@@ -441,7 +441,7 @@ def test_A6_combined_counts_the_crypto_pot_when_it_has_a_record(tmp_path):
     assert c["tracks_counted"] == ["stock_daytrader", "crypto_trader"]
     assert c["start_usd"] == round(1999.0 + 2002.9663, 6) and c["end_usd"] == round(1998.0 + 2109.7913, 6)
     assert c["difference_usd"] == round(c["end_usd"] - c["start_usd"], 6) == 105.825
-    assert [a["track"] for a in c["tracks_absent"]] == ["buy_hold"]
+    assert [a["track"] for a in c["tracks_absent"]] == ["buy_hold", "options_trader"]
     # the pot's own record is not touched by the sum
     assert doc["tracks"]["crypto_trader"]["pot"]["equity_end_usd"] == 2109.7913
 
@@ -457,11 +457,13 @@ def test_A6_combined_sums_every_track_that_has_an_equity_figure():
     tracks = {"buy_hold": {"status": "ok", "paper_equity": {"start": 100.0, "end": 110.0, "why": None},
                            "forward": {"spy_return": 0.01}},
               "stock_daytrader": {"status": "ok", "pot": {"equity_start_usd": 2000.0, "equity_end_usd": 1990.0}},
-              "crypto_trader": {"status": "no_record", "reason": "r"}}
+              "crypto_trader": {"status": "no_record", "reason": "r"},
+              "options_trader": {"status": "ok", "pot": {"equity_start_usd": 2000.0, "equity_end_usd": 2010.0}}}
     c = wr.combined(tracks)
-    assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (2100.0, 2100.0, 0.0)
-    assert c["tracks_counted"] == ["buy_hold", "stock_daytrader"] and c["tracks_absent"] == [
+    assert (c["start_usd"], c["end_usd"], c["difference_usd"]) == (4100.0, 4110.0, 10.0)
+    assert c["tracks_counted"] == ["buy_hold", "stock_daytrader", "options_trader"] and c["tracks_absent"] == [
         {"track": "crypto_trader", "why": "r"}]
+    assert c["tracks_expected"] == ["buy_hold", "stock_daytrader", "crypto_trader", "options_trader"]
 
 
 # paths that may name the weekly file or the script: the script, its helper folder and its page builder
@@ -1532,3 +1534,265 @@ def test_skipfields_the_weekly_reader_reads_passed_over_records_with_and_without
     for po in (new, mixed):
         got, why = analytics_blocks._passed_over(po, "why")
         assert why is None and got == want
+
+
+# ---- the options trader, the fourth track (plan 38, the options chunk; ADR-0069) -------------------------------------------------
+OPT = ("--options-ledger", FX / "options_ledger.jsonl")
+OPT_CALL, OPT_PUT = "SPY|2027-01-15|call|717|722", "SPY|2027-01-15|put|700|705"
+
+
+def options(tmp_path, *extra, week=WEEK, out_name="op"):
+    code, res, out_dir = run(tmp_path, *OPT, *extra, week=week, out_name=out_name)
+    assert code == 0, res
+    return json.loads((out_dir / f"{week}.json").read_text(encoding="utf-8"))["tracks"]["options_trader"]
+
+
+def test_the_options_fixture_is_a_whole_chain_of_made_up_records():
+    recs, err = wr.parse_ledger((FX / "options_ledger.jsonl").read_text(encoding="utf-8"))
+    assert err is None and len(recs) > 10
+    assert {r["payload"]["broker"] for r in recs} == {"alpaca_paper_osp", "alpaca_paper_dt"}
+
+
+def test_the_options_track_is_no_record_when_no_ledger_is_given_and_the_others_stay_whole(tmp_path):
+    t = weekly(tmp_path)["tracks"]
+    assert t["options_trader"] == {"status": "no_record", "reason": "no source given for this record"}
+    assert t["stock_daytrader"]["status"] == "ok" and t["buy_hold"]["status"] == "ok"
+
+
+def test_the_options_week_spreads_opened_closed_result_after_fees_open_units_and_latches(tmp_path):
+    o = options(tmp_path)
+    assert o["status"] == "ok"
+    # one spread opened (the put credit spread), one closed (the call debit spread, opened the week before)
+    assert (o["spreads"]["opened"], o["spreads"]["closed"]) == (1, 1)
+    assert (o["spreads"]["contracts_opened"], o["spreads"]["contracts_closed"]) == (1, 2)
+    assert (o["spreads"]["orders_sent"], o["spreads"]["fills"]) == (2, 2)
+    # equity: start 1598.70 cash + 2 x 100 x 2.10 = 2018.70; end cash 2316.75 less the put credit's 140 = 2176.75
+    p = o["pot"]
+    assert (p["equity_start_usd"], p["equity_end_usd"], p["pnl_usd"]) == (2018.7, 2176.75, 158.05)
+    assert p["pnl_pct"] == pytest.approx(158.05 / 2018.7 * 100, abs=1e-5) and p["pot_usd"] == 2000.0
+    assert o["fees_paid_usd"] == 1.95                                  # 0.65 + 1.30; the closing fill of the next week is not in
+    assert p["realized_usd"] == 118.05                                 # (2.60 - 2.00) x 2 x 100 less the week's 1.95
+    assert p["equity_basis_end"] == "stale" and o["marks_stale_end"] is True
+    # the open unit at its last mark (the stale one of 12-11), not at its entry
+    (u,) = o["open_units_end"]
+    assert (u["unit"], u["kind"], u["qty"], u["entry_net"], u["mark"], u["mark_basis"]) == (OPT_PUT, "credit", 1, 2.0, 1.4, "stale")
+    assert (u["value_usd"], u["max_loss_usd"], u["exit_by"]) == (140.0, 300.0, "2027-01-14")
+    assert p["open_positions_end"] == [OPT_PUT] and o["open_risk_usd_end"] == 300.0
+    # the latches at both ends, and the refusals (the dry one is not counted)
+    assert o["latches"]["start"]["halt"] is False and o["latches"]["end"]["derisk"] is False
+    assert o["latches"]["end"]["peak_equity_usd"] == 2176.75 and o["latches"]["end"]["drawdown_pct"] == 0.0
+    assert o["refusals_total"] == 1 and o["refusals_by_code"] == {"spread_open_risk_room": 1}
+    assert o["sessions"]["run_dates"] == ["2026-12-07", "2026-12-08", "2026-12-10"] and o["sessions"]["due"] == 5
+    assert o["sessions"]["missed_dates"] == ["2026-12-09", "2026-12-11"]
+
+
+def test_the_options_week_matches_the_pots_own_state_at_both_ends(tmp_path):
+    from datetime import timedelta
+    from engine.spreadtrade import config as sconfig, pot as spot
+    recs, _ = wr.parse_ledger((FX / "options_ledger.jsonl").read_text(encoding="utf-8"))
+    cfg, f, t = sconfig.load(), datetime(2026, 12, 5, tzinfo=UTC), datetime(2026, 12, 12, tzinfo=UTC)
+    s0, s1 = spot.compute(recs, cfg, f - timedelta(microseconds=1)), spot.compute(recs, cfg, t - timedelta(microseconds=1))
+    p = options(tmp_path)["pot"]
+    assert p["equity_start_usd"] == float(s0.equity) and p["equity_end_usd"] == float(s1.equity)
+    assert p["pnl_usd"] == float(s1.equity - s0.equity)
+
+
+def test_the_next_week_holds_the_closing_of_the_put_and_nothing_of_this_week(tmp_path):
+    o = options(tmp_path, week="2026-W51", out_name="next")
+    assert (o["spreads"]["opened"], o["spreads"]["closed"], o["spreads"]["contracts_closed"]) == (0, 1, 1)
+    assert o["open_units_end"] == [] and o["pot"]["open_positions_end"] == [] and o["pot"]["equity_basis_end"] == "flat"
+    assert o["fees_paid_usd"] == 0.65 and o["pot"]["realized_usd"] == 79.35        # (2.00 - 1.20) x 100 less 0.65
+    assert o["pot"]["equity_start_usd"] == 2176.75
+
+
+def test_a_week_with_nothing_in_it_is_ok_with_zero_counts_and_the_pot_unchanged(tmp_path):
+    o = options(tmp_path, week="2026-W52", out_name="quiet")
+    assert o["status"] == "ok" and (o["spreads"]["opened"], o["spreads"]["closed"], o["spreads"]["fills"]) == (0, 0, 0)
+    assert o["pot"]["pnl_usd"] == 0.0 and o["fees_paid_usd"] == 0.0 and o["refusals_total"] == 0
+    assert o["sessions"]["run"] == 0 and o["open_units_end"] == []
+
+
+def test_the_options_two_runs_write_the_same_bytes_and_no_run_time(tmp_path):
+    run(tmp_path, *all_inputs(), *OPT, out_name="o1")
+    run(tmp_path, *all_inputs(), *OPT, out_name="o2")
+    a = (tmp_path / "o1" / f"{WEEK}.json").read_bytes()
+    assert a == (tmp_path / "o2" / f"{WEEK}.json").read_bytes()
+    doc = json.loads(a)
+    assert [s["name"] for s in doc["sources"]].count("options_ledger") == 1
+    assert not re.search(r"generated_at|run_at|\bnow\b", a.decode()) and str(tmp_path) not in a.decode()
+
+
+def test_a_missing_or_broken_options_record_is_no_record_with_a_reason_and_leaves_the_rest(tmp_path):
+    code, _r, out_dir = run(tmp_path, *all_inputs(), "--options-ledger", tmp_path / "missing.jsonl")
+    t = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]
+    assert code == 0 and t["options_trader"]["status"] == "no_record" and "missing.jsonl" in t["options_trader"]["reason"]
+    assert t["stock_daytrader"]["status"] == "ok" and t["buy_hold"]["status"] == "ok"
+    # a ledger that fails its hash chain is not worked from
+    lines = (FX / "options_ledger.jsonl").read_text(encoding="utf-8").splitlines()
+    assert '"2.10"' in lines[2]
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("\n".join(lines[:2] + [lines[2].replace('"2.10"', '"9.99"')] + lines[3:]) + "\n", encoding="utf-8")
+    code, _r, out_dir = run(tmp_path, "--options-ledger", bad, out_name="b2")
+    r = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["options_trader"]
+    assert r["status"] == "no_record" and "hash chain" in r["reason"]
+
+
+def _chained(rows):
+    prev, out = GENESIS, []
+    for i, (ts, kind, p) in enumerate(rows, 1):
+        r = {"seq": i, "ts_utc": ts, "kind": kind, "payload": {"broker": "alpaca_paper_osp", **p}, "prev_hash": prev}
+        r["hash"] = _hash(r)
+        prev = r["hash"]
+        out.append(json.dumps(r, sort_keys=True, separators=(",", ":")))
+    return "\n".join(out) + "\n"
+
+
+def test_a_ledger_the_pot_cannot_work_is_no_record(tmp_path):
+    # a close of a unit never opened: the pot refuses it, so there is no week to add up
+    rows = [("2026-12-08T15:00:00+00:00", "order", dict(client_order_id="osp-x", intent="close", unit=OPT_CALL, qty=1,
+                                                         net_side="debit", max_loss_usd="0")),
+            ("2026-12-08T15:05:00+00:00", "fill", dict(client_order_id="osp-x", intent="close", unit=OPT_CALL, qty=1,
+                                                        net_side="debit", net_price="1.00", fees_usd="0",
+                                                        filled_at="2026-12-08T15:05:00+00:00"))]
+    f = tmp_path / "l.jsonl"
+    f.write_text(_chained(rows), encoding="utf-8")
+    code, _r, out_dir = run(tmp_path, "--options-ledger", f)
+    r = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["options_trader"]
+    assert code == 0 and r["status"] == "no_record" and "the pot cannot be worked from its ledger" in r["reason"]
+
+
+def test_an_empty_options_ledger_is_a_fresh_pot_not_a_gap(tmp_path):
+    f = tmp_path / "l.jsonl"
+    f.write_text("", encoding="utf-8")
+    code, _r, out_dir = run(tmp_path, "--options-ledger", f)
+    o = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]["options_trader"]
+    assert code == 0 and o["status"] == "ok" and o["pot"]["pnl_usd"] == 0.0 and o["spreads"]["opened"] == 0
+
+
+def test_the_combined_total_counts_four_tracks_and_names_the_absent_ones(tmp_path):
+    c = weekly(tmp_path)["combined"]
+    assert c["tracks_expected"] == ["buy_hold", "stock_daytrader", "crypto_trader", "options_trader"]
+    assert {a["track"] for a in c["tracks_absent"]} | set(c["tracks_counted"]) == set(c["tracks_expected"])
+    doc = weekly(tmp_path, *COIN, *OPT)
+    c = doc["combined"]
+    assert c["tracks_counted"] == ["stock_daytrader", "crypto_trader", "options_trader"]
+    assert [a["track"] for a in c["tracks_absent"]] == ["buy_hold"]
+    assert c["start_usd"] == round(1999.0 + 2002.9663 + 2018.7, 6) and c["end_usd"] == round(1998.0 + 2109.7913 + 2176.75, 6)
+    assert c["difference_usd"] == round(c["end_usd"] - c["start_usd"], 6)
+    assert doc["tracks"]["options_trader"]["pot"]["equity_end_usd"] == 2176.75          # the sum does not touch the record
+
+
+def test_an_options_track_with_no_record_is_absent_from_the_combined_view(tmp_path):
+    code, res, out_dir = run(tmp_path, *all_inputs(), "--options-ledger", tmp_path / "gone.jsonl")
+    c = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["combined"]
+    assert c["tracks_counted"] == ["stock_daytrader"]
+    assert "gone.jsonl" in {a["track"]: a["why"] for a in c["tracks_absent"]}["options_trader"]
+
+
+def test_the_options_day_files_say_whether_each_days_ledger_and_account_agreed(tmp_path):
+    d = tmp_path / "days"
+    d.mkdir()
+    (d / "2026-12-07.json").write_text(json.dumps({"day": "2026-12-07", "reconciled": True}), encoding="utf-8")
+    (d / "2026-12-08.json").write_text(json.dumps({"day": "2026-12-08", "reconciled": False}), encoding="utf-8")
+    (d / "2026-12-09.json").write_text(json.dumps({"day": "2026-12-09", "reconciled": None}), encoding="utf-8")
+    (d / "2026-12-10.json").write_text("not json", encoding="utf-8")
+    (d / "2026-12-20.json").write_text(json.dumps({"reconciled": False}), encoding="utf-8")        # outside the week
+    df = options(tmp_path, "--options-results-dir", d)["day_files"]
+    assert df["dates"] == ["2026-12-07", "2026-12-08", "2026-12-09"] and df["unreadable"] == 1
+    assert df["not_reconciled"] == ["2026-12-08"] and df["unconfirmed"] == ["2026-12-09"] and len(df["sha256"]) == 64
+    # no folder, a folder that is not there, a folder with no file for the week: null or empty with a reason, money untouched
+    assert options(tmp_path, out_name="n1")["day_files"]["dates"] is None
+    assert "not there" in options(tmp_path, "--options-results-dir", tmp_path / "x", out_name="n2")["day_files"]["why"]
+    empty = tmp_path / "e"
+    empty.mkdir()
+    o = options(tmp_path, "--options-results-dir", empty, out_name="n3")
+    assert o["day_files"]["dates"] == [] and o["day_files"]["why"] and o["pot"]["pnl_usd"] == 158.05
+
+
+def test_the_options_day_files_move_no_money_figure(tmp_path):
+    d = tmp_path / "days"
+    d.mkdir()
+    (d / "2026-12-07.json").write_text(json.dumps({"reconciled": False, "pot": {"equity": "99999"}}), encoding="utf-8")
+    a, b = options(tmp_path, out_name="a"), options(tmp_path, "--options-results-dir", d, out_name="b")
+    assert {k: v for k, v in a.items() if k != "day_files"} == {k: v for k, v in b.items() if k != "day_files"}
+
+
+def test_the_weekly_script_itself_names_nothing_of_the_options_pot():
+    src = (ROOT / "scripts/weekly_review.py").read_text(encoding="utf-8")
+    assert not re.search(r"alpaca_paper_osp|spread-ledger|engine\.spreadtrade|\bspreadtrade\b|options_spread|[\"']osp-|spread_ledger|"
+                         r"spread_report|spread_order", src)
+    assert "options_track" in src
+
+
+def test_the_options_reader_imports_only_the_pots_config_and_state_and_no_order_path():
+    files = [ROOT / "scripts/weekly_review.py", *sorted((ROOT / "scripts/weekly").glob("*.py")),
+             ROOT / "scripts/build_weekly_dashboard.py"]
+    used = {m for p in files for m in _imports(p) if m.startswith("engine.spreadtrade")}
+    assert used and {m.split(".")[2] for m in used if m.count(".") >= 2} <= {"config", "pot"}
+    for p in files:
+        for m in _imports(p):
+            assert not re.match(r"(?:scripts\.)?spread_\w+$|engine\.alpaca_adapter|engine\.broker|engine\.spreadtrade\.(?:decision|quotes)", m), (_rel(p), m)
+
+
+def test_the_options_reader_opens_nothing_for_writing_and_reading_leaves_the_folder_as_it_was(tmp_path):
+    src = (ROOT / "scripts" / "weekly" / "options_track.py").read_text(encoding="utf-8")
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
+    assert not called & {"open", "write_text", "write_bytes", "mkdir", "unlink", "rename", "system", "run", "Popen", "urlopen"}
+    d = tmp_path / "days"
+    d.mkdir()
+    (d / "2026-12-07.json").write_text(json.dumps({"reconciled": True}), encoding="utf-8")
+    before = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file())
+    run(tmp_path, *all_inputs(), *OPT, "--options-results-dir", d)
+    after = sorted((p.as_posix(), p.stat().st_mtime_ns) for p in tmp_path.rglob("*")
+                   if p.is_file() and "out" not in p.relative_to(tmp_path).parts[:1])
+    assert after == before
+
+
+def test_each_tracks_reader_reads_only_its_own_record(tmp_path):
+    """Handing the options reader another pot's ledger gives it a fresh pot, and the other readers the options ledger
+    gives them nothing of theirs: the records never mix."""
+    code, _r, out_dir = run(tmp_path, "--options-ledger", FX / "coin_ledger.jsonl", "--coin-ledger", FX / "coin_ledger.jsonl",
+                            "--stock-ledger", FX / "stock_ledger.jsonl")
+    t = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]
+    assert t["options_trader"]["status"] == "ok" and t["options_trader"]["pot"]["pnl_usd"] == 0.0
+    assert t["options_trader"]["spreads"]["fills"] == 0 and t["crypto_trader"]["pot"]["equity_end_usd"] == 2109.7913
+    code, _r, out_dir = run(tmp_path, "--coin-ledger", FX / "options_ledger.jsonl", "--stock-ledger", FX / "options_ledger.jsonl",
+                            out_name="rev")
+    t = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))["tracks"]
+    for k in ("stock_daytrader", "crypto_trader"):
+        assert t[k]["status"] != "ok" or (t[k]["trades"]["entries"] == 0 and t[k]["pot"]["pnl_usd"] == 0.0), k
+
+
+def test_repo_mode_reads_the_options_ledger_from_its_branch_with_git_show_and_fetches_it_apart(tmp_path, monkeypatch):
+    import subprocess
+    from engine.spreadtrade import config as sconfig
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*a):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True,
+                       capture_output=True)
+    git("init", "-q", "-b", "scratch")
+    branch = sconfig.load().ledger_branch
+    git("checkout", "-q", "--orphan", branch)
+    git("rm", "-rfq", "--ignore-unmatch", ".")
+    shutil.copy(FX / "options_ledger.jsonl", repo / "ledger.jsonl")
+    git("add", "-A")
+    git("commit", "-qm", "b")
+    git("update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+    seen = []
+    real = wr._run
+    monkeypatch.setattr(wr, "_run", lambda cmd, cwd=None: (seen.append(cmd), real(cmd, cwd))[1]
+                        if cmd[0] != "gh" else (1, "", "no gh in tests"))
+    code, _r, out_dir = run(tmp_path, "--repo", repo)
+    doc = json.loads((out_dir / f"{WEEK}.json").read_text(encoding="utf-8"))
+    assert code == 0 and doc["tracks"]["options_trader"]["status"] == "ok"
+    assert doc["tracks"]["options_trader"]["pot"]["equity_end_usd"] == 2176.75
+    assert any("show" in c and f"origin/{branch}:ledger.jsonl" in c for c in seen)
+    assert not [c for c in seen if "fetch" in c or "checkout" in c or "push" in c]
+    # with --fetch the pot's branch is fetched on its own, so a branch not on the remote yet stops no other fetch
+    seen.clear()
+    run(tmp_path, "--repo", repo, "--fetch", out_name="f")
+    fetches = [c for c in seen if "fetch" in c]
+    assert len(fetches) == 2 and fetches[1][-1] == branch and branch not in fetches[0]

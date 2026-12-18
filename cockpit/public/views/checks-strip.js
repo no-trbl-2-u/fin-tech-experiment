@@ -20,9 +20,9 @@
   var LABEL = { positions: "Positions", money: "Money", ledgers: "Ledgers" };
   // The panels each check is worked out from (the oldest decides its freshness).
   var INPUTS = {
-    positions: ["live", "orders", "fees", "ledger-etf", "ledger-stock", "ledger-crypto"],
-    money: ["live", "orders", "fees", "bars", "account-history", "ledger-etf", "ledger-stock", "ledger-crypto"],
-    ledgers: ["orders", "ledger-etf", "ledger-stock", "ledger-crypto"]
+    positions: ["live", "orders", "fees", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options"],
+    money: ["live", "orders", "fees", "bars", "account-history", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options"],
+    ledgers: ["orders", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options"]
   };
   var WORD = { ok: "pass", red: "fail", unknown: "no data" };
   var KIND = {
@@ -113,9 +113,9 @@
   // ---------- the body of each check ----------
   function positionsBody(c) {
     if (!c.rows) return "";
-    if (!c.rows.length) return c.status === "unknown" ? "" : '<p class="sub">The broker and the three pots are flat: no position on either side.</p>';
+    if (!c.rows.length) return c.status === "unknown" ? "" : '<p class="sub">The broker and the four pots are flat: no position on either side.</p>';
     return '<ul class="chkrows">' + c.rows.map(function (r) {
-      var by = ["etf", "stock", "crypto"].filter(function (t) { return r.tracks[t]; }).map(function (t) { return trackName(t) + " " + ui.qty(r.tracks[t]); }).join(", ");
+      var by = ["etf", "stock", "crypto", "options"].filter(function (t) { return r.tracks[t]; }).map(function (t) { return trackName(t) + " " + ui.qty(r.tracks[t]); }).join(", ");
       return '<li data-symbol="' + esc(r.symbol) + '" data-ok="' + (r.ok ? "1" : "0") + '"><b>' + esc(r.symbol) + '</b> <span class="sub">tracks</span> ' + esc(ui.qty(r.trackSum)) + (by ? ' <span class="sub">(' + esc(by) + ")</span>" : "") +
         ' <span class="sub">broker</span> ' + esc(ui.qty(r.broker)) + ' <span class="sub">difference</span> ' + sgn(r.diff, "qty", r.ok ? "" : "dn") + "</li>";
     }).join("") + "</ul>";
@@ -123,7 +123,7 @@
 
   function moneyBody(c) {
     if (c.potsPnl === null || c.potsPnl === undefined) return "";
-    var per = ["etf", "stock", "crypto"].map(function (t) { return trackName(t) + " " + ui.usd(c.perTrack[t]); }).join(", ");
+    var per = ["etf", "stock", "crypto", "options"].map(function (t) { return trackName(t) + " " + ui.usd(c.perTrack[t]); }).join(", ");
     return '<ul class="chkrows"><li data-row="pots"><span class="sub">pots sum</span> <b class="num">' + esc(ui.usd(c.potsPnl)) + '</b> <span class="sub">(' + esc(per) + ")</span></li>" +
       '<li data-row="account"><span class="sub">account P&amp;L</span> <b class="num">' + esc(ui.usd(c.accountPnl)) + '</b> <span class="sub">(equity ' + esc(ui.money(c.accountEquity)) + " less base " + esc(ui.money(c.accountBaseUsd)) + ")</span></li>" +
       '<li data-row="difference"><span class="sub">difference, pots less account</span> ' + sgn(c.diff, "usd", Math.abs(c.diff) <= c.tolerance ? "" : "dn") +
@@ -155,7 +155,7 @@
   }
 
   var HEAD = {
-    positions: "Positions: the three pots' holdings against the broker's (tracks less broker)",
+    positions: "Positions: the four pots' holdings against the broker's (tracks less broker)",
     money: "Money: the pots' P&L added up against the account's (pots less account)",
     ledgers: "Ledgers: each track's ledger fills against the broker's fills (ledger less broker)"
   };

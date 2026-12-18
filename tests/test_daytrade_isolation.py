@@ -137,9 +137,17 @@ def test_no_daily_file_names_the_day_trading_results_code_config_or_branch():
     assert offenders == {}
 
 
+# The weekly review's reader of the options pot (plan 38, the options chunk, ADR-0069): the one daily-list file that names
+# the pot, a named exception in tests/test_spread_trade_isolation.py, which holds it to read-only imports of the pot's
+# config and state.
+OPTIONS_WEEKLY_READER = ("scripts/weekly/options_track.py",)
+
+
 def test_no_daily_file_names_the_options_spread_pot():
+    files = [p for p in daily_files() if rel(p) not in OPTIONS_WEEKLY_READER]
+    assert len(files) == len(daily_files()) - 1      # the exception is in the list, so the skip is not vacuous
     offenders = {rel(p): sorted({m.group(0) for m in SPREAD_NAMES.finditer(p.read_text(encoding="utf-8"))})
-                 for p in daily_files() if not p.name.startswith("spread_") and SPREAD_NAMES.search(p.read_text(encoding="utf-8"))}
+                 for p in files if not p.name.startswith("spread_") and SPREAD_NAMES.search(p.read_text(encoding="utf-8"))}
     assert offenders == {}                           # the pot's own scripts (scripts/spread_*.py) are not the daily track
     assert SPREAD_NAMES.search('X = "osp-1"') and SPREAD_NAMES.search("data/spreadtrade/x") and not SPREAD_NAMES.search("half_spread_bps")
 
