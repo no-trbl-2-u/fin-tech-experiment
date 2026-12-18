@@ -62,3 +62,12 @@ def test_buyhold_without_out_is_unchanged(tmp_path):
     r = grid.run_grid(grid.load_spec(_raw(tmp_path)))
     assert "out" not in r["results"][0]["combo"]
     assert r["results"][0]["metrics"]["total_return"] == pytest.approx(NO_OUT_TOTAL_RETURN, abs=1e-12)
+
+
+def test_crosscheck_specs_name_the_same_rule():
+    root = Path(__file__).resolve().parent.parent
+    a = grid.load_spec("docs/checkins/2026-12-18a-bil-crosscheck-rate-file.yaml", root=str(root))
+    b = grid.load_spec("docs/checkins/2026-12-18b-bil-crosscheck-bil-bars.yaml", root=str(root))
+    (_, _, out_a, *rest_a), (_, _, out_b, *rest_b) = a["strategies"][0], b["strategies"][0]
+    assert rest_a == rest_b == [0.15, None, None] and out_a is None and out_b == "BIL"
+    assert a["cash_rate"] and not b["cash_rate"] and a["start"] == b["start"] and a["end"] == b["end"]

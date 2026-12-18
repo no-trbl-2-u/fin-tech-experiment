@@ -1,0 +1,16 @@
+# BIL cross-check (plan 23 chunk 23.4), arm 2: the same rule, no cash_rate; the idle share rotates into real BIL bars
+# (`out: BIL`, dividends counted, adjustment all). Same data and window as 2026-12-17a-grid.yaml. NOT an experiment:
+# no attempt is added (owner, round 18, 2026-12-17). Run by scripts/bil_crosscheck.py, not scripts/run_grid.py.
+symbols: [QQQ]
+csv: {QQQ: data/verified/qqq_daily.csv, BIL: data/verified/bil_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15, out: BIL}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}

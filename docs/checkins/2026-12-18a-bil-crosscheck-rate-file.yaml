@@ -1,0 +1,17 @@
+# BIL cross-check (plan 23 chunk 23.4), arm 1: the rule in force (QQQ hold, 15% vol target, weekly, step 0.25) with idle
+# cash at the T-bill rate file. Same data and window as 2026-12-17a-grid.yaml. NOT an experiment: no attempt is added
+# (owner, round 18, 2026-12-17). Run by scripts/bil_crosscheck.py, not scripts/run_grid.py.
+symbols: [QQQ]
+csv: {QQQ: data/verified/qqq_daily.csv}
+benchmark: {symbol: SPY, csv: data/verified/spy_daily.csv}
+cash_rate: data/long/rf_daily.csv
+window: {start: 2016-01-04, end: 2026-12-02}     # newest 2 years are the holdout and are not run
+holdout_years: 2                                  # ADR-0025
+capital: 2000                                     # ADR-0024
+limits: config/limits.yaml
+costs: config/costs.yaml
+strategies:
+  - {name: buyhold, vol_target: 0.15}
+dials:
+  cost_multiplier: [1]
+montecarlo: {n: 1000, block: 21, seed: 0}
