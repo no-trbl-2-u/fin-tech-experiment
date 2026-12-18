@@ -1,0 +1,4 @@
+commission_usd: 0.0
+half_spread_bps: 0.5
+short_term_tax_rate: 0.0
+slippage_bps: 1.0

@@ -1,0 +1,13 @@
+{
+  "adjustment": "all",
+  "asset_class": "us_equity",
+  "csv_sha256": "4d908d46545306b74e6ca9827715ed072c8182c06943d6bc4933884c0ec872a6",
+  "feed": "iex",
+  "fetched_at_utc": "2026-12-17T23:00:00Z",
+  "first_date": "2026-07-28",
+  "last_date": "2026-12-16",
+  "row_count": 100,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "QQQ",
+  "timeframe": "1Day"
+}

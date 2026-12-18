@@ -1,0 +1,3 @@
+- symbol: SPY
+  strategy: trend_weekly
+  weeks: 3
