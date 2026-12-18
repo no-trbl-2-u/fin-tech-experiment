@@ -1,0 +1,134 @@
+{
+ "compactions": 0,
+ "failed_calls": 0,
+ "helpers": [
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1030
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1290
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1448
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1448
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1461
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1607
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1628
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1708
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1757
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 1822
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 2090
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 2575
+  },
+  {
+   "in": 4,
+   "model": "haiku",
+   "out": 2986
+  }
+ ],
+ "longest_idle_seconds": 600.348,
+ "model_wait": {
+  "count": 71,
+  "longest_seconds": 7.264,
+  "median_seconds": 2.015
+ },
+ "reason": null,
+ "status": "ok",
+ "tokens": {
+  "session_model": {
+   "cache_read": 9905187,
+   "cache_written": 152707,
+   "in": 141,
+   "out": 35357
+  }
+ },
+ "tool_calls": {
+  "Agent": 13,
+  "Bash": 70,
+  "CronCreate": 1,
+  "CronDelete": 1,
+  "Read": 2,
+  "ToolSearch": 1,
+  "Write": 2
+ },
+ "tool_times": {
+  "Agent": {
+   "count": 13,
+   "longest_seconds": 21.954,
+   "total_seconds": 134.725
+  },
+  "Bash": {
+   "count": 69,
+   "longest_seconds": 600.348,
+   "total_seconds": 23967.101
+  },
+  "CronCreate": {
+   "count": 1,
+   "longest_seconds": 1.361,
+   "total_seconds": 1.361
+  },
+  "CronDelete": {
+   "count": 1,
+   "longest_seconds": 0.007,
+   "total_seconds": 0.007
+  },
+  "Read": {
+   "count": 2,
+   "longest_seconds": 0.012,
+   "total_seconds": 0.021
+  },
+  "ToolSearch": {
+   "count": 1,
+   "longest_seconds": 0.005,
+   "total_seconds": 0.005
+  },
+  "Write": {
+   "count": 2,
+   "longest_seconds": 0.242,
+   "total_seconds": 0.258
+  }
+ },
+ "wall_seconds": 24322.851
+}
