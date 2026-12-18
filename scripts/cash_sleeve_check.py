@@ -30,7 +30,8 @@ Verdict (the last line; ADR-0043 "What would change this", the kill line of spec
   "kill"          at 60 or more: the return after spread is under zero (when the dividends are read), or any BIL
                   order was refused by the governor or the broker (not the STOP flag), or any order of either leg
                   was refused for "max_orders_per_day" (the extra orders used the day's allowance);
-  "not killed"    otherwise.
+  "not killed"    otherwise, and only when the return test ran (dividends read); at 60 sessions or more with
+                  the dividends unread and no kill reason, the verdict is NO_VERDICT and the exit is 2 (fail closed).
 Exit 0 for every successful read; 2 for input it cannot read (a ledger that is missing or fails its hash chain, a
 forward file that is missing or has no `opens`). Read only: no broker client, no network, no order.
 """
@@ -54,6 +55,7 @@ FAILED_SOURCES = ("alpaca",)                          # Alpaca ended it at once,
 NOT_CAUSED_BY_EXTRA = ("stop",)                       # the STOP flag is nobody's order
 ORDERS_LIMIT = "max_orders_per_day"
 TOO_EARLY = f"too early (under {MIN_SESSIONS} sessions)"
+NO_VERDICT = "none: past the session count, but the return test needs the account's dividends (--activities)"
 
 
 def read_activities(path):
@@ -227,7 +229,14 @@ def check(records, forwards, activities, act_note, cash_symbol="BIL", min_sessio
         reasons.append(f"{bil_refusals} order(s) refused because of the extra orders")
     report["return_test"] = "run" if return_test else "skipped (dividends unread or no BIL holding)"
     report["kill_reasons"] = reasons
-    report["verdict"] = TOO_EARLY if len(sessions) < min_sessions else ("kill" if reasons else "not killed")
+    if len(sessions) < min_sessions:
+        report["verdict"] = TOO_EARLY
+    elif reasons:
+        report["verdict"] = "kill"
+    elif return_test:
+        report["verdict"] = "not killed"
+    else:   # fail closed: BIL's price falls between payouts, so "not killed" needs the dividends read
+        report["verdict"] = NO_VERDICT
     return report
 
 
@@ -279,7 +288,7 @@ def main(argv=None):
     if a.out:
         Path(a.out).write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     print("\n".join(lines(report)))
-    return 0
+    return 2 if report["verdict"] == NO_VERDICT else 0
 
 
 if __name__ == "__main__":

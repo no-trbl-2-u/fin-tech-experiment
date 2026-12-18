@@ -118,11 +118,11 @@ def test_dividends_are_counted_and_only_the_cash_symbols_div_since_the_first_ses
     assert r["dividends"]["pct_a_year_on_avg_holding"] > 0
 
 
-def test_a_missing_activities_file_leaves_dividends_unread_and_skips_the_return_test(tmp_path, capsys):
+def test_a_missing_activities_file_leaves_dividends_unread_and_gives_no_verdict(tmp_path, capsys):
     ledger, fwd, _ = build(tmp_path, 60, rise=-0.002)      # would be a kill on return if dividends were zero
     p = write(tmp_path, fwd)
     rc, out = run(capsys, ledger, p["fwd"], str(tmp_path / "nope.json"))
-    assert rc == 0 and out[-1] == "verdict: not killed"
+    assert rc == 2 and out[-1] == "verdict: " + cs.NO_VERDICT      # fail closed: never "not killed" unread
     assert any("unread" in x and "not found" in x for x in out) and any("skipped" in x for x in out)
 
 
@@ -181,3 +181,9 @@ def test_bad_input_exits_2_and_the_script_has_no_broker(tmp_path, capsys):
     assert cs.main(["--ledger", str(tmp_path / "none.jsonl")]) == 2
     src = open(cs.__file__).read()
     assert "alpaca.trading" not in src and "TradingClient" not in src and "urllib" not in src
+
+
+def test_a_missing_activities_file_under_60_sessions_is_still_too_early(tmp_path, capsys):
+    ledger, fwd, _ = build(tmp_path, 10)
+    rc, out = run(capsys, ledger, write(tmp_path, fwd)["fwd"], str(tmp_path / "nope.json"))
+    assert rc == 0 and out[-1] == "verdict: too early (under 60 sessions)"
