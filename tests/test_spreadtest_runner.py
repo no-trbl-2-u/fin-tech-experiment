@@ -120,9 +120,19 @@ def test_costs_are_scaled_and_the_volatility_is_not():
             runner.scaled_options(cfg, bad)
 
 
-def test_two_x_costs_do_not_help(tmp_path):
-    one, two = rp(tmp_path, "D", 1), rp(tmp_path, "D", 2)
-    assert two["curve"][-1][1] <= one["curve"][-1][1] + 1e-6
+@pytest.mark.parametrize("v", "CD")
+def test_two_x_costs_make_the_same_first_fill_worse(tmp_path, v):
+    """The first decision is the same at 1x and 2x and fills worse at 2x: a debit pays more, a credit receives less, and
+    the fees a contract are higher. The end of the curve is not compared: dearer fills change the sizes and the later
+    trades, and fewer trades on a losing path can end higher (seen when the net-price fill of 44.7 came in)."""
+    one, two = rp(tmp_path, v, 1)["trades"][0], rp(tmp_path, v, 2)["trades"][0]
+    same = ("underlying", "kind", "right", "width", "open_date", "expiry")
+    assert [one[k] for k in same] == [two[k] for k in same]
+    if one["kind"] == "debit":
+        assert two["entry_net"] > one["entry_net"]
+    else:
+        assert two["entry_net"] < one["entry_net"]
+    assert two["fees_usd"] / two["contracts"] > one["fees_usd"] / one["contracts"]
 
 
 # ---------------------------------------------------------------- refusals

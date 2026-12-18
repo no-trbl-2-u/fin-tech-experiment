@@ -244,7 +244,7 @@ COCKPIT_MAY_IMPORT = {"engine.spreadtrade", "engine.spreadtrade.config"}
 
 
 def test_the_cockpits_readers_take_only_the_pots_config_and_send_nothing():
-    assert set(COCKPIT_OPTIONS_READERS) == {"scripts/cockpit_limits.py"} and all(COCKPIT_OPTIONS_READERS.values())
+    assert set(COCKPIT_OPTIONS_READERS) == {"scripts/cockpit_limits.py", "cockpit/src/routes.js"} and all(COCKPIT_OPTIONS_READERS.values())
     for name in COCKPIT_OPTIONS_READERS:
         src = (ROOT / name).read_text(encoding="utf-8")
         assert not re.search(r"scripts[/.]spread_|alpaca_adapter|submit_spread|place_order|submit_order", src), name
