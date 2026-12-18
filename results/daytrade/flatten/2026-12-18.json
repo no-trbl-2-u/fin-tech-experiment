@@ -1,0 +1,551 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-18",
+  "generated_at": "2026-12-18T21:00:24Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 226,
+    "day_records": 13
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-18T21:00:24Z",
+    "pot_usd": 2000.0,
+    "cash": 1974.480013,
+    "equity": 1974.480013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 2.307122516,
+    "positions": [],
+    "trades_today": 2,
+    "trades_remaining": null,
+    "orders_today": 4,
+    "loss_today_usd": 2.419997,
+    "daily_loss_limit_usd": 59.23440039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -2.419997,
+    "realized_total": -25.519987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.121
+  },
+  "trades": {
+    "entries": 2,
+    "exits": 4,
+    "wins": 3,
+    "losses": 1,
+    "flat": 0,
+    "win_rate": 0.75,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-18T20:50:52.557762+00:00",
+        "symbol": "CCL",
+        "qty": 6.0,
+        "entry": 31.33,
+        "exit": 31.52,
+        "leg": "flatten",
+        "pnl": 1.1400000000000077,
+        "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38"
+      },
+      {
+        "ts_utc": "2026-12-18T20:50:54.816601+00:00",
+        "symbol": "BB",
+        "qty": 7.0,
+        "entry": 13.548571,
+        "exit": 12.85,
+        "leg": "flatten",
+        "pnl": -4.889997000000008,
+        "client_order_id": "dt-2026-12-18-f-1-ea0eccd9-a078-4834-b00b-5a6948444b3d"
+      },
+      {
+        "ts_utc": "2026-12-18T20:50:59.447413+00:00",
+        "symbol": "CCL",
+        "qty": 6.0,
+        "entry": 31.329999999999995,
+        "exit": 31.52,
+        "leg": "flatten",
+        "pnl": 1.140000000000029,
+        "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38"
+      },
+      {
+        "ts_utc": "2026-12-18T20:51:01.903618+00:00",
+        "symbol": "CCL",
+        "qty": 1.0,
+        "entry": 31.330000000000013,
+        "exit": 31.519999999999982,
+        "leg": "flatten",
+        "pnl": 0.1899999999999693,
+        "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-18",
+    "open": 716.89,
+    "close": 727.31,
+    "return_pct": 1.4535,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 199,
+      "ts_utc": "2026-12-18T14:50:43.501917+00:00",
+      "client_order_id": "dt-2026-12-18-1-d29c11fb-b689-407b-a32c-367b2bdd9520",
+      "symbol": "BB",
+      "qty": 7,
+      "entry": 13.56,
+      "stop": 12.28,
+      "target": 16.12,
+      "risk_usd": 9.88450005,
+      "notional_usd": 94.92,
+      "decision": {
+        "entry": 13.56,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 1)",
+            "time": "2026-12-18T14:40:15Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "BB-5Min",
+            "time": "2026-12-18T14:50:09Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "BB-1Min",
+            "time": "2026-12-18T14:50:27Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SPY-5Min",
+            "time": "2026-12-18T14:50:19Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "BB",
+            "time": "2026-12-18T14:50:28Z"
+          },
+          {
+            "kind": "news",
+            "ref": "BB news 147215951, 147490968",
+            "time": "2026-12-18T14:41:06Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "BB 8-K 0001070235-26-000164 (items 2.02, 9.01, accepted 2026-12-17T17:13:48-05:00)",
+            "time": "2026-12-18T14:41:07Z"
+          }
+        ],
+        "reason": "catalyst: earnings. BlackBerry fiscal Q3 2027 results were out after the close on 2026-12-17 (8-K items 2.02 and 9.01, accepted 17:13 New York; news 147215951 at 18:01), before today's open; the other item is an RBC price-target raise to 11 with the rating kept (news 147490968). No halt, offering, deal or legal item read. Setup: opening-range breakout. The range 09:30 to 09:45 is 11.25 to 13.325; the 09:45 bar closed at 13.50, above the range high, on 254,797 IEX shares against 88,966, 102,013 and 129,714 in the range bars. The 1-minute bars dipped to 13.25 at 09:48 and closed back at 13.50, not a rejection. SPY also closed above its own range. Entry at the ask 13.56. Stop at the opening-range midpoint 12.2875 rounded down to 12.28; target is entry plus twice the risk of 1.28.",
+        "stop": 12.28,
+        "symbol": "BB",
+        "target": 16.12,
+        "written_at": "2026-12-18T14:50:40Z"
+      }
+    },
+    {
+      "seq": 204,
+      "ts_utc": "2026-12-18T15:25:48.269528+00:00",
+      "client_order_id": "dt-2026-12-18-2-51bbf205-c92e-448a-87a2-de874c93db90",
+      "symbol": "CCL",
+      "qty": 13,
+      "entry": 31.34,
+      "stop": 30.61,
+      "target": 32.8,
+      "risk_usd": 9.84010006,
+      "notional_usd": 407.42,
+      "decision": {
+        "entry": 31.34,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 7)",
+            "time": "2026-12-18T14:55:24Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "CCL-5Min",
+            "time": "2026-12-18T15:25:10Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "CCL-1Min",
+            "time": "2026-12-18T15:25:32Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "SPY-5Min",
+            "time": "2026-12-18T15:25:15Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "CCL",
+            "time": "2026-12-18T15:25:33Z"
+          },
+          {
+            "kind": "news",
+            "ref": "CCL news 147490048",
+            "time": "2026-12-18T15:25:30Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "CCL 8-K 0000815097-26-000121 (items 2.02, 9.01, accepted 2026-12-18T09:16:14-05:00)",
+            "time": "2026-12-18T15:25:31Z"
+          }
+        ],
+        "reason": "catalyst: earnings. Carnival's results were out before the open today (8-K items 2.02 and 9.01, accepted 09:16:14 New York, 14 minutes before the open); the one news item is a Holland America itinerary announcement (news 147490048). No halt, offering, deal or legal item read. Setup: opening-range breakout. The range 09:30 to 09:45 is 30.015 to 31.21; the 10:20 bar is the first to close above the range high, at 31.32, after six higher closes in a row from 30.29. Its volume (35,777 IEX shares) is lighter than each range bar (120,185, 93,897, 101,870), which is weighed against the steady climb, a 1-cent spread and SPY closing at a new session high in the same bar. The 1-minute bars held 31.235 or better after the break, no rejection. Entry at the ask 31.34. Stop at the opening-range midpoint 30.6125 rounded down to 30.61; target is entry plus twice the risk of 0.73.",
+        "stop": 30.61,
+        "symbol": "CCL",
+        "target": 32.8,
+        "written_at": "2026-12-18T15:25:44Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 200,
+      "ts_utc": "2026-12-18T14:50:43.503997+00:00",
+      "client_order_id": "dt-2026-12-18-1-d29c11fb-b689-407b-a32c-367b2bdd9520",
+      "symbol": "BB",
+      "side": "buy",
+      "qty": 7,
+      "est_price": 13.56,
+      "sent_as": "bracket",
+      "stop_price": 12.28,
+      "target_price": 16.12
+    },
+    {
+      "seq": 205,
+      "ts_utc": "2026-12-18T15:25:48.271382+00:00",
+      "client_order_id": "dt-2026-12-18-2-51bbf205-c92e-448a-87a2-de874c93db90",
+      "symbol": "CCL",
+      "side": "buy",
+      "qty": 13,
+      "est_price": 31.34,
+      "sent_as": "bracket",
+      "stop_price": 30.61,
+      "target_price": 32.8
+    },
+    {
+      "seq": 214,
+      "ts_utc": "2026-12-18T20:50:37.375198+00:00",
+      "client_order_id": "dt-2026-12-18-f-1-ea0eccd9-a078-4834-b00b-5a6948444b3d",
+      "symbol": "BB",
+      "side": "sell",
+      "qty": 7,
+      "est_price": 13.548571,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    },
+    {
+      "seq": 216,
+      "ts_utc": "2026-12-18T20:50:38.564915+00:00",
+      "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38",
+      "symbol": "CCL",
+      "side": "sell",
+      "qty": 13,
+      "est_price": 31.33,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    }
+  ],
+  "fills": [
+    {
+      "seq": 202,
+      "ts_utc": "2026-12-18T14:50:45.281190+00:00",
+      "client_order_id": "dt-2026-12-18-1-d29c11fb-b689-407b-a32c-367b2bdd9520",
+      "symbol": "BB",
+      "side": "buy",
+      "qty": 5.0,
+      "price": 13.55,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 203,
+      "ts_utc": "2026-12-18T14:55:20.674348+00:00",
+      "client_order_id": "dt-2026-12-18-1-d29c11fb-b689-407b-a32c-367b2bdd9520",
+      "symbol": "BB",
+      "side": "buy",
+      "qty": 2.0,
+      "price": 13.544998500000005,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 207,
+      "ts_utc": "2026-12-18T15:30:17.220227+00:00",
+      "client_order_id": "dt-2026-12-18-2-51bbf205-c92e-448a-87a2-de874c93db90",
+      "symbol": "CCL",
+      "side": "buy",
+      "qty": 13.0,
+      "price": 31.33,
+      "leg": null,
+      "n": 3
+    },
+    {
+      "seq": 220,
+      "ts_utc": "2026-12-18T20:50:52.557762+00:00",
+      "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38",
+      "symbol": "CCL",
+      "side": "sell",
+      "qty": 6.0,
+      "price": 31.52,
+      "leg": null,
+      "n": 4
+    },
+    {
+      "seq": 221,
+      "ts_utc": "2026-12-18T20:50:54.816601+00:00",
+      "client_order_id": "dt-2026-12-18-f-1-ea0eccd9-a078-4834-b00b-5a6948444b3d",
+      "symbol": "BB",
+      "side": "sell",
+      "qty": 7.0,
+      "price": 12.85,
+      "leg": null,
+      "n": 5
+    },
+    {
+      "seq": 223,
+      "ts_utc": "2026-12-18T20:50:59.447413+00:00",
+      "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38",
+      "symbol": "CCL",
+      "side": "sell",
+      "qty": 6.0,
+      "price": 31.52,
+      "leg": null,
+      "n": 6
+    },
+    {
+      "seq": 224,
+      "ts_utc": "2026-12-18T20:51:01.903618+00:00",
+      "client_order_id": "dt-2026-12-18-f-2-1ddb11f9-d9e3-4510-ad94-15aae4fb1b38",
+      "symbol": "CCL",
+      "side": "sell",
+      "qty": 1.0,
+      "price": 31.519999999999982,
+      "leg": null,
+      "n": 7
+    }
+  ],
+  "fill_count": 7,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:00",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 2,
+        "trades": 0,
+        "fills": 4,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 4,
+      "trades": 2,
+      "fills": 7,
+      "refusals": 0,
+      "account_fills": 4
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 4,
+      "orders_in_account": 4,
+      "foreign_candidates": 1,
+      "crypto_pot_orders": 3,
+      "coids_compared": 4
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: ddd08a0a-6aab-492f-9e9f-3a69b94ef566",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}
