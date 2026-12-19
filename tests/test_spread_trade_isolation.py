@@ -61,7 +61,8 @@ def resolve(globs, skip=()):
 # ---- the two file sets ---------------------------------------------------------------------------------------------
 
 POT_SCRIPTS = ("scripts/spread_order.py", "scripts/spread_guard.py", "scripts/spread_ledger.py",
-               "scripts/spread_report.py", "scripts/spread_whatif.py", "scripts/spread_cost_sample.py")
+               "scripts/spread_report.py", "scripts/spread_whatif.py", "scripts/spread_cost_sample.py",
+               "scripts/spread_analytics.py")
 POT_SKILL = ".claude/skills/options-trader/"
 POT_GLOBS = ("engine/spreadtrade/*.py", "scripts/spread_*.py")
 POT_TEXT_GLOBS = (POT_SKILL + "*.md", "config/options_spread.yaml")

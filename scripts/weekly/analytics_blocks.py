@@ -209,32 +209,64 @@ def trades_block(trades, days, why):
 
 # ---- what changed ------------------------------------------------------------------------------------------------
 
-def what_changed_block(stamps, why):
+UNKNOWN_MODEL = "unknown"
+FROM_TRACE = "model from the trace"
+
+
+def model_from_trace(trace):
+    """The model with the most output tokens in a day's session trace, or None when the trace has none to count (not
+    recorded, no tokens, or none above zero). A tie goes to the name that sorts first, so a week reads the same twice."""
+    if not isinstance(trace, dict) or trace.get("status") != "ok" or not isinstance(trace.get("tokens"), dict):
+        return None
+    best = [(-v["out"], k) for k, v in trace["tokens"].items() if isinstance(v, dict) and v.get("out", 0) > 0]
+    return min(best)[1] if best else None
+
+
+def what_changed_block(stamps, why, traces=None):
+    """What differs between stamped days. A stamp whose model is "unknown" or missing takes, for the comparison and the
+    list of models, the model with the most output tokens in the same day's trace (`traces` is {date: trace}); those days
+    are listed under `model_from_trace` and the note says so. A day with no usable trace keeps "unknown"."""
     if not stamps:
         return None, why
     dates = sorted(stamps)
+    model, inferred = {}, []
+    for d in dates:
+        m = stamps[d].get("model")
+        if m in (None, "", UNKNOWN_MODEL):
+            t = model_from_trace((traces or {}).get(d))
+            if t is not None:
+                m = t
+                inferred += [d]
+        model[d] = m or UNKNOWN_MODEL
     changes = []
     for a, b in zip(dates, dates[1:]):
         x, y = stamps[a], stamps[b]
         for field, label in (("skill_sha256", "skill"), ("config_sha256", "config"), ("model", "model"),
                              ("task", "task")):
-            if x[field] != y[field]:
+            before, after = (model[a], model[b]) if field == "model" else (x[field], y[field])
+            if before != after:
                 ch = {"from_date": a, "to_date": b, "what": label}
                 if label in ("model", "task"):
-                    ch["before"], ch["after"] = x[field], y[field]
+                    ch["before"], ch["after"] = before, after
+                if label == "model" and (a in inferred or b in inferred):
+                    ch["model_from_trace"] = [d for d in (a, b) if d in inferred]
                 changes += [ch]
         if x["commit"] != y["commit"]:
             changes += [{"from_date": a, "to_date": b, "what": "commit"}]
+    note = ("Compares each stamped day with the stamped day before it inside the week. A hash is not copied "
+            "here: the line says that the skill's text or the config differs, not what it was."
+            if len(dates) > 1 else "Only one stamped day in the week, so nothing to compare.")
+    if inferred:
+        note += (f" {FROM_TRACE.capitalize()}: the stamp of {', '.join(inferred)} names no model, so the one with the most "
+                 "output tokens in that day's trace is used.")
     return {"days_stamped": len(dates), "dates": dates, "changes": changes,
             "skill_changes": sum(1 for c in changes if c["what"] == "skill"),
             "config_changes": sum(1 for c in changes if c["what"] == "config"),
             "model_changes": sum(1 for c in changes if c["what"] == "model"),
             "commit_changes": sum(1 for c in changes if c["what"] == "commit"),
-            "models": sorted({s["model"] for s in stamps.values()}),
-            "compared": len(dates) - 1,
-            "note": "Compares each stamped day with the stamped day before it inside the week. A hash is not copied "
-                    "here: the line says that the skill's text or the config differs, not what it was."
-            if len(dates) > 1 else "Only one stamped day in the week, so nothing to compare."}, None
+            "models": sorted(set(model.values())),
+            "model_from_trace": inferred,
+            "compared": len(dates) - 1, "note": note}, None
 
 
 # ---- departures from the skill (plan 35, chunk 35.22; ADR-0062 item 6) -------------------------------------------------------
@@ -400,7 +432,7 @@ def build(read):
             ("decisions", decisions_block(read["candidates"], read["helpers"], read["passed_over"], w["candidates"],
                                           w["passed_over"])),
             ("trades", trades_block(read["trades"], read["days"], w["trades"])),
-            ("what_changed", what_changed_block(read["stamps"], w["stamps"]))):
+            ("what_changed", what_changed_block(read["stamps"], w["stamps"], read.get("traces")))):
         blocks[name] = blk
         if blk is None:
             whys[name] = why

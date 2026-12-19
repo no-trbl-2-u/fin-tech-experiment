@@ -281,7 +281,7 @@ function changedView(w, an){
   });
   out+='<svg viewBox="0 0 '+W0+' 48" role="img" aria-label="stamped days; a ring marks a day that differs from the one before">'+svg+'</svg>';
   var lines=(w.changes||[]).map(function(c){
-    var what=c.what==="skill"?"skill text changed":c.what==="config"?"config changed":c.what==="model"?"model "+c.before+" to "+c.after:
+    var what=c.what==="skill"?"skill text changed":c.what==="config"?"config changed":c.what==="model"?"model "+c.before+" to "+c.after+(c.model_from_trace?" (model from the trace)":""):
       c.what==="task"?"task "+c.before+" to "+c.after:"new commit";
     return '<li>'+esc(c.from_date.slice(5)+" to "+c.to_date.slice(5)+": "+what)+'</li>';
   });
@@ -410,7 +410,7 @@ function optionsView(t){
   var nr=(df.not_reconciled||[]).length;
   h+=card("Day files", df.dates==null?unknown(df.why):'<p>'+esc(df.dates.length+" day file(s); "+(nr?nr+" where the ledger and the account differ":"none where the ledger and the account differ"))+'</p>',
       df.why||"");
-  return h+'</div>';
+  return h+'</div>'+analyticsView(t.analytics);
 }
 
 function buyHoldView(t){
