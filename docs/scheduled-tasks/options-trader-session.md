@@ -1,6 +1,6 @@
 Run today's options spread PAPER session for the GitHub repository no-trbl-2-u/fin-tech-experiment (spec 43, ADR-0069, experiment entry OSP-0001). The owner asked for a daily options trader on its own virtual $2,000 pot (SPY, QQQ, IWM and liquid stocks, two-leg debit and credit spreads, 10:00 to 15:30 New York). It runs every market day. "Today" is the New York date: get it with `TZ=America/New_York date +%F` and use it wherever this prompt says <DATE>. Never use a date written in this prompt. The owner is away: do not ask questions, do not wait for approval, decide within the skill and report.
 
-OWNER GO FOR PAPER ORDERS: NOT GIVEN. (The owner, or the lead session on the owner's word, edits this line to "GIVEN <date>" when the owner says go. Until then every session is dry.)
+OWNER GO FOR PAPER ORDERS: GIVEN 2026-12-19. (The owner, or the lead session on the owner's word, edits this line to "GIVEN <date>" when the owner says go. Until then every session is dry.)
 
 1. If the repository is not in this session, attach it with add_repo (owner no-trbl-2-u, repo fin-tech-experiment, access push), clone it and register it.
 2. `git fetch origin main` and work from a checkout of origin/main. If .claude/skills/options-trader/SKILL.md, scripts/spread_order.py or scripts/spread_ledger.py is missing there, stop and report "options trader not started: code not on main"; send nothing.
