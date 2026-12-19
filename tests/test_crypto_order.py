@@ -1438,3 +1438,53 @@ def test_no_open_orders_read_at_all_without_any_probe(world):
     _count_open_order_reads(world)
     world.run("refresh", tick=60)
     assert world.client.list_reads == 0
+
+
+# ---- spec 42.4: a refusal over a number carries facts and the order's size ---------------------------------------------
+
+def _last_refusal(world):
+    return [r for r in world.records() if r["kind"] == "refusal"][-1]["payload"]
+
+
+def test_a_sizing_refusal_carries_its_fact_and_the_order_size(world):
+    from ledger_fields import drop_added_fields
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.02"), Decimal("0.000001"), Decimal("0.1"))}
+    code, out = world.buy()
+    _no_send(world, code, out, "below_min_order_size")
+    p = _last_refusal(world)
+    (f,) = p["facts"]
+    cfgd = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+    assert f["code"] == "below_min_order_size" and f["unit"] == "usd"
+    assert f["limit_key"] in ("risk_per_trade_pct", "max_position_pct") and f["limit"] == cfgd[f["limit_key"]]
+    assert f["measured"] == pytest.approx(0.02 * p["order_size"]["est_price"]) and f["cap"] < f["measured"]
+    assert p["order_size"]["symbol"] == "BTC/USD" and p["order_size"]["side"] == "buy" and p["order_size"]["qty"] == 0.0
+    assert set(drop_added_fields({"kind": "refusal", "payload": p})["payload"]) == {
+        "source", "broker", "command", "dry", "reasons", "codes", "decision"}
+
+
+def test_a_governor_refusal_carries_the_governors_facts_and_the_order_size(world, tmp_path):
+    lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text(encoding="utf-8"))
+    lim["blocked_symbols"] = ["BTC"]
+    p = tmp_path / "limits.yaml"
+    p.write_text(yaml.safe_dump(lim), encoding="utf-8")
+    world.deps.limits_path = p
+    code, out = world.buy()
+    _no_send(world, code, out, "governor")
+    rec = _last_refusal(world)
+    assert "blocked_symbol" in [f["code"] for f in rec["facts"]]
+    size = rec["order_size"]
+    assert size["symbol"] == "BTC/USD" and size["side"] == "buy" and size["qty"] > 0
+    assert size["notional_usd"] == pytest.approx(size["qty"] * size["est_price"])
+
+
+def test_a_refusal_with_no_number_carries_no_facts(world):
+    world.quote_answer = world.good_quote(age=61)
+    _no_send(world, *world.buy(), "quote_stale")
+    rec = _last_refusal(world)
+    assert "facts" not in rec and "order_size" not in rec
+
+
+def test_a_sent_buy_is_unchanged_by_the_facts(world):
+    code, out = world.buy()
+    assert code == 0 and len(world.client.submitted) == 2
+    assert all("facts" not in r["payload"] and "order_size" not in r["payload"] for r in world.records())

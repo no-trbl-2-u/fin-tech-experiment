@@ -1910,3 +1910,76 @@ def test_importing_the_script_and_the_decision_module_does_not_import_alpaca_py(
             "from engine.daytrade import decision; assert 'alpaca' not in sys.modules")
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+# ---- spec 42.4: a refusal over a number carries facts and the order's size ---------------------------------------------
+
+def _facts(last):
+    return {f["code"]: f for f in last["facts"]}
+
+
+def test_a_zero_qty_refusal_carries_its_facts_and_the_order_size(world):
+    from ledger_fields import drop_added_fields
+    world.quote_answer = good_quote(bid=9.5, ask=20.0)
+    code, out = world.buy(stop=9.00, target=30.0)                # $11 a share at risk, $10 allowed
+    last = refused(code, out, world, "zero_qty")
+    f = _facts(last)["zero_qty"]
+    assert (f["limit_key"], f["limit"], f["unit"]) == ("risk_per_trade_pct", LIMITS["risk_per_trade_pct"], "usd")
+    assert (f["cap"], f["measured"]) == (10.0, 11.0)
+    assert last["order_size"] == {"symbol": "AAA", "side": "buy", "qty": 0, "est_price": 20.0, "notional_usd": 0.0}
+    assert set(drop_added_fields({"kind": "refusal", "payload": last})["payload"]) == {
+        "source", "broker", "command", "dry", "reasons", "codes", "decision"}
+
+
+def test_a_position_cap_refusal_carries_its_facts(world):
+    world.quote_answer = good_quote(bid=1199.9, ask=1200.0)
+    code, out = world.buy(entry=1200.0, stop=1199.0, target=1240.0)
+    last = refused(code, out, world, "position_cap")
+    f = _facts(last)["position_cap"]
+    assert (f["limit_key"], f["limit"], f["measured"]) == ("max_position_pct", 50, 1200.0)
+    assert f["cap"] < 1200.0 and last["order_size"]["qty"] == 0
+
+
+def test_a_cash_short_refusal_carries_its_facts(world):
+    seed_trade(world, "dt-2026-12-10-1-x", sym="BBB", qty=99, px=20.0, stop=19.95, target=22.0)  # cash left: $20
+    world.quote_answer = good_quote(bid=24.99, ask=25.0)
+    code, out = world.buy(entry=25.0, stop=24.5, target=26.0)
+    last = refused(code, out, world, "cash_short")
+    f = _facts(last)["cash_short"]
+    assert (f["limit_key"], f["limit"], f["measured"], f["unit"]) == (None, None, 25.0, "usd")
+    assert f["cap"] < 25.0
+
+
+def test_a_governor_refusal_carries_the_governors_facts_and_the_order_size(world, monkeypatch):
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"ZZZT"}))
+    world.quote_answer = good_quote(bid=19.99, ask=20.0)
+    code, out = world.buy(symbol="ZZZT")
+    last = refused(code, out, world, "governor")
+    assert "blocked_symbol" in _facts(last)
+    assert last["order_size"]["symbol"] == "ZZZT" and last["order_size"]["side"] == "buy"
+    assert last["order_size"]["qty"] >= 1 and last["order_size"]["est_price"] == 20.0
+    assert last["order_size"]["notional_usd"] == last["order_size"]["qty"] * 20.0
+
+
+def test_a_refusal_with_no_number_carries_no_facts(world):
+    world.quote_answer = good_quote(bid=19.99, ask=20.0)
+    code, out = world.buy(stop=20.5)
+    last = refused(code, out, world, "bad_levels")
+    assert "facts" not in last and "order_size" not in last
+
+
+def test_a_sell_refused_by_the_governor_carries_facts_and_size(sw, monkeypatch):
+    sw.hold()
+    monkeypatch.setattr(governor, "ALWAYS_BLOCKED", frozenset({"AAA"}))
+    code, out = sw.sell()
+    last = sell_refused(code, out, sw, "governor")
+    assert "blocked_symbol" in _facts(last)
+    assert last["order_size"]["side"] == "sell" and last["order_size"]["symbol"] == "AAA"
+    assert last["order_size"]["notional_usd"] == last["order_size"]["qty"] * last["order_size"]["est_price"]
+
+
+def test_a_sent_order_is_unchanged_by_the_facts(world):
+    code, out = world.buy()
+    assert code == 0 and len(world.client.submitted) == 1
+    assert not any(r["kind"] == "refusal" for r in world.records())
+    assert all("facts" not in r["payload"] and "order_size" not in r["payload"] for r in world.records())
