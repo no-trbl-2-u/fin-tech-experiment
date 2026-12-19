@@ -1438,3 +1438,51 @@ def test_no_open_orders_read_at_all_without_any_probe(world):
     _count_open_order_reads(world)
     world.run("refresh", tick=60)
     assert world.client.list_reads == 0
+
+
+# ---- 42.7 (A7): a resting stop's order record carries why ---------------------------------------------------------
+import uuid as _uuid  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tests"))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+
+def _stop_orders(world):
+    return [r["payload"] for r in world.records() if r["kind"] == "order" and r["payload"].get("sent_as") == "stop_limit"]
+
+
+def test_42_7_the_stop_order_record_carries_why_with_the_decisions_stop_and_the_parent(world):
+    code, out = world.buy()
+    assert code == 0
+    (rec,) = _stop_orders(world)
+    assert rec["why"] == {"kind": "stop", "rule": "the decision's stop, resting as a stop-limit sell",
+                          "at": cli._stamp(world.clock.t), "stop_price": 49000.37,
+                          "parent_client_order_id": out["client_order_id"], "source": "crypto_order"}
+    assert rec["client_order_id"] == out["client_order_id"] + "-stop"
+
+
+def test_42_7_a_stop_put_back_by_refresh_carries_why_too(world):
+    assert world.buy()[0] == 0
+    world.client.orders["o-2"].status = NS(value="canceled")
+    assert world.run("refresh")[0] == 0
+    first, second = _stop_orders(world)
+    assert second["why"]["kind"] == "stop" and second["why"]["stop_price"] == 49000.37
+    assert second["why"]["parent_client_order_id"] == first["why"]["parent_client_order_id"]
+
+
+def test_42_7_without_why_the_request_the_records_and_their_order_are_the_same(tmp_path, clock, monkeypatch):
+    monkeypatch.setattr(cli, "uuid", NS(uuid4=lambda: _uuid.UUID(int=7)))
+    runs = []
+    for name, strip in (("with", False), ("without", True)):
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name, clock)
+        clock.t = NOW
+        if strip:
+            monkeypatch.setattr(cli, "_stop_why", lambda *a: None)
+        assert w.buy()[0] == 0
+        runs.append((w.client.submitted, w.records()))
+    (sent_a, recs_a), (sent_b, recs_b) = runs
+    assert sent_a == sent_b and [r["kind"] for r in recs_a] == [r["kind"] for r in recs_b]
+    assert any("why" in r["payload"] for r in recs_a) and not any("why" in r["payload"] for r in recs_b)
+    strip_hash = lambda rs: [{k: v for k, v in r.items() if k not in ("hash", "prev_hash")} for r in rs]  # noqa: E731
+    assert strip_hash(drop_added_fields(recs_a)) == strip_hash(recs_b)      # the chain hash covers the added field

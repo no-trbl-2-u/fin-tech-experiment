@@ -704,3 +704,53 @@ def test_an_ordinary_order_is_not_marked_a_probe(world):
     assert "probe" not in out["would_cancel"][0]
     code, out = world.run()
     assert out["probes_cancelled"] == []
+
+
+# ---- 42.7 (A7): a flatten's order record carries why, with the flat-from time of the config ---------------------------
+import uuid as _uuid  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tests"))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+
+def _sells(world):
+    return [r["payload"] for r in world.records()
+            if r["kind"] == "order" and r["payload"]["client_order_id"].startswith("cdt-2026-12-11-f-")]
+
+
+def test_42_7_the_flatten_sell_carries_why(world):
+    world.seed_stop()
+    code, out = world.run()
+    assert code == 0 and out["outcome"] == "flattened"
+    (rec,) = _sells(world)
+    assert rec["why"] == {"kind": "flatten", "rule": f"flat_from {CFG.flat_from:%H:%M} UTC: sell every cdt- coin",
+                          "at": "2026-12-11T23:55:00Z", "stop_price": None, "parent_client_order_id": None,
+                          "source": "crypto_flatten"}
+    assert "23:55" in rec["why"]["rule"]
+
+
+def test_42_7_the_flat_from_time_in_why_is_read_from_the_config(world):
+    # not a literal in the script: the rule text is built from cfg.flat_from, whatever the file says
+    assert fl._flatten_why(at(23, 41), NS(flat_from=datetime(2026, 1, 1, 23, 41).time()))["rule"].startswith(
+        "flat_from 23:41 UTC")
+    world.seed_stop()
+    code, out = world.run()
+    assert code == 0 and out["flat_from"] in _sells(world)[0]["why"]["rule"]
+
+
+def test_42_7_without_why_the_request_and_the_records_are_the_same(tmp_path, monkeypatch):
+    monkeypatch.setattr(fl, "uuid", NS(uuid4=lambda: _uuid.UUID(int=7)))
+    runs = []
+    for name, strip in (("with", False), ("without", True)):
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name)
+        w.seed_stop()
+        if strip:
+            monkeypatch.setattr(fl, "_flatten_why", lambda *a: None)
+        assert w.run()[0] == 0
+        runs.append((w.acct.submitted, w.records()))
+    (sent_a, recs_a), (sent_b, recs_b) = runs
+    assert sent_a == sent_b and [r["kind"] for r in recs_a] == [r["kind"] for r in recs_b]
+    assert any("why" in r["payload"] for r in recs_a) and not any("why" in r["payload"] for r in recs_b)
+    strip_ts = lambda rs: [{k: v for k, v in r.items() if k not in ("ts_utc", "hash", "prev_hash")} for r in rs]  # noqa: E731
+    assert strip_ts(drop_added_fields(recs_a)) == strip_ts(recs_b)
