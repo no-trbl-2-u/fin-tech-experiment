@@ -127,6 +127,20 @@ python3 scripts/daytrade_order.py departures add --step "5 Entry" --did "entered
 - `departures add` sends nothing, reads no key and does not touch the ledger, the pot or `buy`. It never comes before a `buy` and never holds an order up: log the departure when you decide it, run the order cycle, and never wait on the command. A failure of `departures add` is not a reason to stop, and it is not a failure in the sense of the step "When a command fails"; run it once more, and if it fails again say so in the note and go on.
 - A departure is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
 
+## Logging a hold (spec 42, 42.10)
+
+The owner's answer of 2026-12-19: when the session looks at a position the pot holds and chooses to keep it, it puts that choice on the record with what it read. Run `hold add` for each such position at the check where you decided to keep it: in the step "Watch" and in the checks after the entry window closes, inside the session times.
+
+```
+python3 scripts/daytrade_order.py hold add --symbol AAPL --reason "flat on the day, still above the range midpoint, the stop and target stand; keeping it" --input bars AAPL-5Min 2026-12-12T16:05:00Z --input quote AAPL 2026-12-12T16:06:00Z
+```
+
+- A hold is a held position the session looked at and chose to keep: no `sell`, the stop and target untouched. It is not a candidate the session skipped (`candidates add` records that) and not a day with no entry.
+- `--reason` says in words what you read and why you keep it. Give at least one `--input` for what was read, as `sell` takes them (`KIND REF TIME`, kind one of `bars`, `quote`, `news`, `filing`, `scan`, `clock`).
+- `hold add` writes one note to the ledger and nothing else: it builds no broker, sends no request and does not touch an order, a stop or a target. The script limits how often a hold is written for a symbol and how many in a day; a refusal (`not_held`, `hold_gap`, `hold_cap`, `flatten_hold` and the like) writes nothing, is final for that look and is not retried with the same words.
+- A refusal or failure of `hold add` never stops or delays an order: it never comes before a `buy` or a `sell` and never holds one up, and it is not a failure in the sense of the step "When a command fails". Run it once more at most; if it fails again, say so in the note and go on. Never wait on it.
+- A hold is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
+
 ## End-of-session records (spec 40, A16)
 
 At the end of a live session the day's records are written and landed with the session's files. Do this after the post-close `pull`, `refresh`, `status` and `push` of step 11 (or after the session's last order step when it ends sooner), and before the session note of step 13 is final. It sends nothing, places no order and does not touch the ledger's branch: the analytics script only reads the ledger. `DATE` is the New York date of the session.

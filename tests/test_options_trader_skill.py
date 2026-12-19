@@ -344,3 +344,85 @@ def test_the_added_sections_keep_every_hard_limit_line():
         assert text in FLAT, text
     assert SKILL.index("## Looking at the open units") > SKILL.index(f"## {CANDIDATES}")
     assert SKILL.index(f"## {RECORDS}") < SKILL.index("## Stop and tell the owner")
+
+
+# ---- 42.?osp-hold-skill: the skill tells the session to log a hold (additions only) ---------------------------------------
+
+HOLD = "Logging a hold (spec 42, 42.?osp-hold-skill)"
+DEPARTURES = "Departures from the skill (spec 40, 40.?osp-departures)"
+
+
+def test_the_hold_section_tells_when_to_log_a_hold_and_what_a_hold_is():
+    c = " ".join(section(HOLD).split())
+    assert "the owner's answer of 2026-12-19" in c.lower()
+    assert "For each open unit you review in the section \"Looking at the open units\" and keep" in c
+    assert "its `due` list names nothing and you did not close it" in c
+    assert "no `close`, nothing changed" in c
+    assert "not an underlying the session skipped" in c and "not a unit that is due" in c
+    assert "Give at least one `--input`" in c
+    assert "builds no broker, sends no request and does not touch an order" in c
+    assert "is not a rule, a limit or evidence of an edge" in c
+
+
+def test_a_refusal_or_failure_of_hold_add_never_stops_or_delays_a_close():
+    c = " ".join(section(HOLD).split())
+    assert "A refusal or failure of `hold add` never stops or delays a close" in c
+    assert "never comes before a `close` and never holds one up" in c
+    assert "Never wait on it" in c and "not a failure in the sense of the section \"When a command fails\"" in c
+    assert "writes nothing, is final for that look" in c
+
+
+def test_the_hold_command_parses_with_the_real_options_and_uses_only_the_pots_input_kinds():
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "spread_order.py" and argv[:1] == ["hold"]]
+    assert len(seen) == 1
+    argv, line = seen[0]
+    a = s_order._parser().parse_args(argv)
+    assert (a.command, a.hold_command) == ("hold", "add") and a.unit and a.reason and a.input, line
+    for kind, _ref, _time in a.input:
+        assert kind in dec.INPUT_KINDS, line
+    assert len(a.unit.split("|")) == 5
+
+
+def test_the_hold_section_sits_before_the_end_and_adds_no_order_command():
+    sec = section(HOLD)
+    assert "--dry" not in sec and "open --decision" not in sec and "close --unit" not in sec
+    assert SKILL.index(f"## {HOLD}") > SKILL.index("## Looking at the open units") and SKILL.index(f"## {HOLD}") < SKILL.index("\n## End\n")
+
+
+# ---- 40.?osp-departures: every departure from a skill step is logged (additions only) ------------------------------------
+
+def test_the_departures_section_tells_the_session_to_log_every_departure():
+    c = " ".join(section(DEPARTURES).split())
+    assert "every departure from a step of this skill is on the record with its reasoning" in c
+    assert "at the moment of any departure" in c
+    assert "`results/spreadtrade/departures/NYdate.jsonl`" in c
+    assert "Logging a departure is not permission for it" in c
+    assert "may not be departed from, logged or not" in c
+    assert "never holds an order up" in c and "never wait on the command" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot, `open` or `close`" in c
+    assert "is not a rule, a limit or evidence of an edge" in c
+    assert "`git add -f`" in c and "never a whole folder" in c and "departures/NYdate.jsonl" in c
+
+
+def test_the_departures_command_parses_with_the_real_options_and_names_all_three_fields():
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "spread_order.py" and argv[:1] == ["departures"]]
+    assert len(seen) == 1
+    argv, line = seen[0]
+    a = s_order._parser().parse_args(argv)
+    assert a.command == "departures" and a.departures_command == "add" and a.step and a.did and a.why, line
+
+
+def test_the_departures_section_names_the_hard_limits_of_this_pot_and_adds_no_order_command():
+    sec = section(DEPARTURES)
+    c = " ".join(sec.split())
+    for text in ("two legs only", "no spread held into its expiry day", "paper only", "as the only way to send an order"):
+        assert text in c, text
+    assert "open --decision" not in sec and "close --unit" not in sec
+    assert SKILL.index(f"## {DEPARTURES}") > SKILL.index(f"## {RECORDS}")
+
+
+def test_the_departures_folder_is_ignored_and_the_added_sections_keep_the_never_list():
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "results/spreadtrade/departures/" in ignore
+    for line in ("Never hold a spread into its expiry day.", "Never force a push of the ledger"):
+        assert line in FLAT, line

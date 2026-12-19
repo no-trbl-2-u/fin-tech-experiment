@@ -18,6 +18,7 @@ IGNORED = [
     "results/spreadtrade/analytics/2026-12-19.json",
     "results/spreadtrade/stamps/2026-12-19.json",
     "results/spreadtrade/traces/2026-12-19.json",
+    "results/spreadtrade/departures/2026-12-19.jsonl",      # 40.?osp-departures
 ]
 TRACKABLE = ["results/spreadtrade/2026-12-19.json", "results/spreadtrade/2026-12-19.md"]
 
@@ -52,6 +53,7 @@ def test_git_does_not_ignore_the_day_report(path):
 def test_gitignore_lists_each_folder():
     pats = _patterns()
     for p in ("data/spreadtrade/", "results/spreadtrade/calls/", "results/spreadtrade/candidates/",
-              "results/spreadtrade/analytics/", "results/spreadtrade/stamps/", "results/spreadtrade/traces/"):
+              "results/spreadtrade/analytics/", "results/spreadtrade/stamps/", "results/spreadtrade/traces/",
+              "results/spreadtrade/departures/"):
         assert p in pats, p
     assert not any(x in pats for x in ("results/spreadtrade/", "results/spreadtrade/*", "results/spreadtrade"))

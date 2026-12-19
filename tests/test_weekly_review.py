@@ -1731,7 +1731,7 @@ def test_the_options_reader_imports_only_the_pots_config_and_state_and_no_order_
     files = [ROOT / "scripts/weekly_review.py", *sorted((ROOT / "scripts/weekly").glob("*.py")),
              ROOT / "scripts/build_weekly_dashboard.py"]
     used = {m for p in files for m in _imports(p) if m.startswith("engine.spreadtrade")}
-    assert used and {m.split(".")[2] for m in used if m.count(".") >= 2} <= {"config", "pot"}
+    assert used and {m.split(".")[2] for m in used if m.count(".") >= 2} <= {"config", "pot", "departures"}
     for p in files:
         for m in _imports(p):
             assert not re.match(r"(?:scripts\.)?spread_\w+$|engine\.alpaca_adapter|engine\.broker|engine\.spreadtrade\.(?:decision|quotes)", m), (_rel(p), m)

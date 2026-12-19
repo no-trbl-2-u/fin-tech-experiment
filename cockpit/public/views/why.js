@@ -13,8 +13,8 @@
  * reason sentence, the rule line's words) is one record string in its own element marked `data-from-record`, so a test can check
  * that the sheet shows nothing the records do not hold. Where a record holds no reason the sheet says "No reason on record". A
  * crypto stop fill and an end-of-day flatten carry only an id suffix: the sheet shows the id and says what the suffix is. There is
- * no over-limit bar, because a refusal holds the limit, the value and the order's size only inside its sentences (shown whole),
- * never as fields; no limit is recomputed from limits.json and no number is read out of a sentence.
+ * no over-limit bar, because a refusal written before spec 42 holds the limit, the value and the order's size only inside its sentences (shown whole);
+ * one that carries `facts` and `order_size` shows them, each as a record string; no limit is recomputed from limits.json and no number is read out of a sentence.
  *
  * Pure: a function of the state. Loads as a classic script (adds itself to CockpitViews) or as a Node module.
  */
@@ -34,6 +34,9 @@
   function str(x) { return typeof x === "string" && x.trim() ? x : null; }
   /** An element that holds exactly one record string, verbatim. */
   function rec(text, tag, cls) { tag = tag || "span"; return "<" + tag + (cls ? ' class="' + cls + '"' : "") + " data-from-record>" + esc(text) + "</" + tag + ">"; }
+  /** A labelled figure whose value is one record string (a number is shown as its own text, as the record holds it). */
+  function recFact(label, v, labelIsRecord) { return v === null || v === undefined || v === "" ? "" : "<div>" + (labelIsRecord ? rec(String(label), "span", "sub") : '<span class="sub">' + esc(label) + "</span>") + rec(String(v), "b") + "</div>"; }
+  function recFacts(list) { var h = list.map(function (x) { return recFact(x[0], x[1], x[2]); }).join(""); return h ? '<div class="facts">' + h + "</div>" : ""; }
   function chainLi(cls, label, value) { return '<li class="' + cls + '"><span class="cv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON[cls === "ok" ? "ok" : cls === "no" ? "no" : "skip"] + '"/></svg></span><span class="sub">' + esc(label) + "</span><b>" + esc(value) + "</b></li>"; }
 
   // ---------- finding the event ----------
@@ -73,9 +76,41 @@
     }).join("") + "</ul>";
   }
 
+  /** The numbers a refusal measured (spec 42 `facts`) and the order's size (`order_size`), each shown only when the record holds it. */
+  function refusalFacts(p) {
+    var h = "";
+    (Array.isArray(p && p.facts) ? p.facts : []).forEach(function (f) {
+      if (!f || typeof f !== "object") return;
+      h += '<h4 class="eyebrow">What the governor measured</h4>' + recFacts([["Check", f.code], ["Rule", f.rule], ["Limit", f.limit], ["Cap", f.cap], ["Measured", f.measured], ["Unit", f.unit]]);
+    });
+    var o = p && p.order_size;
+    if (o && typeof o === "object") h += '<h4 class="eyebrow">The order’s size</h4>' + recFacts([["Symbol", o.symbol], ["Side", o.side], ["Quantity", o.qty], ["Price", o.est_price], ["Notional (USD)", o.notional_usd]]);
+    return h;
+  }
+
+  /** The ETF rule's inputs (spec 42 `inputs` on the decision payload): the numbers its weight was made from. */
+  function etfInputs(p) {
+    var list = Array.isArray(p && p.inputs) ? p.inputs : [], h = "";
+    list.forEach(function (x) {
+      if (!x || typeof x !== "object") return;
+      var sc = Object.keys(x).filter(function (k) { return x[k] !== null && typeof x[k] !== "object"; }).map(function (k) { return [k, x[k], true]; });   // rule, as_of, window, weight: the record's own keys
+      var m = x.measured && typeof x.measured === "object" ? Object.keys(x.measured).map(function (k) { return [k, x.measured[k], true]; }) : [];
+      var st = Array.isArray(x.steps) ? x.steps.map(function (t) { return t && typeof t === "object" ? [t.name, t.value, true] : null; }).filter(Boolean) : [];
+      h += '<h4 class="eyebrow">What the weight was made from</h4>' + recFacts(sc.concat(m, st));
+    });
+    return h;
+  }
+
+  /** The exit's own `why` (spec 42, on the `order` ledger record of a sell): null when absent or without a rule. */
+  function exitWhy(e) {
+    var o = e.records.exitOrder, w = o && o.payload && o.payload.why;
+    return w && typeof w === "object" && str(w.rule) ? w : null;
+  }
+
   function bigLine(e) {
     var p = e.records.refusal && e.records.refusal.payload, n = e.records.note && e.records.note.payload;
     if (e.kind === "refusal") return esc(((p && p.command ? p.command.charAt(0).toUpperCase() + p.command.slice(1) + " " : "") + (e.symbol || "")).trim() || ui.NONE);
+    if (e.hold) { var hp = n || {}; return esc("Hold " + (hp.qty_held !== undefined && hp.qty_held !== null ? String(hp.qty_held) + " " : "") + (e.symbol || "")).trim(); }
     if (e.kind === "note") return esc("Sell " + (isNum(num(n && n.qty)) ? ui.qty(num(n.qty)) + " " : "") + (e.symbol || "")) + (isNum(e.price) ? " @ " + esc(ui.price(e.price)) : "");
     if (e.noOrder) return esc("No trade: " + (e.symbol || ""));
     if (e.kind === "decision") return esc((e.side === "sell" ? "Sell " : "Buy ") + (e.symbol || "") + (isNum(e.qty) ? " · " + ui.qty(e.qty) : ""));
@@ -124,12 +159,16 @@
       body += '<div class="codes">' + (codes.length ? codes.map(function (c) { return rec(c, "code"); }).join(" ") : "<span>" + esc(ui.NONE) + "</span>") + "</div>";
       body += reasons.length ? reasons.map(function (r) { return rec(r, "p"); }).join("") : "<p>" + esc(ui.NO_REASON) + "</p>";
       body += '<h4 class="eyebrow">The decision that was refused</h4>' + (str(dd.reason) ? rec(dd.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>") + inputsHtml(Array.isArray(dd.inputs) ? dd.inputs : []);
-      body += '<p class="sub">The refusal holds its limit, the value and the order’s size only inside the sentences above, not as fields.</p>';
+      var rf = refusalFacts(p);
+      body += rf || '<p class="sub">The refusal holds its limit, the value and the order’s size only inside the sentences above, not as fields.</p>';
       f = levelFacts(e.track, num(dd.entry), num(dd.stop), num(dd.target));
     } else if (e.kind === "note") {
       src = "Agent";
       body += str(n && n.reason) ? rec(n.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>";
-      if (n) {
+      if (e.hold) {
+        body += inputsHtml(Array.isArray(n && n.inputs) ? n.inputs : []);
+        f = null; body += recFacts([["Held", n && n.qty_held], ["Logged at", n && n.at]]);
+      } else if (n) {
         if (num(n.price) > 0) f.push(["Price", ui.price(num(n.price))]);
         if (num(n.target) > 0 && e.track !== "crypto") f.push(["Target", ui.price(num(n.target))]);
         if (num(n.qty) > 0) f.push(["Quantity", ui.qty(num(n.qty))]);
@@ -142,6 +181,7 @@
         var tg = D.p.targets || {}, k0 = Object.keys(tg)[0];
         if (k0 !== undefined && isNum(num(tg[k0]))) f.push(["Target weight", ui.share(num(tg[k0]) * 100, 0)]);
         if (isNum(D.entry) && D.entry > 0) f.push(["Planned price", ui.price(D.entry)]);
+        body += etfInputs(D.p);
       } else {
         body += D.reason ? rec(D.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>";
         body += inputsHtml(D.inputs);
@@ -151,7 +191,9 @@
       // a sell or a stop-out: the fill carries no reason of its own. A stop or target leg, a crypto `-stop` order and a
       // flatten say only what their id or leg says.
       src = e.leg === "stop_loss" || e.leg === "take_profit" ? "Set at entry" : "Exit";
-      body += "<p>" + esc(ui.NO_REASON) + "</p>";
+      var xw = exitWhy(e);
+      if (xw) body += rec(xw.rule, "p") + recFacts([["Exit kind", xw.kind], ["At", xw.at], ["Stop price", xw.stop_price], ["Parent order", xw.parent_client_order_id], ["Written by", xw.source]]);
+      else body += "<p>" + esc(ui.NO_REASON) + "</p>";
       if (e.suffix && SUFFIX_WORD[e.suffix]) body += '<p class="sub">' + esc(SUFFIX_WORD[e.suffix]) + "</p>";
       if (e.leg) body += '<p class="sub">Leg that filled: <code>' + esc(e.leg) + "</code></p>";
       if (e.clientOrderId) body += '<p class="sub">client_order_id <code>' + esc(e.clientOrderId) + "</code></p>";
@@ -159,7 +201,7 @@
       if (isNum(e.price)) f.push(["Out", ui.price(e.price)]);
       if (isNum(e.pnl)) f.push(["Result", ui.usd(e.pnl)]);
     }
-    return '<section class="card wcard"><h3 class="eyebrow">Why · ' + esc(src) + "</h3>" + body + facts(f) + "</section>";
+    return '<section class="card wcard"><h3 class="eyebrow">Why · ' + esc(src) + "</h3>" + body + (f ? facts(f) : "") + "</section>";
   }
 
   function brokerCard(e) {

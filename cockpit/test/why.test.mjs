@@ -189,3 +189,137 @@ test("page.js opens the sheet with the event id, moves focus into it and returns
   has(src, "id: id, eventId: id"); has(src, "showModal()"); has(src, "data-close"); has(src, '"close"');
   has(src, "same.focus()");
 });
+
+// ---------- spec 42, chunk 42.11 (A11): the sheet reads the new fields, each only when the record has it ----------
+// The fixtures hold lines as written before spec 42; these tests add the new fields to copies of them on the way out of the fake
+// upstream (the shapes are the contract table of plan/42-ledger-reasons.md), so every word on the sheet is still a record's.
+const FACTS = [{ code: "max_order", rule: "order notional exceeds max_order_pct of equity", limit_key: "max_order_pct", limit: 10, cap: 9876.5, measured: 12000, unit: "usd" },
+               { code: "blocked_symbol", rule: "symbol is on the blocked list", limit_key: null, limit: null, cap: null, measured: null, unit: "count" }];
+const ORDER_SIZE = { symbol: "ALK", side: "buy", qty: 45, est_price: 38.99, notional_usd: 1754.55 };
+const ETF_INPUTS = [{ rule: "VolTarget", as_of: "2026-12-09", window: 20, measured: { realised_vol: 0.1834 }, steps: [{ name: "raw_scale", value: 0.8179 }, { name: "capped", value: 0.8 }], weight: 0.8 }];
+const HOLD = { msg: "agent_hold", source: "daytrade_order", broker: "alpaca_paper_dt", symbol: "ALK", qty_held: 45, reason: "Holding: the 5m low held above the stop (fixture text).",
+               inputs: [{ kind: "bars", ref: "daytrade_data.py bars ALK 5m", time: "2026-12-11T16:00:00Z" }], at: "2026-12-11T16:01:00Z" };
+const CHOLD = { msg: "agent_hold", source: "crypto_order", broker: "alpaca_paper_cdt", symbol: "BTC/USD", qty_held: "0.02", reason: "Holding: higher low on the 15m (fixture text).", inputs: [], at: "2026-12-11T20:00:00Z" };
+const WHY = { kind: "stop", rule: "the resting stop of its entry", at: "2026-12-11T19:30:09Z", stop_price: 46035, parent_client_order_id: "cdt-2026-12-11-1-00000001", source: "crypto_order" };
+const FWHY = { kind: "flatten", rule: "flat by 19:50 UTC", at: "2026-12-12T19:50:00Z", stop_price: null, parent_client_order_id: null, source: "crypto_flatten" };
+
+const edit = (name, fn) => (n, body) => {
+  if (n !== name) return body;
+  const recs = body.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  fn(recs);
+  return recs.map((r) => JSON.stringify(r)).join("\n") + "\n";
+};
+const lastSeq = (recs) => recs.reduce((m, r) => Math.max(m, r.seq || 0), 0);
+const add = (recs, kind, payload, ts) => recs.push({ hash: "x".repeat(64), kind, payload, prev_hash: "x".repeat(64), seq: lastSeq(recs) + 1, ts_utc: ts });
+const chain = (...fns) => (name, body) => fns.reduce((b, f) => f(name, b), body);
+
+// the stop leg's fill in the crypto fixtures says its coid; its own order record gets a `why`
+const stopEv = EVENTS.find((e) => e.kind === "stop_out" && e.suffix === "stop");
+const sellCoid = stopEv.clientOrderId;
+const LX = await load({
+  mutate: chain(
+    edit("ledger-stock", (r) => { const x = r.find((q) => q.kind === "refusal"); x.payload.facts = FACTS; x.payload.order_size = ORDER_SIZE; add(r, "note", HOLD, "2026-12-11T16:01:00Z"); }),
+    edit("ledger-etf", (r) => { r.find((q) => q.kind === "decision").payload.inputs = ETF_INPUTS; }),
+    edit("ledger-crypto", (r) => { add(r, "order", { broker: "alpaca_paper_cdt", client_order_id: sellCoid, order: { symbol: "BTC/USD", side: "sell", qty: 0.02 }, why: WHY }, "2026-12-11T19:30:00Z"); add(r, "note", CHOLD, "2026-12-11T20:00:00Z"); }),
+  ),
+});
+const XEVENTS = TR.flatMap((t) => LX.state.tracks[t].events);
+const xsheet = (e) => why.render(LX.state, { id: e.id, kind: e.kind, track: e.track });
+
+test("A11: with the new fields in the records every data-from-record text is still a leaf of that event's records", () => {
+  let checked = 0;
+  for (const e of XEVENTS) {
+    const html = xsheet(e), own = recordsOf(e);
+    for (const t of fromRecord(html)) { assert.ok(own.has(t), `${e.id}: ${JSON.stringify(t)} is not in its records`); checked++; }
+  }
+  assert.ok(checked > 60, "checked " + checked);
+});
+
+test("A11: a refusal's facts and order_size show as record strings; an old refusal keeps its sentence only", () => {
+  const withF = XEVENTS.find((e) => e.kind === "refusal" && e.records.refusal.payload.facts);
+  const html = xsheet(withF);
+  for (const t of ["max_order", "order notional exceeds max_order_pct of equity", "10", "9876.5", "12000", "usd", "blocked_symbol", "ALK", "buy", "45", "38.99", "1754.55"]) has(html, `data-from-record>${ui.esc(t)}</b>`, t);
+  hasNot(html, "only inside the sentences above");
+  hasNot(html, 'class="obw"');
+  const old = EVENTS.filter((e) => e.kind === "refusal").find((e) => !e.records.refusal.payload.facts);
+  const oh = sheet(L.state, old);
+  has(oh, "only inside the sentences above"); hasNot(oh, "What the governor measured"); hasNot(oh, "The order’s size");
+});
+
+test("A11: a null fact is not shown, nothing is shown as zero or as a made-up number", () => {
+  const html = xsheet(XEVENTS.find((e) => e.kind === "refusal" && e.records.refusal.payload.facts));
+  const blocked = html.slice(html.indexOf("blocked_symbol"));
+  hasNot(blocked.split("The order")[0], "null"); hasNot(blocked.split("The order")[0], "Limit");
+});
+
+test("A11: the ETF decision's inputs show when the record has them, and not otherwise", () => {
+  const e = XEVENTS.find((x) => x.kind === "buy" && x.track === "etf" && x.records.decision.payload.inputs);
+  const html = xsheet(e);
+  has(html, "What the weight was made from");
+  for (const t of ["VolTarget", "2026-12-09", "20", "0.1834", "0.8179", "0.8"]) has(html, `data-from-record>${ui.esc(t)}</b>`, t);
+  for (const t of ["rule", "as_of", "window", "weight", "realised_vol", "raw_scale", "capped"]) has(html, `data-from-record>${t}</span>`, t);
+  has(html, "No reason on record");
+  const plain = EVENTS.find((x) => x.kind === "buy" && x.track === "etf" && x.records.decision && x.records.decision.payload.strategy && !x.records.decision.payload.inputs);
+  hasNot(sheet(L.state, plain), "What the weight was made from");
+});
+
+test("A11: an exit's why on the order record shows its rule and fields; without it the sheet says No reason on record", () => {
+  const e = XEVENTS.find((x) => x.clientOrderId === sellCoid && x.kind === "stop_out");
+  const html = xsheet(e);
+  has(html, `<p data-from-record>${ui.esc(WHY.rule)}</p>`);
+  for (const t of ["stop", "2026-12-11T19:30:09Z", "46035", "cdt-2026-12-11-1-00000001", "crypto_order"]) has(html, `data-from-record>${ui.esc(t)}</b>`, t);
+  hasNot(html, "No reason on record");
+  const other = XEVENTS.filter((x) => x.kind === "stop_out" && x.clientOrderId !== sellCoid);
+  assert.ok(other.length > 0);
+  for (const o of other) has(xsheet(o), "No reason on record");
+});
+
+test("A11: a flatten's why shows null fields as nothing", () => {
+  const src = XEVENTS.find((x) => x.kind === "sell" && x.track === "crypto") || XEVENTS.find((x) => x.kind === "sell");
+  const fl = JSON.parse(JSON.stringify(src));
+  fl.records.exitOrder = { kind: "order", payload: { client_order_id: "x-f-1", why: FWHY } }; fl.suffix = "flatten"; fl.id = "fl-2";
+  const S = { ...LX.state, tracks: { [fl.track]: { events: [fl] } } };
+  const html = why.render(S, { id: "fl-2", track: fl.track });
+  has(html, ui.esc(FWHY.rule)); has(html, "flatten"); has(html, "crypto_flatten");
+  hasNot(html, "Stop price"); hasNot(html, 'Parent order</span><b data-from-record'); hasNot(html, "No reason on record");
+  for (const t of fromRecord(html)) assert.ok(recordsOf(fl).has(t), t);
+});
+
+test("A11: an agent_hold note shows its reason, inputs and held quantity on the stock and the crypto track", () => {
+  const holds = XEVENTS.filter((e) => e.hold);
+  assert.deepEqual(holds.map((e) => e.track).sort(), ["crypto", "stock"]);
+  for (const e of holds) {
+    const p = e.records.note.payload, html = xsheet(e);
+    assert.equal(e.kind, "note"); assert.equal(e.side, null);
+    has(html, `<p data-from-record>${ui.esc(p.reason)}</p>`);
+    has(html, `data-from-record>${ui.esc(String(p.qty_held))}</b>`); has(html, `data-from-record>${ui.esc(p.at)}</b>`);
+    for (const i of p.inputs) { has(html, ui.esc(i.kind)); has(html, ui.esc(i.ref)); }
+    has(html, "Hold "); has(html, "No order on record"); hasNot(html, "Sell ");
+  }
+});
+
+test("A11: a hold with no reason says No reason on record", async () => {
+  const LN = await load({ mutate: edit("ledger-stock", (r) => { const h = { ...HOLD }; delete h.reason; add(r, "note", h, "2026-12-11T16:01:00Z"); }) });
+  const e = LN.state.tracks.stock.events.find((x) => x.hold);
+  const html = why.render(LN.state, { id: e.id, track: "stock" });
+  has(html, "No reason on record"); hasNot(html, "Holding:");
+});
+
+test("A11: red proof: reason text that is not in the records is caught on the new parts too", () => {
+  const e = XEVENTS.find((x) => x.hold);
+  const bad = xsheet(e).replace("</section>", "<p data-from-record>Held because the trend is up.</p></section>");
+  assert.ok(fromRecord(bad).some((t) => !recordsOf(e).has(t)));
+});
+
+test("A11: a hostile hold reason and fact text are escaped", async () => {
+  const evil = "<img src=x onerror=alert(1)>";
+  const LH = await load({ mutate: edit("ledger-stock", (r) => { add(r, "note", { ...HOLD, reason: evil }, "2026-12-11T16:01:00Z"); r.find((q) => q.kind === "refusal").payload.facts = [{ ...FACTS[0], rule: evil }]; }) });
+  const h = LH.state.tracks.stock.events.find((x) => x.hold), rf = LH.state.tracks.stock.events.find((x) => x.kind === "refusal");
+  for (const e of [h, rf]) { const html = why.render(LH.state, { id: e.id, track: "stock" }); hasNot(html, "<img src=x"); has(html, "&lt;img src=x onerror=alert(1)&gt;"); }
+});
+
+test("A11: the options pot has no reason sheet: its rows open nothing, so no options record is read here", () => {
+  const out = L.render("options").html;
+  assert.ok(!/data-event-id=/.test(out));
+  assert.ok(!TR.includes("options"));
+});

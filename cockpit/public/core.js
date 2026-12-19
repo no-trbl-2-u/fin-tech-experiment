@@ -1336,7 +1336,7 @@
 
   /** The ledger notes that are an agent's own act and so a mark of their own. Every other note (stop_placed, order_final,
    *  dry_run, a latch ...) is the bookkeeping of an order and rides on that order's event. */
-  var NOTE_MSGS = ["target_sell"];
+  var NOTE_MSGS = ["target_sell", "agent_hold"];   // agent_hold (spec 42, 42.9): an agent's hold, one note and no order
 
   function recSeq(r, i) { return r && r.seq !== undefined && r.seq !== null ? r.seq : i + 1; }
   function isoOf(t) { var ms = Date.parse(t); return ms === ms ? new Date(ms).toISOString() : null; }
@@ -1360,7 +1360,8 @@
    *  event = {id (stable), kind: "buy"|"sell"|"stop_out"|"refusal"|"note"|"decision", at (UTC ISO), track, symbol, side?, qty?,
    *    price?, pnl? (realized, a closing fill only), orderId?, parentOrderId?, clientOrderId?, decisionCoid?, leg? ("stop_loss"|
    *    "take_profit"|null), suffix? (what the id says: "stop"|"flatten"|"sell"|null), from ("broker"|"ledger"), ledgerSeqs: [..],
-   *    records: {order, parentOrder, decision, ledgerOrder, fill, refusal, note, related: [bookkeeping notes]}}.
+   *    records: {order, parentOrder, decision, ledgerOrder, exitOrder (a sell's own `order` ledger record: it holds `why`), fill, refusal, note, related: [bookkeeping notes]}}.
+   *  An `agent_hold` note is a "note" event with hold: true and no side.
    *  A fill is one event: "buy" for a buy, "stop_out" for a sell by a stop order (a filled stop or stop-limit order or leg,
    *  a `-stop` client_order_id, or a ledger fill whose `leg` is stop_loss), "sell" for any other sell. Each ledger refusal and
    *  each agent note (NOTE_MSGS) is one event; a decision whose order never filled is a "decision" event. The id of a fill
@@ -1433,7 +1434,7 @@
         id: String(f.key), kind: kind, at: isoOf(f.filledAt), track: track, symbol: f.symbol, side: f.side, qty: f.qty, price: f.price,
         orderId: String(f.key), parentOrderId: f.parentKey ? String(f.parentKey) : null, clientOrderId: f.coid, decisionCoid: dec ? base : null,
         leg: leg, suffix: idSuffix(own) || idSuffix(f.coid), from: "broker",
-        records: { order: ref.order, parentOrder: ref.parent, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+        records: { order: ref.order, parentOrder: ref.parent, decision: dec, ledgerOrder: lo, exitOrder: f.side === "sell" ? ledgerOrders[f.coid] || ledgerOrders[own] || null : null, fill: lf, refusal: null, note: null, related: rel }
       };
       if (closedBy[f.key] !== undefined) ev.pnl = closedBy[f.key];
       ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
@@ -1451,7 +1452,7 @@
         id: p.order_id ? String(p.order_id) : (track + "-seq-" + seq), kind: fillKind(p.side, null, lf, p.client_order_id), at: at, track: track, symbol: p.symbol, side: p.side, qty: num(p.qty), price: num(p.price),
         orderId: p.order_id ? String(p.order_id) : null, parentOrderId: null, clientOrderId: p.client_order_id || null, decisionCoid: dec ? base : null,
         leg: p.leg || null, suffix: idSuffix(p.client_order_id), from: "ledger",
-        records: { order: null, parentOrder: null, decision: dec, ledgerOrder: lo, fill: lf, refusal: null, note: null, related: rel }
+        records: { order: null, parentOrder: null, decision: dec, ledgerOrder: lo, exitOrder: p.side === "sell" ? ledgerOrders[p.client_order_id] || null : null, fill: lf, refusal: null, note: null, related: rel }
       };
       if (p.order_id && closedBy[p.order_id] !== undefined) ev.pnl = closedBy[p.order_id];
       ev.ledgerSeqs = seqsOf([dec, lo, lf].concat(rel));
@@ -1494,6 +1495,7 @@
           records: { order: bo, parentOrder: null, decision: null, ledgerOrder: coid ? ledgerOrders[coid] || null : null, fill: null, refusal: null, note: r, related: [] }, ledgerSeqs: [seq]
         });
         var last = out[out.length - 1];
+        if (p.msg === "agent_hold") { last.side = null; last.hold = true; return; }   // a hold has no side, size or price of an order
         if (p.qty !== undefined && num(p.qty) === num(p.qty)) last.qty = num(p.qty);
         if (p.price !== undefined && p.price !== null && num(p.price) === num(p.price)) last.price = num(p.price);
       }

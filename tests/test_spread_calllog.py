@@ -219,7 +219,7 @@ def test_the_decorator_sits_directly_above_main_in_each_wrapped_script():
 
 def test_the_order_scripts_wrapper_names_every_subcommand():
     sub = [a for a in order_cli._parser()._actions if a.dest == "command"][0]
-    wrapped = ("status", "open", "close", "cancel", "refresh", "candidates", "hold")
+    wrapped = ("status", "open", "close", "cancel", "refresh", "candidates", "hold", "departures")
     assert set(sub.choices) <= set(wrapped)
     src = (ROOT / "scripts" / "spread_order.py").read_text()
     assert '@calllog.logged("spread_order", subcommands=' + repr(wrapped).replace("'", '"') in src

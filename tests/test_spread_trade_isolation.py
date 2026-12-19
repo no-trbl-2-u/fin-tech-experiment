@@ -222,7 +222,8 @@ def test_other_tracks_import_nothing_of_the_spread_pot(path):
 
 # What a named reader of the pot may import of it: the pot's config and its state, which are pure reads. Never an order
 # script, a guard, a ledger or report script, a quote or decision module, the adapter or the broker.
-READER_MAY_IMPORT = {"engine.spreadtrade.config", "engine.spreadtrade.pot"}
+READER_MAY_IMPORT = {"engine.spreadtrade.config", "engine.spreadtrade.pot",
+                    "engine.spreadtrade.departures"}      # 40.?osp-departures: a pure record check, no file opened
 
 
 def test_the_named_readers_import_only_the_pots_config_and_state_and_name_no_other_pot_path_to_write_or_send():

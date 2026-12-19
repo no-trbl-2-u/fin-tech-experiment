@@ -15,16 +15,19 @@ Everything in it is PAPER money (a virtual pot); nothing is a claim about real m
 """
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from engine import analytics_shapes as shapes
 from engine.spreadtrade import config as sconfig
+from engine.spreadtrade import departures as sdepartures
 from engine.spreadtrade import pot as potmod
 from scripts.weekly import analytics_blocks
 
 UTC = timezone.utc
+NY = ZoneInfo("America/New_York")
 RESULTS_DIR = "results/spreadtrade"      # the pot's own day files, <New York day>.json each
 HUNDRED = Decimal(100)
 STAMPS_SUB = "stamps"      # <results folder>/stamps/<DATE>.json: where the options-trader skill writes the session's stamp
@@ -33,6 +36,28 @@ GUARD_SUB = "guard"        # calls/guard/<DATE>.jsonl: the close guard's own cal
 HINT_STAMP = " (no results folder is known, so the default stamps/ folder in it is not read; name a folder with --options-stamps-dir)"
 HINT_TRACE = " (no results folder is known, so the default traces/ folder in it is not read; name a folder with --options-trace-dir)"
 LATCH_NOTES = ("safety_latch_set", "safety_latch_cleared")   # the notes the pot's halt latch is written with
+
+
+def next_day(days):
+    """The date (YYYY-MM-DD) after the last of `days`, or None for no days. This New York pot reads the UTC-named files
+    of that date as well: the evening of its last New York day (from 19:00 or 20:00 on) is the next UTC date."""
+    return (date.fromisoformat(max(days)) + timedelta(days=1)).isoformat() if days else None
+
+
+def ny_key(file_date, utc_text, days):
+    """The New York date (YYYY-MM-DD) a line of a UTC-named file belongs to, or None when it is outside `days`.
+
+    The call logs are named by the UTC date each line starts on (engine/*/calllog.py: start_utc[:10]) and the stock
+    pot's candidates file by the UTC date of seen_utc, but this pot's days are New York days: a line started on Sunday
+    19:30 New York sits in Monday's UTC file and belongs to Sunday; one started on Friday 20:00 New York sits in
+    Saturday's file and belongs to Friday. `file_date` is the file's name, `utc_text` the line's time. A line whose time
+    does not read, or whose UTC date is not the file's name (a file the writer did not name), keeps the file's name."""
+    try:
+        t = datetime.strptime(str(utc_text), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        key = t.astimezone(NY).date().isoformat() if t.date().isoformat() == file_date else file_date
+    except ValueError:
+        key = file_date
+    return key if key in days else None
 
 
 def branch_and_path(cfg=None):
@@ -312,15 +337,22 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     trace_dir = trace_dir or (base / TRACES_SUB if base else None)
     sub = (lambda n: base / n) if base else (lambda n: None)
     ra = _Reader(sub("analytics"), days, ".json")
-    rc = _Reader(sub("calls"), days, ".jsonl")
-    rk = _Reader(sub("candidates"), days, ".jsonl")
+    more = [next_day(days)] if days else []
+    rc = _Reader(sub("calls"), [*days, *more], ".jsonl")      # named by the UTC date: the day after the week is read too
+    rk = _Reader(sub("candidates"), days, ".jsonl")           # named by the New York date (engine/spreadtrade/candidates.py)
     rs = _Reader(stamps_dir, days, ".json")
     rt = _Reader(trace_dir, days, ".json")
 
     env = {d: v for d, v in ra.json_files().items() if isinstance(v, dict)}
     latest, day_recs = {}, []
+    deps_by_day, deps_bad = None, 0       # the day analytics' `departures` lists (40.?osp-departures); None until a file carries one
     for d in sorted(env):
         e = env[d]
+        dl = e.get("departures")
+        if isinstance(dl, list):
+            deps_by_day = deps_by_day if deps_by_day is not None else {}
+            deps_by_day[d] = [x for x in dl if sdepartures.check_line(x)]
+            deps_bad += len(dl) - len(deps_by_day[d])
         for t in _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra):
             latest[t["client_order_id"]] = t
         day = e.get("day")
@@ -328,13 +360,29 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
             ok = _ok("day", day, ra)
             day_recs += [ok] if ok else []
     trades = [latest[k] for k in sorted(latest)]
-    calls = {d: _checked("call", rows, rc) for d, rows in rc.jsonl_files().items()}
+    # a call log is named by the UTC date the call started on (engine/spreadtrade/calllog.py), and the pot's days are New
+    # York days, so each line goes to the New York date of its start (ny_key)
+    dayset = set(days)
+    calls = {}
+
+    def add_calls(rd):
+        for d, rows in rd.jsonl_files().items():
+            if d in dayset:
+                calls.setdefault(d, [])
+            for r in _checked("call", rows, rd):
+                k = ny_key(d, r.get("start_utc"), dayset)
+                if k:
+                    calls[k] = calls.get(k, []) + [r]
+
+    add_calls(rc)
     # the guard's scheduled session writes its own file (calls/guard/<DATE>.jsonl), so its pull request and the
     # trading session's never write the same file; a day's calls are both, by start time
-    rcg = _Reader(sub("calls") / GUARD_SUB if base else None, days, ".jsonl")
-    for d, rows in rcg.jsonl_files().items():
-        both = calls.get(d, []) + _checked("call", rows, rcg)
-        calls[d] = sorted(both, key=lambda x: str(x.get("start_utc") or ""))
+    rcg = _Reader(sub("calls") / GUARD_SUB if base else None, [*days, *more], ".jsonl")
+    add_calls(rcg)
+    for d in calls:
+        calls[d] = sorted(calls[d], key=lambda x: str(x.get("start_utc") or ""))
+    for rd in (rc, rcg):
+        rd.found = [d for d in rd.found if d in dayset]      # the day after the week is read, not counted
     cand, helpers = {}, {}
     for d, rows in rk.jsonl_files().items():
         cand[d], helpers[d] = [], []
@@ -358,4 +406,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
         "sources": {"analytics": ra.info(), "calls": rc.info(), "candidates": rk.info(), "stamps": rs.info(),
                     "trace": rt.info()},
     }
-    return analytics_blocks.build(read)
+    out = analytics_blocks.build(read)
+    out["departures"] = analytics_blocks.departures_block(
+        deps_by_day, deps_bad, "no departures key in the day's analytics files (spread_analytics.py writes one)")
+    return out
