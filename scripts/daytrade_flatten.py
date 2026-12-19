@@ -297,6 +297,13 @@ def _cancel(broker, d, prefix, now, res):
     _settle(broker, d, prefix, now, lambda orders, _p: not orders)     # the legs hold the shares until they are gone
 
 
+def _flatten_why(now, flat_by):
+    """The exit reason of a flatten sell (spec 42, A8). `flat_by` is the "HH:MM" the gate read from the config
+    for today's close (the early close has its own), so no time is typed here."""
+    return {"kind": "flatten", "rule": f"flat_by {flat_by} New York: sell every dt- position", "at": _stamp(now),
+            "stop_price": None, "parent_client_order_id": None, "source": SOURCE}
+
+
 def _sell(broker, prefix, now, cfg, positions, session_date, res):
     for n, (sym, p) in enumerate(sorted(positions.items()), start=1):
         coid = f"{prefix}{session_date}-f-{n}-{uuid.uuid4()}"
@@ -305,7 +312,8 @@ def _sell(broker, prefix, now, cfg, positions, session_date, res):
             res["sell_failed"].append({"symbol": sym, "qty": qty, "reasons": ["not a whole number of shares"]})
             continue
         try:
-            r = broker.sell_by_prefix(sym, int(qty), p["avg_entry_price"], coid, prefix, now=now)
+            r = broker.sell_by_prefix(sym, int(qty), p["avg_entry_price"], coid, prefix, now=now,
+                                      why=_flatten_why(now, res.get("flat_by")))
         except Exception as e:
             res["sell_failed"].append({"symbol": sym, "qty": qty, "error_type": type(e).__name__})
             continue

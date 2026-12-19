@@ -443,3 +443,49 @@ def test_probe_buy_refuses_a_prefix_that_does_not_end_with_probe(tmp_path, prefi
     br, led, cl = build(tmp_path)
     r = br.submit_crypto_probe_buy("BTC/USD", "0.0004", "23500.5", "cdt-probe-1", probe_prefix=prefix, gov_state=GOV)
     assert isinstance(r, Rejection) and not cl.submitted
+
+
+# -- 42.6 (A6): the sells take an optional exit reason, written on the order record -------------------------------
+sys.path.insert(0, str(ROOT / "tests"))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+STOP_WHY = {"kind": "stop", "rule": "decision stop", "at": "2026-12-10T14:00:00+00:00", "stop_price": 49000.5,
+            "parent_client_order_id": "cdt-p1", "source": "crypto_order"}
+FLAT_WHY = {"kind": "flatten", "rule": "flat_from 20:50", "at": "2026-12-10T20:50:00+00:00", "stop_price": None,
+            "parent_client_order_id": None, "source": "crypto_flatten"}
+
+
+def _strip(recs):
+    return [{k: v for k, v in r.items() if k not in ("ts_utc", "hash", "prev_hash")} for r in recs]
+
+
+def test_42_6_stop_limit_sell_writes_why(tmp_path):
+    br, led, cl = build(tmp_path)
+    assert isinstance(br.submit_crypto_stop_limit_sell("BTC/USD", "1", "100", "99", "cdt-s", why=STOP_WHY), Pending)
+    assert of(led, "order")[0]["why"] == STOP_WHY
+
+
+def test_42_6_market_sell_writes_why(tmp_path):
+    br, led, cl = build(tmp_path)
+    assert isinstance(br.submit_crypto_market_sell("SOL/USD", "3.5", "cdt-m", max_qty="3.5", why=FLAT_WHY), Pending)
+    assert of(led, "order")[0]["why"] == FLAT_WHY
+
+
+def test_42_6_without_why_the_records_and_the_request_are_as_before(tmp_path):
+    outs = []
+    for name, kw in (("a", {}), ("b", {"why": STOP_WHY})):
+        (tmp_path / name).mkdir()
+        br, led, cl = build(tmp_path / name)
+        br.submit_crypto_stop_limit_sell("BTC/USD", "1", "100", "99", "cdt-s", **kw)
+        br.submit_crypto_market_sell("SOL/USD", "3.5", "cdt-m", **{k: v for k, v in kw.items()})
+        outs.append((cl.submitted, list(led)))
+    (sent_a, recs_a), (sent_b, recs_b) = outs
+    assert all("why" not in r["payload"] for r in recs_a)
+    assert sent_a == sent_b
+    assert _strip(drop_added_fields(recs_b)) == _strip(recs_a)
+
+
+def test_42_6_a_refused_crypto_sell_writes_no_why(tmp_path):
+    br, led, cl = build(tmp_path)
+    assert isinstance(br.submit_crypto_market_sell("SOL/USD", "4", "cdt-m", max_qty="3.5", why=FLAT_WHY), Rejection)
+    assert cl.submitted == [] and all("why" not in r["payload"] for r in led)

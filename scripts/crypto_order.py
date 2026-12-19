@@ -496,6 +496,12 @@ def _broker_answer(broker, coid, exc=None):
         return dict(_NO_ANSWER)
 
 
+def _stop_why(now, stop, parent):
+    """The exit reason of a resting stop (spec 42, A7): the decision's stop price and the parent buy's id."""
+    return {"kind": "stop", "rule": "the decision's stop, resting as a stop-limit sell", "at": _stamp(now),
+            "stop_price": float(stop), "parent_client_order_id": parent, "source": "crypto_order"}
+
+
 def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_path, coid=None):
     """Place the resting stop-limit sell for what the pot holds. Returns a dict: placed, plus why not when not."""
     now = d.now()
@@ -520,7 +526,8 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
     coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
     out["client_order_id"] = coid
     try:
-        res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q)
+        res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q,
+                                                   why=_stop_why(now, stop, parent))
     except Exception as e:
         return {**out, "reason": f"the stop send raised {type(e).__name__}: it may exist; run refresh, "
                                  "do not send it again", "unknown": True,

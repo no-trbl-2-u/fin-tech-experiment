@@ -1555,3 +1555,52 @@ def test_without_a_state_submit_bracket_still_reads_the_account(tmp_path):
     c.get_account = lambda: (reads.append(1), c.acct)[1]
     br, _ = bbuild(tmp_path, client=c)
     assert isinstance(br.submit_bracket(bracket(), DT), Pending) and reads
+
+
+# --- 42.6 (A6): sell_by_prefix takes an optional exit reason and writes it on the order record ---
+from ledger_fields import drop_added_fields  # noqa: E402
+
+FLAT_WHY = {"kind": "flatten", "rule": "flat_by 15:50", "at": "2026-12-10T20:50:00+00:00", "stop_price": None,
+            "parent_client_order_id": None, "source": "daytrade_flatten"}
+
+
+def _sell_run(tmp_path, **kw):
+    c = sell_book(BracketClient(positions=[NS(symbol="SPY", qty="110")]))
+    br, led = bbuild(tmp_path, client=c)
+    r = br.sell_by_prefix("SPY", 10, 100.0, "dt-flat-2026-12-10-SPY", DT, now=NOW, **kw)
+    return r, c, list(led)
+
+
+def test_42_6_sell_by_prefix_writes_why_on_the_order_record(tmp_path):
+    r, c, recs = _sell_run(tmp_path, why=FLAT_WHY)
+    assert isinstance(r, Pending)
+    assert recs[0]["kind"] == "order" and recs[0]["payload"]["why"] == FLAT_WHY
+
+
+def test_42_6_without_why_the_record_is_the_one_written_before(tmp_path):
+    r, c, recs = _sell_run(tmp_path)
+    assert "why" not in recs[0]["payload"]
+    (tmp_path / "again").mkdir()
+    r2, c2, recs2 = _sell_run(tmp_path / "again", why=FLAT_WHY)
+    # the request sent and every record apart from the added field are equal, byte for byte
+    assert c.submitted == c2.submitted
+    strip = lambda rs: [{**{k: v for k, v in r.items() if k not in ("ts_utc", "hash", "prev_hash")}} for r in rs]  # noqa: E731
+    assert strip(drop_added_fields(recs2)) == strip(recs)
+
+
+def test_42_6_a_why_with_odd_values_is_made_safe_and_a_non_dict_is_ignored(tmp_path):
+    r, c, recs = _sell_run(tmp_path, why={"kind": "flatten", "rule": object, "extra": 1})
+    w = recs[0]["payload"]["why"]
+    assert set(w) == {"kind", "rule", "at", "stop_price", "parent_client_order_id", "source"} and w["at"] is None
+    assert isinstance(w["rule"], str) and isinstance(r, Pending)
+    (tmp_path / "x").mkdir()
+    r, c, recs = _sell_run(tmp_path / "x", why="flatten")
+    assert "why" not in recs[0]["payload"] and isinstance(r, Pending)
+
+
+def test_42_6_a_refused_sell_writes_no_why(tmp_path):
+    c = sell_book(BracketClient(positions=[NS(symbol="SPY", qty="110")]))
+    br, led = bbuild(tmp_path, client=c)
+    r = br.sell_by_prefix("SPY", 11, 100.0, "dt-flat-1", DT, now=NOW, why=FLAT_WHY)
+    assert isinstance(r, Rejection) and c.submitted == []
+    assert all("why" not in x["payload"] for x in led)
