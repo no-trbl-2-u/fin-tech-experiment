@@ -9,6 +9,8 @@
         --input KIND REF TIME [--input KIND REF TIME ...]
   python3 scripts/spread_order.py candidates add --symbol UNDERLYING --outcome taken|skipped|refused [--reason CODE]
                                   [--refusal-code C] [--scan-rank N] [--seen-utc T]
+  python3 scripts/spread_order.py departures add --step STEP --did WHAT --why REASON
+  python3 scripts/spread_order.py departures add --step STEP --did WHAT --why REASON
 
 Plain code outside the AI. A spread is ONE unit (underlying, expiry, right, bought strike, sold strike); every order is
 one two-leg limit order for the day at a net price a share, never a single leg. The script sizes the order from the
@@ -51,6 +53,10 @@ no resting exit: the session closes a unit with `close` (the guard, chunk 43.10,
                local file append: no broker is built, no key read, the ledger and the config are never opened. A skipped
                underlying's reason is one of no_setup, spread, cap, time, earnings_to_come, halt; a refused one carries
                the open's refusal code. A bad record writes nothing and exits 1.
+  departures add  appends one line (time, step, what was done instead, why) to results/spreadtrade/departures/<NY date>.jsonl,
+               the crypto track's departures log for the options pot (spec 40). A pure local file append like `candidates
+               add`: no broker, no key, no ledger, no config. An empty field or an overlong one is refused with a
+               JSON error, exit 1, and nothing is written. Logging a departure is not permission for it.
 
 Shadow units (chunk 43.14, A14, ADR-0069 item 12). A decision `open` refuses ONLY for a limit (the day stop or a latch,
 a per-spread or open-risk room that fits no contract, or a governor refusal whose every reason is one of those) is also
@@ -99,6 +105,7 @@ from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import candidates as scandidates  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import decision as dec  # noqa: E402
+from engine.spreadtrade import departures as sdepartures  # noqa: E402
 from engine.spreadtrade import pot  # noqa: E402
 from engine.spreadtrade import quotes as qmod  # noqa: E402
 
@@ -159,6 +166,12 @@ def _parser():
     ca.add_argument("--refusal-code", default=None, help="refused only: the open's refusal code")
     ca.add_argument("--scan-rank", type=int, default=None)
     ca.add_argument("--seen-utc", default=None, help="UTC time like 2026-12-18T15:05:00Z; default now")
+    dp = sub.add_parser("departures")
+    dsub = dp.add_subparsers(dest="departures_command", required=True, parser_class=_Parser)
+    da = dsub.add_parser("add")
+    da.add_argument("--step", required=True, help="the skill step departed from")
+    da.add_argument("--did", required=True, help="what was done instead")
+    da.add_argument("--why", required=True, help="the reason")
     return ap
 
 
@@ -187,6 +200,7 @@ class Deps:
     limits_path: object = LIMITS_PATH
     stop_path: object = DEFAULT_STOP_PATH
     candidates_dir: object = None     # where `candidates add` writes; default engine.spreadtrade.candidates.CANDIDATES_DIR
+    departures_dir: object = None     # where `departures add` writes; default engine.spreadtrade.departures.DEPARTURES_DIR
 
 
 def _fill_deps(d, env):
@@ -1358,9 +1372,33 @@ def _candidates_add(a, d):
             "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
 
 
+# ---- departures add --------------------------------------------------------------------------------------------------------
+
+def _departures_add(a, d):
+    """Append one departure record to the New York day's file. Touches no broker, key, ledger, config, pot or limit, and
+    is never a reason to hold an order up. Logging a departure is not permission for it."""
+    now = d.now()
+    fail = {"command": "departures", "outcome": "invalid", "error": "departure_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        record = sdepartures.build(_stamp(now), a.step, a.did, a.why)
+    except sdepartures.DepartureError as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = sdepartures.append(record, d.departures_dir or sdepartures.DEPARTURES_DIR, _ny_date(now).isoformat())
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "departures", "outcome": "recorded", "written": True, "file": shown, "lines": 1,
+            "step": a.step, "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@calllog.logged("spread_order", subcommands=("status", "open", "close", "cancel", "refresh", "candidates", "hold"))
+@calllog.logged("spread_order", subcommands=("status", "open", "close", "cancel", "refresh", "candidates", "hold", "departures"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
@@ -1368,7 +1406,8 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"open": _open, "status": _status, "close": _close, "cancel": _cancel,
-                   "refresh": _refresh, "hold": _hold_add, "candidates": _candidates_add}[a.command]
+                   "refresh": _refresh, "hold": _hold_add, "candidates": _candidates_add,
+                   "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

@@ -1,7 +1,8 @@
 """The options pot's analytics for one New York day, from the pot's own ledger alone (plan spec 40, chunk 40.?osp-analytics).
 
     python3 scripts/spread_analytics.py --date 2026-12-18 [--ledger data/spreadtrade/ledger.jsonl]
-        [--candidates-dir results/spreadtrade/candidates] [--out-dir results/spreadtrade]
+        [--candidates-dir results/spreadtrade/candidates] [--departures-dir results/spreadtrade/departures]
+        [--out-dir results/spreadtrade]
 
 Writes `<out-dir>/analytics/<date>.json` in the shapes of engine/analytics_shapes.py. It reads the ledger and, when it is
 there, the day's candidates file (to count the underlyings looked at and left alone). It reads no bars, no key and no
@@ -29,6 +30,10 @@ benchmark_return_pct is null (the day report holds SPY from daily closes; no bar
 pot's equity at the day's last fill or marks over its equity at the start of the day, as engine/spreadtrade/pot.py works
 them (null when the day had neither).
 
+departures is the lines of the day's departures file (results/spreadtrade/departures/<date>.jsonl, read only): each is
+{time, step, did, why}, copied as written, in file order. No file is an empty list and no missing row (a day with no
+departure is the usual day); a line that is not a record is left out and has a missing row. They feed no figure.
+
 passed_over is empty: a skipped underlying names no spread, so no hypothetical can be computed (said under "missing").
 A decision refused only for a limit is a shadow unit, kept apart under "shadow" with its recorded marks, marked
 hypothetical, and never added to any figure.
@@ -54,6 +59,7 @@ from engine import analytics_shapes as shapes  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
 from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
+from engine.spreadtrade import departures as sdepartures  # noqa: E402
 from engine.spreadtrade import pot as potmod  # noqa: E402
 
 UTC = timezone.utc
@@ -82,6 +88,8 @@ def _parser():
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
     ap.add_argument("--candidates-dir", default=None,
                     help="the day's candidates files (read only; default: candidates/ beside analytics/)")
+    ap.add_argument("--departures-dir", default=None,
+                    help="the day's departures files (read only; default: departures/ beside analytics/)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR),
                     help="the track's results folder; the file goes in its analytics/ subfolder")
     return ap
@@ -393,7 +401,32 @@ def _candidates(path):
     return len(left), len(seen)
 
 
-def build(records, cfg, day, candidates_path=None):
+def _read_departures(path, miss):
+    """The day's departure records, in file order. A missing file is no departure; a bad line is a `missing` row."""
+    path = Path(path)
+    if not path.is_file():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        miss.add("departures", "departures", f"the departures file could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for n, raw in enumerate(text.splitlines(), 1):
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            obj = None
+        if sdepartures.check_line(obj):
+            out.append({k: obj[k] for k in sdepartures.FIELDS})
+        else:
+            miss.add(f"departures line {n}", "departures", "the line is not a valid departure record")
+    return out
+
+
+def build(records, cfg, day, candidates_path=None, departures_path=None):
     day_start, cut = _ny_bounds(day)
     miss = _Missing()
     cycles, orders, decisions, requests, marks, shadow_opens = _replay(records, cfg, cut)
@@ -431,6 +464,7 @@ def build(records, cfg, day, candidates_path=None):
         why = (f"{left} of the {seen} underlyings looked at were skipped or refused; a skipped underlying names no spread, "
                "so no hypothetical can be computed")
     miss.add("passed_over", "records", why)
+    departures = _read_departures(departures_path, miss) if departures_path is not None else []
     daymeta = {"date": day.isoformat(),
                "window_start_utc": _iso(datetime.combine(day, cfg.session_open, tzinfo=NY)),
                "window_end_utc": _iso(datetime.combine(day, cfg.session_close, tzinfo=NY)),
@@ -440,7 +474,7 @@ def build(records, cfg, day, candidates_path=None):
         shapes.validate("trade", t)
     shapes.validate("day", daymeta)
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": [], "shadow": _shadow_rows(shadow_opens, marks, day_start, cut), "units_open": units_open,
+            "passed_over": [], "departures": departures, "shadow": _shadow_rows(shadow_opens, marks, day_start, cut), "units_open": units_open,
             "missing": miss.rows,
             "notes": ["A trade is one unit closed on the New York date, whatever day it opened, plus each unit still open at "
                       "the end of the day (exit_kind open); an open unit is on every day it stays open.",
@@ -472,8 +506,10 @@ def run(a, d):
     if not ok:
         return {"ok": False, "error": "ledger_unverified", "ledger": _shown(a.ledger)}, 1
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    ddir = Path(a.departures_dir) if a.departures_dir else Path(a.out_dir) / "departures"
     try:
-        rec = build(records, cfg, day, cdir / f"{day.isoformat()}.jsonl")
+        rec = build(records, cfg, day, cdir / f"{day.isoformat()}.jsonl",
+                    departures_path=ddir / f"{day.isoformat()}.jsonl")
     except Exception as e:     # a record the pot cannot make sense of: named by its type only
         return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
     out_dir = Path(a.out_dir) / SUBFOLDER
@@ -482,7 +518,7 @@ def run(a, d):
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
             "trades": len(rec["trades"]), "units_open": len(rec["units_open"]), "shadow": len(rec["shadow"]),
-            "missing": len(rec["missing"])}, 0
+            "departures": len(rec["departures"]), "missing": len(rec["missing"])}, 0
 
 
 @calllog.logged("spread_analytics")

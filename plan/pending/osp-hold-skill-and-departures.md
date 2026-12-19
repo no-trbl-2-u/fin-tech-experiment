@@ -1,0 +1,9 @@
+---
+date: 2026-12-19
+---
+
+## Decisions
+- **D?osp-hold-skill-owner-word** · 2026-12-19 · The options-trader skill tells the session to run `spread_order.py hold add` for each open unit it reviews and keeps (its `due` list empty, not closed), with what it read; a refusal or failure never stops or delays a close. Built on the owner's answer of 2026-12-19 to spec 42 open question 1 (see D?hold-skill-owner-word in 42.10). *Why:* the chunk waited only for that word. Confidence 80. `[needs-user-call]`
+- **D?osp-departures-own-module-ny-date** · 2026-12-19 · `engine/spreadtrade/departures.py` is a copy of the crypto module (own folder `results/spreadtrade/departures/`, git-ignored, landed by name with `git add -f`); the file is named by the New York date, as the pot's other records, not the UTC date the crypto copy uses. The weekly options reader imports it for `check_line` only. *Why:* the options session day is a New York day, and its isolation tests keep tracks apart. Confidence 80. `[needs-user-call]`
+- **D?osp-departures-test-edits** · 2026-12-19 · Three existing tests changed with no assertion weakened: `tests/test_spread_calllog.py` pins the order script's wrapped subcommands and gains `"departures"`; `tests/test_spread_trade_isolation.py` `READER_MAY_IMPORT` and `tests/test_weekly_review.py` (options reader imports) each gain `departures` (a pure record check, as the crypto reader's did); `tests/test_spread_gitignore.py` lists the new folder. *Why:* each test pinned a list the new subcommand or module extends. Confidence 90.
+- **D?osp-departures-no-dry-rule** · 2026-12-19 · The skill's departures section says nothing about the dry session. *Why:* the file is a local append that touches no ledger and no order, as `candidates add`, which the dry session also runs. Confidence 65. `[needs-user-call]`
