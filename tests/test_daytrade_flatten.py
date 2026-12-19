@@ -1040,3 +1040,63 @@ def test_daytrade_alerts_cli_writes_the_issue_files_for_a_failed_flatten_and_not
     clean.write_text("")
     assert alerts.main(["--ledger", str(clean), "--title-out", str(t), "--body-out", str(b)]) == alerts.NO_ALERT
     assert not t.exists()
+
+
+# ---- 42.8 (A8): a stock flatten's order record carries why, with the flat-by time of the config -------------------------
+sys.path.insert(0, str(ROOT / "tests"))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+
+def _flat_orders(world):
+    return [r["payload"] for r in world.records() if r["kind"] == "order" and "-f-" in r["payload"]["client_order_id"]]
+
+
+def test_42_8_every_flatten_sell_carries_why(world):
+    for n, (sym, q) in enumerate([("AAA", 20), ("BBB", 12)], start=1):
+        world.seed_ledger(world.acct.bracket(sym, q, n=n))
+    code, out = world.run()
+    assert code == 0
+    recs = _flat_orders(world)
+    assert len(recs) == 2
+    for r in recs:
+        assert r["why"] == {"kind": "flatten", "rule": "flat_by 15:50 New York: sell every dt- position",
+                            "at": "2026-12-10T20:50:00Z", "stop_price": None, "parent_client_order_id": None,
+                            "source": "daytrade_flatten"}
+
+
+def test_42_8_the_flat_by_time_in_why_is_the_one_the_config_gives_for_the_day(world, clock, tmp_path):
+    two_tracks(world)
+    world.clock_answer = open_clock("13:00")
+    clock.at(12, 50)
+    assert world.run()[0] == 0
+    assert "flat_by 12:50 New York" in _flat_orders(world)[0]["why"]["rule"]
+    # and from a changed config file, nothing is retyped in the script
+    (tmp_path / "w2").mkdir()
+    w2 = World(tmp_path / "w2", clock)
+    text = (ROOT / "config" / "daytrade.yaml").read_text().replace('flat_by: "15:50"', 'flat_by: "15:30"')
+    (tmp_path / "dt.yaml").write_text(text)
+    w2.deps.config_path = tmp_path / "dt.yaml"
+    w2.seed_ledger(w2.acct.bracket("AAA", 20))
+    clock.at(15, 31)
+    assert w2.run()[0] == 0
+    assert "flat_by 15:30 New York" in _flat_orders(w2)[0]["why"]["rule"]
+
+
+def test_42_8_without_why_the_request_and_the_records_are_the_same(tmp_path, clock, monkeypatch):
+    monkeypatch.setattr(fl, "uuid", NS(uuid4=lambda: uuid.UUID(int=7)))
+    runs = []
+    for name, strip in (("with", False), ("without", True)):
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name, clock)
+        two_tracks(w)
+        if strip:
+            monkeypatch.setattr(fl, "_flatten_why", lambda *a: None)
+        assert w.run()[0] == 0
+        runs.append((w.acct.submitted, w.records()))
+    (sent_a, recs_a), (sent_b, recs_b) = runs
+    assert sent_a == sent_b and sent_a and [r["kind"] for r in recs_a] == [r["kind"] for r in recs_b]
+    assert any("why" in r["payload"] for r in recs_a) and not any("why" in r["payload"] for r in recs_b)
+    def norm(rs):      # the seeded entry's id has a fresh uuid in each world; the chain hash covers the added field
+        t = json.dumps([{k: v for k, v in r.items() if k not in ("hash", "prev_hash")} for r in rs], sort_keys=True)
+        return re.sub(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "U", t)
+    assert norm(drop_added_fields(recs_a)) == norm(recs_b)
