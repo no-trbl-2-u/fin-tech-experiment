@@ -13,7 +13,7 @@ No write function of the ledger is imported. Nothing here sends, cancels or chan
 import hashlib
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -33,6 +33,28 @@ EPS = 1e-9
 TAGS = ("earnings", "other", "none")
 TAG_RE = re.compile(r"^\s*catalyst:\s*(earnings|other|none)\b", re.I)
 SESSION_KINDS = ("decision", "order", "fill", "refusal")
+
+
+def next_day(days):
+    """The date (YYYY-MM-DD) after the last of `days`, or None for no days. This New York pot reads the UTC-named files
+    of that date as well: the evening of its last New York day (from 19:00 or 20:00 on) is the next UTC date."""
+    return (date.fromisoformat(max(days)) + timedelta(days=1)).isoformat() if days else None
+
+
+def ny_key(file_date, utc_text, days):
+    """The New York date (YYYY-MM-DD) a line of a UTC-named file belongs to, or None when it is outside `days`.
+
+    The call logs are named by the UTC date each line starts on (engine/*/calllog.py: start_utc[:10]) and the stock
+    pot's candidates file by the UTC date of seen_utc, but this pot's days are New York days: a line started on Sunday
+    19:30 New York sits in Monday's UTC file and belongs to Sunday; one started on Friday 20:00 New York sits in
+    Saturday's file and belongs to Friday. `file_date` is the file's name, `utc_text` the line's time. A line whose time
+    does not read, or whose UTC date is not the file's name (a file the writer did not name), keeps the file's name."""
+    try:
+        t = datetime.strptime(str(utc_text), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        key = t.astimezone(NY).date().isoformat() if t.date().isoformat() == file_date else file_date
+    except ValueError:
+        key = file_date
+    return key if key in days else None
 
 
 def branch_and_path(cfg=None):
@@ -274,7 +296,8 @@ def _stamp_of(obj):
 
 def analytics(days, results_folder, stamps_dir, trace_dir):
     """The week's analytics blocks for the pot's track (analytics_blocks.build). `days` are the dates (YYYY-MM-DD) of the
-    week; `results_folder` holds analytics/<DATE>.json, calls/<DATE>.jsonl and candidates/<DATE>.jsonl; `stamps_dir` and
+    week, New York dates for this pot (a call log and the candidates file are named by the UTC date and read by the
+    New York date of each line); `results_folder` holds analytics/<DATE>.json, calls/<DATE>.jsonl and candidates/<DATE>.jsonl; `stamps_dir` and
     `trace_dir` hold <DATE>.json (a stamp, and a session trace); each defaults to stamps/ and traces/ inside the results
     folder, where the day-trader skill writes them (chunk 40.10), and a missing one is null with a reason."""
     base = Path(results_folder) if results_folder else None
@@ -282,8 +305,10 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     trace_dir = trace_dir or (base / TRACES_SUB if base else None)
     sub = (lambda n: base / n) if base else (lambda n: None)
     ra = _Reader(sub("analytics"), days, ".json")
-    rc = _Reader(sub("calls"), days, ".jsonl")
-    rk = _Reader(sub("candidates"), days, ".jsonl")
+    more = [next_day(days)] if days else []
+    # the call logs and the candidates file are named by the UTC date, so each also reads the day after the week
+    rc = _Reader(sub("calls"), [*days, *more], ".jsonl")
+    rk = _Reader(sub("candidates"), [*days, *more], ".jsonl")
     rs = _Reader(stamps_dir, days, ".json")
     rt = _Reader(trace_dir, days, ".json")
 
@@ -313,23 +338,53 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
             po = po.get("records")
         if isinstance(po, list):
             passed = (passed or []) + po
-    calls = {d: _checked("call", rows, rc) for d, rows in rc.jsonl_files().items()}
+    # a call log is named by the UTC date the call started on (engine/daytrade/calllog.py), and the pot's days are New York
+    # days, so each line goes to the New York date of its start (ny_key)
+    dayset = set(days)
+    calls = {}
+
+    def add_calls(rd):
+        for d, rows in rd.jsonl_files().items():
+            if d in dayset:
+                calls.setdefault(d, [])
+            for r in _checked("call", rows, rd):
+                k = ny_key(d, r.get("start_utc"), dayset)
+                if k:
+                    calls[k] = calls.get(k, []) + [r]
+
+    add_calls(rc)
     # the flatten task's own calls land in calls/flatten/<DATE>.jsonl, so its pull request and the session's never
     # write the same file (2026-12-16: PR #288 conflicted on calls/<DATE>.jsonl); a day's calls are both, by start time
-    rcf = _Reader(sub("calls") / FLATTEN_SUB if base else None, days, ".jsonl")
-    for d, rows in rcf.jsonl_files().items():
-        both = calls.get(d, []) + _checked("call", rows, rcf)
-        calls[d] = sorted(both, key=lambda x: str(x.get("start_utc") or "") if isinstance(x, dict) else "")
+    rcf = _Reader(sub("calls") / FLATTEN_SUB if base else None, [*days, *more], ".jsonl")
+    add_calls(rcf)
+    for d in calls:
+        calls[d] = sorted(calls[d], key=lambda x: str(x.get("start_utc") or "") if isinstance(x, dict) else "")
     cand, helpers = {}, {}
     for d, rows in rk.jsonl_files().items():
-        cand[d], helpers[d] = [], []
+        if d in dayset:
+            cand.setdefault(d, [])
+            helpers.setdefault(d, [])
+        last, seen = None, False       # a helper line follows its candidate's line and goes to the same day
         for x in rows:
             if isinstance(x, dict) and x.get("kind") in ("candidate", "helper") and isinstance(x.get("record"), dict):
                 ok = _ok(x["kind"], x["record"], rk)
                 if ok:
-                    (cand if x["kind"] == "candidate" else helpers)[d] += [ok]
+                    # the file is named by the UTC date of seen_utc (scripts/daytrade_order.py), the day is New York's
+                    k = ny_key(d, ok.get("seen_utc") if x["kind"] == "candidate" else None, dayset)
+                    if x["kind"] == "candidate":
+                        last, seen = k, True
+                    elif seen:
+                        k = last
+                    if k:
+                        dest = cand if x["kind"] == "candidate" else helpers
+                        dest[k] = dest.get(k, []) + [ok]
             else:
                 rk.unreadable += 1
+    for k in set(cand) | set(helpers):
+        cand.setdefault(k, [])
+        helpers.setdefault(k, [])
+    for rd in (rc, rcf, rk):
+        rd.found = [d for d in rd.found if d in dayset]      # the day after the week is read, not counted
     traces = {d: t for d, t in ((d, _ok("trace", v, rt)) for d, v in rt.json_files().items()) if t}
     stamps = {d: s for d, s in ((d, _ok("stamp", _stamp_of(v), rs)) for d, v in rs.json_files().items()) if s}
 
