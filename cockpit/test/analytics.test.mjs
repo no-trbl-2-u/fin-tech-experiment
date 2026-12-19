@@ -142,3 +142,17 @@ test("a failure is not cached", async () => {
   bad = false;
   assert.equal((await get("/api/analytics/stock", f, NOW + 1000, cache)).status, 200);
 });
+
+test("the options route reads results/spreadtrade/analytics, ten days, and answers the day file as it is", async () => {
+  const f = fake((url) => {
+    const m = url.match(/\/spreadtrade\/analytics\/(\d{4}-\d{2}-\d{2})\.json$/);
+    return m && m[1] === "2026-12-11" ? new Response(fx("analytics-options-2026-12-11.json"), { status: 200 }) : undefined;
+  });
+  const res = await get("/api/analytics/options", f);
+  assert.equal(res.status, 200);
+  assert.equal(f.calls.length, 10);
+  assert.deepEqual(f.calls.map((c) => c.url).sort(), DATES.map((d) => `https://raw.githubusercontent.com/${REPO}/main/results/spreadtrade/analytics/${d}.json`).sort());
+  const body = await res.json();
+  assert.deepEqual(body, { days: [{ date: "2026-12-11", file: JSON.parse(fx("analytics-options-2026-12-11.json")) }] });
+  assert.equal((await get("/api/analytics/options?day=2026-12-11", fake())).status, 400);
+});

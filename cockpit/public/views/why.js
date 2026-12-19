@@ -24,7 +24,7 @@
 })(typeof self !== "undefined" ? self : this, function (ui) {
   "use strict";
 
-  var esc = ui.esc, TRACKS = ["etf", "stock", "crypto"];
+  var esc = ui.esc, TRACKS = ["etf", "stock", "crypto"], FIND = TRACKS.concat(["options"]);
   var KIND_WORD = { buy: "Buy", sell: "Sell", stop_out: "Stop-out", refusal: "Refused", note: "Note", decision: "Decision" };
   var KD = { buy: "BUY", sell: "SELL", stop_out: "STOP", refusal: "REFUSED", note: "NOTE", decision: "NOTE" };
   // what an order id says by its shape, in fixed words (an id is all the record holds for these)
@@ -43,7 +43,7 @@
 
   /** {e, T, track, list, i} for an event id (the track hint is tried first), or null. `list` = the track's events of that UTC day. */
   function find(state, id, track) {
-    var order = track && TRACKS.indexOf(track) >= 0 ? [track].concat(TRACKS.filter(function (t) { return t !== track; })) : TRACKS;
+    var order = track && FIND.indexOf(track) >= 0 ? [track].concat(FIND.filter(function (t) { return t !== track; })) : FIND;
     for (var k = 0; k < order.length; k++) {
       var T = state.tracks && state.tracks[order[k]];
       if (!T || !T.events) continue;
@@ -225,6 +225,160 @@
     return '<section class="card wcard"><h3 class="eyebrow">Broker</h3>' + rows.join("") + "</section>";
   }
 
+  // ---------- the options pot's sheet (spec 41 with spec 43) ----------
+  // An event of core.spreadRecords: an open, a close, a refusal, an agent hold, an assignment or a guard run. Every reason word, input,
+  // code, fact and `why` field is one record string in its own `data-from-record` element; where the record holds none the sheet says so.
+
+  var OPT_WORD = { open: "Open", close: "Close", refusal: "Refused", hold: "Hold", assignment: "Assignment", guard: "Guard run" };
+  var OPT_KD = { open: "BUY", close: "SELL", refusal: "REFUSED", hold: "NOTE", assignment: "STOP", guard: "NOTE" };
+
+  function recList(label, list) {
+    var items = (Array.isArray(list) ? list : []).filter(function (x) { return x !== null && x !== undefined && x !== ""; });
+    if (!items.length) return "";
+    return "<div><span class=\"sub\">" + esc(label) + "</span>" + items.map(function (x) { return rec(typeof x === "object" ? JSON.stringify(x) : String(x), "b"); }).join("") + "</div>";
+  }
+  function optRecord(e, name) { return e.records[name] ? e.records[name].payload : null; }
+
+  function optChain(e, T) {
+    var o = optRecord(e, "order"), cr = optRecord(e, "closeRequest"), dec = optRecord(e, "decision"), who, gov, br, fin = e.records.final && e.records.final.payload;
+    var filled = (e.records.fills || []).length > 0;
+    if (e.kind === "refusal") {
+      var rd = optRecord(e, "refusal").decision;
+      return [rd ? ["ok", "Asked by", "Agent"] : ["skip", "Asked by", ui.NONE], ["no", "Governor", "Refused"], ["skip", "Broker", "Not sent"]];
+    }
+    if (e.kind === "hold") return [["ok", "Asked by", "Agent"], ["skip", "Governor", ui.NONE], ["skip", "Broker", "No order: held"]];
+    if (e.kind === "assignment") return [["skip", "Asked by", ui.NONE], ["skip", "Governor", ui.NONE], ["no", "Broker", "Activity seen"]];
+    if (e.kind === "guard") return [["ok", "Asked by", "Guard"], ["skip", "Governor", ui.NONE], ["skip", "Broker", ui.NONE]];
+    var src = cr && cr.why && str(cr.why.source);
+    who = e.kind === "open" ? (dec ? ["ok", "Asked by", "Agent"] : ["skip", "Asked by", ui.NONE]) : src === "guard" ? ["ok", "Asked by", "Guard"] : cr ? ["ok", "Asked by", "Agent"] : ["skip", "Asked by", ui.NONE];
+    gov = o ? ["ok", "Governor", "Allowed"] : ["skip", "Governor", ui.NONE];
+    br = !o ? ["skip", "Broker", "No order on record"] : filled ? ["ok", "Broker", fin && fin.status === "filled" ? "Filled" : "Part filled"] : ["skip", "Broker", fin && fin.status ? String(fin.status) : "No fill on record"];
+    return [who, gov, br];
+  }
+
+  function optBig(e) {
+    var o = optRecord(e, "order"), cr = optRecord(e, "closeRequest");
+    if (e.kind === "refusal") { var p = optRecord(e, "refusal"); return esc(((p.command ? p.command.charAt(0).toUpperCase() + p.command.slice(1) + " " : "") + (e.symbol || "")).trim() || ui.NONE); }
+    if (e.kind === "hold") { var n = optRecord(e, "note"); return esc("Hold " + (isNum(num(n.qty_held)) ? ui.qty(num(n.qty_held)) + " " : "") + (e.symbol || "")); }
+    if (e.kind === "assignment") return esc("Assignment seen: " + (e.symbol || ui.NONE));
+    if (e.kind === "guard") return esc(e.symbol || ui.NONE);
+    var q = o ? num(o.qty) : cr ? num(cr.qty) : NaN, lim = o ? num(o.limit_net) : cr ? num(cr.limit_net) : NaN;
+    return esc((e.kind === "close" ? "Close " : "Open ") + (e.symbol || "") + (isNum(q) ? " · " + ui.qty(q) + (isNum(lim) ? " @ net " + ui.price(lim) : "") : ""));
+  }
+
+  function optLevels(o) {
+    var f = [];
+    if (!o) return f;
+    if (isNum(num(o.limit_net))) f.push(["Limit net", ui.price(num(o.limit_net))]);
+    if (num(o.target_net) > 0) f.push(["Target net", ui.price(num(o.target_net))]);
+    if (num(o.stop_net) > 0) f.push(["Stop net", ui.price(num(o.stop_net))]);
+    if (str(o.exit_by)) f.push(["Out by", o.exit_by]);
+    if (isNum(num(o.max_loss_usd))) f.push(["Most it can lose", ui.money(num(o.max_loss_usd))]);
+    return f;
+  }
+
+  function optShadow(e, T) {
+    var R = T.records, p = optRecord(e, "refusal"), h = "";
+    if (!R || !p) return h;
+    R.shadows.forEach(function (s) {
+      if (s.unit !== p.unit || Math.abs((Date.parse(s.at) || 0) - (Date.parse(e.at) || 0)) > 120000) return;
+      var last = (R.marks.shadow[s.unit] || []).slice(-1)[0];
+      h += '<h4 class="eyebrow">Kept as a shadow unit</h4><p class="sub">Hypothetical: no order, in no figure of the pot.</p>' +
+        recFacts([["Shadow id", s.id], ["Entry net", s.entryNet], ["Contracts", s.qty], ["Last mark", last ? last.value : null], ["Marked at", last ? last.at : null]]);
+    });
+    return h;
+  }
+
+  function optReason(e, T) {
+    var body = "", src, f = [], o = optRecord(e, "order"), dec = optRecord(e, "decision"), cr = optRecord(e, "closeRequest");
+    if (e.kind === "open") {
+      src = "Agent";
+      var dd = dec && dec.decision || {};
+      body += str(dd.reason) ? rec(dd.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>";
+      body += inputsHtml(Array.isArray(dd.inputs) ? dd.inputs : []);
+      f = optLevels(o);
+    } else if (e.kind === "close") {
+      src = cr && cr.why && str(cr.why.source) === "guard" ? "Guard" : "Agent";
+      body += cr && str(cr.reason) ? rec(cr.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>";
+      var w = cr && cr.why && typeof cr.why === "object" ? cr.why : null;
+      if (w) body += '<h4 class="eyebrow">Why it was due</h4>' + (str(w.rule) ? rec(w.rule, "p") : "") + recFacts([["Kind", w.kind], ["Mark", w.mark], ["Target net", w.target_net], ["Stop net", w.stop_net], ["Out by", w.exit_by], ["Source", w.source], ["At", w.at]]);
+      else body += '<p class="sub">The close request holds no why: it was written before the field existed.</p>';
+      f = optLevels(o);
+      if (e.noOrder) body += "<p>" + esc("No order on record") + "</p>";
+    } else if (e.kind === "refusal") {
+      src = "Governor";
+      var p = optRecord(e, "refusal"), codes = ui.recStrings(p.codes), reasons = ui.recStrings(p.reasons), rd = p.decision && typeof p.decision === "object" ? p.decision : {};
+      body += '<div class="codes">' + (codes.length ? codes.map(function (c) { return rec(c, "code"); }).join(" ") : "<span>" + esc(ui.NONE) + "</span>") + "</div>";
+      body += reasons.length ? reasons.map(function (r) { return rec(r, "p"); }).join("") : "<p>" + esc(ui.NO_REASON) + "</p>";
+      body += '<h4 class="eyebrow">The decision that was refused</h4>' + (str(rd.reason) ? rec(rd.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>") + inputsHtml(Array.isArray(rd.inputs) ? rd.inputs : []);
+      body += refusalFacts(p) || '<p class="sub">The refusal holds its limit, the value and the order’s size only inside the sentences above, not as fields.</p>';
+      body += optShadow(e, T);
+      f = [];
+      if (isNum(num(rd.limit_net))) f.push(["Limit net", ui.price(num(rd.limit_net))]);
+      if (num(rd.target_net) > 0) f.push(["Target net", ui.price(num(rd.target_net))]);
+      if (num(rd.stop_net) > 0) f.push(["Stop net", ui.price(num(rd.stop_net))]);
+    } else if (e.kind === "hold") {
+      src = "Agent";
+      var n = optRecord(e, "note");
+      body += str(n.reason) ? rec(n.reason, "p") : "<p>" + esc(ui.NO_REASON) + "</p>";
+      body += inputsHtml(Array.isArray(n.inputs) ? n.inputs : []) + recFacts([["Held", n.qty_held], ["Logged at", n.at]]);
+    } else if (e.kind === "assignment") {
+      src = "Broker";
+      var a = optRecord(e, "note"), act = a.activity && typeof a.activity === "object" ? a.activity : {};
+      body += recFacts([["Activity", a.activity_type], ["Symbol", a.symbol], ["Quantity", act.qty], ["Date", act.date], ["Id", act.id], ["Seen at", a.at]]);
+      var set = (T.records && T.records.latches || []).filter(function (x) { return x.set && x.seq > e.seq; })[0];
+      body += '<h4 class="eyebrow">The halt it set</h4>' + (set && str(set.why) ? rec(set.why, "p") + recFacts([["Latch", set.latch], ["Set at", set.at]]) : "<p>" + esc(ui.NONE) + "</p>");
+    } else {
+      src = "Guard";
+      var g = optRecord(e, "note");
+      body += recFacts([["Date", g.date], ["Ran at", g.at], ["Outcome", g.outcome], ["Activities read", g.activities_read]]);
+      body += '<div class="facts">' + recList("Due", g.due) + recList("Closed", (g.closed || []).map(function (x) { return x && x.unit; })) + recList("Would close", (g.would_close || []).map(function (x) { return x && x.unit; })) +
+        recList("Pending", (g.pending || []).map(function (x) { return x && x.unit; })) + recList("Codes", g.codes) + recList("Warnings", g.warnings) + "</div>";
+      (Array.isArray(g.skipped) ? g.skipped : []).forEach(function (x) {
+        if (!x || typeof x !== "object") return;
+        body += '<h4 class="eyebrow">Left open</h4>' + recFacts([["Unit", x.unit], ["Outcome", x.outcome], ["Code", x.code], ["Price", x.price], ["Quantity", x.qty]]) + '<div class="facts">' + recList("Codes", x.codes) + recList("Reasons", x.reasons) + "</div>";
+      });
+      (Array.isArray(g.assignments) ? g.assignments : []).forEach(function (x) {
+        if (x && typeof x === "object") body += '<h4 class="eyebrow">Assignment seen</h4>' + recFacts([["Unit", x.unit], ["Activity", x.activity_type], ["Symbol", x.symbol]]);
+      });
+    }
+    return '<section class="card wcard"><h3 class="eyebrow">Why · ' + esc(src) + "</h3>" + body + (f.length ? facts(f) : "") + "</section>";
+  }
+
+  function optBroker(e, state) {
+    if (e.kind === "refusal") return '<section class="card wcard"><h3 class="eyebrow">Broker</h3><p>Not sent: the governor refused it.</p></section>';
+    if (e.kind === "hold" || e.kind === "assignment" || e.kind === "guard") return "";
+    var rows = [];
+    function row(k, v) { if (v !== null && v !== undefined && v !== "") rows.push('<div class="row"><span class="sub">' + esc(k) + "</span><b>" + esc(v) + "</b></div>"); }
+    var fills = e.records.fills || [], bo = null;
+    (state.raw && state.raw.orders || []).forEach(function (x) { if (x && e.coid && x.client_order_id === e.coid) bo = x; });
+    if (bo) { row("Order state", bo.status); row("Order id", bo.id); }
+    fills.forEach(function (f) {
+      var p = f.payload;
+      row("Ledger fill", ui.qty(num(p.qty)) + " contracts @ net " + ui.price(num(p.net_price)));
+      row("At", ui.stampUtc(p.filled_at || f.at));
+      if (isNum(num(p.fees_usd))) row("Fees", ui.money(num(p.fees_usd)));
+    });
+    if (!bo && !fills.length) rows.push('<div class="row"><span class="sub">Order</span><b>' + esc(e.noOrder ? "No order on record" : ui.NONE) + "</b></div>");
+    if (e.records.final && str(e.records.final.payload.status)) row("Final state", e.records.final.payload.status);
+    if (e.coid) row("client_order_id", e.coid);
+    return '<section class="card wcard"><h3 class="eyebrow">Broker</h3>' + rows.join("") + "</section>";
+  }
+
+  function optionsSheet(state, hit) {
+    var e = hit.e, T = hit.T, when = ui.stampUtc(e.at) || ui.NONE, prev = hit.list[hit.i - 1], next = hit.list[hit.i + 1];
+    var chainHtml = optChain(e, T).map(function (c) { return chainLi(c[0], c[1], c[2]); }).join("");
+    return '<div class="why-in" data-why-id="' + esc(e.id) + '" data-why-kind="' + esc(e.kind) + '" data-title="' + esc(OPT_WORD[e.kind] + " " + (e.symbol || "")) + '">' +
+      '<div class="wh">' + ui.dot("options") + '<span class="kd ' + OPT_KD[e.kind] + '">' + esc(OPT_WORD[e.kind].toUpperCase()) + '</span><b class="sym">' + esc(e.symbol || ui.NONE) + '</b><span class="sub">' + esc(when) + "</span>" + closeBtn() + "</div>" +
+      '<div class="wbig" id="whyT">' + optBig(e) + "</div>" +
+      '<ol class="chain" aria-label="Who asked, what the governor said, what the broker did">' + chainHtml + "</ol>" +
+      optReason(e, T) + optBroker(e, state) +
+      '<p class="sub">Ledger lines: ' + (e.ledgerSeqs.length ? esc(e.ledgerSeqs.join(", ")) : esc(ui.NONE)) + "</p>" +
+      '<div class="wnav"><button type="button" class="wb tap" data-dir="prev" ' + (prev ? 'data-go="' + esc(prev.id) + '"' : "disabled") + ' aria-label="Earlier event">' + ui.icon("next", "flip") + '</button><span class="sub">' + (hit.i + 1) + " of " + hit.list.length +
+      " on " + esc(e.at.slice(0, 10)) + ' UTC</span><button type="button" class="wb tap" data-dir="next" ' + (next ? 'data-go="' + esc(next.id) + '"' : "disabled") + ' aria-label="Later event">' + ui.icon("next") + "</button></div>" +
+      stampLine(state, ["orders", "ledger-options"], "Alpaca and the spread-ledger") + "</div>";
+  }
+
   // ---------- the loop's own line (the daily loop card) ----------
 
   function closeBtn() { return '<button type="button" class="wx tap" data-close aria-label="Close">' + ui.icon("no") + "</button>"; }
@@ -256,6 +410,7 @@
     }
     var hit = find(state, id, ctx.track);
     if (!hit) return '<div class="why-in" data-why-id="' + esc(id) + '" data-title="Why"><div class="wh"><b>Why</b>' + closeBtn() + "</div><p>" + esc(ui.NONE) + '</p><p class="sub">No event with this id is on record.</p></div>';
+    if (hit.track === "options") return optionsSheet(state, hit);
     var e = hit.e, D = decisionOf(e), when = ui.stampUtc(e.at) || ui.NONE, T = e.track;
     var res = isNum(e.pnl) ? (e.pnl < 0 ? " dn" : e.pnl > 0 ? " up" : "") : "";
     var prev = hit.list[hit.i - 1], next = hit.list[hit.i + 1];

@@ -1547,6 +1547,127 @@
     return { date: typeof f.date === "string" ? f.date : null, rows: rows, count: rows.length, gained: gained, sumR: Math.round(sum * 1e6) / 1e6, withResult: withResult, forCash: anyOutcome ? cash : null };
   }
 
+
+  // ---------- OPTIONS LEDGER RECORDS (spec 41, options view) ----------
+  // One reader of what the options pot's own ledger says besides its fills: the agent's decision, a close's request and its `why`,
+  // refusals (with `facts` and `order_size` when the line has them), holds, assignments, guard runs, shadow units and the marks
+  // of every unit over time. Nothing is computed from these: each field is carried as the line holds it, `null` when absent.
+  // An event's id is 'options-seq-<seq of its line>': an order's own line (the decision and the close request join it by
+  // client_order_id), a refusal's, a hold's, an assignment's, a guard run's, or a close request that no order followed.
+
+  /** "SPY call 717/722 2027-01-15" from a unit key "SPY|2027-01-15|call|717|722" (the key's own parts, bought strike first). */
+  function unitWords(key) {
+    var p = String(key || "").split("|");
+    return p.length === 5 ? p[0] + " " + p[2] + " " + p[3] + "/" + p[4] + " " + p[1] : String(key || "");
+  }
+
+  /** {events (oldest first), marks: {units: {key: [{at, ms, value, basis}]}, shadow: {key: [...]}}, shadows [...], guardRuns [...], holds, assignments}. */
+  function spreadRecords(ledger) {
+    var recs = (ledger || []).filter(function (r) { return r && typeof r === "object" && r.payload && typeof r.payload === "object"; });
+    var byCoid = { decision: {}, close: {}, fills: {}, final: {} };
+    function seqOf(r, i) { return r.seq === undefined ? i + 1 : r.seq; }
+    function line(r, i) { return { seq: seqOf(r, i), at: r.ts_utc || r.ts || null, kind: r.kind, payload: r.payload }; }
+    recs.forEach(function (r, i) {
+      var p = r.payload, c = p.client_order_id;
+      if (!c) return;
+      if (r.kind === "decision") byCoid.decision[c] = line(r, i);
+      else if (r.kind === "note" && p.msg === "close_request") byCoid.close[c] = line(r, i);
+      else if (r.kind === "fill") (byCoid.fills[c] = byCoid.fills[c] || []).push(line(r, i));
+      else if (r.kind === "note" && p.msg === "order_final") byCoid.final[c] = line(r, i);
+    });
+    var events = [], marks = { units: {}, shadow: {} }, shadows = [], guardRuns = [], holds = [], assignments = [], latches = [], ordered = {};
+    function ev(r, i, kind, unit, extra) {
+      var l = line(r, i), p = r.payload;
+      return Object.assign({ id: "options-seq-" + l.seq, seq: l.seq, at: l.at || p.at || null, track: "options", kind: kind, unit: unit || null, symbol: unit ? unitWords(unit) : null,
+                             ledgerSeqs: [l.seq], records: {} }, extra || {});
+    }
+    recs.forEach(function (r, i) {
+      var p = r.payload, c = p.client_order_id, e;
+      if (r.kind === "order") {
+        e = ev(r, i, p.intent === "close" ? "close" : "open", p.unit, { coid: c || null });
+        ordered[c] = true;
+        e.records.order = line(r, i);
+        if (byCoid.decision[c]) { e.records.decision = byCoid.decision[c]; e.ledgerSeqs.push(byCoid.decision[c].seq); }
+        if (byCoid.close[c]) { e.records.closeRequest = byCoid.close[c]; e.ledgerSeqs.push(byCoid.close[c].seq); }
+        e.records.fills = byCoid.fills[c] || [];
+        e.records.fills.forEach(function (f) { e.ledgerSeqs.push(f.seq); });
+        e.records.final = byCoid.final[c] || null;
+        if (e.records.final) e.ledgerSeqs.push(e.records.final.seq);
+        e.ledgerSeqs.sort(function (a, b) { return a - b; });
+        events.push(e);
+      } else if (r.kind === "refusal") {
+        e = ev(r, i, "refusal", p.unit, { coid: c || null });
+        var dd = p.decision && typeof p.decision === "object" ? p.decision : null;
+        if (!e.unit && dd && dd.underlying) e.symbol = dd.underlying + (dd.right ? " " + dd.right : "") + (dd.long_strike !== undefined ? " " + dd.long_strike + "/" + dd.short_strike : "") + (dd.expiry ? " " + dd.expiry : "");
+        e.records.refusal = line(r, i);
+        events.push(e);
+      } else if (r.kind === "note") {
+        if (p.msg === "close_request" && !ordered[c] && !recs.some(function (x) { return x.kind === "order" && x.payload && x.payload.client_order_id === c; })) {
+          e = ev(r, i, "close", p.unit, { coid: c || null, noOrder: true });
+          e.records.closeRequest = line(r, i); events.push(e);
+        } else if (p.msg === "agent_hold") {
+          e = ev(r, i, "hold", p.unit); e.records.note = line(r, i); events.push(e); holds.push(e);
+        } else if (p.msg === "assignment_seen") {
+          e = ev(r, i, "assignment", p.unit); e.records.note = line(r, i); events.push(e); assignments.push(e);
+        } else if (p.msg === "guard_run") {
+          e = ev(r, i, "guard", null); e.symbol = "Guard run " + (p.date || ""); e.records.note = line(r, i); events.push(e); guardRuns.push(e);
+        } else if (p.msg === "safety_latch_set" || p.msg === "safety_latch_cleared") {
+          latches.push({ seq: seqOf(r, i), at: r.ts_utc || null, set: p.msg === "safety_latch_set", latch: p.latch || null, why: typeof p.why === "string" ? p.why : typeof p.reason === "string" ? p.reason : null, payload: p });
+        } else if (p.msg === "shadow_open") {
+          shadows.push({ id: p.shadow_id || null, seq: seqOf(r, i), at: p.at || r.ts_utc || null, unit: p.unit || null, underlying: p.underlying || null, netSide: p.net_side || null,
+                         qty: num(p.qty), entryNet: num(p.entry_net), refusedFor: Array.isArray(p.refused_for) ? p.refused_for : [], reasons: Array.isArray(p.reasons) ? p.reasons : [], payload: p });
+        } else if (p.msg === "marks") {
+          var ms = Date.parse(p.at || r.ts_utc);
+          ["units", "shadow"].forEach(function (part) {
+            var o = p[part] && typeof p[part] === "object" ? p[part] : {};
+            Object.keys(o).forEach(function (k) {
+              var m = o[k], v = m && typeof m === "object" ? num(m.value) : num(m);
+              if (v === v) (marks[part][k] = marks[part][k] || []).push({ at: p.at || r.ts_utc || null, ms: ms, value: v, basis: m && typeof m === "object" ? m.basis || null : null, ended: !!(m && m.ended) });
+            });
+          });
+        }
+      }
+    });
+    events.sort(function (a, b) { return (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || a.seq - b.seq; });
+    return { events: events, marks: marks, shadows: shadows, guardRuns: guardRuns, holds: holds, assignments: assignments, latches: latches };
+  }
+
+  /** One day file of /api/analytics/options (results/spreadtrade/analytics/<date>.json) as the view reads it. Every text is the file's own; a field
+   *  the file lacks is null, a list it lacks is []. {date, day: {potReturnPct, trades, windowStart, windowEnd}, trades, unitsOpen, shadow, departures, missing, passedOverWhy}.
+   *  `passedOverWhy` is the file's own sentence for why `passed_over` is empty (its `missing` row of where "passed_over"), or null. */
+  function optionsDay(file) {
+    var f = file && typeof file === "object" ? file : {}, d = f.day && typeof f.day === "object" ? f.day : {};
+    var list = function (x) { return Array.isArray(x) ? x.filter(function (r) { return r && typeof r === "object"; }) : []; };
+    var miss = list(f.missing).map(function (m) { return { where: str(m.where), field: str(m.field), why: str(m.why) }; });
+    var po = miss.filter(function (m) { return m.where === "passed_over"; })[0];
+    return {
+      date: str(f.date), day: { potReturnPct: numOrNull(d.pot_return_pct), trades: numOrNull(d.trades), windowStart: str(d.window_start_utc), windowEnd: str(d.window_end_utc) },
+      trades: list(f.trades).map(function (t) {
+        return { unit: str(t.symbol), coid: str(t.client_order_id), exitKind: str(t.exit_kind), seconds: numOrNull(t.seconds_in_trade), mfeR: numOrNull(t.mfe_r), maeR: numOrNull(t.mae_r) };
+      }),
+      unitsOpen: list(f.units_open).map(function (u) {
+        return { unit: str(u.unit), underlying: str(u.underlying), netSide: str(u.net_side), qty: numOrNull(u.qty), entryNet: numOrNull(u.entry_net), lastMark: numOrNull(u.last_mark), exitBy: str(u.exit_by), rNow: numOrNull(u.r_now) };
+      }),
+      shadow: list(f.shadow).map(function (x) {
+        return { id: str(x.shadow_id), unit: str(x.unit), netSide: str(x.net_side), qty: numOrNull(x.qty), entryNet: numOrNull(x.entry_net), refusedFor: Array.isArray(x.refused_for) ? x.refused_for.filter(function (c) { return str(c) !== null; }) : [],
+                 openedAt: str(x.opened_at), ended: x.ended === true, marks: Array.isArray(x.marks) ? x.marks.length : 0, mfeR: numOrNull(x.mfe_r), maeR: numOrNull(x.mae_r), lastR: numOrNull(x.last_r) };
+      }),
+      departures: list(f.departures).map(function (x) { return { time: str(x.time), step: str(x.step), did: str(x.did), why: str(x.why) }; }),
+      missing: miss, passedOverWhy: po ? po.why : null
+    };
+  }
+
+  /** The dollars at risk in open spreads at each 00:00 UTC, one row a day, from core.spreadDays rows: {day, riskUsd, potUsd, share, units (count)}. A held unit's
+   *  risk is what replaySpreads says it can lose (a debit unit its net paid, a credit unit the width less the net), so no mark enters it. */
+  function spreadRisk(orders, startUsd, days) {
+    return (days || []).map(function (r) {
+      var st = replaySpreads(orders, startUsd, { until: r.ms }), risk = 0;
+      st.units.forEach(function (u) { risk += u.riskUsd; });
+      var pot = r.equity;
+      return { day: r.day, ms: r.ms, riskUsd: risk, potUsd: pot, share: pot > 0 ? risk / pot : null, units: st.units.length };
+    });
+  }
+
   return {
     TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, feeUsdOf: feeUsdOf, noOrderOf: noOrderOf, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
@@ -1556,6 +1677,6 @@
     events: events, NOTE_MSGS: NOTE_MSGS,
     SPREAD_PREFIX: SPREAD_PREFIX, SPREAD_MULT: SPREAD_MULT, isSpreadOrder: isSpreadOrder, parseOcc: parseOcc, spreadKey: spreadKey,
     spreadOrders: spreadOrders, spreadFills: spreadFills, replaySpreads: replaySpreads, spreadMarkOf: spreadMarkOf, markSpreads: markSpreads,
-    latestMarks: latestMarks, marksFor: marksFor, spreadDays: spreadDays
+    latestMarks: latestMarks, marksFor: marksFor, spreadDays: spreadDays, spreadRecords: spreadRecords, unitWords: unitWords, optionsDay: optionsDay, spreadRisk: spreadRisk
   };
 });

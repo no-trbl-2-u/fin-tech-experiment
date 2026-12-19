@@ -177,31 +177,43 @@
     return rows;
   }
 
-  /** The pot's own ledger as a feed, newest first: one row for each `order` record (what was sent: the unit, the net limit, the target and stop
-   *  nets, the day to be out by, whether the broker's fill is written) and each `refusal` record (the codes and reasons it was turned down). */
-  function optionsFeed(ledger) {
-    var recs = ledger || [], fills = {}, finals = {}, out = [];
-    recs.forEach(function (r) {
-      if (!r || !r.payload) return;
-      if (r.kind === "fill" && r.payload.client_order_id) fills[r.payload.client_order_id] = (fills[r.payload.client_order_id] || 0) + (num(r.payload.qty) || 0);
-      if (r.kind === "note" && r.payload.msg === "order_final" && r.payload.client_order_id) finals[r.payload.client_order_id] = r.payload.status || null;
-    });
-    recs.forEach(function (r, i) {
-      if (!r || !r.payload) return;
-      var p = r.payload, seq = r.seq === undefined ? i + 1 : r.seq, base = { id: "options-seq-" + seq, seq: seq, at: r.ts_utc || r.ts || p.filled_at || null, track: "options" };
-      if (r.kind === "order") {
+  /** The pot's own ledger as a feed, newest first, from core.spreadRecords: one row for each `order` record (what was sent: the unit, the net limit,
+   *  the target and stop nets, the day to be out by, whether the broker's fill is written), each `refusal` (the codes and reasons it was turned down),
+   *  each close request no order followed, each agent hold and each assignment. Every row's `id` is its event's id (the reason sheet opens it). */
+  function recStr(x) { return typeof x === "string" && x.trim() ? x : null; }
+  function optionsFeed(recs) {
+    var out = [];
+    recs.events.forEach(function (e) {
+      if (e.kind === "guard") return;   // a guard run has its own card
+      var base = { id: e.id, seq: e.seq, at: e.at, track: "options", unit: e.unit, coid: e.coid };
+      var o = e.records.order && e.records.order.payload, p;
+      if (o) {
+        var filled = 0;
+        e.records.fills.forEach(function (f) { filled += num(f.payload.qty) || 0; });
         out.push(Object.assign(base, {
-          kind: "order", coid: p.client_order_id || null, unit: p.unit || null, underlying: p.underlying || null, intent: p.intent || null, netSide: p.net_side || null,
-          right: p.right || null, longStrike: num(p.long_strike), shortStrike: num(p.short_strike), expiry: p.expiry || null, qty: num(p.qty), limitNet: num(p.limit_net),
-          target: num(p.target_net) > 0 ? num(p.target_net) : null, stop: num(p.stop_net) > 0 ? num(p.stop_net) : null, exitBy: p.exit_by || null, maxLossUsd: num(p.max_loss_usd),
-          filled: fills[p.client_order_id] || 0, final: finals[p.client_order_id] || null
+          kind: "order", unit: o.unit || null, underlying: o.underlying || null, intent: o.intent || null, netSide: o.net_side || null,
+          right: o.right || null, longStrike: num(o.long_strike), shortStrike: num(o.short_strike), expiry: o.expiry || null, qty: num(o.qty), limitNet: num(o.limit_net),
+          target: num(o.target_net) > 0 ? num(o.target_net) : null, stop: num(o.stop_net) > 0 ? num(o.stop_net) : null, exitBy: o.exit_by || null, maxLossUsd: num(o.max_loss_usd),
+          filled: filled, final: e.records.final ? e.records.final.payload.status || null : null,
+          reason: recStr(o.intent === "close" ? e.records.closeRequest && e.records.closeRequest.payload.reason : e.records.decision && e.records.decision.payload.decision && e.records.decision.payload.decision.reason),
+          whyKind: e.records.closeRequest && e.records.closeRequest.payload.why ? e.records.closeRequest.payload.why.kind || null : null,
+          source: e.records.closeRequest && e.records.closeRequest.payload.why ? e.records.closeRequest.payload.why.source || null : null
         }));
-      } else if (r.kind === "refusal") {
+      } else if (e.records.refusal) {
+        p = e.records.refusal.payload;
         var dd = p.decision || {};
-        out.push(Object.assign(base, {
-          kind: "refusal", coid: p.client_order_id || null, unit: p.unit || null, underlying: dd.underlying || p.underlying || null, command: p.command || null,
-          codes: ui.recStrings(p.codes), reasons: ui.recStrings(p.reasons), dry: !!p.dry
-        }));
+        out.push(Object.assign(base, { kind: "refusal", unit: p.unit || null, underlying: dd.underlying || p.underlying || null, command: p.command || null,
+          codes: ui.recStrings(p.codes), reasons: ui.recStrings(p.reasons), dry: !!p.dry }));
+      } else if (e.kind === "close" && e.records.closeRequest) {
+        p = e.records.closeRequest.payload;
+        out.push(Object.assign(base, { kind: "close_request", reason: typeof p.reason === "string" && p.reason.trim() ? p.reason : null, qty: num(p.qty), limitNet: num(p.limit_net),
+          source: p.why && p.why.source ? p.why.source : null, whyKind: p.why && p.why.kind ? p.why.kind : null }));
+      } else if (e.kind === "hold") {
+        p = e.records.note.payload;
+        out.push(Object.assign(base, { kind: "hold", reason: typeof p.reason === "string" && p.reason.trim() ? p.reason : null, qtyHeld: num(p.qty_held) }));
+      } else if (e.kind === "assignment") {
+        p = e.records.note.payload;
+        out.push(Object.assign(base, { kind: "assignment", activityType: p.activity_type || null, symbol: p.symbol || null }));
       }
     });
     out.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || b.seq - a.seq; });
@@ -210,8 +222,9 @@
 
   /** The options track, built apart from the three share pots: T is the track object assemble made, `own` the pot's spread orders. */
   function buildOptions(state, T, own, ledger, nowMs, today, limits, live, bars) {
-    T.feed = optionsFeed(ledger);
-    T.events = []; T.chartDay = today; T.units = []; T.pending = []; T.rooms = null; T.markAt = null;
+    var recs = core.spreadRecords(ledger || []);
+    T.records = recs; T.feed = optionsFeed(recs);
+    T.events = recs.events; T.chartDay = today; T.units = []; T.pending = []; T.rooms = null; T.markAt = null;
     T.tape = spreadTape(own, null);
     if (!own || T.start === null) return;
     var st = core.replaySpreads(own, T.start);
@@ -245,6 +258,8 @@
     T.rooms = { cash: m.cash, freeCash: m.freeCash, creditWidthUsd: st.creditWidthUsd, heldBackUsd: st.heldBackUsd, openRiskUsd: m.openRiskUsd };
     var days = core.spreadDays(own, ledger || [], T.start, { from: state.range.from, to: today });
     T.days = days;
+    T.risk = core.spreadRisk(own, T.start, days);
+    T.risk.push({ day: "now", ms: nowMs, riskUsd: st.units.reduce(function (a, u) { return a + u.riskUsd; }, 0), potUsd: m.equity, share: m.equity > 0 ? st.units.reduce(function (a, u) { return a + u.riskUsd; }, 0) / m.equity : null, units: st.units.length });
     var row = null;
     days.forEach(function (r) { if (r.day === today) row = r; });
     if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
@@ -275,14 +290,14 @@
   // its data is dropped and its error says why, so it greys and names its route (the stamp's fail line) and the rest of the page draws.
   var SHAPE = { live: "object", orders: "array", fees: "array", "account-history": "object", bars: "object", "bars-intraday": "object",
                 "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "ledger-options": "array", "loop-decisions": "array",
-                "analytics-stock": "object", "analytics-crypto": "object" };
+                "analytics-stock": "object", "analytics-crypto": "object", "analytics-options": "object" };
   function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
   function shapeProblem(name, data) {
     var want = SHAPE[name];
     if (!want) return null;
     if (want === "array" && !Array.isArray(data)) return "expected a list";
     if (want === "object" && !isObj(data)) return "expected an object";
-    if (name === "analytics-stock" || name === "analytics-crypto") {
+    if (name === "analytics-stock" || name === "analytics-crypto" || name === "analytics-options") {
       if (!Array.isArray(data.days)) return "days is not a list";
       for (var i = 0; i < data.days.length; i++) if (!isObj(data.days[i]) || typeof data.days[i].date !== "string" || !isObj(data.days[i].file)) return "a day is not {date, file}";
       return null;
@@ -339,7 +354,7 @@
   function assemble(panels, limits, nowMs, opts) {
     opts = opts || {};
     panels = guardShapes(panels || {});
-    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions", "analytics-stock", "analytics-crypto", "stop-flag", "real", "health"]
+    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions", "analytics-stock", "analytics-crypto", "analytics-options", "stop-flag", "real", "health"]
       .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
     var today = new Date(nowMs).toISOString().slice(0, 10);
     var live = dataOf(panels.live), orders = dataOf(panels.orders), feeRows = dataOf(panels.fees), bars = dataOf(panels.bars);
@@ -389,7 +404,7 @@
       var start = limits && limits[t] ? num(limits[t].pot_usd) : NaN;
       T.start = start > 0 ? start : null;
       var own = by ? by[t] : null;
-      if (t === "options") { buildOptions(state, T, own, ledgers.options, nowMs, today, limits, live, bars); state.tracks[t] = T; return; }
+      if (t === "options") { var so = dataOf(panels["analytics-options"]); T.skips = { ready: so !== null, panel: "analytics-options", days: so ? so.days : [] }; buildOptions(state, T, own, ledgers.options, nowMs, today, limits, live, bars); state.tracks[t] = T; return; }
       // the events of the track (core.events): the chart's marks, the tape rows and the decision cards open these ids
       var idSet = function (list) { var o = {}; list.forEach(function (e) { o[e.id] = true; }); return o; };
       T.events = core.events(own || [], ledgers[t] || [], { track: t });

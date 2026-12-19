@@ -27,7 +27,7 @@ The route table is `cockpit/src/routes.js` (`ROUTES`). That file is the source. 
 | `/api/live`, `/api/orders`, `/api/fees`, `/api/account-history` | Alpaca paper API | yes |
 | `/api/bars` | Alpaca market data | yes |
 | `/api/ledger/etf`, `/api/ledger/stock`, `/api/ledger/crypto`, `/api/loop-decisions`, `/api/stop-flag` | `raw.githubusercontent.com` | no |
-| `/api/analytics/stock`, `/api/analytics/crypto` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/` and `main:results/cryptotrade/analytics/`, last 10 UTC days | no |
+| `/api/analytics/stock`, `/api/analytics/crypto`, `/api/analytics/options` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/`, `main:results/cryptotrade/analytics/` and `main:results/spreadtrade/analytics/` (the options pot), last 10 UTC days | no |
 | `/api/real` | the D1 table `real_money` | no (D1 binding `DB`) |
 | `/api/health` | none: `{commit, time, version}` | no |
 | any other path | a file of `cockpit/public/` | no |
@@ -65,6 +65,17 @@ Each track view has a "Money at work" panel: the latest day's four figures (aver
 - `forCash` counts `reason` "cap" and `refusal_code` "cash_short". Day files written before the skip log have no `outcome` key on any record. Then `forCash` is null and the header says the day's file holds no reasons.
 
 The stock and crypto track views have a "Passed over" panel after "Money at work". The ETF track has no skip log. The panel shows the latest day with a file. A row of buttons picks any of the last ten UTC days, with or without a file. A day with no file says "No skip log for this day". A line holds the symbol, the time seen, why it was passed and what it would have made in R and percent. The column head says hypothetical. The page keeps the pick in `uiState.skipDay` for each track, so a poll's redraw keeps it. The panel is a `ui.card` of its analytics panel, so it follows the live, stale and dead marks. A failed route shows "No answer from" and "No record yet", not "No skip log".
+
+## The options view (`#options`)
+
+The options spread pot is the fourth track. Its view reads the broker's spread orders (core `replaySpreads`, `markSpreads`, `spreadDays`) and the pot's own ledger (`spread-ledger`, `/api/ledger/options`), and since plan 41's options chunks also its day files (`/api/analytics/options`, the panel `analytics-options`). Every number and reason word is a string or value of one of those records; where a record holds none the page says "No record yet" or "No reason on record". `cockpit/test/options-why.test.mjs` and `options-panels.test.mjs` fail when a `data-from-record` text is in no fixture record.
+
+- `core.spreadRecords(ledger)` reads the ledger once: `{events, marks, shadows, guardRuns, holds, assignments, latches}`. An event is `{id: 'options-seq-<seq>', seq, at, track: 'options', kind: open|close|refusal|hold|assignment|guard, unit, symbol, coid, noOrder, ledgerSeqs, records}`. An order's own line gives its id; the `decision` line (open), the `close_request` note (close), the fills and the `order_final` note join it by `client_order_id`. A close request no order followed is its own close event with `noOrder`.
+- The feed's cards (orders, refusals, close requests, holds, assignments) and the guard-run cards are buttons with `data-event-id` and open the reason sheet (`views/why.js`, its options branch). The sheet shows the open decision's reason and inputs, a refusal's codes, reasons, `facts` and `order_size` (and the shadow unit it was kept as), a close request's `reason` and `why` (kind, rule, mark, target and stop nets, exit_by, source session or guard), a hold's reason and inputs, an assignment's activity and the halt note it set, and a guard run's due, closed, left open, codes and outcome. A record with no reason shows "No reason on record".
+- "Unit value over time": one line for each unit of the `marks` notes (a record value, its basis) and one dashed for each shadow unit, marked hypothetical.
+- "Guard runs and latches": each `guard_run` note and each `safety_latch_set` or `safety_latch_cleared` note, with the assignment that came before a latch.
+- "Money at work": `core.spreadRisk(orders, start, days)`, the dollars at risk in the held spreads (no mark in it) over the pot's equity at each 00:00 UTC and now.
+- "Day report": `core.optionsDay(file)` of one day file, picked as "Passed over" is (`uiState.skipDay.options`). It shows the shadow units (what a refusal for a limit would have made, hypothetical, in no figure), the file's own sentence for why `passed_over` is empty, the units closed or open, the departures from the skill and what the file says it could not work out.
 
 ## Where the limits come from
 

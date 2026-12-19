@@ -748,3 +748,13 @@ div.tr:first-child{border-top:0}
 .grid>*,.posns>*{min-width:0}
 .adet .at,.adet .at p,.adet .ah,.afiles li,.cell b,.shead,.lhead,.vflow>*{min-width:0;overflow-wrap:anywhere}
 #whyB .wcard,#whyB .wcard p,#whyB [data-from-record],#whyB .codes,#whyB .chain li b,#whyB .facts b,#whyB .row b{min-width:0;overflow-wrap:anywhere}
+
+/* options view: unit value over time, guard runs */
+path.ln.k-shadow{stroke:var(--mute);stroke-dasharray:6 5;stroke-width:1.5}.k-shadow{stroke:var(--mute);fill:var(--mute)}
+path.ln.u1{stroke-dasharray:2 4}path.ln.u2{stroke-dasharray:10 4}path.ln.u3{stroke-dasharray:10 4 2 4}
+.mh-key{display:grid;gap:6px;margin-top:8px}.mh-row{display:grid;grid-template-columns:22px 1fr auto;gap:2px 10px;align-items:baseline;font-variant-numeric:tabular-nums}
+.mh-row .sub{grid-column:2 / 4}.mh-sw{display:inline-block;width:18px;height:0;border-top:3px solid var(--options);align-self:center}
+.mh-sw.u1{border-top-style:dotted}.mh-sw.u2{border-top-style:dashed}.mh-sw.u3{border-top-style:double}.mh-sw.shadow{border-top:2px dashed var(--mute)}
+.guard .latches{margin-top:10px}.guard .latches .chip{margin-left:6px}
+.num[data-r="up"]{color:var(--good)}.num[data-r="dn"]{color:var(--bad)}
+.dayreport .eyebrow{margin:14px 0 6px}.dayreport .departures{margin:0;padding-left:18px}.dayreport .missing{margin-top:10px}
