@@ -17,7 +17,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 | Field | Value | Source |
 |---|---|---|
 | Simulator and paper | ETFs, single stocks, crypto, options. | ADR-0010 |
-| Shorting | Out. Parked until a buy-only strategy passes stage 1. | ADR-0010; Q4 (round 4) |
+| Shorting | Out. Parked until a buy-only strategy passes stage 1. One exception, on paper only: the options spread pot may sell an option inside a two-leg spread, where a bought option on the same underlying and the same expiry covers it, so the loss is capped. It never sells an option on its own and never shorts shares. | ADR-0010; Q4 (round 4); ADR-0069 |
 | Real-money assets | Only an asset and strategy that passed the gate, each chosen by a later ADR. None chosen yet. | ADR-0010 |
 | News trading | Dropped. Prices only. | ADR-0012 |
 | Off limits by symbol | Nothing. ANT trades like any other stock, in simulation, paper and live. The owner's own Anthropic shares are held at another broker, which this system has no order path to. | ADR-0061 (supersedes ADR-0003) |
@@ -33,6 +33,7 @@ Binding (CLAUDE.md, rank 1). Signed by the owner by merging the pull request tha
 | Budget | $2,000 for each of the three tracks (daily ETF loop, stock day trader, crypto day trader), $6,000 at the start. Each track keeps its own gains and losses. No ceiling on the total put in. | ADR-0064 |
 | Top-up | The owner may pay $800 a month, in total, into the best live track whose last 1 month passes both tests: return after costs at or above SPY's; and not worth less than 75% of the same money held in SPY for more than 3 days in a row, nor on more than half the days. | ADR-0064 |
 | Paper size | A virtual $2,000 inside the Alpaca paper account. | ADR-0024 |
+| Options spread pot | A fourth paper pot: its own virtual $2,000 inside the Alpaca paper account, with its own ledger, apart from the other three. Paper only; real money for it is not decided. | ADR-0069 |
 | Live stake | $2,000 a track, when that track has passed its own gate and at least 1 month of paper trading. Tracks may go live at different times. | ADR-0064, ADR-0006 |
 | AI usage | About half of the owner's weekly Claude allowance. | ADR-0009 |
 | Data and hosting | Free only (IEX data, GitHub Actions). Paid data or hosting needs a new ADR. | ADR-0009, ADR-0022 |
@@ -56,6 +57,7 @@ All live in `config/limits.yaml`, which the risk governor reads. The first three
 | Order check | The risk governor, plain code outside the AI, checks every order and fails closed. | ADR-0013 |
 | Live trading | Unattended once armed. Armed by the owner only. Not armed. | ADR-0013 |
 | Kill switch | Disabling the workflow in GitHub; also the `config/STOP` flag. | ADR-0022 |
+| Options spread pot | Its own limits, each a share of the pot's equity, in place of risk per trade and the daily loss stop: one spread may lose at most 5% ($100 at the start); all open spreads together at most 75% ($1,500); new spreads are blocked for the day at a one-day loss of 10% ($200), closing stays allowed. The de-risk at 15% and the drawdown halt at 22% apply unchanged. Every spread is closed before its expiry day. | ADR-0069 |
 
 ## 5. Stages and gates
 
@@ -99,6 +101,7 @@ Each stage uses the gate in section 1. Every run and rule change is logged in `d
 
 - Real-money broker, live keys, live runtime, SMS service, taxes for filing (Q6, Q10 filing side, Q11).
 - How a track returns to real money after a track stop (Q-R15-1). Early-warning signs for a software or broker fault and for a track that went live on luck (Q-R15-2). Which track is "best" for the top-up, and what a "month" is (Q-R15-3). How a top-up moves a live track's peak (Q-R16-1).
+- Real money for the options spread pot (Q-R19-1). Whether its session may read news and filings (Q-R19-2); prices and volume only until answered.
 
 ## 10. Signature
 
