@@ -25,3 +25,6 @@ max_price_move_frac: 0.10     # the underlying's move since the last mark, at mo
 prefix: "osp-"                # every order id of this pot starts with this.
 broker: alpaca_paper_osp      # the ledger's broker name.
 ledger_branch: spread-ledger  # the pot's own ledger branch.
+
+hold_gap_minutes: 30          # spec 42: least minutes between two `hold add` notes for one unit. Limits a log, not money.
+hold_notes_per_session: 12    # spec 42: most `hold add` notes in one New York day.

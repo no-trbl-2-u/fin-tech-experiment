@@ -28,7 +28,8 @@ _COIN = re.compile(r"^[A-Z0-9]{1,10}$")
 KEYS = ("pot_usd", "risk_per_trade_pct", "max_position_pct", "max_trades_per_day", "long_only",
         "session_start", "session_end", "last_entry", "flat_from",
         "stop_limit_band_pct", "min_order_notional_usd", "quantity_decimals",
-        "broker", "client_order_id_prefix", "ledger_branch", "scan_top", "stablecoins")
+        "broker", "client_order_id_prefix", "ledger_branch", "scan_top", "stablecoins",
+        "hold_gap_minutes", "hold_notes_per_session")
 FIXED = {"broker": "alpaca_paper_cdt", "client_order_id_prefix": "cdt-", "ledger_branch": "crypto-ledger"}
 STOCK_POT = {"broker": "alpaca_paper_dt", "client_order_id_prefix": "dt-", "ledger_branch": "daytrade-ledger"}
 
@@ -56,6 +57,8 @@ class CryptoTradeConfig:
     ledger_branch: str
     scan_top: int                    # how many coins the scan lists: a width, not a limit
     stablecoins: tuple
+    hold_gap_minutes: int            # spec 42, A9: least minutes between two hold notes for one coin (limits a log, not money)
+    hold_notes_per_session: int      # spec 42, A9: most hold notes in one UTC day
     fee_taker_bps: float             # from costs.yaml's crypto section, never retyped
     fee_maker_bps: float
     daily_loss_stop_pct: float       # from limits.yaml (ADR-0038), never retyped
@@ -150,6 +153,9 @@ def load(path=CONFIG_PATH, limits_path=LIMITS_PATH, costs_path=COSTS_PATH):
         raise CryptoTradeConfigError("max_trades_per_day must be a positive integer, or null for no cap")
     if not _int(d["quantity_decimals"]) or d["quantity_decimals"] > 18:
         raise CryptoTradeConfigError("quantity_decimals must be an integer from 1 to 18")
+    for k in ("hold_gap_minutes", "hold_notes_per_session"):
+        if not _int(d[k]):
+            raise CryptoTradeConfigError(f"{k} must be a positive whole number")
     if not _int(d["scan_top"]):
         raise CryptoTradeConfigError("scan_top must be a whole number of coins, 1 or more")
     if d["long_only"] is not True:
@@ -175,5 +181,6 @@ def load(path=CONFIG_PATH, limits_path=LIMITS_PATH, costs_path=COSTS_PATH):
         stop_limit_band_pct=float(d["stop_limit_band_pct"]), min_order_notional_usd=float(d["min_order_notional_usd"]),
         quantity_decimals=d["quantity_decimals"], broker=d["broker"],
         client_order_id_prefix=d["client_order_id_prefix"], ledger_branch=d["ledger_branch"],
-        scan_top=d["scan_top"], stablecoins=tuple(s), fee_taker_bps=taker, fee_maker_bps=maker,
+        scan_top=d["scan_top"], stablecoins=tuple(s),
+        hold_gap_minutes=d["hold_gap_minutes"], hold_notes_per_session=d["hold_notes_per_session"], fee_taker_bps=taker, fee_maker_bps=maker,
         daily_loss_stop_pct=lim.get("daily_loss_stop_pct"), **governor.drawdown_limits(lim))

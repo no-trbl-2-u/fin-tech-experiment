@@ -664,7 +664,7 @@ def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
     assert bad == {}
     # the crypto pot's modules it uses are the read-only ones (config, the pot's state, the day report)
     crypto_used = {m for p in files for m in _imports(p) if m.startswith("engine.cryptotrade")}
-    assert crypto_used and all(m.split(".")[2] in ("config", "pot", "report") for m in crypto_used if m.count(".") >= 2)
+    assert crypto_used and all(m.split(".")[2] in ("config", "pot", "report", "departures") for m in crypto_used if m.count(".") >= 2)
     # the day-trading modules it does use are the read-only ones
     used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
     assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",
@@ -973,7 +973,8 @@ def test_A15_the_stock_reader_is_the_only_file_that_names_the_tracks_analytics_f
     folders = re.compile(r"""sub\(["'](?:analytics|calls|candidates)["']\)""")
     users = {p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts").rglob("*.py")
              if folders.search(p.read_text(encoding="utf-8"))}
-    assert users == {"scripts/weekly/stock_track.py", "scripts/weekly/coin_track.py"}      # one reader for each track
+    assert users == {"scripts/weekly/stock_track.py", "scripts/weekly/coin_track.py",
+                     "scripts/weekly/options_track.py"}      # one reader for each track
     text = (ROOT / "scripts" / "weekly_review.py").read_text(encoding="utf-8")
     assert "results/daytrade" not in text and not re.search(r"""["'](?:calls|candidates)["']""", text)
 
@@ -1714,7 +1715,9 @@ def test_the_options_day_files_move_no_money_figure(tmp_path):
     d.mkdir()
     (d / "2026-12-07.json").write_text(json.dumps({"reconciled": False, "pot": {"equity": "99999"}}), encoding="utf-8")
     a, b = options(tmp_path, out_name="a"), options(tmp_path, "--options-results-dir", d, out_name="b")
-    assert {k: v for k, v in a.items() if k != "day_files"} == {k: v for k, v in b.items() if k != "day_files"}
+    # the analytics block says why it has no record in words that name the folder given, so it is left out here (40.?osp-weekly)
+    assert {k: v for k, v in a.items() if k not in ("day_files", "analytics")} == \
+        {k: v for k, v in b.items() if k not in ("day_files", "analytics")}
 
 
 def test_the_weekly_script_itself_names_nothing_of_the_options_pot():
@@ -1796,3 +1799,153 @@ def test_repo_mode_reads_the_options_ledger_from_its_branch_with_git_show_and_fe
     run(tmp_path, "--repo", repo, "--fetch", out_name="f")
     fetches = [c for c in seen if "fetch" in c]
     assert len(fetches) == 2 and fetches[1][-1] == branch and branch not in fetches[0]
+
+
+# ---- plan 40, chunk 40.?osp-weekly (A11, A13): the options pot's analytics, read from its own folders -----------------------------
+
+from scripts.weekly import options_track  # noqa: E402
+
+
+def opt_records(tmp_path, **kw):
+    """The same fixture folders, named for the options pot's options."""
+    return [o.replace("--stock-", "--options-") if isinstance(o, str) else o for o in records(tmp_path, **kw)]
+
+
+def opt_ana(tmp_path, *extra):
+    t = options(tmp_path, *extra, out_name="oa")
+    assert t["status"] == "ok"
+    return t["analytics"]
+
+
+def test_osp_weekly_the_blocks_are_filled_from_the_pots_own_records(tmp_path):
+    a = opt_ana(tmp_path, *opt_records(tmp_path))
+    assert a["agent"]["calls"]["count"] == 2 and a["agent"]["trace"]["traced"] == 1
+    assert a["decisions"]["candidates"]["seen"] == 3 and a["decisions"]["helpers"]["answers"] == 2
+    assert a["trades"]["count"] == 3 and a["trades"]["closed"] == 2
+    assert a["what_changed"]["days_stamped"] == 2 and a["what_changed"]["model_changes"] == 1
+    assert a["why"] == {} and a["sources"]["analytics"]["dates"] == ["2026-12-08", "2026-12-09"]
+
+
+def test_osp_weekly_without_records_each_block_is_null_with_a_why_and_the_money_stays(tmp_path):
+    t = options(tmp_path)
+    a = t["analytics"]
+    for b in ("agent", "decisions", "trades", "what_changed"):
+        assert a[b] is None and a["why"][b]
+    assert "--options-stamps-dir" in a["why"]["what_changed"] and "--options-trace-dir" in a["why"]["agent"]
+    assert a["sources"]["analytics"] == {"dates": [], "sha256": None, "unreadable": 0}
+    assert t["pot"]["pnl_usd"] == 158.05 and "spreads" in t
+
+
+def test_osp_weekly_the_guards_own_call_log_is_added_to_the_days_calls(tmp_path):
+    extra = opt_records(tmp_path)
+    _w(tmp_path / "res" / "calls" / "guard" / "2026-12-08.jsonl", _jl([{**FXS["call"], "ms": 300}]))
+    c = opt_ana(tmp_path, *extra)["agent"]["calls"]
+    assert (c["count"], c["days"]) == (3, 1)
+
+
+def test_osp_weekly_a_unit_held_for_days_counts_once_as_its_latest_record(tmp_path):
+    res = tmp_path / "res"
+    open_ = {**FXS["trade"], "client_order_id": "osp-1", "exit_kind": "open", "seconds_in_trade": 100.0}
+    shut = {**FXS["trade"], "client_order_id": "osp-1", "exit_kind": "target", "seconds_in_trade": 900.0}
+    for day, tr in (("2026-12-08", open_), ("2026-12-09", {**open_, "seconds_in_trade": 500.0}), ("2026-12-10", shut)):
+        _w(res / "analytics" / f"{day}.json", json.dumps({"schema": 1, "date": day, "paper_only": True, "trades": [tr],
+                                                         "day": {**FXS["day"], "date": day}, "missing": []}))
+    a = opt_ana(tmp_path, "--options-results-dir", res)
+    assert a["trades"]["count"] == 1 and a["trades"]["closed"] == 1 and a["trades"]["exit_kinds"]["target"] == 1
+    assert a["trades"]["exit_kinds"]["open"] == 0 and len(a["trades"]["days"]) == 3
+
+
+def test_osp_weekly_a_file_that_does_not_fit_its_shape_is_counted_and_left_out(tmp_path):
+    opts = opt_records(tmp_path)
+    res = tmp_path / "res"
+    env = json.loads((res / "analytics" / "2026-12-09.json").read_text())
+    env["trades"][0]["extra"] = 1
+    _w(res / "analytics" / "2026-12-09.json", json.dumps(env))
+    a = opt_ana(tmp_path, *opts)
+    assert a["trades"]["count"] == 2 and a["sources"]["analytics"]["unreadable"] == 1
+
+
+def test_osp_weekly_the_default_folder_is_the_pots_own_results_folder_of_the_repo_read():
+    assert options_track.results_dir(None, None) is None
+    assert options_track.results_dir(None, "/some/repo") == Path("/some/repo/results/spreadtrade")
+    assert (options_track.STAMPS_SUB, options_track.TRACES_SUB) == ("stamps", "traces")
+
+
+def test_osp_weekly_stamps_and_traces_default_to_stamps_and_traces_inside_the_results_folder(tmp_path):
+    opts = opt_records(tmp_path)
+    named = opt_ana(tmp_path, *opts)
+    res = tmp_path / "res"
+    shutil.copytree(tmp_path / "stamps", res / "stamps")
+    shutil.copytree(tmp_path / "traces", res / "traces")
+    shutil.rmtree(tmp_path / "stamps")
+    shutil.rmtree(tmp_path / "traces")
+    assert opt_ana(tmp_path, "--options-results-dir", res)["what_changed"] == named["what_changed"]
+
+
+def test_osp_weekly_other_tracks_are_unchanged_by_an_options_folder(tmp_path):
+    alone = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", "--stock-ledger", FX / "stock_ledger.jsonl")
+    both = weekly(tmp_path, "--coin-ledger", FX / "coin_ledger.jsonl", "--stock-ledger", FX / "stock_ledger.jsonl",
+                  *OPT, *opt_records(tmp_path))
+    for k in ("stock_daytrader", "crypto_trader"):
+        assert alone["tracks"][k] == both["tracks"][k]
+
+
+def test_osp_weekly_the_reader_opens_nothing_for_writing(tmp_path):
+    src = (ROOT / "scripts" / "weekly" / "options_track.py").read_text(encoding="utf-8")
+    called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+              for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
+    assert not called & {"open", "write_text", "write_bytes", "mkdir", "unlink", "rename"}
+
+
+# ---- plan 40, chunk 40.?model-from-trace (A?model-from-trace): an unknown model is read from the day's trace ----------------------
+
+def _stamp(**kw):
+    return {**FXS["stamp"], **kw}
+
+
+def _trace_with(tokens, status="ok"):
+    return {**FXS["trace"], "status": status, "reason": None if status == "ok" else "no transcript", "tokens": tokens}
+
+
+def _tok(out):
+    return {"in": 1, "out": out, "cache_read": 0, "cache_written": 0}
+
+
+def test_model_from_trace_takes_the_model_with_the_most_output_tokens():
+    f = analytics_blocks.model_from_trace
+    assert f(_trace_with({"m-a": _tok(10), "m-b": _tok(500), "m-c": _tok(499)})) == "m-b"
+    assert f(_trace_with({"m-b": _tok(7), "m-a": _tok(7)})) == "m-a"                       # a tie: the name that sorts first
+    assert f(_trace_with({"m-a": _tok(0)})) is None and f(_trace_with({})) is None
+    assert f(_trace_with({"m-a": _tok(9)}, status="no_record")) is None and f(None) is None
+
+
+def test_what_changed_uses_the_trace_model_for_an_unknown_stamp_and_says_so():
+    stamps = {"2026-12-08": _stamp(model="unknown"), "2026-12-09": _stamp(model="unknown")}
+    traces = {"2026-12-08": _trace_with({"m-a": _tok(900), "m-b": _tok(5)}),
+              "2026-12-09": _trace_with({"m-a": _tok(1), "m-b": _tok(80)})}
+    w, _ = analytics_blocks.what_changed_block(stamps, "why", traces)
+    assert w["models"] == ["m-a", "m-b"] and w["model_from_trace"] == ["2026-12-08", "2026-12-09"]
+    (c,) = w["changes"]
+    assert (c["what"], c["before"], c["after"], c["model_from_trace"]) == ("model", "m-a", "m-b", ["2026-12-08", "2026-12-09"])
+    assert w["model_changes"] == 1 and "model from the trace" in w["note"].lower()
+
+
+def test_what_changed_keeps_unknown_when_the_day_has_no_usable_trace_and_a_named_model_is_never_replaced():
+    stamps = {"2026-12-08": _stamp(model="unknown"), "2026-12-09": _stamp(model="model-x")}
+    traces = {"2026-12-08": _trace_with({"m-a": _tok(9)}, status="no_record"),
+              "2026-12-09": _trace_with({"m-z": _tok(9)})}
+    w, _ = analytics_blocks.what_changed_block(stamps, "why", traces)
+    assert w["models"] == ["model-x", "unknown"] and w["model_from_trace"] == []
+    assert "from the trace" not in w["note"].lower()
+    w2, _ = analytics_blocks.what_changed_block(stamps, "why")
+    assert w2 == w
+
+
+def test_the_weekly_file_says_model_from_the_trace_for_the_stock_week(tmp_path):
+    opts = records(tmp_path)
+    for d in ("2026-12-08", "2026-12-09"):
+        _w(tmp_path / "stamps" / f"{d}.json", json.dumps(_stamp(model="unknown")))
+    _w(tmp_path / "traces" / "2026-12-08.json", json.dumps(_trace_with({"m-a": _tok(30), "m-b": _tok(3)})))
+    w = stock_ana(tmp_path, *opts)["what_changed"]
+    assert w["models"] == ["m-a", "unknown"] and w["model_from_trace"] == ["2026-12-08"]
+    assert w["model_changes"] == 1

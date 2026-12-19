@@ -67,6 +67,8 @@
     "client_order_id_prefix": "dt-",
     "ledger_branch": "daytrade-ledger",
     "feed": "iex",
+    "hold_gap_minutes": 30,
+    "hold_notes_per_session": 12,
     "daily_loss_stop_pct": 3,
     "derisk_drawdown_pct": 15,
     "derisk_resume_pct": 10,
@@ -98,6 +100,8 @@
       "USDG",
       "USDT"
     ],
+    "hold_gap_minutes": 30,
+    "hold_notes_per_session": 12,
     "fee_taker_bps": 25.0,
     "fee_maker_bps": 15.0,
     "daily_loss_stop_pct": 3,
@@ -130,6 +134,8 @@
     "max_price_move_frac": 0.1,
     "prefix": "osp-",
     "broker": "alpaca_paper_osp",
-    "ledger_branch": "spread-ledger"
+    "ledger_branch": "spread-ledger",
+    "hold_gap_minutes": 30,
+    "hold_notes_per_session": 12
   }
 }

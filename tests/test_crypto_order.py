@@ -1438,3 +1438,215 @@ def test_no_open_orders_read_at_all_without_any_probe(world):
     _count_open_order_reads(world)
     world.run("refresh", tick=60)
     assert world.client.list_reads == 0
+
+
+# ---- spec 42.4: a refusal over a number carries facts and the order's size ---------------------------------------------
+
+def _last_refusal(world):
+    return [r for r in world.records() if r["kind"] == "refusal"][-1]["payload"]
+
+
+def test_a_sizing_refusal_carries_its_fact_and_the_order_size(world):
+    from ledger_fields import drop_added_fields
+    world.coins_answer = {"BTC/USD": coinlist.CoinSpec(Decimal("0.02"), Decimal("0.000001"), Decimal("0.1"))}
+    code, out = world.buy()
+    _no_send(world, code, out, "below_min_order_size")
+    p = _last_refusal(world)
+    (f,) = p["facts"]
+    cfgd = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+    assert f["code"] == "below_min_order_size" and f["unit"] == "usd"
+    assert f["limit_key"] in ("risk_per_trade_pct", "max_position_pct") and f["limit"] == cfgd[f["limit_key"]]
+    assert f["measured"] == pytest.approx(0.02 * p["order_size"]["est_price"]) and f["cap"] < f["measured"]
+    assert p["order_size"]["symbol"] == "BTC/USD" and p["order_size"]["side"] == "buy" and p["order_size"]["qty"] == 0.0
+    assert set(drop_added_fields({"kind": "refusal", "payload": p})["payload"]) == {
+        "source", "broker", "command", "dry", "reasons", "codes", "decision"}
+
+
+def test_a_governor_refusal_carries_the_governors_facts_and_the_order_size(world, tmp_path):
+    lim = yaml.safe_load((ROOT / "config" / "limits.yaml").read_text(encoding="utf-8"))
+    lim["blocked_symbols"] = ["BTC"]
+    p = tmp_path / "limits.yaml"
+    p.write_text(yaml.safe_dump(lim), encoding="utf-8")
+    world.deps.limits_path = p
+    code, out = world.buy()
+    _no_send(world, code, out, "governor")
+    rec = _last_refusal(world)
+    assert "blocked_symbol" in [f["code"] for f in rec["facts"]]
+    size = rec["order_size"]
+    assert size["symbol"] == "BTC/USD" and size["side"] == "buy" and size["qty"] > 0
+    assert size["notional_usd"] == pytest.approx(size["qty"] * size["est_price"])
+
+
+def test_a_refusal_with_no_number_carries_no_facts(world):
+    world.quote_answer = world.good_quote(age=61)
+    _no_send(world, *world.buy(), "quote_stale")
+    rec = _last_refusal(world)
+    assert "facts" not in rec and "order_size" not in rec
+
+
+def test_a_sent_buy_is_unchanged_by_the_facts(world):
+    code, out = world.buy()
+    assert code == 0 and len(world.client.submitted) == 2
+    assert all("facts" not in r["payload"] and "order_size" not in r["payload"] for r in world.records())
+
+# ---- 42.7 (A7): a resting stop's order record carries why ---------------------------------------------------------
+import uuid as _uuid  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "tests"))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+
+def _stop_orders(world):
+    return [r["payload"] for r in world.records() if r["kind"] == "order" and r["payload"].get("sent_as") == "stop_limit"]
+
+
+def test_42_7_the_stop_order_record_carries_why_with_the_decisions_stop_and_the_parent(world):
+    code, out = world.buy()
+    assert code == 0
+    (rec,) = _stop_orders(world)
+    assert rec["why"] == {"kind": "stop", "rule": "the decision's stop, resting as a stop-limit sell",
+                          "at": cli._stamp(world.clock.t), "stop_price": 49000.37,
+                          "parent_client_order_id": out["client_order_id"], "source": "crypto_order"}
+    assert rec["client_order_id"] == out["client_order_id"] + "-stop"
+
+
+def test_42_7_a_stop_put_back_by_refresh_carries_why_too(world):
+    assert world.buy()[0] == 0
+    world.client.orders["o-2"].status = NS(value="canceled")
+    assert world.run("refresh")[0] == 0
+    first, second = _stop_orders(world)
+    assert second["why"]["kind"] == "stop" and second["why"]["stop_price"] == 49000.37
+    assert second["why"]["parent_client_order_id"] == first["why"]["parent_client_order_id"]
+
+
+def test_42_7_without_why_the_request_the_records_and_their_order_are_the_same(tmp_path, clock, monkeypatch):
+    monkeypatch.setattr(cli, "uuid", NS(uuid4=lambda: _uuid.UUID(int=7)))
+    runs = []
+    for name, strip in (("with", False), ("without", True)):
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name, clock)
+        clock.t = NOW
+        if strip:
+            monkeypatch.setattr(cli, "_stop_why", lambda *a: None)
+        assert w.buy()[0] == 0
+        runs.append((w.client.submitted, w.records()))
+    (sent_a, recs_a), (sent_b, recs_b) = runs
+    assert sent_a == sent_b and [r["kind"] for r in recs_a] == [r["kind"] for r in recs_b]
+    assert any("why" in r["payload"] for r in recs_a) and not any("why" in r["payload"] for r in recs_b)
+    strip_hash = lambda rs: [{k: v for k, v in r.items() if k not in ("hash", "prev_hash")} for r in rs]  # noqa: E731
+    assert strip_hash(drop_added_fields(recs_a)) == strip_hash(recs_b)      # the chain hash covers the added field
+
+# ---- spec 42, chunk 42.9 (A9): hold add -------------------------------------------------------------------------------
+
+def _hold_args(world, symbol="BTC/USD", reason="Holding above the hourly high; the stop stands."):
+    t = (world.clock.t - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ["hold", "add", "--symbol", symbol, "--reason", reason, "--input", "bars", "BTC/USD 5Min", t,
+            "--input", "quote", "BTC/USD quote", t]
+
+
+def _hold_refused(res, world, *codes):
+    code, out, _ = res
+    assert code == 1 and out["outcome"] == "refused" and out["written"] is False and out["sent"] is False
+    for c in codes:
+        assert c in out["codes"], (c, out["codes"], out["reasons"])
+    assert out["record_written"] is False and "refusal" not in world.kinds()
+    assert world.client.submitted == [] and world.client.cancelled == [] and world.built == 0
+
+
+def _holds(world):
+    return world.notes("agent_hold")
+
+
+def test_hold_add_writes_one_note_and_nothing_else(world):
+    _hold(world, "BTC/USD", "0.01")
+    before = len(world.records())
+    code, out, _ = world.run(*_hold_args(world))
+    assert code == 0 and out["outcome"] == "recorded" and out["written"] is True and out["sent"] is False
+    new = world.records()[before:]
+    assert [r["kind"] for r in new] == ["note"]
+    p = new[0]["payload"]
+    assert p["msg"] == "agent_hold" and p["source"] == "crypto_order" and p["broker"] == "alpaca_paper_cdt"
+    assert p["symbol"] == "BTC/USD" and p["reason"].startswith("Holding") and p["at"] == out["at"]
+    assert float(p["qty_held"]) > 0 and [i["kind"] for i in p["inputs"]] == ["bars", "quote"]
+    assert world.built == 0 and world.client.submitted == [] and world.client.cancelled == []
+    assert ledger_mod.Ledger(world.ledger_path).verify()
+
+
+def test_a_hold_for_a_coin_the_pot_does_not_hold_is_refused_and_writes_nothing(world):
+    _hold(world, "BTC/USD", "0.01")
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world, symbol="ETH/USD")), world, "not_held")
+    assert len(world.records()) == n
+
+
+def test_a_hold_with_a_broken_ledger_is_refused_and_writes_nothing(world):
+    _hold(world, "BTC/USD", "0.01")
+    lines = world.ledger_path.read_text(encoding="utf-8").splitlines()
+    lines[0] = lines[0].replace("BTC", "BTD")
+    world.ledger_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = world.ledger_path.read_bytes()
+    _hold_refused(world.run(*_hold_args(world)), world, "ledger_unreadable")
+    assert world.ledger_path.read_bytes() == before
+
+
+def test_a_second_hold_inside_the_gap_is_refused_and_one_after_it_is_written(world):
+    _hold(world, "BTC/USD", "0.01")
+    assert world.run(*_hold_args(world))[0] == 0
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world), tick=60 * 29), world, "hold_gap")
+    assert len(world.records()) == n
+    code, out, _ = world.run(*_hold_args(world), tick=120)
+    assert code == 0 and out["holds_today"] == 2 and len(_holds(world)) == 2
+
+
+def test_the_cap_refuses_the_next_note_and_the_gap_is_per_coin(world):
+    _hold(world, "BTC/USD", "0.01")
+    _hold(world, "ETH/USD", "0.5", price="3000")
+    world.config(hold_notes_per_session=2, hold_gap_minutes=1)
+    assert world.run(*_hold_args(world, "BTC/USD"))[0] == 0
+    assert world.run(*_hold_args(world, "ETH/USD"), tick=1)[0] == 0         # another coin: no gap between them
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world, "BTC/USD"), tick=120), world, "hold_cap")
+    assert len(world.records()) == n
+
+
+def test_from_flat_from_on_a_hold_is_refused(world):
+    _hold(world, "BTC/USD", "0.01")
+    world.clock.t = datetime(2026, 12, 11, 23, 55, tzinfo=UTC)
+    _hold_refused(world.run(*_hold_args(world), tick=1), world, "flatten_hold")
+
+
+def test_a_bad_reason_or_input_is_refused(world):
+    _hold(world, "BTC/USD", "0.01")
+    _hold_refused(world.run(*_hold_args(world, reason="  ")), world, "decision_invalid")
+    _hold_refused(world.run("hold", "add", "--symbol", "BTC/USD", "--reason", "keep"), world, "decision_invalid")
+    _hold_refused(world.run("hold", "add", "--symbol", "BTC/USD", "--reason", "keep", "--input", "tea", "x",
+                            "2026-12-11T13:00:00Z"), world, "decision_invalid")
+
+
+def test_a_hold_builds_no_broker_and_an_unreadable_config_refuses(world):
+    _hold(world, "BTC/USD", "0.01")
+    assert world.run(*_hold_args(world))[0] == 0 and world.built == 0
+    world.deps.config_path = world.tmp / "missing.yaml"
+    _hold_refused(world.run(*_hold_args(world), tick=3600), world, "config_unreadable")
+
+
+def test_the_crypto_hold_keys_are_in_the_config_and_must_be_positive_whole_numbers(tmp_path):
+    c = cconfig.load()
+    assert (c.hold_gap_minutes, c.hold_notes_per_session) == (30, 12)
+    raw = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+    for k, v in (("hold_gap_minutes", 0), ("hold_notes_per_session", 2.5), ("hold_gap_minutes", True)):
+        r = dict(raw)
+        r[k] = v
+        p = tmp_path / "c.yaml"
+        p.write_text(yaml.safe_dump(r), encoding="utf-8")
+        with pytest.raises(cconfig.CryptoTradeConfigError):
+            cconfig.load(p)
+
+
+def test_the_hold_line_is_dropped_by_the_old_lines_helper(world):
+    from tests.ledger_fields import drop_added_fields
+    _hold(world, "BTC/USD", "0.01")
+    base = world.records()
+    world.run(*_hold_args(world))
+    assert [r["payload"] for r in drop_added_fields(world.records())] == [r["payload"] for r in base]

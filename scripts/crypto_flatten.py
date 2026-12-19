@@ -372,6 +372,12 @@ def _answer(broker, coid, exc=None):
         return dict.fromkeys(("http_status", "broker_code", "request_id", "broker_message"))
 
 
+def _flatten_why(now, cfg):
+    """The exit reason of a flatten sell (spec 42, A7): the flat-from time is the config's, not typed here."""
+    return {"kind": "flatten", "rule": f"flat_from {cfg.flat_from:%H:%M} UTC: sell every cdt- coin", "at": _stamp(now),
+            "stop_price": None, "parent_client_order_id": None, "source": SOURCE}
+
+
 def _act(d, now, cfg, broker, ledger, orders, specs, res):
     prefix = cfg.client_order_id_prefix
     date = now.astimezone(UTC).date().isoformat()
@@ -395,7 +401,7 @@ def _act(d, now, cfg, broker, ledger, orders, specs, res):
             continue
         coid = f"{prefix}{date}-f-{n}-{uuid.uuid4()}"
         try:
-            r = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=p["net_qty"])
+            r = broker.submit_crypto_market_sell(sym, qty, coid, max_qty=p["net_qty"], why=_flatten_why(now, cfg))
         except Exception as e:
             res["sell_failed"].append({"symbol": sym, "qty": _s(qty), "error_type": type(e).__name__,
                                        "broker_answer": _answer(broker, coid, e), **cap})

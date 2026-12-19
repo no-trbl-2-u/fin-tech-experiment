@@ -494,6 +494,12 @@ def test_every_hard_limit_line_is_still_there():
     assert "A refusal is final for that decision" in FLAT and "`scripts/crypto_order.py` is the only order path." in FLAT
 
 
+def test_the_departures_folder_is_ignored_too_and_the_file_is_landed_by_name():
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "results/cryptotrade/departures/" in ignore
+    assert "also land the day's departures file (`departures/DATE.jsonl`" in FLAT and "by name with `git add -f`" in FLAT
+
+
 def test_the_days_records_are_ignored_and_landed_by_name_with_add_f():
     """Plan 40.7: a flatten run leaves nothing untracked; the trading session lands its five files on purpose."""
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
@@ -656,3 +662,25 @@ def test_broker_refusing_is_in_the_skill():
     assert "probes by itself every 30 minutes" not in flat                                 # the market-buy probe is gone
     assert "—" not in para                                                                  # the repo's plain style
     assert "first in the session note" in flat
+
+
+# ---- 40.?crypto-departures: every departure from a skill step is logged (additions only) ------------------------------------
+
+def test_the_departures_section_tells_the_session_to_log_every_departure():
+    c = " ".join(section("Departures from the skill (spec 40, 40.?crypto-departures)").split())
+    assert "every departure from a step of this skill is on the record with its reasoning" in c
+    assert "at the moment of any departure" in c
+    assert "`results/cryptotrade/departures/DATE.jsonl`" in c
+    assert "Logging a departure is not permission for it" in c
+    assert "may not be departed from, logged or not" in c
+    assert "never holds an order up" in c and "never wait on the command" in c
+    assert "sends nothing, reads no key and does not touch the ledger, the pot or `buy`" in c
+    assert "is not a rule, a limit or evidence of an edge" in c
+
+
+def test_the_departures_command_parses_with_the_real_options_and_names_all_three_fields():
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "crypto_order.py" and argv[:1] == ["departures"]]
+    assert len(seen) == 1
+    argv, line = seen[0]
+    a = c_order._parser().parse_args(argv)
+    assert a.command == "departures" and a.departures_command == "add" and a.step and a.did and a.why, line

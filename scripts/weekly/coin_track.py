@@ -22,6 +22,7 @@ from pathlib import Path
 from engine import analytics_shapes as shapes
 from scripts.weekly import analytics_blocks
 from engine.cryptotrade import config as cconfig
+from engine.cryptotrade import departures as cdepartures
 from engine.cryptotrade import pot as potmod
 from engine.cryptotrade import report
 
@@ -254,6 +255,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
     sold_by_day, sold_bad = None, 0       # the day analytics' `sold_early` lists (37.13); None until a file carries one
     est_by_day, est_bad = None, 0         # the day analytics' `estimates` blocks (37.15); None until a file carries one
     shadow_by_day, shadow_bad = None, 0   # the day analytics' `shadow` blocks (37.17); None until a file carries the key
+    deps_by_day, deps_bad = None, 0       # the day analytics' `departures` lists (40.?crypto-departures); None until a file carries one
     for d in sorted(env):
         e = env[d]
         trades += _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra)
@@ -261,6 +263,11 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
         if isinstance(day, dict):
             ok = _ok("day", day, ra)
             day_recs += [ok] if ok else []
+        dl = e.get("departures")
+        if isinstance(dl, list):
+            deps_by_day = deps_by_day if deps_by_day is not None else {}
+            deps_by_day[d] = [x for x in dl if cdepartures.check_line(x)]
+            deps_bad += len(dl) - len(deps_by_day[d])
         sl = e.get("sold_early")
         if isinstance(sl, list):
             sold_by_day = sold_by_day if sold_by_day is not None else {}
@@ -316,6 +323,8 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
                     "trace": rt.info()},
     }
     out = analytics_blocks.build(read)
+    out["departures"] = analytics_blocks.departures_block(
+        deps_by_day, deps_bad, "no departures key in the day's analytics files (crypto_analytics.py writes one)")
     out["sold_early"] = analytics_blocks.sold_early_block(
         sold_by_day, sold_bad, "no sold_early key in the day's analytics files (crypto_analytics.py writes one)")
     out["estimates"] = analytics_blocks.estimates_block(      # from the day files alone: the raw estimates are never read

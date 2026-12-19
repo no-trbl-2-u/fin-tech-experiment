@@ -5,6 +5,8 @@
   python3 scripts/daytrade_order.py [--ledger PATH] refresh
   python3 scripts/daytrade_order.py [--ledger PATH] sell --symbol SYMBOL --reason TEXT [--cash-for SYMBOL|"none yet"]
         --input KIND REF TIME [--input KIND REF TIME ...] [--qty N]
+  python3 scripts/daytrade_order.py [--ledger PATH] hold add --symbol SYMBOL --reason TEXT
+        --input KIND REF TIME [--input KIND REF TIME ...]
   python3 scripts/daytrade_order.py candidates add --symbol SYMBOL --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
@@ -51,6 +53,15 @@ by no other means.
            `unprotected`, code `position_unprotected` (with the cause), exit 1, `unprotected: true`, a `warning`, and a
            `sell_unprotected` note in the ledger. Nothing here can re-place a stop, so the flatten (flat-by time)
            sells what is left, or `sell` is run again for what is left.
+  hold add  (spec 42, A9) writes ONE ledger `note` with msg `agent_hold` (source, symbol, qty_held, reason, inputs, at):
+           the session looked at a position the pot holds and chose to keep it. Nothing else: no broker is built, no
+           request is sent, no order is changed, and the stop is untouched. It refuses (exit 1, outcome refused, and
+           NOTHING is written, not even a refusal record) when the config or the pot's ledger cannot be read, the
+           market is closed, from the flat-by time on (the flatten holds the ledger), when the pot does not hold the
+           symbol, the reason or an input is not valid (as `sell` checks them), the last hold for the symbol is
+           younger than `hold_gap_minutes`, or the session day has `hold_notes_per_session` holds already (both
+           keys of config/daytrade.yaml). A refusal or failure of it never stops or delays an order.
+
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
            results/daytrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A7). A pure local file
            append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change what `buy`,
@@ -76,7 +87,7 @@ import sys
 import time as _time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from pathlib import Path
@@ -138,6 +149,13 @@ def _parser():
     sl.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
                     help="what the session read: kind (bars, quote, news, filing, scan, clock), ref, ISO time; repeat")
     sl.add_argument("--qty", default=None, help="optional; refused unless it is the whole position")
+    h = sub.add_parser("hold")
+    hsub = h.add_subparsers(dest="hold_command", required=True, parser_class=_Parser)
+    ha = hsub.add_parser("add")
+    ha.add_argument("--symbol", required=True, help="the pot's position the session chose to keep")
+    ha.add_argument("--reason", required=True, help="why, in the session's own words")
+    ha.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
+                    help="what the session read: kind (bars, quote, news, filing, scan, clock), ref, ISO time; repeat")
     c = sub.add_parser("candidates")
     csub = c.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
     ca = csub.add_parser("add")
@@ -226,9 +244,24 @@ class Reasons:
 
     def __init__(self):
         self.items = []
+        self.facts = []          # spec 42: what the numeric checks measured (engine.governor.Decision.facts shape)
+        self.order_size = None   # spec 42: the order the refusal was about, written beside the facts
 
-    def add(self, code, message):
+    def add(self, code, message, fact=None):
         self.items.append((code, message))
+        if fact is not None:
+            self.facts.append(dict(fact))
+
+    def sized(self, symbol, side, qty, est_price):
+        """Say what order the numeric checks were about. The notional is qty x est_price."""
+        self.order_size = {"symbol": symbol, "side": side, "qty": qty, "est_price": est_price,
+                           "notional_usd": None if est_price is None else float(Decimal(repr(qty)) * Decimal(repr(est_price)))}
+
+    def governor(self, verdict):
+        """The governor's reasons, each with its own facts, and the governor's facts beside them."""
+        for why in verdict.reasons:
+            self.add("governor", why)
+        self.facts.extend(dict(f) for f in verdict.facts)
 
     def __bool__(self):
         return bool(self.items)
@@ -263,6 +296,9 @@ def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
                "decision": decision.record() if decision is not None else (getattr(err, "obj", None))}
     if decision is None and getattr(err, "text", None) is not None:
         payload["decision_text"] = err.text
+    if reasons.facts:                       # spec 42: only a refusal over a number carries facts and the order's size
+        payload["facts"] = list(reasons.facts)
+        payload["order_size"] = reasons.order_size
     written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
     res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
            "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
@@ -427,6 +463,23 @@ def _fit_one_share(basis, stop, risk_usd):
             (stop + risk_usd).quantize(cent, rounding="ROUND_FLOOR"))
 
 
+def _size_facts(sz, dd, gs, held, limits, cfg):
+    """The three sizing codes as facts (spec 42): each limit is read from the limits or the config handed to the
+    sizer, each measured value is what one more share would have taken."""
+    risk_key = "risk_per_trade_pct"
+    risk_limit = limits[risk_key] if risk_key in limits else cfg.risk_per_trade_pct
+    return {
+        "zero_qty": {"code": "zero_qty", "rule": "one share's distance from the stop within the dollars allowed at risk",
+                     "limit_key": risk_key, "limit": risk_limit, "cap": float(sz.risk_usd),
+                     "measured": float(sz.basis - dd.stop), "unit": "usd"},
+        "position_cap": {"code": "position_cap", "rule": "one more share within the pot's position cap",
+                         "limit_key": "max_position_pct", "limit": limits["max_position_pct"],
+                         "cap": float(sz.cap_usd), "measured": float((Decimal(repr(float(held))) + 1) * sz.basis),
+                         "unit": "usd"},
+        "cash_short": {"code": "cash_short", "rule": "one share within the pot's cash", "limit_key": None,
+                       "limit": None, "cap": float(gs["cash"]), "measured": float(sz.basis), "unit": "usd"}}
+
+
 def _buy(a, d):
     now = d.now()
     cfg, limits, cfg_err = _load_config(d)
@@ -493,10 +546,12 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
            "position_cap": f"no room for a share under the ${sz.cap_usd:.2f} position cap "
                            f"({held:g} already held in {dd.symbol})",
            "cash_short": f"the pot's cash (${gs['cash']:.2f}) buys no share at ${sz.basis}"}
+    r.sized(dd.symbol, "buy", sz.qty, float(dd.entry))
+    size_facts = _size_facts(sz, dd, gs, held, limits, cfg)
     for code in sz.reasons:
-        r.add(code, say[code])
+        r.add(code, say[code], size_facts[code])
     if sz.qty < 1 and not r:
-        r.add("zero_qty", "the sized quantity is zero")
+        r.add("zero_qty", "the sized quantity is zero", size_facts["zero_qty"])
     if r:
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
@@ -504,8 +559,7 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
              "est_price": float(dd.entry), "order_type": "market", "stop_price": float(dd.stop)}
     verdict = governor.check(order, gs, limits)
     if not verdict.allowed:
-        for why in verdict.reasons:
-            r.add("governor", why)
+        r.governor(verdict)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
     coid = f"{cfg.client_order_id_prefix}{state.session_date}-{state.trades_today + 1}-{uuid.uuid4()}"
@@ -799,8 +853,8 @@ def _sell_checked(a, d, now, cfg, limits, ledger, state):
              "order_type": "market"}
     verdict = governor.check(order, gs, limits)
     if not verdict.allowed:
-        for why in verdict.reasons:
-            r.add("governor", why)
+        r.sized(a.symbol, "sell", qty, float(bid))
+        r.governor(verdict)
         return refuse()
 
     today = state.session_date
@@ -953,6 +1007,91 @@ def _sell_stopped(a, ledger, cfg, shown, code, why, gone, left, failed):
             "reasons": [f"{code}: {why}"], "codes": [code]}, 1
 
 
+# ---- hold add --------------------------------------------------------------------------------------------------------------
+
+HOLD_MSG = "agent_hold"
+
+
+def _hold_refusal(r, now, symbol):
+    """A refused hold writes nothing (spec 42, A9): the ledger cannot fill with them. Only the answer is printed."""
+    return {"command": "hold", "outcome": "refused", "sent": False, "written": False, "record_written": False,
+            "symbol": symbol, "reasons": r.messages, "codes": r.codes, "fetched_at": _stamp(now)}, 1
+
+
+def _hold_notes(ledger, cfg):
+    """The agent_hold notes of this pot, oldest first, as (note payload, ledger record)."""
+    return [(rec["payload"], rec) for rec in ledger if rec["kind"] == "note"
+            and rec["payload"].get("msg") == HOLD_MSG and rec["payload"].get("broker") == cfg.broker]
+
+
+def _hold_add(a, d):
+    """Write one agent_hold note for a position the pot holds, on a cap. No broker, no request, no order."""
+    now = d.now()
+    r = Reasons()
+    cfg, _limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r.add("config_unreadable", cfg_err)
+        return _hold_refusal(r, now, a.symbol)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no hold note")
+        return _hold_refusal(r, now, a.symbol)
+    ledger = Ledger(a.ledger)
+    attempt = {"symbol": a.symbol, "reason": a.reason, "cash_for": dec.NONE_YET,
+               "inputs": [{"kind": k, "ref": ref, "time": t} for k, ref, t in a.input], "written_at": _stamp(now)}
+    try:
+        dec.parse_sell(attempt, now)           # the same checks of the words and the inputs as a sell
+    except dec.DecisionError as e:
+        for p in e.problems:
+            r.add("decision_invalid", p)
+    info, err_type = _market(d, now)
+    if info is None:
+        r.add("market_closed", f"the market clock could not be read ({err_type}); no hold note without it")
+    elif info.get("date") != now.astimezone(NY).date().isoformat() or not info.get("market_day") \
+            or not info.get("is_open"):
+        r.add("market_closed", "the market is closed (or the clock answered for another day)")
+    else:
+        close = _close_of(info)
+        if close is None:
+            r.add("market_closed", f"today's close is {info.get('close')!r}, not 16:00 or 13:00")
+        else:
+            flat_by = cfg.flat_by_for(close)
+            if now.astimezone(NY).time() >= flat_by:
+                r.add("flatten_hold", f"from {flat_by:%H:%M} New York time the flatten job holds the ledger: "
+                                      "no hold note")
+    pos = next((p for p in state.positions if p.symbol == a.symbol), None)
+    if pos is None:
+        r.add("not_held", f"the pot holds no {a.symbol}: nothing to hold")
+    notes = _hold_notes(ledger, cfg)
+    today = state.session_date
+    used = sum(1 for _p, rec in notes
+               if datetime.fromisoformat(rec["ts_utc"]).astimezone(NY).date().isoformat() == today)
+    if used >= cfg.hold_notes_per_session:
+        r.add("hold_cap", f"{used} hold notes are written today; the session may write {cfg.hold_notes_per_session}")
+    last = None
+    for p, _rec in notes:
+        if p.get("symbol") == a.symbol and isinstance(p.get("at"), str):
+            try:
+                t = datetime.fromisoformat(p["at"].replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            last = t if last is None or t > last else last
+    if last is not None and now - last < timedelta(minutes=cfg.hold_gap_minutes):
+        r.add("hold_gap", f"the last hold note for {a.symbol} is {int((now - last).total_seconds() // 60)} minutes "
+                          f"old; the gap is {cfg.hold_gap_minutes} minutes")
+    if r:
+        return _hold_refusal(r, now, a.symbol)
+    qty = pos.qty
+    payload = {"msg": HOLD_MSG, "source": SOURCE, "broker": cfg.broker, "symbol": a.symbol, "qty_held": qty,
+               "reason": a.reason, "inputs": attempt["inputs"], "at": _stamp(now)}
+    if not _write(ledger, "note", payload, a.ledger):
+        r.add("ledger_write_failed", "the hold note could not be written to the ledger")
+        return _hold_refusal(r, now, a.symbol)
+    return {"command": "hold", "outcome": "recorded", "sent": False, "written": True, "symbol": a.symbol,
+            "qty_held": qty, "holds_today": used + 1, "holds_left": cfg.hold_notes_per_session - used - 1,
+            "at": payload["at"], "reasons": [], "codes": [], "fetched_at": _stamp(now)}, 0
+
+
 # ---- candidates add --------------------------------------------------------------------------------------------------------
 
 def _candidates_add(a, d):
@@ -1014,14 +1153,14 @@ def _departures_add(a, d):
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'sell', 'candidates', 'departures'))
+@logged("daytrade_order", subcommands=('buy', 'status', 'refresh', 'sell', 'hold', 'candidates', 'departures'))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
         a = _parser().parse_args(argv)
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
-        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell": _sell,
+        handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell": _sell, "hold": _hold_add,
                    "candidates": _candidates_add, "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:

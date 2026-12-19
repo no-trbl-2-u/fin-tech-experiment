@@ -771,3 +771,82 @@ def test_25_32_a_floor_under_the_brokers_one_dollar_minimum_is_clamped_to_it():
         assert o == [] and len(skipped) == 1 and abs(skipped[0]["notional"] - 0.75) < 1e-9
         o = weights_to_orders({"SPY": 0.5}, {"SPY": 0.0}, 2000.0, {"SPY": 500.0}, date(2020, 1, 6), min_notional=floor)
         assert o and o[0].qty * 500.0 >= 1.0
+
+
+# --- 42.5 (A5): the numbers a weight was made from, from the same helpers as the weight ---
+from engine.strategies import DualMomentum, RegimeFilter, Rotate, TrendSMADaily, TrendSMAWeekly  # noqa: E402
+
+
+def _sum_weight(entries):
+    return entries[-1]["weight"]
+
+
+def test_42_5_buy_and_hold_inputs():
+    e = BuyAndHold("SPY").inputs(bars_for([10, 11]), ctx(True))
+    assert len(e) == 1 and e[0]["rule"] == "buy_and_hold" and e[0]["weight"] == 1.0 and e[0]["measured"] == {}
+
+
+def test_42_5_trend_inputs_hold_the_close_and_the_sma_the_weight_used():
+    s = TrendSMA("SPY", months=3)
+    for closes in ([10, 12, 14], [14, 12, 10], [10, 14, 12], [1, 2]):
+        bs = bars_for(closes)
+        (e,) = s.inputs(bs, ctx(True))
+        assert e["weight"] == s.target_weights(bs, ctx(True))["SPY"]
+        assert e["window"] == 3 and e["rule"] == "trend_sma_3m" and e["as_of"] == "2020-%02d-28" % len(closes)
+    (e,) = s.inputs(bars_for([10, 12, 14]), ctx(True))
+    assert e["measured"] == {"last_close": 14, "sma": 12.0}
+    assert e["steps"] == [{"name": "last_close_above_sma", "value": 1.0}]
+    (e,) = s.inputs(bars_for([1, 2]), ctx(True))
+    assert e["measured"] == {"month_ends_seen": 2} and e["weight"] == 0.0
+
+
+def test_42_5_every_rule_inputs_weight_equals_its_target_weight():
+    bs = weekly_bars([float(10 + i % 7) for i in range(60)])
+    for strat in (TrendSMAWeekly("SPY", 4), TrendSMAWeekly("SPY", 100), TrendSMADaily("SPY", 5), TSMOM("SPY", 3),
+                  RegimeFilter("SPY", ["up-calm", "up-volatile"]), BuyAndHold("SPY")):
+        cx = Context(NOW, True, True)
+        entries = strat.inputs(bs, cx)
+        assert entries[-1]["weight"] == strat.target_weights(bs, cx)["SPY"]
+        assert all(set(e) == {"rule", "as_of", "window", "measured", "steps", "weight"} for e in entries)
+
+
+def test_42_5_dual_momentum_inputs():
+    d = DualMomentum(["SPY", "QQQ"], "BIL", months=1)
+    assert d.inputs((), ctx(True))[0]["weight"] == 0.0 and d.inputs((), ctx(True))[0]["measured"] == {}
+
+
+def test_42_5_vol_target_inputs_say_the_measure_the_cut_and_the_inner_weight():
+    closes, vol = _vol_target_series_and_vol()
+    v = VolTarget(BuyAndHold("SPY"), target=vol * 0.7, lookback=21, step=0.25)
+    cx = Context(NOW, False, True)
+    entries = v.inputs(daily(closes), cx)
+    assert [e["rule"] for e in entries] == ["buy_and_hold", f"vol_target_{vol * 0.7:g}"]
+    e = entries[-1]
+    assert e["measured"]["realised_vol"] == pytest.approx(vol)
+    assert e["measured"]["target"] == pytest.approx(vol * 0.7)
+    assert [s["name"] for s in e["steps"]] == ["raw_scale", "step", "scale_after_step", "inner_weight"]
+    assert e["steps"][0]["value"] == pytest.approx(0.7) and e["steps"][2]["value"] == pytest.approx(0.5)
+    assert e["weight"] == pytest.approx(0.5) == pytest.approx(v.target_weights(daily(closes), cx)["SPY"])
+    assert e["window"] == 21
+
+
+def test_42_5_vol_target_without_history_has_no_measure_and_zero_weight():
+    v = VolTarget(BuyAndHold("SPY"))
+    cx = Context(NOW, False, True)
+    e = v.inputs(daily([100.0] * 5), cx)[-1]
+    assert e["weight"] == 0.0 and "realised_vol" not in e["measured"] and v.scale(daily([100.0] * 5), cx) == 0.0
+    assert v.inputs((), cx)[-1]["weight"] == 0.0
+
+
+def test_42_5_scale_is_the_cut_of_the_measure_for_both_rebalances():
+    closes, _ = _vol_target_series_and_vol()
+    for reb in ("weekly", "monthly"):
+        v = VolTarget(BuyAndHold("SPY"), step=0.01, rebalance=reb)
+        for cx in (Context(NOW, False, True), Context(NOW, True, False), Context(NOW, False, False)):
+            m = v.measure(daily(closes), cx)
+            assert v.scale(daily(closes), cx) == (0.0 if m is None else v.cut(m["raw"]))
+
+
+def test_42_5_rotate_reports_the_rules_inputs():
+    r = Rotate(TrendSMA("SPY", 3), "BIL")
+    assert r.inputs(bars_for([10, 12, 14]), ctx(True)) == TrendSMA("SPY", 3).inputs(bars_for([10, 12, 14]), ctx(True))

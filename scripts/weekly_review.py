@@ -27,6 +27,8 @@ Where the records come from. With --repo (the default when no input option is gi
   --options-ledger FILE  the options pot's ledger                (its own ledger branch, the one file ledger.jsonl)
   --options-results-dir D  the options pot's day files, one <DATE>.json each; read only for whether each day's ledger and
                          account agreed (default: the track's own folder in the repo, when the records are read from a repo)
+  --options-stamps-dir D   the options pot's stamps, one <DATE>.json each (default: stamps/ in the results folder)
+  --options-trace-dir D  the options pot's session traces, one <DATE>.json each (default: traces/ in the results folder)
   --actions-json FILE    a recorded answer of GET /repos/{owner}/{repo}/actions/runs?created=FROM..TO
 
 A track whose record is missing or unreadable is written as status "no_record" with a reason; the other tracks are
@@ -105,7 +107,10 @@ def _parser():
     ap.add_argument("--coin-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--options-ledger", default=None)
     ap.add_argument("--options-results-dir", default=None,
-                    help="the options pot's day files, <DATE>.json each; the money figures are worked from the ledger alone")
+                    help="the options pot's day files, <DATE>.json each, and its analytics/, calls/ and candidates/ folders; "
+                         "the money figures are worked from the ledger alone")
+    ap.add_argument("--options-stamps-dir", default=None, help="stamps, <DATE>.json each (default: stamps/ in the results folder)")
+    ap.add_argument("--options-trace-dir", default=None, help="session traces, <DATE>.json each (default: traces/ in the results folder)")
     ap.add_argument("--actions-json", default=None)
     return ap
 
@@ -442,7 +447,12 @@ def options_trader(src, f_utc, t_utc):
         files = options_track.day_files(all_days(f_utc, t_utc), options_track.results_dir(src.a.options_results_dir, src.repo))
     except Exception as e:     # the day files never take the money figures down with them
         files = {"dates": None, "why": f"the day files cannot be read: {type(e).__name__}"}
-    return {"status": "ok", **figs, "day_files": files}
+    try:
+        ana = options_track.analytics(all_days(f_utc, t_utc), options_track.results_dir(src.a.options_results_dir, src.repo),
+                                      src.a.options_stamps_dir, src.a.options_trace_dir)
+    except Exception as e:     # the analytics never take the money figures down with them
+        ana = analytics_blocks.not_recorded(f"the session records cannot be read: {type(e).__name__}")
+    return {"status": "ok", **figs, "day_files": files, "analytics": ana}
 
 
 # ---- combined -----------------------------------------------------------------------------------------------------

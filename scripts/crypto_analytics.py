@@ -26,6 +26,10 @@ track's, with the crypto track's own windows and baseline:
            wins when one bar touches both. The figures are after the config's taker fee on both legs (the buy's fee is
            taken in the coin). It is a prompt for a question, never a result: it is in no pot, profit, R average or trade
            count, and `day`, `trades` and the pot figure are the same bytes with or without the candidates file.
+  departures  the lines of the day's departures file (results/cryptotrade/departures/<DATE>.jsonl, read only): each is
+           {time, step, did, why}, copied as written, in file order. No file is an empty list and no missing row (a day
+           with no departure is the usual day); a line that is not a record is left out and has a missing row. They feed
+           no figure, rule or limit.
   sold_early  one record for every coin the session sold early with `sell-target --now` on the UTC day (a ledger
            `target_sell` note with `early` true, its sell order and fills): the sale, its result in dollars and R, the
            position's stop and target from its own decision record, what holding it from the minute after the sale to the
@@ -82,6 +86,7 @@ sys.path.insert(0, str(ROOT))
 from engine import analytics_shapes as shapes  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
+from engine.cryptotrade import departures as cdepartures  # noqa: E402
 from engine.cryptotrade import pot as potmod  # noqa: E402
 from engine.cryptotrade import report  # noqa: E402
 from engine.cryptotrade import shadow as shadowmod  # noqa: E402
@@ -119,6 +124,8 @@ def _parser():
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="the pot's ledger file (read only)")
     ap.add_argument("--candidates-dir", default=None, help="the day's candidates files (read only; default: the "
                                                            "candidates/ folder beside analytics/)")
+    ap.add_argument("--departures-dir", default=None, help="the day's departures files (read only; default: the "
+                                                           "departures/ folder beside analytics/)")
     ap.add_argument("--estimates-dir", default=None, help="the day's estimates files (read only; default: the "
                                                           "estimates/ folder beside analytics/)")
     ap.add_argument("--shadow-dir", default=None, help="the day's shadow book files (read only; default: the "
@@ -656,9 +663,37 @@ def _shadow(path, bars_of, actual_usd, miss):
         "note": SHADOW_NOTE}
 
 
+# ---- the departures ------------------------------------------------------------------------------------------------------
+
+def _read_departures(path, miss):
+    """The day's departure records, in file order. A missing file is no departure; a bad line is a `missing` row."""
+    path = Path(path)
+    if not path.is_file():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        miss.add("departures", "departures", f"the departures file could not be read ({type(e).__name__})")
+        return []
+    out = []
+    for n, raw in enumerate(text.splitlines(), 1):
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            obj = None
+        if cdepartures.check_line(obj):
+            out.append({k: obj[k] for k in cdepartures.FIELDS})
+        else:
+            miss.add(f"departures line {n}", "departures", "the line is not a valid departure record")
+    return out
+
+
 # ---- the file ------------------------------------------------------------------------------------------------------------
 
-def build(records, cfg, day, deps, candidates_path=None, estimates_path=None, shadow_path=None):
+def build(records, cfg, day, deps, candidates_path=None, estimates_path=None, shadow_path=None,
+          departures_path=None):
     """The day's analytics file as a dict, and the list of figures left null."""
     miss = _Missing()
     day_start = datetime.combine(day, time.min, tzinfo=UTC)
@@ -703,12 +738,13 @@ def build(records, cfg, day, deps, candidates_path=None, estimates_path=None, sh
         for c in _read_candidates(candidates_path, miss):
             if c["outcome"] in ("skipped", "refused"):
                 passed.append(_hypothetical(c, cfg, bars_of, day, miss))
+    departures = _read_departures(departures_path, miss) if departures_path is not None else []
     flat = datetime.combine(day, cfg.flat_from, tzinfo=UTC)
     sold_early = _sold_early(records, cfg, day, day_end, rep["trades"], decisions, bars_of, flat, miss)   # last: it only appends
     estimates = _estimates(estimates_path, miss)       # after all: it reads the estimates file only and only appends
     shadow = _shadow(shadow_path, bars_of, realized, miss)       # last: it reads the shadow file only and only appends
     return {"schema": SCHEMA, "date": day.isoformat(), "paper_only": True, "trades": trades, "day": daymeta,
-            "passed_over": passed, "sold_early": sold_early, "estimates": estimates, "shadow": shadow, "missing": miss.rows,
+            "passed_over": passed, "departures": departures, "sold_early": sold_early, "estimates": estimates, "shadow": shadow, "missing": miss.rows,
             "fees": {"usd": rep["fees"]["usd"], "taker_bps": cfg.fee_taker_bps},
             "notes": ["pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the "
                       "config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close "
@@ -741,11 +777,13 @@ def run(a, d):
     deps = Deps(now=d.now, bars=d.bars if d.bars is not None else _real_bars(), config_path=d.config_path,
                 limits_path=d.limits_path, costs_path=d.costs_path)
     cdir = Path(a.candidates_dir) if a.candidates_dir else Path(a.out_dir) / "candidates"
+    ddir = Path(a.departures_dir) if a.departures_dir else Path(a.out_dir) / "departures"
     edir = Path(a.estimates_dir) if a.estimates_dir else Path(a.out_dir) / ESTIMATES_SUB
     sdir = Path(a.shadow_dir) if a.shadow_dir else Path(a.out_dir) / SHADOW_SUB
     try:
         rec = build(records, cfg, day, deps, candidates_path=cdir / f"{day.isoformat()}.jsonl",
-                    estimates_path=edir / f"{day.isoformat()}.jsonl", shadow_path=sdir / f"{day.isoformat()}.jsonl")
+                    estimates_path=edir / f"{day.isoformat()}.jsonl", shadow_path=sdir / f"{day.isoformat()}.jsonl",
+                    departures_path=ddir / f"{day.isoformat()}.jsonl")
     except Exception as e:     # a record the pot cannot make sense of: named by its type only
         return {"ok": False, "error": "pot_unreadable", "error_type": type(e).__name__}, 1
     out_dir = Path(a.out_dir) / SUBFOLDER
@@ -753,7 +791,7 @@ def run(a, d):
     path = out_dir / f"{day.isoformat()}.json"
     _write_atomic(path, json.dumps(rec, indent=2, sort_keys=True, allow_nan=False) + "\n")
     return {"ok": True, "outcome": "written", "date": day.isoformat(), "file": _shown(path),
-            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "estimates": rec["estimates"]["checks"], "shadow": rec["shadow"] is not None, "missing": len(rec["missing"])}, 0
+            "trades": len(rec["trades"]), "passed_over": len(rec["passed_over"]), "departures": len(rec["departures"]), "estimates": rec["estimates"]["checks"], "shadow": rec["shadow"] is not None, "missing": len(rec["missing"])}, 0
 
 
 @logged("crypto_analytics", subcommands=())

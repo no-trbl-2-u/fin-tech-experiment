@@ -27,5 +27,14 @@ results/cryptotrade/candidates/
 results/cryptotrade/analytics/
 results/cryptotrade/stamps/
 results/cryptotrade/traces/
+results/cryptotrade/departures/
 results/cryptotrade/estimates/
 results/cryptotrade/shadow/
+# the options spread pot (plan 40.?osp-ignore): its ledger and decision files, and the session records.
+# results/spreadtrade/<day>.json and .md (the day report) stay trackable; the session lands its records by name with `git add -f`
+data/spreadtrade/
+results/spreadtrade/calls/
+results/spreadtrade/candidates/
+results/spreadtrade/analytics/
+results/spreadtrade/stamps/
+results/spreadtrade/traces/

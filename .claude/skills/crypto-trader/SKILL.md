@@ -186,10 +186,24 @@ python3 scripts/session_trace.py --out results/cryptotrade/traces/2026-12-12.jso
 - Where each record lives, all inside the track's own results folder `results/cryptotrade/`, one file for each `DATE`: `analytics/DATE.json` (written by the analytics script), `calls/DATE.jsonl` and `candidates/DATE.jsonl` (appended by the scripts as the session ran), `shadow/DATE.jsonl` (the shadow book, read by the analytics script, which carries its figures into the day's file; it is not landed itself), `stamps/DATE.json` and `traces/DATE.json`. The weekly review reads each of these folders by default.
 - For the stamp: `--model` is the model id your own system prompt names, `--task` is the scheduled task's name only when the run's prompt gives it, `--started-utc` is the UTC time of the session's first command only if you noted it, and `--ended-utc` is the UTC time now. Leave out the flag of any value you do not know: the stamp then says `unknown`, or null for a time. Never guess a model id or a task name.
 - Land the five files of the day (analytics, calls, candidates, stamp, trace) with whatever else the session lands beside its note, as the scheduled task's prompt says. Add nothing else from `results/` or `data/`, and never the ledger. These five folders are git-ignored, so a run that only flattens leaves nothing untracked: add the day's five files by name with `git add -f`, never a whole folder.
+- When the session logged departures, also land the day's departures file (`departures/DATE.jsonl`, appended by `departures add`) by name with `git add -f`, beside the five.
 - A failure of any of these commands, a file that is missing, or a command that prints an error never stops the session, never delays or blocks a `buy`, a `sell-target` or the flatten, changes no decision and no rule, and is not retried in a loop. Run each at most twice. Write "no analytics today", "no stamp today" or "no trace today" with the reason in the note, and go on. A trace with `status` `no_record` is still a record: keep the file.
 - In the note, say which of the five records were written and which were not, in one line.
 - The dry session writes none of the three files above: a dry `buy` sends nothing, so no trade exists to measure and a stamp would make the day look like a live one. Say "dry session: no records written" in that line of the note. The candidates and call-log lines the scripts wrote as the session ran stay as they are.
 - These records are data about what the session did. They are not a rule, a limit, a decision or evidence of an edge.
+
+## Departures from the skill (spec 40, 40.?crypto-departures)
+
+The owner allows you to use your own judgment, on one condition: every departure from a step of this skill is on the record with its reasoning. Run `departures add` at the moment of any departure (an entry, a sizing, an exit, a timing, a skipped or added step), not at the end of the session. It appends one line (time, step, what was done instead, why) to `results/cryptotrade/departures/DATE.jsonl`, and the day's analytics and the weekly review show it. `DATE` is the UTC date of the session.
+
+```
+python3 scripts/crypto_order.py departures add --step "Finding coins" --did "looked at a coin the scan did not list" --why "it broke out on twice the volume of the scan's leaders"
+```
+
+- `--step` names the step you departed from, `--did` says what you did instead and `--why` gives the reason in your own words. All of `--step`, `--did` and `--why` are needed: a command is refused when a field is empty, and nothing is written.
+- Logging a departure is not permission for it. The hard limits may not be departed from, logged or not: the pot's limits and the governor, the session window and the last entry time, long only, paper only, `scripts/crypto_order.py` as the only way to send an order, and no edit of the ledger or the config. A refused `buy` is still final for that decision.
+- `departures add` sends nothing, reads no key and does not touch the ledger, the pot or `buy`. It never comes before a `buy` and never holds an order up: log the departure when you decide it, run the order cycle, and never wait on the command. A failure of `departures add` is not a reason to stop, and it is not a failure in the sense of the section "When a command fails"; run it once more, and if it fails again say so in the note and go on.
+- A departure is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
 
 ## When a command fails
 

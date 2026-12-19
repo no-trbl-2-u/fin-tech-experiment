@@ -49,6 +49,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import governor, safety  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import decision as dec  # noqa: E402
 from engine.spreadtrade import pot  # noqa: E402
@@ -505,6 +506,7 @@ def _parser():
     return ap
 
 
+@calllog.logged("spread_whatif")
 def main(argv=None, out=None, now=None):
     out = sys.stdout if out is None else out
     try:

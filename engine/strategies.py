@@ -86,6 +86,24 @@ class Context:
 class Strategy(Protocol):
     def target_weights(self, bars, ctx: Context) -> dict: ...
 
+    def inputs(self, bars, ctx: Context) -> list: ...
+
+
+def _entry(rule, as_of, window, measured, steps, weight):
+    """One element of a decision's `inputs` (spec 42, A5): what the rule read and what it made of it."""
+    return {"rule": rule, "as_of": as_of.isoformat() if as_of is not None else None, "window": window,
+            "measured": measured, "steps": [{"name": n, "value": v} for n, v in steps], "weight": weight}
+
+
+def _last_date(bars, symbol):
+    dates = [b.date for b in bars if b.symbol == symbol]
+    return max(dates) if dates else None
+
+
+def _above(window, n):
+    """1.0 when the last close is above the mean of the `n` closes, else 0.0 (equal is cash)."""
+    return 1.0 if window[-1] > sum(window) / n else 0.0
+
 
 class BuyAndHold:
     def __init__(self, symbol):
@@ -93,6 +111,9 @@ class BuyAndHold:
 
     def target_weights(self, bars, ctx):
         return {self.symbol: 1.0}
+
+    def inputs(self, bars, ctx):
+        return [_entry("buy_and_hold", _last_date(bars, self.symbol), 0, {}, [], 1.0)]
 
 
 class TrendSMA:
@@ -131,7 +152,19 @@ class TrendSMA:
         window = self.window(bars, ctx, self.months)
         if window is None:
             return {self.symbol: 0.0}
-        return {self.symbol: 1.0 if window[-1] > sum(window) / self.months else 0.0}
+        return {self.symbol: _above(window, self.months)}
+
+    def inputs(self, bars, ctx):
+        window = self.window(bars, ctx, self.months)
+        as_of = _last_date(bars, self.symbol)
+        rule = f"trend_sma_{self.months}m"
+        if window is None:
+            ends = len(self.month_ends(bars, ctx))
+            return [_entry(rule, as_of, self.months, {"month_ends_seen": ends}, [("window_complete", 0.0)], 0.0)]
+        sma = sum(window) / self.months
+        w = _above(window, self.months)
+        return [_entry(rule, as_of, self.months, {"last_close": window[-1], "sma": sma},
+                       [("last_close_above_sma", w)], w)]
 
 
 class TrendSMAWeekly:
@@ -156,7 +189,18 @@ class TrendSMAWeekly:
         if len(closes) < self.weeks:
             return {self.symbol: 0.0}
         window = closes[-self.weeks:]
-        return {self.symbol: 1.0 if window[-1] > sum(window) / self.weeks else 0.0}
+        return {self.symbol: _above(window, self.weeks)}
+
+    def inputs(self, bars, ctx):
+        closes = self.week_end_closes(bars, ctx)
+        as_of = _last_date(bars, self.symbol)
+        rule = f"trend_sma_{self.weeks}w"
+        if len(closes) < self.weeks:
+            return [_entry(rule, as_of, self.weeks, {"week_ends_seen": len(closes)}, [("window_complete", 0.0)], 0.0)]
+        window = closes[-self.weeks:]
+        w = _above(window, self.weeks)
+        return [_entry(rule, as_of, self.weeks, {"last_close": window[-1], "sma": sum(window) / self.weeks},
+                       [("last_close_above_sma", w)], w)]
 
 
 class TrendSMADaily:
@@ -170,7 +214,18 @@ class TrendSMADaily:
         if len(closes) < self.days:
             return {self.symbol: 0.0}
         window = closes[-self.days:]
-        return {self.symbol: 1.0 if window[-1] > sum(window) / self.days else 0.0}
+        return {self.symbol: _above(window, self.days)}
+
+    def inputs(self, bars, ctx):
+        closes = [b.close for b in bars if b.symbol == self.symbol]
+        as_of = _last_date(bars, self.symbol)
+        rule = f"trend_sma_{self.days}d"
+        if len(closes) < self.days:
+            return [_entry(rule, as_of, self.days, {"closes_seen": len(closes)}, [("window_complete", 0.0)], 0.0)]
+        window = closes[-self.days:]
+        w = _above(window, self.days)
+        return [_entry(rule, as_of, self.days, {"last_close": window[-1], "sma": sum(window) / self.days},
+                       [("last_close_above_sma", w)], w)]
 
 
 class RegimeFilter:
@@ -199,7 +254,18 @@ class RegimeFilter:
         return regime.tags([[b.date, b.close] for b in tail])[-1][1]
 
     def target_weights(self, bars, ctx):
-        return {self.symbol: 1.0 if self.tag(bars) in self.regimes else 0.0}
+        return {self.symbol: self._weight(self.tag(bars))}
+
+    def _weight(self, tag):
+        return 1.0 if tag in self.regimes else 0.0
+
+    def inputs(self, bars, ctx):
+        tag = self.tag(bars)
+        w = self._weight(tag)
+        # the tag is a word; the number says which of the sorted regimes it is (-1: none, no tag yet)
+        idx = float(sorted(regime.REGIMES).index(tag)) if tag in regime.REGIMES else -1.0
+        return [_entry("regime_filter:" + "+".join(self.regimes), _last_date(bars, self.symbol), self.NEED,
+                       {"regime_index": idx}, [("tag_" + str(tag), 1.0), ("in_regimes", w)], w)]
 
 
 class TSMOM(TrendSMA):
@@ -208,6 +274,17 @@ class TSMOM(TrendSMA):
         if closes is None:
             return {self.symbol: 0.0}
         return {self.symbol: 1.0 if closes[-1] > closes[0] else 0.0}
+
+    def inputs(self, bars, ctx):
+        closes = self.window(bars, ctx, self.months + 1)
+        as_of = _last_date(bars, self.symbol)
+        rule = f"tsmom_{self.months}m"
+        if closes is None:
+            return [_entry(rule, as_of, self.months + 1, {"month_ends_seen": len(self.month_ends(bars, ctx))},
+                           [("window_complete", 0.0)], 0.0)]
+        w = 1.0 if closes[-1] > closes[0] else 0.0
+        return [_entry(rule, as_of, self.months + 1, {"last_close": closes[-1], "first_close": closes[0]},
+                       [("last_close_above_first", w)], w)]
 
 
 class DualMomentum:
@@ -258,6 +335,19 @@ class DualMomentum:
         w[best if r[best] > 0 else self.out] = 1.0
         return w
 
+    def inputs(self, bars, ctx):
+        r = self.returns(bars, ctx)
+        w = self.target_weights(bars, ctx)
+        rule = f"dual_momentum_{self.months}m"
+        as_of = max((d for d in (_last_date(bars, s) for s in self.risky + (self.out,)) if d is not None),
+                    default=None)
+        if r is None:
+            return [_entry(rule, as_of, self.months, {}, [("window_complete", 0.0)], 0.0)]
+        best = max(self.risky, key=lambda s: r[s])
+        return [_entry(rule, as_of, self.months, {f"return_{s}": r[s] for s in self.risky},
+                       [("best_return", r[best]), ("best_is_positive", 1.0 if r[best] > 0 else 0.0)],
+                       max(w.values()))]
+
 
 def periods_per_year(symbol):
     """Bars per year for volatility: 365 for a pair such as BTC/USD (every calendar day), else 252."""
@@ -280,10 +370,12 @@ class VolTarget:
         self.inner, self.symbol, self.periods = inner, inner.symbol, periods
         self.target, self.lookback, self.step = float(target), lookback, float(step)
 
-    def scale(self, bars, ctx):
+    def measure(self, bars, ctx):
+        """What the cut is made from: {"as_of", "closes", "vol", "raw"}, or None when there is nothing to measure
+        (no bars, or fewer closes than the look-back needs). `scale` is `cut` of this."""
         mine = [b for b in bars if b.symbol == self.symbol]
         if not mine:
-            return 0.0
+            return None
         end = len(mine)
         if self.rebalance == "monthly":
             if not ctx.is_month_end:                 # use the last COMPLETED month only
@@ -294,14 +386,38 @@ class VolTarget:
             wk = mine[-1].date.isocalendar()[:2]
             while end > 0 and mine[end - 1].date.isocalendar()[:2] == wk:
                 end -= 1
-        closes = [b.close for b in mine[max(0, end - self.lookback - 1):end]]
+        used = mine[max(0, end - self.lookback - 1):end]
+        closes = [b.close for b in used]
         if len(closes) < self.lookback + 1:
-            return 0.0
+            return None
         rets = [closes[i] / closes[i - 1] - 1 for i in range(1, len(closes))]
         mean = sum(rets) / len(rets)
         vol = math.sqrt(sum((r - mean) ** 2 for r in rets) / (len(rets) - 1) * self.periods)
         raw = 0.0 if vol <= 0 else min(1.0, self.target / vol)   # equal closes: no signal, cash (D30)
+        return {"as_of": used[-1].date, "closes": len(closes), "vol": vol, "raw": raw}
+
+    def cut(self, raw):
         return math.floor(raw / self.step + 1e-9) * self.step
+
+    def scale(self, bars, ctx):
+        m = self.measure(bars, ctx)
+        return 0.0 if m is None else self.cut(m["raw"])
+
+    def inputs(self, bars, ctx):
+        inner = self.inner.inputs(bars, ctx)
+        m = self.measure(bars, ctx)
+        k = 0.0 if m is None else self.cut(m["raw"])
+        inner_w = self.inner.target_weights(bars, ctx).get(self.symbol, 0.0)
+        rule = f"vol_target_{self.target:g}"
+        if m is None:
+            e = _entry(rule, _last_date(bars, self.symbol), self.lookback, {"target": self.target},
+                       [("scale", 0.0), ("inner_weight", inner_w)], 0.0)
+        else:
+            e = _entry(rule, m["as_of"], self.lookback,
+                       {"target": self.target, "realised_vol": m["vol"], "closes_used": float(m["closes"])},
+                       [("raw_scale", m["raw"]), ("step", self.step), ("scale_after_step", k),
+                        ("inner_weight", inner_w)], k * inner_w)
+        return inner + [e]
 
     def target_weights(self, bars, ctx):
         w = self.inner.target_weights(bars, ctx)
@@ -318,6 +434,9 @@ class Rotate:
     def target_weights(self, bars, ctx):
         w = self.inner.target_weights(bars, ctx).get(self.symbol, 0.0)
         return {self.symbol: w, self.alt: 1.0 - w}
+
+    def inputs(self, bars, ctx):
+        return self.inner.inputs(bars, ctx)       # the rule's own numbers; the cash leg is what the rule leaves
 
 
 def weights_to_orders(targets, positions, equity, prices, signal_date, buffer=0.005,

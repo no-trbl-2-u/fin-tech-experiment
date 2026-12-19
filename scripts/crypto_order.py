@@ -4,9 +4,12 @@
   python3 scripts/crypto_order.py [--ledger PATH] buy --decision decision.json [--dry]
   python3 scripts/crypto_order.py [--ledger PATH] sell-target --symbol BTC/USD [--now --reason TEXT]
   python3 scripts/crypto_order.py [--ledger PATH] refresh
+  python3 scripts/crypto_order.py [--ledger PATH] hold add --symbol COIN/USD --reason TEXT
+        --input KIND REF TIME [--input KIND REF TIME ...]
   python3 scripts/crypto_order.py candidates add --symbol COIN/USD --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
+  python3 scripts/crypto_order.py departures add --step STEP --did WHAT --why REASON
 
 Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
 decision record, sends a market buy to the Alpaca PAPER endpoint, follows it to the fill and places the coin's resting
@@ -48,11 +51,23 @@ the session calls `sell-target` when the price is there.
                cancels it the same way (`probe_accepted` with found_open, then `probe_cancelled`).
                The probe goes through the governor and the stop flag like any buy. The output key `probe` says what
                happened or why no probe was sent (not_due, coin_held, no_bid, no_coin_spec ...).
+  hold add     (spec 42, A9) writes ONE ledger `note` with msg `agent_hold` (source, symbol, qty_held, reason, inputs, at):
+               the session looked at a coin the pot holds and chose to keep it. Nothing else: no broker is built, no
+               request is sent, no order, stop or target is touched. It refuses (exit 1, outcome refused, and NOTHING is
+               written, not even a refusal record) when the config or the pot's ledger cannot be read, from `flat_from`
+               on (the flatten holds the ledger), when the pot does not hold the coin, the reason or an input is not
+               valid, the last hold for the coin is younger than `hold_gap_minutes`, or the UTC day has
+               `hold_notes_per_session` holds already (both keys of the pot's own config file). A refusal or failure
+               of it never stops or delays an order.
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
                results/cryptotrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A11). A pure local
                file append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change
                what `buy`, `status`, `sell-target` or `refresh` do. A bad record (an unknown reason code, a missing
                refusal code, a field outside the shape) is refused with a JSON error, exit 1, and nothing is written.
+  departures add  appends one line (time, step, what was done instead, why) to results/cryptotrade/departures/<DATE>.jsonl,
+               the stock track's departures log for the crypto track. A pure local file append like `candidates add`: no
+               broker, no key, no ledger, no config. An empty field or one over 2000 characters is refused with a JSON
+               error, exit 1, and nothing is written. Logging a departure is not permission for it.
 
 Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or
 a failure (an unprotected position is always 1); 2 a usage error or an unexpected error.
@@ -68,7 +83,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
 
@@ -85,6 +100,7 @@ from engine.cryptotrade import coins as coinlist  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
 from engine.cryptotrade import decision as dec  # noqa: E402
+from engine.cryptotrade import departures as cdepartures  # noqa: E402
 from engine.cryptotrade import pot  # noqa: E402
 from engine.cryptotrade import refusing  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -128,6 +144,13 @@ def _parser():
     s.add_argument("--now", action="store_true", help="sell now, below the target (needs --reason)")
     s.add_argument("--reason", help="why the session leaves early (with --now)")
     sub.add_parser("refresh")
+    h = sub.add_parser("hold")
+    hsub = h.add_subparsers(dest="hold_command", required=True, parser_class=_Parser)
+    ha = hsub.add_parser("add")
+    ha.add_argument("--symbol", required=True, help="the held coin the session chose to keep, like BTC/USD")
+    ha.add_argument("--reason", required=True, help="why, in the session's own words")
+    ha.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
+                    help="what the session read: kind (bars, quote, news, scan, clock, trade, orderbook), ref, ISO time; repeat")
     c = sub.add_parser("candidates")
     csub = c.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
     ca = csub.add_parser("add")
@@ -141,6 +164,12 @@ def _parser():
     ca.add_argument("--helper-model", default=None)
     ca.add_argument("--helper-seconds", type=float, default=None)
     ca.add_argument("--helper-reread-agreed", choices=("yes", "no"), default=None)
+    dp = sub.add_parser("departures")
+    dsub = dp.add_subparsers(dest="departures_command", required=True, parser_class=_Parser)
+    da = dsub.add_parser("add")
+    da.add_argument("--step", required=True, help="the skill step departed from")
+    da.add_argument("--did", required=True, help="what was done instead")
+    da.add_argument("--why", required=True, help="the reason")
     return ap
 
 
@@ -168,6 +197,7 @@ class Deps:
     costs_path: object = cconfig.COSTS_PATH
     stop_path: object = DEFAULT_STOP_PATH
     candidates_dir: object = None     # where `candidates add` writes; default engine.cryptotrade.candidates.CANDIDATES_DIR
+    departures_dir: object = None     # where `departures add` writes; default engine.cryptotrade.departures.DEPARTURES_DIR
 
 
 def _fill_deps(d, env):
@@ -213,9 +243,24 @@ class Reasons:
 
     def __init__(self):
         self.items = []
+        self.facts = []          # spec 42: what the numeric checks measured (engine.governor.Decision.facts shape)
+        self.order_size = None   # spec 42: the order the refusal was about, written beside the facts
 
-    def add(self, code, message):
+    def add(self, code, message, fact=None):
         self.items.append((code, message))
+        if fact is not None:
+            self.facts.append(dict(fact))
+
+    def sized(self, symbol, side, qty, est_price):
+        """Say what order the numeric checks were about. The notional is qty x est_price."""
+        self.order_size = {"symbol": symbol, "side": side, "qty": qty, "est_price": est_price,
+                           "notional_usd": None if est_price is None else float(Decimal(repr(qty)) * Decimal(repr(est_price)))}
+
+    def governor(self, verdict):
+        """The governor's reasons, each with its own facts, and the governor's facts beside them."""
+        for why in verdict.reasons:
+            self.add("governor", why)
+        self.facts.extend(dict(f) for f in verdict.facts)
 
     def __bool__(self):
         return bool(self.items)
@@ -257,6 +302,9 @@ def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
     if decision is None and getattr(err, "text", None) is not None:
         payload["decision_text"] = err.text
     payload.update({k: v for k, v in extra.items() if k in ("symbol",)})
+    if reasons.facts:                       # spec 42: only a refusal over a number carries facts and the order's size
+        payload["facts"] = list(reasons.facts)
+        payload["order_size"] = reasons.order_size
     written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
     res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
            "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
@@ -478,6 +526,12 @@ def _broker_answer(broker, coid, exc=None):
         return dict(_NO_ANSWER)
 
 
+def _stop_why(now, stop, parent):
+    """The exit reason of a resting stop (spec 42, A7): the decision's stop price and the parent buy's id."""
+    return {"kind": "stop", "rule": "the decision's stop, resting as a stop-limit sell", "at": _stamp(now),
+            "stop_price": float(stop), "parent_client_order_id": parent, "source": "crypto_order"}
+
+
 def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_path, coid=None):
     """Place the resting stop-limit sell for what the pot holds. Returns a dict: placed, plus why not when not."""
     now = d.now()
@@ -502,7 +556,8 @@ def _place_stop(broker, ledger, cfg, spec, state, sym, stop, parent, d, ledger_p
     coid = coid or f"{cfg.client_order_id_prefix}{now.astimezone(UTC).date().isoformat()}-stop-{uuid.uuid4().hex[:8]}"
     out["client_order_id"] = coid
     try:
-        res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q)
+        res = broker.submit_crypto_stop_limit_sell(sym, qty, stop_f, limit_f, coid, max_qty=pot_q,
+                                                   why=_stop_why(now, stop, parent))
     except Exception as e:
         return {**out, "reason": f"the stop send raised {type(e).__name__}: it may exist; run refresh, "
                                  "do not send it again", "unknown": True,
@@ -627,6 +682,28 @@ def _buy(a, d):
         _write_latch_notes(ledger, state, a.ledger)
 
 
+def _size_fact(decided, basis, stop, state, cfg, sized_cfg, spec):
+    """The sizing refusal as a fact (spec 42), from the numbers the sizer was handed. The room that left the
+    least dollars is the one that decided (the same three rooms as engine.cryptotrade.decision.size_order); the
+    measured value is the dollars of the smallest order the coin allows (or the config's minimum notional). None
+    for a code with no number (bad_levels)."""
+    if decided not in ("zero_qty", "below_min_order_size", "below_min_notional") or not basis > stop:
+        return None
+    equity = Decimal(str(state.equity))
+    rooms = (("risk_per_trade_pct", cfg.risk_per_trade_pct,
+              Decimal(str(sized_cfg.risk_usd(float(equity)))) / (basis - stop) * basis),
+             ("max_position_pct", cfg.max_position_pct, Decimal(str(sized_cfg.max_position_usd(float(equity))))),
+             (None, None, max(Decimal(0), Decimal(str(state.cash)))))
+    key, limit, room = min(rooms, key=lambda x: x[2])
+    if decided == "below_min_notional":
+        need, rule = Decimal(str(cfg.min_order_notional_usd)), "order notional at least min_order_notional_usd"
+        key, limit = "min_order_notional_usd", cfg.min_order_notional_usd
+    else:
+        need, rule = spec.min_order_size * basis, "the room left allows the coin's smallest order"
+    return {"code": decided, "rule": rule, "limit_key": key, "limit": limit, "cap": float(room),
+            "measured": float(need), "unit": "usd"}
+
+
 def _buy_checked(a, d, now, cfg, limits, ledger, state):
     r = Reasons()
     dd, derr = None, None
@@ -672,8 +749,11 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
                                     max_position_pct=float(Decimal(str(cfg.max_position_pct)) * f))
     qty, decided = dec.size_order(basis, dd.stop, state.equity, state.cash, sized_cfg, spec)
     if qty <= 0:
+        fact = _size_fact(decided, basis, dd.stop, state, cfg, sized_cfg, spec)
+        if fact:
+            r.sized(dd.symbol, "buy", 0.0, float(basis))
         r.add(decided, f"sizing gives no order ({decided}): risk ${state.risk_usd:.2f}, cap "
-                       f"${state.max_position_usd:.2f}, cash ${state.cash:.2f}, basis {basis}, stop {dd.stop}")
+                       f"${state.max_position_usd:.2f}, cash ${state.cash:.2f}, basis {basis}, stop {dd.stop}", fact)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
     gs = _gov_state(state)
@@ -681,8 +761,8 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
              "est_price": float(basis), "order_type": "market", "stop_price": float(dd.stop)}
     verdict = governor.check(order, gs, limits)
     if not verdict.allowed:
-        for w in verdict.reasons:
-            r.add("governor", w)
+        r.sized(dd.symbol, "buy", order["qty"], order["est_price"])
+        r.governor(verdict)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
     coid = f"{cfg.client_order_id_prefix}{state.session_date}-{state.trades_today + 1}-{uuid.uuid4().hex[:8]}"
@@ -1200,6 +1280,72 @@ def _refresh(a, d):
     return out, 1 if missing or probe_loud or not final.ok else 0
 
 
+# ---- hold add --------------------------------------------------------------------------------------------------------------
+
+HOLD_MSG = "agent_hold"
+
+
+def _hold_refusal(r, now, symbol):
+    """A refused hold writes nothing (spec 42, A9): the ledger cannot fill with them. Only the answer is printed."""
+    return {"command": "hold", "outcome": "refused", "sent": False, "written": False, "record_written": False,
+            "symbol": symbol, "reasons": r.messages, "codes": r.codes, "fetched_at": _stamp(now)}, 1
+
+
+def _hold_add(a, d):
+    """Write one agent_hold note for a coin the pot holds, on a cap. No broker, no request, no order."""
+    now = d.now()
+    r = Reasons()
+    cfg, _limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r.add("config_unreadable", cfg_err)
+        return _hold_refusal(r, now, a.symbol)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no hold note")
+        return _hold_refusal(r, now, a.symbol)
+    ledger = Ledger(a.ledger)
+    inputs = [{"kind": k, "ref": ref, "time": t} for k, ref, t in a.input]
+    try:
+        dec.parse_hold({"symbol": a.symbol, "reason": a.reason, "inputs": inputs, "written_at": _stamp(now)}, now)
+    except dec.DecisionError as e:
+        for p in e.problems:
+            r.add("decision_invalid", p)
+    if now.astimezone(UTC).time() >= cfg.flat_from:
+        r.add("flatten_hold", f"from {cfg.flat_from:%H:%M} UTC the flatten job holds the ledger: no hold note")
+    pos = state.positions_by_symbol().get(a.symbol)
+    if pos is None:
+        r.add("not_held", f"the pot holds no {a.symbol}: nothing to hold")
+    notes = [rec for rec in ledger if rec["kind"] == "note" and rec["payload"].get("msg") == HOLD_MSG
+             and rec["payload"].get("broker") == cfg.broker]
+    today = state.session_date
+    used = sum(1 for rec in notes if datetime.fromisoformat(rec["ts_utc"]).astimezone(UTC).date().isoformat() == today)
+    if used >= cfg.hold_notes_per_session:
+        r.add("hold_cap", f"{used} hold notes are written today; the session may write {cfg.hold_notes_per_session}")
+    last = None
+    for rec in notes:
+        p = rec["payload"]
+        if p.get("symbol") == a.symbol and isinstance(p.get("at"), str):
+            try:
+                t = datetime.fromisoformat(p["at"].replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            last = t if last is None or t > last else last
+    if last is not None and now - last < timedelta(minutes=cfg.hold_gap_minutes):
+        r.add("hold_gap", f"the last hold note for {a.symbol} is {int((now - last).total_seconds() // 60)} minutes "
+                          f"old; the gap is {cfg.hold_gap_minutes} minutes")
+    if r:
+        return _hold_refusal(r, now, a.symbol)
+    qty = _plain(pos.qty)
+    payload = {"msg": HOLD_MSG, "source": SOURCE, "broker": cfg.broker, "symbol": a.symbol, "qty_held": qty,
+               "reason": a.reason, "inputs": inputs, "at": _stamp(now)}
+    if not _write(ledger, "note", payload, a.ledger):
+        r.add("ledger_write_failed", "the hold note could not be written to the ledger")
+        return _hold_refusal(r, now, a.symbol)
+    return {"command": "hold", "outcome": "recorded", "sent": False, "written": True, "symbol": a.symbol,
+            "qty_held": qty, "holds_today": used + 1, "holds_left": cfg.hold_notes_per_session - used - 1,
+            "at": payload["at"], "reasons": [], "codes": [], "fetched_at": _stamp(now)}, 0
+
+
 # ---- candidates add --------------------------------------------------------------------------------------------------------
 
 def _candidates_add(a, d):
@@ -1236,9 +1382,33 @@ def _candidates_add(a, d):
             "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
 
 
+# ---- departures add --------------------------------------------------------------------------------------------------------
+
+def _departures_add(a, d):
+    """Append one departure record. Touches no broker, key, ledger, config, pot or limit, and is never a reason to hold
+    an order up. Logging a departure is not permission for it."""
+    now = d.now()
+    fail = {"command": "departures", "outcome": "invalid", "error": "departure_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        record = cdepartures.build(_stamp(now), a.step, a.did, a.why)
+    except cdepartures.DepartureError as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = cdepartures.append(record, d.departures_dir or cdepartures.DEPARTURES_DIR, record["time"][:10])
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "departures", "outcome": "recorded", "written": True, "file": shown, "lines": 1,
+            "step": a.step, "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "candidates"))
+@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "hold", "candidates", "departures"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
@@ -1246,7 +1416,7 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell-target": _sell_target,
-                   "candidates": _candidates_add}[a.command]
+                   "hold": _hold_add, "candidates": _candidates_add, "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2
