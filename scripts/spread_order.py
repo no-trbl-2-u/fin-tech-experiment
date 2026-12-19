@@ -47,6 +47,12 @@ from the same quotes; it ends on the first marks note at or after `guard_from` o
 guard closes a real unit then) or on any later day, and that note's entry carries `ended` true and `ended_reason`
 `exit_by`: its value is the closing mark. `--dry` keeps no shadow unit. scripts/spread_whatif.py replays them.
 
+Spec 42. A refusal over a number also carries `facts` (code, rule, limit_key, limit, cap, measured, unit: the check's
+own figures against the limit read from config/options_spread.yaml, and the governor's facts) and `order_size` (the unit
+key, open or close, contracts, net price, most possible loss); a refusal for any other cause carries neither. A close
+and the dry run of a close carry `why` (target, stop, exit_by or early, worked out from the unit's due list). Added
+fields only: reasons, codes, the checks and what is sent are as before.
+
 Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or a
 failure; 2 a usage error or an unexpected error. Output is one JSON object on stdout. A client exception is named by its
 type only; keys are never read here, put in a record or printed. There is no option for an account, an endpoint or real
@@ -56,6 +62,7 @@ import argparse
 import dataclasses
 import json
 import os
+import statistics
 import sys
 import time
 import uuid
@@ -217,9 +224,25 @@ class Reasons:
 
     def __init__(self):
         self.items = []
+        self.facts = []          # spec 42: what the numeric checks measured (engine.governor.Decision.facts shape)
+        self.order_size = None   # spec 42: the order the refusal was about, written beside the facts
 
-    def add(self, code, message):
+    def add(self, code, message, fact=None):
         self.items.append((code, message))
+        if fact is not None:
+            self.facts.append(dict(fact))
+
+    def sized(self, symbol, side, qty, est_price, notional_usd):
+        """Say what order the numeric checks were about: the unit key, open or close, the contracts, the net price
+        and the most possible loss."""
+        self.order_size = {"symbol": symbol, "side": side, "qty": qty, "est_price": est_price,
+                           "notional_usd": notional_usd}
+
+    def governor(self, verdict):
+        """The governor's reasons, each as code governor, and the governor's own facts beside them."""
+        for why in verdict.reasons:
+            self.add("governor", why)
+        self.facts.extend(dict(f) for f in verdict.facts)
 
     def __bool__(self):
         return bool(self.items)
@@ -259,6 +282,9 @@ def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
     if decision is None and getattr(err, "text", None) is not None:
         payload["decision_text"] = err.text
     payload.update({k: v for k, v in extra.items() if k in ("unit", "qty", "limit_net", "client_order_id", "quotes", "reconcile")})
+    if reasons.facts:                       # spec 42: only a refusal over a number carries facts and the order's size
+        payload["facts"] = list(reasons.facts)
+        payload["order_size"] = reasons.order_size
     written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
     res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
            "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
@@ -563,15 +589,121 @@ def _entries_blocked(state):
     return (not state.ok) or state.halt_latched or state.stop_today
 
 
+# ---- spec 42: what a refusal's numeric checks measured -------------------------------------------------------------------
+# Every limit is read from the SpreadConfig (config/options_spread.yaml) or the limits the governor was handed; a
+# number is only ever a variable the check already compares. A fact that cannot be built is None: a refusal is never
+# blocked or changed by its facts.
+
+def _f(x):
+    return None if x is None else float(x)
+
+
+def _fact(code, rule, limit_key=None, limit=None, cap=None, measured=None, unit="count"):
+    return {"code": code, "rule": rule, "limit_key": limit_key, "limit": _f(limit), "cap": _f(cap),
+            "measured": _f(measured), "unit": unit}
+
+
+def _sized(r, dd, qty):
+    """The order the open's checks were about: contracts sized so far (0 before sizing) and their most possible loss."""
+    r.sized(dd.key, "open", qty, _f(dd.limit_net), _f(qty * dd.max_loss_per_contract))
+
+
+def _zero_qty_facts(dd, state, cfg, factor):
+    """One fact for each of the three rooms that is smaller than one contract's most possible loss (size_spread's
+    own comparison): the room is the cap, the contract's loss the measured value."""
+    per, eq = dd.max_loss_per_contract, _dec(state.equity)
+    note = " (halved under de-risk)" if state.derisk else ""
+    rooms = (("spread_max_loss_pct", cfg.spread_max_loss_pct, eq * _dec(cfg.spread_max_loss_pct) / 100 * factor,
+              "one contract's most possible loss within spread_max_loss_pct of equity"),
+             ("spread_open_risk_pct", cfg.spread_open_risk_pct,
+              eq * _dec(cfg.spread_open_risk_pct) / 100 * factor - _dec(state.open_spread_risk_usd),
+              "one contract's most possible loss within the open-risk room, spread_open_risk_pct of equity less the "
+              "open spreads' risk"),
+             (None, None, _dec(state.free_cash), "one contract's most possible loss within the pot's free cash"))
+    return [_fact("zero_qty", rule + note, key, limit, room, per, "usd") for key, limit, room, rule in rooms if room < per]
+
+
+def _latch_facts(state, cfg):
+    out = []
+    if state.halt_latched:
+        out.append(_fact("latch", "no new spread while the drawdown or assignment halt is latched"))
+    if state.stop_today:
+        out.append(_fact("latch", "no new spread once today's loss reaches daily_loss_stop_pct of equity",
+                         "daily_loss_stop_pct", cfg.daily_loss_stop_pct,
+                         _dec(state.equity) * _dec(cfg.daily_loss_stop_pct) / 100, state.loss_today, "usd"))
+    return out
+
+
+def _leg_facts(cfg, code, which, q, oi, now):
+    """The fact of one leg's numeric code, or None (a missing or crossed quote has no number)."""
+    try:
+        if code == qmod.QUOTE_STALE:
+            return _fact(code, f"the {which} leg's quote is no older than max_quote_age_s", "max_quote_age_s",
+                         cfg.max_quote_age_s, cfg.max_quote_age_s, (now.astimezone(UTC) - q.at).total_seconds())
+        if code == qmod.LEG_TOO_WIDE:
+            allowed = max(_dec(cfg.max_leg_width_frac) * q.mid, _dec(cfg.max_leg_width_usd))
+            return _fact(code, f"the {which} leg's bid-ask width is within the larger of max_leg_width_frac of its mid "
+                               "and max_leg_width_usd", "max_leg_width_frac", cfg.max_leg_width_frac, allowed,
+                         q.ask - q.bid, "usd")
+        if code == qmod.OPEN_INTEREST_LOW:
+            return _fact(code, f"the {which} leg's open interest is at least min_open_interest", "min_open_interest",
+                         cfg.min_open_interest, cfg.min_open_interest, oi)
+    except Exception:
+        return None
+    return None
+
+
+def _net_facts(cfg, code, dd, nq):
+    try:
+        if code == qmod.PRICE_MOVED:
+            room = _dec(cfg.max_price_move_frac) * nq.width
+            cap = dd.limit_net + room if dd.kind == "debit" else dd.limit_net - room
+            return _fact(code, "the net mid has moved from the decision's limit by no more than max_price_move_frac "
+                               "of the width", "max_price_move_frac", cfg.max_price_move_frac, cap, nq.net_mid, "usd")
+        if code == qmod.NET_OUT_OF_BOUNDS:
+            return _fact(code, "the net mid is above 0 and below the width", None, None, nq.width, nq.net_mid, "usd")
+    except Exception:
+        return None
+    return None
+
+
+def _floor_measures(bars):
+    """{last_close, median_dollar_volume} of the last daily bars, as stock_floor_reasons reads them; None when the
+    bars cannot be read."""
+    try:
+        last = list(bars)[-qmod.HISTORY:]
+        closes = [qmod._dec(qmod._get(b, "close")) for b in last]
+        vols = [qmod._dec(qmod._get(b, "volume")) for b in last]
+        return {"last_close": float(closes[-1]),
+                "median_dollar_volume": float(statistics.median(c * v for c, v in zip(closes, vols)))}
+    except Exception:
+        return None
+
+
+def _floor_facts(cfg, code, bars):
+    m = _floor_measures(bars)
+    if m is None:
+        return None
+    if code == qmod.STOCK_PRICE_LOW:
+        return _fact(code, "the stock's last close is at least min_stock_price", "min_stock_price",
+                     cfg.min_stock_price, cfg.min_stock_price, m["last_close"], "usd")
+    if code == qmod.STOCK_VOLUME_LOW:
+        return _fact(code, "the stock's median dollar volume is at least min_stock_dollar_volume",
+                     "min_stock_dollar_volume", cfg.min_stock_dollar_volume, cfg.min_stock_dollar_volume,
+                     m["median_dollar_volume"], "usd")
+    return None
+
+
 # ---- open ------------------------------------------------------------------------------------------------------------------
 
 def _check_pot(state, cfg, reasons):
+    facts = _latch_facts(state, cfg)
     if state.halt_latched:
         reasons.add("latch", "the drawdown halt (or an assignment halt) is latched: no new spread until the owner "
-                             "clears it")
+                             "clears it", facts.pop(0))
     if state.stop_today:
         reasons.add("latch", f"daily_loss_stop: today's loss of ${state.loss_today:.2f} is at the limit "
-                             f"({cfg.daily_loss_stop_pct:g}% of equity); no new spread today")
+                             f"({cfg.daily_loss_stop_pct:g}% of equity); no new spread today", facts.pop(0))
 
 
 def _check_legs(d, cfg, dd, now, reasons):
@@ -598,7 +730,7 @@ def _check_legs(d, cfg, dd, now, reasons):
         if oi_err:
             codes = [c for c in codes if c != qmod.OPEN_INTEREST_LOW]
         for c in codes:
-            reasons.add(c, f"{which} leg {sym}")
+            reasons.add(c, f"{which} leg {sym}", _leg_facts(cfg, c, which, q, oi, now))
         legs[which] = q
         facts[which] = {"symbol": sym, "open_interest": oi,
                         "quote": None if q is None else {"bid": _plain(q.bid), "ask": _plain(q.ask),
@@ -610,7 +742,7 @@ def _check_legs(d, cfg, dd, now, reasons):
                         "width": _plain(nq.width)}
         for c in qmod.net_reasons(cfg, dd.kind, dd.limit_net, legs["long"], legs["short"], dd.width):
             reasons.add(c, f"the net mid {_plain(nq.net_mid)} against the limit {dd.limit_net} and the width "
-                           f"{dd.width}")
+                           f"{dd.width}", _net_facts(cfg, c, dd, nq))
     if dd.underlying not in cfg.etfs:
         try:
             bars = d.daily_bars(dd.underlying, now)
@@ -618,7 +750,7 @@ def _check_legs(d, cfg, dd, now, reasons):
             reasons.add("bars_unavailable", f"no daily bars for {dd.underlying} ({type(e).__name__})")
         else:
             for c in qmod.stock_floor_reasons(cfg, dd.underlying, bars):
-                reasons.add(c, f"{dd.underlying} fails the stock floor")
+                reasons.add(c, f"{dd.underlying} fails the stock floor", _floor_facts(cfg, c, bars))
     return facts
 
 
@@ -706,6 +838,8 @@ def _open_checked(a, d, now, cfg, limits, ledger, state):
         derr = e
         for p in e.problems:
             r.add("decision_invalid", p)
+    if dd is not None:
+        _sized(r, dd, 0)                      # spec 42: the order the numeric checks below are about
     info, merr = _market(d, now)
     if _market_open(info, merr, now, r) and not cfg.in_session(now.astimezone(NY).time()):
         r.add("outside_session", f"it is {now.astimezone(NY):%H:%M:%S} New York; orders run from "
@@ -716,23 +850,26 @@ def _open_checked(a, d, now, cfg, limits, ledger, state):
             r.add("already_held", f"{dd.key} is already held: a unit is never added to")
         elif any(p.unit == dd.key for p in state.pending):
             r.add("already_held", f"{dd.key} has an opening order that is not final")
-    latch_items = None
+    latch = None
     if r and dd is not None and r.codes == ["latch"]:
         # refused only for a latch: read the rest (the exit date, the quotes, the floor) so that, if all is well, the
         # decision is kept as a shadow unit with a price. A failure there is a plain refusal, the latch included.
-        latch_items, r = r.items, Reasons()
+        latch, r = r, Reasons()
+        _sized(r, dd, 0)
     elif r:
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, err=derr)
 
     _check_exit_by(d, dd, now, r)
     facts = _check_legs(d, cfg, dd, now, r)
     if r:
-        r.items = (latch_items or []) + r.items
+        if latch is not None:
+            r.items, r.facts = latch.items + r.items, latch.facts + r.facts
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts)
-    if latch_items is not None:
-        r.items = latch_items
+    if latch is not None:
+        r.items, r.facts = latch.items, latch.facts
         qty = dec.size_spread(dd, state.equity, state.open_spread_risk_usd, state.free_cash, cfg,
                               float(_factor(limits, state)))
+        _sized(r, dd, qty)
         return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, qty)
 
     f = _factor(limits, state)
@@ -742,13 +879,14 @@ def _open_checked(a, d, now, cfg, limits, ledger, state):
                           f"${dd.max_loss_per_contract}, equity ${state.equity:.2f}, open risk "
                           f"${state.open_spread_risk_usd:.2f}, free cash ${state.free_cash:.2f}"
                           + (" (rooms halved under de-risk)" if state.derisk else ""))
+        r.facts.extend(_zero_qty_facts(dd, state, cfg, f))
         return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, 0)
 
     gs = state.governor_state()
     verdict = governor.check_spread(dd.order(qty, "open"), gs, limits)
     if not verdict.allowed:
-        for w in verdict.reasons:
-            r.add("governor", w)
+        _sized(r, dd, qty)
+        r.governor(verdict)
         if all(any(m in w for m in LIMIT_REASONS) for w in verdict.reasons):
             return _limit_refusal(a, ledger, cfg, state, now, r, dd, facts, qty)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd, quotes=facts, qty=qty)
@@ -935,8 +1073,8 @@ def _close_checked(a, d, now, cfg, limits, ledger, state):
         net_side=u.net_side, limit_net=float(limit), intent="close", coid=coid, max_loss_usd=float(per_unit))
     verdict = governor.check_spread(so.to_governor(), gs, limits)
     if not verdict.allowed:
-        for w in verdict.reasons:
-            r.add("governor", w)
+        r.sized(u.key, "close", qty, float(limit), float(per_unit))
+        r.governor(verdict)
         return _refusal(a, ledger, cfg.broker, r, now, unit=a.unit, qty=qty, limit_net=float(limit))
     shown = {"command": "close", "dry": bool(a.dry), "unit": u.key, "client_order_id": coid, "kind": u.net_side,
              "qty": qty, "limit_net": limit, "mark": u.last_mark, "reason": a.reason, "fetched_at": _stamp(now)}
