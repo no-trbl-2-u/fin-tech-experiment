@@ -1895,3 +1895,57 @@ def test_osp_weekly_the_reader_opens_nothing_for_writing(tmp_path):
     called = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
               for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call)}
     assert not called & {"open", "write_text", "write_bytes", "mkdir", "unlink", "rename"}
+
+
+# ---- plan 40, chunk 40.?model-from-trace (A?model-from-trace): an unknown model is read from the day's trace ----------------------
+
+def _stamp(**kw):
+    return {**FXS["stamp"], **kw}
+
+
+def _trace_with(tokens, status="ok"):
+    return {**FXS["trace"], "status": status, "reason": None if status == "ok" else "no transcript", "tokens": tokens}
+
+
+def _tok(out):
+    return {"in": 1, "out": out, "cache_read": 0, "cache_written": 0}
+
+
+def test_model_from_trace_takes_the_model_with_the_most_output_tokens():
+    f = analytics_blocks.model_from_trace
+    assert f(_trace_with({"m-a": _tok(10), "m-b": _tok(500), "m-c": _tok(499)})) == "m-b"
+    assert f(_trace_with({"m-b": _tok(7), "m-a": _tok(7)})) == "m-a"                       # a tie: the name that sorts first
+    assert f(_trace_with({"m-a": _tok(0)})) is None and f(_trace_with({})) is None
+    assert f(_trace_with({"m-a": _tok(9)}, status="no_record")) is None and f(None) is None
+
+
+def test_what_changed_uses_the_trace_model_for_an_unknown_stamp_and_says_so():
+    stamps = {"2026-12-08": _stamp(model="unknown"), "2026-12-09": _stamp(model="unknown")}
+    traces = {"2026-12-08": _trace_with({"m-a": _tok(900), "m-b": _tok(5)}),
+              "2026-12-09": _trace_with({"m-a": _tok(1), "m-b": _tok(80)})}
+    w, _ = analytics_blocks.what_changed_block(stamps, "why", traces)
+    assert w["models"] == ["m-a", "m-b"] and w["model_from_trace"] == ["2026-12-08", "2026-12-09"]
+    (c,) = w["changes"]
+    assert (c["what"], c["before"], c["after"], c["model_from_trace"]) == ("model", "m-a", "m-b", ["2026-12-08", "2026-12-09"])
+    assert w["model_changes"] == 1 and "model from the trace" in w["note"].lower()
+
+
+def test_what_changed_keeps_unknown_when_the_day_has_no_usable_trace_and_a_named_model_is_never_replaced():
+    stamps = {"2026-12-08": _stamp(model="unknown"), "2026-12-09": _stamp(model="model-x")}
+    traces = {"2026-12-08": _trace_with({"m-a": _tok(9)}, status="no_record"),
+              "2026-12-09": _trace_with({"m-z": _tok(9)})}
+    w, _ = analytics_blocks.what_changed_block(stamps, "why", traces)
+    assert w["models"] == ["model-x", "unknown"] and w["model_from_trace"] == []
+    assert "from the trace" not in w["note"].lower()
+    w2, _ = analytics_blocks.what_changed_block(stamps, "why")
+    assert w2 == w
+
+
+def test_the_weekly_file_says_model_from_the_trace_for_the_stock_week(tmp_path):
+    opts = records(tmp_path)
+    for d in ("2026-12-08", "2026-12-09"):
+        _w(tmp_path / "stamps" / f"{d}.json", json.dumps(_stamp(model="unknown")))
+    _w(tmp_path / "traces" / "2026-12-08.json", json.dumps(_trace_with({"m-a": _tok(30), "m-b": _tok(3)})))
+    w = stock_ana(tmp_path, *opts)["what_changed"]
+    assert w["models"] == ["m-a", "unknown"] and w["model_from_trace"] == ["2026-12-08"]
+    assert w["model_changes"] == 1
