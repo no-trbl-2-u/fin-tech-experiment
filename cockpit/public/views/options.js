@@ -168,6 +168,64 @@
     return ui.card(state, { names: ["ledger-options"], title: "Orders and refusals on the pot’s ledger · times UTC", label: LEDGER, lastLineAt: X.ledger.lastRecordAt, body: body, cls: "bare feed", attrs: ' data-feed="' + T + '"' });
   }
 
+  /** "Unit value over time": the value a share of each held unit at each `marks` note of the ledger (a record value, the basis it was read on), one line for each
+   *  unit; a shadow unit (a refusal kept for what it would have made) is drawn apart in the shadow line and marked hypothetical. */
+  function marksHistory(state) {
+    var X = state.tracks[T], R = X.records, body, held = {};
+    (X.units || []).forEach(function (u) { held[u.key] = true; });
+    var rows = [];
+    if (R) {
+      Object.keys(R.marks.units).sort().forEach(function (k) { rows.push({ key: k, shadow: false, pts: R.marks.units[k], held: !!held[k] }); });
+      Object.keys(R.marks.shadow).sort().forEach(function (k) { rows.push({ key: k, shadow: true, pts: R.marks.shadow[k], held: false }); });
+    }
+    rows = rows.filter(function (r) { return r.pts.length; });
+    if (!X.ledger.ready || !rows.length) body = "<p>" + ui.none() + "</p>";
+    else {
+      var series = rows.map(function (r, i) {
+        return { key: (r.shadow ? "shadow:" : "unit:") + r.key, cls: r.shadow ? "shadow" : "options u" + (i % 4), points: r.pts.map(function (p) { return { x: p.ms, y: p.value }; }) };
+      });
+      var xs = [], days = {};
+      rows.forEach(function (r) { r.pts.forEach(function (p) { xs.push(p.ms); }); });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), ticks = [];
+      xs.sort(function (a, b) { return a - b; }).forEach(function (x) { var d = new Date(x).toISOString().slice(5, 10); if (!days[d]) { days[d] = 1; ticks.push({ x: x, label: d }); } });
+      body = '<div class="chw" data-chart-track="marks-history">' + chart.render({
+        id: "marks." + T, width: Math.max(280, 1100 - 32), height: 200, zero: false, series: series, xTicks: ticks, x: { from: x0, to: x1 === x0 ? x0 + 1 : x1 },
+        yFmt: function (v) { return ui.price(v); }, ariaLabel: "Value of each spread a share at each mark the options trader wrote, by time", layers: {}
+      }) + "</div>" + '<div class="mh-key">' + rows.map(function (r, i) {
+        var last = r.pts[r.pts.length - 1];
+        return '<div class="mh-row" data-mh-unit="' + esc(r.key) + '" data-mh-shadow="' + r.shadow + '"><i class="mh-sw ' + (r.shadow ? "shadow" : "options u" + (i % 4)) + '" aria-hidden="true"></i><span>' + esc(core.unitWords(r.key)) +
+          (r.shadow ? ' <span class="sub">hypothetical, no order</span>' : r.held ? "" : ' <span class="sub">closed</span>') + '</span><b>' + esc(ui.price(last.value)) + '</b><span class="sub">' +
+          esc(last.basis || ui.NONE) + " · " + esc(ui.stampUtc(last.at) || ui.NONE) + " · " + r.pts.length + " mark" + (r.pts.length === 1 ? "" : "s") + "</span></div>";
+      }).join("") + "</div>" +
+        '<p class="sub">Each point is the value a share the options trader wrote to its ledger (basis quote, or stale when the quote was old); nothing is drawn between marks that was not on record.</p>';
+    }
+    return ui.card(state, { names: ["ledger-options"], title: "Unit value over time · UTC", label: LEDGER, lastLineAt: X.ledger.lastRecordAt, body: body, cls: "daychart markshist", attrs: ' data-marks-history="' + T + '"' });
+  }
+
+  /** "Guard runs and latches": each `guard_run` note (the close guard's pass: what was due, closed, left open, the codes and its outcome) as a button that opens
+   *  the sheet, then each latch note (the halt that an assignment, exercise or expiry, or the drawdown, set, and the owner's clear). */
+  function guardCard(state) {
+    var X = state.tracks[T], R = X.records, body;
+    if (!X.ledger.ready) body = "<p>" + ui.none() + "</p>";
+    else {
+      var runs = (R ? R.guardRuns : []).slice().reverse(), lat = R ? R.latches.slice().reverse() : [];
+      body = runs.length ? '<div class="grid g2 decs" data-guard-runs="' + runs.length + '">' + runs.map(function (e) {
+        var g = e.records.note.payload, n = function (a) { return Array.isArray(a) ? a.length : 0; }, bad = g.outcome !== "ok";
+        return '<button type="button" class="card dec tap" data-event-id="' + esc(e.id) + '" data-event-kind="guard" data-track="' + T + '" data-guard-date="' + esc(g.date || "") + '" aria-label="' + esc("Guard run " + (g.date || "") + ", " + (ui.stampUtc(e.at) || "")) + '">' +
+          '<span class="v' + (bad ? " no" : "") + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (bad ? ui.ICON.no : ui.ICON.ok) + '"/></svg></span><span class="dx"><b>Guard run ' + esc(g.date || ui.NONE) + '</b><span class="sub">' + esc(ui.stampUtc(e.at) || ui.NONE) + "</span>" +
+          '<span class="why">' + (g.outcome ? recText(g.outcome) : esc(ui.NONE)) + "</span>" +
+          '<span class="sub">due ' + n(g.due) + " · closed " + n(g.closed) + " · left open " + (n(g.skipped) + n(g.pending)) + " · assignments " + n(g.assignments) + (g.activities_read === false ? " · activities not read" : "") + "</span>" +
+          '<span class="sub">codes: ' + (Array.isArray(g.codes) && g.codes.length ? g.codes.map(recText).join(", ") : esc(ui.NONE)) + "</span></span>" + ui.icon("next") + "</button>";
+      }).join("") + "</div>" : "<p>No guard run on record</p>";
+      body += lat.length ? '<div class="latches" data-latches="' + lat.length + '">' + lat.map(function (l) {
+        var asg = R.assignments.filter(function (a) { return a.seq < l.seq; }).slice(-1)[0];
+        return '<p class="sub" data-latch="' + esc(l.latch || "") + '" data-state="' + (l.set ? "set" : "cleared") + '">' + (l.set ? "Latched" : "Cleared") + " " + (l.latch ? recText(l.latch) : esc(ui.NONE)) + " at " + esc(ui.stampUtc(l.at) || ui.NONE) + ": " +
+          (l.why ? recText(l.why) : esc(ui.NO_REASON)) + (l.set && asg ? ' <button type="button" class="chip tap" data-event-id="' + esc(asg.id) + '" data-event-kind="assignment" data-track="' + T + '">the assignment seen</button>' : "") + "</p>";
+      }).join("") + "</div>" : "";
+    }
+    return ui.card(state, { names: ["ledger-options"], title: "Guard runs and latches · times UTC", label: LEDGER, lastLineAt: X.ledger.lastRecordAt, body: body, cls: "bare feed guard", attrs: ' data-guard="' + T + '"' });
+  }
+
   function tape(state) {
     var rows = state.tracks[T].tape.slice(0, 20);
     var body = rows.length ? '<div class="tape" data-tape="' + T + '">' + rows.map(function (r) { return ui.tapeRow(r); }).join("") + "</div>" : "<p>" + ui.none() + "</p>";
@@ -175,9 +233,9 @@
   }
 
   function render(state, ctx) {
-    return hero(state) + dayChart(state, ctx) + parts(state) +
+    return hero(state) + dayChart(state, ctx) + marksHistory(state) + parts(state) +
       '<section class="grid g2">' + units(state) + room(state) + "</section>" +
-      limitsCard(state) + feed(state) + tape(state);
+      limitsCard(state) + guardCard(state) + feed(state) + tape(state);
   }
 
   return { name: "options", hashes: ["options"], tab: "overview", render: render };
