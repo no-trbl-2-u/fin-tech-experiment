@@ -364,6 +364,18 @@ def _json_safe(v):
     return repr(v)
 
 
+WHY_KEYS = ("kind", "rule", "at", "stop_price", "parent_client_order_id", "source")
+
+
+def _why_field(why):
+    """The `why` an exit's order record carries (spec 42, A6): the six keys of the spec, each made safe for the
+    ledger, or None when the caller gave none (or not a dict): the record is then the one written before. A
+    reason never decides whether an order goes, so a bad one is dropped, not refused."""
+    if not isinstance(why, dict):
+        return None
+    return {k: _json_safe(why.get(k)) for k in WHY_KEYS}
+
+
 def _safe_order(symbol, side, qty, est_price, asset_class="us_equity"):
     """An Order for a refusal record whatever the caller passed: nothing the ledger cannot write."""
     return Order(symbol=_json_safe(symbol), side=_json_safe(side), qty=_json_safe(qty),
@@ -737,7 +749,7 @@ class AlpacaPaperBroker:
         self._ledger.append("refusal", p)
         return Rejection(source, tuple(reasons))
 
-    def submit(self, order, client_order_id=None):
+    def submit(self, order, client_order_id=None, why=None):
         if client_order_id is not None and not (isinstance(client_order_id, str)
                                                 and 0 < len(client_order_id) <= MAX_COID_LEN):
             return self._refuse("broker", ["client_order_id must be a string of 1 to 128 characters"], order)
@@ -763,6 +775,8 @@ class AlpacaPaperBroker:
             return self._refuse("governor", decision.reasons, order)
         coid = str(uuid.uuid4()) if client_order_id is None else client_order_id
         sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
+        if (why_field := _why_field(why)) is not None:     # spec 42 (A6): the exit reason, on the order record
+            sent["why"] = why_field
         self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker,
                                       "client_order_id": coid, **sent})
         try:   # building the request sends nothing: a failure here is a plain refusal
@@ -1255,11 +1269,14 @@ class AlpacaPaperBroker:
                 pass
         return CancelResult(ok, order_id, owner, result, () if ok else (result,))
 
-    def sell_by_prefix(self, symbol, qty, est_price, client_order_id, prefix, now=None):
+    def sell_by_prefix(self, symbol, qty, est_price, client_order_id, prefix, now=None, why=None):
         """Sell whole shares of a prefix position as a plain market sell with the caller's prefixed
         client_order_id (for the flatten job). Refuses (a "refusal" record, nothing sent) a qty above the
         prefix's net position in the symbol, whatever else the account holds. Goes through submit(), so the
-        governor, the stop flag and the ledger apply. AdapterError when positions cannot be read."""
+        governor, the stop flag and the ledger apply. AdapterError when positions cannot be read. `why` (spec 42,
+        A6) is the exit's reason, written on the "order" record when one is written; none, and the record is as
+        before."""
+        exit_why = why                    # `why` is reused below for the reasons of a refusal
         pre = _safe_order(symbol, "sell", qty, est_price)
         reasons = []
         why = _prefix_reason(prefix)
@@ -1280,7 +1297,10 @@ class AlpacaPaperBroker:
                 reasons.append(f"qty exceeds the prefix's net position in {symbol} ({held:g})")
         if reasons:
             return self._refuse("broker", reasons, pre, coid)
-        return self.submit(Order(symbol, "sell", int(qty), float(est_price)), client_order_id=client_order_id)
+        if exit_why is None:
+            return self.submit(Order(symbol, "sell", int(qty), float(est_price)), client_order_id=client_order_id)
+        return self.submit(Order(symbol, "sell", int(qty), float(est_price)), client_order_id=client_order_id,
+                           why=exit_why)
 
     # -- crypto (spec 37, chunk 37.5) ---------------------------------------------------------------------
     # Crypto orders are market, or stop_limit for the resting stop; gtc only; fractional qty sent as a string;
@@ -1416,11 +1436,14 @@ class AlpacaPaperBroker:
         sent = {"sent_as": "qty", "type": "limit", "qty_str": _plain(d), "limit_price": _plain(lp), "probe": True}
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid, limit_price=lp), sent)
 
-    def submit_crypto_stop_limit_sell(self, symbol, qty, stop_price, limit_price, client_order_id, max_qty=None):
+    def submit_crypto_stop_limit_sell(self, symbol, qty, stop_price, limit_price, client_order_id, max_qty=None,
+                                      why=None):
         """A resting crypto stop-limit sell, gtc. Refuses (a "refusal" record, nothing sent) a non-crypto symbol,
         qty <= 0, a stop or limit that is not a positive number, limit_price above stop_price, and, with max_qty,
         a qty above it. Bypasses the governor and the STOP flag (it only reduces risk). Ledger "order" record:
-        sent_as "stop_limit" with stop_price, limit_price, qty_str. Returns Pending, Fill or Rejection."""
+        sent_as "stop_limit" with stop_price, limit_price, qty_str, and `why` when given (spec 42, A6). Returns
+        Pending, Fill or Rejection."""
+        exit_why = why                    # `why` is reused below for the reasons of a refusal
         pre = _safe_order(symbol, "sell", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
         coid = client_order_id if isinstance(client_order_id, str) else None
         d, reasons = self._crypto_checks(symbol, qty, client_order_id)
@@ -1438,12 +1461,15 @@ class AlpacaPaperBroker:
         order = Order(symbol, "sell", float(d), float(sp), asset_class="crypto", order_type="stop_limit")
         sent = {"sent_as": "stop_limit", "type": "stop_limit", "qty_str": _plain(d),
                 "stop_price": _plain(sp), "limit_price": _plain(lp)}
+        if (why_field := _why_field(exit_why)) is not None:
+            sent["why"] = why_field
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "sell", d, coid, sp, lp), sent)
 
-    def submit_crypto_market_sell(self, symbol, qty, client_order_id, max_qty=None):
+    def submit_crypto_market_sell(self, symbol, qty, client_order_id, max_qty=None, why=None):
         """A crypto market sell, gtc (the target sell and the flatten). Same refusals as the stop-limit sell
         (symbol, qty, max_qty), no prices. Bypasses the governor and the STOP flag (it only reduces risk).
-        Ledger "order" record: sent_as "qty", type "market", qty_str. Returns Pending, Fill or Rejection."""
+        Ledger "order" record: sent_as "qty", type "market", qty_str, and `why` when given (spec 42, A6).
+        Returns Pending, Fill or Rejection."""
         pre = _safe_order(symbol, "sell", _json_safe(qty if isinstance(qty, (int, str)) else None), None, "crypto")
         coid = client_order_id if isinstance(client_order_id, str) else None
         d, reasons = self._crypto_checks(symbol, qty, client_order_id)
@@ -1452,6 +1478,8 @@ class AlpacaPaperBroker:
             return self._refuse("broker", reasons, pre, coid)
         order = Order(symbol, "sell", float(d), None, asset_class="crypto")
         sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
+        if (why_field := _why_field(why)) is not None:
+            sent["why"] = why_field
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "sell", d, coid), sent)
 
     @staticmethod
