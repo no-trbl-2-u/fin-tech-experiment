@@ -1,0 +1,2 @@
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 2, "seen_utc": "2026-12-19T20:29:42Z", "symbol": "BTC/USD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 1, "seen_utc": "2026-12-19T20:29:42Z", "symbol": "ETH/USD"}}
