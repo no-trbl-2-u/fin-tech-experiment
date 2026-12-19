@@ -72,6 +72,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import spread_order  # noqa: E402  (the one way an order is sent; called as its own main)
 from engine import envkeys, governor  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import pot  # noqa: E402
 from engine.spreadtrade import quotes as qmod  # noqa: E402
@@ -496,6 +497,7 @@ def _guard(a, d, env):
 
 # ---- main ------------------------------------------------------------------------------------------------------------
 
+@calllog.logged("spread_guard", subdir="guard")
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:

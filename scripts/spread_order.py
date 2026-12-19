@@ -72,6 +72,7 @@ from engine import envkeys, governor  # noqa: E402
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, SpreadOrder  # noqa: E402
 from engine.broker import Pending, Rejection  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import decision as dec  # noqa: E402
 from engine.spreadtrade import pot  # noqa: E402
@@ -1065,6 +1066,7 @@ def _refresh(a, d):
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
+@calllog.logged("spread_order", subcommands=("status", "open", "close", "cancel", "refresh", "candidates", "hold"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:

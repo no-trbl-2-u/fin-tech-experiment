@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine import ledger as ledger_mod  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 
 DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored (.gitignore, pinned by tests/test_spread_gitignore.py)
@@ -193,6 +194,7 @@ def push(a, repo):
     return {**out, "outcome": "pushed", "pushed": True, "commit": new, "why": why}, 0
 
 
+@calllog.logged("spread_ledger", subcommands=("pull", "push"))
 def main(argv=None, out=None, repo=None):
     out = out or sys.stdout
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
