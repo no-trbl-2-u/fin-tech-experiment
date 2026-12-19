@@ -147,6 +147,10 @@ In both, an order the governor refuses is not counted toward `orders_today`.
 
 **Tests.** `tests/test_governor_spread.py` (each refusal, both kinds and both rights, the three rooms at the boundary, the halved rooms, a close under each latch, a sold leg with no covering leg, missing and malformed inputs, the shared limits file refusing every spread, and `check` unchanged on pinned cases).
 
+## Facts (`Decision.facts`, plan 42.2)
+
+`Decision` has a third field, `facts`: a tuple that defaults to empty. `check` and `check_spread` fill it in the same `if` that adds each reason, from the variables that `if` already compares, so `allowed` and `reasons` are built exactly as before. Each element is `{code, rule, limit_key, limit, cap, measured, unit}`: `code` is a stable word (`max_order`, `max_position`, `risk_per_trade`, `daily_loss_stop`, `drawdown_halt`, `derisk`, `permanent_stop`, `max_orders_per_day`, `short`, `blocked_symbol`, `asset_class`, `not_armed`; for spreads also `spread_max_loss`, `spread_open_risk`, `free_cash`); `limit_key` is the key of the `limits` it was handed; `limit` is the number as that file holds it; `cap` the figure the measured value was compared with (dollars after any share of equity, and after the de-risk halving of a spread room); `measured` the value; `unit` is `usd`, `pct`, `count`, `shares` or `coins`. A rule with no number has `null` for `limit`, `cap` and `measured`. No limit number is typed into the code; a test fails if one is. Facts the check had worked out when it failed closed are kept on the refusal.
+
 ## Pre-trade checks
 
 Added by chunk 13.1 (`spec 13, plan/ARCHIVE.md`, A3). This section describes; it adds no rule and no limit key, and it does not decide whether a missing check should be built. That is the owner's call.

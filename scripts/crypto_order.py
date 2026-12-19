@@ -213,9 +213,24 @@ class Reasons:
 
     def __init__(self):
         self.items = []
+        self.facts = []          # spec 42: what the numeric checks measured (engine.governor.Decision.facts shape)
+        self.order_size = None   # spec 42: the order the refusal was about, written beside the facts
 
-    def add(self, code, message):
+    def add(self, code, message, fact=None):
         self.items.append((code, message))
+        if fact is not None:
+            self.facts.append(dict(fact))
+
+    def sized(self, symbol, side, qty, est_price):
+        """Say what order the numeric checks were about. The notional is qty x est_price."""
+        self.order_size = {"symbol": symbol, "side": side, "qty": qty, "est_price": est_price,
+                           "notional_usd": None if est_price is None else float(Decimal(repr(qty)) * Decimal(repr(est_price)))}
+
+    def governor(self, verdict):
+        """The governor's reasons, each with its own facts, and the governor's facts beside them."""
+        for why in verdict.reasons:
+            self.add("governor", why)
+        self.facts.extend(dict(f) for f in verdict.facts)
 
     def __bool__(self):
         return bool(self.items)
@@ -257,6 +272,9 @@ def _refusal(a, ledger, broker, reasons, now, decision=None, err=None, **extra):
     if decision is None and getattr(err, "text", None) is not None:
         payload["decision_text"] = err.text
     payload.update({k: v for k, v in extra.items() if k in ("symbol",)})
+    if reasons.facts:                       # spec 42: only a refusal over a number carries facts and the order's size
+        payload["facts"] = list(reasons.facts)
+        payload["order_size"] = reasons.order_size
     written = _write(ledger, "refusal", payload, a.ledger) if ledger is not None else False
     res = {"command": a.command, "dry": payload["dry"], "outcome": "refused", "sent": False,
            "reasons": reasons.messages, "codes": reasons.codes, "record_written": written,
@@ -627,6 +645,28 @@ def _buy(a, d):
         _write_latch_notes(ledger, state, a.ledger)
 
 
+def _size_fact(decided, basis, stop, state, cfg, sized_cfg, spec):
+    """The sizing refusal as a fact (spec 42), from the numbers the sizer was handed. The room that left the
+    least dollars is the one that decided (the same three rooms as engine.cryptotrade.decision.size_order); the
+    measured value is the dollars of the smallest order the coin allows (or the config's minimum notional). None
+    for a code with no number (bad_levels)."""
+    if decided not in ("zero_qty", "below_min_order_size", "below_min_notional") or not basis > stop:
+        return None
+    equity = Decimal(str(state.equity))
+    rooms = (("risk_per_trade_pct", cfg.risk_per_trade_pct,
+              Decimal(str(sized_cfg.risk_usd(float(equity)))) / (basis - stop) * basis),
+             ("max_position_pct", cfg.max_position_pct, Decimal(str(sized_cfg.max_position_usd(float(equity))))),
+             (None, None, max(Decimal(0), Decimal(str(state.cash)))))
+    key, limit, room = min(rooms, key=lambda x: x[2])
+    if decided == "below_min_notional":
+        need, rule = Decimal(str(cfg.min_order_notional_usd)), "order notional at least min_order_notional_usd"
+        key, limit = "min_order_notional_usd", cfg.min_order_notional_usd
+    else:
+        need, rule = spec.min_order_size * basis, "the room left allows the coin's smallest order"
+    return {"code": decided, "rule": rule, "limit_key": key, "limit": limit, "cap": float(room),
+            "measured": float(need), "unit": "usd"}
+
+
 def _buy_checked(a, d, now, cfg, limits, ledger, state):
     r = Reasons()
     dd, derr = None, None
@@ -672,8 +712,11 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
                                     max_position_pct=float(Decimal(str(cfg.max_position_pct)) * f))
     qty, decided = dec.size_order(basis, dd.stop, state.equity, state.cash, sized_cfg, spec)
     if qty <= 0:
+        fact = _size_fact(decided, basis, dd.stop, state, cfg, sized_cfg, spec)
+        if fact:
+            r.sized(dd.symbol, "buy", 0.0, float(basis))
         r.add(decided, f"sizing gives no order ({decided}): risk ${state.risk_usd:.2f}, cap "
-                       f"${state.max_position_usd:.2f}, cash ${state.cash:.2f}, basis {basis}, stop {dd.stop}")
+                       f"${state.max_position_usd:.2f}, cash ${state.cash:.2f}, basis {basis}, stop {dd.stop}", fact)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
     gs = _gov_state(state)
@@ -681,8 +724,8 @@ def _buy_checked(a, d, now, cfg, limits, ledger, state):
              "est_price": float(basis), "order_type": "market", "stop_price": float(dd.stop)}
     verdict = governor.check(order, gs, limits)
     if not verdict.allowed:
-        for w in verdict.reasons:
-            r.add("governor", w)
+        r.sized(dd.symbol, "buy", order["qty"], order["est_price"])
+        r.governor(verdict)
         return _refusal(a, ledger, cfg.broker, r, now, decision=dd)
 
     coid = f"{cfg.client_order_id_prefix}{state.session_date}-{state.trades_today + 1}-{uuid.uuid4().hex[:8]}"

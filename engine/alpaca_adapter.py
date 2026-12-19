@@ -208,6 +208,15 @@ class _Tif:
     DAY, GTC = "day", "gtc"
 
 
+def _order_size(order):
+    """What the order asked for, as the refusal's order_size records it (spec 42): the symbol, side, qty and
+    est_price as sent to the governor, and notional_usd = qty x est_price (null without a price)."""
+    px = order.est_price
+    return {"symbol": order.symbol, "side": order.side, "qty": order.qty,
+            "est_price": None if px is None else float(px),
+            "notional_usd": None if px is None else float(order.qty) * float(px)}
+
+
 def notional_usd(order):
     """Dollars to send for this order, or None when it goes as a quantity order.
 
@@ -728,12 +737,15 @@ class AlpacaPaperBroker:
         return bool(self._safety.peek_derisk(float(self._client.get_account().equity)))
 
     # -- orders -------------------------------------------------------------
-    def _refuse(self, source, reasons, order, coid=None, probe=False):
+    def _refuse(self, source, reasons, order, coid=None, probe=False, facts=None):
         p = {"source": source, "reasons": list(reasons), "order": order.to_payload(), "broker": self._broker}
         if coid:
             p["client_order_id"] = coid
         if probe:
             p["probe"] = True
+        if facts is not None:           # spec 42: only the governor's decision brings facts and the order's size
+            p["facts"] = [dict(f) for f in facts]
+            p["order_size"] = _order_size(order)
         self._ledger.append("refusal", p)
         return Rejection(source, tuple(reasons))
 
@@ -760,7 +772,7 @@ class AlpacaPaperBroker:
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order)
         if not decision.allowed:
-            return self._refuse("governor", decision.reasons, order)
+            return self._refuse("governor", decision.reasons, order, facts=decision.facts)
         coid = str(uuid.uuid4()) if client_order_id is None else client_order_id
         sent = {"sent_as": "qty"} if usd is None else {"sent_as": "notional", "notional_usd": usd}
         self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker,
@@ -999,7 +1011,7 @@ class AlpacaPaperBroker:
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid)
         if not decision.allowed:
-            return self._refuse("governor", decision.reasons, order, coid)
+            return self._refuse("governor", decision.reasons, order, coid, facts=decision.facts)
         self._ledger.append("order", {"order": order.to_payload(), "broker": self._broker, "client_order_id": coid,
                                       "sent_as": "bracket", "stop_price": float(b.stop_price),
                                       "target_price": float(b.target_price)})
@@ -1378,7 +1390,7 @@ class AlpacaPaperBroker:
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid)
         if not decision.allowed:
-            return self._refuse("governor", decision.reasons, order, coid)
+            return self._refuse("governor", decision.reasons, order, coid, facts=decision.facts)
         sent = {"sent_as": "qty", "type": "market", "qty_str": _plain(d)}
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid), sent)
 
@@ -1412,7 +1424,7 @@ class AlpacaPaperBroker:
         except Exception as e:  # fail closed
             return self._refuse("governor", [f"error before check: {type(e).__name__}"], order, coid, probe=True)
         if not decision.allowed:
-            return self._refuse("governor", decision.reasons, order, coid, probe=True)
+            return self._refuse("governor", decision.reasons, order, coid, probe=True, facts=decision.facts)
         sent = {"sent_as": "qty", "type": "limit", "qty_str": _plain(d), "limit_price": _plain(lp), "probe": True}
         return self._crypto_send(order, coid, crypto_request_fields(symbol, "buy", d, coid, limit_price=lp), sent)
 
