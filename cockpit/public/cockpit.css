@@ -756,3 +756,5 @@ path.ln.u1{stroke-dasharray:2 4}path.ln.u2{stroke-dasharray:10 4}path.ln.u3{stro
 .mh-row .sub{grid-column:2 / 4}.mh-sw{display:inline-block;width:18px;height:0;border-top:3px solid var(--options);align-self:center}
 .mh-sw.u1{border-top-style:dotted}.mh-sw.u2{border-top-style:dashed}.mh-sw.u3{border-top-style:double}.mh-sw.shadow{border-top:2px dashed var(--mute)}
 .guard .latches{margin-top:10px}.guard .latches .chip{margin-left:6px}
+.num[data-r="up"]{color:var(--good)}.num[data-r="dn"]{color:var(--bad)}
+.dayreport .eyebrow{margin:14px 0 6px}.dayreport .departures{margin:0;padding-left:18px}.dayreport .missing{margin-top:10px}

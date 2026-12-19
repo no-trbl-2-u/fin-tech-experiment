@@ -226,6 +226,73 @@
     return ui.card(state, { names: ["ledger-options"], title: "Guard runs and latches · times UTC", label: LEDGER, lastLineAt: X.ledger.lastRecordAt, body: body, cls: "bare feed guard", attrs: ' data-guard="' + T + '"' });
   }
 
+  /** "Money at work": the dollars at risk in open spreads as a share of the pot at each 00:00 UTC and now (core.spreadRisk, from the broker's spread orders alone). */
+  function atWork(state) {
+    var X = state.tracks[T], rows = X.risk, body;
+    if (!X.ready || !rows || !rows.length) body = "<p>" + ui.none() + "</p>";
+    else {
+      var last = rows[rows.length - 1], cell = function (k, label, v) { return '<div class="xf" data-k="' + k + '"><span class="sub">' + esc(label) + "</span><b>" + (v === null ? esc(ui.NONE) : v) + "</b></div>"; };
+      var peak = rows.reduce(function (a, r) { return Math.max(a, r.riskUsd); }, 0);
+      body = '<div class="xhead sub">now, the units held</div><div class="xfigs">' + cell("risk", "Open risk", esc(ui.money(last.riskUsd))) +
+        cell("share", "Share of the pot", last.share === null ? null : esc(ui.share(last.share * 100, 0))) + cell("units", "Spreads held", esc(String(last.units))) + cell("peak", "Peak at a day’s start", esc(ui.money(peak))) + "</div>" +
+        '<div class="xstrip" role="img" aria-label="Dollars at risk over the pot, one bar a day">' + rows.map(function (r, i) {
+          var f = r.share === null ? null : Math.max(0, Math.min(1, r.share));
+          var tip = r.day + (f === null ? ": " + ui.NONE : ": " + ui.money(r.riskUsd) + " at risk, " + ui.share(f * 100, 0) + " of the pot");
+          return '<div class="xbar' + (i === rows.length - 1 ? " now" : "") + '" data-day="' + esc(r.day) + '" title="' + esc(tip) + '"><i class="options" style="height:' + (f === null ? 0 : (f * 100).toFixed(1)) + '%"></i></div>';
+        }).join("") + "</div>" + '<div class="xaxis sub"><span>' + esc(rows[0].day) + "</span><span>" + esc(last.day) + "</span></div>" +
+        '<p class="sub">Risk is what the held spreads can lose (a debit spread its net paid, a credit spread its width less the net) and has no mark in it; a bar is the share of the pot’s equity.</p>';
+    }
+    return ui.card(state, { names: ALPACA, title: "Money at work", label: "Alpaca orders", body: body, cls: "atwork", unreliable: X.problems.length > 0, attrs: ' data-atwork="' + T + '"' });
+  }
+
+  /** "Day report": one UTC day file of the pot's analytics (core.optionsDay), picked as the stock tracks' "Passed over" is (ctx.ui.skipDay.options, else the latest day with a file).
+   *  The shadow units are what the refusals for a limit would have made: hypothetical, in no figure of the pot. */
+  function addDays(day, n) { return new Date(Date.parse(day + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function rFmt(v) { return (v < 0 ? ui.MINUS : "+") + Math.abs(Number(v.toFixed(2))).toFixed(2) + " R"; }
+  function rCell(v) { return v === null ? '<span class="sub">' + esc(ui.NONE) + "</span>" : '<span class="num" data-r="' + (Number(v.toFixed(2)) === 0 ? "zero" : v > 0 ? "up" : "dn") + '">' + esc(rFmt(v)) + "</span>"; }
+  function dur(sec) { if (sec === null) return esc(ui.NONE); var h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60); return esc(h >= 24 ? Math.floor(h / 24) + " d " + (h % 24) + " h" : h + " h " + m + " min"); }
+  function table(head, rows, cls) {
+    return '<div class="skscroll"><table class="skt ' + cls + '"><thead><tr>' + head.map(function (h) { return '<th scope="col">' + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>";
+  }
+  function dayReport(state, ctx) {
+    var S = state.tracks[T].skips, body;
+    if (!S || !S.ready) body = "<p>" + ui.none() + "</p>";
+    else {
+      var byDate = {}, dates = {};
+      S.days.forEach(function (d) { if (!byDate[d.date]) byDate[d.date] = d.file; dates[d.date] = 1; });
+      for (var i = 0; i < 10; i++) dates[addDays(state.today, -i)] = 1;
+      var list = Object.keys(dates).sort().reverse(), withFile = list.filter(function (d) { return byDate[d]; });
+      var pick = ctx && ctx.ui && ctx.ui.skipDay ? ctx.ui.skipDay[T] : null;
+      var day = pick && dates[pick] ? pick : withFile.length ? withFile[0] : state.today, file = byDate[day] || null;
+      body = '<div class="chips skdays" role="group" aria-label="Day, UTC">' + list.map(function (d) {
+        return '<button type="button" class="chip tap' + (byDate[d] ? "" : " nofile") + '" data-skip-day="' + esc(d) + '" data-skip-track="' + T + '" data-fk="skip-' + T + "-" + esc(d) + '" aria-pressed="' + (d === day) + '" title="' + esc(d) + '">' + esc(d.slice(5)) + "</button>";
+      }).join("") + '</div><div class="xhead sub">' + esc(day) + ", UTC (a New York session day)</div>";
+      if (!file) body += "<p>No day report for this day</p>";
+      else {
+        var D = core.optionsDay(file), fig = function (k, label, v) { return '<div class="xf" data-k="' + k + '"><span class="sub">' + esc(label) + "</span><b>" + v + "</b></div>"; };
+        body += '<div class="xfigs dayhead">' + fig("trades", "Units closed or open", D.trades.length ? esc(String(D.trades.length)) : esc("0")) +
+          fig("ret", "Pot return", D.day.potReturnPct === null ? esc(ui.NONE) : esc(ui.pct(D.day.potReturnPct, 2))) + fig("shadow", "Shadow units", esc(String(D.shadow.length))) + fig("open", "Still open", esc(String(D.unitsOpen.length))) + "</div>";
+        body += '<h4 class="eyebrow">Passed over for a limit (hypothetical)</h4>' + (D.shadow.length ? table(["Unit", "Refused for", "Entry net", "Marks", "Best R", "Worst R", "Last R"], D.shadow.map(function (x) {
+          return '<tr class="sk" data-shadow="' + esc(x.id || "") + '"><th scope="row">' + esc(x.unit ? core.unitWords(x.unit) : ui.NONE) + (x.qty !== null ? ' <span class="sub">' + esc(ui.qty(x.qty)) + " contracts</span>" : "") + "</th><td>" +
+            (x.refusedFor.length ? x.refusedFor.map(recText).join(", ") : esc(ui.NONE)) + "</td><td>" + px(x.entryNet) + "</td><td>" + x.marks + (x.ended ? ' <span class="sub">ended</span>' : "") + "</td><td>" + rCell(x.mfeR) + "</td><td>" + rCell(x.maeR) + "</td><td>" + rCell(x.lastR) + "</td></tr>";
+        }), "shadowt") : "<p>No decision was kept as a shadow unit.</p>") +
+          '<p class="sub">' + (D.passedOverWhy ? recText(D.passedOverWhy) : esc(ui.NO_REASON)) + "</p>";
+        var all = D.trades.map(function (t) { return { r: t, open: t.exitKind === "open" }; });
+        body += '<h4 class="eyebrow">Units closed this day and units still open</h4>' + (all.length ? table(["Unit", "Exit", "Time held", "Best R", "Worst R"], all.map(function (a) {
+          var t = a.r;
+          return '<tr class="sk" data-trade="' + esc(t.coid || "") + '"><th scope="row">' + esc(t.unit ? core.unitWords(t.unit) : ui.NONE) + "</th><td>" + (t.exitKind ? recText(t.exitKind) : esc(ui.NONE)) + "</td><td>" + dur(t.seconds) + "</td><td>" + rCell(t.mfeR) + "</td><td>" + rCell(t.maeR) + "</td></tr>";
+        }), "tradest") : "<p>No unit closed or open on this day.</p>");
+        body += '<h4 class="eyebrow">Departures from the skill</h4>' + (D.departures.length ? '<ul class="notes departures">' + D.departures.map(function (x) {
+          return '<li data-departure>' + (x.time ? esc(ui.stampUtc(x.time) || ui.NONE) : esc(ui.NONE)) + " · " + (x.step ? recText(x.step) : esc(ui.NONE)) + ": " + (x.did ? recText(x.did) : esc(ui.NONE)) + ". " + (x.why ? recText(x.why) : esc(ui.NO_REASON)) + "</li>";
+        }).join("") + "</ul>" : "<p>No departure was logged on this day.</p>");
+        body += D.missing.length ? '<details class="missing"><summary>' + D.missing.length + " thing" + (D.missing.length === 1 ? "" : "s") + " the file says it could not work out</summary><ul class=\"notes\">" + D.missing.map(function (m) {
+          return "<li>" + (m.where ? recText(m.where) : esc(ui.NONE)) + " · " + (m.field ? recText(m.field) : esc(ui.NONE)) + ": " + (m.why ? recText(m.why) : esc(ui.NO_REASON)) + "</li>";
+        }).join("") + "</ul></details>" : "";
+      }
+    }
+    return ui.card(state, { names: [S ? S.panel : "analytics-options"], title: "Day report", label: "analytics of " + ui.NAME[T], body: body, cls: "skips dayreport", attrs: ' data-dayreport="' + T + '"' });
+  }
+
   function tape(state) {
     var rows = state.tracks[T].tape.slice(0, 20);
     var body = rows.length ? '<div class="tape" data-tape="' + T + '">' + rows.map(function (r) { return ui.tapeRow(r); }).join("") + "</div>" : "<p>" + ui.none() + "</p>";
@@ -233,9 +300,9 @@
   }
 
   function render(state, ctx) {
-    return hero(state) + dayChart(state, ctx) + marksHistory(state) + parts(state) +
+    return hero(state) + dayChart(state, ctx) + marksHistory(state) + parts(state) + atWork(state) +
       '<section class="grid g2">' + units(state) + room(state) + "</section>" +
-      limitsCard(state) + guardCard(state) + feed(state) + tape(state);
+      limitsCard(state) + dayReport(state, ctx) + guardCard(state) + feed(state) + tape(state);
   }
 
   return { name: "options", hashes: ["options"], tab: "overview", render: render };

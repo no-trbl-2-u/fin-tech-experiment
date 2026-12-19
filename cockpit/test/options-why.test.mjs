@@ -158,7 +158,7 @@ test("the feed's cards are buttons with the event's id; the sheet's earlier and 
 });
 
 test("the cards' reason lines are record strings", () => {
-  const v = L.render("options").page, all = leaves(ledger);
+  const v = L.render("options").page, all = leaves([ledger, json("analytics-options-2026-12-11.json")]);
   const got = fromRecord(v);
   assert.ok(got.length >= 8, "checked " + got.length);
   for (const t of got) assert.ok(all.has(t), JSON.stringify(t) + " is in no record");

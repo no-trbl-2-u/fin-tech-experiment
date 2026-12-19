@@ -1632,6 +1632,42 @@
     return { events: events, marks: marks, shadows: shadows, guardRuns: guardRuns, holds: holds, assignments: assignments, latches: latches };
   }
 
+  /** One day file of /api/analytics/options (results/spreadtrade/analytics/<date>.json) as the view reads it. Every text is the file's own; a field
+   *  the file lacks is null, a list it lacks is []. {date, day: {potReturnPct, trades, windowStart, windowEnd}, trades, unitsOpen, shadow, departures, missing, passedOverWhy}.
+   *  `passedOverWhy` is the file's own sentence for why `passed_over` is empty (its `missing` row of where "passed_over"), or null. */
+  function optionsDay(file) {
+    var f = file && typeof file === "object" ? file : {}, d = f.day && typeof f.day === "object" ? f.day : {};
+    var list = function (x) { return Array.isArray(x) ? x.filter(function (r) { return r && typeof r === "object"; }) : []; };
+    var miss = list(f.missing).map(function (m) { return { where: str(m.where), field: str(m.field), why: str(m.why) }; });
+    var po = miss.filter(function (m) { return m.where === "passed_over"; })[0];
+    return {
+      date: str(f.date), day: { potReturnPct: numOrNull(d.pot_return_pct), trades: numOrNull(d.trades), windowStart: str(d.window_start_utc), windowEnd: str(d.window_end_utc) },
+      trades: list(f.trades).map(function (t) {
+        return { unit: str(t.symbol), coid: str(t.client_order_id), exitKind: str(t.exit_kind), seconds: numOrNull(t.seconds_in_trade), mfeR: numOrNull(t.mfe_r), maeR: numOrNull(t.mae_r) };
+      }),
+      unitsOpen: list(f.units_open).map(function (u) {
+        return { unit: str(u.unit), underlying: str(u.underlying), netSide: str(u.net_side), qty: numOrNull(u.qty), entryNet: numOrNull(u.entry_net), lastMark: numOrNull(u.last_mark), exitBy: str(u.exit_by), rNow: numOrNull(u.r_now) };
+      }),
+      shadow: list(f.shadow).map(function (x) {
+        return { id: str(x.shadow_id), unit: str(x.unit), netSide: str(x.net_side), qty: numOrNull(x.qty), entryNet: numOrNull(x.entry_net), refusedFor: Array.isArray(x.refused_for) ? x.refused_for.filter(function (c) { return str(c) !== null; }) : [],
+                 openedAt: str(x.opened_at), ended: x.ended === true, marks: Array.isArray(x.marks) ? x.marks.length : 0, mfeR: numOrNull(x.mfe_r), maeR: numOrNull(x.mae_r), lastR: numOrNull(x.last_r) };
+      }),
+      departures: list(f.departures).map(function (x) { return { time: str(x.time), step: str(x.step), did: str(x.did), why: str(x.why) }; }),
+      missing: miss, passedOverWhy: po ? po.why : null
+    };
+  }
+
+  /** The dollars at risk in open spreads at each 00:00 UTC, one row a day, from core.spreadDays rows: {day, riskUsd, potUsd, share, units (count)}. A held unit's
+   *  risk is what replaySpreads says it can lose (a debit unit its net paid, a credit unit the width less the net), so no mark enters it. */
+  function spreadRisk(orders, startUsd, days) {
+    return (days || []).map(function (r) {
+      var st = replaySpreads(orders, startUsd, { until: r.ms }), risk = 0;
+      st.units.forEach(function (u) { risk += u.riskUsd; });
+      var pot = r.equity;
+      return { day: r.day, ms: r.ms, riskUsd: risk, potUsd: pot, share: pot > 0 ? risk / pot : null, units: st.units.length };
+    });
+  }
+
   return {
     TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, feeUsdOf: feeUsdOf, noOrderOf: noOrderOf, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
@@ -1641,6 +1677,6 @@
     events: events, NOTE_MSGS: NOTE_MSGS,
     SPREAD_PREFIX: SPREAD_PREFIX, SPREAD_MULT: SPREAD_MULT, isSpreadOrder: isSpreadOrder, parseOcc: parseOcc, spreadKey: spreadKey,
     spreadOrders: spreadOrders, spreadFills: spreadFills, replaySpreads: replaySpreads, spreadMarkOf: spreadMarkOf, markSpreads: markSpreads,
-    latestMarks: latestMarks, marksFor: marksFor, spreadDays: spreadDays, spreadRecords: spreadRecords, unitWords: unitWords
+    latestMarks: latestMarks, marksFor: marksFor, spreadDays: spreadDays, spreadRecords: spreadRecords, unitWords: unitWords, optionsDay: optionsDay, spreadRisk: spreadRisk
   };
 });

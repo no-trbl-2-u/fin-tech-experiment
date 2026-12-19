@@ -69,3 +69,49 @@ test("latches: the halt an assignment set shows the note that set it and the ass
   has(p, `data-event-id="${a.id}"`);
   has(p, "the assignment seen");
 });
+
+const day = () => json("analytics-options-2026-12-11.json");
+const DAY = () => panel(L.render("options").page, 'data-dayreport="options"');
+
+test("day report: the latest day with a file, its shadow unit, departures, open units and the sentence for the empty passed-over list, all from the file", () => {
+  const p = DAY(), f = day(), D = core.optionsDay(f);
+  has(p, "2026-12-11, UTC");
+  assert.equal((p.match(/data-skip-day="/g) || []).length, 10);
+  assert.match(p, /data-skip-day="2026-12-11"[^>]*aria-pressed="true"/);
+  assert.equal((p.match(/data-shadow="/g) || []).length, f.shadow.length);
+  assert.equal((p.match(/data-trade="/g) || []).length, f.trades.length);
+  assert.equal((p.match(/data-departure/g) || []).length, f.departures.length);
+  has(p, "Passed over for a limit (hypothetical)");
+  has(p, ui.esc(f.departures[0].did));
+  has(p, ui.esc(f.departures[0].why));
+  has(p, ui.esc(D.passedOverWhy));
+  has(p, ui.esc(f.shadow[0].refused_for[0]));
+  has(p, ui.pct(f.day.pot_return_pct, 2));
+  has(p, "open");
+  has(p, `${f.missing.length} things the file says it could not work out`);
+  const all = new Set(JSON.stringify(f).match(/"[^"]*"/g).map((x) => x.slice(1, -1)));
+  for (const t of fromRecord(p)) assert.ok(all.has(t), t);
+  assert.equal(core.optionsDay(null).trades.length, 0);
+  assert.equal(core.optionsDay({}).passedOverWhy, null);
+});
+
+test("day report: a day with no file, and a route that failed", async () => {
+  const v = L.render("options", 1100, { mode: {}, sym: {}, skipDay: { options: "2026-12-10" } }).page;
+  has(panel(v, 'data-dayreport="options"'), "No day report for this day");
+  const E = await load({ extraOrders: optOrders, mutate: mk("ledger-options.jsonl"), fail: { "analytics-options-2026-12-11": 502 } });
+  const q = panel(E.render("options").page, 'data-dayreport="options"');
+  assert.ok(q.includes(ui.NONE) || q.includes("No day report"));
+});
+
+test("money at work: the dollars at risk in open spreads over the pot, a bar a day, the last row the units held now", () => {
+  const rows = X.risk, p = panel(L.render("options").page, 'data-atwork="options"');
+  assert.equal(rows.at(-1).day, "now");
+  assert.equal(core.cents(rows.at(-1).riskUsd), core.cents(X.units.reduce((a, u) => a + u.riskUsd, 0)));
+  assert.equal(rows.at(-1).units, X.units.length);
+  assert.equal((p.match(/class="xbar/g) || []).length, rows.length);
+  has(p, ui.money(rows.at(-1).riskUsd));
+  has(p, ui.share(rows.at(-1).share * 100, 0));
+  assert.ok(rows.some((r) => r.riskUsd > 0), "some day boundary had a spread open");
+  const flat = core.spreadRisk([], 2000, X.days);
+  assert.ok(flat.every((r) => r.riskUsd === 0 && r.units === 0));
+});

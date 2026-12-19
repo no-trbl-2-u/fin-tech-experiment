@@ -258,6 +258,8 @@
     T.rooms = { cash: m.cash, freeCash: m.freeCash, creditWidthUsd: st.creditWidthUsd, heldBackUsd: st.heldBackUsd, openRiskUsd: m.openRiskUsd };
     var days = core.spreadDays(own, ledger || [], T.start, { from: state.range.from, to: today });
     T.days = days;
+    T.risk = core.spreadRisk(own, T.start, days);
+    T.risk.push({ day: "now", ms: nowMs, riskUsd: st.units.reduce(function (a, u) { return a + u.riskUsd; }, 0), potUsd: m.equity, share: m.equity > 0 ? st.units.reduce(function (a, u) { return a + u.riskUsd; }, 0) / m.equity : null, units: st.units.length });
     var row = null;
     days.forEach(function (r) { if (r.day === today) row = r; });
     if (row && (row.marked || !row.positions.length)) { T.dayStart = row.equity; T.today = m.equity - row.equity; }
@@ -402,7 +404,7 @@
       var start = limits && limits[t] ? num(limits[t].pot_usd) : NaN;
       T.start = start > 0 ? start : null;
       var own = by ? by[t] : null;
-      if (t === "options") { buildOptions(state, T, own, ledgers.options, nowMs, today, limits, live, bars); state.tracks[t] = T; return; }
+      if (t === "options") { var so = dataOf(panels["analytics-options"]); T.skips = { ready: so !== null, panel: "analytics-options", days: so ? so.days : [] }; buildOptions(state, T, own, ledgers.options, nowMs, today, limits, live, bars); state.tracks[t] = T; return; }
       // the events of the track (core.events): the chart's marks, the tape rows and the decision cards open these ids
       var idSet = function (list) { var o = {}; list.forEach(function (e) { o[e.id] = true; }); return o; };
       T.events = core.events(own || [], ledgers[t] || [], { track: t });
