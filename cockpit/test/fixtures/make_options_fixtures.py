@@ -9,7 +9,13 @@ The history ("now" is 2026-12-12 23:30 UTC, the same moment as the other fixture
   O2  12-10 open  credit QQQ put  595/600, 2 contracts, net 1.45 (held back: width 5 x 100 x 2)
   O3  12-11 open  debit  IWM call 240/245, 4 contracts ordered, 1 filled at net 1.95, the order still open
   O4  12-11 an unfilled order, cancelled (no money)
-and one `marks` note on 12-11 (SPY 2.60, QQQ 1.20, IWM 2.10 a share).
+and `marks` notes on 12-10 (SPY 2.35, QQQ 1.30) and 12-11 (SPY 2.60, QQQ 1.20, IWM 2.10 a share).
+
+The ledger also holds one line of each kind the options scripts write beside the orders (plan 41, options view): a `decision`
+before each open (the agent's reason and the inputs it read), a `close_request` with its `why` (the session's close and a guard's),
+a `refusal` carrying `facts` and `order_size` and one in the old shape (no facts), a `shadow_open` with its marks, an `agent_hold`
+and two `guard_run` notes. `ledger-options-halt.jsonl` is the same ledger with an `assignment_seen` note and the halt latch it sets.
+The story's guard due date (2026-12-11) is made up: the fixture world is not a day the guard would have closed anything.
 """
 import json
 import sys
@@ -144,7 +150,83 @@ def chain(rows):
     return "".join(L._canonical(r) + "\n" for r in out)
 
 
-def ledger():
+SHADOW_KEY = "SPY|2027-01-15|call|727|732"
+SPY_KEY, QQQ_KEY = "SPY|2027-01-15|call|717|722", "QQQ|2027-01-15|put|595|600"
+
+
+def decision(sp):
+    """The agent's decision file as the ledger holds it (engine/spreadtrade/decision.py: thirteen keys)."""
+    words = {1: "SPY has held above 717 on rising volume for three sessions; a call debit spread risks the net paid and the target sits under the next shelf at 722.",
+             2: "QQQ rejected 600 twice on falling volume; a put credit spread sold at 600 keeps the max loss at the width less the credit.",
+             3: "IWM broke out of a two-week range on the largest volume of the month; the 240/245 call debit spread is cheap against the move.",
+             5: "SPY 722/727 is the roll of the first spread one shelf higher if the move holds past 722."}[sp["n"]]
+    return {"underlying": sp["root"], "kind": sp["kind"], "right": "call" if sp["right"] == "C" else "put", "expiry": EXP,
+            "long_strike": sp["long"], "short_strike": sp["short"], "limit_net": float(sp["limit"]), "target_net": float(sp["target"]),
+            "stop_net": float(sp["stop"]), "exit_by": sp["exit_by"], "reason": words,
+            "inputs": [{"kind": "bars", "ref": sp["root"] + " daily bars, 20 sessions", "time": sp["at"][:10] + "T14:30:00Z"},
+                       {"kind": "chain", "ref": sp["root"] + " chain " + EXP, "time": sp["at"][:10] + "T15:15:00Z"}],
+            "written_at": sp["at"].replace(":11Z", ":00Z")}
+
+
+def extras(halt):
+    """The notes, refusals and guard runs of the story, as (ts, kind, payload) rows."""
+    r = []
+    note = lambda t, us, msg, body: r.append((ts(t, us), "note", {"broker": BROKER, "msg": msg, **body}))
+    note("2026-12-10T20:00:00Z", "100000", "marks", {"at": "2026-12-10T20:00:00Z", "units": {
+        SPY_KEY: {"value": 2.35, "basis": "quote"}, QQQ_KEY: {"value": 1.3, "basis": "quote"}}, "shadow": {}})
+    guard = {"source": "spread_guard", "activities_read": True, "assignments": [], "cancels": [], "closed": [], "pending": [], "refresh": [],
+             "warnings": [], "would_close": []}
+    note("2026-12-10T20:46:00Z", "000000", "guard_run", {**guard, "date": "2026-12-10", "at": "2026-12-10T20:46:00Z", "due": [], "skipped": [],
+                                                           "codes": [], "outcome": "ok"})
+    # a refusal over a number: the governor's facts and the order's size, then the shadow unit kept for it
+    dd = {"underlying": "SPY", "kind": "debit", "right": "call", "expiry": EXP, "long_strike": 727.0, "short_strike": 732.0, "limit_net": 2.2,
+          "target_net": 3.4, "stop_net": 1.5, "exit_by": "2027-01-08", "written_at": "2026-12-11T17:29:50Z",
+          "reason": "SPY is pushing 727 on the day's heaviest volume; one shelf above the open spread is the next target.",
+          "inputs": [{"kind": "quote", "ref": "SPY 727/732 call net quote", "time": "2026-12-11T17:29:00Z"}]}
+    r.append((ts("2026-12-11T17:30:00Z", "000000"), "refusal", {
+        "source": "spread_order", "broker": BROKER, "command": "open", "dry": False, "decision": dd, "unit": SHADOW_KEY, "qty": 4,
+        "codes": ["governor"], "reasons": ["governor: spread: most possible loss exceeds spread_max_loss_pct of equity"],
+        "facts": [{"code": "spread_max_loss", "rule": "most possible loss within spread_max_loss_pct of equity", "limit_key": "spread_max_loss_pct",
+                   "limit": 10.0, "cap": 200.0, "measured": 880.0, "unit": "usd"}],
+        "order_size": {"symbol": SHADOW_KEY, "side": "open", "qty": 4, "est_price": 2.2, "notional_usd": 880.0}}))
+    note("2026-12-11T17:30:00Z", "500000", "shadow_open", {
+        "shadow_id": "shadow-2026-12-11-00ab12cd", "unit": SHADOW_KEY, "underlying": "SPY", "expiry": EXP, "right": "call",
+        "long_symbol": occ("SPY", EXP, "C", 727.0), "short_symbol": occ("SPY", EXP, "C", 732.0), "long_strike": 727.0, "short_strike": 732.0,
+        "width": 5.0, "net_side": "debit", "qty": 4, "limit_net": 2.2, "entry_net": 2.2, "price_basis": "limit", "max_loss_per_contract": 220.0,
+        "target_net": 3.4, "stop_net": 1.5, "exit_by": "2027-01-08", "refused_for": ["governor"],
+        "reasons": ["governor: spread: most possible loss exceeds spread_max_loss_pct of equity"], "decision": dd, "quotes": {},
+        "at": "2026-12-11T17:30:00Z", "pot": {"session_date": "2026-12-11", "cash": 1900.0, "equity": 2000.0}})
+    # a refusal in the old shape: sentences and codes, no facts
+    r.append((ts("2026-12-11T14:50:00Z", "000000"), "refusal", {
+        "source": "spread_order", "broker": BROKER, "command": "close", "dry": False, "unit": QQQ_KEY, "qty": 1, "limit_net": 0.55,
+        "codes": ["limit_invalid"], "reasons": ["limit_invalid: --limit-net 0.55 must be above 0 and below the width 5, in whole cents"],
+        "decision": None}))
+    note("2026-12-11T18:15:00Z", "000000", "agent_hold", {
+        "source": "spread_order", "unit": SPY_KEY, "qty_held": 2, "at": "2026-12-11T18:15:00Z",
+        "reason": "Mark 2.55 is under the 3.2 target and over the 1.4 stop; volume on the underlying is falling, so nothing forces an exit.",
+        "inputs": [{"kind": "quote", "ref": "SPY 717/722 net quote", "time": "2026-12-11T18:14:00Z"}]})
+    note("2026-12-11T20:30:00Z", "000000", "marks", {"at": "2026-12-11T20:30:00Z", "units": {k: {"value": float(v), "basis": "quote"} for k, v in MARKS.items()},
+                                                    "shadow": {SHADOW_KEY: {"value": 2.45, "basis": "quote"}}})
+    # the guard's own close of the QQQ unit: a request with why source guard, the account refused, the run says so
+    r.append((ts("2026-12-11T20:45:30Z", "000000"), "note", {
+        "msg": "close_request", "broker": BROKER, "client_order_id": "osp-2026-12-11-6-00000006", "intent": "close", "unit": QQQ_KEY, "qty": 2,
+        "limit_net": 1.1, "reason": "guard: exit_by 2026-12-11 reached on 2026-12-11", "quotes": {}, "pot": {"session_date": "2026-12-11"},
+        "why": {"kind": "exit_by", "rule": "exit_by 2026-12-11 is reached on 2026-12-11", "at": "2026-12-11T20:45:30Z", "mark": 1.2, "target_net": 0.7,
+                "stop_net": 2.6, "exit_by": "2026-12-11", "source": "guard"}}))
+    note("2026-12-11T20:46:00Z", "000000", "guard_run", {
+        **{**guard, "activities_read": False}, "date": "2026-12-11", "at": "2026-12-11T20:46:00Z", "due": [QQQ_KEY],
+        "skipped": [{"unit": QQQ_KEY, "price": "1.10", "price_basis": "mid", "qty": 2, "outcome": "refused", "client_order_id": "osp-2026-12-11-6-00000006",
+                     "codes": ["adapter_refused"], "reasons": ["adapter_refused: broker: the account refused the close"]}],
+        "codes": ["activities_unreadable", "due_left"], "outcome": "needs_owner"})
+    if halt:
+        act = {"id": "act-0001", "activity_type": "OPASN", "date": "2026-12-12", "symbol": occ("QQQ", EXP, "P", 600.0), "qty": "2"}
+        note("2026-12-12T15:00:00Z", "000000", "assignment_seen", {"source": "spread_guard", "unit": QQQ_KEY, "activity": act,
+                                                                    "activity_type": "OPASN", "symbol": act["symbol"], "at": "2026-12-12T15:00:00Z"})
+        note("2026-12-12T15:00:00Z", "100000", "safety_latch_set", {"latch": "halt", "why": "an assignment, exercise or expiry was seen", "equity": 1990.0})
+    return r
+
+
+def ledger(halt=False):
     rows = []
     for sp in SPECS:
         width = abs(sp["long"] - sp["short"])
@@ -157,6 +239,18 @@ def ledger():
         if sp["intent"] == "open":
             order.update(target_net=float(sp["target"]), stop_net=float(sp["stop"]), exit_by=sp["exit_by"])
         sent = sp["at"].replace(":11Z", ":00Z")
+        if sp["intent"] == "open":
+            rows.append((ts(sent, "050000"), "decision", {
+                "broker": BROKER, "client_order_id": coid(sp), "unit": key(sp), "qty": sp["qty"], "max_loss_usd": max_loss,
+                "decision": decision(sp), "quotes": {"net": {"net_mid": s(abs(D(sp["lpx"] or "0") - D(sp["spx"] or "0")))}},
+                "pot": {"session_date": sent[:10], "cash": 2000.0, "equity": 2000.0, "orders_today": 0}}))
+        elif sp["intent"] == "close":
+            rows.append((ts(sent.replace(":22Z", ":21Z"), "800000"), "note", {
+                "msg": "close_request", "broker": BROKER, "client_order_id": coid(sp), "intent": "close", "unit": key(sp), "qty": sp["qty"],
+                "limit_net": limit, "reason": "Taking one contract off after the mark held under the target for two reads and the bid thinned.",
+                "quotes": {"net": {"net_mid": "2.45"}}, "pot": {"session_date": sent[:10], "cash": 1900.0, "equity": 2000.0, "orders_today": 3},
+                "why": {"kind": "early", "rule": "none of target_net 3.2, stop_net 1.4 or exit_by 2027-01-08 is reached (mark 2.45)",
+                        "at": "2026-12-11T19:03:21Z", "mark": 2.45, "target_net": 3.2, "stop_net": 1.4, "exit_by": "2027-01-08", "source": "session"}}))
         rows.append((ts(sent, "100000"), "order", order))
         if sp["filled"] > 0:
             lpx, spx = D(sp["lpx"]), D(sp["spx"])
@@ -168,6 +262,7 @@ def ledger():
             rows.append((ts(sp["at"], "900000"), "note", {"broker": BROKER, "msg": "order_final", "client_order_id": coid(sp), "status": sp["status"]}))
     rows.append((ts(MARK_AT, "200000"), "note", {"broker": BROKER, "msg": "marks", "at": MARK_AT, "units": {
         k: {"value": float(v), "basis": "quote"} for k, v in MARKS.items()}, "shadow": {}}))
+    rows.extend(extras(halt))
     rows.sort(key=lambda r: r[0])
     return chain(rows)
 
@@ -176,7 +271,8 @@ def main():
     (OUT / "orders-options.json").write_text(js(orders()), encoding="utf-8")
     (OUT / "positions-options.json").write_text(js(positions()), encoding="utf-8")
     (OUT / "ledger-options.jsonl").write_text(ledger(), encoding="utf-8")
-    print("wrote orders-options.json, positions-options.json, ledger-options.jsonl")
+    (OUT / "ledger-options-halt.jsonl").write_text(ledger(halt=True), encoding="utf-8")
+    print("wrote orders-options.json, positions-options.json, ledger-options.jsonl, ledger-options-halt.jsonl")
 
 
 if __name__ == "__main__":

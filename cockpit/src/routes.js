@@ -102,7 +102,7 @@ export const ROUTES = Object.freeze([
     name: "loop-decisions", path: "/api/loop-decisions", method: "GET", query: [], pollSec: 300,
     upstreams: [{ key: "decisions", method: "GET", host: "raw.githubusercontent.com", path: `/${REPO}/paper-config/log/decisions.jsonl`, fixed: {}, pass: {}, keyed: false }],
   },
-  ...[["stock", "daytrade"], ["crypto", "cryptotrade"]].map(([track, dir]) => ({
+  ...[["stock", "daytrade"], ["crypto", "cryptotrade"], ["options", "spreadtrade"]].map(([track, dir]) => ({
     name: `analytics-${track}`, path: `/api/analytics/${track}`, method: "GET", query: [], pollSec: 300,
     upstreams: [{ key: "days", method: "GET", host: "raw.githubusercontent.com", path: `/${REPO}/main/results/${dir}/analytics/`, days: ANALYTICS_DAYS, fixed: {}, pass: {}, keyed: false }],
   })),

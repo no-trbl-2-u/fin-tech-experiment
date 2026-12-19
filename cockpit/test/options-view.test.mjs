@@ -66,10 +66,11 @@ test("the options view: hero, units, cash and room, limits from limits.json, the
   const feed = X.feed.filter((f) => f.kind === "order");
   assert.equal(feed.length, optLedger.filter((r) => r.kind === "order").length);
   assert.equal((v.match(/data-feed-kind="order"/g) || []).length, Math.min(feed.length, 12));
-  assert.equal((v.match(/<div class="tr">/g) || []).length, X.tape.length, "one tape row for each spread order, none a button: no reason sheet here");
+  assert.equal((v.match(/<div class="tr">/g) || []).length, X.tape.length, "one tape row for each spread order, none a button");
   has(v, "contracts @ net ");
   has(v, "paper");
-  hasNot(v, "data-event-id");
+  const ids = [...v.matchAll(/data-event-id="([^"]*)"/g)].map((m) => m[1]);   // the reason sheet opens from the feed's cards: each id names an event of the track
+  assert.ok(ids.length > 0 && ids.every((id) => X.events.some((e) => e.id === id)), "every data-event-id is an event of the options track");
   assert.equal(X.pending.length, 1, "the part-filled IWM order waits at the broker");
   has(v, 'data-pending="1"');
 });
