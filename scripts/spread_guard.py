@@ -78,7 +78,7 @@ from engine.spreadtrade import quotes as qmod  # noqa: E402
 
 UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
-DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored
+DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored (.gitignore, pinned by tests/test_spread_gitignore.py)
 SOURCE = "spread_guard"
 CENT = Decimal("0.01")
 ACTIVITY_TYPES = ("OPASN", "OPEXC", "OPEXP")       # docs/ACCOUNT-FACTS.md: assignment, exercise, expiration

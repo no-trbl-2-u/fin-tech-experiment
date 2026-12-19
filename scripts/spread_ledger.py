@@ -38,7 +38,7 @@ sys.path.insert(0, str(ROOT))
 from engine import ledger as ledger_mod  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 
-DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored
+DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored (.gitignore, pinned by tests/test_spread_gitignore.py)
 BRANCH = sconfig.load().ledger_branch
 FILE = "ledger.jsonl"
 SOURCE = "spread_ledger"

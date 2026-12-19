@@ -79,7 +79,7 @@ from engine.spreadtrade import quotes as qmod  # noqa: E402
 
 UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
-DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored
+DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored (.gitignore, pinned by tests/test_spread_gitignore.py)
 LIMITS_PATH = ROOT / "config" / "limits.yaml"
 SOURCE = "spread_order"
 POLLS = 15                                 # follow an order up to POLLS reads, POLL_WAIT_S apart (about 30 s)
