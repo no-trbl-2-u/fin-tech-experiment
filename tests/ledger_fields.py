@@ -14,6 +14,7 @@ ADDED_FIELDS = (
     ("decision", None, "inputs", "etf"),             # ETF weight inputs (42.5)
     ("order", None, "why", "all"),                   # exit reason on a sell (42.6); an options order never gets it
     ("note", "close_request", "why", "all"),         # options close_request why (42.?osp-close-why)
+    ("note", "dry_run", "why", "all"),               # the dry run of an options close carries it too
 )
 HOLD_MSG = "agent_hold"                              # a whole note: a hold is a new line, not an added field (42.9)
 ETF_BROKER = "alpaca_paper"

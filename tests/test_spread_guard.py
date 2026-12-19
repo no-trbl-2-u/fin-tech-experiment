@@ -657,3 +657,11 @@ def test_the_guard_never_names_a_key_or_an_endpoint_variable_and_is_paper_only()
 def test_no_limit_number_is_hard_coded_in_the_guard():
     for needle in ("0.05", "75", "2000", "500000000", "spread_max_loss_pct *", "* 0.5", "0.10"):
         assert needle not in SRC.replace("1500", "")
+
+
+def test_the_guard_close_says_exit_by_from_the_guard(w):                                 # spec 42, 42.?osp-close-why
+    key = w.open_debit()
+    w.client.fills = [("2.00", "1.22")]
+    w.guard()
+    why = w.notes("close_request")[0]["why"]
+    assert why["kind"] == "exit_by" and why["source"] == "guard" and why["exit_by"] == "2026-12-17"
