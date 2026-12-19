@@ -684,3 +684,43 @@ def test_the_departures_command_parses_with_the_real_options_and_names_all_three
     argv, line = seen[0]
     a = c_order._parser().parse_args(argv)
     assert a.command == "departures" and a.departures_command == "add" and a.step and a.did and a.why, line
+
+
+# ---- 42.10: the skill tells the session when to log a hold (additions only) ------------------------------------------------
+
+HOLD = "Logging a hold (spec 42, 42.10)"
+
+
+def test_the_hold_section_tells_when_to_log_a_hold_and_what_a_hold_is():
+    c = " ".join(section(HOLD).split())
+    assert "the owner's answer of 2026-12-19" in c.lower()
+    assert "for each such coin at the check of the watch loop where you decided to keep it, after that check's `refresh`" in c
+    assert "no `sell-target`, the stop untouched" in c
+    assert "not a coin the session skipped" in c and "not a day with no entry" in c
+    assert "Give at least one `--input`" in c
+    assert "builds no broker, sends no request and does not touch an order or a stop" in c
+    assert "is not a rule, a limit or evidence of an edge" in c
+
+
+def test_a_refusal_or_failure_of_hold_add_never_stops_or_delays_an_order():
+    c = " ".join(section(HOLD).split())
+    assert "A refusal or failure of `hold add` never stops or delays an order" in c
+    assert "never comes before a `buy` or a `sell-target`" in c and "never holds one up" in c
+    assert "Never wait on it" in c and "not a failure in the sense of the section \"When a command fails\"" in c
+    assert "writes nothing, is final for that look" in c
+
+
+def test_the_hold_command_parses_with_the_real_options():
+    seen = [(argv, line) for n, _p, argv, line in commands() if n == "crypto_order.py" and argv[:1] == ["hold"]]
+    assert len(seen) == 1
+    argv, line = seen[0]
+    a = c_order._parser().parse_args(argv)
+    assert (a.command, a.hold_command) == ("hold", "add") and a.symbol and a.reason and a.input, line
+    for kind, _ref, _time in a.input:
+        assert kind in ("bars", "quote", "news", "scan", "clock", "trade", "orderbook"), line
+
+
+def test_the_hold_section_adds_no_order_command_and_changes_no_never_line():
+    sec = section(HOLD)
+    assert "--dry" not in sec and "buy --decision" not in sec
+    assert SKILL.index(f"## {HOLD}") < SKILL.index("## Never")

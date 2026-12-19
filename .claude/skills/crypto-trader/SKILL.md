@@ -205,6 +205,20 @@ python3 scripts/crypto_order.py departures add --step "Finding coins" --did "loo
 - `departures add` sends nothing, reads no key and does not touch the ledger, the pot or `buy`. It never comes before a `buy` and never holds an order up: log the departure when you decide it, run the order cycle, and never wait on the command. A failure of `departures add` is not a reason to stop, and it is not a failure in the sense of the section "When a command fails"; run it once more, and if it fails again say so in the note and go on.
 - A departure is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
 
+## Logging a hold (spec 42, 42.10)
+
+The owner's answer of 2026-12-19: when the session looks at a coin the pot holds and chooses to keep it, it puts that choice on the record with what it read. Run `hold add` for each such coin at the check of the watch loop where you decided to keep it, after that check's `refresh`.
+
+```
+python3 scripts/crypto_order.py hold add --symbol ETH/USD --reason "flat since the entry, volume steady, the stop and target stand; keeping it" --input bars ETH/USD-5Min 2026-12-12T16:05:00Z --input quote ETH/USD 2026-12-12T16:06:00Z
+```
+
+- A hold is a held coin the session looked at and chose to keep: no `sell-target`, the stop untouched. It is not a coin the session skipped (`candidates add` records that) and not a day with no entry.
+- `--reason` says in words what you read and why you keep it. Give at least one `--input` for what was read (`KIND REF TIME`, kind one of `bars`, `quote`, `news`, `scan`, `clock`, `trade`, `orderbook`).
+- `hold add` writes one note to the ledger and nothing else: it builds no broker, sends no request and does not touch an order or a stop. The script limits how often a hold is written for a coin and how many in a day; a refusal (`not_held`, `hold_gap`, `hold_cap`, `flatten_hold` and the like) writes nothing, is final for that look and is not retried with the same words.
+- A refusal or failure of `hold add` never stops or delays an order: it never comes before a `buy` or a `sell-target` and never holds one up, and it is not a failure in the sense of the section "When a command fails". Run it once more at most; if it fails again, say so in the note and go on. Never wait on it.
+- A hold is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
+
 ## When a command fails
 
 Any non-zero exit from a script that is not an expected refusal, a failed `refresh`, or a `status` with `ok` false: stop entries at once. Keep watching the stops (`refresh`, `status`) while they work. Do not work around it with another tool. Report the command, its exit code and its `error` or `codes` text in the note and as the last message. If `status` cannot be read after two tries, end the session with the report.

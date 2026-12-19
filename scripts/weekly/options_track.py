@@ -21,6 +21,7 @@ from pathlib import Path
 
 from engine import analytics_shapes as shapes
 from engine.spreadtrade import config as sconfig
+from engine.spreadtrade import departures as sdepartures
 from engine.spreadtrade import pot as potmod
 from scripts.weekly import analytics_blocks
 
@@ -319,8 +320,14 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
 
     env = {d: v for d, v in ra.json_files().items() if isinstance(v, dict)}
     latest, day_recs = {}, []
+    deps_by_day, deps_bad = None, 0       # the day analytics' `departures` lists (40.?osp-departures); None until a file carries one
     for d in sorted(env):
         e = env[d]
+        dl = e.get("departures")
+        if isinstance(dl, list):
+            deps_by_day = deps_by_day if deps_by_day is not None else {}
+            deps_by_day[d] = [x for x in dl if sdepartures.check_line(x)]
+            deps_bad += len(dl) - len(deps_by_day[d])
         for t in _checked("trade", e.get("trades") if isinstance(e.get("trades"), list) else [], ra):
             latest[t["client_order_id"]] = t
         day = e.get("day")
@@ -358,4 +365,7 @@ def analytics(days, results_folder, stamps_dir, trace_dir):
         "sources": {"analytics": ra.info(), "calls": rc.info(), "candidates": rk.info(), "stamps": rs.info(),
                     "trace": rt.info()},
     }
-    return analytics_blocks.build(read)
+    out = analytics_blocks.build(read)
+    out["departures"] = analytics_blocks.departures_block(
+        deps_by_day, deps_bad, "no departures key in the day's analytics files (spread_analytics.py writes one)")
+    return out

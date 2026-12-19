@@ -155,6 +155,20 @@ In the dry session the same line carries `--dry`. `close` passes under any latch
 
 An early exit before target, stop or `exit_by` is allowed only with `--reason` in words.
 
+## Logging a hold (spec 42, 42.?osp-hold-skill)
+
+The owner's answer of 2026-12-19: when the session reviews an open unit and chooses to keep it, it puts that choice on the record with what it read. For each open unit you review in the section "Looking at the open units" and keep (its `due` list names nothing and you did not close it), run `hold add` at that look.
+
+```
+python3 scripts/spread_order.py hold add --unit "SPY|2027-01-15|call|717|722" --reason "mark between the stop and the target, the legs' quotes tight, exit_by days away; keeping it" --input quote SPY 2026-12-18T15:06:00Z --input chain SPY-2027-01-15 2026-12-18T15:06:00Z
+```
+
+- A hold is a held unit the session looked at and chose to keep: no `close`, nothing changed. It is not an underlying the session skipped (`candidates add` records that) and not a unit that is due.
+- `--reason` says in words what you read (the mark, the legs' quotes, the underlying's bars) and why you keep it. Give at least one `--input` for what was read (`KIND REF TIME`, kind one of `bars`, `quote`, `chain`, `scan`, `clock`).
+- `hold add` writes one note to the ledger and nothing else: it builds no broker, sends no request and does not touch an order. The script limits how often a hold is written for a unit and how many in a day, and refuses from the guard's time on; a refusal (`not_held`, `hold_gap`, `hold_cap`, `guard_hold` and the like) writes nothing, is final for that look and is not retried with the same words.
+- A refusal or failure of `hold add` never stops or delays a close: it never comes before a `close` and never holds one up, and it is not a failure in the sense of the section "When a command fails". Run it once more at most; if it fails again, say so in the note and go on. Never wait on it.
+- A hold is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
+
 ## End
 
 1. Run `spread_order.py refresh`, then `status`. In the dry session also run `spread_guard.py --dry` once.
@@ -180,6 +194,20 @@ python3 scripts/session_trace.py --out results/spreadtrade/traces/2026-12-18.jso
 - In the note, say which of the five records were written and which were not, in one line.
 - The dry session writes no analytics, stamp or trace: a dry `open` sends nothing, so no trade exists to measure and a stamp would make the day look like a live one. Say "dry session: no records written" in that line of the note. The candidates and call-log lines the scripts wrote as the session ran stay as they are.
 - These records are data about what the session did. They are not a rule, a limit, a decision or evidence of an edge.
+
+## Departures from the skill (spec 40, 40.?osp-departures)
+
+The owner allows you to use your own judgment, on one condition: every departure from a step of this skill is on the record with its reasoning. Run `departures add` at the moment of any departure (an entry, a choice of strikes or expiry, a sizing, a close, a timing, a skipped or added step), not at the end of the session. It appends one line (time, step, what was done instead, why) to `results/spreadtrade/departures/NYdate.jsonl`, and the day's analytics and the weekly review show it. `NYdate` is the New York date of the session.
+
+```
+python3 scripts/spread_order.py departures add --step "Finding underlyings and strikes" --did "looked at an underlying the scan did not list" --why "it broke out on twice the volume of the scan's leaders"
+```
+
+- `--step` names the step you departed from, `--did` says what you did instead and `--why` gives the reason in your own words. All of `--step`, `--did` and `--why` are needed: a command is refused when a field is empty, and nothing is written.
+- Logging a departure is not permission for it. The hard limits may not be departed from, logged or not: the pot's limits and the governor, the session window and the last time to open, two legs only and no sold leg without its covering leg, no spread held into its expiry day, paper only, `scripts/spread_order.py` as the only way to send an order, and no edit of the ledger or the config. A refused `open` is still final for that decision.
+- `departures add` sends nothing, reads no key and does not touch the ledger, the pot, `open` or `close`. It never comes before an `open` or a `close` and never holds an order up: log the departure when you decide it, run the order cycle, and never wait on the command. A failure of `departures add` is not a reason to stop, and it is not a failure in the sense of the section "When a command fails"; run it once more, and if it fails again say so in the note and go on.
+- When the session logged departures, also land the day's departures file (`departures/NYdate.jsonl`, appended by `departures add`) by name with `git add -f`, beside the five files of the section "End-of-session records (spec 40)". It is in a git-ignored folder like the others, and never a whole folder.
+- A departure is a record of what you did and why. It is not a rule, a limit or evidence of an edge.
 
 ## Stop and tell the owner
 
