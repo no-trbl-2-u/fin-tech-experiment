@@ -34,3 +34,4 @@ date: 2026-12-19
 
 ## Notes
 - Built in the same pull request as this plot on the owner's word of 2026-12-19; 42.10, 42.11 and the options hold-skill chunk (plan/pending/plot-options-records.md) are built here too. A chunk with no number is closed once it is numbered.
+- Built: 42.10, the options hold-skill chunk, 40.?osp-departures, 40.?weekly-ny-dates, 40.?records-e2e, 42.11 (reason sheet) with no code gaps left in the tests. Not built: options records on the cockpit reason sheet (the options view opens no sheet). `[needs-user-call]` decisions in brief: options departures file named by the New York date; weekly keys lines of UTC-named files by New York date and reads the next UTC day; cockpit fixtures extended in test copies only; e2e tests reuse the existing test worlds; dry sessions and holds not specifically addressed in the options skill.
