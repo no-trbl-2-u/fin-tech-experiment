@@ -232,5 +232,5 @@ def test_prompts_carry_the_stock_tasks_shape_and_hard_limits():
         assert "No Co-Authored-By line and no emoji" in p
         assert "config/options_spread.yaml (its times included)" in p
     s = prompt(task("session"))
-    assert "OWNER GO FOR PAPER ORDERS: NOT GIVEN" in s and "DRY session" in s and "ADR-0069 reads Accepted" in s
+    assert re.search(r"OWNER GO FOR PAPER ORDERS: (NOT GIVEN|GIVEN \d{4}-\d{2}-\d{2})\.", s) and "DRY session" in s and "ADR-0069 reads Accepted" in s
     assert "Options trader: Session (Paper)" in s and task("session")["name"] == "Options trader: Session (Paper)"

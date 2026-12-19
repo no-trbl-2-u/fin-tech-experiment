@@ -2,7 +2,7 @@
 
 - id: OSP-0001 (the first entry on the options spread paper list; it takes no number of the daily register and no line of the intraday list)
 - date written: 2026-12-17, before any option paper order has been sent and before any code of the stage is built
-- status: not run. Nothing has run. ADR-0069 is Proposed: only the owner accepts it. No option paper order is sent before the owner accepts ADR-0069 and says go. Chunks 43.2 to 43.15 of plan 43 build the stage; 43.16 runs the dry session and, on the owner's word, the first session with paper orders, then writes the two scheduled tasks, which the owner arms.
+- status: not run. Nothing has run. ADR-0069 is Accepted (owner, chat, 2026-12-19) and the owner said go the same day (the session task's OWNER GO line reads GIVEN 2026-12-19). No option paper order is sent before the dry session is on record. Chunks 43.2 to 43.15 of plan 43 build the stage; 43.16 runs the dry session and, on the owner's word, the first session with paper orders, then writes the two scheduled tasks, which the owner arms.
 - law: spec `plan/43-options-spread-paper-stage.md`; ADR-0069 (Proposed); ADR-0010 and `CHARTER.md` s2, s3 and s4 (ADR-0069 changes them for this pot only, once accepted and the charter is re-signed); ADR-0049 item 4 (the paper stage is judged at the charter's stage 3); `CHARTER.md` section 5, stage 3 (paper trading); the owner's answers in `docs/interview/round-19.md`.
 - kind: a paper run, not a backtest. A plumbing and gross-failure check only. Attempt count: none. No attempt on any list: the daily count and the intraday list do not move, and no rule of the daily loop changes. The holdout stays sealed.
 
@@ -129,7 +129,7 @@ No profit line is set. A negative month is reported and is not by itself a failu
 Pending. Nothing has run and no option paper order has been sent.
 
 - Dry session: pending
-- First session with paper orders: pending (waits on the owner accepting ADR-0069 and saying go)
+- First session with paper orders: pending (ADR-0069 accepted and the owner's go given on 2026-12-19; waits on the dry session)
 - Schedule: pending
 - Month's record against the gross-failure lines and the stage 3 gate: pending
 

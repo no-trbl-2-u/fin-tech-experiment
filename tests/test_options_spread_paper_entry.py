@@ -32,7 +32,7 @@ def test_entry_exists_with_every_heading():
 
 def test_law_and_status():
     t = _text()
-    for s in ("OSP-0001", "spec `plan/43-", "ADR-0069 is Proposed", "stage 3", "No option paper order is sent before",
+    for s in ("OSP-0001", "spec `plan/43-", "ADR-0069 is Accepted", "stage 3", "No option paper order is sent before",
               "holdout stays sealed", "No attempt on any list"):
         assert s in t, s
 

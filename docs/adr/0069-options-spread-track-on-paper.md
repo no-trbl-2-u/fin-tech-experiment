@@ -1,6 +1,6 @@
 # ADR-0069: An options spread track on paper: two-leg spreads picked by a daily AI session, its own $2,000 pot, a sold leg allowed inside a spread, and its own loss limits
 
-- Status: Proposed (owner's answers, 2026-12-17)
+- Status: Accepted (owner, chat, 2026-12-19: "Accept the ADR, do the first dry run, and change the line you mentioned."; proposed 2026-12-17 on the owner's answers, `docs/interview/round-19.md`)
 - Date: 2026-12-17
 - Decided by: owner (`docs/interview/round-19.md`)
 
