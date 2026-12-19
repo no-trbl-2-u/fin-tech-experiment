@@ -1910,3 +1910,192 @@ def test_importing_the_script_and_the_decision_module_does_not_import_alpaca_py(
             "from engine.daytrade import decision; assert 'alpaca' not in sys.modules")
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+# ---- spec 42, chunk 42.9 (A9): hold add -----------------------------------------------------------------------------
+
+def hold_args(sw, symbol="AAA", reason="Still above the opening range on rising volume; the stop stands."):
+    return ["hold", "add", "--symbol", symbol, "--reason", reason, *sw.inputs()]
+
+
+def hold_refused(code, out, sw, *codes):
+    """A refused hold writes nothing: not a refusal record, not a note; nothing sent or cancelled."""
+    assert code == 1 and out["outcome"] == "refused" and out["written"] is False and out["sent"] is False
+    for c in codes:
+        assert c in out["codes"], (c, out["codes"], out["reasons"])
+    assert out["record_written"] is False and out["reasons"]
+    sw.nothing_cancelled_or_sent()
+    assert sw.built == 0
+
+
+def holds(sw):
+    return [r["payload"] for r in sw.records() if r["kind"] == "note" and r["payload"].get("msg") == "agent_hold"]
+
+
+def test_hold_add_writes_one_note_and_nothing_else(sw):
+    sw.hold()
+    before = sw.records()
+    code, out = sw.run(*hold_args(sw))
+    assert code == 0 and out["outcome"] == "recorded" and out["written"] is True and out["sent"] is False
+    assert (out["symbol"], out["qty_held"], out["holds_today"]) == ("AAA", 20, 1)
+    new = sw.records()[len(before):]
+    assert [r["kind"] for r in new] == ["note"]
+    p = new[0]["payload"]
+    assert p["msg"] == "agent_hold" and p["source"] == "daytrade_order" and p["broker"] == CFG.broker
+    assert (p["symbol"], p["qty_held"]) == ("AAA", 20) and p["reason"].startswith("Still above")
+    assert [i["kind"] for i in p["inputs"]] == ["bars", "quote"] and p["at"] == out["at"]
+    assert sw.built == 0 and sw.acct.submitted == [] and sw.acct.cancelled == []
+
+
+def test_a_hold_note_changes_nothing_the_pot_reads(sw):
+    sw.hold()
+    a = sw.pot()
+    sw.run(*hold_args(sw))
+    b = sw.pot()
+    assert (a.cash, a.equity, a.positions, a.trades_today) == (b.cash, b.equity, b.positions, b.trades_today)
+
+
+def test_the_old_ledger_helper_drops_the_hold_line(sw):
+    from tests.ledger_fields import drop_added_fields
+    sw.hold()
+    base = [r for r in sw.records()]
+    sw.run(*hold_args(sw))
+    assert [r["payload"] for r in drop_added_fields(sw.records())] == [r["payload"] for r in base]
+
+
+def test_a_hold_for_a_symbol_the_pot_does_not_hold_is_refused_and_writes_nothing(sw):
+    sw.hold()
+    n = len(sw.records())
+    code, out = sw.run(*hold_args(sw, symbol="ZZZ"))
+    hold_refused(code, out, sw, "not_held")
+    assert len(sw.records()) == n
+
+
+def test_a_hold_with_an_unreadable_ledger_is_refused_and_writes_nothing(sw):
+    code, out = sw.run(*hold_args(sw))                     # no ledger file at all: an empty pot holds nothing
+    hold_refused(code, out, sw, "not_held")
+    assert not sw.ledger_path.exists()
+    sw.hold()
+    lines = sw.ledger_path.read_text(encoding="utf-8").splitlines()
+    lines[0] = lines[0].replace("AAA", "AAB")              # break the hash chain
+    sw.ledger_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = sw.ledger_path.read_bytes()
+    code, out = sw.run(*hold_args(sw))
+    hold_refused(code, out, sw, "ledger_unreadable")
+    assert sw.ledger_path.read_bytes() == before
+
+
+def test_a_second_hold_inside_the_gap_is_refused_and_one_after_it_is_written(sw):
+    sw.hold()
+    assert sw.run(*hold_args(sw))[0] == 0
+    n = len(sw.records())
+    code, out = sw.run(*hold_args(sw), tick=60 * (CFG.hold_gap_minutes - 1))
+    hold_refused(code, out, sw, "hold_gap")
+    assert len(sw.records()) == n
+    code, out = sw.run(*hold_args(sw), tick=120)
+    assert code == 0 and out["holds_today"] == 2 and len(holds(sw)) == 2
+
+
+def test_the_gap_is_per_symbol(sw):
+    sw.hold("AAA", n=1)
+    sw.hold("BBB", n=2, stop=19.5)
+    assert sw.run(*hold_args(sw, "AAA"))[0] == 0
+    assert sw.run(*hold_args(sw, "BBB"))[0] == 0
+
+
+def test_the_cap_refuses_the_next_note(sw, monkeypatch):
+    sw.hold()
+    cfg = dtconfig.load()
+    import yaml
+    raw = yaml.safe_load((ROOT / "config" / "daytrade.yaml").read_text(encoding="utf-8"))
+    raw.update(hold_notes_per_session=2, hold_gap_minutes=1)
+    p = sw.tmp / "dt.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    sw.deps.config_path = p
+    assert sw.run(*hold_args(sw), tick=10)[0] == 0
+    assert sw.run(*hold_args(sw), tick=90)[0] == 0
+    n = len(sw.records())
+    code, out = sw.run(*hold_args(sw), tick=90)
+    hold_refused(code, out, sw, "hold_cap")
+    assert len(sw.records()) == n and cfg.hold_notes_per_session == 12
+    assert ledger_mod.Ledger(sw.ledger_path).verify()
+
+
+def test_from_the_flat_by_time_on_a_hold_is_refused(sw):
+    sw.hold()
+    sw.clock.at(15, 50)
+    sw.clock_answer = open_clock()
+    code, out = sw.run(*hold_args(sw), tick=1)
+    hold_refused(code, out, sw, "flatten_hold")
+    sw.clock.at(12, 50)                                     # an early close day: flat-by is 12:50
+    sw.clock_answer = open_clock("13:00")
+    code, out = sw.run(*hold_args(sw), tick=1)
+    hold_refused(code, out, sw, "flatten_hold")
+
+
+def test_a_closed_or_unreadable_market_refuses_a_hold(sw):
+    sw.hold()
+    sw.clock_answer = {**open_clock(), "is_open": False}
+    hold_refused(*sw.run(*hold_args(sw)), sw, "market_closed")
+    sw.clock_answer = RuntimeError("down")
+    hold_refused(*sw.run(*hold_args(sw)), sw, "market_closed")
+
+
+@pytest.mark.parametrize("args,needle", [
+    (["--reason", "   "], "reason"),
+    (["--reason", "x" * 2001], "reason"),
+])
+def test_an_empty_or_long_reason_is_refused(sw, args, needle):
+    sw.hold()
+    code, out = sw.run("hold", "add", "--symbol", "AAA", *args, *sw.inputs())
+    hold_refused(code, out, sw, "decision_invalid")
+    assert any(needle in r for r in out["reasons"])
+
+
+def test_a_hold_without_an_input_or_with_a_bad_kind_is_refused(sw):
+    sw.hold()
+    hold_refused(*sw.run("hold", "add", "--symbol", "AAA", "--reason", "keeping it"), sw, "decision_invalid")
+    t = (sw.clock.t - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    hold_refused(*sw.run("hold", "add", "--symbol", "AAA", "--reason", "keeping it", "--input", "tea", "x", t),
+                 sw, "decision_invalid")
+
+
+def test_a_hold_never_builds_a_broker_even_when_one_would_fail(sw):
+    sw.hold()
+    sw.broker_boom = AssertionError("a hold builds no broker")
+    code, out = sw.run(*hold_args(sw))
+    assert code == 0 and sw.built == 0
+
+
+def test_a_hold_with_an_unreadable_config_is_refused(sw):
+    sw.hold()
+    sw.deps.config_path = sw.tmp / "missing.yaml"
+    hold_refused(*sw.run(*hold_args(sw)), sw, "config_unreadable")
+
+
+def test_a_ledger_that_cannot_be_written_refuses_the_hold(sw, monkeypatch):
+    sw.hold()
+    monkeypatch.setattr(cli, "_write", lambda *a, **k: False)
+    hold_refused(*sw.run(*hold_args(sw)), sw, "ledger_write_failed")
+
+
+def test_the_hold_keys_are_in_the_config_and_must_be_positive_whole_numbers(tmp_path):
+    import yaml
+    c = dtconfig.load()
+    assert (c.hold_gap_minutes, c.hold_notes_per_session) == (30, 12)
+    raw = yaml.safe_load((ROOT / "config" / "daytrade.yaml").read_text(encoding="utf-8"))
+    for k, bad_value in (("hold_gap_minutes", 0), ("hold_notes_per_session", 1.5), ("hold_gap_minutes", True)):
+        r = dict(raw)
+        r[k] = bad_value
+        p = tmp_path / "c.yaml"
+        p.write_text(yaml.safe_dump(r), encoding="utf-8")
+        with pytest.raises(dtconfig.DayTradeConfigError):
+            dtconfig.load(p)
+
+
+def test_hold_add_leaves_the_order_path_alone(sw):
+    """sell still sends exactly what it did: a hold note before it changes neither the request nor the result."""
+    sw.hold()
+    sw.run(*hold_args(sw))
+    code, out = sw.sell()
+    assert code == 0 and out["outcome"] == "sold" and len(sw.acct.submitted) == 1

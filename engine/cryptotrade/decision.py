@@ -199,6 +199,46 @@ def parse(obj, now):
                     inputs=tuple(dict(x) for x in inputs), written_at=written, raw=json.loads(json.dumps(obj)))
 
 
+HOLD_KEYS = ("symbol", "reason", "inputs", "written_at")
+
+
+def parse_hold(obj, now):
+    """The checks of a hold note's words (spec 42, A9): a coin, the AI's reason and what it read, each input with its
+    time. DecisionError names every problem. Returns the inputs as a list of plain dicts."""
+    if not isinstance(obj, dict) or set(obj) != set(HOLD_KEYS):
+        raise DecisionError("hold: must be an object with exactly " + ", ".join(HOLD_KEYS))
+    problems = []
+    if not isinstance(obj["symbol"], str) or not _SYMBOL.fullmatch(obj["symbol"]):
+        problems.append("symbol: must be <COIN>/USD, the coin 1 to 10 capital letters or digits")
+    reason = obj["reason"]
+    if not isinstance(reason, str) or not reason.strip():
+        problems.append("reason: must be the AI's words, not empty")
+    elif len(reason) > REASON_MAX_CHARS:
+        problems.append(f"reason: must be at most {REASON_MAX_CHARS} characters")
+    elif not all(c.isprintable() or c in "\n\t" for c in reason):
+        problems.append("reason: must not hold control characters")
+    inputs = obj["inputs"]
+    if not isinstance(inputs, list) or not 1 <= len(inputs) <= MAX_INPUTS:
+        problems.append(f"inputs: must be a list of 1 to {MAX_INPUTS} things the AI read")
+    else:
+        skew = timedelta(seconds=FUTURE_SKEW_SECONDS)
+        for i, x in enumerate(inputs):
+            tag = f"inputs[{i}]"
+            if not isinstance(x, dict) or set(x) != set(INPUT_KEYS):
+                problems.append(f"{tag}: must be an object with exactly kind, ref and time")
+                continue
+            if x["kind"] not in INPUT_KINDS:
+                problems.append(f"{tag}.kind: must be one of {list(INPUT_KINDS)}")
+            if not isinstance(x["ref"], str) or not x["ref"].strip() or len(x["ref"]) > MAX_REF_CHARS:
+                problems.append(f"{tag}.ref: must be text, 1 to {MAX_REF_CHARS} characters")
+            t = _instant(x["time"], f"{tag}.time", problems)
+            if t is not None and t > now + skew:
+                problems.append(f"{tag}.time: is in the future")
+    if problems:
+        raise DecisionError(problems)
+    return [dict(x) for x in inputs]
+
+
 def load(path, now):
     """parse() of the JSON file at `path`. DecisionMissing when there is no file; DecisionError when it cannot be
     read, is over MAX_FILE_BYTES, is not UTF-8, has a duplicate key or NaN, or is not a valid decision."""

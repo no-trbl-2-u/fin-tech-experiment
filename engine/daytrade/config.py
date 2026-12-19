@@ -26,7 +26,7 @@ _HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
 KEYS = ("pot_usd", "risk_per_trade_pct", "max_trades_per_day", "max_position_usd", "long_only", "whole_shares",
         "entry_open", "entry_stops_minutes_before_flat", "flat_by", "flat_by_early_close_minutes_before_close",
-        "broker", "client_order_id_prefix", "ledger_branch", "feed")
+        "broker", "client_order_id_prefix", "ledger_branch", "feed", "hold_gap_minutes", "hold_notes_per_session")
 FIXED = {"broker": "alpaca_paper_dt", "client_order_id_prefix": "dt-", "ledger_branch": "daytrade-ledger",
          "feed": "iex"}
 
@@ -51,6 +51,8 @@ class DayTradeConfig:
     client_order_id_prefix: str
     ledger_branch: str
     feed: str
+    hold_gap_minutes: int             # spec 42, A9: least minutes between two hold notes for one symbol (limits a log, not money)
+    hold_notes_per_session: int       # spec 42, A9: most hold notes in one session day
     daily_loss_stop_pct: float        # from limits.yaml (ADR-0038), never retyped
     derisk_drawdown_pct: float
     derisk_resume_pct: float
@@ -139,7 +141,8 @@ def load(path=CONFIG_PATH, limits_path=LIMITS_PATH):
             f"risk_per_trade_pct {d['risk_per_trade_pct']} is above the charter's {charter} (limits.yaml)")
     if d["max_position_usd"] > d["pot_usd"]:
         raise DayTradeConfigError("max_position_usd must not exceed pot_usd")
-    for k in ("entry_stops_minutes_before_flat", "flat_by_early_close_minutes_before_close"):
+    for k in ("entry_stops_minutes_before_flat", "flat_by_early_close_minutes_before_close", "hold_gap_minutes",
+              "hold_notes_per_session"):
         if not _int(d[k]):
             raise DayTradeConfigError(f"{k} must be a positive integer")
     entry_open, flat_by = _hhmm(d, "entry_open"), _hhmm(d, "flat_by")
@@ -153,6 +156,7 @@ def load(path=CONFIG_PATH, limits_path=LIMITS_PATH):
         flat_by_early_close_minutes_before_close=d["flat_by_early_close_minutes_before_close"],
         broker=d["broker"], client_order_id_prefix=d["client_order_id_prefix"],
         ledger_branch=d["ledger_branch"], feed=d["feed"],
+        hold_gap_minutes=d["hold_gap_minutes"], hold_notes_per_session=d["hold_notes_per_session"],
         daily_loss_stop_pct=lim.get("daily_loss_stop_pct"), **governor.drawdown_limits(lim))
     for close in (REGULAR_CLOSE, EARLY_CLOSE):   # the window must hold on both kinds of day
         first, last = c.entry_window(close)
