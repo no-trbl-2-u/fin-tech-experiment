@@ -79,6 +79,18 @@ MULTIPLIER = {"us_option": 100}
 class Decision:
     allowed: bool
     reasons: list = field(default_factory=list)
+    facts: tuple = ()      # spec 42: what each reason measured; filled beside the reason, never changes allowed or reasons
+
+
+FACT_UNITS = ("usd", "pct", "count", "shares", "coins")
+
+
+def _fact(facts, code, rule, limit_key=None, limit=None, cap=None, measured=None, unit="count"):
+    """One element of Decision.facts (spec 42): the reason's own code and rule, the limits key it was read from,
+    the limit as the file holds it, the figure the measured value was compared with, and the measured value.
+    Every number is a variable the rule's `if` already compares; a rule with no number passes none."""
+    facts.append({"code": code, "rule": rule, "limit_key": limit_key, "limit": limit, "cap": cap,
+                  "measured": measured, "unit": unit})
 
 
 class LimitsError(Exception):
@@ -163,7 +175,8 @@ def load_limits(path):
     return validate_limits(data)
 
 
-def _check(order, state, limits, reasons):
+def _check(order, state, limits, reasons, facts=None):
+    facts = [] if facts is None else facts
     validate_limits(limits)
     if not isinstance(order, dict) or not isinstance(state, dict):
         return reasons.append("malformed input")
@@ -207,39 +220,54 @@ def _check(order, state, limits, reasons):
 
     if limits["mode"] == "live" and limits["armed"] is not True:
         reasons.append("live mode refused: not armed")
+        _fact(facts, "not_armed", "live mode needs armed", "armed")
     if ac not in limits["allowed_asset_classes"]:
         reasons.append(f"asset class not allowed: {ac}")
+        _fact(facts, "asset_class", "asset class must be in allowed_asset_classes", "allowed_asset_classes")
     blocked = {_key(s) for s in limits["blocked_symbols"]} | ALWAYS_BLOCKED
     key = _key(sym)                      # OCC pads the root with spaces: compare without them
     occ = _OCC.match(key)                # option contract: block by its underlying too
     root = _ROOT.match(key)              # any other spelling that starts with a blocked ticker
     if key in blocked or (occ and occ.group(1) in blocked) or (root and root.group(1) in blocked):
         reasons.append(f"symbol blocked (block list): {sym}")
+        _fact(facts, "blocked_symbol", "symbol must not be on the block list", "blocked_symbols")
     if ac == "us_option" and not occ:    # underlying unknown: the block list cannot be applied
         reasons.append(f"option symbol not recognised, underlying unknown: {sym}")
     if side == "sell" and qty > held and not limits["allow_short"]:
         reasons.append("would create or increase a short; shorting not allowed")
+        _fact(facts, "short", "a sell may not be larger than the long held", "allow_short", None, held, qty, "shares")
     if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
         reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
+        _fact(facts, "permanent_stop", "cumulative loss below permanent_stop_usd", "permanent_stop_usd",
+              limits["permanent_stop_usd"], limits["permanent_stop_usd"], state["cumulative_loss_usd"], "usd")
     if state.get("permanent_stop_latched") is True and opens:      # ADR-0038: the stop does not lift itself
         reasons.append("permanent stop latched (ADR-0038): opening orders refused until the owner clears it")
+        _fact(facts, "permanent_stop", "permanent stop latch is set")
     dd_lim = drawdown_limits(limits)
     below_peak = drawdown_pct(state["equity"], state.get("peak_equity"))     # the peak comes from the ledger
     if (state.get("halt_latched") is True or below_peak >= dd_lim["halt_drawdown_pct"]) and opens:
         reasons.append(f"drawdown halt (ADR-0038): {dd_lim['halt_drawdown_pct']:g}% below the equity peak, "
                        "opening orders refused until the owner clears it")
+        _fact(facts, "drawdown_halt", "drawdown below halt_drawdown_pct, or the halt latch", "halt_drawdown_pct",
+              dd_lim["halt_drawdown_pct"], dd_lim["halt_drawdown_pct"], below_peak, "pct")
     if "daily_loss_stop_pct" in limits:
-        daily_stop = state["equity"] * limits["daily_loss_stop_pct"] / 100
+        daily_stop, stop_key = state["equity"] * limits["daily_loss_stop_pct"] / 100, "daily_loss_stop_pct"
     else:
-        daily_stop = limits["daily_loss_stop_usd"]
+        daily_stop, stop_key = limits["daily_loss_stop_usd"], "daily_loss_stop_usd"
     if state["today_loss_usd"] >= daily_stop and opens:
         reasons.append("daily loss stop reached: opening orders refused")
+        _fact(facts, "daily_loss_stop", "today's loss below the daily loss stop", stop_key, limits[stop_key],
+              daily_stop, state["today_loss_usd"], "usd")
     if "max_order_pct" in limits:                          # ADR-0027: share of current equity
         order_cap, cap_name = state["equity"] * limits["max_order_pct"] / 100, "max_order_pct of equity"
+        order_key = "max_order_pct"
     else:
         order_cap, cap_name = limits["max_order_usd"], "max_order_usd"
+        order_key = "max_order_usd"
     if notional > order_cap and opens:                     # ADR-0027: reducing sells exempt
         reasons.append(f"order notional exceeds {cap_name}")
+        _fact(facts, "max_order", "order notional within the order cap", order_key, limits[order_key],
+              order_cap, notional, "usd")
     if side == "buy":
         eq = state["equity"]
         etfs = {x.upper() for x in limits.get("index_etf_symbols", [])}
@@ -248,10 +276,15 @@ def _check(order, state, limits, reasons):
         cap_pct = 100 if exempt else limits["max_position_pct"]
         if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100:
             reasons.append("resulting position exceeds max_position_pct of equity")
+            _fact(facts, "max_position", "resulting position within max_position_pct of equity", "max_position_pct",
+                  limits["max_position_pct"], eq * cap_pct / 100, (held + qty) * px * mult, "usd")
         if state.get("derisk") is True or below_peak >= dd_lim["derisk_drawdown_pct"]:   # ADR-0038
             if eq <= 0 or (held + qty) * px * mult > eq * cap_pct / 100 * dd_lim["derisk_exposure_factor"]:
                 reasons.append(f"de-risk (ADR-0038): resulting position exceeds {dd_lim['derisk_exposure_factor']:.0%} "
                                "of what max_position_pct allows")
+                _fact(facts, "derisk", "resulting position within derisk_exposure_factor of the position cap",
+                      "derisk_exposure_factor", dd_lim["derisk_exposure_factor"],
+                      eq * cap_pct / 100 * dd_lim["derisk_exposure_factor"], (held + qty) * px * mult, "usd")
     if "stop_price" in order:
         sp = order["stop_price"]
         if not _num(sp, positive=True):
@@ -260,17 +293,21 @@ def _check(order, state, limits, reasons):
             risk = qty * abs(px - sp) * mult
             if risk > state["equity"] * limits["risk_per_trade_pct"] / 100:
                 reasons.append("planned loss (qty x |est_price - stop_price|) exceeds risk_per_trade_pct of equity")
+                _fact(facts, "risk_per_trade", "planned loss within risk_per_trade_pct of equity", "risk_per_trade_pct",
+                      limits["risk_per_trade_pct"], state["equity"] * limits["risk_per_trade_pct"] / 100, risk, "usd")
     if state["orders_today"] >= limits["max_orders_per_day"]:
         reasons.append("max_orders_per_day reached")
+        _fact(facts, "max_orders_per_day", "orders today below max_orders_per_day", "max_orders_per_day",
+              limits["max_orders_per_day"], limits["max_orders_per_day"], state["orders_today"], "count")
 
 
 def check(order, account_state, limits):
-    reasons = []
+    reasons, facts = [], []
     try:
-        _check(order, account_state, limits, reasons)
+        _check(order, account_state, limits, reasons, facts)
     except Exception as e:  # fail closed
-        return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"])
-    return Decision(not reasons, reasons)
+        return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"], tuple(facts))
+    return Decision(not reasons, reasons, tuple(facts))
 
 
 # -- check_spread: a two-leg option spread as one unit of risk (plan 43.3, ADR-0069 items 2 and 7) ---------------
@@ -305,7 +342,8 @@ def _blocked_reason(sym, blocked):
     return key in blocked or bool(occ and occ.group(1) in blocked) or bool(root and root.group(1) in blocked)
 
 
-def _check_spread(order, state, limits, reasons):
+def _check_spread(order, state, limits, reasons, facts=None):
+    facts = [] if facts is None else facts
     from datetime import date
     from engine.options import parse_occ      # lazy: engine.options imports this module
     validate_limits(limits)
@@ -366,27 +404,39 @@ def _check_spread(order, state, limits, reasons):
     # 1. the shared rules, as _check applies them to an opening order (open) or a reducing sell (close)
     if limits["mode"] == "live" and limits["armed"] is not True:
         reasons.append("live mode refused: not armed")
+        _fact(facts, "not_armed", "live mode needs armed", "armed")
     if "us_option" not in limits["allowed_asset_classes"]:
         reasons.append("asset class not allowed: us_option")
+        _fact(facts, "asset_class", "asset class must be in allowed_asset_classes", "allowed_asset_classes")
     blocked = {_key(s) for s in limits["blocked_symbols"]} | ALWAYS_BLOCKED
     for sym in (und, lsym, ssym):
         if _blocked_reason(sym, blocked):
             reasons.append(f"symbol blocked (block list): {sym}")
+            _fact(facts, "blocked_symbol", "symbol must not be on the block list", "blocked_symbols")
     if state["cumulative_loss_usd"] >= limits["permanent_stop_usd"] and opens:
         reasons.append("permanent stop reached (ADR-0005): only position-reducing sells allowed")
+        _fact(facts, "permanent_stop", "cumulative loss below permanent_stop_usd", "permanent_stop_usd",
+              limits["permanent_stop_usd"], limits["permanent_stop_usd"], state["cumulative_loss_usd"], "usd")
     if state.get("permanent_stop_latched") is True and opens:
         reasons.append("permanent stop latched (ADR-0038): opening orders refused until the owner clears it")
+        _fact(facts, "permanent_stop", "permanent stop latch is set")
     dd_lim = drawdown_limits(limits)
     below_peak = drawdown_pct(eq, state.get("peak_equity"))
     if (state.get("halt_latched") is True or below_peak >= dd_lim["halt_drawdown_pct"]) and opens:
         reasons.append(f"drawdown halt (ADR-0038): {dd_lim['halt_drawdown_pct']:g}% below the equity peak, "
                        "opening orders refused until the owner clears it")
-    daily_stop = (eq * limits["daily_loss_stop_pct"] / 100 if "daily_loss_stop_pct" in limits
-                  else limits["daily_loss_stop_usd"])
+        _fact(facts, "drawdown_halt", "drawdown below halt_drawdown_pct, or the halt latch", "halt_drawdown_pct",
+              dd_lim["halt_drawdown_pct"], dd_lim["halt_drawdown_pct"], below_peak, "pct")
+    stop_key = "daily_loss_stop_pct" if "daily_loss_stop_pct" in limits else "daily_loss_stop_usd"
+    daily_stop = eq * limits[stop_key] / 100 if stop_key == "daily_loss_stop_pct" else limits[stop_key]
     if state["today_loss_usd"] >= daily_stop and opens:
         reasons.append("daily loss stop reached: opening orders refused")
+        _fact(facts, "daily_loss_stop", "today's loss below the daily loss stop", stop_key, limits[stop_key],
+              daily_stop, state["today_loss_usd"], "usd")
     if state["orders_today"] >= limits["max_orders_per_day"]:
         reasons.append("max_orders_per_day reached")
+        _fact(facts, "max_orders_per_day", "orders today below max_orders_per_day", "max_orders_per_day",
+              limits["max_orders_per_day"], limits["max_orders_per_day"], state["orders_today"], "count")
 
     # 2. structure: this exact two-leg shape, so the bought leg covers the sold leg 1:1 (allow_short is not read)
     bad = len(reasons)
@@ -428,12 +478,21 @@ def _check_spread(order, state, limits, reasons):
         f = dd_lim["derisk_exposure_factor"] if derisk else 1
         note = " (halved under de-risk, ADR-0038)" if derisk else ""
         if spread_ok:
-            if loss > round(eq * limits["spread_max_loss_pct"] / 100 * f, 9):
+            loss_cap = round(eq * limits["spread_max_loss_pct"] / 100 * f, 9)
+            if loss > loss_cap:
                 reasons.append("spread: most possible loss exceeds spread_max_loss_pct of equity" + note)
-            if round(state["open_spread_risk_usd"] + loss, 9) > round(eq * limits["spread_open_risk_pct"] / 100 * f, 9):
+                _fact(facts, "spread_max_loss", "most possible loss within spread_max_loss_pct of equity" + note,
+                      "spread_max_loss_pct", limits["spread_max_loss_pct"], loss_cap, loss, "usd")
+            risk_cap = round(eq * limits["spread_open_risk_pct"] / 100 * f, 9)
+            risk_with = round(state["open_spread_risk_usd"] + loss, 9)
+            if risk_with > risk_cap:
                 reasons.append("spread: open spread risk with this unit exceeds spread_open_risk_pct of equity" + note)
+                _fact(facts, "spread_open_risk", "open spread risk with this unit within spread_open_risk_pct of equity"
+                      + note, "spread_open_risk_pct", limits["spread_open_risk_pct"], risk_cap, risk_with, "usd")
         if loss > round(state["free_cash"], 9):
             reasons.append("spread: most possible loss exceeds the pot's free cash")
+            _fact(facts, "free_cash", "most possible loss within the pot's free cash", None, None,
+                  round(state["free_cash"], 9), loss, "usd")
     else:           # 4. a close: a held unit, no more than held; it passes under any latch
         held = spreads.get(key)
         if held is None:
@@ -445,9 +504,9 @@ def _check_spread(order, state, limits, reasons):
 def check_spread(order, account_state, limits):
     """Pure check of a two-leg option spread (open or close) as one unit. Same Decision shape as `check`;
     fails closed on any exception. See docs/specs/governor.md, "Spreads"."""
-    reasons = []
+    reasons, facts = [], []
     try:
-        _check_spread(order, account_state, limits, reasons)
+        _check_spread(order, account_state, limits, reasons, facts)
     except Exception as e:  # fail closed
-        return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"])
-    return Decision(not reasons, reasons)
+        return Decision(False, reasons + [f"governor error, refused: {type(e).__name__}: {e}"], tuple(facts))
+    return Decision(not reasons, reasons, tuple(facts))
