@@ -1,0 +1,184 @@
+{
+  "date": "2026-12-11",
+  "day": {
+    "benchmark_return_pct": null,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-11",
+    "pot_return_pct": 4.513064,
+    "trades": 3,
+    "window_end_utc": "2026-12-11T20:30:00Z",
+    "window_start_utc": "2026-12-11T15:00:00Z"
+  },
+  "departures": [
+    {
+      "did": "Read the SPY chain one expiry out from the usual one",
+      "step": "scan",
+      "time": "2026-12-11T15:05:00Z",
+      "why": "The usual expiry had no volume on the short strike"
+    }
+  ],
+  "missing": [
+    {
+      "field": "quote_age_seconds",
+      "where": "SPY|2027-01-15|call|717|722",
+      "why": "the decision record or its recorded leg quotes are not in the ledger"
+    },
+    {
+      "field": "spread_at_entry",
+      "where": "SPY|2027-01-15|call|717|722",
+      "why": "the leg quotes' bid and ask were not both recorded"
+    },
+    {
+      "field": "quote_age_seconds",
+      "where": "QQQ|2027-01-15|put|595|600",
+      "why": "the decision record or its recorded leg quotes are not in the ledger"
+    },
+    {
+      "field": "order_to_fill_seconds",
+      "where": "QQQ|2027-01-15|put|595|600",
+      "why": "the fill's own time is before the order record was written"
+    },
+    {
+      "field": "spread_at_entry",
+      "where": "QQQ|2027-01-15|put|595|600",
+      "why": "the leg quotes' bid and ask were not both recorded"
+    },
+    {
+      "field": "quote_age_seconds",
+      "where": "IWM|2027-01-15|call|240|245",
+      "why": "the decision record or its recorded leg quotes are not in the ledger"
+    },
+    {
+      "field": "order_to_fill_seconds",
+      "where": "IWM|2027-01-15|call|240|245",
+      "why": "the fill's own time is before the order record was written"
+    },
+    {
+      "field": "spread_at_entry",
+      "where": "IWM|2027-01-15|call|240|245",
+      "why": "the leg quotes' bid and ask were not both recorded"
+    },
+    {
+      "field": "benchmark_return_pct",
+      "where": "day",
+      "why": "no bars are read here; the day report holds SPY from daily closes"
+    },
+    {
+      "field": "records",
+      "where": "passed_over",
+      "why": "no candidates file for the day; a skipped underlying names no spread, so no hypothetical can be computed"
+    }
+  ],
+  "notes": [
+    "A trade is one unit closed on the New York date, whatever day it opened, plus each unit still open at the end of the day (exit_kind open); an open unit is on every day it stays open.",
+    "mfe_r and mae_r come from the unit's recorded marks (the mid of each leg), in R = the most a share can lose; they are before fees. pot_return_pct is the pot's equity change after fees.",
+    "Shadow units (a decision refused only for a limit) are hypothetical, are marked from their own marks, and are in no pot, profit, average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [],
+  "schema": 1,
+  "shadow": [
+    {
+      "ended": false,
+      "entry_net": 2.2,
+      "hypothetical": true,
+      "last_r": 0.113636,
+      "mae_r": 0.113636,
+      "marks": [
+        {
+          "at": "2026-12-11T20:30:00Z",
+          "value": 2.45
+        }
+      ],
+      "mfe_r": 0.113636,
+      "net_side": "debit",
+      "opened_at": "2026-12-11T17:30:00Z",
+      "qty": 4,
+      "refused_for": [
+        "governor"
+      ],
+      "shadow_id": "shadow-2026-12-11-00ab12cd",
+      "underlying": "SPY",
+      "unit": "SPY|2027-01-15|call|727|732"
+    }
+  ],
+  "trades": [
+    {
+      "client_order_id": "osp-2026-12-10-1-00000001",
+      "decision_to_order_seconds": 0.05,
+      "exit_kind": "open",
+      "mae_r": 0.119048,
+      "mfe_r": 0.238095,
+      "order_to_fill_seconds": 10.9,
+      "quote_age_seconds": null,
+      "seconds_in_trade": 135589.0,
+      "spread_at_entry": null,
+      "symbol": "SPY|2027-01-15|call|717|722"
+    },
+    {
+      "client_order_id": "osp-2026-12-10-2-00000002",
+      "decision_to_order_seconds": 0.05,
+      "exit_kind": "open",
+      "mae_r": 0.042254,
+      "mfe_r": 0.070423,
+      "order_to_fill_seconds": null,
+      "quote_age_seconds": null,
+      "seconds_in_trade": 133040.0,
+      "spread_at_entry": null,
+      "symbol": "QQQ|2027-01-15|put|595|600"
+    },
+    {
+      "client_order_id": "osp-2026-12-11-3-00000003",
+      "decision_to_order_seconds": 0.05,
+      "exit_kind": "open",
+      "mae_r": 0.076923,
+      "mfe_r": 0.076923,
+      "order_to_fill_seconds": null,
+      "quote_age_seconds": null,
+      "seconds_in_trade": 47935.0,
+      "spread_at_entry": null,
+      "symbol": "IWM|2027-01-15|call|240|245"
+    }
+  ],
+  "units_open": [
+    {
+      "client_order_id": "osp-2026-12-10-1-00000001",
+      "entry_net": 2.1,
+      "exit_by": "2027-01-08",
+      "last_mark": 2.6,
+      "mae_r": 0.119048,
+      "mfe_r": 0.238095,
+      "net_side": "debit",
+      "qty": 2,
+      "r_now": 0.238095,
+      "underlying": "SPY",
+      "unit": "SPY|2027-01-15|call|717|722"
+    },
+    {
+      "client_order_id": "osp-2026-12-10-2-00000002",
+      "entry_net": 1.45,
+      "exit_by": "2027-01-08",
+      "last_mark": 1.2,
+      "mae_r": 0.042254,
+      "mfe_r": 0.070423,
+      "net_side": "credit",
+      "qty": 2,
+      "r_now": 0.070423,
+      "underlying": "QQQ",
+      "unit": "QQQ|2027-01-15|put|595|600"
+    },
+    {
+      "client_order_id": "osp-2026-12-11-3-00000003",
+      "entry_net": 1.95,
+      "exit_by": "2027-01-08",
+      "last_mark": 2.1,
+      "mae_r": 0.076923,
+      "mfe_r": 0.076923,
+      "net_side": "debit",
+      "qty": 1,
+      "r_now": 0.076923,
+      "underlying": "IWM",
+      "unit": "IWM|2027-01-15|call|240|245"
+    }
+  ]
+}

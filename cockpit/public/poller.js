@@ -47,6 +47,7 @@
     { name: "loop-decisions", path: "/api/loop-decisions", pollSec: 300, kind: "jsonl" },
     { name: "analytics-stock", path: "/api/analytics/stock", pollSec: 300, kind: "json" },     // the last ten day files of the stock session ("Passed over")
     { name: "analytics-crypto", path: "/api/analytics/crypto", pollSec: 300, kind: "json" },
+    { name: "analytics-options", path: "/api/analytics/options", pollSec: 300, kind: "json" },   // the day files of the options pot (results/spreadtrade/analytics/)
     { name: "stop-flag", path: "/api/stop-flag", pollSec: 60, kind: "json" },
     { name: "real", path: "/api/real", pollSec: 0, kind: "json" },
     { name: "health", path: "/api/health", pollSec: 0, kind: "json" }

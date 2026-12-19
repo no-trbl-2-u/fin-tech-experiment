@@ -275,14 +275,14 @@
   // its data is dropped and its error says why, so it greys and names its route (the stamp's fail line) and the rest of the page draws.
   var SHAPE = { live: "object", orders: "array", fees: "array", "account-history": "object", bars: "object", "bars-intraday": "object",
                 "ledger-etf": "array", "ledger-stock": "array", "ledger-crypto": "array", "ledger-options": "array", "loop-decisions": "array",
-                "analytics-stock": "object", "analytics-crypto": "object" };
+                "analytics-stock": "object", "analytics-crypto": "object", "analytics-options": "object" };
   function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
   function shapeProblem(name, data) {
     var want = SHAPE[name];
     if (!want) return null;
     if (want === "array" && !Array.isArray(data)) return "expected a list";
     if (want === "object" && !isObj(data)) return "expected an object";
-    if (name === "analytics-stock" || name === "analytics-crypto") {
+    if (name === "analytics-stock" || name === "analytics-crypto" || name === "analytics-options") {
       if (!Array.isArray(data.days)) return "days is not a list";
       for (var i = 0; i < data.days.length; i++) if (!isObj(data.days[i]) || typeof data.days[i].date !== "string" || !isObj(data.days[i].file)) return "a day is not {date, file}";
       return null;
@@ -339,7 +339,7 @@
   function assemble(panels, limits, nowMs, opts) {
     opts = opts || {};
     panels = guardShapes(panels || {});
-    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions", "analytics-stock", "analytics-crypto", "stop-flag", "real", "health"]
+    ["live", "orders", "fees", "account-history", "bars", "bars-intraday", "ledger-etf", "ledger-stock", "ledger-crypto", "ledger-options", "loop-decisions", "analytics-stock", "analytics-crypto", "analytics-options", "stop-flag", "real", "health"]
       .forEach(function (n) { if (!panels[n]) panels[n] = emptyPanel(n); });
     var today = new Date(nowMs).toISOString().slice(0, 10);
     var live = dataOf(panels.live), orders = dataOf(panels.orders), feeRows = dataOf(panels.fees), bars = dataOf(panels.bars);

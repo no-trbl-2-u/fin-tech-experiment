@@ -27,7 +27,7 @@ The route table is `cockpit/src/routes.js` (`ROUTES`). That file is the source. 
 | `/api/live`, `/api/orders`, `/api/fees`, `/api/account-history` | Alpaca paper API | yes |
 | `/api/bars` | Alpaca market data | yes |
 | `/api/ledger/etf`, `/api/ledger/stock`, `/api/ledger/crypto`, `/api/loop-decisions`, `/api/stop-flag` | `raw.githubusercontent.com` | no |
-| `/api/analytics/stock`, `/api/analytics/crypto` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/` and `main:results/cryptotrade/analytics/`, last 10 UTC days | no |
+| `/api/analytics/stock`, `/api/analytics/crypto`, `/api/analytics/options` | `raw.githubusercontent.com`: the day files of `main:results/daytrade/analytics/`, `main:results/cryptotrade/analytics/` and `main:results/spreadtrade/analytics/` (the options pot), last 10 UTC days | no |
 | `/api/real` | the D1 table `real_money` | no (D1 binding `DB`) |
 | `/api/health` | none: `{commit, time, version}` | no |
 | any other path | a file of `cockpit/public/` | no |
