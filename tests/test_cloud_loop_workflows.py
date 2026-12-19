@@ -65,9 +65,9 @@ EXISTING = {
     "author-gate.yml": "55a6e337540b3c53c63fc80139d1f69909e86180",
     "data-automerge.yml": "f50b7b7275ba868d11a22a1e15fba69a4963ff63",   # ADR-0068: the trader data auto-merge, outside the loop
     "daytrade-flatten.yml": "cb0e8ebdca0e9334f9e6e6852519724237844efe",
-    "daily-sim.yml": "d54b5e0430c3b43e4f555853114bab612d64fe12",
+    "daily-sim.yml": "7633df2cd0306532cdc893717a2337c160089787",   # 23.3: --cash-symbol BIL on the fetch list and the run
     "heartbeat.yml": "ca9275e4787855aa8ba437badd8fa5a59b98fa51",
-    "paper-run.yml": "489ce6409e8485399b833e8c2d07e7490dd06681",
+    "paper-run.yml": "305886742f86d11dd84ae7ec87f7a4d43b32609b",   # 23.5: --cash-symbol BIL on the paper session
     "tests.yml": "49e59e8f33073d3b6f85308bb5fcfff9f9c86e46",
     "verify-data.yml": "ca8741001edbf7c276eee9a19d835822435eadbd",
 }
@@ -215,7 +215,7 @@ def test_daily_sim_passes_the_ai_traders_folder_to_the_forward_simulation():
     run = daily_sim_step("scripts/forward_sim.py")["run"]
     command = " ".join(run[run.index("python scripts/forward_sim.py --bars-dir"):].replace("\\\n", " ").split())
     assert command == (f"python scripts/forward_sim.py --bars-dir data/forward --ai-decisions {AI_FOLDER} "
-                       '--generated config/generated.yaml --out "results/forward/$(date -u +%F).json"')
+                       '--generated config/generated.yaml --cash-symbol BIL --out "results/forward/$(date -u +%F).json"')   # 23.3
     assert run.count("python scripts/forward_sim.py") == 2          # the fetch list (26.6) and the run
 
 
@@ -236,7 +236,7 @@ def test_daily_sim_fetch_list_comes_from_forward_sim_list_symbols(tmp_path):
     run = daily_sim_step("scripts/forward_sim.py")["run"]
     line = next(x for x in code_lines(run) if x.startswith("SYMS=$(python "))
     assert line == ("SYMS=$(python scripts/forward_sim.py --list-symbols --ai-decisions ai_trader "
-                    "--generated config/generated.yaml)")
+                    "--generated config/generated.yaml --cash-symbol BIL)")      # 23.3: BIL is fetched too
     assert "python -c" not in run
     (tmp_path / "ai_trader").mkdir()
     (tmp_path / "config").mkdir()
@@ -250,12 +250,12 @@ def test_daily_sim_fetch_list_comes_from_forward_sim_list_symbols(tmp_path):
         return subprocess.run([sys.executable, *cmd.split(), *args], cwd=tmp_path, capture_output=True,
                               text=True, check=True).stdout.split()
 
-    assert syms() == ["QQQ", "SPY"]                                       # no generated file
+    assert syms() == ["BIL", "QQQ", "SPY"]                              # no generated file
     (tmp_path / "config" / "generated.yaml").write_text("")
-    assert syms() == ["QQQ", "SPY"]                                       # an empty one (git show found none)
+    assert syms() == ["BIL", "QQQ", "SPY"]                              # an empty one (git show found none)
     (tmp_path / "config" / "generated.yaml").write_text(
         "# made up\n- {symbol: IWM, strategy: regime, regimes: [up-calm]}\n")
-    assert syms() == ["IWM", "QQQ", "SPY"]
+    assert syms() == ["BIL", "IWM", "QQQ", "SPY"]
 
 
 def test_daily_sim_stays_green_with_no_ai_trader_folder_on_the_branch():

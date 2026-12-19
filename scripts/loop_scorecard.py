@@ -307,6 +307,18 @@ def benchmark_series(f):
     return bs
 
 
+def cash_basis(f):
+    """Where the forward file's idle cash sits (plan/23, chunk 23.3, A5): the file's `cash_basis` ("bil" when idle
+    cash is held in BIL), or "none" when the key is absent (idle cash at zero, a file from before the switch or a
+    run that fell back). Anything but a non-empty string is bad input. Call after `load_forward`."""
+    if "cash_basis" not in f:
+        return "none"
+    v = f["cash_basis"]
+    if not isinstance(v, str) or not v or v == "none":
+        raise _bad("cash_basis", "must be a fund's symbol in lower case (\"bil\"), or absent for basis none")
+    return v
+
+
 def benchmark_note(bs):
     """One plain sentence on the benchmark's price series."""
     how = f"({bs['feed']}, adjustment {bs['adjustment']})"
@@ -922,6 +934,10 @@ def score(decisions, forward, backtest=None, tax=None, counted=None, as_of=None)
         "baselines": baselines(decisions, forward, ds, curves),
         "ai_trader": ai_trader(forward, bench, bs),
     }
+    if "cash_basis" in forward:                      # 23.3: only a file on the cash basis; absent reads as "none"
+        card["forward"]["cash_basis"] = cash_basis(forward)
+    if "cash_basis_note" in forward:                 # asked for and fell back (23.2): the reason, word for word
+        card["forward"]["cash_basis_note"] = forward["cash_basis_note"]
     if as_of is not None:                            # only with --date (25.12): without it the card is what it was
         card["forward"]["stale"], card["forward"]["note"] = forward_age(forward, ds, as_of)
     if "shadow" in forward:                          # 18.8: a forward file without it gives no section
@@ -1012,6 +1028,13 @@ def main(argv=None):
           f"{t['changes_not_scored_yet']} not scored yet; {t['forward_days']} forward days"
           f"{' (too few to judge)' if t['too_few_days'] else ''} -> {a.out}")
     print(f"loop_scorecard: benchmark: {card['forward']['benchmark_note']}")
+    basis = card["forward"].get("cash_basis", "none")
+    note = f"cash basis {basis}" + (" (idle cash at zero)" if basis == "none" else " (idle cash held in the fund)")
+    if card["forward"].get("cash_basis_note"):
+        note += f" ({card['forward']['cash_basis_note']})"
+    print(f"loop_scorecard: {note}; every return below is on it, and a number logged on another basis "
+          f"(before the switch date it is none) is not comparable")
+    tag = f" [cash basis {basis}]"
     if card["forward"].get("note"):
         print(f"loop_scorecard: forward file: {card['forward']['note']}")
     print(f"loop_scorecard: luck: {card['luck']['sentence']}")
@@ -1022,13 +1045,13 @@ def main(argv=None):
             print(f"loop_scorecard: baseline {e['label']}: not known. {e['note']}")
         else:
             print(f"loop_scorecard: baseline {e['label']}: {b['label']} is {'' if e['ahead'] else 'not '}ahead so far "
-                  f"({e['rule_return']:+.2%} against {e['return']:+.2%}){few}")
+                  f"({e['rule_return']:+.2%} against {e['return']:+.2%}){tag}{few}")
     if "shadow" in card:
         s = card["shadow"]
         print(f"loop_scorecard: never-change shadow {s['label']}: "
               + (f"not known ({s['note']})" if s["ahead"] is None else
                  f"{s['rule_in_use']} is {'' if s['ahead'] else 'not '}ahead of it so far "
-                 f"({s['rule_in_use_return']:+.2%} against {s['forward_return']:+.2%})"))
+                 f"({s['rule_in_use_return']:+.2%} against {s['forward_return']:+.2%}){tag}"))
     if "overfit" in card:
         o = card["overfit"]
         cur = next((r for r in o["rules"] if r["current"]), None)

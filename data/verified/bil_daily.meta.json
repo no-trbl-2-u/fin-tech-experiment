@@ -1,0 +1,26 @@
+{
+  "adjustment": "all",
+  "asset_class": "us_equity",
+  "csv_sha256": "4620cfdf3864f9aa55f7e553486b8f957240abae87b4a9bf9df7550cc0344823",
+  "feed": "sip",
+  "fetched_at_utc": "2026-12-18T18:01:23Z",
+  "first_date": "2016-01-04",
+  "gaps": [],
+  "holdout_split": {
+    "adr": "ADR-0039",
+    "last_date_kept": "2024-12-02",
+    "note": "fetched with --end 2024-12-02, so no row after the tuning window was ever requested or stored; nothing for data/sealed/holdout.csv"
+  },
+  "last_date": "2024-12-02",
+  "notes": [],
+  "row_count": 2244,
+  "source": "alpaca-py StockHistoricalDataClient.get_stock_bars",
+  "symbol": "BIL",
+  "timeframe": "1Day",
+  "verification": {
+    "caveat": "adjustment=all prices shift after each dividend; re-fetch rather than append",
+    "checks": "no non-positive prices; high >= open/close >= low on every row; same 2244 trading dates as data/verified/spy_daily.csv, 2016-01-04..2024-12-02; largest daily close move 0.08% (2023-01-12), as expected for a T-bill fund; rate-file check: scripts/bil_rate_check.py, BIL 1.776% a year vs rate file 1.877%, difference -0.101 points a year, inside the 0.30 tolerance",
+    "source_run": "fetched in a Claude Code session with scripts/fetch_bars.py (plan 23 chunk 23.1)",
+    "status": "single source, sanity-checked; no second-source compare"
+  }
+}

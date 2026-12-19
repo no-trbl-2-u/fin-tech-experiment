@@ -145,7 +145,10 @@ def load_spec(path_or_dict, root=None):
         if "vol_rebalance" in s and (vt is None or vr not in ("weekly", "monthly")):
             raise GridError(f"{s['name']}: vol_rebalance must be 'weekly' or 'monthly' and needs vol_target")
         if s["name"] == "buyhold":
-            strategies.append(("buyhold", None, None, vt, vs, vr))
+            out = s.get("out")                        # plan 23 23.4: the idle share rotates into this symbol
+            if out is not None and (not isinstance(out, str) or out not in csv):
+                raise GridError("buyhold: out must be a symbol in the csv mapping")
+            strategies.append(("buyhold", None, out, vt, vs, vr))
         elif s["name"] == "regime":                   # plan/19, 19.3: each item one set of regime tags
             sets = s.get("regimes")
             if not isinstance(sets, list) or not sets or any(

@@ -130,7 +130,8 @@ jobs:
             MODE="--repair-starting-cash"
           elif [ "$SUBMIT" = "true" ]; then MODE="--submit"; else MODE="--dry-run"; fi
           python scripts/daily_paper_run.py --experiment "$EXPERIMENT" $MODE \
-            --rules config/paper_rules.yaml --ledger results/paper/ledger.jsonl
+            --rules config/paper_rules.yaml --ledger results/paper/ledger.jsonl \
+            --cash-symbol BIL
 
       - uses: actions/upload-artifact@v4
         if: always() && steps.keys.outputs.present == 'true'
