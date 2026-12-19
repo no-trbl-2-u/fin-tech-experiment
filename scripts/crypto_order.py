@@ -4,6 +4,8 @@
   python3 scripts/crypto_order.py [--ledger PATH] buy --decision decision.json [--dry]
   python3 scripts/crypto_order.py [--ledger PATH] sell-target --symbol BTC/USD [--now --reason TEXT]
   python3 scripts/crypto_order.py [--ledger PATH] refresh
+  python3 scripts/crypto_order.py [--ledger PATH] hold add --symbol COIN/USD --reason TEXT
+        --input KIND REF TIME [--input KIND REF TIME ...]
   python3 scripts/crypto_order.py candidates add --symbol COIN/USD --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
@@ -48,6 +50,14 @@ the session calls `sell-target` when the price is there.
                cancels it the same way (`probe_accepted` with found_open, then `probe_cancelled`).
                The probe goes through the governor and the stop flag like any buy. The output key `probe` says what
                happened or why no probe was sent (not_due, coin_held, no_bid, no_coin_spec ...).
+  hold add     (spec 42, A9) writes ONE ledger `note` with msg `agent_hold` (source, symbol, qty_held, reason, inputs, at):
+               the session looked at a coin the pot holds and chose to keep it. Nothing else: no broker is built, no
+               request is sent, no order, stop or target is touched. It refuses (exit 1, outcome refused, and NOTHING is
+               written, not even a refusal record) when the config or the pot's ledger cannot be read, from `flat_from`
+               on (the flatten holds the ledger), when the pot does not hold the coin, the reason or an input is not
+               valid, the last hold for the coin is younger than `hold_gap_minutes`, or the UTC day has
+               `hold_notes_per_session` holds already (both keys of the pot's own config file). A refusal or failure
+               of it never stops or delays an order.
   candidates add  appends one checked candidate record (and the helper's answer when the helper options are given) to
                results/cryptotrade/candidates/<DATE>.jsonl, the track's own results folder (spec 40, A11). A pure local
                file append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change
@@ -68,7 +78,7 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
 
@@ -128,6 +138,13 @@ def _parser():
     s.add_argument("--now", action="store_true", help="sell now, below the target (needs --reason)")
     s.add_argument("--reason", help="why the session leaves early (with --now)")
     sub.add_parser("refresh")
+    h = sub.add_parser("hold")
+    hsub = h.add_subparsers(dest="hold_command", required=True, parser_class=_Parser)
+    ha = hsub.add_parser("add")
+    ha.add_argument("--symbol", required=True, help="the held coin the session chose to keep, like BTC/USD")
+    ha.add_argument("--reason", required=True, help="why, in the session's own words")
+    ha.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
+                    help="what the session read: kind (bars, quote, news, scan, clock, trade, orderbook), ref, ISO time; repeat")
     c = sub.add_parser("candidates")
     csub = c.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
     ca = csub.add_parser("add")
@@ -1250,6 +1267,72 @@ def _refresh(a, d):
     return out, 1 if missing or probe_loud or not final.ok else 0
 
 
+# ---- hold add --------------------------------------------------------------------------------------------------------------
+
+HOLD_MSG = "agent_hold"
+
+
+def _hold_refusal(r, now, symbol):
+    """A refused hold writes nothing (spec 42, A9): the ledger cannot fill with them. Only the answer is printed."""
+    return {"command": "hold", "outcome": "refused", "sent": False, "written": False, "record_written": False,
+            "symbol": symbol, "reasons": r.messages, "codes": r.codes, "fetched_at": _stamp(now)}, 1
+
+
+def _hold_add(a, d):
+    """Write one agent_hold note for a coin the pot holds, on a cap. No broker, no request, no order."""
+    now = d.now()
+    r = Reasons()
+    cfg, _limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r.add("config_unreadable", cfg_err)
+        return _hold_refusal(r, now, a.symbol)
+    state = pot.from_ledger(a.ledger, cfg, now)
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no hold note")
+        return _hold_refusal(r, now, a.symbol)
+    ledger = Ledger(a.ledger)
+    inputs = [{"kind": k, "ref": ref, "time": t} for k, ref, t in a.input]
+    try:
+        dec.parse_hold({"symbol": a.symbol, "reason": a.reason, "inputs": inputs, "written_at": _stamp(now)}, now)
+    except dec.DecisionError as e:
+        for p in e.problems:
+            r.add("decision_invalid", p)
+    if now.astimezone(UTC).time() >= cfg.flat_from:
+        r.add("flatten_hold", f"from {cfg.flat_from:%H:%M} UTC the flatten job holds the ledger: no hold note")
+    pos = state.positions_by_symbol().get(a.symbol)
+    if pos is None:
+        r.add("not_held", f"the pot holds no {a.symbol}: nothing to hold")
+    notes = [rec for rec in ledger if rec["kind"] == "note" and rec["payload"].get("msg") == HOLD_MSG
+             and rec["payload"].get("broker") == cfg.broker]
+    today = state.session_date
+    used = sum(1 for rec in notes if datetime.fromisoformat(rec["ts_utc"]).astimezone(UTC).date().isoformat() == today)
+    if used >= cfg.hold_notes_per_session:
+        r.add("hold_cap", f"{used} hold notes are written today; the session may write {cfg.hold_notes_per_session}")
+    last = None
+    for rec in notes:
+        p = rec["payload"]
+        if p.get("symbol") == a.symbol and isinstance(p.get("at"), str):
+            try:
+                t = datetime.fromisoformat(p["at"].replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            last = t if last is None or t > last else last
+    if last is not None and now - last < timedelta(minutes=cfg.hold_gap_minutes):
+        r.add("hold_gap", f"the last hold note for {a.symbol} is {int((now - last).total_seconds() // 60)} minutes "
+                          f"old; the gap is {cfg.hold_gap_minutes} minutes")
+    if r:
+        return _hold_refusal(r, now, a.symbol)
+    qty = _plain(pos.qty)
+    payload = {"msg": HOLD_MSG, "source": SOURCE, "broker": cfg.broker, "symbol": a.symbol, "qty_held": qty,
+               "reason": a.reason, "inputs": inputs, "at": _stamp(now)}
+    if not _write(ledger, "note", payload, a.ledger):
+        r.add("ledger_write_failed", "the hold note could not be written to the ledger")
+        return _hold_refusal(r, now, a.symbol)
+    return {"command": "hold", "outcome": "recorded", "sent": False, "written": True, "symbol": a.symbol,
+            "qty_held": qty, "holds_today": used + 1, "holds_left": cfg.hold_notes_per_session - used - 1,
+            "at": payload["at"], "reasons": [], "codes": [], "fetched_at": _stamp(now)}, 0
+
+
 # ---- candidates add --------------------------------------------------------------------------------------------------------
 
 def _candidates_add(a, d):
@@ -1288,7 +1371,7 @@ def _candidates_add(a, d):
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "candidates"))
+@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "hold", "candidates"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
@@ -1296,7 +1379,7 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell-target": _sell_target,
-                   "candidates": _candidates_add}[a.command]
+                   "hold": _hold_add, "candidates": _candidates_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

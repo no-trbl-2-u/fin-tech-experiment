@@ -1535,3 +1535,118 @@ def test_42_7_without_why_the_request_the_records_and_their_order_are_the_same(t
     assert any("why" in r["payload"] for r in recs_a) and not any("why" in r["payload"] for r in recs_b)
     strip_hash = lambda rs: [{k: v for k, v in r.items() if k not in ("hash", "prev_hash")} for r in rs]  # noqa: E731
     assert strip_hash(drop_added_fields(recs_a)) == strip_hash(recs_b)      # the chain hash covers the added field
+
+# ---- spec 42, chunk 42.9 (A9): hold add -------------------------------------------------------------------------------
+
+def _hold_args(world, symbol="BTC/USD", reason="Holding above the hourly high; the stop stands."):
+    t = (world.clock.t - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ["hold", "add", "--symbol", symbol, "--reason", reason, "--input", "bars", "BTC/USD 5Min", t,
+            "--input", "quote", "BTC/USD quote", t]
+
+
+def _hold_refused(res, world, *codes):
+    code, out, _ = res
+    assert code == 1 and out["outcome"] == "refused" and out["written"] is False and out["sent"] is False
+    for c in codes:
+        assert c in out["codes"], (c, out["codes"], out["reasons"])
+    assert out["record_written"] is False and "refusal" not in world.kinds()
+    assert world.client.submitted == [] and world.client.cancelled == [] and world.built == 0
+
+
+def _holds(world):
+    return world.notes("agent_hold")
+
+
+def test_hold_add_writes_one_note_and_nothing_else(world):
+    _hold(world, "BTC/USD", "0.01")
+    before = len(world.records())
+    code, out, _ = world.run(*_hold_args(world))
+    assert code == 0 and out["outcome"] == "recorded" and out["written"] is True and out["sent"] is False
+    new = world.records()[before:]
+    assert [r["kind"] for r in new] == ["note"]
+    p = new[0]["payload"]
+    assert p["msg"] == "agent_hold" and p["source"] == "crypto_order" and p["broker"] == "alpaca_paper_cdt"
+    assert p["symbol"] == "BTC/USD" and p["reason"].startswith("Holding") and p["at"] == out["at"]
+    assert float(p["qty_held"]) > 0 and [i["kind"] for i in p["inputs"]] == ["bars", "quote"]
+    assert world.built == 0 and world.client.submitted == [] and world.client.cancelled == []
+    assert ledger_mod.Ledger(world.ledger_path).verify()
+
+
+def test_a_hold_for_a_coin_the_pot_does_not_hold_is_refused_and_writes_nothing(world):
+    _hold(world, "BTC/USD", "0.01")
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world, symbol="ETH/USD")), world, "not_held")
+    assert len(world.records()) == n
+
+
+def test_a_hold_with_a_broken_ledger_is_refused_and_writes_nothing(world):
+    _hold(world, "BTC/USD", "0.01")
+    lines = world.ledger_path.read_text(encoding="utf-8").splitlines()
+    lines[0] = lines[0].replace("BTC", "BTD")
+    world.ledger_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = world.ledger_path.read_bytes()
+    _hold_refused(world.run(*_hold_args(world)), world, "ledger_unreadable")
+    assert world.ledger_path.read_bytes() == before
+
+
+def test_a_second_hold_inside_the_gap_is_refused_and_one_after_it_is_written(world):
+    _hold(world, "BTC/USD", "0.01")
+    assert world.run(*_hold_args(world))[0] == 0
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world), tick=60 * 29), world, "hold_gap")
+    assert len(world.records()) == n
+    code, out, _ = world.run(*_hold_args(world), tick=120)
+    assert code == 0 and out["holds_today"] == 2 and len(_holds(world)) == 2
+
+
+def test_the_cap_refuses_the_next_note_and_the_gap_is_per_coin(world):
+    _hold(world, "BTC/USD", "0.01")
+    _hold(world, "ETH/USD", "0.5", price="3000")
+    world.config(hold_notes_per_session=2, hold_gap_minutes=1)
+    assert world.run(*_hold_args(world, "BTC/USD"))[0] == 0
+    assert world.run(*_hold_args(world, "ETH/USD"), tick=1)[0] == 0         # another coin: no gap between them
+    n = len(world.records())
+    _hold_refused(world.run(*_hold_args(world, "BTC/USD"), tick=120), world, "hold_cap")
+    assert len(world.records()) == n
+
+
+def test_from_flat_from_on_a_hold_is_refused(world):
+    _hold(world, "BTC/USD", "0.01")
+    world.clock.t = datetime(2026, 12, 11, 23, 55, tzinfo=UTC)
+    _hold_refused(world.run(*_hold_args(world), tick=1), world, "flatten_hold")
+
+
+def test_a_bad_reason_or_input_is_refused(world):
+    _hold(world, "BTC/USD", "0.01")
+    _hold_refused(world.run(*_hold_args(world, reason="  ")), world, "decision_invalid")
+    _hold_refused(world.run("hold", "add", "--symbol", "BTC/USD", "--reason", "keep"), world, "decision_invalid")
+    _hold_refused(world.run("hold", "add", "--symbol", "BTC/USD", "--reason", "keep", "--input", "tea", "x",
+                            "2026-12-11T13:00:00Z"), world, "decision_invalid")
+
+
+def test_a_hold_builds_no_broker_and_an_unreadable_config_refuses(world):
+    _hold(world, "BTC/USD", "0.01")
+    assert world.run(*_hold_args(world))[0] == 0 and world.built == 0
+    world.deps.config_path = world.tmp / "missing.yaml"
+    _hold_refused(world.run(*_hold_args(world), tick=3600), world, "config_unreadable")
+
+
+def test_the_crypto_hold_keys_are_in_the_config_and_must_be_positive_whole_numbers(tmp_path):
+    c = cconfig.load()
+    assert (c.hold_gap_minutes, c.hold_notes_per_session) == (30, 12)
+    raw = yaml.safe_load((ROOT / "config" / "crypto_daytrade.yaml").read_text(encoding="utf-8"))
+    for k, v in (("hold_gap_minutes", 0), ("hold_notes_per_session", 2.5), ("hold_gap_minutes", True)):
+        r = dict(raw)
+        r[k] = v
+        p = tmp_path / "c.yaml"
+        p.write_text(yaml.safe_dump(r), encoding="utf-8")
+        with pytest.raises(cconfig.CryptoTradeConfigError):
+            cconfig.load(p)
+
+
+def test_the_hold_line_is_dropped_by_the_old_lines_helper(world):
+    from tests.ledger_fields import drop_added_fields
+    _hold(world, "BTC/USD", "0.01")
+    base = world.records()
+    world.run(*_hold_args(world))
+    assert [r["payload"] for r in drop_added_fields(world.records())] == [r["payload"] for r in base]

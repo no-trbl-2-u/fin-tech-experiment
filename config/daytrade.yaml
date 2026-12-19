@@ -19,3 +19,6 @@ broker: alpaca_paper_dt       # Spec 35 contracts: the ledger's broker name.
 client_order_id_prefix: "dt-" # Spec 35 decision 6: every day-trading order id starts with this.
 ledger_branch: daytrade-ledger   # Spec 35 decision 6: the pot's own ledger branch.
 feed: iex                     # ADR-0049 item 7: Alpaca's free real-time IEX feed.
+
+hold_gap_minutes: 30          # Spec 42 (A9), D?hold-numbers: least minutes between two `hold add` notes for one symbol. Limits a log, not money.
+hold_notes_per_session: 12    # Spec 42 (A9), D?hold-numbers: most `hold add` notes in one session day.
