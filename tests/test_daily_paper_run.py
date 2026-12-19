@@ -1431,3 +1431,77 @@ def test_a31_9_a_normal_run_does_not_repair(env):
     _repair_ledger(env)
     assert go(env, trading=Strict(equity=100_000.0)) in (0, 2)
     assert _notes(env, "starting_cash") == []
+
+
+# --- 42.5 (A5): the ETF decision line carries the inputs behind the weight ---
+import json as _json  # noqa: E402
+import sys as _sys  # noqa: E402
+
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ledger_fields import drop_added_fields  # noqa: E402
+
+
+def _vol_rules(env):
+    rules = env / "rules.yaml"
+    rules.write_text("symbol: SPY\nstrategy: trend\nmonths: 3\nvol_target: 0.15\nset_on: 2026-12-09\nset_by: claude\nreason: x\n")
+    return rules
+
+
+def test_42_5_the_decision_carries_inputs_whose_weight_is_the_target(env):
+    assert go(env) == 0
+    d = _decision(env)
+    assert isinstance(d["inputs"], list) and d["inputs"]
+    assert d["inputs"][-1]["weight"] == d["targets"]["SPY"]
+    assert set(d["inputs"][-1]) == {"rule", "as_of", "window", "measured", "steps", "weight"}
+    _json.dumps(d)           # plain numbers and strings only
+
+
+def test_42_5_a_submit_decision_carries_inputs_too(env):
+    assert go(env, "--submit") == 0
+    d = _decision(env)
+    assert d["dry_run"] is False and d["inputs"][-1]["weight"] == d["targets"]["SPY"]
+
+
+def test_42_5_the_vol_target_rule_writes_its_measure_and_cut(env):
+    assert go(env, "--rules", str(_vol_rules(env))) == 0
+    d = _decision(env)
+    rules = [e["rule"] for e in d["inputs"]]
+    assert rules[0].startswith("trend_sma_") and rules[-1].startswith("vol_target_")
+    vt = d["inputs"][-1]
+    assert vt["measured"]["realised_vol"] > 0 and [s["name"] for s in vt["steps"]][-2:] == ["scale_after_step",
+                                                                                          "inner_weight"]
+    assert vt["weight"] == d["targets"]["SPY"]
+
+
+def test_42_5_without_the_field_the_run_is_the_same_orders_and_records(env, tmp_path, monkeypatch):
+    # Run once as written now, once with the strategy's inputs taken away: the request sent, the order of the
+    # records and every record apart from the added field are equal (the helper of 42.1 drops it).
+    from engine.strategies import BuyAndHold, TrendSMA, VolTarget
+
+    def run_once(sub, strip):
+        e = tmp_path / sub
+        e.mkdir()
+        (e / "limits.yaml").write_text(yaml.safe_dump(relaxed_limits()))
+        (e / "exp").mkdir()
+        (e / "exp" / "0001-x.md").write_text("- status: shakedown\n")
+        t = FakeTrading()
+        with monkeypatch.context() as m:
+            if strip:
+                for cls in (BuyAndHold, TrendSMA, VolTarget):
+                    m.setattr(cls, "inputs", lambda self, bars, ctx: [])
+            assert go(e, "--submit", "--rules", str(_vol_rules(e)), trading=t) == 0
+        recs = []
+        for r in records(e):
+            r = drop_added_fields(r)
+            r["payload"].pop("inputs", None)
+            for k in ("ts_utc", "hash", "prev_hash"):
+                r.pop(k, None)
+            r["payload"].pop("client_order_id", None)       # a fresh uuid on each run
+            recs.append(r)
+        return t.submitted, recs
+
+    sent_a, recs_a = run_once("a", strip=False)
+    sent_b, recs_b = run_once("b", strip=True)
+    assert sent_a == sent_b and sent_a
+    assert [r["kind"] for r in recs_a] == [r["kind"] for r in recs_b]
+    assert recs_a == recs_b

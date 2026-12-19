@@ -375,8 +375,9 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
             out(f"cash leg {cash_symbol} dropped: {cash_drop}; the rule's own leg still goes out")
     flag_clock = SessionClock(last.date, last.date)
     targeter = Rotate(strat, cash_symbol) if cash_symbol else strat
-    targets = targeter.target_weights(visible, Context(now, month_end_flag(visible, flag_clock),
-                                                    week_end_flag(visible, flag_clock)))
+    rule_ctx = Context(now, month_end_flag(visible, flag_clock), week_end_flag(visible, flag_clock))
+    targets = targeter.target_weights(visible, rule_ctx)
+    rule_inputs = strat.inputs(visible, rule_ctx)     # spec 42 (A5): what the rule read, written beside `targets`
 
     ledger = Ledger(a.ledger)
     Path(a.ledger).parent.mkdir(parents=True, exist_ok=True)
@@ -463,6 +464,7 @@ def run(a, data_client=None, trading_client=None, request_builder=None, order_bu
         # was allowed to send; the orders it sent are the `order` records after it.
         ledger.append("decision", {"source": "daily_paper_run", "experiment": a.experiment,
                                    "strategy": type(strat).__name__, "symbol": a.symbol, "targets": targets,
+                                   "inputs": rule_inputs,
                                    "rules": paper_rules.label(rules) if rules else None,
                                    "signal_date": last.date.isoformat(), "dry_run": not submit,
                                    "intended_orders": [o.to_payload() for o in orders],
