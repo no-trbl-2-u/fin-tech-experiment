@@ -3,15 +3,16 @@
  * the cash it may still use, a gauge for each limit, the orders it has waiting, its own ledger's orders and refusals, and its
  * orders on the broker's tape. Everything is a paper figure.
  *
- * A pot of spreads is not a pot of shares, so this view does not use the stock tracks' chart marks or reason sheet: there is no
- * decision file to join to an order here, only the ledger's own `order` and `refusal` records, shown as they were written.
+ * A pot of spreads is not a pot of shares, so this view does not use the stock tracks' chart marks: there is no decision file to join
+ * to an order here, only the ledger's own records (core.spreadRecords), shown as they were written. Every card of the feed is a button
+ * with data-event-id and opens the reason sheet (views/why.js), which reads the same records.
  *
  * Pure: render(state, ctx) -> html string. Loads as a classic script (it adds itself to the global CockpitViews) or as a Node module (the tests).
  */
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"));
-  else { var v = factory(root.CockpitUI, root.CockpitChart); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
-})(typeof self !== "undefined" ? self : this, function (ui, chart) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("../ui.js"), require("../chart.js"), require("../core.js"));
+  else { var v = factory(root.CockpitUI, root.CockpitChart, root.CockpitCore); (root.CockpitViews = root.CockpitViews || {})[v.name] = v; }
+})(typeof self !== "undefined" ? self : this, function (ui, chart, core) {
   "use strict";
 
   var esc = ui.esc, T = "options", ALPACA = ["live", "orders", "bars"], LEDGER = "spread-ledger";
@@ -120,21 +121,45 @@
     return ui.card(state, { names: ALPACA.concat(["ledger-options"]), title: "Limits used", label: "Alpaca and " + LEDGER, body: body, cls: "limits", attrs: ' data-limits="' + T + '"' });
   }
 
+  /** Every card of the feed is a button that opens the reason sheet (views/why.js) for its event id. */
+  function cardOpen(d, kind, label) {
+    return '<button type="button" class="card dec tap" data-event-id="' + esc(d.id) + '" data-event-kind="' + kind + '" data-track="' + T + '" data-feed-kind="' + d.kind + '" data-feed-id="' + esc(d.id) + '" aria-label="' + esc(label) + '">';
+  }
+  var CLOSE = "</span>" + ui.icon("next") + "</button>";
+  /** A reason is one record string in its own element marked data-from-record (a test checks it against the records); none: the empty words. */
+  function recText(t) { return "<span data-from-record>" + esc(t) + "</span>"; }
+  function whyLine(reason) { return '<span class="why">' + (reason ? recText(reason) : esc(ui.NO_REASON)) + "</span>"; }
   function feedCard(d) {
-    var when = ui.stampUtc(d.at) || ui.NONE;
+    var when = ui.stampUtc(d.at) || ui.NONE, tick = '<span class="v"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.ok + '"/></svg></span><span class="dx">';
+    var unit = d.unit ? core.unitWords(d.unit) : ui.NONE;
     if (d.kind === "refusal") {
-      return '<div class="card dec" data-feed-kind="refusal" data-feed-id="' + esc(d.id) + '"><span class="v no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.no + '"/></svg></span><span class="dx">' +
-        "<b>Refused: " + esc(((d.command || "") + " " + (d.underlying || d.unit || "")).trim() || ui.NONE) + '</b><span class="sub">' + esc(when) + (d.dry ? " · dry run" : "") + "</span>" +
-        '<span class="why">' + (d.reasons.length ? d.reasons.map(esc).join("; ") : esc(ui.NO_REASON)) + "</span>" +
-        '<span class="sub">codes: ' + (d.codes.length ? esc(d.codes.join(", ")) : esc(ui.NONE)) + "</span>" +
-        '<span class="ord sub">Order: none sent</span></span></div>';
+      var what = ((d.command || "") + " " + (d.unit ? unit : d.underlying || "")).trim() || ui.NONE;
+      return cardOpen(d, "refusal", "Refused: " + what + ", " + when) + '<span class="v no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.no + '"/></svg></span><span class="dx">' +
+        "<b>Refused: " + esc(what) + '</b><span class="sub">' + esc(when) + (d.dry ? " · dry run" : "") + "</span>" +
+        '<span class="why">' + (d.reasons.length ? d.reasons.map(recText).join("; ") : esc(ui.NO_REASON)) + "</span>" +
+        '<span class="sub">codes: ' + (d.codes.length ? d.codes.map(recText).join(", ") : esc(ui.NONE)) + "</span>" +
+        '<span class="ord sub">Order: none sent</span>' + CLOSE;
+    }
+    if (d.kind === "hold") {
+      return cardOpen(d, "hold", "Hold: " + unit + ", " + when) + '<span class="v none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.skip + '"/></svg></span><span class="dx">' +
+        "<b>Hold " + (isNum(d.qtyHeld) ? esc(ui.qty(d.qtyHeld)) + " " : "") + esc(unit) + '</b><span class="sub">' + esc(when) + "</span>" + whyLine(d.reason) + '<span class="ord sub">Order: none, the agent kept it</span>' + CLOSE;
+    }
+    if (d.kind === "assignment") {
+      return cardOpen(d, "assignment", "Assignment seen: " + unit + ", " + when) + '<span class="v no"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.no + '"/></svg></span><span class="dx">' +
+        "<b>Assignment seen: " + esc(unit) + '</b><span class="sub">' + esc(when) + "</span>" +
+        '<span class="why">' + (d.activityType ? esc(d.activityType) : esc(ui.NONE)) + (d.symbol ? " on " + esc(d.symbol) : "") + "</span>" + '<span class="ord sub">The pot is halted until the owner clears it</span>' + CLOSE;
+    }
+    if (d.kind === "close_request") {
+      return cardOpen(d, "close", "Close asked: " + unit + ", " + when) + tick + "<b>Close asked: " + esc(unit) + (isNum(d.qty) ? " · " + esc(ui.qty(d.qty)) : "") + '</b><span class="sub">' + esc(when) +
+        (d.source ? " · by " + esc(d.source) : "") + (d.whyKind ? " · " + esc(d.whyKind) : "") + "</span>" + whyLine(d.reason) + '<span class="ord sub">Order: no order on record</span>' + CLOSE;
     }
     var head = (d.intent === "close" ? "Close " : "Open ") + (d.underlying || "") + (d.right ? " " + d.right : "") + (isNum(d.longStrike) ? " " + ui.price(d.longStrike) + "/" + ui.price(d.shortStrike) : "") + (isNum(d.qty) ? " · " + ui.qty(d.qty) : "");
     var status = d.final ? d.final + (d.filled > 0 ? ", " + ui.qty(d.filled) + " filled" : "") : d.filled > 0 ? ui.qty(d.filled) + " filled" : "no fill on record";
-    return '<div class="card dec" data-feed-kind="order" data-feed-id="' + esc(d.id) + '"><span class="v"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ui.ICON.ok + '"/></svg></span><span class="dx">' +
-      "<b>" + esc(head) + '</b><span class="sub">' + esc(when) + " · " + esc(d.netSide || "") + (d.expiry ? " · expires " + esc(d.expiry) : "") + "</span>" +
+    return cardOpen(d, d.intent === "close" ? "close" : "open", head + ", " + when) + tick +
+      "<b>" + esc(head) + '</b><span class="sub">' + esc(when) + " · " + esc(d.netSide || "") + (d.expiry ? " · expires " + esc(d.expiry) : "") + (d.source ? " · by " + esc(d.source) : "") + (d.whyKind ? " · " + esc(d.whyKind) : "") + "</span>" +
+      whyLine(d.reason) +
       '<span class="lvls"><span class="lvl"><span class="sub">limit net</span> <b>' + px(d.limitNet) + '</b></span><span class="lvl"><span class="sub">target</span> <b>' + px(d.target) + '</b></span><span class="lvl"><span class="sub">stop</span> <b>' + px(d.stop) +
-      "</b></span></span>" + '<span class="ord sub">Order: ' + esc(status) + (d.exitBy ? " · out by " + esc(d.exitBy) : "") + (isNum(d.maxLossUsd) ? " · most it can lose " + esc(ui.money(d.maxLossUsd)) : "") + "</span></span></div>";
+      "</b></span></span>" + '<span class="ord sub">Order: ' + esc(status) + (d.exitBy ? " · out by " + esc(d.exitBy) : "") + (isNum(d.maxLossUsd) ? " · most it can lose " + esc(ui.money(d.maxLossUsd)) : "") + "</span>" + CLOSE;
   }
   function feed(state) {
     var X = state.tracks[T], items = X.feed.slice(0, 12);
