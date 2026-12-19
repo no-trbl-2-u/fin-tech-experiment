@@ -410,7 +410,7 @@ function optionsView(t){
   var nr=(df.not_reconciled||[]).length;
   h+=card("Day files", df.dates==null?unknown(df.why):'<p>'+esc(df.dates.length+" day file(s); "+(nr?nr+" where the ledger and the account differ":"none where the ledger and the account differ"))+'</p>',
       df.why||"");
-  return h+'</div>';
+  return h+'</div>'+analyticsView(t.analytics);
 }
 
 function buyHoldView(t){
