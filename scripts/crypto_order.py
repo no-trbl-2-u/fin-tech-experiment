@@ -9,6 +9,7 @@
   python3 scripts/crypto_order.py candidates add --symbol COIN/USD --outcome taken|skipped|refused
         [--reason CODE] [--refusal-code CODE] [--scan-rank N] [--seen-utc TIME]
         [--helper-verdict go|no_go|unclear --helper-model MODEL --helper-seconds N [--helper-reread-agreed yes|no]]
+  python3 scripts/crypto_order.py departures add --step STEP --did WHAT --why REASON
 
 Plain code outside the AI. It sizes the order from the stop, runs the pot's limits and the governor, writes the
 decision record, sends a market buy to the Alpaca PAPER endpoint, follows it to the fill and places the coin's resting
@@ -63,6 +64,10 @@ the session calls `sell-target` when the price is there.
                file append: it builds no broker, reads no key, never opens the ledger or the config, and cannot change
                what `buy`, `status`, `sell-target` or `refresh` do. A bad record (an unknown reason code, a missing
                refusal code, a field outside the shape) is refused with a JSON error, exit 1, and nothing is written.
+  departures add  appends one line (time, step, what was done instead, why) to results/cryptotrade/departures/<DATE>.jsonl,
+               the stock track's departures log for the crypto track. A pure local file append like `candidates add`: no
+               broker, no key, no ledger, no config. An empty field or one over 2000 characters is refused with a JSON
+               error, exit 1, and nothing is written. Logging a departure is not permission for it.
 
 Exit codes: 0 an order was sent, a dry run completed, a nothing-to-do answer, or a read command worked; 1 a refusal or
 a failure (an unprotected position is always 1); 2 a usage error or an unexpected error.
@@ -95,6 +100,7 @@ from engine.cryptotrade import coins as coinlist  # noqa: E402
 from engine.cryptotrade import config as cconfig  # noqa: E402
 from engine.cryptotrade import data as cdata  # noqa: E402
 from engine.cryptotrade import decision as dec  # noqa: E402
+from engine.cryptotrade import departures as cdepartures  # noqa: E402
 from engine.cryptotrade import pot  # noqa: E402
 from engine.cryptotrade import refusing  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
@@ -158,6 +164,12 @@ def _parser():
     ca.add_argument("--helper-model", default=None)
     ca.add_argument("--helper-seconds", type=float, default=None)
     ca.add_argument("--helper-reread-agreed", choices=("yes", "no"), default=None)
+    dp = sub.add_parser("departures")
+    dsub = dp.add_subparsers(dest="departures_command", required=True, parser_class=_Parser)
+    da = dsub.add_parser("add")
+    da.add_argument("--step", required=True, help="the skill step departed from")
+    da.add_argument("--did", required=True, help="what was done instead")
+    da.add_argument("--why", required=True, help="the reason")
     return ap
 
 
@@ -185,6 +197,7 @@ class Deps:
     costs_path: object = cconfig.COSTS_PATH
     stop_path: object = DEFAULT_STOP_PATH
     candidates_dir: object = None     # where `candidates add` writes; default engine.cryptotrade.candidates.CANDIDATES_DIR
+    departures_dir: object = None     # where `departures add` writes; default engine.cryptotrade.departures.DEPARTURES_DIR
 
 
 def _fill_deps(d, env):
@@ -1369,9 +1382,33 @@ def _candidates_add(a, d):
             "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
 
 
+# ---- departures add --------------------------------------------------------------------------------------------------------
+
+def _departures_add(a, d):
+    """Append one departure record. Touches no broker, key, ledger, config, pot or limit, and is never a reason to hold
+    an order up. Logging a departure is not permission for it."""
+    now = d.now()
+    fail = {"command": "departures", "outcome": "invalid", "error": "departure_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        record = cdepartures.build(_stamp(now), a.step, a.did, a.why)
+    except cdepartures.DepartureError as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = cdepartures.append(record, d.departures_dir or cdepartures.DEPARTURES_DIR, record["time"][:10])
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "departures", "outcome": "recorded", "written": True, "file": shown, "lines": 1,
+            "step": a.step, "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
-@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "hold", "candidates"))
+@calllog.logged("crypto_order", subcommands=("buy", "status", "refresh", "sell-target", "hold", "candidates", "departures"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
@@ -1379,7 +1416,7 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"buy": _buy, "status": _status, "refresh": _refresh, "sell-target": _sell_target,
-                   "hold": _hold_add, "candidates": _candidates_add}[a.command]
+                   "hold": _hold_add, "candidates": _candidates_add, "departures": _departures_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

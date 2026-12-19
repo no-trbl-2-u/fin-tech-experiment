@@ -229,7 +229,8 @@ def test_the_weekly_coin_reader_is_the_only_exception_and_it_only_reads():
     writers = {"engine.ledger", "engine.ledger_branch", "engine.safety", "engine.alpaca_adapter", "engine.broker",
                "engine.cryptotrade.decision", "engine.cryptotrade.data", "engine.cryptotrade.coins", "subprocess",
                "shutil", "requests", "urllib", "http"}
-    reads_only = {"engine.cryptotrade.config", "engine.cryptotrade.pot", "engine.cryptotrade.report"}
+    reads_only = {"engine.cryptotrade.config", "engine.cryptotrade.pot", "engine.cryptotrade.report",
+                  "engine.cryptotrade.departures"}      # 40.?crypto-departures: a pure record check
     for name in WEEKLY_COIN_READER:
         path = ROOT / name
         assert path.is_file(), name

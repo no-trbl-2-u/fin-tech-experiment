@@ -27,6 +27,7 @@ results/cryptotrade/candidates/
 results/cryptotrade/analytics/
 results/cryptotrade/stamps/
 results/cryptotrade/traces/
+results/cryptotrade/departures/
 results/cryptotrade/estimates/
 results/cryptotrade/shadow/
 # the options spread pot (plan 40.?osp-ignore): its ledger and decision files, and the session records.
