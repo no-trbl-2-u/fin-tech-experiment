@@ -18,10 +18,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 from engine.cryptotrade import calllog as crypto_calllog  # noqa: E402
 from engine.daytrade import calllog as daytrade_calllog  # noqa: E402
+from engine.spreadtrade import calllog as spread_calllog  # noqa: E402
 
 TRACKS = [
     pytest.param(daytrade_calllog, "daytrade", "DAYTRADE_CALLS_DIR", "daytrade_analytics", id="daytrade"),
     pytest.param(crypto_calllog, "cryptotrade", "CRYPTOTRADE_CALLS_DIR", "crypto_analytics", id="cryptotrade"),
+    pytest.param(spread_calllog, "spreadtrade", "SPREADTRADE_CALLS_DIR", "spread_order", id="spreadtrade"),
 ]
 
 

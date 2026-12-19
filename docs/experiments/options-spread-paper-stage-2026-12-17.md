@@ -132,3 +132,7 @@ Pending. Nothing has run and no option paper order has been sent.
 - First session with paper orders: pending (waits on the owner accepting ADR-0069 and saying go)
 - Schedule: pending
 - Month's record against the gross-failure lines and the stage 3 gate: pending
+
+## Records per session from 2026-12-19 (plan 40, A16, options trader)
+
+2026-12-19: the options-trader skill gained the sections "Candidates (spec 40)" and "End-of-session records (spec 40)", so from a live session on the pot's own folder `results/spreadtrade/` holds, for each New York session day, `calls/` (one line for each pot script run, names only, the guard's in `calls/guard/`), `candidates/` (each underlying looked at and what became of it, written through `spread_order.py candidates add`), `analytics/`, `stamps/` and `traces/`; all five are git-ignored and landed by name with `git add -f`. Nothing here changes a trading rule, a limit or an order path. The dry session writes no analytics, stamp or trace. These records are data about what the session did, not a rule, a limit or evidence of an edge.

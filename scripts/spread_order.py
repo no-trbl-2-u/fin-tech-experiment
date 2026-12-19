@@ -7,6 +7,8 @@
   python3 scripts/spread_order.py [--ledger PATH] refresh
   python3 scripts/spread_order.py [--ledger PATH] hold add --unit KEY --reason TEXT
         --input KIND REF TIME [--input KIND REF TIME ...]
+  python3 scripts/spread_order.py candidates add --symbol UNDERLYING --outcome taken|skipped|refused [--reason CODE]
+                                  [--refusal-code C] [--scan-rank N] [--seen-utc T]
 
 Plain code outside the AI. A spread is ONE unit (underlying, expiry, right, bought strike, sold strike); every order is
 one two-leg limit order for the day at a net price a share, never a single leg. The script sizes the order from the
@@ -45,6 +47,10 @@ no resting exit: the session closes a unit with `close` (the guard, chunk 43.10,
                input is not valid, the last hold for the unit is younger than `hold_gap_minutes`, or the New York
                day has `hold_notes_per_session` holds already (both keys of the pot's config file). A refusal or
                failure of it never stops or delays a close.
+  candidates add  appends one checked candidate record to results/spreadtrade/candidates/<NY date>.jsonl (spec 40). A pure
+               local file append: no broker is built, no key read, the ledger and the config are never opened. A skipped
+               underlying's reason is one of no_setup, spread, cap, time, earnings_to_come, halt; a refused one carries
+               the open's refusal code. A bad record writes nothing and exits 1.
 
 Shadow units (chunk 43.14, A14, ADR-0069 item 12). A decision `open` refuses ONLY for a limit (the day stop or a latch,
 a per-spread or open-risk room that fits no contract, or a governor refusal whose every reason is one of those) is also
@@ -85,10 +91,12 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from engine import envkeys, governor  # noqa: E402
+from engine import analytics_shapes, envkeys, governor  # noqa: E402
 from engine.alpaca_adapter import DEFAULT_STOP_PATH, UNKNOWN, AlpacaPaperBroker, SpreadOrder  # noqa: E402
 from engine.broker import Pending, Rejection  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
+from engine.spreadtrade import candidates as scandidates  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import decision as dec  # noqa: E402
 from engine.spreadtrade import pot  # noqa: E402
@@ -96,7 +104,7 @@ from engine.spreadtrade import quotes as qmod  # noqa: E402
 
 UTC = timezone.utc
 NY = ZoneInfo("America/New_York")
-DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored
+DEFAULT_LEDGER = ROOT / "data" / "spreadtrade" / "ledger.jsonl"      # data/spreadtrade/ is git-ignored (.gitignore, pinned by tests/test_spread_gitignore.py)
 LIMITS_PATH = ROOT / "config" / "limits.yaml"
 SOURCE = "spread_order"
 POLLS = 15                                 # follow an order up to POLLS reads, POLL_WAIT_S apart (about 30 s)
@@ -142,6 +150,15 @@ def _parser():
     ha.add_argument("--reason", required=True, help="why, in the session's own words")
     ha.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
                     help="what the session read: kind (bars, quote, chain, scan, clock), ref, ISO time; repeat")
+    cd = sub.add_parser("candidates")
+    csub = cd.add_subparsers(dest="candidates_command", required=True, parser_class=_Parser)
+    ca = csub.add_parser("add")
+    ca.add_argument("--symbol", required=True, help="the underlying looked at, like SPY")
+    ca.add_argument("--outcome", required=True, help="taken, skipped or refused")
+    ca.add_argument("--reason", default=None, help="skipped only: no_setup, spread, cap, time, earnings_to_come or halt")
+    ca.add_argument("--refusal-code", default=None, help="refused only: the open's refusal code")
+    ca.add_argument("--scan-rank", type=int, default=None)
+    ca.add_argument("--seen-utc", default=None, help="UTC time like 2026-12-18T15:05:00Z; default now")
     return ap
 
 
@@ -169,6 +186,7 @@ class Deps:
     config_path: object = sconfig.CONFIG_PATH
     limits_path: object = LIMITS_PATH
     stop_path: object = DEFAULT_STOP_PATH
+    candidates_dir: object = None     # where `candidates add` writes; default engine.spreadtrade.candidates.CANDIDATES_DIR
 
 
 def _fill_deps(d, env):
@@ -1312,9 +1330,37 @@ def _hold_add(a, d):
             "qty_held": u.qty, "holds_today": used + 1, "holds_left": cfg.hold_notes_per_session - used - 1,
             "at": payload["at"], "reasons": [], "codes": [], "fetched_at": _stamp(now)}, 0
 
+# ---- candidates add --------------------------------------------------------------------------------------------------------
+
+def _candidates_add(a, d):
+    """Append one checked candidate record. Touches no broker, key, ledger, config, pot or limit."""
+    now = d.now()
+    seen = a.seen_utc if a.seen_utc is not None else _stamp(now)
+    candidate = {"symbol": a.symbol, "seen_utc": seen, "scan_rank": a.scan_rank, "outcome": a.outcome,
+                 "reason": a.reason, "refusal_code": a.refusal_code}
+    fail = {"command": "candidates", "outcome": "invalid", "error": "candidate_invalid", "written": False,
+            "fetched_at": _stamp(now)}
+    try:
+        lines = scandidates.build(candidate)
+        seen_at = datetime.strptime(lines[0]["record"]["seen_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        date = _ny_date(seen_at).isoformat()
+    except (analytics_shapes.ShapeError, ValueError) as e:
+        return {**fail, "reasons": [str(e)]}, 1
+    try:
+        path = scandidates.append(lines, d.candidates_dir or scandidates.CANDIDATES_DIR, date)
+    except OSError as e:
+        return {**fail, "error": "write_failed", "error_type": type(e).__name__}, 1
+    try:
+        shown = str(path.relative_to(ROOT))
+    except ValueError:
+        shown = path.name
+    return {"command": "candidates", "outcome": "recorded", "written": True, "file": shown, "lines": len(lines),
+            "symbol": a.symbol, "fetched_at": _stamp(now)}, 0
+
 
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
+@calllog.logged("spread_order", subcommands=("status", "open", "close", "cancel", "refresh", "candidates", "hold"))
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
@@ -1322,7 +1368,7 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"open": _open, "status": _status, "close": _close, "cancel": _cancel,
-                   "refresh": _refresh, "hold": _hold_add}[a.command]
+                   "refresh": _refresh, "hold": _hold_add, "candidates": _candidates_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2

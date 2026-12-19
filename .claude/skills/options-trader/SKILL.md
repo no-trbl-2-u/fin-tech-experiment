@@ -119,6 +119,22 @@ What the answer means. `outcome` `filled`: done. `pending` or `partial`: the ord
 
 The first filled credit spread is watched: say in the note what `net_side` and the fill price came back as, because that confirms the sign Alpaca takes for a credit's limit price (A16).
 
+## Candidates (spec 40)
+
+For each underlying you looked at, run one `candidates add` when its fate is known, not before. It writes one line to `results/spreadtrade/candidates/<NYdate>.jsonl`, sends nothing, places no order and does not touch the ledger or the config. It is a record of what the session looked at, not a decision, and it never blocks, precedes or replaces an `open`.
+
+```
+python3 scripts/spread_order.py candidates add --symbol SPY --outcome taken --scan-rank 1
+python3 scripts/spread_order.py candidates add --symbol QQQ --outcome skipped --reason spread
+python3 scripts/spread_order.py candidates add --symbol IWM --outcome refused --refusal-code zero_qty
+```
+
+- `--outcome taken`: an `open` of a decision on this underlying was sent and not refused. `--outcome refused`: the script refused the `open`; `--refusal-code` is the first of the `codes` of that answer. `--outcome skipped`: no decision was written; `--reason` is one of the six codes below and no other word, else the line is refused and writes nothing.
+- The skip codes: `no_setup` (nothing worth a spread; also thin open interest or a stock under the price floor, when you saw it before sending, and the note says which), `spread` (a leg too wide, crossed or stale), `cap` (the pot's rooms leave no room), `time` (outside the window or too late to open), `earnings_to_come` (an earnings date before the expiry that you noticed) and `halt` (a halt on the underlying). The other codes of the shared list belong to the other tracks: do not use them.
+- A taken or refused candidate has no `--reason`, and a skipped one has no `--refusal-code`. `--scan-rank` is the place in the list the scan gave, when it gave one. `--seen-utc` is left out unless the look was earlier than now.
+- This session uses no helpers, so there is no helper option.
+- A failure of this command never stops the session or delays an `open` or a `close`. Say it in the note and go on.
+
 ## Looking at the open units
 
 At the start, and again at least every hour until 15:15, run `spread_order.py refresh` (it writes the marks) and read each row of `units`: `mark`, `mark_basis`, `entry_net`, `target_net`, `stop_net`, `exit_by`, `due` and `due_now`. Every open unit gets a look every session, even a session that opens nothing. After a `refresh` that wrote anything, run `spread_ledger.py push`.
@@ -145,6 +161,25 @@ An early exit before target, stop or `exit_by` is allowed only with `--reason` i
 2. Run `spread_report.py` and read its output. A non-zero exit means the ledger and the account differ, or the account could not be read: say it first in the note, in capitals as the report does.
 3. Write the session note to `docs/experiments/spread-sessions/<NYdate>.md` (the dry session: `<NYdate>-dry.md`) and give the same text as the last message. State: live or dry; start and end time (New York); the pot (cash, free cash, equity, the day's loss, the latches); each underlying looked at and why a spread was taken or skipped; each decision file path with the `open` outcome and codes, and what became of it; each refusal as given; each open unit with its mark, target, stop, `exit_by` and what was done about it; each close; each failure; each `pull` and `push` outcome; the report's reconcile line; that no news or filings were read; the number of commands run. The ledger, not the note, is the record of orders and fills. The note says the results are paper and no evidence of an edge.
 4. Run `spread_ledger.py push`.
+
+## End-of-session records (spec 40)
+
+At the end of a live session the day's records are written. Do this after the `refresh`, `status` and `spread_report.py` of the section "End", and before the session note of that section is final. It sends nothing, places no order and does not touch the ledger's branch: the analytics script only reads the ledger. `NYdate` is the New York date of the session.
+
+```
+python3 scripts/spread_analytics.py --date 2026-12-18
+python3 scripts/session_stamp.py --skill .claude/skills/options-trader/SKILL.md --config config/options_spread.yaml --out results/spreadtrade/stamps/2026-12-18.json
+python3 scripts/session_trace.py --out results/spreadtrade/traces/2026-12-18.json
+```
+
+- Run them in that order, the trace last, so that it counts the whole session. Each prints its result and the stamp and the trace always exit 0.
+- For the stamp: add `--model MODEL_ID` only when your own system prompt names the model id, and `--task TASK_NAME` only when the run's prompt gives the scheduled task's name. Leave out the flag of any value you do not know: the stamp then says `unknown`. Never guess a model id or a task name.
+- Where each record lives, all inside the pot's own results folder `results/spreadtrade/`, one file for each `NYdate`: `analytics/NYdate.json` (written by the analytics script from the ledger alone), `calls/NYdate.jsonl` and `candidates/NYdate.jsonl` (appended by the scripts as the session ran), `stamps/NYdate.json` and `traces/NYdate.json`. The guard task's own calls are in `calls/guard/`, written by that task. The weekly review reads each of these folders by default.
+- Land the five files of the day (analytics, calls, candidates, stamp, trace) beside the session note, adding each by name with `git add -f`, never a whole folder: these folders are git-ignored. Add nothing else from `results/` or `data/`, and never the ledger.
+- A failure of any of these commands, a file that is missing, or a command that prints an error never stops the session, never delays or blocks a `close` or an `open`, changes no decision and no rule, and is not retried in a loop. Run each at most twice. Write "no analytics today", "no stamp today" or "no trace today" with the reason in the note, and go on. A trace with `status` `no_record` is still a record: keep the file.
+- In the note, say which of the five records were written and which were not, in one line.
+- The dry session writes no analytics, stamp or trace: a dry `open` sends nothing, so no trade exists to measure and a stamp would make the day look like a live one. Say "dry session: no records written" in that line of the note. The candidates and call-log lines the scripts wrote as the session ran stay as they are.
+- These records are data about what the session did. They are not a rule, a limit, a decision or evidence of an edge.
 
 ## Stop and tell the owner
 

@@ -41,6 +41,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import envkeys  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import pot as potmod  # noqa: E402
 
@@ -658,6 +659,7 @@ def run(a, d, env):
     return res, 1 if (bad or unread) else 0
 
 
+@calllog.logged("spread_report")
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:
