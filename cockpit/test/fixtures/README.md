@@ -54,7 +54,9 @@ The account: cash 98450.89, equity 99997.07, last equity (12-11 close) 99995.89.
 
 | `orders-options.json` | `GET /v2/orders?status=all&nested=true` for the options spread pot (written by `make_options_fixtures.py`): five two-leg `mleg` parents with `osp-` ids, each with its two OCC-symbol legs under `legs` (one partly closed, one part-filled and still open, one cancelled) | `/api/orders` |
 | `positions-options.json` | `GET /v2/positions`: the pot's six option legs, `us_option`, with `current_price` | `/api/live` |
-| `ledger-options.jsonl` | `spread-ledger:ledger.jsonl`: order, fill, note (`order_final`, `marks`) of the same history | `/api/ledger/options` |
+| `ledger-options.jsonl` | `spread-ledger:ledger.jsonl` of the same history: decision, order, fill, refusal (one with `facts` and `order_size`, one in the old shape), note (`order_final`, `marks` on 12-10 and 12-11 with a shadow part, `close_request` with `why` for a session close and a guard close, `shadow_open`, `agent_hold`, `guard_run` twice). Written by `make_options_fixtures.py`; the guard's due date in the story is made up | `/api/ledger/options` |
+| `ledger-options-halt.jsonl` | the same ledger with an `assignment_seen` note and the `safety_latch_set` note it sets (the halt), for the tests of the latch | `/api/ledger/options` (through `mutate`) |
+| `analytics-options-2026-12-11.json` | `results/spreadtrade/analytics/2026-12-11.json`, written by `scripts/spread_analytics.py --date 2026-12-11` on `ledger-options.jsonl` with one departures line (trades, units_open, shadow, departures, missing) | `/api/analytics/options` |
 
 The 5-minute bars are made-up paths that pass through each fill's own price, so every fill's price lies within the
 high and low of the 5-minute bar its time falls in. The crypto ledger ends with one agent `target_sell` note (an early
