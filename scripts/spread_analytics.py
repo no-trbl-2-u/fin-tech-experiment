@@ -52,6 +52,7 @@ sys.path.insert(0, str(ROOT))
 
 from engine import analytics_shapes as shapes  # noqa: E402
 from engine.ledger import Ledger  # noqa: E402
+from engine.spreadtrade import calllog  # noqa: E402
 from engine.spreadtrade import config as sconfig  # noqa: E402
 from engine.spreadtrade import pot as potmod  # noqa: E402
 
@@ -484,7 +485,7 @@ def run(a, d):
             "missing": len(rec["missing"])}, 0
 
 
-# call log: wrapped at integration (40.?osp-calls)
+@calllog.logged("spread_analytics")
 def main(argv=None, env=None, out=None, deps=None):
     out = sys.stdout if out is None else out
     try:

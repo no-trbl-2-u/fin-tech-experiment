@@ -271,6 +271,6 @@ def test_a_missing_ledger_is_a_fresh_pot_and_a_cut_ledger_is_exit_1(tmp_path):
 
 def test_it_opens_nothing_for_writing_but_its_own_file():
     src = (ROOT / "scripts" / "spread_analytics.py").read_text()
-    assert "# call log: wrapped at integration (40.?osp-calls)" in src
+    assert '@calllog.logged("spread_analytics")' in src      # wrapped at integration (40.?osp-calls)
     for banned in ("ALPACA", "os.environ", "import requests", "urllib", "make_broker", "import spread_order"):
         assert banned not in src, banned

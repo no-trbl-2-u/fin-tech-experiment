@@ -198,7 +198,7 @@ def test_every_pot_script_main_is_wrapped():
     import importlib
     scripts = sorted(p for p in (ROOT / "scripts").glob("spread_*.py") if p.stem not in NOT_THIS_TRACKS)
     names = {p.stem for p in scripts}
-    assert {"spread_order", "spread_guard", "spread_ledger", "spread_report", "spread_whatif"} <= names
+    assert {"spread_order", "spread_guard", "spread_ledger", "spread_report", "spread_whatif", "spread_analytics"} <= names
     for p in scripts:
         mod = importlib.import_module(p.stem)
         assert getattr(mod.main, "__calllog__", None) == p.stem, p.stem
@@ -211,7 +211,7 @@ def test_the_past_data_scripts_are_left_alone():
 
 
 def test_the_decorator_sits_directly_above_main_in_each_wrapped_script():
-    for name in ("spread_order", "spread_guard", "spread_ledger", "spread_report", "spread_whatif"):
+    for name in ("spread_order", "spread_guard", "spread_ledger", "spread_report", "spread_whatif", "spread_analytics"):
         src = (ROOT / "scripts" / f"{name}.py").read_text(encoding="utf-8").splitlines()
         i = next(n for n, line in enumerate(src) if line.startswith("def main("))
         assert src[i - 1].startswith("@") and "logged(" in src[i - 1], name
