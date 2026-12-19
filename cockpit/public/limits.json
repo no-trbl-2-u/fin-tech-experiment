@@ -134,6 +134,8 @@
     "max_price_move_frac": 0.1,
     "prefix": "osp-",
     "broker": "alpaca_paper_osp",
-    "ledger_branch": "spread-ledger"
+    "ledger_branch": "spread-ledger",
+    "hold_gap_minutes": 30,
+    "hold_notes_per_session": 12
   }
 }

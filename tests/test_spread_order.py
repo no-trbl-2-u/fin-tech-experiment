@@ -1325,3 +1325,152 @@ def test_an_ended_shadow_unit_is_no_longer_open_and_the_same_unit_can_be_shadowe
 def test_the_shadow_code_changes_no_limit_and_names_no_key():
     text = (ROOT / "scripts" / "spread_order.py").read_text()
     assert "shadow_open" in text and "submit_spread(" in text and text.count("submit_spread(") == 1
+
+
+# ---- spec 42, chunk 42.?osp-hold: hold add -------------------------------------------------------------------------------
+
+def hold_args(w, unit=SPY_KEY, reason="Above the 20-day average and under target; the stop and exit_by stand."):
+    t = (w.clock.t - timedelta(minutes=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ["hold", "add", "--unit", unit, "--reason", reason, "--input", "bars", "SPY 1Day", t,
+            "--input", "quote", "SPY leg quotes", t]
+
+
+def hold_refused(res, w, *codes):
+    out, code = res
+    assert code == 1 and out["outcome"] == "refused" and out["written"] is False and out["sent"] is False
+    for c in codes:
+        assert c in out["codes"], (c, out["codes"], out["reasons"])
+    assert out["record_written"] is False and "refusal" not in w.kinds()
+    assert w.client.submitted == [] and w.client.cancelled == []
+
+
+def test_hold_add_writes_one_note_and_nothing_else(w):
+    key = w.seed(qty=2)
+    before = len(w.records())
+    out, code = w.run(*hold_args(w, key))
+    assert code == 0 and out["outcome"] == "recorded" and out["written"] is True and out["sent"] is False
+    assert (out["unit"], out["qty_held"], out["holds_today"]) == (key, 2, 1)
+    new = w.records()[before:]
+    assert [r["kind"] for r in new] == ["note"]
+    p = new[0]["payload"]
+    assert p["msg"] == "agent_hold" and p["source"] == "spread_order" and p["broker"] == BROKER
+    assert (p["unit"], p["qty_held"]) == (key, 2) and p["reason"].startswith("Above") and p["at"] == out["at"]
+    assert [i["kind"] for i in p["inputs"]] == ["bars", "quote"]
+    assert Ledger(w.ledger_path).verify() and w.client.submitted == []
+
+
+def test_a_hold_note_changes_nothing_the_pot_reads(w):
+    key = w.seed(qty=2)
+    a = w.state()
+    w.run(*hold_args(w, key))
+    b = w.state()
+    assert (a.cash, a.equity, a.units, a.orders_today) == (b.cash, b.equity, b.units, b.orders_today)
+
+
+def test_a_hold_for_a_unit_the_pot_does_not_hold_is_refused_and_writes_nothing(w):
+    w.seed()
+    n = len(w.records())
+    hold_refused(w.run(*hold_args(w, "SPY|2027-01-15|call|700|705")), w, "not_held")
+    assert len(w.records()) == n
+
+
+def test_a_hold_on_an_empty_or_broken_ledger_is_refused_and_writes_nothing(w):
+    hold_refused(w.run(*hold_args(w)), w, "not_held")
+    assert not w.ledger_path.exists()
+    key = w.seed()
+    lines = w.ledger_path.read_text(encoding="utf-8").splitlines()
+    lines[0] = lines[0].replace("SPY", "SPX")
+    w.ledger_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = w.ledger_path.read_bytes()
+    hold_refused(w.run(*hold_args(w, key)), w, "ledger_unreadable")
+    assert w.ledger_path.read_bytes() == before
+
+
+def test_a_second_hold_inside_the_gap_is_refused_and_one_after_it_is_written(w):
+    key = w.seed()
+    assert w.run(*hold_args(w, key))[1] == 0
+    w.clock.advance(minutes=CFG.hold_gap_minutes - 1)
+    n = len(w.records())
+    hold_refused(w.run(*hold_args(w, key)), w, "hold_gap")
+    assert len(w.records()) == n
+    w.clock.advance(minutes=2)
+    out, code = w.run(*hold_args(w, key))
+    assert code == 0 and out["holds_today"] == 2 and len(w.notes("agent_hold")) == 2
+
+
+def test_the_cap_refuses_the_next_note_and_the_gap_is_per_unit(w, tmp_path):
+    a = w.seed(long_k=717, short_k=722)
+    b = w.seed(long_k=700, short_k=705)
+    import yaml
+    raw = yaml.safe_load((ROOT / "config" / "options_spread.yaml").read_text(encoding="utf-8"))
+    raw.update(hold_notes_per_session=2, hold_gap_minutes=1)
+    p = tmp_path / "osp.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    w.deps.config_path = p
+    assert w.run(*hold_args(w, a))[1] == 0
+    assert w.run(*hold_args(w, b))[1] == 0                  # another unit: no gap between them
+    w.clock.advance(minutes=5)
+    n = len(w.records())
+    hold_refused(w.run(*hold_args(w, a)), w, "hold_cap")
+    assert len(w.records()) == n
+
+
+def test_from_guard_from_on_a_hold_is_refused(w):
+    key = w.seed()
+    w.clock.t = datetime(2026, 12, 17, 20, 15, tzinfo=UTC)         # 15:15 New York
+    hold_refused(w.run(*hold_args(w, key)), w, "guard_hold")
+
+
+def test_a_closed_market_refuses_a_hold(w):
+    key = w.seed()
+    w.market_info = {"is_open": False, "market_day": True, "date": "2026-12-17"}
+    hold_refused(w.run(*hold_args(w, key)), w, "market_closed")
+    w.market_info = RuntimeError("down")
+    hold_refused(w.run(*hold_args(w, key)), w, "market_closed")
+
+
+def test_a_bad_reason_or_input_is_refused(w):
+    key = w.seed()
+    hold_refused(w.run(*hold_args(w, key, reason="  ")), w, "decision_invalid")
+    hold_refused(w.run("hold", "add", "--unit", key, "--reason", "keep"), w, "decision_invalid")
+    hold_refused(w.run("hold", "add", "--unit", key, "--reason", "keep", "--input", "tea", "x",
+                       "2026-12-17T15:00:00Z"), w, "decision_invalid")
+
+
+def test_a_hold_builds_no_broker_and_an_unreadable_config_refuses(w, tmp_path):
+    key = w.seed()
+    w.deps.make_broker = lambda *a, **k: (_ for _ in ()).throw(AssertionError("a hold builds no broker"))
+    assert w.run(*hold_args(w, key))[1] == 0
+    w.deps.config_path = tmp_path / "missing.yaml"
+    hold_refused(w.run(*hold_args(w, key)), w, "config_unreadable")
+
+
+def test_the_hold_keys_are_in_the_config_and_must_be_positive_whole_numbers(tmp_path):
+    import yaml
+    assert (CFG.hold_gap_minutes, CFG.hold_notes_per_session) == (30, 12)
+    raw = yaml.safe_load((ROOT / "config" / "options_spread.yaml").read_text(encoding="utf-8"))
+    for k, v in (("hold_gap_minutes", 0), ("hold_notes_per_session", 2.5), ("hold_gap_minutes", True)):
+        r = dict(raw)
+        r[k] = v
+        p = tmp_path / "c.yaml"
+        p.write_text(yaml.safe_dump(r), encoding="utf-8")
+        with pytest.raises(sconfig.SpreadConfigError):
+            sconfig.load(p)
+
+
+def test_a_close_after_a_hold_sends_the_same_request_as_without_one(w, tmp_path, clock):
+    key = open_filled(w)
+    w.client.fills = [("1.50", "0.50")]
+    assert w.run(*hold_args(w, key))[1] == 0
+    out, code = w.run("close", "--unit", key, "--limit-net", "1.00", "--reason", "target reached")
+    with_hold = w.client.submitted[1]
+    w2 = World(tmp_path / "b", clock) if (tmp_path / "b").mkdir() is None else None
+    key2 = open_filled(w2)
+    w2.client.fills = [("1.50", "0.50")]
+    out2, code2 = w2.run("close", "--unit", key2, "--limit-net", "1.00", "--reason", "target reached")
+    assert code == code2 == 0 and out["outcome"] == out2["outcome"] == "filled"
+    strip = lambda o: {k: v for k, v in o.items() if k != "client_order_id"}
+    assert strip(with_hold) == strip(w2.client.submitted[1])
+    from tests.ledger_fields import drop_added_fields
+    base = [r["kind"] for r in w2.records()]
+    assert [r["kind"] for r in drop_added_fields(w.records())] == base

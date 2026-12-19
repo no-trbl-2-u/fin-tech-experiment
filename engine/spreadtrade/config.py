@@ -21,7 +21,8 @@ _TICKER = re.compile(r"^[A-Z]{1,5}$")
 KEYS = ("pot_usd", "spread_max_loss_pct", "spread_open_risk_pct", "daily_loss_stop_pct",
         "session_open", "session_close", "guard_from", "expiry_min_days", "expiry_max_days", "etfs",
         "min_stock_dollar_volume", "min_stock_price", "min_open_interest", "max_leg_width_frac",
-        "max_leg_width_usd", "max_quote_age_s", "max_price_move_frac", "prefix", "broker", "ledger_branch")
+        "max_leg_width_usd", "max_quote_age_s", "max_price_move_frac", "prefix", "broker", "ledger_branch",
+        "hold_gap_minutes", "hold_notes_per_session")
 # The two other pots' names, held only to check that this pot's three differ from them.
 OTHER_POTS = (("dt-", "alpaca_paper_dt", "daytrade-ledger"), ("cdt-", "alpaca_paper_cdt", "crypto-ledger"))
 
@@ -52,6 +53,8 @@ class SpreadConfig:
     prefix: str
     broker: str
     ledger_branch: str
+    hold_gap_minutes: int            # spec 42: least minutes between two hold notes for one unit (limits a log, not money)
+    hold_notes_per_session: int      # spec 42: most hold notes in one New York day
 
     def max_loss_usd(self, equity):
         """The most one spread may lose: spread_max_loss_pct of the pot's equity."""
@@ -109,7 +112,7 @@ def load(path=CONFIG_PATH):
     for k in ("max_leg_width_frac", "max_price_move_frac"):
         if not _num(d[k]) or d[k] > 1:
             raise SpreadConfigError(f"{k} must be a fraction above 0 and at most 1")
-    for k in ("expiry_min_days", "expiry_max_days", "min_open_interest"):
+    for k in ("expiry_min_days", "expiry_max_days", "min_open_interest", "hold_gap_minutes", "hold_notes_per_session"):
         if not _int(d[k]):
             raise SpreadConfigError(f"{k} must be a positive whole number")
     if d["spread_max_loss_pct"] > d["spread_open_risk_pct"]:
@@ -139,4 +142,5 @@ def load(path=CONFIG_PATH):
         min_open_interest=d["min_open_interest"], max_leg_width_frac=float(d["max_leg_width_frac"]),
         max_leg_width_usd=float(d["max_leg_width_usd"]), max_quote_age_s=float(d["max_quote_age_s"]),
         max_price_move_frac=float(d["max_price_move_frac"]), prefix=d["prefix"], broker=d["broker"],
-        ledger_branch=d["ledger_branch"])
+        ledger_branch=d["ledger_branch"], hold_gap_minutes=d["hold_gap_minutes"],
+        hold_notes_per_session=d["hold_notes_per_session"])

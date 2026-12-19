@@ -5,6 +5,8 @@
   python3 scripts/spread_order.py [--ledger PATH] close --unit KEY --limit-net PRICE [--qty N] [--reason TEXT] [--dry]
   python3 scripts/spread_order.py [--ledger PATH] cancel (--client-order-id ID | --order-id ID)
   python3 scripts/spread_order.py [--ledger PATH] refresh
+  python3 scripts/spread_order.py [--ledger PATH] hold add --unit KEY --reason TEXT
+        --input KIND REF TIME [--input KIND REF TIME ...]
 
 Plain code outside the AI. A spread is ONE unit (underlying, expiry, right, bought strike, sold strike); every order is
 one two-leg limit order for the day at a net price a share, never a single leg. The script sizes the order from the
@@ -35,6 +37,14 @@ no resting exit: the session closes a unit with `close` (the guard, chunk 43.10,
                confirms it. A partly filled order, another pot's order and a leg are refused.
   refresh      writes what Alpaca did to the open orders (fills, finals), then reads both legs of every held unit and
                writes the `marks` note, then compares the ledger's held units with the account's `osp-` fills.
+  hold add     (spec 42) writes ONE ledger `note` with msg `agent_hold` (source, unit, qty_held, reason, inputs, at): the
+               session reviewed a unit the pot holds and chose to keep it. Nothing else: no broker is built, no request
+               is sent, no order is changed. It refuses (exit 1, outcome refused, and NOTHING is written, not even a
+               refusal record) when the config or the pot's ledger cannot be read, the market is closed, from
+               `guard_from` on (the guard holds the ledger), when the pot does not hold the unit, the reason or an
+               input is not valid, the last hold for the unit is younger than `hold_gap_minutes`, or the New York
+               day has `hold_notes_per_session` holds already (both keys of the pot's config file). A refusal or
+               failure of it never stops or delays a close.
 
 Shadow units (chunk 43.14, A14, ADR-0069 item 12). A decision `open` refuses ONLY for a limit (the day stop or a latch,
 a per-spread or open-risk room that fits no contract, or a governor refusal whose every reason is one of those) is also
@@ -116,6 +126,13 @@ def _parser():
     g.add_argument("--client-order-id", default=None)
     g.add_argument("--order-id", default=None)
     sub.add_parser("refresh")
+    h = sub.add_parser("hold")
+    hsub = h.add_subparsers(dest="hold_command", required=True, parser_class=_Parser)
+    ha = hsub.add_parser("add")
+    ha.add_argument("--unit", required=True, help="the held unit's key, like SPY|2027-01-15|call|717|722")
+    ha.add_argument("--reason", required=True, help="why, in the session's own words")
+    ha.add_argument("--input", action="append", nargs=3, metavar=("KIND", "REF", "TIME"), default=[],
+                    help="what the session read: kind (bars, quote, chain, scan, clock), ref, ISO time; repeat")
     return ap
 
 
@@ -1063,6 +1080,72 @@ def _refresh(a, d):
     return out, 1 if loud or not final.ok else 0
 
 
+# ---- hold add --------------------------------------------------------------------------------------------------------------
+
+HOLD_MSG = "agent_hold"
+
+
+def _hold_refusal(r, now, unit):
+    """A refused hold writes nothing (spec 42): the ledger cannot fill with them. Only the answer is printed."""
+    return {"command": "hold", "outcome": "refused", "sent": False, "written": False, "record_written": False,
+            "unit": unit, "reasons": r.messages, "codes": r.codes, "fetched_at": _stamp(now)}, 1
+
+
+def _hold_add(a, d):
+    """Write one agent_hold note for a unit the pot holds, on a cap. No broker, no request, no order."""
+    now = d.now()
+    r = Reasons()
+    cfg, limits, cfg_err = _load_config(d)
+    if cfg is None:
+        r.add("config_unreadable", cfg_err)
+        return _hold_refusal(r, now, a.unit)
+    state = pot.from_ledger(a.ledger, cfg, now, limits=limits)
+    if not state.ok:
+        r.add("ledger_unreadable", f"the pot's ledger cannot be read or verified ({state.reason}); no hold note")
+        return _hold_refusal(r, now, a.unit)
+    ledger = Ledger(a.ledger)
+    inputs = [{"kind": k, "ref": ref, "time": t} for k, ref, t in a.input]
+    try:
+        dec.parse_hold({"unit": a.unit, "reason": a.reason, "inputs": inputs, "written_at": _stamp(now)}, now)
+    except dec.DecisionError as e:
+        for p in e.problems:
+            r.add("decision_invalid", p)
+    info, merr = _market(d, now)
+    if _market_open(info, merr, now, r) and now.astimezone(NY).time() >= cfg.guard_from:
+        r.add("guard_hold", f"from {cfg.guard_from:%H:%M} New York time the close guard holds the ledger: "
+                            "no hold note")
+    u = state.units_by_key().get(a.unit)
+    if u is None:
+        r.add("not_held", f"{a.unit} is not a unit the pot holds: nothing to hold")
+    notes = [rec for rec in _records(ledger, cfg) if rec["kind"] == "note" and rec["payload"].get("msg") == HOLD_MSG]
+    used = sum(1 for rec in notes
+               if datetime.fromisoformat(rec["ts_utc"]).astimezone(NY).date().isoformat() == state.session_date)
+    if used >= cfg.hold_notes_per_session:
+        r.add("hold_cap", f"{used} hold notes are written today; the session may write {cfg.hold_notes_per_session}")
+    last = None
+    for rec in notes:
+        p = rec["payload"]
+        if p.get("unit") == a.unit and isinstance(p.get("at"), str):
+            try:
+                t = datetime.fromisoformat(p["at"].replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            last = t if last is None or t > last else last
+    if last is not None and now - last < timedelta(minutes=cfg.hold_gap_minutes):
+        r.add("hold_gap", f"the last hold note for {a.unit} is {int((now - last).total_seconds() // 60)} minutes "
+                          f"old; the gap is {cfg.hold_gap_minutes} minutes")
+    if r:
+        return _hold_refusal(r, now, a.unit)
+    payload = {"msg": HOLD_MSG, "source": SOURCE, "broker": cfg.broker, "unit": a.unit, "qty_held": u.qty,
+               "reason": a.reason, "inputs": inputs, "at": _stamp(now)}
+    if not _write(ledger, "note", payload, a.ledger):
+        r.add("ledger_write_failed", "the hold note could not be written to the ledger")
+        return _hold_refusal(r, now, a.unit)
+    return {"command": "hold", "outcome": "recorded", "sent": False, "written": True, "unit": a.unit,
+            "qty_held": u.qty, "holds_today": used + 1, "holds_left": cfg.hold_notes_per_session - used - 1,
+            "at": payload["at"], "reasons": [], "codes": [], "fetched_at": _stamp(now)}, 0
+
+
 # ---- main ------------------------------------------------------------------------------------------------------------------
 
 def main(argv=None, env=None, out=None, deps=None):
@@ -1072,7 +1155,7 @@ def main(argv=None, env=None, out=None, deps=None):
         env = os.environ if env is None else env
         d = _fill_deps(deps or Deps(), env)
         handler = {"open": _open, "status": _status, "close": _close, "cancel": _cancel,
-                   "refresh": _refresh}[a.command]
+                   "refresh": _refresh, "hold": _hold_add}[a.command]
         result, code = handler(a, d)
     except UsageError as e:
         result, code = {"error": str(e)}, 2
