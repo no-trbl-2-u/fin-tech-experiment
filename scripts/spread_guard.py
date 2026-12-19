@@ -375,7 +375,8 @@ def _close_due(a, d, env, cfg, ledger, now, res):
             _skip(ledger, cfg, a, res, u, code, detail, now)
             continue
         reason = f"guard: exit_by {u.exit_by} reached on {today}"
-        argv = ["--ledger", a.ledger, "close", "--unit", u.key, "--limit-net", _plain(price), "--reason", reason]
+        argv = ["--ledger", a.ledger, "close", "--unit", u.key, "--limit-net", _plain(price), "--reason", reason,
+                "--source", "guard"]
         if a.dry:
             argv.append("--dry")
         out, rc = _call(d, env, argv)

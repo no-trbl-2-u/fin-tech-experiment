@@ -110,6 +110,8 @@ def _parser():
     c.add_argument("--limit-net", required=True, help="the net price a share, above 0 and below the width")
     c.add_argument("--qty", type=int, default=None, help="contracts to close; default all that are held")
     c.add_argument("--reason", default=None, help="why the session closes now")
+    c.add_argument("--source", default="session", choices=("session", "guard"),
+                   help="who closes: the session (default) or the guard, which passes guard")
     c.add_argument("--dry", action="store_true", help="do everything but send; write a dry_run note")
     x = sub.add_parser("cancel")
     g = x.add_mutually_exclusive_group(required=True)
@@ -850,6 +852,30 @@ def _close(a, d):
         _write_latch_notes(ledger, state, a.ledger)
 
 
+def _close_why(u, now, source):
+    """Spec 42: why the unit is closed, worked out from the unit's own due list at the time of the close (never from
+    the session's text). kind is the first of stop, target, exit_by that is due (for the guard, exit_by first when it
+    is due), else early. Every number is the unit's own. None when it cannot be worked out: a close is never blocked."""
+    try:
+        today = _ny_date(now)
+        due = _due(u, today)
+        order = ("exit_by", "stop", "target") if source == "guard" else ("stop", "target", "exit_by")
+        kind = next((k for k in order if k in due), "early")
+        num = lambda x: None if x is None else float(x)  # noqa: E731
+        mark, target, stop = num(u.last_mark), num(u.target_net), num(u.stop_net)
+        side = "at or above" if u.net_side == "debit" else "at or below"
+        other = "at or below" if u.net_side == "debit" else "at or above"
+        rule = {"target": f"the mark {mark} is {side} target_net {target}",
+                "stop": f"the mark {mark} is {other} stop_net {stop}",
+                "exit_by": f"exit_by {u.exit_by} is reached on {today.isoformat()}",
+                "early": f"none of target_net {target}, stop_net {stop} or exit_by {u.exit_by} is reached "
+                         f"(mark {mark})"}[kind]
+        return {"kind": kind, "rule": rule, "at": _stamp(now), "mark": mark, "target_net": target, "stop_net": stop,
+                "exit_by": u.exit_by, "source": source}
+    except Exception:
+        return None
+
+
 def _close_checked(a, d, now, cfg, limits, ledger, state):
     r = Reasons()
     info, merr = _market(d, now)
@@ -918,6 +944,9 @@ def _close_checked(a, d, now, cfg, limits, ledger, state):
             "limit_net": float(limit), "reason": a.reason, "quotes": quote_facts,
             "pot": {"session_date": state.session_date, "cash": _plain(state.cash), "equity": _plain(state.equity),
                     "orders_today": state.orders_today}}
+    why = _close_why(u, now, getattr(a, "source", "session"))
+    if why is not None:                                           # spec 42: the field is added, nothing else moves
+        body["why"] = why
     if a.dry:
         if not _note(ledger, "dry_run", {**body, "command": "close"}, a.ledger):
             r.add("ledger_write_failed", "the dry_run note could not be written")
