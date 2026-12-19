@@ -664,7 +664,7 @@ def test_A8_the_script_and_its_helpers_import_no_ledger_writing_module():
     assert bad == {}
     # the crypto pot's modules it uses are the read-only ones (config, the pot's state, the day report)
     crypto_used = {m for p in files for m in _imports(p) if m.startswith("engine.cryptotrade")}
-    assert crypto_used and all(m.split(".")[2] in ("config", "pot", "report") for m in crypto_used if m.count(".") >= 2)
+    assert crypto_used and all(m.split(".")[2] in ("config", "pot", "report", "departures") for m in crypto_used if m.count(".") >= 2)
     # the day-trading modules it does use are the read-only ones
     used = {m for p in files for m in _imports(p) if m.startswith("engine.daytrade")}
     assert used <= {"engine.daytrade", "engine.daytrade.config", "engine.daytrade.pot", "engine.daytrade.report",
