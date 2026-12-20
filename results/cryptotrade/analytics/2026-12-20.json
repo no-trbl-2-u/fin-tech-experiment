@@ -1,0 +1,120 @@
+{
+  "date": "2026-12-20",
+  "day": {
+    "benchmark_return_pct": 0.1892,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-20",
+    "pot_return_pct": -0.250585,
+    "trades": 0,
+    "window_end_utc": "2026-12-20T21:00:00Z",
+    "window_start_utc": "2026-12-20T13:00:00Z"
+  },
+  "departures": [],
+  "estimates": {
+    "best_named": 54,
+    "checks": 54,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-20T13:58:43Z",
+        "result_r": null,
+        "result_usd": -3.95,
+        "symbol": "ETH/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 2.3769
+  },
+  "missing": [],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.6183,
+      "result_r": -5.1729,
+      "seen_utc": "2026-12-20T20:23:26Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.8352,
+      "result_r": -2.4746,
+      "seen_utc": "2026-12-20T20:23:27Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -0.2625,
+    "actual_result_usd": -5.01,
+    "difference_usd": -10.2,
+    "end_equity_usd": 1893.98,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.7967,
+    "shadow_result_usd": -15.21,
+    "start_at": "2026-12-20T13:00:12Z",
+    "start_equity_usd": 1909.19,
+    "trades": [
+      {
+        "at_utc": "2026-12-20T13:14:38Z",
+        "fee_usd": 1.5,
+        "kind": "buy",
+        "price": 1568.403,
+        "qty": 0.382554739,
+        "reason": "after the 13:08 jump ETH pulled back and is holding 1566 to 1569 on the old 24h high 1568.75; buying the hold for a second leg; out if it loses 1563",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2026-12-20T14:19:46Z",
+        "fee_usd": 1.4718,
+        "kind": "sell",
+        "price": 1538.9,
+        "qty": 0.382554739,
+        "reason": "thesis gone: the jump was fully reversed by the 14:00 flush, the bounce stalled at 1542 and ETH is now weaker than BTC; cutting it",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2026-12-20T16:41:56Z",
+        "fee_usd": 1.75,
+        "kind": "buy",
+        "price": 46538.17,
+        "qty": 0.015041417,
+        "reason": "steady stair of higher lows since the 45961 dip (46070, 46123, 46262, 46300, 46401) now pressing 46560; buying ahead of a break of the 46670 morning high for a run at 47040; out under 46400",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-20T17:57:23Z",
+        "fee_usd": 1.7564,
+        "kind": "sell",
+        "price": 46708.0,
+        "qty": 0.015041417,
+        "reason": "the shelf above the broken 46670 gave way (bid 46630); the break failed, cutting it before the 46400 line",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
