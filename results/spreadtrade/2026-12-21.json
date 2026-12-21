@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "label": "PAPER: a virtual $2,000 pot at Alpaca's paper endpoint. Nothing here is a claim about real money.",
+  "day": "2026-12-21",
+  "start_date": "2026-12-21",
+  "broker": "alpaca_paper_osp",
+  "decisions": [],
+  "orders": [],
+  "fills": [],
+  "fills_count": 0,
+  "fees_usd": 0.0,
+  "refusals": [],
+  "refusals_by_code": {},
+  "refusals_total": 0,
+  "dry_runs": [
+    {
+      "at": "2026-12-21T15:20:27.016379+00:00",
+      "unit": "SPY|2027-01-15|call|748|750",
+      "qty": 1,
+      "command": "open"
+    },
+    {
+      "at": "2026-12-21T15:20:37.507888+00:00",
+      "unit": "IWM|2027-01-15|put|255|256",
+      "qty": 1,
+      "command": "open"
+    },
+    {
+      "at": "2026-12-21T20:05:09.240568+00:00",
+      "unit": null,
+      "qty": null,
+      "command": "guard"
+    }
+  ],
+  "notes": {
+    "guard_run": 1
+  },
+  "units": [],
+  "shadow_units": 0,
+  "pot": {
+    "ok": true,
+    "reason": null,
+    "equity": 2000.0,
+    "equity_basis": "flat",
+    "cash": 2000.0,
+    "free_cash": 2000.0,
+    "open_spread_risk_usd": 0.0,
+    "since_start_usd": 0.0,
+    "since_start_pct": 0.0,
+    "day_start_equity": 2000.0,
+    "loss_today_usd": 0.0,
+    "peak_equity": 2000.0,
+    "drawdown_pct": 0.0,
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "halt_reason": null,
+    "orders_today": 0,
+    "pending": [],
+    "stale": false,
+    "warnings": []
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": true,
+    "differences": [],
+    "legs": [],
+    "ledger_orders": 0,
+    "account_orders": 0
+  },
+  "reconciled": true,
+  "spy": {
+    "available": true,
+    "dates": [
+      {
+        "date": "2026-12-21",
+        "pot_equity": 2000.0,
+        "pot_basis": "flat",
+        "spy_close": 731.22,
+        "spy_held_usd": 2000.0
+      }
+    ],
+    "pot_max_drawdown_pct": 0.0,
+    "pot_return_pct": 0.0,
+    "start_date": "2026-12-21",
+    "end_date": "2026-12-21",
+    "spy_final_usd": 2000.0,
+    "spy_return_pct": 0.0,
+    "spy_max_drawdown_pct": 0.0
+  },
+  "stage_3": {
+    "days_since_start": 0,
+    "one_month_met": false,
+    "filled_orders_so_far": 0,
+    "filled_orders_needed": 30,
+    "filled_orders_met": false,
+    "pot_max_drawdown_pct": 0.0,
+    "spy_max_drawdown_pct": 0.0,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": true,
+    "return_at_least_spy": true,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0069 item 13)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-21T20:50:06.512661+00:00"
+}
