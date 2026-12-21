@@ -1,0 +1,464 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-21",
+  "generated_at": "2026-12-21T21:00:49Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 245,
+    "day_records": 8
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-21T21:00:49Z",
+    "pot_usd": 2000.0,
+    "cash": 1548.540013,
+    "equity": 1955.820013,
+    "equity_basis": "conservative",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 3.230377794,
+    "positions": [
+      {
+        "symbol": "RBLX",
+        "qty": 3.0,
+        "avg_entry": 78.14,
+        "stop": 75.0,
+        "target": 84.57
+      },
+      {
+        "symbol": "RIVN",
+        "qty": 14.0,
+        "avg_entry": 13.679999999999998,
+        "stop": 13.02,
+        "target": 15.0
+      }
+    ],
+    "trades_today": 2,
+    "trades_remaining": null,
+    "orders_today": 2,
+    "loss_today_usd": 18.66,
+    "daily_loss_limit_usd": 58.674600389999995,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": 0.0,
+    "realized_total": -25.519987,
+    "unrealized": -18.66,
+    "realized_today_pct_of_pot": 0.0
+  },
+  "trades": {
+    "entries": 2,
+    "exits": 0,
+    "wins": 0,
+    "losses": 0,
+    "flat": 0,
+    "win_rate": null,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": []
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-21",
+    "open": 731.46,
+    "close": 731.55,
+    "return_pct": 0.0123,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 227,
+      "ts_utc": "2026-12-21T16:35:35.610172+00:00",
+      "client_order_id": "dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "symbol": "RBLX",
+      "qty": 3,
+      "entry": 78.19,
+      "stop": 75.0,
+      "target": 84.57,
+      "risk_usd": 9.872400065,
+      "notional_usd": 234.57,
+      "decision": {
+        "entry": 78.19,
+        "inputs": [
+          {
+            "kind": "bars",
+            "ref": "RBLX-5Min",
+            "time": "2026-12-21T16:35:29Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "RBLX-1Min",
+            "time": "2026-12-21T16:35:30Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "RBLX",
+            "time": "2026-12-21T16:35:32Z"
+          },
+          {
+            "kind": "news",
+            "ref": "RBLX 24h: 148846320",
+            "time": "2026-12-21T16:35:27Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "RBLX 7d: 4 0001315098-26-000231, 144 0001950047-26-012220, 144 0001950047-26-012219, 4 0001315098-26-000229",
+            "time": "2026-12-21T16:35:28Z"
+          },
+          {
+            "kind": "scan",
+            "ref": "scan --top 10, rank 5",
+            "time": "2026-12-21T16:00:26Z"
+          }
+        ],
+        "reason": "catalyst: other, an analyst price-target raise (news 148846320 at 09:32: Oppenheimer to $84 from $55, Outperform kept). Level setup: after the opening range (72.81 to 77.19) RBLX held above the range high in a band of about 77.2 to 78.0 from 10:00; the 11:30 five-minute bar closed at 78.125 on 14033 IEX shares, above the day's high of that band, the first close above it. The 1-minute bars show no rejection. Filings in 7 days: two Form 4 and two Form 144 (insider notices of 2026-12-14 and 2026-12-15), no 8-K, no offering, deal, legal item or earnings to come. A helper called the Form 144s a regulatory item and said skip; the session read the list and does not agree that an insider's notice of sale is a legal or regulatory item about the company. Stop at the opening-range midpoint 75.00; target is the entry plus twice the risk.",
+        "stop": 75.0,
+        "symbol": "RBLX",
+        "target": 84.57,
+        "written_at": "2026-12-21T16:35:33Z"
+      }
+    },
+    {
+      "seq": 234,
+      "ts_utc": "2026-12-21T17:40:37.348925+00:00",
+      "client_order_id": "dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "symbol": "RIVN",
+      "qty": 14,
+      "entry": 13.68,
+      "stop": 13.02,
+      "target": 15.0,
+      "risk_usd": 9.825300065,
+      "notional_usd": 191.52,
+      "decision": {
+        "entry": 13.68,
+        "inputs": [
+          {
+            "kind": "bars",
+            "ref": "RIVN-5Min",
+            "time": "2026-12-21T17:40:30Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "RIVN-1Min",
+            "time": "2026-12-21T17:40:32Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "RIVN",
+            "time": "2026-12-21T17:40:33Z"
+          },
+          {
+            "kind": "news",
+            "ref": "RIVN 24h: 0 articles",
+            "time": "2026-12-21T17:40:28Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "RIVN 7d: 0 filings",
+            "time": "2026-12-21T17:40:29Z"
+          },
+          {
+            "kind": "scan",
+            "ref": "scan --top 10, rank 10",
+            "time": "2026-12-21T17:00:25Z"
+          }
+        ],
+        "reason": "catalyst: none. Level setup: RIVN gapped up about 8% and has held above its opening range (12.745 to 13.295) all morning; the 12:35 five-minute bar closed at 13.67 on 71306 IEX shares, the first close above the day's high of 13.63 (set 12:30), on more volume than an average range bar (about 58,000), with SPY turning up, with a one-cent quote and no rejection on the 1-minute bars. News: none in 24 hours. Filings: none in 7 days. A helper read both and passed it; the session ran both again before this buy and they are still empty. Stop at the opening-range midpoint 13.02; target is the entry plus twice the risk.",
+        "stop": 13.02,
+        "symbol": "RIVN",
+        "target": 15.0,
+        "written_at": "2026-12-21T17:40:34Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 228,
+      "ts_utc": "2026-12-21T16:35:35.611651+00:00",
+      "client_order_id": "dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "symbol": "RBLX",
+      "side": "buy",
+      "qty": 3,
+      "est_price": 78.19,
+      "sent_as": "bracket",
+      "stop_price": 75.0,
+      "target_price": 84.57
+    },
+    {
+      "seq": 235,
+      "ts_utc": "2026-12-21T17:40:37.350325+00:00",
+      "client_order_id": "dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "symbol": "RIVN",
+      "side": "buy",
+      "qty": 14,
+      "est_price": 13.68,
+      "sent_as": "bracket",
+      "stop_price": 13.02,
+      "target_price": 15.0
+    }
+  ],
+  "fills": [
+    {
+      "seq": 230,
+      "ts_utc": "2026-12-21T16:35:37.191799+00:00",
+      "client_order_id": "dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "symbol": "RBLX",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 78.14,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 231,
+      "ts_utc": "2026-12-21T16:40:09.701042+00:00",
+      "client_order_id": "dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "symbol": "RBLX",
+      "side": "buy",
+      "qty": 2.0,
+      "price": 78.14000000000001,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 237,
+      "ts_utc": "2026-12-21T17:40:38.798289+00:00",
+      "client_order_id": "dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "symbol": "RIVN",
+      "side": "buy",
+      "qty": 5.0,
+      "price": 13.680000000000001,
+      "leg": null,
+      "n": 3
+    },
+    {
+      "seq": 238,
+      "ts_utc": "2026-12-21T17:45:09.534250+00:00",
+      "client_order_id": "dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "symbol": "RIVN",
+      "side": "buy",
+      "qty": 9.0,
+      "price": 13.679999999999998,
+      "leg": null,
+      "n": 4
+    }
+  ],
+  "fill_count": 4,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 2,
+      "trades": 2,
+      "fills": 4,
+      "refusals": 0,
+      "account_fills": 2
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {
+      "RBLX": 3.0,
+      "RIVN": 14.0
+    },
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 2,
+      "orders_in_account": 2,
+      "foreign_candidates": 1,
+      "crypto_pot_orders": 0,
+      "coids_compared": 2
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 396387e2-d2ae-4a40-a6ae-e97f982d8480",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [
+    "the pot holds 2 open position(s) at the end of the record",
+    "4 dt- order(s) or leg(s) are still open in the account"
+  ],
+  "ok": false
+}
