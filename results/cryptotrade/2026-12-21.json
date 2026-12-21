@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "day": "2026-12-21",
+  "start_date": "2026-12-11",
+  "broker": "alpaca_paper_cdt",
+  "trades": [],
+  "fills": 0,
+  "fees": {
+    "usd": 0.0,
+    "coin_qty": 0.0
+  },
+  "refusals": {},
+  "refusals_total": 0,
+  "probes": 0,
+  "pot": {
+    "ok": true,
+    "equity": 1904.1812,
+    "equity_basis": "mixed",
+    "since_start_usd": -95.8188,
+    "since_start_pct": -4.7909,
+    "realized_today": 0.0,
+    "realized_total": -95.8188,
+    "open_positions": [
+      {
+        "symbol": "BTC/USD",
+        "qty": 4.198e-09
+      },
+      {
+        "symbol": "ETH/USD",
+        "qty": 3.32e-09
+      }
+    ],
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "entries_blocked": false,
+    "block_reasons": [],
+    "drawdown_pct": 4.7909,
+    "warnings": []
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": true,
+    "differences": [],
+    "ledger_orders": 37,
+    "account_orders": 37
+  },
+  "reconciled": true,
+  "spy": {
+    "available": false
+  },
+  "btc": {
+    "available": true,
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-21",
+    "dates": 11,
+    "start_close": 46935.143,
+    "end_close": 44662.805,
+    "final_usd": 1903.17,
+    "return_pct": -4.8414,
+    "max_drawdown_pct": 7.6065
+  },
+  "stage_3": {
+    "days_since_start": 10,
+    "one_month_met": false,
+    "fills_so_far": 30,
+    "fills_needed": 30,
+    "fills_met": true,
+    "pot_max_drawdown_pct": 5.6345,
+    "spy_max_drawdown_pct": null,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": null,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0037)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-21T21:00:12.688678+00:00"
+}
