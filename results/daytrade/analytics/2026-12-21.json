@@ -1,0 +1,335 @@
+{
+  "date": "2026-12-21",
+  "day": {
+    "benchmark_return_pct": -0.1979,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-21",
+    "pot_return_pct": 0.0,
+    "trades": 2,
+    "window_end_utc": "2026-12-21T20:50:00Z",
+    "window_start_utc": "2026-12-21T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "went on to an entry in U after one filings call for U exited 1 at 10:45; the same command run again seconds later exited 0 with the full list",
+      "step": "12 When a command fails",
+      "time": "2026-12-21T15:46:10Z",
+      "why": "one passing failure of the SEC read, repaired by the same command and not by another tool; the data the decision needs was read in full before the buy"
+    },
+    {
+      "did": "at 15:55 status still showed RBLX and RIVN from the local ledger; ran one pull inside the hold and read status again before any flatten",
+      "step": "11 Stop entering (and the task's step 6)",
+      "time": "2026-12-21T20:55:11Z",
+      "why": "status reads the local ledger, which cannot hold the flatten task's sells until a pull; running the flatten on a stale ledger could send a second sell"
+    }
+  ],
+  "missing": [
+    {
+      "field": "seconds_in_trade",
+      "where": "trade dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "why": "the position is not closed in the ledger"
+    },
+    {
+      "field": "seconds_in_trade",
+      "where": "trade dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "why": "the position is not closed in the ledger"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over AMZN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over AMZN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XE",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XE",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over USAR",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over USAR",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ASTS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ASTS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over GOOGL",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over GOOGL",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over OKLO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over OKLO",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over MP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over MP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over UUUU",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over UUUU",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T14:51:58Z",
+      "symbol": "AMZN"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T14:51:59Z",
+      "symbol": "XE"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": -0.4233,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-21T14:51:59Z",
+      "symbol": "VST"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "offering",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T14:51:59Z",
+      "symbol": "USAR"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 1.8606,
+      "result_r": 0.341,
+      "seen_utc": "2026-12-21T15:35:57Z",
+      "symbol": "NOVT"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.2581,
+      "result_r": -0.0538,
+      "seen_utc": "2026-12-21T16:05:29Z",
+      "symbol": "U"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 0.1689,
+      "result_r": 0.0472,
+      "seen_utc": "2026-12-21T16:15:26Z",
+      "symbol": "TWLO"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": 0.6696,
+      "result_r": 0.1579,
+      "seen_utc": "2026-12-21T17:11:39Z",
+      "symbol": "TDOC"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.861,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-21T17:15:42Z",
+      "symbol": "GRAL"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:27Z",
+      "symbol": "ASTS"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:27Z",
+      "symbol": "GOOGL"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:27Z",
+      "symbol": "IREN"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.0,
+      "result_r": 0.0,
+      "seen_utc": "2026-12-21T20:20:28Z",
+      "symbol": "BB"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:28Z",
+      "symbol": "OKLO"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:28Z",
+      "symbol": "MP"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-21T20:20:28Z",
+      "symbol": "UUUU"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-21-1-0f1835c4-9d9a-4541-8dc9-3337d670ac8e",
+      "decision_to_order_seconds": 2.612,
+      "exit_kind": "open",
+      "mae_r": -0.3248,
+      "mfe_r": 0.4713,
+      "order_to_fill_seconds": 1.58,
+      "quote_age_seconds": 0.096322,
+      "seconds_in_trade": null,
+      "spread_at_entry": 0.02,
+      "symbol": "RBLX"
+    },
+    {
+      "client_order_id": "dt-2026-12-21-2-1e572202-a75b-4109-b174-103c228f72e6",
+      "decision_to_order_seconds": 3.35,
+      "exit_kind": "open",
+      "mae_r": -0.2045,
+      "mfe_r": 0.3561,
+      "order_to_fill_seconds": 1.448,
+      "quote_age_seconds": -0.369711,
+      "seconds_in_trade": null,
+      "spread_at_entry": 0.01,
+      "symbol": "RIVN"
+    }
+  ]
+}
