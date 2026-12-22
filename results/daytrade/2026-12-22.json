@@ -1,0 +1,419 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-22",
+  "generated_at": "2026-12-22T21:00:47Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 261,
+    "day_records": 7
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-22T21:00:47Z",
+    "pot_usd": 2000.0,
+    "cash": 1972.720013,
+    "equity": 1972.720013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 2.3942034,
+    "positions": [],
+    "trades_today": 0,
+    "trades_remaining": null,
+    "orders_today": 2,
+    "loss_today_usd": 1.76,
+    "daily_loss_limit_usd": 59.18160039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -1.76,
+    "realized_total": -27.279987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.088
+  },
+  "trades": {
+    "entries": 0,
+    "exits": 3,
+    "wins": 2,
+    "losses": 1,
+    "flat": 0,
+    "win_rate": 0.6666666666666666,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-22T14:36:32.513120+00:00",
+        "symbol": "RIVN",
+        "qty": 10.0,
+        "entry": 13.679999999999998,
+        "exit": 13.76,
+        "leg": "flatten",
+        "pnl": 0.8000000000000185,
+        "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f"
+      },
+      {
+        "ts_utc": "2026-12-22T14:36:37.374674+00:00",
+        "symbol": "RIVN",
+        "qty": 4.0,
+        "entry": 13.68,
+        "exit": 13.759999999999998,
+        "leg": "flatten",
+        "pnl": 0.3199999999999932,
+        "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f"
+      },
+      {
+        "ts_utc": "2026-12-22T14:36:37.428756+00:00",
+        "symbol": "RBLX",
+        "qty": 3.0,
+        "entry": 78.14,
+        "exit": 77.18,
+        "leg": "flatten",
+        "pnl": -2.8799999999999812,
+        "client_order_id": "dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-22",
+    "open": 728.86,
+    "close": 728.62,
+    "return_pct": -0.0329,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 248,
+      "ts_utc": "2026-12-22T14:35:57.019073+00:00",
+      "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "symbol": "RIVN",
+      "qty": 14,
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "risk_usd": null,
+      "notional_usd": null,
+      "decision": {
+        "cash_for": "none yet",
+        "inputs": [
+          {
+            "kind": "bars",
+            "ref": "RIVN-5Min",
+            "time": "2026-12-22T14:35:46Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "RIVN",
+            "time": "2026-12-22T14:35:48Z"
+          }
+        ],
+        "reason": "held overnight from 2026-12-21 because the flatten failed (read_failed); its target expired and its stop was canceled, so it has no stop in the account; about 5 cents a share up on the trade (13.68 in, 09:30 bar closed 13.74, bid 13.73); selling to make the pot flat, the cash is for nothing: no entry today",
+        "symbol": "RIVN",
+        "written_at": "2026-12-22T14:35:55Z"
+      }
+    },
+    {
+      "seq": 252,
+      "ts_utc": "2026-12-22T14:36:19.107299+00:00",
+      "client_order_id": "dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507",
+      "symbol": "RBLX",
+      "qty": 3,
+      "entry": null,
+      "stop": null,
+      "target": null,
+      "risk_usd": null,
+      "notional_usd": null,
+      "decision": {
+        "cash_for": "none yet",
+        "inputs": [
+          {
+            "kind": "bars",
+            "ref": "RBLX-5Min",
+            "time": "2026-12-22T14:35:44Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "RBLX",
+            "time": "2026-12-22T14:35:45Z"
+          }
+        ],
+        "reason": "held overnight from 2026-12-21 because the flatten failed (read_failed); its target expired and its stop was canceled, so it has no stop in the account; about 93 cents a share down on the trade (78.14 in, 09:30 bar closed 77.21, bid 77.05, last trade 77.20); selling to make the pot flat, the cash is for nothing: no entry today",
+        "symbol": "RBLX",
+        "written_at": "2026-12-22T14:36:16Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 249,
+      "ts_utc": "2026-12-22T14:35:57.748849+00:00",
+      "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "symbol": "RIVN",
+      "side": "sell",
+      "qty": 14,
+      "est_price": 13.73,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    },
+    {
+      "seq": 253,
+      "ts_utc": "2026-12-22T14:36:20.239485+00:00",
+      "client_order_id": "dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507",
+      "symbol": "RBLX",
+      "side": "sell",
+      "qty": 3,
+      "est_price": 77.17,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    }
+  ],
+  "fills": [
+    {
+      "seq": 255,
+      "ts_utc": "2026-12-22T14:36:32.513120+00:00",
+      "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "symbol": "RIVN",
+      "side": "sell",
+      "qty": 10.0,
+      "price": 13.76,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 256,
+      "ts_utc": "2026-12-22T14:36:37.374674+00:00",
+      "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "symbol": "RIVN",
+      "side": "sell",
+      "qty": 4.0,
+      "price": 13.759999999999998,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 258,
+      "ts_utc": "2026-12-22T14:36:37.428756+00:00",
+      "client_order_id": "dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507",
+      "symbol": "RBLX",
+      "side": "sell",
+      "qty": 3.0,
+      "price": 77.18,
+      "leg": null,
+      "n": 3
+    }
+  ],
+  "fill_count": 3,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 2,
+        "dry_runs": 0,
+        "orders": 2,
+        "trades": 0,
+        "fills": 3,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 2,
+      "trades": 0,
+      "fills": 3,
+      "refusals": 0,
+      "account_fills": 2
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 2,
+      "orders_in_account": 2,
+      "foreign_candidates": 2,
+      "crypto_pot_orders": 3,
+      "coids_compared": 2
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 00843768-8416-43c5-af76-879098592e7d, osp-2026-12-22-1-56eb2280",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}

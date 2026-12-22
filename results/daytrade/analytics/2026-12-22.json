@@ -1,0 +1,101 @@
+{
+  "date": "2026-12-22",
+  "day": {
+    "benchmark_return_pct": 0.0563,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-22",
+    "pot_return_pct": -0.088,
+    "trades": 0,
+    "window_end_utc": "2026-12-22T20:50:00Z",
+    "window_start_utc": "2026-12-22T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "no new entry today: the session scans and watches, sells the two positions held from 2026-12-21 through sell after the open, and sends no buy",
+      "step": "5 Entry",
+      "time": "2026-12-22T14:16:42Z",
+      "why": "DT-0001 says a met gross-failure line stops the stage until the owner decides; the line 'any position of the pot held past the close' was met on 2026-12-21, no decision of the owner is on main, and the flatten's read_failed is not fixed on main, so a new position could be held past the close again"
+    },
+    {
+      "did": "will sell RBLX 3 and RIVN 14 with sell once the first 5-minute bar has closed, instead of leaving them",
+      "step": "2 A position is open at the start",
+      "time": "2026-12-22T14:16:42Z",
+      "why": "refresh at 09:15 shows both brackets final with the target expired and the stop canceled, so neither position has a stop or target in the account; they were opened on 2026-12-21 and the flatten failed"
+    }
+  ],
+  "missing": [
+    {
+      "field": "passed_over",
+      "where": "passed_over",
+      "why": "no candidates file for the day"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "why": "no buy of the pot was filled after the sell that day"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507",
+      "why": "no buy of the pot was filled after the sell that day"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [],
+  "schema": 1,
+  "sold_early": [
+    {
+      "avg_entry": 13.679999999999998,
+      "client_order_id": "dt-2026-12-22-s-1-4c27ec06-0548-43fe-833b-9e7a01bcdc5f",
+      "hypothetical": true,
+      "hypothetical_exit_kind": "flatten",
+      "hypothetical_exit_price": 13.13,
+      "hypothetical_r": -0.8333,
+      "hypothetical_usd": -7.7,
+      "quantity": 14.0,
+      "realized_r": 0.1212,
+      "realized_usd": 1.12,
+      "replacement": {
+        "cash_for": "none yet",
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sell, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "no buy of the pot was filled after the sell that day"
+      },
+      "sell_price": 13.76,
+      "sell_time_utc": "2026-12-22T14:36:37Z",
+      "stop": 13.02,
+      "symbol": "RIVN",
+      "target": 15.0
+    },
+    {
+      "avg_entry": 78.14,
+      "client_order_id": "dt-2026-12-22-s-2-3fc00e29-bcfc-4a35-8d14-5b300d3c9507",
+      "hypothetical": true,
+      "hypothetical_exit_kind": "stop",
+      "hypothetical_exit_price": 75.0,
+      "hypothetical_r": -1.0,
+      "hypothetical_usd": -9.42,
+      "quantity": 3.0,
+      "realized_r": -0.3057,
+      "realized_usd": -2.88,
+      "replacement": {
+        "cash_for": "none yet",
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sell, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "no buy of the pot was filled after the sell that day"
+      },
+      "sell_price": 77.18,
+      "sell_time_utc": "2026-12-22T14:36:37Z",
+      "stop": 75.0,
+      "symbol": "RBLX",
+      "target": 84.57
+    }
+  ],
+  "trades": []
+}
