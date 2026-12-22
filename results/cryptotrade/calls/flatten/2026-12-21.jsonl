@@ -1,0 +1,7 @@
+{"args": ["pull"], "command": "crypto_ledger", "end_utc": "2026-12-21T23:52:36Z", "exit": 0, "fetched_at": "2026-12-21T23:52:35Z", "ms": 844, "outcome": "updated", "start_utc": "2026-12-21T23:52:35Z"}
+{"args": [], "command": "crypto_flatten", "end_utc": "2026-12-21T23:52:39Z", "exit": 0, "fetched_at": "2026-12-21T23:52:39Z", "ms": 13, "outcome": "too_early", "start_utc": "2026-12-21T23:52:39Z"}
+{"args": [], "command": "crypto_flatten", "end_utc": "2026-12-21T23:55:06Z", "exit": 1, "fetched_at": "2026-12-21T23:55:05Z", "ms": 1114, "outcome": "failed", "start_utc": "2026-12-21T23:55:05Z"}
+{"args": [], "command": "crypto_flatten", "end_utc": "2026-12-21T23:55:13Z", "exit": 0, "fetched_at": "2026-12-21T23:55:12Z", "ms": 996, "outcome": "nothing_to_do", "start_utc": "2026-12-21T23:55:12Z"}
+{"args": ["push"], "command": "crypto_ledger", "end_utc": "2026-12-21T23:55:16Z", "exit": 0, "fetched_at": "2026-12-21T23:55:15Z", "ms": 738, "outcome": "nothing_new", "start_utc": "2026-12-21T23:55:15Z"}
+{"args": [], "command": "crypto_flatten", "end_utc": "2026-12-22T00:00:06Z", "exit": 0, "fetched_at": "2026-12-22T00:00:05Z", "ms": 1175, "outcome": "flat", "start_utc": "2026-12-22T00:00:05Z"}
+{"args": ["status"], "command": "crypto_order", "end_utc": "2026-12-22T00:00:08Z", "exit": 0, "fetched_at": "2026-12-22T00:00:06Z", "ms": 1786, "outcome": null, "start_utc": "2026-12-22T00:00:06Z"}
