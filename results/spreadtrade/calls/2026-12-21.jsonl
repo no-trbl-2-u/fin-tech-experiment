@@ -1,0 +1,23 @@
+{"args": ["pull"], "command": "spread_ledger", "end_utc": "2026-12-21T15:15:09Z", "exit": 0, "fetched_at": "2026-12-21T15:15:09Z", "ms": 516, "outcome": "no_branch", "start_utc": "2026-12-21T15:15:09Z"}
+{"args": ["status"], "command": "spread_order", "end_utc": "2026-12-21T15:15:12Z", "exit": 0, "fetched_at": "2026-12-21T15:15:11Z", "ms": 1128, "outcome": null, "start_utc": "2026-12-21T15:15:11Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T15:15:13Z", "exit": 0, "fetched_at": "2026-12-21T15:15:12Z", "ms": 1124, "outcome": "refreshed", "start_utc": "2026-12-21T15:15:12Z"}
+{"args": ["status"], "command": "spread_order", "end_utc": "2026-12-21T15:15:14Z", "exit": 0, "fetched_at": "2026-12-21T15:15:13Z", "ms": 844, "outcome": null, "start_utc": "2026-12-21T15:15:13Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T15:20:24Z", "exit": 0, "fetched_at": "2026-12-21T15:20:22Z", "ms": 1514, "outcome": "refreshed", "start_utc": "2026-12-21T15:20:22Z"}
+{"args": ["open", "--decision", "--dry"], "command": "spread_order", "end_utc": "2026-12-21T15:20:27Z", "exit": 0, "fetched_at": "2026-12-21T15:20:24Z", "ms": 2512, "outcome": "dry_run", "start_utc": "2026-12-21T15:20:24Z"}
+{"args": ["open", "--decision", "--dry"], "command": "spread_order", "end_utc": "2026-12-21T15:20:37Z", "exit": 0, "fetched_at": "2026-12-21T15:20:35Z", "ms": 2431, "outcome": "dry_run", "start_utc": "2026-12-21T15:20:35Z"}
+{"args": ["candidates", "--symbol", "--outcome"], "command": "spread_order", "end_utc": "2026-12-21T15:20:41Z", "exit": 0, "fetched_at": "2026-12-21T15:20:41Z", "ms": 8, "outcome": "recorded", "start_utc": "2026-12-21T15:20:41Z"}
+{"args": ["candidates", "--symbol", "--outcome"], "command": "spread_order", "end_utc": "2026-12-21T15:20:41Z", "exit": 0, "fetched_at": "2026-12-21T15:20:41Z", "ms": 8, "outcome": "recorded", "start_utc": "2026-12-21T15:20:41Z"}
+{"args": ["candidates", "--symbol", "--outcome", "--reason"], "command": "spread_order", "end_utc": "2026-12-21T15:20:41Z", "exit": 0, "fetched_at": "2026-12-21T15:20:41Z", "ms": 7, "outcome": "recorded", "start_utc": "2026-12-21T15:20:41Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T15:20:42Z", "exit": 0, "fetched_at": "2026-12-21T15:20:41Z", "ms": 881, "outcome": "refreshed", "start_utc": "2026-12-21T15:20:41Z"}
+{"args": ["push"], "command": "spread_ledger", "end_utc": "2026-12-21T15:20:45Z", "exit": 0, "fetched_at": "2026-12-21T15:20:42Z", "ms": 2692, "outcome": "pushed", "start_utc": "2026-12-21T15:20:42Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T16:15:02Z", "exit": 0, "fetched_at": "2026-12-21T16:15:00Z", "ms": 1991, "outcome": "refreshed", "start_utc": "2026-12-21T16:15:00Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T17:15:04Z", "exit": 0, "fetched_at": "2026-12-21T17:15:02Z", "ms": 1731, "outcome": "refreshed", "start_utc": "2026-12-21T17:15:02Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T18:15:07Z", "exit": 0, "fetched_at": "2026-12-21T18:15:04Z", "ms": 2978, "outcome": "refreshed", "start_utc": "2026-12-21T18:15:04Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T19:15:05Z", "exit": 0, "fetched_at": "2026-12-21T19:15:03Z", "ms": 1866, "outcome": "refreshed", "start_utc": "2026-12-21T19:15:03Z"}
+{"args": ["refresh"], "command": "spread_order", "end_utc": "2026-12-21T20:05:06Z", "exit": 0, "fetched_at": "2026-12-21T20:05:04Z", "ms": 1982, "outcome": "refreshed", "start_utc": "2026-12-21T20:05:04Z"}
+{"args": ["status"], "command": "spread_order", "end_utc": "2026-12-21T20:05:08Z", "exit": 0, "fetched_at": "2026-12-21T20:05:07Z", "ms": 908, "outcome": null, "start_utc": "2026-12-21T20:05:07Z"}
+{"args": ["push"], "command": "spread_ledger", "end_utc": "2026-12-21T20:05:12Z", "exit": 0, "fetched_at": "2026-12-21T20:05:09Z", "ms": 2990, "outcome": "pushed", "start_utc": "2026-12-21T20:05:09Z"}
+{"args": [], "command": "spread_report", "end_utc": "2026-12-21T20:05:17Z", "exit": 0, "fetched_at": null, "ms": 2001, "outcome": null, "start_utc": "2026-12-21T20:05:15Z"}
+{"args": ["pull"], "command": "spread_ledger", "end_utc": "2026-12-21T20:50:01Z", "exit": 0, "fetched_at": "2026-12-21T20:50:00Z", "ms": 1142, "outcome": "updated", "start_utc": "2026-12-21T20:50:00Z"}
+{"args": ["status"], "command": "spread_order", "end_utc": "2026-12-21T20:50:06Z", "exit": 0, "fetched_at": "2026-12-21T20:50:05Z", "ms": 1211, "outcome": null, "start_utc": "2026-12-21T20:50:05Z"}
+{"args": [], "command": "spread_report", "end_utc": "2026-12-21T20:50:08Z", "exit": 0, "fetched_at": null, "ms": 1522, "outcome": null, "start_utc": "2026-12-21T20:50:06Z"}
