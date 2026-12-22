@@ -1,0 +1,4 @@
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 1, "seen_utc": "2026-12-22T20:00:51Z", "symbol": "ETH/USD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 1, "seen_utc": "2026-12-22T21:00:46Z", "symbol": "BTC/USD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 3, "seen_utc": "2026-12-22T21:00:46Z", "symbol": "SOL/USD"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "spread", "refusal_code": null, "scan_rank": 2, "seen_utc": "2026-12-22T21:00:47Z", "symbol": "XRP/USD"}}
