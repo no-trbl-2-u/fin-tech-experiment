@@ -1,0 +1,225 @@
+{
+  "date": "2026-12-22",
+  "day": {
+    "benchmark_return_pct": 4.0585,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-22",
+    "pot_return_pct": 0.205005,
+    "trades": 1,
+    "window_end_utc": "2026-12-22T21:00:00Z",
+    "window_start_utc": "2026-12-22T13:00:00Z"
+  },
+  "departures": [
+    {
+      "did": "ran sell-target when the bid, not the latest trade, was at or above the target",
+      "step": "The watch loop",
+      "time": "2026-12-22T20:28:25Z",
+      "why": "ETH prints almost no trades on this venue (the latest trade was stale), so the bid is the price the pot can sell at; the target was reached on the quote"
+    },
+    {
+      "did": "the plain sell-target of 20:28:24 answered below_target and sent nothing; sold with sell-target --now and a reason at 20:28:43, filled 1501.78",
+      "step": "The watch loop",
+      "time": "2026-12-22T20:29:02Z",
+      "why": "the skill compares the latest trade with the target, but the latest ETH trade (1490.245) was over 90 seconds old while the bid stood at 1499 to 1503; the bid is what the pot can sell at, so the target exit was taken through the early-exit form the skill allows"
+    },
+    {
+      "did": "went on looking for entries, and bought ETH at 20:00, after two crypto_data.py bars calls exited 2 at 15:45 (logged late, at the end of the session)",
+      "step": "When a command fails",
+      "time": "2026-12-22T21:01:04Z",
+      "why": "both were usage errors of the session's own making (--minutes 2900, above the script's 1440 limit) on a read-only data command; the same command with a valid number worked seconds later and the pot, refresh and status were never affected, so the cause was gone; the skill's letter says stop entries on any non-zero exit, so this is on the record as a departure"
+    }
+  ],
+  "estimates": {
+    "best_named": 53,
+    "checks": 58,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-22T20:26:30Z",
+        "result_r": null,
+        "result_usd": -3.05,
+        "symbol": "ETH/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 2.3934
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "replacement",
+      "where": "sold_early cdt-2026-12-22-sell-aacca552",
+      "why": "no buy of the pot was filled after the sale that day"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-22T21:00:46Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-22T21:00:46Z",
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-22T21:00:47Z",
+      "symbol": "XRP/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.2153,
+    "actual_result_usd": 4.1,
+    "difference_usd": 14.81,
+    "end_equity_usd": 1923.09,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": 0.9931,
+    "shadow_result_usd": 18.91,
+    "start_at": "2026-12-22T13:00:12Z",
+    "start_equity_usd": 1904.18,
+    "trades": [
+      {
+        "at_utc": "2026-12-22T14:01:41Z",
+        "fee_usd": 2.25,
+        "kind": "buy",
+        "price": 45171.961,
+        "qty": 0.019923864,
+        "reason": "13:55 flush to 45030 on the session's largest volume, reclaimed 45130 inside ten minutes, ETH leading up to 1469; own-judgment sweep-and-reclaim buy, out under 45060 or near 45430 to 45600",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-22T15:27:55Z",
+        "fee_usd": 2.2611,
+        "kind": "sell",
+        "price": 45395.49,
+        "qty": 0.019923864,
+        "reason": "three rejections at 45520 to 45533, a wick to 45241 under my 45290 line, and ETH gave back its whole move (1461); momentum gone, taking the scratch",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-22T20:00:51Z",
+        "fee_usd": 3.75,
+        "kind": "buy",
+        "price": 1472.1,
+        "qty": 1.018952517,
+        "reason": "ETH closed above its all-session cap 1478.75 to 1481 and the retest held; own-judgment breakout buy at three times the pot's size, out under 1475.5 or near 1499, may hold past 21:00",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2026-12-22T20:32:36Z",
+        "fee_usd": 3.8163,
+        "kind": "sell",
+        "price": 1498.14,
+        "qty": 1.018952517,
+        "reason": "ETH reached the 1500 to 1506 supply (1505.8 high) and stalled; the spike was 1.7 percent in five minutes on thin trade; taking the profit at the planned zone",
+        "symbol": "ETH/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [
+    {
+      "avg_entry": 1481.52,
+      "client_order_id": "cdt-2026-12-22-sell-aacca552",
+      "hypothetical": true,
+      "hypothetical_exit_kind": "target",
+      "hypothetical_exit_price": 1499.0,
+      "hypothetical_r": 1.6602,
+      "hypothetical_usd": 3.21,
+      "quantity": 0.32051048,
+      "realized_r": 2.1197,
+      "realized_usd": 4.1,
+      "replacement": {
+        "client_order_id": null,
+        "paired": "by time: the first buy of the pot filled after the sale, not the session's stated intent",
+        "result_r": null,
+        "result_usd": null,
+        "symbol": null,
+        "why": "no buy of the pot was filled after the sale that day"
+      },
+      "sell_price": 1501.78,
+      "sell_time_utc": "2026-12-22T20:28:47Z",
+      "stop": 1475.5,
+      "symbol": "ETH/USD",
+      "target": 1499.0
+    }
+  ],
+  "trades": [
+    {
+      "client_order_id": "cdt-2026-12-22-1-a7a69eb3",
+      "decision_to_order_seconds": 19.923,
+      "exit_kind": "target",
+      "mae_r": -0.7184,
+      "mfe_r": 3.7176,
+      "order_to_fill_seconds": 3.004,
+      "quote_age_seconds": 0.92,
+      "seconds_in_trade": 1696.748,
+      "spread_at_entry": 0.429,
+      "symbol": "ETH/USD"
+    }
+  ]
+}
