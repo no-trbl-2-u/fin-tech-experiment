@@ -11,6 +11,9 @@ ledger as kind "reconcile" unless record=False. Read-only against the broker. Th
 
 A repair (31.9, D?start-cash-repair): repair_starting_cash writes the starting-cash note on a ledger that has
 fills and no note, once, only when every fill is matched by the broker's own fill list (see its docstring).
+A repair's own note can be wrong (2026-12-16: it was worked back before the crypto pot's sale fees were taken out of
+the account's cash, 19.37 low). Run again, the repair may correct a note that is itself a repair, never a normal one:
+it appends a second note naming the first by its sequence number (`corrects`), and reconcile then uses the second.
 
 A slice (24.21, S5-E): the ledger holds the fills of a small slice (say $2,000) of a bigger account (say
 $100,000), so the broker's cash is the account's. With the account's cash at the start (the argument
@@ -64,6 +67,14 @@ def _check_tolerance(name, v):
         raise ValueError(f"{name} must be a finite number at or above 0, not {v!r}")
 
 
+def _note_applies(p, broker, current_seq):
+    """Whether a starting_cash note's payload is the one to use: the first of this broker (or of none), then only a
+    repair's correction that names the note in use by its sequence number."""
+    if p.get("broker") not in (None, broker):
+        return False
+    return current_seq is None or (p.get("repair") is True and p.get("corrects") == current_seq)
+
+
 def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=None,
               qty_tolerance=1e-6, broker=None, record=True, account_starting_cash=None):
     """tolerance is in USD (cash); qty_tolerance in shares. broker filters fills by their
@@ -75,15 +86,15 @@ def reconcile(ledger, broker_positions, broker_cash, tolerance, starting_cash=No
     _check_tolerance("qty_tolerance", qty_tolerance)
     diffs, pos, start = [], {}, starting_cash
     acct, acct_set = account_starting_cash, account_starting_cash is not None
-    cash, note_seen, n_fills = None, False, 0
+    cash, note_seq, given, n_fills = None, None, start is not None, 0
     for r in ledger:
         p = r["payload"]
         if r["kind"] == "note" and p.get("msg") == "starting_cash":
-            if note_seen is False and p.get("broker") in (None, broker):      # the first note that applies
-                note_seen = True
-                if start is None:
+            if _note_applies(p, broker, note_seq):
+                note_seq = r["seq"]
+                if not given:
                     start = float(p["usd"])
-                if not acct_set and "account_usd" in p:
+                if account_starting_cash is None and "account_usd" in p:
                     acct, acct_set = p["account_usd"], True
             continue
         if broker is not None and p.get("broker") != broker:
@@ -152,6 +163,7 @@ def reconcile_broker(ledger, broker, tolerance, starting_cash=None, **kw):
 # --- 31.9 (A?start-cash-repair): a one-time repair of a ledger with fills and no starting-cash note ---------------
 REPAIR_QTY_TOLERANCE = Decimal("0.000001")     # shares: the same default as reconcile's qty_tolerance
 REPAIR_PRICE_TOLERANCE = Decimal("0.0001")     # USD a share: a hundredth of a cent, for the average of partial fills
+REPAIR_CASH_TOLERANCE = Decimal("1")           # USD: a repair note this close to the new figure stands (D143's tolerance)
 
 
 @dataclass
@@ -207,15 +219,21 @@ def repair_starting_cash(ledger, broker_orders, broker_cash, usd, broker=None, r
     ledger fill with no client order id or no broker order, any broker fill the ledger lacks (an order of the slice
     that filled more or other than its fills say), any slice order the broker gave no answer for, a note already
     there (for this broker or none), no fill at all, or a broker cash that is not a finite number, refuses and
-    writes nothing. The note is `starting_cash` with usd (the slice's), the broker tag, account_usd (the broker's
+    writes nothing. One note may be there: a repair's own, which is corrected when the cash worked back now is more
+    than REPAIR_CASH_TOLERANCE from its account_usd (the new note carries `corrects`, its sequence number, and
+    `was_account_usd`). A correction takes the account's cash as right, so it also takes in any real cash gap there
+    is: it is run by hand, once the cause of the gap is known. The note is `starting_cash` with usd (the slice's), the broker tag, account_usd (the broker's
     cash worked back to before the first fill: cash now, plus what the fills spent, less what they returned, plus
     fees), `repair: true` and `fills_checked`. Money is Decimal. Sends nothing to the broker; the caller reads it."""
-    why = []
+    why, old = [], None
     for r in ledger:
         p = r["payload"]
-        if r["kind"] == "note" and p.get("msg") == "starting_cash" and p.get("broker") in (None, broker):
-            why.append("a starting-cash note already exists: nothing to repair")
-            break
+        if r["kind"] == "note" and p.get("msg") == "starting_cash" \
+                and _note_applies(p, broker, None if old is None else old["seq"]):
+            old = r
+    was = _dec(old["payload"].get("account_usd")) if old is not None else None
+    if old is not None and (old["payload"].get("repair") is not True or was is None):
+        why.append("a starting-cash note already exists: nothing to repair")
     cash = _dec(broker_cash)
     if cash is None:
         why.append("the broker's cash is not a finite number")
@@ -272,10 +290,14 @@ def repair_starting_cash(ledger, broker_orders, broker_cash, usd, broker=None, r
     acct = cash + spent
     if acct <= 0:
         return RepairResult(False, [f"the account's cash worked back is {acct}, not a positive number"])
+    if old is not None and abs(acct - was) <= REPAIR_CASH_TOLERANCE:
+        return RepairResult(False, ["a starting-cash note already exists and agrees with the broker: nothing to repair"])
     if record:
         note = {"msg": "starting_cash", "usd": float(usd_d), "account_usd": float(acct), "repair": True,
                 "fills_checked": len(fills)}
         if broker:
             note["broker"] = broker
+        if old is not None:
+            note.update(corrects=old["seq"], was_account_usd=float(was))
         ledger.append("note", note)
     return RepairResult(True, [], len(fills), acct)

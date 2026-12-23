@@ -84,7 +84,9 @@ Rules (fail closed):
   Alpaca refuses is followed by a read of the order's status: a final one (the other leg's cancel took it) is the
   result "already_closed" and ok, not "cancel failed"; one still open, or a status that cannot be read, stays a failure.
   open_orders_by_prefix and positions_by_prefix read the account's orders from `since` (default LOOKBACK_DAYS
-  days back) in ONE request of at most ORDERS_PAGE_MAX orders, legs nested. A full page raises AdapterError
+  days back) in ONE request of at most ORDERS_PAGE_MAX orders, legs nested. When that window holds a sell whose buy
+  lies before it (a net short), the position readers read again from further back (WIDER_DAYS) and fail closed only
+  when the widest window is net short too; a given `since` is read once, as given. A full page raises AdapterError
   (fail closed: a partial list is never returned); so does a read error, a net short, or a filled order
   without a price. Positions are the prefix's own buys minus sells, never the account's position list (another
   track may hold the same symbol). Legs carry their own generated ids, so they are attributed to the prefix
@@ -178,6 +180,7 @@ ENDED_AT_ONCE = ("rejected", "canceled", "expired")   # a final status that, wit
 NOT_RECEIVED = "not_received"        # order_final status: a send that raised, and Alpaca has no such order
 ORDERS_PAGE_MAX = 500     # alpaca-py GetOrdersRequest.limit maximum; a full page fails closed (chunk 35.4)
 LOOKBACK_DAYS = 5         # how far back open_orders_by_prefix / positions_by_prefix read when since is not given
+WIDER_DAYS = (10, 20, 40, 80)   # then, only when that window cuts a buy from its sell (NetShortError), in this order
 MIN_PREFIX_LEN = 3        # a shorter prefix could match another track's ids ("dt-" is the shortest in use)
 MAX_COID_LEN = 128        # Alpaca's client_order_id limit
 SPREAD_OPEN = "spread_open"     # _refresh_spread status: the order may be final but its legs cannot be recorded yet
@@ -187,6 +190,10 @@ BRACKET_OPEN = "bracket_open"   # _refresh_bracket status: the entry may be fina
 
 class AdapterError(Exception):
     pass
+
+
+class NetShortError(AdapterError):
+    """A prefix's fills net below zero: a sell (or a close) whose buy (or open) lies before the orders read."""
 
 
 def _alpaca_request(order, client_order_id=None):
@@ -1164,6 +1171,19 @@ class AlpacaPaperBroker:
                 out.append((o, groups[g], True))
         return out
 
+    def _net_from_fills(self, prefix, since, now, net):
+        """`net(rows)` of the prefix's orders. The default window starts at a moment of the day, so it can hold a
+        sell and not the buy before it; `net` then raises NetShortError and the orders are read again from further
+        back, WIDER_DAYS in order. Still net short at the widest, any other AdapterError, or a given `since`: raises."""
+        now = now or datetime.now(timezone.utc)
+        starts = [since] if since else [now - timedelta(days=n) for n in (LOOKBACK_DAYS, *WIDER_DAYS)]
+        for after in starts[:-1]:
+            try:
+                return net(self._prefix_orders(prefix, after, now))
+            except NetShortError:
+                continue
+        return net(self._prefix_orders(prefix, starts[-1], now))
+
     @staticmethod
     def _view(o, owner, is_leg):
         f = lambda x: None if x is None else float(x)       # noqa: E731
@@ -1189,10 +1209,15 @@ class AlpacaPaperBroker:
         """Read-only. Net long positions of the prefix, {symbol: {"qty": net shares, "avg_entry_price":
         average price of its buys}}, from the prefix's own filled quantities (buys minus sells, entry and
         exit legs, partial fills of cancelled orders included), never from the account's position list.
-        Flat symbols are left out. Same reading window and limit as open_orders_by_prefix. AdapterError on
-        a net short (a sell whose buy lies before `since`) and on a filled order with no price."""
+        Flat symbols are left out. Same reading window and limit as open_orders_by_prefix, read again from
+        further back when it cuts a buy from its sell (_net_from_fills). AdapterError on a net short that stays
+        (or with a given `since`) and on a filled order with no price."""
+        return self._net_from_fills(prefix, since, now, self._net_shares)
+
+    @staticmethod
+    def _net_shares(rows):
         buys, cost, sells = {}, {}, {}
-        for o, _owner, _leg in self._prefix_orders(prefix, since, now):
+        for o, _owner, _leg in rows:
             q = float(o.filled_qty or 0)
             if q <= _EPS:
                 continue
@@ -1208,7 +1233,7 @@ class AlpacaPaperBroker:
         for sym in set(buys) | set(sells):
             net = round(buys.get(sym, 0.0) - sells.get(sym, 0.0), 9)
             if net < -_EPS:
-                raise AdapterError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
+                raise NetShortError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
             if net > _EPS:
                 out[sym] = {"qty": net, "avg_entry_price": cost[sym] / buys[sym]}
         return out
@@ -1575,8 +1600,12 @@ class AlpacaPaperBroker:
         if why or fee < 0 or fee >= 10000:
             raise AdapterError(why or "fee_taker_bps must be from 0 to under 10000")
         keep = Decimal(1) - fee / Decimal(10000)
+        return self._net_from_fills(prefix, since, now, lambda rows: self._net_coins(rows, keep))
+
+    @staticmethod
+    def _net_coins(rows, keep):
         gross, net, cost, bought = {}, {}, {}, {}
-        for o, _owner, _leg in self._prefix_orders(prefix, since, now):
+        for o, _owner, _leg in rows:
             sym = _norm_symbol(o)
             if "/" not in sym:
                 continue
@@ -1597,7 +1626,7 @@ class AlpacaPaperBroker:
         for sym in gross:
             n = net[sym].quantize(grain, rounding=ROUND_DOWN)
             if n < Decimal("-0.00000001"):
-                raise AdapterError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
+                raise NetShortError(f"{sym}: sells exceed buys (net short); the reading window may cut the buy")
             if n > 0:
                 out[sym] = {"gross_qty": gross[sym], "net_qty": n, "avg_entry_price": cost[sym] / bought[sym]}
         return out
@@ -1796,10 +1825,14 @@ class AlpacaPaperBroker:
         legs' position_intent. AdapterError, never a guess, on an uneven leg pair, a leg with no intent or no
         price, a mixed open and close order, or a unit that nets below zero (a close whose open lies before
         `since`). Units that net to zero are left out. Same reading window and limit as positions_by_prefix."""
+        return self._net_from_fills(prefix, since, now, self._net_units)
+
+    @staticmethod
+    def _net_units(rows):
         from engine.governor import spread_key
         from engine.options import parse_occ
         net = {}
-        for o, _owner, is_leg in self._prefix_orders(prefix, since, now):
+        for o, _owner, is_leg in rows:
             legs = list(getattr(o, "legs", None) or [])
             if is_leg or len(legs) != 2:
                 continue
@@ -1831,7 +1864,7 @@ class AlpacaPaperBroker:
             net[key] = net.get(key, 0) + (int(round(q[0])) if all(opens) else -int(round(q[0])))
         bad = sorted(k for k, v in net.items() if v < 0)
         if bad:
-            raise AdapterError(f"{bad[0]}: closes exceed opens (net below zero); the reading window may cut the open")
+            raise NetShortError(f"{bad[0]}: closes exceed opens (net below zero); the reading window may cut the open")
         return {k: v for k, v in net.items() if v > 0}
 
     def cancel_stale(self, max_age_minutes, now=None):

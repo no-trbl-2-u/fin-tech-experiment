@@ -1604,3 +1604,68 @@ def test_42_6_a_refused_sell_writes_no_why(tmp_path):
     r = br.sell_by_prefix("SPY", 11, 100.0, "dt-flat-1", DT, now=NOW, why=FLAT_WHY)
     assert isinstance(r, Rejection) and c.submitted == []
     assert all("why" not in x["payload"] for x in led)
+
+
+# -- the reading window cuts a buy from its sell (the flatten of 2026-12-21 and 2026-12-22, issue #285) -------------
+
+class WindowClient(BracketClient):
+    """Alpaca's `after`: only orders submitted after it are listed."""
+
+    def get_orders(self, filter=None):
+        return [o for o in super().get_orders(filter) if o.submitted_at > filter.after]
+
+
+def _sent(o, when):
+    o.submitted_at = when
+    return o
+
+
+def _amd(c):
+    """AMD bought 2 h before the window's start and sold 15 minutes after it, five days ago; RBLX held now."""
+    start = NOW - timedelta(days=aa.LOOKBACK_DAYS)
+    c.all_orders = [
+        _sent(ao("dt-a-1", "a-1", status="filled", symbol="AMD", qty="4", filled="4", avg="200"), start - timedelta(hours=2)),
+        _sent(ao("dt-a-f", "a-2", status="filled", symbol="AMD", side="sell", qty="4", filled="4", avg="201"),
+              start + timedelta(minutes=15)),
+        _sent(ao("dt-b-1", "b-1", status="filled", symbol="RBLX", qty="7", filled="7", avg="100"), NOW - timedelta(hours=3))]
+    return c
+
+
+def test_positions_are_read_from_further_back_when_the_window_cuts_the_buy(tmp_path):
+    c = _amd(WindowClient())
+    br, _ = bbuild(tmp_path, client=c)
+    assert br.positions_by_prefix(DT, now=NOW) == {"RBLX": {"qty": 7.0, "avg_entry_price": 100.0}}
+    assert [f.after for f in c.filters] == [NOW - timedelta(days=n) for n in (aa.LOOKBACK_DAYS, aa.WIDER_DAYS[0])]
+
+
+def test_a_given_since_is_read_once_and_a_real_net_short_still_fails_closed(tmp_path):
+    c = _amd(WindowClient())
+    br, _ = bbuild(tmp_path, client=c)
+    with pytest.raises(AdapterError, match="net short"):
+        br.positions_by_prefix(DT, since=NOW - timedelta(days=aa.LOOKBACK_DAYS), now=NOW)
+    assert len(c.filters) == 1
+    c.all_orders = c.all_orders[1:]                                      # the buy is nowhere
+    c.filters.clear()
+    with pytest.raises(AdapterError, match="net short"):
+        br.positions_by_prefix(DT, now=NOW)
+    assert len(c.filters) == 1 + len(aa.WIDER_DAYS)
+
+
+def test_a_full_page_in_the_wider_window_still_fails_closed(tmp_path):
+    c = _amd(WindowClient())
+    old = NOW - timedelta(days=aa.LOOKBACK_DAYS + 1)
+    c.all_orders += [_sent(ao(f"x-{i}", f"x-{i}"), old) for i in range(aa.ORDERS_PAGE_MAX)]
+    br, _ = bbuild(tmp_path, client=c)
+    with pytest.raises(AdapterError, match="full page"):
+        br.positions_by_prefix(DT, now=NOW)
+
+
+def test_crypto_positions_are_read_from_further_back_too(tmp_path):
+    start = NOW - timedelta(days=aa.LOOKBACK_DAYS)
+    c = WindowClient()
+    c.all_orders = [_sent(ao("cdt-1", "1", status="filled", symbol="BTC/USD", filled="0.1", avg="40000"), start - timedelta(hours=1)),
+                    _sent(ao("cdt-2", "2", status="filled", symbol="BTC/USD", side="sell", filled="0.1", avg="40000"),
+                          start + timedelta(hours=1))]
+    br, _ = bbuild(tmp_path, client=c)
+    assert br.crypto_positions_by_prefix("cdt-", now=NOW) == {}
+    assert len(c.filters) == 2

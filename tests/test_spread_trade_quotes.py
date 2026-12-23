@@ -187,7 +187,12 @@ def test_read_daily_bars_fake():
         def get_stock_bars(self, req):
             self.req = req
             return {"AAPL": [NS(close=1.0, volume=5)]}
-    assert q.read_daily_bars(FS(), "AAPL", NOW) == [{"close": 1.0, "volume": 5}]
+    fs = FS()
+    assert q.read_daily_bars(fs, "AAPL", NOW) == [{"close": 1.0, "volume": 5}]
+    # the whole market's bars, and an end the free plan serves: with no feed and end=now AMZN was refused (2026-12-22)
+    assert fs.req.feed.value == "sip"
+    end = fs.req.end if fs.req.end.tzinfo else fs.req.end.replace(tzinfo=NOW.tzinfo)
+    assert NOW - end >= timedelta(minutes=15)
     with pytest.raises(q.QuoteError):
         q.read_daily_bars(NS(get_stock_bars=lambda r: {}), "AAPL", NOW)
 
