@@ -124,6 +124,13 @@ No profit line is set. A negative month is reported and is not by itself a failu
 - The floor numbers and the pot's daily swings (about 15% of the money in near-the-money debit spreads on a day SPY moves 1% the wrong way) are one reading and a straight line, not measured.
 - Average retail option bid-ask spread is 12.6% (`research/raw/41-options-evidence.md`); stock options may cost more than the three ETFs'.
 
+## Change on 2026-12-23 (the owner's answer; plan 43, A?osp-guard-levels)
+
+- **Exits.** The two lines of "Exits" that say the target and the stop are the session's and that the guard enforces only the date no longer hold alone. The session still closes at both first; from 15:15 New York the guard also closes a unit whose mark has reached its target or its stop, on the two legs' quotes read at that moment. With no fresh quotes the guard judges the date only and says so. Why: the session of 2026-12-22 died after its entry (10:20 to 10:21 New York) and nothing watched the open IWM unit until the guard. The owner chose "guard closes them" over date only.
+- **The session stays alive.** It waits in the foreground in one turn, no longer on a scheduler that dies with it (`docs/specs/options-schedule.md`).
+- **Stock underlyings.** The one stock decision so far was refused `bars_unavailable` (AMZN, 2026-12-22), and any other would have been: the request for daily bars ran to the present, which Alpaca's free plan does not serve for the whole market's feed. It now ends 16 minutes back and names the feed. The floor's number is unchanged.
+- Counted each day as before: closes by target, by stop, by `exit_by` and by the guard (`why.source`).
+
 ## Result
 
 Pending. Nothing has run and no option paper order has been sent.

@@ -142,7 +142,7 @@ At the start, and again at least every hour until 15:15, run `spread_order.py re
 A unit is due when its `due` list names one of three things:
 
 - `target`: the mark reached the target. Close it.
-- `stop`: the mark reached the stop. Close it. No resting order exists for a spread, so the stop is yours to enforce.
+- `stop`: the mark reached the stop. Close it. No resting order exists for a spread, so the stop is yours to enforce. The guard also closes a unit at its target or stop from 15:15, once a day: a backstop for a session that died, never a reason to leave one.
 - `exit_by`: the date is today or past. Close it. The guard also closes it from 15:15, but a unit due by date is closed by the session first.
 
 Close with `close`, one order for the whole unit, at a net price a share in whole cents that is above 0 and below the width and near what crossing both legs brings in now (from the unit's marks and the legs' quotes). A debit unit's price is what you sell it for; a credit unit's is what you pay to buy it back.
@@ -154,6 +154,8 @@ python3 scripts/spread_order.py close --unit "SPY|2027-01-15|call|717|722" --lim
 In the dry session the same line carries `--dry`. `close` passes under any latch. It refuses when the ledger and the account disagree (run `refresh`), when the unit is not held, or when the price is out of bounds. A refusal is final for that price: look at the quotes again before a new price, and do not creep it. A debit unit worth nothing comes back `worthless_unit`: leave it. It is left to expire, its loss is capped at its entry debit, and an expiry halts the pot: tell the owner. A close order that did not fill lapses at the close; `refresh` to see it, `cancel` it by id if you want a new price now.
 
 An early exit before target, stop or `exit_by` is allowed only with `--reason` in words.
+
+Between the looks, wait in the foreground and stay in the same turn until the session is over: shell calls of at most 9 minutes each, with the New York time checked after each. Never end the turn to wait, and never rely on `CronCreate`, `ScheduleWakeup` or a background command to come back: they are lost when the session's process stops, and then nothing looks at the units again until the guard (2026-12-22). A `send_later` message to this session may be armed as a backstop.
 
 ## Logging a hold (spec 42, 42.?osp-hold-skill)
 

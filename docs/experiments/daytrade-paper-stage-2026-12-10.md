@@ -142,6 +142,13 @@ The two scheduled tasks' prompts are changed in the Claude app on the owner's re
 
 Added with the skill's section "End-of-session records". Nothing here changes a trading rule, a limit or an order path. From a live session on, these files exist for each session day `DATE`, all in `results/daytrade/` and landed with the session's pull request: `analytics/DATE.json` (each trade's time in trade, exit kind, furthest move for and against in R, quote age and delays; passed-over candidates marked hypothetical; the day against SPY), `calls/DATE.jsonl` (one line for each script run), `candidates/DATE.jsonl` (each symbol looked at and what became of it, with the helper answers), `stamps/DATE.json` (the commit, the skill and config hashes, the model id and task name when known) and `traces/DATE.json` (counts and times from the session's own transcript; never a message or a tool's output). The weekly review reads all five folders by default. A command that fails is said in the note as "no analytics today", "no stamp today" or "no trace today" and never stops the session. The dry session writes no analytics, stamp or trace. The crypto-trader skill and the scheduled tasks' prompts are not covered by this entry; they are changed separately.
 
+## 2026-12-23: the owner's go after the positions held overnight on 2026-12-21
+
+- **What happened.** The flatten of 2026-12-21 exited `read_failed` and RBLX and RIVN were held past the close; they were sold on 2026-12-22. That met the gross-failure line "any position of the pot held past the close", so the session of 2026-12-22 took no entries.
+- **Cause.** The adapter read the account's orders from exactly five days back to the minute. AMD's flatten sell of 2026-12-16 was inside that window and its buy, two hours earlier, was not, so the pot looked net short and the read failed closed. The flatten of 2026-12-22 failed the same way over the sells of 2026-12-17. The same cause fits the two failed runs of 2026-12-16 (issue #285), whose reason was not kept.
+- **Repair.** The read goes further back (10, 20, 40, then 80 days) when the first window cuts a buy from its sell (`engine/alpaca_adapter.py`). A read still net short after that fails closed as before.
+- **The owner's decision, 2026-12-23.** Entries may resume once the repair is on `main`: a session that starts from a checkout holding this note and `WIDER_DAYS` in `engine/alpaca_adapter.py` treats the line met on 2026-12-21 and 2026-12-22 as decided. The gross-failure lines themselves are unchanged; a new one met after this stops the stage again.
+
 ## Result
 
 Pending. No session has run. Nothing below is filled until one has.

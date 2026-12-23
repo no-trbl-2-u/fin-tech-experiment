@@ -460,3 +460,37 @@ def test_a31_9_the_worked_back_cash_adds_fees_and_uses_decimals(tmp_path):
     res = repair_starting_cash(led, _broker_orders(("a", "SPY", "buy", 3.0, 0.1)), 1000.0, 2000.0, broker=PB)
     assert res.ok and res.account_usd == Decimal("1000.5")      # 1000 + 3 * 0.1 + 0.2, no float noise
     assert _notes(led)[0]["account_usd"] == 1000.5
+
+
+# --- a repair's own note is corrected when it was worked back from a wrong cash (issue #289, 2026-12-23) ---------
+
+def test_a_wrong_repair_note_is_corrected_and_the_gap_goes(tmp_path):
+    led = _fills_ledger(tmp_path)
+    assert repair_starting_cash(led, GOOD, ACCOUNT_NOW - 19.37, 2000.0, broker=PB).ok       # sale fees not taken out
+    rep = reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False)
+    assert [d["item"] for d in rep.differences] == ["cash"] and rep.differences[0]["diff"] == pytest.approx(19.37)
+    first = next(r for r in led if r["kind"] == "note" and r["payload"].get("msg") == "starting_cash")
+    assert repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB).ok
+    old, new = _notes(led)
+    assert "corrects" not in old and new["corrects"] == first["seq"] and new["repair"] is True
+    assert new["account_usd"] == 100_000.0 and new["was_account_usd"] == pytest.approx(99_980.63)
+    assert reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False).ok
+    assert not reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW - 5, 1.0, broker=PB, record=False).ok       # still watched
+    assert not repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB).ok and len(_notes(led)) == 2
+
+
+def test_a_correction_still_needs_every_fill_matched_and_a_dry_run_writes_nothing(tmp_path):
+    led = _fills_ledger(tmp_path)
+    repair_starting_cash(led, GOOD, ACCOUNT_NOW - 19.37, 2000.0, broker=PB)
+    bad = _broker_orders(("o1", "SPY", "buy", 2.0, 100.0), ("o2", "SPY", "sell", 1.0, 111.0))
+    assert not repair_starting_cash(led, bad, ACCOUNT_NOW, 2000.0, broker=PB).ok
+    assert repair_starting_cash(led, GOOD, ACCOUNT_NOW, 2000.0, broker=PB, record=False).ok
+    assert len(_notes(led)) == 1
+
+
+def test_a_second_note_that_names_no_note_in_use_is_ignored(tmp_path):
+    led = _fills_ledger(tmp_path, note=True)
+    led.append("note", {"msg": "starting_cash", "usd": 2000.0, "account_usd": 50_000.0, "broker": PB})
+    led.append("note", {"msg": "starting_cash", "usd": 2000.0, "account_usd": 50_000.0, "broker": PB, "repair": True,
+                        "corrects": 999})
+    assert reconcile(led, {"SPY": 1.0}, ACCOUNT_NOW, 1.0, broker=PB, record=False).ok

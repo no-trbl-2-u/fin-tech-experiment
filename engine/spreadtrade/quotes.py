@@ -24,6 +24,7 @@ from decimal import Decimal
 FEED = "indicative"
 HISTORY = 20                 # daily bars the stock floor reads (spec 43 item 9: 20-day median)
 BARS_LOOKBACK_DAYS = 45      # calendar days asked for, to hold 20 sessions across holidays
+BARS_DELAY_MIN = 16          # the free plan serves SIP bars only when `end` is at least 15 minutes old (docs/ACCOUNT-FACTS.md)
 KINDS = ("debit", "credit")
 
 QUOTE_MISSING, QUOTE_STALE, QUOTE_CROSSED = "quote_missing", "quote_stale", "quote_crossed"
@@ -134,12 +135,16 @@ def read_open_interest(trading_client, symbol):
 
 
 def read_daily_bars(stock_client, underlying, now):
-    """[{"close", "volume"}] oldest first: the last daily bars of `underlying` (a StockHistoricalDataClient)."""
+    """[{"close", "volume"}] oldest first: the last daily bars of `underlying` (a StockHistoricalDataClient).
+    The whole market's bars (SIP), up to BARS_DELAY_MIN minutes ago: the floor is a stock's whole dollar volume, and
+    IEX alone is a few percent of it (AMZN: about 0.4 of 10 billion dollars a day)."""
     from datetime import timedelta
+    from alpaca.data.enums import DataFeed
     from alpaca.data.requests import StockBarsRequest
     from alpaca.data.timeframe import TimeFrame
     req = StockBarsRequest(symbol_or_symbols=underlying, timeframe=TimeFrame.Day,
-                           start=now - timedelta(days=BARS_LOOKBACK_DAYS), end=now)
+                           start=now - timedelta(days=BARS_LOOKBACK_DAYS),
+                           end=now - timedelta(minutes=BARS_DELAY_MIN), feed=DataFeed.SIP)
     res = stock_client.get_stock_bars(req)
     try:
         bars = res[underlying]

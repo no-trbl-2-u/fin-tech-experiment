@@ -3,8 +3,8 @@
   python3 scripts/spread_guard.py [--ledger PATH] [--dry]
 
 Plain code, started by a scheduled Claude task each market day from the config's `guard_from` (15:15 New York) to the
-close, independent of the trading session. It enforces the DATE only (the target and the stop are the session's call;
-the 5% a spread is the backstop when a session is missed). It sends orders only through scripts/spread_order.py
+close, independent of the trading session. It enforces the date, and the target and the stop of a unit the session left
+open (the owner, 2026-12-23: a session that died on 2026-12-22 left nothing to watch them). It sends orders only through scripts/spread_order.py
 (`refresh`, `close`, `cancel`, called as that script's own `main`), so the governor runs before the adapter and the
 ledger is written first exactly as for the session. It has no order path of its own.
 
@@ -25,7 +25,8 @@ A run does, in this order:
                  latch note follows. Nothing else is done about it: the pot has no stock path and the owner decides the
                  unwind. An option activity that names none of the pot's legs is reported, never booked. Activities
                  that cannot be read are exit 1: an assignment could not be ruled out.
-  3. closes      each held unit whose `exit_by` is today or past, one `spread_order.py close` each, at the price the rule
+  3. closes      each held unit that is due (its `exit_by` is today or past, or the mark of both legs' quotes read now has
+                 reached its target or its stop, by spread_order's own rule), one `spread_order.py close` each, at the price the rule
                  below sets. A unit that cannot be closed (worthless, no fresh quotes, refused, a close order already
                  part-filled) gets a `guard_close_skipped` note naming why, and the guard goes on to the next unit. It
                  never loosens the governor and never edits an order's price after the fact. An unfilled close order
@@ -35,7 +36,7 @@ A run does, in this order:
   5. guard_run   one `guard_run` note: date, at, what was due, closed, skipped, the activities and halts, the refreshes.
 
 The close-price rule (`close_price`, no number in it but whole cents): the net price a share that crosses both legs'
-quotes now, because a due-by-date exit wants the fill more than the last cent.
+quotes now, because a due exit wants the fill more than the last cent.
   debit unit   closing sells the bought leg and buys the sold leg back: price = long bid - short ask (what crossing
                brings in), rounded DOWN to whole cents.
   credit unit  closing buys the sold leg back and sells the bought leg: price = short ask - long bid (what crossing
@@ -194,12 +195,17 @@ def _call(d, env, argv):
 
 # ---- the close-price rule --------------------------------------------------------------------------------------------
 
+def _bad_legs(cfg, long_q, short_q, now):
+    """The names of the legs with no quote, a stale one or a crossed one."""
+    return [name for name, q in (("long", long_q), ("short", short_q)) if q is None
+            or {qmod.QUOTE_STALE, qmod.QUOTE_CROSSED} & set(qmod.leg_reasons(cfg, q, cfg.min_open_interest, now))]
+
+
 def close_price(cfg, kind, width, long_q, short_q, now):
     """(price or None, code or None, detail dict) for closing a unit now. `long_q` is the bought leg's LegQuote and
     `short_q` the sold leg's, in both kinds. See the module's close-price rule. Pure."""
     width = Decimal(str(width))
-    bad = [name for name, q in (("long", long_q), ("short", short_q)) if q is None
-           or {qmod.QUOTE_STALE, qmod.QUOTE_CROSSED} & set(qmod.leg_reasons(cfg, q, cfg.min_open_interest, now))]
+    bad = _bad_legs(cfg, long_q, short_q, now)
     if bad:
         return None, "no_quotes", {"legs": bad}
     nq = qmod.net_quote(long_q, short_q, width, kind)
@@ -343,10 +349,20 @@ def _ny(now):
     return now.astimezone(NY).date()
 
 
+def _due_now(cfg, u, got, now):
+    """Why the unit is due: spread_order's own rule, on the mark of the quotes just read. With no fresh, uncrossed
+    quotes only the date can be judged (an old mark is never used to send an order)."""
+    today, mark = _ny(now), None
+    long_q, short_q = got.get(u.long_symbol), got.get(u.short_symbol)
+    if not _bad_legs(cfg, long_q, short_q, now):
+        mark = qmod.net_quote(long_q, short_q, Decimal(str(u.width)), u.net_side).mark
+    return spread_order._due(dataclasses.replace(u, last_mark=mark), today), mark
+
+
 def _skip(ledger, cfg, a, res, unit, code, detail, now):
     row = {"unit": unit.key, "outcome": "skipped", "code": code, "detail": detail}
     res["skipped"].append(row)
-    res["reasons"].append(f"due_left: {unit.key} is due by date and was not closed: {code}")
+    res["reasons"].append(f"due_left: {unit.key} is due and was not closed: {code}")
     res["codes"].append("due_left")
     if not a.dry:
         _note(ledger, "guard_close_skipped", {"broker": cfg.broker, "source": SOURCE, "unit": unit.key,
@@ -355,27 +371,37 @@ def _skip(ledger, cfg, a, res, unit, code, detail, now):
 
 
 def _close_due(a, d, env, cfg, ledger, now, res):
-    today = _ny(now).isoformat()
     state = pot.from_ledger(a.ledger, cfg, now)
     if not state.ok:
         res["reasons"].append(f"ledger_unreadable: the pot's ledger cannot be read ({state.reason}); nothing closed")
         res["codes"].append("ledger_unreadable")
         return
-    due = [u for u in state.units if u.exit_by and u.exit_by <= today]
-    res["due"] = [u.key for u in due]
-    for u in due:
+    for u in state.units:
+        got, err = {}, None
         try:
             got = d.leg_quotes([u.long_symbol, u.short_symbol], now)
             if not isinstance(got, dict):
                 raise TypeError("quotes")
         except Exception as e:
-            _skip(ledger, cfg, a, res, u, "no_quotes", {"error_type": type(e).__name__}, now)
+            got, err = {}, type(e).__name__
+        why, mark = _due_now(cfg, u, got, now)
+        if not why:
+            if mark is None:
+                res["warnings"].append(f"{u.key}: no fresh quotes, so its target and stop were not checked")
+            continue
+        res["due"].append(u.key)
+        if err:
+            _skip(ledger, cfg, a, res, u, "no_quotes", {"error_type": err}, now)
             continue
         price, code, detail = close_price(cfg, u.net_side, u.width, got.get(u.long_symbol), got.get(u.short_symbol), now)
         if price is None:
             _skip(ledger, cfg, a, res, u, code, detail, now)
             continue
-        reason = f"guard: exit_by {u.exit_by} reached on {today}"
+        reason = "guard: " + "; ".join(
+            {"exit_by": f"exit_by {u.exit_by} reached on {_ny(now).isoformat()}",
+             "target": f"the mark {_plain(mark)} reached target_net {u.target_net}" if mark is not None else "",
+             "stop": f"the mark {_plain(mark)} reached stop_net {u.stop_net}" if mark is not None else ""}[k]
+            for k in why)
         argv = ["--ledger", a.ledger, "close", "--unit", u.key, "--limit-net", _plain(price), "--reason", reason,
                 "--source", "guard"]
         if a.dry:
@@ -400,7 +426,7 @@ def _close_due(a, d, env, cfg, ledger, now, res):
             res["codes"].append("due_left")
         else:
             res["skipped"].append(row)
-            res["reasons"].append(f"due_left: {u.key} is due by date and the close was refused: {codes or outcome}")
+            res["reasons"].append(f"due_left: {u.key} is due and the close was refused: {codes or outcome}")
             res["codes"].append("due_left")
             if not a.dry:
                 _note(ledger, "guard_close_skipped", {"broker": cfg.broker, "source": SOURCE, "unit": u.key,

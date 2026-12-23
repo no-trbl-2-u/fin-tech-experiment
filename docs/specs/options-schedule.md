@@ -55,6 +55,10 @@ Recommended fix (owner's call; not made here): make the guard's window relative 
 
 Other findings: `.github/data-automerge.json` lists no options folder, so the two options PRs stay open until the owner adds `results/spreadtrade/` and `docs/experiments/spread-sessions/` (spec 43 open question 7; confidence 90). The cockpit has a `ledger-options` route (60 s poll) but no options analytics route, so only the ledger is live on the site. The stock flatten task fires at 15:45 on an early close, after the 12:50 flat-by; the stock session's own prompt covers it (not verified in this lane).
 
+## Change on 2026-12-23: the session stays in its turn; the guard also closes at the target or the stop
+
+The session of 2026-12-22 sent its entry at 10:20, armed its next looks with a scheduler that lives only in its own process, ended its turn and was gone by 10:21: no look ran at 11:15 to 14:15 and nothing watched the target or the stop. The prompt and the skill now say: wait in the foreground in the same turn, at most 9 minutes a call, with `send_later` as a backstop. The guard (owner's answer of 2026-12-23) also closes a unit whose mark, on fresh and uncrossed quotes read at that moment, has reached its target or its stop. On an early close the guard still does not act (above).
+
 ## Assumptions (confidence 0-100)
 
 - A1 (95) The calendar: `exchange_calendars` XNYS and Alpaca `get_calendar` (read only, 2026-12-21 to 2027-02-05) agree on every date, open and close for the first 30 market days: closes 16:00 except 2026-12-24 at 13:00; 2026-12-25, 2027-01-01 and 2027-01-18 are not market days in either. No difference found.

@@ -333,12 +333,76 @@ def test_the_guard_writes_the_marks_of_every_open_unit(w):
     assert w.state().units[0].mark_basis == "quote"
 
 
-def test_a_unit_not_due_is_left_alone_even_at_its_target(w):
+def test_a_unit_between_its_stop_and_its_target_before_its_date_is_left_alone(w):
     key = w.open_debit(exit_by="2026-12-18")
-    w.q(CALL_L, "3.00", "3.02")                              # far past target 2.0 is irrelevant: the date only
+    w.q(CALL_L, "3.00", "3.02")                              # mark 1.81, under the target 2.0
     out, code = w.guard()
     assert code == 0 and out["due"] == [] and out["closed"] == [] and len(w.client.submitted) == 1
     assert w.state().units[0].key == key
+
+
+# the owner, 2026-12-23: the guard also closes at the target or the stop, for a session that died after its entry
+
+def _levels(w, key):
+    u = next(u for u in w.state().units if u.key == key)
+    return u.target_net, u.stop_net
+
+
+def test_a_debit_unit_at_its_target_is_closed_before_its_date(w):
+    key = w.open_debit(exit_by="2026-12-18")
+    target, _stop = _levels(w, key)
+    w.q(CALL_L, str(target + Decimal("1.19")), str(target + Decimal("1.21")))     # net mid exactly the target
+    w.client.fills = [("3.19", "1.22")]
+    out, code = w.guard()
+    assert code == 0 and out["due"] == [key] and out["closed"][0]["outcome"] == "filled" and w.state().units == ()
+    req = w.notes("close_request")[0]
+    assert "reached target_net" in req["reason"] and "exit_by" not in req["reason"]
+    assert req["why"]["kind"] == "target" and req["why"]["source"] == "guard"
+
+
+def test_a_debit_unit_at_its_stop_is_closed_before_its_date(w):
+    key = w.open_debit(exit_by="2026-12-18")
+    _target, stop = _levels(w, key)
+    w.q(CALL_L, str(stop + Decimal("1.19")), str(stop + Decimal("1.21")))
+    w.client.fills = [("1.60", "1.22")]
+    out, code = w.guard()
+    assert code == 0 and out["due"] == [key] and w.state().units == ()
+    assert w.notes("close_request")[0]["why"]["kind"] == "stop"
+
+
+@pytest.mark.parametrize("side,kind", [(0, "target"), (1, "stop")])
+def test_a_credit_unit_at_its_target_or_its_stop_is_closed_before_its_date(w, side, kind):
+    key = w.open_credit(exit_by="2026-12-18")
+    level = _levels(w, key)[side]                            # what it costs to buy back
+    w.q(PUT_L, "1.00", "1.02")
+    w.q(PUT_S, str(level + 1), str(level + Decimal("1.02")))
+    w.client.fills = [("1.00", str(level + Decimal("1.02")))]
+    out, code = w.guard()
+    assert code == 0 and out["due"] == [key] and w.state().units == ()
+    assert w.notes("close_request")[0]["why"]["kind"] == kind
+
+
+@pytest.mark.parametrize("how", ["stale", "missing", "feed_down"])
+def test_a_target_or_stop_is_never_judged_on_old_or_missing_quotes(w, how):
+    key = w.open_debit(exit_by="2026-12-18")
+    if how == "stale":
+        w.q(CALL_L, "4.50", "4.52", age=900)
+    elif how == "missing":
+        w.drop(CALL_L)
+    else:
+        w.quote_error = RuntimeError("feed down")
+    out, code = w.guard()
+    assert out["due"] == [] and out["closed"] == [] and len(w.client.submitted) == 1
+    assert any(key in x and "not checked" in x for x in out["warnings"])
+
+
+def test_dry_names_a_unit_at_its_stop_and_sends_nothing(w):
+    key = w.open_debit(exit_by="2026-12-18")
+    _target, stop = _levels(w, key)
+    w.q(CALL_L, str(stop + Decimal("1.19")), str(stop + Decimal("1.21")))
+    out, code = w.guard("--dry")
+    assert code == 0 and out["due"] == [key] and out["would_close"][0]["unit"] == key
+    assert len(w.client.submitted) == 1
 
 
 def test_a_unit_past_its_exit_by_is_closed_on_the_next_market_day(w):
