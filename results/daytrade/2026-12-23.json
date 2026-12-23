@@ -1,0 +1,475 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-23",
+  "generated_at": "2026-12-23T21:00:52Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 278,
+    "day_records": 9
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-23T21:00:52Z",
+    "pot_usd": 2000.0,
+    "cash": 1954.470013,
+    "equity": 1954.470013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 3.29717279,
+    "positions": [],
+    "trades_today": 2,
+    "trades_remaining": null,
+    "orders_today": 2,
+    "loss_today_usd": 18.25,
+    "daily_loss_limit_usd": 58.63410039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -18.25,
+    "realized_total": -45.529987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.9125
+  },
+  "trades": {
+    "entries": 2,
+    "exits": 2,
+    "wins": 0,
+    "losses": 2,
+    "flat": 0,
+    "win_rate": 0.0,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-23T15:19:38.069443+00:00",
+        "symbol": "USAR",
+        "qty": 21.0,
+        "entry": 6.65,
+        "exit": 6.200000000000001,
+        "leg": "stop",
+        "pnl": -9.449999999999985,
+        "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52"
+      },
+      {
+        "ts_utc": "2026-12-23T20:43:18.127550+00:00",
+        "symbol": "MP",
+        "qty": 10.0,
+        "entry": 44.75,
+        "exit": 43.87,
+        "leg": "stop",
+        "pnl": -8.800000000000026,
+        "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-23",
+    "open": 728.48,
+    "close": 734.48,
+    "return_pct": 0.8236,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 262,
+      "ts_utc": "2026-12-23T14:50:43.786391+00:00",
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "symbol": "USAR",
+      "qty": 21,
+      "entry": 6.64,
+      "stop": 6.2,
+      "target": 7.52,
+      "risk_usd": 9.863600065,
+      "notional_usd": 139.65,
+      "decision": {
+        "entry": 6.64,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 rank 3",
+            "time": "2026-12-23T14:36:13Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "USAR-5Min",
+            "time": "2026-12-23T14:50:12Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "USAR-1Min",
+            "time": "2026-12-23T14:50:20Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "USAR",
+            "time": "2026-12-23T14:50:22Z"
+          },
+          {
+            "kind": "news",
+            "ref": "USAR 24h, no article",
+            "time": "2026-12-23T14:36:54Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "0001595888-26-000179; 0002060188-26-000011; 0001458423-26-000014",
+            "time": "2026-12-23T14:36:55Z"
+          }
+        ],
+        "reason": "catalyst: none. Opening-range breakout: the range of the 09:30, 09:35 and 09:40 5-minute bars is 5.92 to 6.49; the 09:45 bar closed at 6.625, above the range high, on 160110 IEX shares, more than any range bar. The 1-minute bars 09:47 to 09:49 rose into the close with no rejection. News: no article in 24 hours. Filings in 7 days: a Schedule 13G (0001595888-26-000179, 2026-12-18 16:14 ET) and two Form 4 (0002060188-26-000011, 2026-12-17 09:16 ET; 0001458423-26-000014, 2026-12-17 06:07 ET), all ownership reports: no halt, offering, deal, legal item or earnings to come. A helper answered skip for these filings; my own read of the same items is that ownership forms are not a skip item. The stock gapped 8% with MP and UUUU (same group), no item of its own. Stop at the opening-range midpoint 6.205 rounded down to 6.20; target is the entry plus twice the risk (0.44).",
+        "stop": 6.2,
+        "symbol": "USAR",
+        "target": 7.52,
+        "written_at": "2026-12-23T14:50:39Z"
+      }
+    },
+    {
+      "seq": 269,
+      "ts_utc": "2026-12-23T16:40:35.211517+00:00",
+      "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9",
+      "symbol": "MP",
+      "qty": 10,
+      "entry": 44.82,
+      "stop": 43.86,
+      "target": 46.74,
+      "risk_usd": 9.81635006,
+      "notional_usd": 448.2,
+      "decision": {
+        "entry": 44.82,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 rank 2",
+            "time": "2026-12-23T16:00:25Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "MP-5Min",
+            "time": "2026-12-23T16:40:08Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "MP-1Min",
+            "time": "2026-12-23T16:40:18Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "MP",
+            "time": "2026-12-23T16:40:19Z"
+          },
+          {
+            "kind": "news",
+            "ref": "MP 24h, no article",
+            "time": "2026-12-23T16:40:16Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "0001801368-26-000059; 0001350220-26-000011",
+            "time": "2026-12-23T16:40:17Z"
+          }
+        ],
+        "reason": "catalyst: none. Level setup: the day's high was 44.54 (09:50 bar; the opening-range high is 44.38). From 10:20 the 5-minute bars made higher lows (42.42, 43.19, 43.50, 43.86) and coiled between 43.86 and 44.53; the 11:35 bar closed at 44.73, above 44.54, at its high end. Its volume (21075 IEX shares) is like the bars before it and under the range bars (49 to 60 thousand), so the volume does not confirm; taken on the structure, with that weakness said. 1-minute bars 11:36 to 11:39 rose with no rejection. News: no article in 24 hours. Filings in 7 days: an 8-K of 2026-12-17 16:19 ET (0001801368-26-000059, items 5.02 and 9.01: an officer or director change) and a Form 3 (0001350220-26-000011, 2026-12-17 20:01 ET): no halt, offering, deal, legal item or earnings to come. The stock gapped 4% with its group (USAR, UUUU). Stop at the low of the coil, 43.86 (the 11:20 bar's low); target is the entry plus twice the risk (0.96).",
+        "stop": 43.86,
+        "symbol": "MP",
+        "target": 46.74,
+        "written_at": "2026-12-23T16:40:31Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 263,
+      "ts_utc": "2026-12-23T14:50:43.789496+00:00",
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "symbol": "USAR",
+      "side": "buy",
+      "qty": 21,
+      "est_price": 6.64,
+      "sent_as": "bracket",
+      "stop_price": 6.2,
+      "target_price": 7.52
+    },
+    {
+      "seq": 270,
+      "ts_utc": "2026-12-23T16:40:35.214304+00:00",
+      "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9",
+      "symbol": "MP",
+      "side": "buy",
+      "qty": 10,
+      "est_price": 44.82,
+      "sent_as": "bracket",
+      "stop_price": 43.86,
+      "target_price": 46.74
+    }
+  ],
+  "fills": [
+    {
+      "seq": 265,
+      "ts_utc": "2026-12-23T14:50:45.300890+00:00",
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "symbol": "USAR",
+      "side": "buy",
+      "qty": 20.0,
+      "price": 6.65,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 266,
+      "ts_utc": "2026-12-23T14:51:13.817499+00:00",
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "symbol": "USAR",
+      "side": "buy",
+      "qty": 1.0,
+      "price": 6.650000000000006,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 267,
+      "ts_utc": "2026-12-23T15:19:38.069443+00:00",
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "symbol": "USAR",
+      "side": "sell",
+      "qty": 21.0,
+      "price": 6.200000000000001,
+      "leg": "stop_loss",
+      "n": 3
+    },
+    {
+      "seq": 272,
+      "ts_utc": "2026-12-23T16:40:39.859778+00:00",
+      "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9",
+      "symbol": "MP",
+      "side": "buy",
+      "qty": 10.0,
+      "price": 44.75,
+      "leg": null,
+      "n": 4
+    },
+    {
+      "seq": 277,
+      "ts_utc": "2026-12-23T20:43:18.127550+00:00",
+      "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9",
+      "symbol": "MP",
+      "side": "sell",
+      "qty": 10.0,
+      "price": 43.87,
+      "leg": "stop_loss",
+      "n": 5
+    }
+  ],
+  "fill_count": 5,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 2,
+      "trades": 2,
+      "fills": 5,
+      "refusals": 0,
+      "account_fills": 4
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 2,
+      "orders_in_account": 2,
+      "foreign_candidates": 3,
+      "crypto_pot_orders": 0,
+      "coids_compared": 2
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 719ae331-5a1b-4792-bb55-04f8e29ce80f, e4ecf740-32e7-4ecf-b986-dd94296aa82a, osp-2026-12-23-1-85b5a332",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}

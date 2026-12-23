@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-23",
+  "day": {
+    "benchmark_return_pct": 0.7193,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-23",
+    "pot_return_pct": -0.9125,
+    "trades": 2,
+    "window_end_utc": "2026-12-23T20:50:00Z",
+    "window_start_utc": "2026-12-23T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "with nothing held, checks run about every 10 minutes (refresh, status, bars of watched names) and a scan about every 30 to 45 minutes, not at every 5-minute bar",
+      "step": "10 Watch",
+      "time": "2026-12-23T15:29:11Z",
+      "why": "the pot is flat after the USAR stop, no scan name has a setup forming, and the day before a holiday is thin; a held position puts the checks back to every 5-minute bar"
+    }
+  ],
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over NUAI",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over NUAI",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over MRP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over MRP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over MP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over MP",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T14:37:06Z",
+      "symbol": "NUAI"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": -1.3493,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-23T14:37:06Z",
+      "symbol": "UUUU"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "helper_unreadable",
+      "refusal_code": null,
+      "result_pct": -0.1101,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-23T14:37:06Z",
+      "symbol": "ALM"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -1.4441,
+      "result_r": -0.517,
+      "seen_utc": "2026-12-23T15:20:09Z",
+      "symbol": "SPCX"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.9994,
+      "result_r": 0.4854,
+      "seen_utc": "2026-12-23T15:20:09Z",
+      "symbol": "BIP"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.6173,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-23T15:20:09Z",
+      "symbol": "MOS"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T15:20:09Z",
+      "symbol": "MRP"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.6532,
+      "result_r": 1.3333,
+      "seen_utc": "2026-12-23T15:20:10Z",
+      "symbol": "SGRY"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T15:29:11Z",
+      "symbol": "MP"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-23-1-74b7c66a-5c31-4921-a586-e8545c24cb52",
+      "decision_to_order_seconds": 4.789,
+      "exit_kind": "stop",
+      "mae_r": -1.0444,
+      "mfe_r": 0.0889,
+      "order_to_fill_seconds": 1.511,
+      "quote_age_seconds": -0.265822,
+      "seconds_in_trade": 1732.769,
+      "spread_at_entry": 0.01,
+      "symbol": "USAR"
+    },
+    {
+      "client_order_id": "dt-2026-12-23-2-bf359b62-25f2-4494-89ed-e6b5e279a7e9",
+      "decision_to_order_seconds": 4.214,
+      "exit_kind": "stop",
+      "mae_r": -1.0674,
+      "mfe_r": 0.7079,
+      "order_to_fill_seconds": 4.645,
+      "quote_age_seconds": -0.376963,
+      "seconds_in_trade": 14558.268,
+      "spread_at_entry": 0.02,
+      "symbol": "MP"
+    }
+  ]
+}

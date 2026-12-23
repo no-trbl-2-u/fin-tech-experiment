@@ -1,0 +1,16 @@
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "deal", "refusal_code": null, "scan_rank": 1, "seen_utc": "2026-12-23T14:37:06Z", "symbol": "NUAI"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 12.3, "symbol": "NUAI", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "helper_unreadable", "refusal_code": null, "scan_rank": 2, "seen_utc": "2026-12-23T14:37:06Z", "symbol": "UUUU"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 12.1, "symbol": "UUUU", "verdict": "unclear"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "helper_unreadable", "refusal_code": null, "scan_rank": 4, "seen_utc": "2026-12-23T14:37:06Z", "symbol": "ALM"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": null, "seconds": 11.7, "symbol": "ALM", "verdict": "unclear"}}
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 3, "seen_utc": "2026-12-23T14:50:52Z", "symbol": "USAR"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": false, "seconds": 12.7, "symbol": "USAR", "verdict": "no_go"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 6, "seen_utc": "2026-12-23T15:20:09Z", "symbol": "SPCX"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 7, "seen_utc": "2026-12-23T15:20:09Z", "symbol": "BIP"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 8, "seen_utc": "2026-12-23T15:20:09Z", "symbol": "MOS"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 9, "seen_utc": "2026-12-23T15:20:09Z", "symbol": "MRP"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 10, "seen_utc": "2026-12-23T15:20:10Z", "symbol": "SGRY"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 5, "seen_utc": "2026-12-23T15:29:11Z", "symbol": "MP"}}
+{"kind": "helper", "record": {"model": "haiku", "reread_agreed": true, "seconds": 11.3, "symbol": "MP", "verdict": "go"}}
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 2, "seen_utc": "2026-12-23T16:40:47Z", "symbol": "MP"}}
