@@ -1,0 +1,88 @@
+{
+  "date": "2026-12-23",
+  "day": {
+    "benchmark_return_pct": null,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-23",
+    "pot_return_pct": 0.07515,
+    "trades": 2,
+    "window_end_utc": "2026-12-23T20:30:00Z",
+    "window_start_utc": "2026-12-23T15:00:00Z"
+  },
+  "departures": [],
+  "missing": [
+    {
+      "field": "benchmark_return_pct",
+      "where": "day",
+      "why": "no bars are read here; the day report holds SPY from daily closes"
+    },
+    {
+      "field": "records",
+      "where": "passed_over",
+      "why": "6 of the 7 underlyings looked at were skipped or refused; a skipped underlying names no spread, so no hypothetical can be computed"
+    }
+  ],
+  "notes": [
+    "A trade is one unit closed on the New York date, whatever day it opened, plus each unit still open at the end of the day (exit_kind open); an open unit is on every day it stays open.",
+    "mfe_r and mae_r come from the unit's recorded marks (the mid of each leg), in R = the most a share can lose; they are before fees. pot_return_pct is the pot's equity change after fees.",
+    "Shadow units (a decision refused only for a limit) are hypothetical, are marked from their own marks, and are in no pot, profit, average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [],
+  "schema": 1,
+  "shadow": [],
+  "trades": [
+    {
+      "client_order_id": "osp-2026-12-22-1-56eb2280",
+      "decision_to_order_seconds": 0.002,
+      "exit_kind": "open",
+      "mae_r": -0.158537,
+      "mfe_r": 0.097561,
+      "order_to_fill_seconds": 7.924,
+      "quote_age_seconds": -1.428,
+      "seconds_in_trade": 135550.274,
+      "spread_at_entry": 0.04,
+      "symbol": "IWM|2027-01-15|put|259|260"
+    },
+    {
+      "client_order_id": "osp-2026-12-23-1-85b5a332",
+      "decision_to_order_seconds": 0.004,
+      "exit_kind": "open",
+      "mae_r": -0.193548,
+      "mfe_r": 0.185484,
+      "order_to_fill_seconds": 1642.796,
+      "quote_age_seconds": -1.492,
+      "seconds_in_trade": 46984.682,
+      "spread_at_entry": 0.14,
+      "symbol": "AMZN|2027-01-15|call|290|295"
+    }
+  ],
+  "units_open": [
+    {
+      "client_order_id": "osp-2026-12-22-1-56eb2280",
+      "entry_net": 0.18,
+      "exit_by": "2027-01-08",
+      "last_mark": 0.185,
+      "mae_r": -0.158537,
+      "mfe_r": 0.097561,
+      "net_side": "credit",
+      "qty": 1,
+      "r_now": -0.006098,
+      "underlying": "IWM",
+      "unit": "IWM|2027-01-15|put|259|260"
+    },
+    {
+      "client_order_id": "osp-2026-12-23-1-85b5a332",
+      "entry_net": 0.62,
+      "exit_by": "2027-01-08",
+      "last_mark": 0.6,
+      "mae_r": -0.193548,
+      "mfe_r": 0.185484,
+      "net_side": "debit",
+      "qty": 1,
+      "r_now": -0.032258,
+      "underlying": "AMZN",
+      "unit": "AMZN|2027-01-15|call|290|295"
+    }
+  ]
+}
