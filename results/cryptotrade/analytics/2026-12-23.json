@@ -1,0 +1,157 @@
+{
+  "date": "2026-12-23",
+  "day": {
+    "benchmark_return_pct": -0.1009,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-23",
+    "pot_return_pct": 0.0,
+    "trades": 0,
+    "window_end_utc": "2026-12-23T21:00:00Z",
+    "window_start_utc": "2026-12-23T13:00:00Z"
+  },
+  "departures": [],
+  "estimates": {
+    "best_named": 63,
+    "checks": 63,
+    "coins": 0,
+    "held": [],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 0.0
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BTC/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over XRP/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T20:30:21Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T20:30:21Z",
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T20:30:21Z",
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-23T20:30:21Z",
+      "symbol": "XRP/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.0,
+    "actual_result_usd": 0.0,
+    "difference_usd": -4.77,
+    "end_equity_usd": 1903.51,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.25,
+    "shadow_result_usd": -4.77,
+    "start_at": "2026-12-23T13:00:18Z",
+    "start_equity_usd": 1908.28,
+    "trades": [
+      {
+        "at_utc": "2026-12-23T18:33:33Z",
+        "fee_usd": 1.5,
+        "kind": "buy",
+        "price": 59.8,
+        "qty": 10.033444816,
+        "reason": "SOL alone broke its session high and the 12:25 high 59.38 while BTC is flat; momentum punt with no retest, exit on a loss of 59.30 or into 60.4 to 61",
+        "symbol": "SOL/USD"
+      },
+      {
+        "at_utc": "2026-12-23T19:24:42Z",
+        "fee_usd": 1.4956,
+        "kind": "sell",
+        "price": 59.623,
+        "qty": 10.033444816,
+        "reason": "bid 59.27 is under the 59.30 exit named at the buy: the break above 59.38 failed while BTC stayed capped at 47000",
+        "symbol": "SOL/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
