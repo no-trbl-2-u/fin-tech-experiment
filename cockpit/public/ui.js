@@ -51,6 +51,7 @@
     ok: "M5 12.5l4.5 4.5L19 7.5",
     no: "M6 6l12 12M18 6L6 18",
     skip: "M6 12h12",
+    wait: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z",
     lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z",
     next: "M9 6l6 6-6 6"
   };
@@ -194,6 +195,7 @@
   var KIND_CLS = { BUY: "BUY", SELL: "SELL", "STOP-OUT": "STOP", STOP: "REST", REFUSED: "REFUSED", OPEN: "BUY", CLOSE: "SELL" };   // a spread order opens or closes a unit: coloured as a buy or a sell
   /** One order or leg on the tape (a page.js tapeRows row). A button with a stable data-event-id (the broker order id),
    *  so the reason sheet can be opened from it later; it does nothing yet. */
+  var OFF = { canceled: true, expired: true, rejected: true };   // an order that never traded: drawn faint on the tape
   function tapeRow(r, opts) {
     opts = opts || {};
     var d = r.detail || {}, parts = [];
@@ -210,7 +212,7 @@
     // a row is a button that opens the reason sheet only when it is an event (core.events: a fill); an order not filled is a plain row
     var isEvent = r.eventId !== null && r.eventId !== undefined;
     return (isEvent ? '<button type="button" class="tr tap" data-event-id="' + esc(r.eventId) + '" data-event-kind="order" data-track="' + esc(r.track) + '" aria-label="' +
-      esc(r.kind + " " + r.symbol + ", " + (stampUtc(r.at) || "time not on record") + ", " + trackWord + ". Open the reason.") + '">' : '<div class="tr">') +
+      esc(r.kind + " " + r.symbol + ", " + (stampUtc(r.at) || "time not on record") + ", " + trackWord + ". Open the reason.") + '">' : '<div class="tr' + (OFF[r.status] ? " is-off" : "") + '">') +
       '<span class="t">' + esc(tapeTime(r.at) || NONE) + "</span>" + (r.track === "unknown" ? '<span class="dot unknown" aria-hidden="true"></span>' : dot(r.track)) +
       '<span class="kd ' + (KIND_CLS[r.kind] || "") + res + '">' + esc(r.kind) + "</span>" +
       '<span class="sy"><b>' + esc(r.symbol) + "</b>" + (opts.showTrack ? ' <span class="sub">' + esc(trackWord) + "</span>" : "") + "</span>" +
@@ -233,12 +235,12 @@
     var frac = hasV && hasL && row.limit > 0 ? row.value / row.limit : null;
     var cls = row.status === "breached" ? " hit" : row.status === "near" ? " near" : row.status === "unknown" ? " g-unk" : "";
     var head = hasV ? limitWord(row.unit, row.value) + (hasL ? " of " + limitWord(row.unit, row.limit) : "") : NONE + (hasL ? " (limit " + limitWord(row.unit, row.limit) + ")" : "");
-    if (hasV && !hasL) head += " (no limit on record)";
+    if (hasV && !hasL && row.status !== "none") head += " (no limit on record)";
     var foot;
     if (row.status === "breached") foot = row.latched ? "latched: stands until cleared" : "at or over the limit";
     else if (row.status === "near") foot = isNum(row.distance) ? "near the limit, " + limitWord(row.unit, row.distance) + " left" : "near the limit";
     else if (row.status === "ok") foot = isNum(row.distance) ? limitWord(row.unit, row.distance) + " left" : NONE;
-    else if (row.status === "none") foot = "no cap set";
+    else if (row.status === "none") foot = "no daily cap in the config";
     else foot = NONE;
     var extra = [];
     if (row.note) extra.push(row.note);

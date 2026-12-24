@@ -521,7 +521,7 @@
       rtracks[t] = whole ? Object.assign({}, T.marked, { fills: fl }) : by ? { fills: fl } : null;   // the fills alone still serve the ledgers check
     });
     var hist = state.raw.accountHistory, baseUsd = hist && typeof hist.base_value === "number" && isFinite(hist.base_value) ? hist.base_value : undefined;
-    state.checks = core.reconcile(rtracks, live, ledgers, { accountBaseUsd: baseUsd, unplaced: by ? by.unknown : undefined });
+    state.checks = core.reconcile(rtracks, live, ledgers, { accountBaseUsd: baseUsd, unplaced: by ? by.unknown : undefined, nowMs: nowMs });
     state.real = core.realView(state.raw.real, nowMs);
     return state;
   }

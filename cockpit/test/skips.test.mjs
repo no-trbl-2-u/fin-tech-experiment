@@ -187,7 +187,9 @@ test("with the new keys the header counts cap and cash_short", async () => {
 });
 
 test("the panel follows the page's marks: stale when the answer is old, dead when the route fails", async () => {
-  const S = await load({ t0: NOW, ageMs: 120000 });
+  // the skip log is read every 5 minutes: 2 minutes old is live, past 6 minutes (due, plus 60 s) it is stale
+  assert.match(panelOf((await load({ t0: NOW, ageMs: 120000 })).render("stock").page, "stock"), /data-fresh="live"/);
+  const S = await load({ t0: NOW, ageMs: 400000 });
   assert.match(panelOf(S.render("stock").page, "stock"), /data-fresh="stale"/);
   assert.match(panelOf(L.render("stock").page, "stock"), /data-fresh="live"/);
   const D = await load({ t0: NOW, fail: { "analytics-stock-2026-12-14": 500 } });

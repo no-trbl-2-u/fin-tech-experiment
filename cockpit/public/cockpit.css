@@ -134,6 +134,9 @@ path.ln.k-spy{stroke-dasharray:6 5;stroke-width:1.5}path.ln{fill:none!important}
 .tr{display:grid;grid-template-columns:auto 14px auto 1fr auto;gap:10px;align-items:center;padding:8px 2px;border-top:1px solid var(--rule);font:13px/1.4 var(--mono);font-variant-numeric:tabular-nums}
 .tr:first-child{border-top:0}
 .tr .t{color:var(--mute)}.tr .d{text-align:right;color:var(--mute)}
+.tr.is-off{opacity:.5}
+.tring{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:96px;text-align:center}
+.tring-l{font-size:11px;line-height:1.2;color:var(--mute)}
 .tr.new{animation:slidein .5s var(--spring)}
 @keyframes slidein{from{opacity:0;transform:translateY(-14px);background:var(--trough)}to{opacity:1;transform:none;background:transparent}}
 .kd{font:700 11px var(--sans);letter-spacing:.04em;border-radius:999px;padding:2px 8px;border:1.5px solid currentColor}
@@ -668,6 +671,11 @@ button.card.dec{font:inherit;color:inherit;background:var(--card);border:1px sol
 .chk svg{flex:none}
 .chk.red{border-color:var(--bad)}
 .chk.red svg{background:var(--bad)}
+.chk.wait{border-color:var(--warn)}
+.chk.wait svg{background:var(--warn)}
+.chk.wait svg path{stroke-width:2.5}
+.chkwait{margin:2px 0 0 12px;font-size:12px;color:var(--warn)}
+.chkwait .sub{color:var(--mute)}
 .chkmore{flex-basis:100%;border:1px solid var(--rule);border-radius:var(--radius-lg,12px);background:var(--card);padding:0 12px}
 .chkmore>summary{cursor:pointer;font-size:13px;font-weight:600;padding:8px 0;min-height:36px;display:flex;align-items:center}
 .chkmore[data-status="red"]{border-color:var(--bad)}

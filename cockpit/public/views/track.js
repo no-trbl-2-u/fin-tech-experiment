@@ -144,7 +144,7 @@
         var P = core.passedOver(file);
         body += '<div class="xfigs skhead">' + skipFig("count", "Passed over", String(P.count)) + skipFig("gained", "Would have gained", String(P.gained)) +
           skipFig("sumr", "Sum of R", P.withResult ? esc(rFmt(P.sumR)) : esc(ui.NONE)) +
-          skipFig("cash", "Passed for cap or refused cash_short", P.forCash === null ? '<span class="sub">This day’s file holds no reasons</span>' : String(P.forCash)) + "</div>";
+          skipFig("cash", "Passed for the cap or refused for cash", P.forCash === null ? '<span class="sub">This day’s file holds no reasons</span>' : String(P.forCash)) + "</div>";
         body += P.count ? '<div class="skscroll"><table class="skt"><thead><tr><th scope="col">Symbol</th><th scope="col">Seen, UTC</th><th scope="col">Why passed</th><th scope="col">Would have made (hypothetical)</th></tr></thead><tbody>' +
           P.rows.map(skipRow).join("") + "</tbody></table></div>" : "<p>Nothing was passed over.</p>";
       }

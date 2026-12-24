@@ -84,3 +84,27 @@ test("a coin fee row with a rounded price still takes its exact coins: buying an
   const st = core.replay(o, [coinFee("f", "ETHUSD", "-0.001725127", "1444.79", "2026-12-11T22:30:18Z", "2026-12-11")], 2000, { takerBps: 25 });
   assert.deepEqual([st.positions, st.problems], [[], []]);
 });
+
+test("a broker fill younger than 10 minutes with no ledger line is waiting, and red after that", () => {
+  const sold = coin("w1", "BTC/USD", "sell", "0.01", "40000", "2026-12-17T20:50:51Z");
+  const led = [{ kind: "fill", seq: 1, ts_utc: "2026-12-17T18:00:00Z", payload: { order_id: "b2", qty: 0.01, price: 41000, side: "buy", symbol: "BTC/USD" } }];
+  const t = (fills) => ({ positions: [], pnl: 0, fills });
+  const run = (now) => core.reconcile({ etf: t([]), stock: t([]), crypto: t(core.fillsOf([C[2], sold])), options: t([]) }, { positions: [], account: { equity: "100000" } },
+    { etf: [], stock: [], crypto: led, options: [] }, { accountBaseUsd: 100000, nowMs: Date.parse(now) });
+  const w = run("2026-12-17T20:55:24Z").byKey.ledgers;
+  assert.deepEqual([w.status, w.differences.length, w.waiting.length, w.waiting[0].count], ["wait", 0, 1, 1]);
+  assert.equal(w.rows.find((r) => r.track === "crypto").waiting.until, "2026-12-17T21:00:51.000Z");
+  const r = run("2026-12-17T21:01:00Z").byKey.ledgers;
+  assert.deepEqual([r.status, r.differences[0].kind], ["red", "behind"]);
+  assert.equal(run("2026-12-17T20:55:24Z").status, "wait", "the page's verdict is waiting, not failed");
+  const strip = require(path.join(here, "..", "public", "views", "checks-strip.js"));
+  const html = strip.render({ checks: run("2026-12-17T20:55:24Z"), panels: {} });
+  assert.ok(html.includes('data-check="ledgers" data-status="wait"') && html.includes("1 new fill not in the ledger yet"), html.slice(0, 400));
+  assert.ok(html.includes("1 waiting for the ledger") && html.includes("Red if still missing at"));
+});
+
+test("an order that never traded is drawn faint on the tape", () => {
+  const row = (status) => ui.tapeRow({ kind: "SELL", symbol: "CMPS", track: "stock", at: "2026-12-17T18:56:01Z", status, detail: { limit: 11.6, qty: 31 }, isLeg: true, eventId: null });
+  assert.ok(row("canceled").startsWith('<div class="tr is-off">'));
+  assert.ok(row("new").startsWith('<div class="tr">'));
+});
