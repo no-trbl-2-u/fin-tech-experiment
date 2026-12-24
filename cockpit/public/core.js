@@ -871,11 +871,18 @@
   /** 'live' (under 60 s old), 'stale' (60 s up to 5 min), 'dead' (5 min and more, or never fetched, or a time that cannot
    *  be read). `now` and `fetchedAt` are epoch ms, ISO text or a Date; the caller supplies the clock. A fetchedAt in
    *  the future (a skewed clock) counts as age 0. */
-  function freshness(now, fetchedAt) {
+  /** The ages at which a panel read every `everySec` turns stale and dead. A panel read every 5 minutes is not stale
+   *  between its reads: its limits start from its own interval (stale 60 s after a read is due, dead 5 min after).
+   *  With no interval, or one under 60 s, the spec's own ages hold. */
+  function freshLimits(everySec) {
+    var e = isNum(everySec) && everySec >= LIVE_UNDER_SEC ? everySec : 0;
+    return { liveUnder: e + LIVE_UNDER_SEC, deadFrom: e + DEAD_FROM_SEC };
+  }
+  function freshness(now, fetchedAt, everySec) {
     var n = toMs(now), f = toMs(fetchedAt);
     if (!(n === n) || !(f === f)) return "dead";
-    var age = Math.max(0, n - f) / 1000;
-    return age < LIVE_UNDER_SEC ? "live" : age < DEAD_FROM_SEC ? "stale" : "dead";
+    var age = Math.max(0, n - f) / 1000, L = freshLimits(everySec);
+    return age < L.liveUnder ? "live" : age < L.deadFrom ? "stale" : "dead";
   }
 
   // ---------- limits (41.3, A7) ----------
@@ -1017,7 +1024,7 @@
       var dep = state.depositedUsd === undefined || state.depositedUsd === null ? null : Number(state.depositedUsd);
       add({ key: "permanent_stop_usd", label: "Permanent stop (loss since deposit)", unit: "usd", limit: acc.permanent_stop_usd,
             value: dep === null || equity === null ? null : Math.max(0, dep - equity), latched: latched("permanent_stop"),
-            note: dep === null ? "the deposited amount (the daily run's --deposited-usd) was not given" : null });
+            note: dep === null ? "no deposit amount on record: the daily run was not given one" : null });
       add({ key: "daily_loss_stop_pct", label: "Daily loss stop", unit: "usd", limit: eq * acc.daily_loss_stop_pct / 100,
             value: equity === null || !(num(A.last_equity) >= 0) ? null : Math.max(0, num(A.last_equity) - equity),
             note: pctOf(acc.daily_loss_stop_pct, "of account equity") });
@@ -1088,7 +1095,7 @@
             note: risk === null ? "no decision with a stop today" : pctOf(cfg.risk_per_trade_pct, "of the pot's equity") });
       var buys = created.filter(function (o) { return o.side === "buy"; }).length;
       add({ key: "max_trades_per_day", label: "Trades today", unit: "count", limit: cfg.max_trades_per_day, value: buys, noCap: cfg.max_trades_per_day === null || cfg.max_trades_per_day === undefined,
-            note: cfg.max_trades_per_day === null ? "the config sets no daily cap" : null });
+            note: null });
     }
     return { track: track, measuredOn: measuredOn, accountWide: isEtf, equity: equity, peakEquity: peak, peakBasis: peakBasis,
              drawdownPct: ddPct, dayBasis: isEtf ? "account last_equity" : "utc", rows: out, latches: lat.standing, latchLog: lat.log, problems: problems };
@@ -1120,9 +1127,10 @@
 
   function isNum(x) { return typeof x === "number" && isFinite(x); }
   function normSym(s) { return String(s || "").toUpperCase().replace("/", ""); }
-  function status(diffs, reasons) { return diffs.length ? "red" : reasons.length ? "unknown" : "ok"; }
+  // wait: nothing differs yet, but a broker fill is younger than LEDGER_WAIT_MS and its ledger line has not reached the page.
+  function status(diffs, reasons, waiting) { return diffs.length ? "red" : reasons.length ? "unknown" : waiting ? "wait" : "ok"; }
   function mkCheck(key, label, diffs, reasons, extra) {
-    var st = status(diffs, reasons);
+    var st = status(diffs, reasons, extra && extra.waiting && extra.waiting.length);
     var o = { key: key, label: label, status: st, ok: st === "ok", differences: diffs, reasons: reasons };
     Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
     return o;
@@ -1235,8 +1243,12 @@
     return (fills || []).map(function (f) { return { key: f.coid, symbol: f.symbol, side: f.side, qty: f.qty, price: r8(f.price * SPREAD_MULT), filledAt: f.filledAt }; });
   }
 
-  function checkLedgers(tracks, ledgers) {
-    var reasons = [], diffs = [], rows = [];
+  // A trader writes a fill's ledger line seconds after the fill, but the page reads the ledger through GitHub's copy, which
+  // can be minutes old. A broker fill this young with no ledger line yet is waiting, not a difference; older, it is red.
+  var LEDGER_WAIT_MS = 10 * 60000;
+
+  function checkLedgers(tracks, ledgers, nowMs) {
+    var reasons = [], diffs = [], rows = [], waitingAll = [];
     TRACKS.forEach(function (n) {
       var recs = ledgers ? ledgers[n] : null, tr = tracks ? tracks[n] : null;
       if (!Array.isArray(recs)) { reasons.push("ledger " + n + " is not loaded"); rows.push({ track: n, status: "unknown", ok: false, reason: "ledger not loaded", differences: [] }); return; }
@@ -1246,11 +1258,12 @@
       recs.forEach(function (r) { var t = r && Date.parse(r.ts_utc); if (t > lastTs) lastTs = t; });
       var byId = {}, usedL = {};
       lf.forEach(function (f, i) { (byId[f.orderId] = byId[f.orderId] || []).push(i); });
-      var behind = [];
+      var behind = [], waiting = [];
       bf.forEach(function (b) {
         var idxs = byId[b.key];
         if (!idxs || !idxs.length) {
-          if (Date.parse(b.filledAt) > lastTs) behind.push(b);
+          var at = Date.parse(b.filledAt);
+          if (at > lastTs) (isNum(nowMs) && nowMs - at < LEDGER_WAIT_MS ? waiting : behind).push(b);
           else td.push({ kind: "missing_in_ledger", track: n, value: -1, unit: "fills", orderId: b.key, symbol: b.symbol, side: b.side, usd: -r8(b.qty * b.price), filledAt: b.filledAt });
           return;
         }
@@ -1279,20 +1292,28 @@
       var lUsd = r8(lf.reduce(function (a, f) { return a + f.usd; }, 0)), bUsd = r8(bf.reduce(function (a, f) { return a + f.qty * f.price; }, 0));
       var rec = null;
       recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
-      var st = td.length ? "red" : "ok";
+      var waitInfo = null;
+      if (waiting.length) {
+        waiting.sort(function (a, b) { return Date.parse(a.filledAt) - Date.parse(b.filledAt); });
+        waitInfo = { count: waiting.length, usd: r8(waiting.reduce(function (a, b) { return a + b.qty * b.price; }, 0)), since: waiting[0].filledAt,
+                     until: new Date(Date.parse(waiting[0].filledAt) + LEDGER_WAIT_MS).toISOString(), orderIds: waiting.map(function (b) { return b.key; }) };
+        waitingAll.push(Object.assign({ track: n }, waitInfo));
+      }
+      var st = td.length ? "red" : waiting.length ? "wait" : "ok";
       rows.push({ track: n, status: st, ok: st === "ok", ledgerCount: lf.length, brokerCount: bf.length, countDiff: lf.length - bf.length,
-                  ledgerUsd: lUsd, brokerUsd: bUsd, usdDiff: cents(lUsd - bUsd), behind: behindInfo, lastLedgerLine: lastTs ? new Date(lastTs).toISOString() : null,
+                  ledgerUsd: lUsd, brokerUsd: bUsd, usdDiff: cents(lUsd - bUsd), behind: behindInfo, waiting: waitInfo, lastLedgerLine: lastTs ? new Date(lastTs).toISOString() : null,
                   engineReconcile: rec, differences: td });
       td.forEach(function (d) { diffs.push(d); });
     });
-    return mkCheck("ledgers", "Ledgers", diffs, reasons, { rows: rows });
+    return mkCheck("ledgers", "Ledgers", diffs, reasons, { rows: rows, waiting: waitingAll, waitMinutes: LEDGER_WAIT_MS / 60000 });
   }
 
   function reconcile(tracks, live, ledgers, opts) {
     opts = opts || {};
     var tol = isNum(opts.qtyTolerance) ? opts.qtyTolerance : QTY_TOL;
-    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers)];
-    var st = checks.some(function (c) { return c.status === "red"; }) ? "red" : checks.some(function (c) { return c.status === "unknown"; }) ? "unknown" : "ok";
+    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers, opts.nowMs)];
+    var any = function (s) { return checks.some(function (c) { return c.status === s; }); };
+    var st = any("red") ? "red" : any("unknown") ? "unknown" : any("wait") ? "wait" : "ok";
     return { ok: st === "ok", status: st, checks: checks, byKey: { positions: checks[0], money: checks[1], ledgers: checks[2] } };
   }
 
@@ -1672,7 +1693,7 @@
     TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, feeUsdOf: feeUsdOf, noOrderOf: noOrderOf, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
-    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, reconcile: reconcile,
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, freshLimits: freshLimits, reconcile: reconcile,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
     events: events, NOTE_MSGS: NOTE_MSGS,
     SPREAD_PREFIX: SPREAD_PREFIX, SPREAD_MULT: SPREAD_MULT, isSpreadOrder: isSpreadOrder, parseOcc: parseOcc, spreadKey: spreadKey,

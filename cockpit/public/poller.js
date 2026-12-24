@@ -82,9 +82,14 @@
 
     function intervalSec(p) { return p.def.live ? liveSec : p.def.pollSec; }
     function ref(p) { return p.fetchedAt !== null ? p.fetchedAt : startedAt; }
+    // While the 30-second reads (live, orders) answer, a panel read every 5 minutes is not old between its reads. Once one
+    // of them fails, the Worker or the broker may be down for all: every panel is aged by the spec's 60 s and 5 min (A8).
+    // One other route failing greys only its own panel.
+    function failing() { return order.some(function (n) { return panels[n].def.live && panels[n].error !== null; }); }
+    function ageEvery(p) { return p.fetchedAt !== null && !failing() ? intervalSec(p) : 0; }
 
     function view(p) {
-      var fr = startedAt === null && p.fetchedAt === null ? "dead" : core.freshness(deps.now(), ref(p));
+      var fr = startedAt === null && p.fetchedAt === null ? "dead" : core.freshness(deps.now(), ref(p), ageEvery(p));
       return { name: p.def.name, path: p.def.path, kind: p.def.kind, data: p.data, hasData: p.fetchedAt !== null, meta: p.meta, fetchedAt: p.fetchedAt,
                fetchedAtIso: p.fetchedAt === null ? null : iso(p.fetchedAt), freshness: fr, grey: fr !== "live" || p.error !== null, error: p.error,
                attemptAt: p.attemptAt, inFlight: p.inFlight, intervalSec: intervalSec(p), waiting: !!p.def.needsParams && p.params === null };
@@ -94,11 +99,11 @@
       listeners.slice().forEach(function (fn) { try { fn(p.def.name, v); } catch (e) { /* a listener's failure must not stop the poller */ } });
     }
     function clearAge(p) { p.ageTimers.forEach(function (h) { deps.clearTimeout(h); }); p.ageTimers = []; }
-    // Tell the page when this panel's data turns 60 s old and 5 min old, whether or not any read finishes.
+    // Tell the page when this panel's data turns stale and dead (core.freshLimits), whether or not any read finishes.
     function armAge(p) {
       clearAge(p);
-      var base = ref(p);
-      [core.LIVE_UNDER_SEC, core.DEAD_FROM_SEC].forEach(function (sec) {
+      var base = ref(p), L = core.freshLimits(ageEvery(p));
+      [L.liveUnder, L.deadFrom].forEach(function (sec) {
         var wait = Math.max(0, base + sec * 1000 - deps.now());
         p.ageTimers.push(deps.setTimeout(function () { if (running) emit(p); }, wait));
       });
@@ -223,12 +228,15 @@
       job.then(null, function (e) { return { err: fail("network", e && e.message) }; }).then(function (r) {
         if (!running || token !== p.runToken) return;
         p.inFlight = false; p.finishedAt = deps.now();
+        var wasFailing = failing();
         if (r.err) { p.error = { kind: r.err.kind, message: r.err.message, status: r.err.status, at: p.finishedAt }; }
         else {
           p.data = r.data; p.meta = r.meta; p.error = null; p.fetchedAt = p.finishedAt;
           if (r.store) { p.store = r.store; p.cursor = r.cursor; }
           armAge(p);
         }
+        if (failing() !== wasFailing) order.forEach(function (n) { if (n !== p.def.name) { armAge(panels[n]); emit(panels[n]); } });
+        if (r.err) armAge(p);
         emit(p);
         scheduleNext(p);
       });
