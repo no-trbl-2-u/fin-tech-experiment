@@ -1,0 +1,7 @@
+{"kind": "candidate", "record": {"outcome": "taken", "reason": null, "refusal_code": null, "scan_rank": 29, "seen_utc": "2026-12-23T15:30:16Z", "symbol": "AMZN"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 3, "seen_utc": "2026-12-23T15:30:17Z", "symbol": "NVDA"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 22, "seen_utc": "2026-12-23T15:30:17Z", "symbol": "GOOGL"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": 30, "seen_utc": "2026-12-23T15:30:17Z", "symbol": "AAPL"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": null, "seen_utc": "2026-12-23T19:48:25Z", "symbol": "SPY"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": null, "seen_utc": "2026-12-23T19:48:25Z", "symbol": "QQQ"}}
+{"kind": "candidate", "record": {"outcome": "skipped", "reason": "no_setup", "refusal_code": null, "scan_rank": null, "seen_utc": "2026-12-23T19:48:26Z", "symbol": "IWM"}}
