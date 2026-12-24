@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-24",
+  "generated_at": "2026-12-24T18:00:56Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 279,
+    "day_records": 1
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-24T18:00:56Z",
+    "pot_usd": 2000.0,
+    "cash": 1954.470013,
+    "equity": 1954.470013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 3.29717279,
+    "positions": [],
+    "trades_today": 0,
+    "trades_remaining": null,
+    "orders_today": 0,
+    "loss_today_usd": 0.0,
+    "daily_loss_limit_usd": 58.63410039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": 0.0,
+    "realized_total": -45.529987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": 0.0
+  },
+  "trades": {
+    "entries": 0,
+    "exits": 0,
+    "wins": 0,
+    "losses": 0,
+    "flat": 0,
+    "win_rate": null,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": []
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-24",
+    "open": 736.665,
+    "close": 740.08,
+    "return_pct": 0.4636,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [],
+  "dry_runs": [],
+  "orders": [],
+  "fills": [],
+  "fill_count": 0,
+  "refusals": [
+    {
+      "seq": 279,
+      "ts_utc": "2026-12-24T15:01:16.147095+00:00",
+      "client_order_id": null,
+      "source": "daytrade_order",
+      "codes": [
+        "price_moved"
+      ],
+      "reasons": [
+        "price_moved: the ask 344.46 is more than 0.1100 above the decision's entry 344.34"
+      ],
+      "dry": false
+    }
+  ],
+  "refusals_by_code": {
+    "price_moved": 1
+  },
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 1,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 0,
+      "dry_runs": 0,
+      "orders": 0,
+      "trades": 0,
+      "fills": 0,
+      "refusals": 1,
+      "account_fills": 0
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 0,
+      "orders_in_account": 0,
+      "foreign_candidates": 4,
+      "crypto_pot_orders": 2,
+      "coids_compared": 0
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 4452ea50-1bbf-45b9-a2b0-99c2d4cb546e, cac5a965-1381-4cda-b15d-e926fd23f585, osp-2026-12-24-1-19dfa7ad, osp-2026-12-24-2-0a1a51c6",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}
