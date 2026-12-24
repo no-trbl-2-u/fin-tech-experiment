@@ -38,8 +38,7 @@ GROUP_3 = (
     ".github/workflows/daytrade-flatten.yml",
     ".github/workflows/author-gate.yml",
     ".github/trusted-authors.json",
-    ".github/workflows/data-automerge.yml",   # ADR-0068
-    ".github/data-automerge.json",            # ADR-0068
+    ".github/workflows/automerge.yml",   # ADR-0070
     ".claude/settings.json",
 )
 GROUP_4 = ("paper-ledger", "paper-config", "daily-sim")

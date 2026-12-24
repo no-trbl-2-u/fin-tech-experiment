@@ -1,0 +1,94 @@
+name: automerge
+run-name: automerge PR ${{ github.event.pull_request.number }}
+
+# ADR-0070: every pull request merges by itself once its required checks pass, except a plot. This job
+# switches GitHub's auto-merge on (squash) when the author is in .github/trusted-authors.json, the pull
+# request comes from this repository, targets the default branch, is not a draft, has no `plot` label, and
+# the hold rule (scripts/pr_review_input.py, which asks scripts/pr_hold.py) answers `auto`. When the hold
+# rule answers `hold` it is a plot (ADR-0033 point 3): the job adds the `plot` label and the owner merges it.
+# A pull request that turns into a plot loses the auto-merge this job switched on; one switched on by
+# someone else is left alone. If the hold rule cannot answer, the job fails: re-run it.
+#
+# pull_request_target runs this file from the default branch with the run's own token and never
+# checks out the pull request's code: the scripts and the author list are the default branch's, and
+# they read the pull request through the API. No broker or alert secret is named. No model runs.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
+
+permissions: {}
+
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.state == 'open' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # the auto-merge switch needs write on the repository
+      pull-requests: write   # read the changed files, switch auto-merge on or off, add the plot label
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/trusted-authors.json
+            scripts/pr_hold.py
+            scripts/pr_review_input.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Switch auto-merge on, unless it is a plot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+          pull="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")"
+          author="$(jq -r '.user.login // "" | ascii_downcase' <<<"$pull")"
+          node_id="$(jq -r '.node_id' <<<"$pull")"
+          head="$(jq -r '.head.sha' <<<"$pull")"
+          plot="$(jq -r '[.labels[].name] | index("plot") != null' <<<"$pull")"
+          if [ -z "$author" ] || ! jq -e --arg a "$author" '[.logins[] | ascii_downcase] | index($a) != null' .github/trusted-authors.json >/dev/null; then
+            echo "the author is not in .github/trusted-authors.json: the owner reviews it (author-gate)"
+            exit 0
+          fi
+          if [ "$plot" = true ]; then
+            word=hold
+          elif ! word="$(python3 scripts/pr_review_input.py "$PR" --expect-head "$head")"; then
+            echo "::error::automerge: the hold rule gave no answer (reason above); re-run this job"
+            exit 1
+          fi
+          state="$(gh api graphql -f query='query($id:ID!){node(id:$id){... on PullRequest{autoMergeRequest{enabledBy{login}}}}}' -f id="$node_id")"
+          by="$(jq -r '.data.node.autoMergeRequest.enabledBy.login // ""' <<<"$state")"
+          echo "author=$author plot_label=$plot hold_rule=$word auto_merge_by=${by:-none}"
+          if [ "$word" != auto ]; then
+            if [ "$by" = "github-actions" ] || [ "$by" = "github-actions[bot]" ]; then
+              gh api graphql -f query='mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){clientMutationId}}' -f id="$node_id" >/dev/null
+              echo "auto-merge off: a plot"
+            fi
+            # Not put back when the owner has just taken it off.
+            if [ "$plot" = false ] && [ "$ACTION" != unlabeled ]; then
+              gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=plot' >/dev/null
+            fi
+            echo "a plot: the owner merges it"
+          elif [ -n "$by" ]; then
+            echo "auto-merge is already on"
+          elif gh api graphql -f query='mutation($id:ID!,$head:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:SQUASH}){clientMutationId}}' -f id="$node_id" -f head="$head" >/dev/null; then
+            echo "auto-merge on (ADR-0070)"
+          else
+            # GitHub refuses the switch on a pull request that is already green, so merge it. Branch
+            # protection still refuses this call while a required check is missing or red.
+            gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f merge_method=squash -f sha="$head" >/dev/null
+            echo "already green: merged (ADR-0070)"
+          fi
