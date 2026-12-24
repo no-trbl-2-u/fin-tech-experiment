@@ -1,0 +1,7 @@
+{"args": ["clock"], "command": "daytrade_data", "end_utc": "2026-12-24T20:45:29Z", "exit": 0, "fetched_at": "2026-12-24T20:45:28Z", "ms": 1004, "outcome": null, "start_utc": "2026-12-24T20:45:28Z"}
+{"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-24T20:45:36Z", "exit": 0, "fetched_at": "2026-12-24T20:45:35Z", "ms": 971, "outcome": "updated", "start_utc": "2026-12-24T20:45:35Z"}
+{"args": [], "command": "daytrade_flatten", "end_utc": "2026-12-24T20:45:37Z", "exit": 0, "fetched_at": "2026-12-24T20:45:36Z", "ms": 1112, "outcome": "flat", "start_utc": "2026-12-24T20:45:36Z"}
+{"args": ["push"], "command": "daytrade_ledger", "end_utc": "2026-12-24T20:45:47Z", "exit": 0, "fetched_at": "2026-12-24T20:45:46Z", "ms": 800, "outcome": "nothing_new", "start_utc": "2026-12-24T20:45:46Z"}
+{"args": [], "command": "daytrade_flatten", "end_utc": "2026-12-24T20:45:48Z", "exit": 0, "fetched_at": "2026-12-24T20:45:47Z", "ms": 1168, "outcome": "flat", "start_utc": "2026-12-24T20:45:47Z"}
+{"args": ["pull"], "command": "daytrade_ledger", "end_utc": "2026-12-24T20:45:49Z", "exit": 0, "fetched_at": "2026-12-24T20:45:48Z", "ms": 739, "outcome": "same", "start_utc": "2026-12-24T20:45:48Z"}
+{"args": ["--date", "--out-dir"], "command": "daytrade_report", "end_utc": "2026-12-24T20:45:50Z", "exit": 1, "fetched_at": null, "ms": 1030, "outcome": null, "start_utc": "2026-12-24T20:45:49Z"}
