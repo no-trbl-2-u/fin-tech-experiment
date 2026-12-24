@@ -53,7 +53,7 @@ Mitigation in the prompts (no config or code change): the session prompt, on an 
 
 Recommended fix (owner's call; not made here): make the guard's window relative to the close, as the stock flatten already does (`flat_by_for(close)` gives 15:50 on a 16:00 close and 12:50 on a 13:00 close): `guard_from` stays 15:15 on a 16:00 close and becomes close minus 45 minutes (12:15) on an early close, and the guard task gets a second cron at `37 12 * * 1-5` (a no-op `too_early` on a normal day) or the guard prompt is told the close and waits. Also: make `spread_order open` refuse from `guard_from` (today only `hold add` has `guard_hold`).
 
-Other findings: `.github/data-automerge.json` lists no options folder, so the two options PRs stay open until the owner adds `results/spreadtrade/` and `docs/experiments/spread-sessions/` (spec 43 open question 7; confidence 90). The cockpit has a `ledger-options` route (60 s poll) but no options analytics route, so only the ledger is live on the site. The stock flatten task fires at 15:45 on an early close, after the 12:50 flat-by; the stock session's own prompt covers it (not verified in this lane).
+Other findings: the two options PRs auto-merge like any other that is not a plot (ADR-0070; it answers spec 43 open question 7). The cockpit has a `ledger-options` route (60 s poll) but no options analytics route, so only the ledger is live on the site. The stock flatten task fires at 15:45 on an early close, after the 12:50 flat-by; the stock session's own prompt covers it (not verified in this lane).
 
 ## Change on 2026-12-23: the session stays in its turn; the guard also closes at the target or the stop
 
