@@ -130,7 +130,10 @@ COCKPIT_OPTIONS_READERS = {
     "scripts/cockpit_limits.py": "plan 41: the cockpit's limits file takes the pot's numbers through its config loader only (tests/test_cockpit_limits_isolation.py)",
     "cockpit/src/routes.js": "plan 41: the cockpit's read-only route table names the pot's ledger branch, spread-ledger, and no other part of the pot (cockpit/test/routes.test.mjs)",
 }
-NAMED_READERS_OF_THE_POT = {**WEEKLY_OPTIONS_READER, **COCKPIT_OPTIONS_READERS}
+# The session records check (ADR-0071) names the pot's results folder to look for its files in a pull request.
+RECORDS_CHECK = {"scripts/session_pr_check.py":
+                 "the auto-merge workflow asks it whether a session's pull request holds its files, read only (ADR-0071)"}
+NAMED_READERS_OF_THE_POT = {**WEEKLY_OPTIONS_READER, **COCKPIT_OPTIONS_READERS, **RECORDS_CHECK}
 
 # What names the pot: its code, data and results folders, ledger branch, broker, config, scripts, skill, session notes and
 # client order id prefix. "spread_*" scripts are matched by name, so a bid-ask "half_spread_bps" is not flagged.
@@ -238,6 +241,13 @@ def test_the_named_readers_import_only_the_pots_config_and_state_and_name_no_oth
                     or (m.startswith("scripts.") and m.split(".")[1] in POT_SCRIPT_MODULES)
                     or m in ("engine.alpaca_adapter", "engine.broker", "engine.ledger", "engine.ledger_branch", "engine.safety")], name
         assert not re.search(r"scripts[/.]spread_|alpaca_adapter|subprocess|urllib|requests|\.open\(", src), name
+
+
+def test_the_records_check_reads_github_only_and_imports_nothing_of_any_pot():
+    assert set(RECORDS_CHECK) == {"scripts/session_pr_check.py"}
+    src = (ROOT / "scripts/session_pr_check.py").read_text(encoding="utf-8")
+    assert imported_modules(src) <= {"argparse", "json", "re", "sys", "pathlib", "pathlib.Path", "pr_review_input"}
+    assert not re.search(r"scripts[/.]spread_|alpaca|subprocess|urllib|requests|open\(|write_|place_order|submit_|-X|--method|--field", src)
 
 
 # What a cockpit reader may import of the pot: its config loader, nothing else. A file that is not Python (the Worker's
