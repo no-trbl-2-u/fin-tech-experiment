@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "day": "2026-12-24",
+  "start_date": "2026-12-11",
+  "broker": "alpaca_paper_cdt",
+  "trades": [
+    {
+      "symbol": "BTC/USD",
+      "client_order_id": "cdt-2026-12-24-1-3e15018d",
+      "entry_time": "2026-12-24T13:10:52.492495+00:00",
+      "entry_price": 48549.196,
+      "qty": 0.009802518285,
+      "stop": 48350.0,
+      "target": null,
+      "exit_time": "2026-12-24T14:31:16.540644+00:00",
+      "exit_price": 48321.8,
+      "outcome": "stop",
+      "pnl_usd": -4.606,
+      "pnl_is_unrealized": false,
+      "r_multiple": -2.353,
+      "fees_usd": 2.3769
+    }
+  ],
+  "fills": 2,
+  "fees": {
+    "usd": 2.3769,
+    "coin_qty": 2.4567715e-05
+  },
+  "refusals": {},
+  "refusals_total": 0,
+  "probes": 0,
+  "pot": {
+    "ok": true,
+    "equity": 1903.6754,
+    "equity_basis": "mixed",
+    "since_start_usd": -96.3246,
+    "since_start_pct": -4.8162,
+    "realized_today": -4.606,
+    "realized_total": -96.3246,
+    "open_positions": [
+      {
+        "symbol": "BTC/USD",
+        "qty": 4.482e-09
+      },
+      {
+        "symbol": "ETH/USD",
+        "qty": 3.908e-09
+      }
+    ],
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "entries_blocked": false,
+    "block_reasons": [],
+    "drawdown_pct": 4.8162,
+    "warnings": [
+      "ETH/USD: no mark and no resting stop on record; valued at its average entry"
+    ]
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": true,
+    "differences": [],
+    "ledger_orders": 42,
+    "account_orders": 42
+  },
+  "reconciled": true,
+  "spy": {
+    "available": false
+  },
+  "btc": {
+    "available": true,
+    "start_date": "2026-12-11",
+    "end_date": "2026-12-24",
+    "dates": 14,
+    "start_close": 46935.143,
+    "end_close": 48563.3605,
+    "final_usd": 2069.38,
+    "return_pct": 3.4691,
+    "max_drawdown_pct": 7.6065
+  },
+  "stage_3": {
+    "days_since_start": 13,
+    "one_month_met": false,
+    "fills_so_far": 34,
+    "fills_needed": 30,
+    "fills_met": true,
+    "pot_max_drawdown_pct": 5.6345,
+    "spy_max_drawdown_pct": null,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": null,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0037)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-24T21:00:09.865726+00:00"
+}

@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-24",
+  "day": {
+    "benchmark_return_pct": 0.2238,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-24",
+    "pot_return_pct": -0.2303,
+    "trades": 1,
+    "window_end_utc": "2026-12-24T21:00:00Z",
+    "window_start_utc": "2026-12-24T13:00:00Z"
+  },
+  "departures": [
+    {
+      "did": "after two crypto_data.py bars calls exited 2 at 14:50:34 UTC (usage error: --minutes 5760, the limit is 1440) the session kept looking for entries instead of stopping them; logged late, at the end of the session",
+      "step": "When a command fails",
+      "time": "2026-12-24T21:01:28Z",
+      "why": "the exit was a usage error of the session's own wrong argument, not a failed data read: the same command with a valid argument worked before and after, refresh and status were fine; no buy was sent after it in any case"
+    }
+  ],
+  "estimates": {
+    "best_named": 33,
+    "checks": 36,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-24T14:26:28Z",
+        "result_r": null,
+        "result_usd": -3.91,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 2.3769
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ETH/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the coin was seen outside the entry window, where the rule enters nothing"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.9218,
+      "result_r": -0.7964,
+      "seen_utc": "2026-12-24T15:05:37Z",
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-24T20:31:21Z",
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-24T20:31:21Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -0.2414,
+    "actual_result_usd": -4.61,
+    "difference_usd": -10.61,
+    "end_equity_usd": 1893.07,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.7973,
+    "shadow_result_usd": -15.22,
+    "start_at": "2026-12-24T13:00:15Z",
+    "start_equity_usd": 1908.28,
+    "trades": [
+      {
+        "at_utc": "2026-12-24T13:05:42Z",
+        "fee_usd": 2.5,
+        "kind": "buy",
+        "price": 48688.49,
+        "qty": 0.020538735,
+        "reason": "break of the 12h high 48498 at the session open in an 8-hour uptrend, room to 49471; own-judgment momentum buy without waiting for a retest; exit under 48370 or near 49400",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-24T14:31:32Z",
+        "fee_usd": 2.4771,
+        "kind": "sell",
+        "price": 48242.9,
+        "qty": 0.020538735,
+        "reason": "under 48370, the exit named at the buy: the break of 48498 failed, lower highs, new session low",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-24T14:50:33Z",
+        "fee_usd": 2.5,
+        "kind": "buy",
+        "price": 48843.18,
+        "qty": 0.020473687,
+        "reason": "stop sweep to 48121 then a new session high through 48731 on 4,279 USD, the session's largest bar; own-judgment momentum buy; exit under 48550 or near 49400",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-24T15:20:31Z",
+        "fee_usd": 2.5168,
+        "kind": "sell",
+        "price": 49171.4,
+        "qty": 0.020473687,
+        "reason": "blow-off: 49848 gave back 780 USD in one bar on 4,528 USD; under the 49400 trailing exit; taking what is left",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-24T16:11:35Z",
+        "fee_usd": 2.0,
+        "kind": "buy",
+        "price": 49600.8,
+        "qty": 0.016128772,
+        "reason": "flag after the impulse: higher lows 49063, 49185, 49324, 49353 and a break of the 49550 range top; own-judgment punt for a second leg over 49848; exit under 49310",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-24T17:31:28Z",
+        "fee_usd": 2.003,
+        "kind": "sell",
+        "price": 49676.061,
+        "qty": 0.016128772,
+        "reason": "lower highs 49924, 49907, 49868 and 11,294 USD traded on a down bar; the second leg stalled under 50000; out near flat before the range floor",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "cdt-2026-12-24-1-3e15018d",
+      "decision_to_order_seconds": 4.062,
+      "exit_kind": "stop",
+      "mae_r": -1.8492,
+      "mfe_r": 0.6638,
+      "order_to_fill_seconds": 2.43,
+      "quote_age_seconds": 2.06,
+      "seconds_in_trade": 4824.048,
+      "spread_at_entry": 11.792,
+      "symbol": "BTC/USD"
+    }
+  ]
+}
