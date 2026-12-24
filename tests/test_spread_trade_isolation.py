@@ -217,7 +217,7 @@ def test_the_import_scanner_catches_each_import_form():
 @pytest.mark.parametrize("path", [p for p in other_files() if p.suffix == ".py"], ids=rel)
 def test_other_tracks_import_nothing_of_the_spread_pot(path):
     found = imports_spread_pot(path.read_text(encoding="utf-8"))
-    if rel(path) in NAMED_READERS_OF_THE_POT:
+    if rel(path) in NAMED_READERS_OF_THE_POT and rel(path) not in RECORDS_CHECK:   # the records check only names the folder
         assert found != []
         return
     assert found == []
