@@ -1,0 +1,149 @@
+{
+  "date": "2026-12-26",
+  "day": {
+    "benchmark_return_pct": 0.3876,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-26",
+    "pot_return_pct": 0.0,
+    "trades": 0,
+    "window_end_utc": "2026-12-26T21:00:00Z",
+    "window_start_utc": "2026-12-26T13:00:00Z"
+  },
+  "departures": [],
+  "estimates": {
+    "best_named": 52,
+    "checks": 52,
+    "coins": 0,
+    "held": [],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 0.0
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.1328,
+      "result_r": -0.2844,
+      "seen_utc": "2026-12-26T13:01:27Z",
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.2342,
+      "result_r": -1.7571,
+      "seen_utc": "2026-12-26T13:01:27Z",
+      "symbol": "DOGE/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.186,
+      "result_r": -0.3525,
+      "seen_utc": "2026-12-26T13:01:38Z",
+      "symbol": "PAXG/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.3887,
+      "result_r": -3.6105,
+      "seen_utc": "2026-12-26T20:23:45Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.2878,
+      "result_r": -2.7076,
+      "seen_utc": "2026-12-26T20:23:45Z",
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-26T20:23:45Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.0,
+    "actual_result_usd": 0.0,
+    "difference_usd": -3.01,
+    "end_equity_usd": 1902.94,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.158,
+    "shadow_result_usd": -3.01,
+    "start_at": "2026-12-26T13:00:13Z",
+    "start_equity_usd": 1905.95,
+    "trades": [
+      {
+        "at_utc": "2026-12-26T14:05:38Z",
+        "fee_usd": 1.1875,
+        "kind": "buy",
+        "price": 49451.909,
+        "qty": 0.009605291,
+        "reason": "close over the thrice-tested 49410-49431 lid with rising lows; own-judgment momentum grind, exit on a 5-minute close under 49250 or near 49950; the pot passed it on pay-off after fees",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-26T19:07:59Z",
+        "fee_usd": 1.1859,
+        "kind": "sell",
+        "price": 49385.4,
+        "qty": 0.009605291,
+        "reason": "the break over 49511 failed back into the range on the largest sell bar since 15:15; the momentum idea is dead twice, out",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
