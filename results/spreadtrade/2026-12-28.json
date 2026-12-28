@@ -1,0 +1,275 @@
+{
+  "schema": 1,
+  "label": "PAPER: a virtual $2,000 pot at Alpaca's paper endpoint. Nothing here is a claim about real money.",
+  "day": "2026-12-28",
+  "start_date": "2026-12-21",
+  "broker": "alpaca_paper_osp",
+  "decisions": [
+    {
+      "at": "2026-12-28T15:20:25.373362+00:00",
+      "client_order_id": "osp-2026-12-28-2-27d78682",
+      "unit": "SPY|2027-01-15|call|745|747",
+      "kind": "debit",
+      "qty": 1,
+      "limit_net": 0.95,
+      "target_net": 1.5,
+      "stop_net": 0.5,
+      "exit_by": "2027-01-08",
+      "max_loss_usd": 95.0,
+      "reason": "View up. SPY (IEX daily bars) rose from a 688.52 close on Dec 15 to 740.08 on Dec 24, its highest close since Nov 24, with higher closes on Dec 23 and 24; today 737.35, a small pause under the Dec 24 high of 740.46. 745/747 debit call, 18 days to expiry: both strikes have open interest above the floor (18800 and 1102), legs quoted 5.05/5.15 and 4.15/4.20, net mid 0.93, 1.00 to cross, most loss 95 inside the one-spread room of 101. 750/755 and wider cost more than the room; 748/750 net mid moved 0.55 to 0.70 in four minutes, so its feed price is less consistent. Target 1.50 is three quarters of the 2.00 width; stop 0.50 is about half the debit. exit_by one week before expiry. No news or filings were read."
+    }
+  ],
+  "orders": [
+    {
+      "at": "2026-12-28T15:15:34.290050+00:00",
+      "client_order_id": "osp-2026-12-28-1-d04c6229",
+      "intent": "close",
+      "unit": "IWM|2027-01-15|put|259|260",
+      "qty": 1,
+      "net_side": "credit",
+      "limit_net": 0.08,
+      "max_loss_usd": 82.0,
+      "status": "open"
+    },
+    {
+      "at": "2026-12-28T15:20:25.375070+00:00",
+      "client_order_id": "osp-2026-12-28-2-27d78682",
+      "intent": "open",
+      "unit": "SPY|2027-01-15|call|745|747",
+      "qty": 1,
+      "net_side": "debit",
+      "limit_net": 0.95,
+      "max_loss_usd": 95.0,
+      "status": "filled"
+    }
+  ],
+  "fills": [
+    {
+      "at": "2026-12-28T15:20:25.846370+00:00",
+      "client_order_id": "osp-2026-12-28-2-27d78682",
+      "intent": "open",
+      "unit": "SPY|2027-01-15|call|745|747",
+      "qty": 1,
+      "net_side": "debit",
+      "net_price": 0.9,
+      "long_price": 5.04,
+      "short_price": 4.14,
+      "fees_usd": 0.0
+    }
+  ],
+  "fills_count": 1,
+  "fees_usd": 0.0,
+  "refusals": [],
+  "refusals_by_code": {},
+  "refusals_total": 0,
+  "dry_runs": [],
+  "notes": {
+    "close_request": 1,
+    "guard_run": 1
+  },
+  "units": [
+    {
+      "unit": "AMZN|2027-01-15|call|290|295",
+      "underlying": "AMZN",
+      "kind": "debit",
+      "right": "call",
+      "expiry": "2027-01-15",
+      "long_symbol": "AMZN270115C00290000",
+      "short_symbol": "AMZN270115C00295000",
+      "qty": 1,
+      "width": 5.0,
+      "entry_net": 0.62,
+      "mark": 0.62,
+      "mark_basis": "quote",
+      "mark_at": "2026-12-28T20:19:04Z",
+      "long_mid": 1.52,
+      "short_mid": 0.9,
+      "value_usd": 62.0,
+      "max_loss_usd": 62.0,
+      "target_net": 1.35,
+      "stop_net": 0.28,
+      "exit_by": "2027-01-08",
+      "due": []
+    },
+    {
+      "unit": "IWM|2027-01-15|put|259|260",
+      "underlying": "IWM",
+      "kind": "credit",
+      "right": "put",
+      "expiry": "2027-01-15",
+      "long_symbol": "IWM270115P00259000",
+      "short_symbol": "IWM270115P00260000",
+      "qty": 1,
+      "width": 1.0,
+      "entry_net": 0.18,
+      "mark": 0.135,
+      "mark_basis": "quote",
+      "mark_at": "2026-12-28T20:19:04Z",
+      "long_mid": 1.12,
+      "short_mid": 1.255,
+      "value_usd": 13.5,
+      "max_loss_usd": 82.0,
+      "target_net": 0.08,
+      "stop_net": 0.4,
+      "exit_by": "2027-01-08",
+      "due": []
+    },
+    {
+      "unit": "SPY|2027-01-15|call|745|747",
+      "underlying": "SPY",
+      "kind": "debit",
+      "right": "call",
+      "expiry": "2027-01-15",
+      "long_symbol": "SPY270115C00745000",
+      "short_symbol": "SPY270115C00747000",
+      "qty": 1,
+      "width": 2.0,
+      "entry_net": 0.9,
+      "mark": 0.9,
+      "mark_basis": "quote",
+      "mark_at": "2026-12-28T20:19:04Z",
+      "long_mid": 5.425,
+      "short_mid": 4.525,
+      "value_usd": 90.0,
+      "max_loss_usd": 90.0,
+      "target_net": 1.5,
+      "stop_net": 0.5,
+      "exit_by": "2027-01-08",
+      "due": []
+    }
+  ],
+  "shadow_units": 0,
+  "pot": {
+    "ok": true,
+    "reason": null,
+    "equity": 2004.5,
+    "equity_basis": "marked",
+    "cash": 1866.0,
+    "free_cash": 1766.0,
+    "open_spread_risk_usd": 234.0,
+    "since_start_usd": 4.5,
+    "since_start_pct": 0.225,
+    "day_start_equity": 1999.0,
+    "loss_today_usd": 0.0,
+    "peak_equity": 2032.5,
+    "drawdown_pct": 1.3776,
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "halt_reason": null,
+    "orders_today": 2,
+    "pending": [],
+    "stale": false,
+    "warnings": []
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": true,
+    "differences": [],
+    "legs": [
+      {
+        "symbol": "AMZN270115C00290000",
+        "ledger": "1",
+        "account": "1",
+        "agree": true
+      },
+      {
+        "symbol": "AMZN270115C00295000",
+        "ledger": "-1",
+        "account": "-1",
+        "agree": true
+      },
+      {
+        "symbol": "IWM270115P00259000",
+        "ledger": "1",
+        "account": "1",
+        "agree": true
+      },
+      {
+        "symbol": "IWM270115P00260000",
+        "ledger": "-1",
+        "account": "-1",
+        "agree": true
+      },
+      {
+        "symbol": "SPY270115C00745000",
+        "ledger": "1",
+        "account": "1",
+        "agree": true
+      },
+      {
+        "symbol": "SPY270115C00747000",
+        "ledger": "-1",
+        "account": "-1",
+        "agree": true
+      }
+    ],
+    "ledger_orders": 6,
+    "account_orders": 6
+  },
+  "reconciled": true,
+  "spy": {
+    "available": true,
+    "dates": [
+      {
+        "date": "2026-12-21",
+        "pot_equity": 2000.0,
+        "pot_basis": "flat",
+        "spy_close": 731.55,
+        "spy_held_usd": 2000.0
+      },
+      {
+        "date": "2026-12-22",
+        "pot_equity": 1996.0,
+        "pot_basis": "marked",
+        "spy_close": 728.62,
+        "spy_held_usd": 1991.99
+      },
+      {
+        "date": "2026-12-23",
+        "pot_equity": 1997.5,
+        "pot_basis": "marked",
+        "spy_close": 734.48,
+        "spy_held_usd": 2008.01
+      },
+      {
+        "date": "2026-12-24",
+        "pot_equity": 1999.0,
+        "pot_basis": "marked",
+        "spy_close": 740.08,
+        "spy_held_usd": 2023.32
+      },
+      {
+        "date": "2026-12-28",
+        "pot_equity": 2004.5,
+        "pot_basis": "marked",
+        "spy_close": 738.06,
+        "spy_held_usd": 2017.8
+      }
+    ],
+    "pot_max_drawdown_pct": 0.2,
+    "pot_return_pct": 0.225,
+    "start_date": "2026-12-21",
+    "end_date": "2026-12-28",
+    "spy_final_usd": 2017.8,
+    "spy_return_pct": 0.89,
+    "spy_max_drawdown_pct": 0.4005
+  },
+  "stage_3": {
+    "days_since_start": 7,
+    "one_month_met": false,
+    "filled_orders_so_far": 3,
+    "filled_orders_needed": 30,
+    "filled_orders_met": false,
+    "pot_max_drawdown_pct": 0.2,
+    "spy_max_drawdown_pct": 0.4005,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": true,
+    "return_at_least_spy": false,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0069 item 13)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-28T20:50:23.313371+00:00"
+}
