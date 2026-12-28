@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-28",
+  "day": {
+    "benchmark_return_pct": 0.7068,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-28",
+    "pot_return_pct": -0.2249,
+    "trades": 1,
+    "window_end_utc": "2026-12-28T21:00:00Z",
+    "window_start_utc": "2026-12-28T13:00:00Z"
+  },
+  "departures": [
+    {
+      "did": "ran hold add at two of the eight checks where BTC was held and kept (13:38 and 14:11), not at 13:45, 13:54, 14:03, 14:20, 14:28 and 14:36",
+      "step": "Logging a hold",
+      "time": "2026-12-28T21:01:30Z",
+      "why": "those looks read the same picture as the logged ones and the script spaces holds anyway; logged at the end of the session, not at the moment"
+    }
+  ],
+  "estimates": {
+    "best_named": 46,
+    "checks": 55,
+    "coins": 1,
+    "held": [
+      {
+        "at_utc": "2026-12-28T14:36:42Z",
+        "result_r": null,
+        "result_usd": -2.62,
+        "symbol": "BTC/USD",
+        "unavailable": null
+      }
+    ],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 2.3746
+  },
+  "missing": [],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.9342,
+      "result_r": -2.1378,
+      "seen_utc": "2026-12-28T13:01:46Z",
+      "symbol": "XRP/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.3458,
+      "result_r": -1.582,
+      "seen_utc": "2026-12-28T13:01:46Z",
+      "symbol": "HYPE/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.0354,
+      "result_r": -0.0595,
+      "seen_utc": "2026-12-28T17:37:27Z",
+      "symbol": "SOL/USD"
+    },
+    {
+      "exit_kind": "target",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.4146,
+      "result_r": 0.9027,
+      "seen_utc": "2026-12-28T17:37:27Z",
+      "symbol": "ETH/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": -0.236,
+    "actual_result_usd": -4.5,
+    "difference_usd": -3.23,
+    "end_equity_usd": 1898.22,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.4057,
+    "shadow_result_usd": -7.73,
+    "start_at": "2026-12-28T13:00:13Z",
+    "start_equity_usd": 1905.95,
+    "trades": [
+      {
+        "at_utc": "2026-12-28T13:27:13Z",
+        "fee_usd": 2.375,
+        "kind": "buy",
+        "price": 48521.98,
+        "qty": 0.019578756,
+        "reason": "base break after the overnight capitulation, buying the first pullback; own judgment, half the book",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2026-12-28T16:32:35Z",
+        "fee_usd": 2.3675,
+        "kind": "sell",
+        "price": 48369.25,
+        "qty": 0.019578756,
+        "reason": "two failed breaks (48881, 48901), lower highs since 15:30 and a five-minute close under the 48290 range low; the bounce idea is spent, selling into the rebound",
+        "symbol": "BTC/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "cdt-2026-12-28-1-738d21c2",
+      "decision_to_order_seconds": 4.316,
+      "exit_kind": "stop",
+      "mae_r": -1.1965,
+      "mfe_r": 1.674,
+      "order_to_fill_seconds": 2.464,
+      "quote_age_seconds": 1.315,
+      "seconds_in_trade": 4413.204,
+      "spread_at_entry": 8.51,
+      "symbol": "BTC/USD"
+    }
+  ]
+}

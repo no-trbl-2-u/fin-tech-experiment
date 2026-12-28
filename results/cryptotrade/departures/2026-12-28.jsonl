@@ -1,0 +1,1 @@
+{"did": "ran hold add at two of the eight checks where BTC was held and kept (13:38 and 14:11), not at 13:45, 13:54, 14:03, 14:20, 14:28 and 14:36", "step": "Logging a hold", "time": "2026-12-28T21:01:30Z", "why": "those looks read the same picture as the logged ones and the script spaces holds anyway; logged at the end of the session, not at the moment"}
