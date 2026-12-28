@@ -530,8 +530,11 @@
     };
   }
 
-  /** A unit's value a share from the account's option prices ({OCC symbol: price a share}): the bought leg less the sold
-   *  leg, kept between 0 and the width; undefined when either leg has no price. */
+  /** A unit's value a share from the account's option prices ({OCC symbol: price a share}), kept between 0 and the width;
+   *  undefined when either leg has no price. A debit unit is worth the bought leg less the sold leg. A credit unit is worth
+   *  the sold leg less the bought leg, what buying it back costs: markSpreads takes that from the pot, and the engine marks
+   *  it the same way (engine/spreadtrade/quotes.py). Bought less sold is below 0 for a credit unit, so it was kept at 0 and
+   *  the pot read the whole credit as won (seen live 2026-12-28: the money check off by +$17.00). */
   function spreadMarkOf(u, prices) {
     function px(sym) {
       if (!prices) return NaN;
@@ -540,7 +543,7 @@
     }
     var lp = px(u.longSymbol), sp = px(u.shortSymbol);
     if (!(lp >= 0) || !(sp >= 0)) return undefined;
-    return Math.min(Math.max(lp - sp, 0), u.width);
+    return Math.min(Math.max(u.netSide === "credit" ? sp - lp : lp - sp, 0), u.width);
   }
 
   /** Equity and the figures the page shows, at `marks` ({unit key: value a share}, kept between 0 and the width, a unit with
@@ -1112,7 +1115,8 @@
   //   live    the /api/live answer {account, positions, ...}: account.equity, positions [{symbol, qty, side, asset_class}].
   //   ledgers {etf, stock, crypto, options}: arrays of ledger records ({kind, ts_utc, payload}); the `fill` ones are read.
   //   opts    accountBaseUsd (REQUIRED for money; no constant in config/ or engine/ holds the paper account's base, so the
-  //           page must give it, or money is `unknown`), qtyTolerance (default QTY_TOL), unplaced (attribute(orders).unknown).
+  //           page must give it, or money is `unknown`), qtyTolerance (default QTY_TOL), unplaced (attribute(orders).unknown),
+  //           nowMs (the page's clock: without it no fill waits), etfRunCron (the daily ETF run's schedule, architecture.json schedules.etf_order_run).
   // SIGN. Every difference is OURS minus the BROKER's: tracks - broker, pots - account, ledger - broker.
   // STATUS. Each check and the whole: "red" if any difference, else "unknown" if any input is missing, else "ok". `ok` is
   //   status === "ok". Unknown is never ok and never red by itself (but a difference found with a part missing stays red).
@@ -1127,7 +1131,8 @@
 
   function isNum(x) { return typeof x === "number" && isFinite(x); }
   function normSym(s) { return String(s || "").toUpperCase().replace("/", ""); }
-  // wait: nothing differs yet, but a broker fill is younger than LEDGER_WAIT_MS and its ledger line has not reached the page.
+  // wait: nothing differs yet, but a broker fill is younger than LEDGER_WAIT_MS (or, for the daily ETF run, its next run is not
+  // due yet) and its ledger line has not reached the page.
   function status(diffs, reasons, waiting) { return diffs.length ? "red" : reasons.length ? "unknown" : waiting ? "wait" : "ok"; }
   function mkCheck(key, label, diffs, reasons, extra) {
     var st = status(diffs, reasons, extra && extra.waiting && extra.waiting.length);
@@ -1247,7 +1252,38 @@
   // can be minutes old. A broker fill this young with no ledger line yet is waiting, not a difference; older, it is red.
   var LEDGER_WAIT_MS = 10 * 60000;
 
-  function checkLedgers(tracks, ledgers, nowMs) {
+  // The daily ETF run is different: it sends its orders after the close, they fill at the next open, and it writes their fill
+  // lines at its NEXT run. So a filled ETF order that the ledger already names (its `order` record, or the "order submitted"
+  // note with the broker's order id) is waiting until that run is due, plus ETF_RUN_SLACK_MS for a late run and GitHub's
+  // copy; after that it is red like any other. An ETF fill of an order the ledger does not name gets the ten minutes above,
+  // and so does every ETF fill when the schedule is not given. Once the ledger has a line later than the fill and no fill
+  // line, the fill is `missing_in_ledger` at once, whatever the hour.
+  // The schedule is not typed here: the page gives reconcile `etfRunCron`, architecture.json's schedules.etf_order_run,
+  // which scripts/cockpit_architecture.py ties to the one cron line of .github/workflows/paper-run.yml.
+  var ETF_RUN_SLACK_MS = 60 * 60000;
+  /** A cron line of the form "minute hour * * days" (UTC; days 0-7 with 0 and 7 = Sunday, as a list of numbers and ranges)
+   *  as {minute, hour, days: [0..6]}; null for anything else. */
+  function dailyCron(cron) {
+    var f = String(cron || "").trim().split(/\s+/);
+    if (f.length !== 5 || f[2] !== "*" || f[3] !== "*" || !/^\d+$/.test(f[0]) || !/^\d+$/.test(f[1]) || !/^\d(-\d)?(,\d(-\d)?)*$/.test(f[4])) return null;
+    var days = [];
+    f[4].split(",").forEach(function (part) {
+      var ab = part.split("-"), a = Number(ab[0]), b = ab.length > 1 ? Number(ab[1]) : a;
+      for (var d = a; d <= b; d++) days.push(d % 7);
+    });
+    var minute = Number(f[0]), hour = Number(f[1]);
+    return minute < 60 && hour < 24 && days.length ? { minute: minute, hour: hour, days: days } : null;
+  }
+  /** The first run of `cron` (dailyCron's form) strictly after `afterMs` (epoch ms), as epoch ms; NaN when the cron is not read. */
+  function nextEtfRunMs(afterMs, cron) {
+    var c = dailyCron(cron);
+    if (!c || !isNum(afterMs)) return NaN;
+    var d = new Date(afterMs), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), c.hour, c.minute);
+    for (var i = 0; i < 8; i++, t += 86400000) if (t > afterMs && c.days.indexOf(new Date(t).getUTCDay()) >= 0) return t;
+    return NaN;
+  }
+
+  function checkLedgers(tracks, ledgers, nowMs, etfRunCron) {
     var reasons = [], diffs = [], rows = [], waitingAll = [];
     TRACKS.forEach(function (n) {
       var recs = ledgers ? ledgers[n] : null, tr = tracks ? tracks[n] : null;
@@ -1258,12 +1294,22 @@
       recs.forEach(function (r) { var t = r && Date.parse(r.ts_utc); if (t > lastTs) lastTs = t; });
       var byId = {}, usedL = {};
       lf.forEach(function (f, i) { (byId[f.orderId] = byId[f.orderId] || []).push(i); });
+      var named = {};   // etf only: the orders its ledger already names, by broker order id ("o:") and client order id ("c:")
+      if (n === "etf") recs.forEach(function (r) {
+        var p = r && r.payload; if (!p) return;
+        if (r.kind === "order" && p.client_order_id) named["c:" + p.client_order_id] = true;
+        if (r.kind === "note" && p.order_id) named["o:" + p.order_id] = true;
+      });
       var behind = [], waiting = [];
       bf.forEach(function (b) {
         var idxs = byId[b.key];
         if (!idxs || !idxs.length) {
           var at = Date.parse(b.filledAt);
-          if (at > lastTs) (isNum(nowMs) && nowMs - at < LEDGER_WAIT_MS ? waiting : behind).push(b);
+          var run = n === "etf" && (named["o:" + b.key] || (b.coid && named["c:" + b.coid])) ? nextEtfRunMs(at, etfRunCron) : NaN;
+          var daily = isNum(run), until = daily ? run + ETF_RUN_SLACK_MS : at + LEDGER_WAIT_MS;
+          if (at > lastTs) {
+            if (isNum(nowMs) && nowMs < until) waiting.push({ fill: b, until: until, why: daily ? "daily_run" : "github" }); else behind.push(b);
+          }
           else td.push({ kind: "missing_in_ledger", track: n, value: -1, unit: "fills", orderId: b.key, symbol: b.symbol, side: b.side, usd: -r8(b.qty * b.price), filledAt: b.filledAt });
           return;
         }
@@ -1294,9 +1340,12 @@
       recs.forEach(function (r) { if (r && r.kind === "reconcile" && r.payload) rec = { ok: r.payload.ok, ts: r.ts_utc, reasons: (r.payload.differences || []).map(function (d) { return d.diff || d.item; }) }; });
       var waitInfo = null;
       if (waiting.length) {
-        waiting.sort(function (a, b) { return Date.parse(a.filledAt) - Date.parse(b.filledAt); });
-        waitInfo = { count: waiting.length, usd: r8(waiting.reduce(function (a, b) { return a + b.qty * b.price; }, 0)), since: waiting[0].filledAt,
-                     until: new Date(Date.parse(waiting[0].filledAt) + LEDGER_WAIT_MS).toISOString(), orderIds: waiting.map(function (b) { return b.key; }) };
+        waiting.sort(function (a, b) { return Date.parse(a.fill.filledAt) - Date.parse(b.fill.filledAt); });
+        // until: the first moment one of them turns red. why: "daily_run" when every one waits for the ETF run, else "github".
+        waitInfo = { count: waiting.length, usd: r8(waiting.reduce(function (a, w) { return a + w.fill.qty * w.fill.price; }, 0)), since: waiting[0].fill.filledAt,
+                     until: new Date(Math.min.apply(null, waiting.map(function (w) { return w.until; }))).toISOString(),
+                     why: waiting.every(function (w) { return w.why === "daily_run"; }) ? "daily_run" : "github",
+                     orderIds: waiting.map(function (w) { return w.fill.key; }) };
         waitingAll.push(Object.assign({ track: n }, waitInfo));
       }
       var st = td.length ? "red" : waiting.length ? "wait" : "ok";
@@ -1311,7 +1360,7 @@
   function reconcile(tracks, live, ledgers, opts) {
     opts = opts || {};
     var tol = isNum(opts.qtyTolerance) ? opts.qtyTolerance : QTY_TOL;
-    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers, opts.nowMs)];
+    var checks = [checkPositions(tracks, live, tol), checkMoney(tracks, live, opts), checkLedgers(tracks, ledgers, opts.nowMs, opts.etfRunCron)];
     var any = function (s) { return checks.some(function (c) { return c.status === s; }); };
     var st = any("red") ? "red" : any("unknown") ? "unknown" : any("wait") ? "wait" : "ok";
     return { ok: st === "ok", status: st, checks: checks, byKey: { positions: checks[0], money: checks[1], ledgers: checks[2] } };
@@ -1693,7 +1742,7 @@
     TRACKS: TRACKS, passedOver: passedOver, cents: cents, trackOfClientOrderId: trackOfClientOrderId, attribute: attribute, fillsOf: fillsOf,
     attributeFees: attributeFees, feeUsdOf: feeUsdOf, noOrderOf: noOrderOf, slippage: slippage, replay: replay, mark: mark, pnlParts: pnlParts,
     barIndex: barIndex, days: days, exposure: exposure, twr: twr, drawdown: drawdown, spyHold: spyHold, limitsView: limitsView, freshness: freshness,
-    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, freshLimits: freshLimits, reconcile: reconcile,
+    LIVE_UNDER_SEC: LIVE_UNDER_SEC, DEAD_FROM_SEC: DEAD_FROM_SEC, freshLimits: freshLimits, reconcile: reconcile, nextEtfRunMs: nextEtfRunMs,
     realView: realView, REAL_STALE_HOURS: REAL_STALE_HOURS,
     events: events, NOTE_MSGS: NOTE_MSGS,
     SPREAD_PREFIX: SPREAD_PREFIX, SPREAD_MULT: SPREAD_MULT, isSpreadOrder: isSpreadOrder, parseOcc: parseOcc, spreadKey: spreadKey,

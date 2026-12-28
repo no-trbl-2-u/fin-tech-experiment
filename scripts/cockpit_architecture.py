@@ -20,7 +20,8 @@ a workflow or an engine file. No limit value is written anywhere: the limits are
 OUTPUT SHAPE (cockpit/public/architecture.json):
   {
     "tracks": [ {"key": "etf"|"stock"|"crypto"|"options", "label"} x4, in this order ],
-    "steps":  [ eight, in this order: when, reads, decides, governor, order, broker, ledger, cockpit ]
+    "steps":  [ eight, in this order: when, reads, decides, governor, order, broker, ledger, cockpit ],
+    "schedules": {"etf_order_run": "minute hour * * days"}   a workflow's one cron line, as written (see SCHEDULES)
   }
   A step is {"key", "label", "shared": true, "cell": CELL}   when every track shares it (governor, broker, cockpit), or
             {"key", "label", "shared": false, "cells": {"etf": CELL, "stock": CELL, "crypto": CELL, "options": CELL}}.
@@ -40,6 +41,11 @@ OUTPUT SHAPE (cockpit/public/architecture.json):
     legs   {"legs": [{"kind": "target"|"entry"|"stop", "label", "note", "order": true|false}]}   top to bottom
     pots   {"pots": [{"track", "label", "id_prefix"}]}
     chain  {"fields": [text], "blocks": [text]}       the fields of a line, the kinds of line to draw
+SCHEDULES. The source's "schedules" names, for each key of SCHEDULES, {"file", "cron"}: a workflow file and its cron line.
+The generator fails unless that file holds exactly one cron line and it is this one, and copies only the cron text. The
+cockpit's ledgers check reads `etf_order_run` to know when the daily ETF run next writes its fills (a fill of that run is
+written at its next run, not when the order fills), so the page types no time of its own.
+
 A shared step has one cell and one file list. A step with a cell for each track must differ in files on at least one
 track: tests/test_cockpit_architecture.py fails on a step whose per-track file lists are all the same.
 """
@@ -57,6 +63,8 @@ TRACKS = (("etf", "ETF"), ("stock", "Stock"), ("crypto", "Crypto"), ("options", 
 STEPS = (("when", "When", False), ("reads", "Reads", False), ("decides", "Decides", False),
          ("governor", "Governor", True), ("order", "Order", False), ("broker", "Broker", True),
          ("ledger", "Ledger", False), ("cockpit", "Cockpit", True))
+SCHEDULES = ("etf_order_run",)
+CRON_LINE = re.compile(r'^\s*-\s*cron:\s*"([^"]+)"', re.M)
 PICTURES = ("clock", "flow", "file", "gate", "legs", "pots", "chain")
 MAX_FACTS = 3
 MAX_SENTENCES = 2
@@ -125,6 +133,26 @@ def problems_in_cell(where, cell, root):
     return bad
 
 
+def problems_in_schedules(schedules, root):
+    """What is wrong with the source's schedules (a list of sentences)."""
+    if not isinstance(schedules, dict) or set(schedules) != set(SCHEDULES):
+        return [f"schedules: needs exactly {list(SCHEDULES)}"]
+    bad = []
+    for key in SCHEDULES:
+        s = schedules[key]
+        if not (isinstance(s, dict) and set(s) == {"file", "cron"} and all(isinstance(s[k], str) for k in s)):
+            bad.append(f"schedules.{key}: not {{file, cron}} text")
+            continue
+        body = _text_of(root, s["file"])
+        if body is None:
+            bad.append(f"schedules.{key}: names a missing file {s['file']}")
+            continue
+        crons = CRON_LINE.findall(body)
+        if crons != [s["cron"]]:
+            bad.append(f"schedules.{key}: {s['file']} has the cron line(s) {crons}, not only {s['cron']!r}")
+    return bad
+
+
 def _clean(cell):
     return {k: cell[k] for k in CELL_KEYS}
 
@@ -152,9 +180,11 @@ def build(src=None, root=None):
     unknown = set(cells) - {k for k, _, _ in STEPS}
     if unknown:
         bad.append(f"unknown step(s) {sorted(unknown)}")
+    bad += problems_in_schedules(src.get("schedules"), root)
     if bad:
         raise ValueError("\n".join(bad))
-    return {"tracks": [{"key": k, "label": lab} for k, lab in TRACKS], "steps": steps}
+    return {"tracks": [{"key": k, "label": lab} for k, lab in TRACKS], "steps": steps,
+            "schedules": {k: src["schedules"][k]["cron"] for k in SCHEDULES}}
 
 
 def render(data):

@@ -239,12 +239,19 @@ test("a ledger line written twice is named a duplicate", () => {
 });
 
 test("fixtures with the options pot's history: its legs, its money and its ledger's fills reconcile with the broker, and a dollar off is caught", () => {
-  const account = json("account.json"), OPT_PNL = 440;   // the pot at the account's own option prices: 2440 on a 2000 start
+  // The broker's own sum of the options account, from nothing the page works out: every filled leg's cash, plus every held leg at
+  // its price, a sold leg negative. 200 on a 2000 start. (This read 440 until 2026-12-28: the page valued the QQQ credit unit, sold
+  // 3.6 and bought 2.4, at 0 instead of 1.2 a share, 240 too much, and the test took the page's number as the broker's.)
+  let legCash = 0;
+  json("orders-options.json").forEach((o) => (o.legs || []).forEach((l) => { legCash += (l.side === "sell" ? 1 : -1) * Number(l.filled_qty || 0) * Number(l.filled_avg_price || 0) * 100; }));
+  const legValue = json("positions-options.json").reduce((s, p) => s + (p.side === "short" ? -1 : 1) * Number(p.qty) * 100 * Number(p.current_price), 0);
+  const account = json("account.json"), OPT_PNL = core.cents(legCash + legValue);
+  assert.equal(OPT_PNL, 200);
   const orders = json("orders.json").concat(json("orders-options.json"));
   const live = { account: { ...account, equity: String(Number(account.equity) + OPT_PNL) }, positions: json("positions.json").concat(json("positions-options.json")), openOrders: json("orders-open.json"), clock: json("clock.json") };
   const ledgers = { etf: jsonl("ledger-etf.jsonl"), stock: jsonl("ledger-stock.jsonl"), crypto: jsonl("ledger-crypto.jsonl"), options: jsonl("ledger-options.jsonl") };
   const a = build({ orders, live, ledgers });
-  assert.equal(core.cents(a.tracks.options.equity), 2440);
+  assert.equal(core.cents(a.tracks.options.equity), 2200);
   const r = run(a);
   assert.equal(kinds(r), "positions:ok money:ok ledgers:ok");
   assert.ok(r.byKey.positions.rows.some((x) => x.symbol === "SPY270115C00722000" && x.tracks.options === -2 && x.broker === -2), "a sold leg is negative on both sides");

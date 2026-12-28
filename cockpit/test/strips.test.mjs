@@ -123,6 +123,20 @@ test("A17: a ledger behind the broker says 'behind by N fills since <time UTC>'"
   assert.equal(x.state.checks.byKey.ledgers.rows.find((r) => r.track === "crypto").behind.since, eth.filled_at);
 });
 
+test("the daily ETF run's fill waits for its next run when the page has the schedule (architecture.json), and is red without it", async () => {
+  // the ETF ledger cut after the order record of 2026-12-11 14:35:02Z: the broker filled it at 14:35:04Z, the run has not written it yet
+  const cut = only("ledger-etf", () => jsonl("ledger-etf.jsonl", (r) => (r.ts_utc < "2026-12-11T14:35:03" ? r : null)));
+  const x = await load({ mutate: cut, t0: Date.parse("2026-12-11T20:00:00Z") });
+  assert.equal(x.state.checks.byKey.ledgers.status, "red", "no schedule read: the ten minutes of any fill");
+  const ARCH = JSON.parse(text("../../public/architecture.json"));
+  const now = x.clock.now();
+  const st = page.assemble(x.poller.all(), limits, now, { architecture: { data: ARCH, fetchedAt: now } });
+  const row = st.checks.byKey.ledgers.rows.find((r) => r.track === "etf");
+  assert.deepEqual([st.checks.byKey.ledgers.status, row.waiting.count, row.waiting.why, row.waiting.until], ["wait", 1, "daily_run", "2026-12-12T02:15:00.000Z"]);
+  const later = page.assemble(x.poller.all(), limits, Date.parse("2026-12-12T02:16:00Z"), { architecture: { data: ARCH, fetchedAt: now } });
+  assert.deepEqual(later.checks.byKey.ledgers.differences.map((d) => [d.kind, d.track, d.value]), [["behind", "etf", -1]]);
+});
+
 test("A17: a ledger fill the broker lacks is +1 fill; a changed fill price is the signed dollar difference", async () => {
   const extra = await load({ mutate: only("orders", (b) => JSON.stringify(JSON.parse(b).filter((o) => o.symbol !== "ETH/USD"))) });
   has(detail(extra.render("overview").checks, "ledgers"), 'data-diff="missing_at_broker"><b class="num dn" data-value="1" data-unit="fills">+1 fill</b>');
