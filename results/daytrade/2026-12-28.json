@@ -1,0 +1,520 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-28",
+  "generated_at": "2026-12-28T21:00:35Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 313,
+    "day_records": 12
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-28T21:00:35Z",
+    "pot_usd": 2000.0,
+    "cash": 1940.670013,
+    "equity": 1940.670013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 3.979966083,
+    "positions": [],
+    "trades_today": 2,
+    "trades_remaining": null,
+    "orders_today": 4,
+    "loss_today_usd": 13.8,
+    "daily_loss_limit_usd": 58.22010039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -13.8,
+    "realized_total": -59.329987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.69
+  },
+  "trades": {
+    "entries": 2,
+    "exits": 3,
+    "wins": 0,
+    "losses": 3,
+    "flat": 0,
+    "win_rate": 0.0,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-28T20:50:40.808817+00:00",
+        "symbol": "KSS",
+        "qty": 8.0,
+        "entry": 23.63,
+        "exit": 22.83,
+        "leg": "flatten",
+        "pnl": -6.400000000000006,
+        "client_order_id": "dt-2026-12-28-f-1-4d77ba9d-22ce-4477-9c7b-87e5ea8521a6"
+      },
+      {
+        "ts_utc": "2026-12-28T20:50:42.993798+00:00",
+        "symbol": "KSS",
+        "qty": 1.0,
+        "entry": 23.629999999999995,
+        "exit": 22.829999999999984,
+        "leg": "flatten",
+        "pnl": -0.8000000000000114,
+        "client_order_id": "dt-2026-12-28-f-1-4d77ba9d-22ce-4477-9c7b-87e5ea8521a6"
+      },
+      {
+        "ts_utc": "2026-12-28T20:50:45.309898+00:00",
+        "symbol": "USAR",
+        "qty": 20.0,
+        "entry": 7.090000000000001,
+        "exit": 6.76,
+        "leg": "flatten",
+        "pnl": -6.600000000000019,
+        "client_order_id": "dt-2026-12-28-f-2-cbe10e24-5abf-48f7-8f60-c57d1b1bc29b"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-28",
+    "open": 736.565,
+    "close": 738.63,
+    "return_pct": 0.2804,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 280,
+      "ts_utc": "2026-12-28T14:57:17.867533+00:00",
+      "client_order_id": "dt-2026-12-28-1-476c8423-e993-42a1-adf3-f1dd856ffe54",
+      "symbol": "KSS",
+      "qty": 9,
+      "entry": 23.63,
+      "stop": 22.64,
+      "target": 25.61,
+      "risk_usd": 9.772350065,
+      "notional_usd": 212.67,
+      "decision": {
+        "entry": 23.63,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan-top10",
+            "time": "2026-12-28T14:51:00Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "KSS-5Min",
+            "time": "2026-12-28T14:55:05Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "KSS-1Min",
+            "time": "2026-12-28T14:55:13Z"
+          },
+          {
+            "kind": "news",
+            "ref": "KSS-24h-none",
+            "time": "2026-12-28T14:40:16Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "KSS-7d-none",
+            "time": "2026-12-28T14:40:17Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "KSS",
+            "time": "2026-12-28T14:57:13Z"
+          }
+        ],
+        "reason": "catalyst: none. Opening-range breakout, long. Range of the first three 5-minute bars 22.04 to 23.255; the 09:50 bar closed 23.495, the first closed bar above the range high (the 09:45 bar closed 23.20, inside). Trigger-bar IEX volume 1772 is below the range bars (8733, 3397, 15190), a weakness noted; the 1-minute bars 09:51 to 09:54 closed 23.40, 23.35, 23.495 with no rejection bar. News: none in 24 hours; filings: none in 7 days (helper read at 14:40:16Z and 14:40:17Z, both commands exit 0, nothing to re-read). The stock gapped about 5 percent with other retailers (TGT, ANF, TPR, BOOT on the scan). Stop at the opening-range midpoint 22.648 rounded down to 22.64; target is the entry plus twice the risk. Entry is the ask of the fresh quote. Earlier quotes not used (too wide or too high): 2026-12-28T14:57:06Z 23.57/24.6.",
+        "stop": 22.64,
+        "symbol": "KSS",
+        "target": 25.61,
+        "written_at": "2026-12-28T14:57:15Z"
+      }
+    },
+    {
+      "seq": 289,
+      "ts_utc": "2026-12-28T19:30:31.697615+00:00",
+      "client_order_id": "dt-2026-12-28-2-93fffa11-c7fc-4223-b43d-00b71798e641",
+      "symbol": "USAR",
+      "qty": 20,
+      "entry": 7.09,
+      "stop": 6.62,
+      "target": 8.03,
+      "risk_usd": 9.727800065,
+      "notional_usd": 141.8,
+      "decision": {
+        "entry": 7.09,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan-top10",
+            "time": "2026-12-28T18:45:18Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "USAR-5Min",
+            "time": "2026-12-28T19:30:12Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "USAR-1Min",
+            "time": "2026-12-28T19:20:16Z"
+          },
+          {
+            "kind": "news",
+            "ref": "USAR-24h-none",
+            "time": "2026-12-28T19:15:22Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "USAR-7d-none",
+            "time": "2026-12-28T19:15:24Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "USAR",
+            "time": "2026-12-28T19:30:26Z"
+          }
+        ],
+        "reason": "catalyst: none. Opening-range breakout, long, late in the day. Range of the first three 5-minute bars 6.20 to 7.055; the 14:25 bar closed 7.11, the first closed bar of the day above the range high (the 14:20 bar closed 7.05, the 12:20 to 12:40 push stopped at 6.995). It is also the high of the day. Trigger-bar IEX volume 33491 is above the bars before it (22381, 21190, 22149) and below the range bars (100687, 85423, 35921). The 1-minute bars 14:14 to 14:19 sat at 6.99 to 7.01 with no rejection bar. News: none in 24 hours (read 19:15:22Z); filings: none in 7 days (read 19:15:24Z); a helper read the same at 17:40. The stock gapped about 8 percent and is first on the scan since 11:10. Stop at the opening-range midpoint 6.627 rounded down to 6.62; target is the entry plus twice the risk, which the price is unlikely to reach before flat_by, so the flatten is the likely exit. Entry is the ask of the fresh quote.",
+        "stop": 6.62,
+        "symbol": "USAR",
+        "target": 8.03,
+        "written_at": "2026-12-28T19:30:28Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 281,
+      "ts_utc": "2026-12-28T14:57:17.869491+00:00",
+      "client_order_id": "dt-2026-12-28-1-476c8423-e993-42a1-adf3-f1dd856ffe54",
+      "symbol": "KSS",
+      "side": "buy",
+      "qty": 9,
+      "est_price": 23.63,
+      "sent_as": "bracket",
+      "stop_price": 22.64,
+      "target_price": 25.61
+    },
+    {
+      "seq": 290,
+      "ts_utc": "2026-12-28T19:30:31.701534+00:00",
+      "client_order_id": "dt-2026-12-28-2-93fffa11-c7fc-4223-b43d-00b71798e641",
+      "symbol": "USAR",
+      "side": "buy",
+      "qty": 20,
+      "est_price": 7.09,
+      "sent_as": "bracket",
+      "stop_price": 6.62,
+      "target_price": 8.03
+    },
+    {
+      "seq": 302,
+      "ts_utc": "2026-12-28T20:50:28.770232+00:00",
+      "client_order_id": "dt-2026-12-28-f-1-4d77ba9d-22ce-4477-9c7b-87e5ea8521a6",
+      "symbol": "KSS",
+      "side": "sell",
+      "qty": 9,
+      "est_price": 23.63,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    },
+    {
+      "seq": 304,
+      "ts_utc": "2026-12-28T20:50:29.828789+00:00",
+      "client_order_id": "dt-2026-12-28-f-2-cbe10e24-5abf-48f7-8f60-c57d1b1bc29b",
+      "symbol": "USAR",
+      "side": "sell",
+      "qty": 20,
+      "est_price": 7.090000000000001,
+      "sent_as": "qty",
+      "stop_price": null,
+      "target_price": null
+    }
+  ],
+  "fills": [
+    {
+      "seq": 283,
+      "ts_utc": "2026-12-28T14:57:19.330704+00:00",
+      "client_order_id": "dt-2026-12-28-1-476c8423-e993-42a1-adf3-f1dd856ffe54",
+      "symbol": "KSS",
+      "side": "buy",
+      "qty": 5.0,
+      "price": 23.63,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 284,
+      "ts_utc": "2026-12-28T14:57:46.967095+00:00",
+      "client_order_id": "dt-2026-12-28-1-476c8423-e993-42a1-adf3-f1dd856ffe54",
+      "symbol": "KSS",
+      "side": "buy",
+      "qty": 4.0,
+      "price": 23.63,
+      "leg": null,
+      "n": 2
+    },
+    {
+      "seq": 292,
+      "ts_utc": "2026-12-28T19:30:34.142849+00:00",
+      "client_order_id": "dt-2026-12-28-2-93fffa11-c7fc-4223-b43d-00b71798e641",
+      "symbol": "USAR",
+      "side": "buy",
+      "qty": 20.0,
+      "price": 7.090000000000001,
+      "leg": null,
+      "n": 3
+    },
+    {
+      "seq": 308,
+      "ts_utc": "2026-12-28T20:50:40.808817+00:00",
+      "client_order_id": "dt-2026-12-28-f-1-4d77ba9d-22ce-4477-9c7b-87e5ea8521a6",
+      "symbol": "KSS",
+      "side": "sell",
+      "qty": 8.0,
+      "price": 22.83,
+      "leg": null,
+      "n": 4
+    },
+    {
+      "seq": 309,
+      "ts_utc": "2026-12-28T20:50:42.993798+00:00",
+      "client_order_id": "dt-2026-12-28-f-1-4d77ba9d-22ce-4477-9c7b-87e5ea8521a6",
+      "symbol": "KSS",
+      "side": "sell",
+      "qty": 1.0,
+      "price": 22.829999999999984,
+      "leg": null,
+      "n": 5
+    },
+    {
+      "seq": 311,
+      "ts_utc": "2026-12-28T20:50:45.309898+00:00",
+      "client_order_id": "dt-2026-12-28-f-2-cbe10e24-5abf-48f7-8f60-c57d1b1bc29b",
+      "symbol": "USAR",
+      "side": "sell",
+      "qty": 20.0,
+      "price": 6.76,
+      "leg": null,
+      "n": 6
+    }
+  ],
+  "fill_count": 6,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "10:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 1,
+        "refusals": 0,
+        "account_fills": 1
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 2,
+        "trades": 0,
+        "fills": 3,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 2,
+      "dry_runs": 0,
+      "orders": 4,
+      "trades": 2,
+      "fills": 6,
+      "refusals": 0,
+      "account_fills": 4
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 4,
+      "orders_in_account": 4,
+      "foreign_candidates": 4,
+      "crypto_pot_orders": 2,
+      "coids_compared": 4
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: 0040725d-c3f9-47f7-84fd-dfd58a66af19, 96b4358d-8246-4c10-9680-a9dbbc1fd9a5, osp-2026-12-28-1-d04c6229, osp-2026-12-28-2-27d78682",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}
