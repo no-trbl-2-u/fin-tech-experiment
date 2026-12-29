@@ -1,5 +1,8 @@
 {
   "note": "Lane data for scripts/cockpit_architecture.py. Each cell's checks are strings that must be in the named file today; the generator fails when one is not, and does not copy them to cockpit/public/architecture.json.",
+  "schedules": {
+    "etf_order_run": {"file": ".github/workflows/paper-run.yml", "cron": "15 1 * * 2-6"}
+  },
   "cells": {
     "when": {
       "etf": {

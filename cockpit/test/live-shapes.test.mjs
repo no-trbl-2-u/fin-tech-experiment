@@ -1,6 +1,7 @@
 // The shapes Alpaca really sends, as read on the first live day (2026-12-17), with ids and amounts changed.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -101,6 +102,77 @@ test("a broker fill younger than 10 minutes with no ledger line is waiting, and 
   const html = strip.render({ checks: run("2026-12-17T20:55:24Z"), panels: {} });
   assert.ok(html.includes('data-check="ledgers" data-status="wait"') && html.includes("1 new fill not in the ledger yet"), html.slice(0, 400));
   assert.ok(html.includes("1 waiting for the ledger") && html.includes("Red if still missing at"));
+});
+
+// As read on 2026-12-28 (ids and amounts changed): the daily ETF run sent two orders at 2026-12-25T01:17Z, they filled at Monday's open,
+// and its ledger gets their fill lines only at its next run (.github/workflows/paper-run.yml), Tuesday 01:15 UTC.
+const CRON = JSON.parse(fs.readFileSync(path.join(here, "..", "public", "architecture.json"), "utf8")).schedules.etf_order_run;
+const etfDay = () => {
+  const o = [stock("q1", "e7000000-0000-4000-8000-000000000001", "QQQ", "buy", "0.75", "672", "2026-12-28T14:30:01Z"),
+             stock("q2", "e7000000-0000-4000-8000-000000000002", "BIL", "sell", "5.5", "91.3", "2026-12-28T14:30:01Z")];
+  const led = [];
+  o.forEach((x) => {
+    led.push({ kind: "order", ts_utc: "2026-12-25T01:17:18Z", payload: { client_order_id: x.client_order_id, order: { symbol: x.symbol, side: x.side } } });
+    led.push({ kind: "note", ts_utc: "2026-12-25T01:17:18Z", payload: { msg: "order submitted, not yet filled", client_order_id: x.client_order_id, order_id: x.id, status: "accepted" } });
+  });
+  led.push({ kind: "decision", ts_utc: "2026-12-26T01:17:08Z", payload: {} });
+  const t = (fills) => ({ positions: [], pnl: 0, fills });
+  const run = (now, ledger) => core.reconcile({ etf: t(core.fillsOf(o)), stock: t([]), crypto: t([]), options: t([]) }, { positions: [], account: { equity: "100000" } },
+    { etf: ledger || led, stock: [], crypto: [], options: [] }, { accountBaseUsd: 100000, nowMs: Date.parse(now), etfRunCron: CRON });
+  return { o, led, run };
+};
+
+test("the daily ETF run's next run: the first 01:15 UTC of a Tuesday to Saturday after the fill, the workflow's own schedule", () => {
+  const next = (iso) => new Date(core.nextEtfRunMs(Date.parse(iso), CRON)).toISOString();
+  assert.equal(next("2026-12-28T14:30:01Z"), "2026-12-29T01:15:00.000Z", "Monday's open: Tuesday's run");
+  assert.equal(next("2026-12-29T01:00:00Z"), "2026-12-29T01:15:00.000Z", "before the run of the same day");
+  assert.equal(next("2026-12-25T20:00:00Z"), "2026-12-26T01:15:00.000Z", "Friday's session: Saturday's run");
+  assert.equal(next("2026-12-26T01:15:00Z"), "2026-12-29T01:15:00.000Z", "at the run itself: the next one, past Sunday and Monday");
+  assert.equal(next("2026-12-27T12:00:00Z"), "2026-12-29T01:15:00.000Z");
+  const yml = fs.readFileSync(path.join(here, "..", "..", ".github", "workflows", "paper-run.yml"), "utf8");
+  const crons = [...yml.matchAll(/^\s*- cron:\s*"([^"]+)"/gm)].map((m) => m[1]);
+  assert.deepEqual(crons, [CRON], "architecture.json holds the workflow's schedule (scripts/cockpit_architecture.py)");
+  assert.equal(new Date(core.nextEtfRunMs(Date.parse("2026-12-28T14:30:01Z"), "5 23 * * 0,3")).toISOString(), "2026-12-30T23:05:00.000Z", "the schedule is read, not typed");
+  for (const bad of [undefined, "", "*/5 * * * *", "15 1 1 * *", "15 1 * * mon"]) assert.ok(Number.isNaN(core.nextEtfRunMs(Date.parse("2026-12-28T14:30:01Z"), bad)), String(bad));
+});
+
+test("an ETF fill of an order the ledger already names is waiting until the next daily run is due, and red after it", () => {
+  const { led, run } = etfDay();
+  const w = run("2026-12-28T16:18:15Z");
+  assert.equal(w.status, "wait", "the page's verdict is waiting, not failed");
+  const row = w.byKey.ledgers.rows.find((r) => r.track === "etf");
+  assert.deepEqual([row.status, row.differences.length, row.waiting.count, row.waiting.why, row.waiting.until], ["wait", 0, 2, "daily_run", "2026-12-29T02:15:00.000Z"]);
+  assert.equal(run("2026-12-29T02:14:59Z").byKey.ledgers.status, "wait", "an hour's allowance for a late run");
+  const late = run("2026-12-29T02:15:01Z").byKey.ledgers;
+  assert.deepEqual([late.status, late.differences.map((d) => [d.kind, d.value])], ["red", [["behind", -2]]], "no run wrote the fills: the ledger is behind");
+  // the run came and wrote lines but not the fills: missing, whatever the hour
+  const ran = led.concat([{ kind: "decision", ts_utc: "2026-12-29T01:17:08Z", payload: {} }]);
+  assert.deepEqual(run("2026-12-29T01:20:00Z", ran).byKey.ledgers.differences.map((d) => d.kind), ["missing_in_ledger", "missing_in_ledger"]);
+  // the run wrote both fills: ok
+  const done = ran.concat([{ kind: "fill", ts_utc: "2026-12-29T01:17:09Z", payload: { order_id: "q1", symbol: "QQQ", side: "buy", qty: 0.75, price: 672, cumulative_qty: 0.75 } },
+                           { kind: "fill", ts_utc: "2026-12-29T01:17:09Z", payload: { order_id: "q2", symbol: "BIL", side: "sell", qty: 5.5, price: 91.3, cumulative_qty: 5.5 } }]);
+  assert.equal(run("2026-12-29T01:20:00Z", done).byKey.ledgers.status, "ok");
+  const strip = require(path.join(here, "..", "public", "views", "checks-strip.js"));
+  const html = strip.render({ checks: w, panels: {} });
+  assert.ok(html.includes('data-check="ledgers" data-status="wait"') && html.includes("2 new fills not in the ledger yet"), html.slice(0, 400));
+  assert.ok(html.includes("the daily run writes a fill at its next run") && html.includes("Red if still missing at") && !html.includes("a few minutes behind"), html);
+});
+
+test("an ETF fill of an order the ledger does not name gets the ten minutes of any fill, then red", () => {
+  const { led, run } = etfDay();
+  const bare = led.filter((r) => !(r.payload.client_order_id || "").endsWith("2"));   // the ledger never heard of the BIL order
+  const r = run("2026-12-28T16:18:15Z", bare).byKey.ledgers, row = r.rows.find((x) => x.track === "etf");
+  assert.deepEqual([r.status, r.differences.map((d) => [d.kind, d.value, d.orderIds])], ["red", [["behind", -1, ["q2"]]]]);
+  assert.deepEqual([row.waiting.count, row.waiting.orderIds], [1, ["q1"]], "the named order still waits for its run");
+  assert.equal(run("2026-12-28T14:35:00Z", bare).byKey.ledgers.status, "wait", "inside ten minutes both wait");
+  // no clock given: nothing can wait
+  const noClock = core.reconcile({ etf: { positions: [], pnl: 0, fills: core.fillsOf(etfDay().o) }, stock: { positions: [], pnl: 0, fills: [] }, crypto: { positions: [], pnl: 0, fills: [] }, options: { positions: [], pnl: 0, fills: [] } },
+    { positions: [], account: { equity: "100000" } }, { etf: led, stock: [], crypto: [], options: [] }, { accountBaseUsd: 100000 });
+  assert.deepEqual(noClock.byKey.ledgers.differences.map((d) => [d.kind, d.value]), [["behind", -2]]);
+  // no schedule given: the ten minutes of any fill
+  const noCron = (now) => core.reconcile({ etf: { positions: [], pnl: 0, fills: core.fillsOf(etfDay().o) }, stock: { positions: [], pnl: 0, fills: [] }, crypto: { positions: [], pnl: 0, fills: [] }, options: { positions: [], pnl: 0, fills: [] } },
+    { positions: [], account: { equity: "100000" } }, { etf: led, stock: [], crypto: [], options: [] }, { accountBaseUsd: 100000, nowMs: Date.parse(now) }).byKey.ledgers;
+  assert.deepEqual([noCron("2026-12-28T14:35:00Z").status, noCron("2026-12-28T16:18:15Z").status], ["wait", "red"]);
 });
 
 test("an order that never traded is drawn faint on the tape", () => {

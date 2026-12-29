@@ -301,3 +301,37 @@ def test_generator_does_not_copy_the_checks():
     for s in load()["steps"]:
         for t, c in cells_of(s):
             assert set(c) == set(gen.CELL_KEYS), (s["key"], t)
+
+
+def test_the_etf_order_run_schedule_is_the_workflows_one_cron_line():
+    """The cockpit's ledgers check waits for the daily ETF run's next run, so the file carries that run's schedule."""
+    cron = load()["schedules"]["etf_order_run"]
+    body = (ROOT / ".github" / "workflows" / "paper-run.yml").read_text(encoding="utf-8")
+    assert re.findall(r'^\s*-\s*cron:\s*"([^"]+)"', body, flags=re.M) == [cron]
+    assert len(cron.split()) == 5
+    assert set(load()["schedules"]) == set(gen.SCHEDULES)
+
+
+def test_generator_refuses_a_schedule_that_is_not_the_workflows(tmp_path):
+    s = src()
+    s["schedules"]["etf_order_run"]["cron"] = "45 2 * * 2-6"
+    with pytest.raises(ValueError, match="cron line"):
+        gen.build(src=s)
+    s = src()
+    s["schedules"]["etf_order_run"]["file"] = ".github/workflows/no-such.yml"
+    with pytest.raises(ValueError, match="missing file"):
+        gen.build(src=s)
+    s = src()
+    del s["schedules"]
+    with pytest.raises(ValueError, match="schedules"):
+        gen.build(src=s)
+    s = src()
+    s["schedules"]["another"] = {"file": ".github/workflows/paper-run.yml", "cron": "15 1 * * 2-6"}
+    with pytest.raises(ValueError, match="schedules"):
+        gen.build(src=s)
+    # a workflow with two cron lines names no single next run
+    wf = tmp_path / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "two.yml").write_text('on:\n  schedule:\n    - cron: "15 1 * * 2-6"\n    - cron: "15 2 * * 2-6"\n', encoding="utf-8")
+    assert gen.problems_in_schedules({"etf_order_run": {"file": ".github/workflows/two.yml", "cron": "15 1 * * 2-6"}}, tmp_path)
+

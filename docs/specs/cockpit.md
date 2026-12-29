@@ -81,6 +81,8 @@ The options spread pot is the fourth track. Its view reads the broker's spread o
 
 `scripts/cockpit_limits.py` writes `cockpit/public/limits.json` from the governor and the two day-trader configs. The file is committed and a test fails when it differs from a fresh run (plan spec 41, A2). The site deploys from `main`, so the limits it shows are `main`'s. The file holds numbers, and the repository is public, so it is not a secret; behind Access it is also not reachable without the login.
 
+The ledgers check also needs one schedule: the daily ETF run writes a fill's ledger line at its next run, not when the order fills, so a filled ETF order that the ledger already names is waiting until that run is next due plus one hour, then red. The schedule is `schedules.etf_order_run` of `cockpit/public/architecture.json`; `scripts/cockpit_architecture.py` fails unless it is the one cron line of `.github/workflows/paper-run.yml`. Without the file an ETF fill gets the ten minutes of any fill.
+
 ## The commit in `/api/health`
 
 `/api/health` answers `{commit, time}` and, when bound, `version`. `commit` is `env.GIT_SHA` if one is set, else `COMMIT` from `cockpit/src/commit.js`.

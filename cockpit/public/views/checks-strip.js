@@ -146,7 +146,8 @@
       if (r.behind) s += '<div class="chkbehind" data-behind="' + esc(r.track) + '">behind by ' + esc(r.behind.count) + (r.behind.count === 1 ? " fill" : " fills") + " since " + esc(ui.stampUtc(r.behind.since)) +
         ' <span class="sub">(' + esc(ui.usd(-r.behind.usd)) + "; the ledger's last line " + esc(ui.stampUtc(r.behind.ledgerLastLine) || ui.NONE) + ")</span></div>";
       if (r.waiting) s += '<div class="chkwait" data-waiting="' + esc(r.track) + '">waiting for ' + esc(r.waiting.count) + (r.waiting.count === 1 ? " fill" : " fills") + " from " + esc(ui.stampUtc(r.waiting.since)) +
-        ' <span class="sub">(' + esc(ui.usd(r.waiting.usd)) + "; the page reads the ledger through GitHub, a few minutes behind. Red if still missing at " + esc(ui.stampUtc(r.waiting.until)) + ")</span></div>";
+        ' <span class="sub">(' + esc(ui.usd(r.waiting.usd)) + (r.waiting.why === "daily_run" ? "; the daily run writes a fill at its next run, not when the order fills" : "; the page reads the ledger through GitHub, a few minutes behind") +
+        ". Red if still missing at " + esc(ui.stampUtc(r.waiting.until)) + ")</span></div>";
       if (r.engineReconcile) {
         var e = r.engineReconcile;
         s += '<div class="chkengine" data-engine-reconcile="' + esc(r.track) + '"><span class="sub">The ledger\'s own reconcile record (' + esc(ui.stampUtc(e.ts) || ui.NONE) + "), the engine's statement, not this page's check:</span> " +

@@ -88,6 +88,23 @@ test("spreadMarkOf: the bought leg's price less the sold leg's, kept inside 0 an
   assert.equal(core.spreadMarkOf(u, { SPY270115C00717000: 1 }), undefined);
 });
 
+test("spreadMarkOf: a credit unit is worth the sold leg's price less the bought leg's, what buying it back costs (engine/spreadtrade/quotes.py)", () => {
+  const st = core.replaySpreads(core.attribute(orders).options, START);
+  const u = st.units.find((x) => x.key.startsWith("QQQ"));
+  assert.equal(u.netSide, "credit");
+  near(core.spreadMarkOf(u, { QQQ270115P00595000: 2.4, QQQ270115P00600000: 3.6 }), 1.2, "sold 3.6 less bought 2.4");
+  near(core.spreadMarkOf(u, { QQQ270115P00595000: 3, QQQ270115P00600000: 1 }), 0, "kept at 0");
+  near(core.spreadMarkOf(u, { QQQ270115P00595000: 1, QQQ270115P00600000: 9 }), 5, "kept at the width");
+  assert.equal(core.spreadMarkOf(u, { QQQ270115P00600000: 3.6 }), undefined);
+  // the pot at the account's leg prices is the pot at the engine's marks (MARKS): the credit unit is a debt of 2 x 100 x 1.2
+  const prices = Object.fromEntries(json("positions-options.json").map((p) => [p.symbol, Number(p.current_price)])), marks = {};
+  for (const x of st.units) marks[x.key] = core.spreadMarkOf(x, prices);
+  near(core.markSpreads(st, marks).equity, core.markSpreads(st, MARKS).equity);
+  // and it is the broker's own sum: cash plus each leg at its price, a sold leg negative
+  const legs = json("positions-options.json").reduce((a, p) => a + (p.side === "short" ? -1 : 1) * Number(p.qty) * 100 * Number(p.current_price), 0);
+  near(core.markSpreads(st, marks).equity, st.cash + legs);
+});
+
 test("the parent's own net price is never used: only the legs are priced", () => {
   const bent = clone(orders);
   bent.forEach((o) => { o.filled_avg_price = "123.45"; });
