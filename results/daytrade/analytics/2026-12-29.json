@@ -1,0 +1,212 @@
+{
+  "date": "2026-12-29",
+  "day": {
+    "benchmark_return_pct": -0.3014,
+    "benchmark_symbol": "SPY",
+    "date": "2026-12-29",
+    "pot_return_pct": -0.4785,
+    "trades": 1,
+    "window_end_utc": "2026-12-29T20:50:00Z",
+    "window_start_utc": "2026-12-29T14:35:00Z"
+  },
+  "departures": [
+    {
+      "did": "names first seen in the later scans (USAR, UTI, YOU, TXG, RPD, ALM, RUN, INSW, FCEL, OTEX) were watched by 5-minute bars only, with no news or filings read and no candidates line; logged after the close, not at the moment",
+      "step": "3 Scan and 4 News",
+      "time": "2026-12-29T21:01:15Z",
+      "why": "none of them came near an entry, and a read is only needed before a buy; the candidates file holds the eleven names that were read or quoted"
+    }
+  ],
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over ANT",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ANT",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over QUBT",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over QUBT",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ASTS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ASTS",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over IREN",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over AAPL",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over AAPL",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "offering",
+      "refusal_code": null,
+      "result_pct": -1.5793,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-29T14:16:58Z",
+      "symbol": "IONQ"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "deal",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-29T14:16:58Z",
+      "symbol": "ANT"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "legal",
+      "refusal_code": null,
+      "result_pct": -1.7102,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-29T14:17:14Z",
+      "symbol": "RGTI"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -2.4313,
+      "result_r": -1.0,
+      "seen_utc": "2026-12-29T15:10:34Z",
+      "symbol": "MP"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 0.7802,
+      "result_r": 0.3684,
+      "seen_utc": "2026-12-29T15:55:30Z",
+      "symbol": "FRO"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": 0.369,
+      "result_r": 0.1538,
+      "seen_utc": "2026-12-29T18:42:56Z",
+      "symbol": "CMBT"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": 1.0008,
+      "result_r": 0.4835,
+      "seen_utc": "2026-12-29T18:42:56Z",
+      "symbol": "BCO"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-29T20:19:47Z",
+      "symbol": "QUBT"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-29T20:19:47Z",
+      "symbol": "ASTS"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-29T20:19:47Z",
+      "symbol": "IREN"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2026-12-29T20:19:47Z",
+      "symbol": "AAPL"
+    }
+  ],
+  "schema": 1,
+  "sold_early": [],
+  "trades": [
+    {
+      "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e",
+      "decision_to_order_seconds": 4.497,
+      "exit_kind": "stop",
+      "mae_r": -1.0606,
+      "mfe_r": 0.1212,
+      "order_to_fill_seconds": 1.66,
+      "quote_age_seconds": -0.282235,
+      "seconds_in_trade": 1133.891,
+      "spread_at_entry": 0.01,
+      "symbol": "QBTS"
+    }
+  ]
+}
