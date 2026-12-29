@@ -1,0 +1,368 @@
+{
+  "schema": 1,
+  "session_date": "2026-12-29",
+  "generated_at": "2026-12-29T21:00:25Z",
+  "paper_only": true,
+  "broker": "alpaca_paper_dt",
+  "ledger": {
+    "path": "data/daytrade/ledger.jsonl",
+    "verified": true,
+    "records": 320,
+    "day_records": 4
+  },
+  "pot": {
+    "ok": true,
+    "as_of": "2026-12-29T21:00:25Z",
+    "pot_usd": 2000.0,
+    "cash": 1931.100013,
+    "equity": 1931.100013,
+    "equity_basis": "flat",
+    "peak_equity": 2021.1094850000002,
+    "drawdown_pct": 4.453468388,
+    "positions": [],
+    "trades_today": 1,
+    "trades_remaining": null,
+    "orders_today": 1,
+    "loss_today_usd": 9.57,
+    "daily_loss_limit_usd": 57.93300039,
+    "latches": {
+      "halt": false,
+      "daily_loss_stop": false,
+      "derisk": false
+    },
+    "entries_blocked": false,
+    "block_reasons": []
+  },
+  "pnl": {
+    "realized_today": -9.57,
+    "realized_total": -68.899987,
+    "unrealized": 0.0,
+    "realized_today_pct_of_pot": -0.4785
+  },
+  "trades": {
+    "entries": 1,
+    "exits": 1,
+    "wins": 0,
+    "losses": 1,
+    "flat": 0,
+    "win_rate": 0.0,
+    "note": "An exit is one closing sell fill; a bracket that fills in parts counts each part.",
+    "closed": [
+      {
+        "ts_utc": "2026-12-29T15:24:58.048018+00:00",
+        "symbol": "QBTS",
+        "qty": 29.0,
+        "entry": 9.5,
+        "exit": 9.17,
+        "leg": "stop",
+        "pnl": -9.570000000000002,
+        "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e"
+      }
+    ]
+  },
+  "spy": {
+    "available": true,
+    "symbol": "SPY",
+    "date": "2026-12-29",
+    "open": 737.64,
+    "close": 736.26,
+    "return_pct": -0.1871,
+    "source": "Alpaca IEX daily bar, open to close (a partial day while the market is open)"
+  },
+  "decisions": [
+    {
+      "seq": 314,
+      "ts_utc": "2026-12-29T15:06:02.494681+00:00",
+      "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e",
+      "symbol": "QBTS",
+      "qty": 29,
+      "entry": 9.49,
+      "stop": 9.17,
+      "target": 10.13,
+      "risk_usd": 9.70335006,
+      "notional_usd": 275.5,
+      "decision": {
+        "entry": 9.49,
+        "inputs": [
+          {
+            "kind": "scan",
+            "ref": "scan --top 10 (rank 6)",
+            "time": "2026-12-29T14:45:20Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "QBTS-5Min",
+            "time": "2026-12-29T15:05:12Z"
+          },
+          {
+            "kind": "bars",
+            "ref": "QBTS-1Min",
+            "time": "2026-12-29T15:05:30Z"
+          },
+          {
+            "kind": "news",
+            "ref": "QBTS news 24h: 0 articles",
+            "time": "2026-12-29T15:05:28Z"
+          },
+          {
+            "kind": "filing",
+            "ref": "QBTS filings 7d: 0 filings",
+            "time": "2026-12-29T15:05:29Z"
+          },
+          {
+            "kind": "quote",
+            "ref": "QBTS bid 9.48 ask 9.49",
+            "time": "2026-12-29T15:05:45Z"
+          }
+        ],
+        "reason": "catalyst: none. Opening-range breakout: the range of 09:30-09:45 was 8.88 to 9.47; the 10:00 5-minute bar closed at 9.49, above the range high, on 34,664 IEX shares against 42,560, 28,442 and 19,501 in the range bars. The 1-minute bars show a pull-back from 9.56 to 9.46 at 10:04 and the quote is back at 9.48 by 9.49, holding the range high. News (24h) and filings (7 days) read at 15:05Z: none of either, so no halt, offering, deal, legal item or earnings to come was found. Stop at the opening-range midpoint 9.175 rounded down to 9.17; target is the entry plus twice the risk of 0.32.",
+        "stop": 9.17,
+        "symbol": "QBTS",
+        "target": 10.13,
+        "written_at": "2026-12-29T15:05:58Z"
+      }
+    }
+  ],
+  "dry_runs": [],
+  "orders": [
+    {
+      "seq": 315,
+      "ts_utc": "2026-12-29T15:06:02.496550+00:00",
+      "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e",
+      "symbol": "QBTS",
+      "side": "buy",
+      "qty": 29,
+      "est_price": 9.49,
+      "sent_as": "bracket",
+      "stop_price": 9.17,
+      "target_price": 10.13
+    }
+  ],
+  "fills": [
+    {
+      "seq": 317,
+      "ts_utc": "2026-12-29T15:06:04.156599+00:00",
+      "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e",
+      "symbol": "QBTS",
+      "side": "buy",
+      "qty": 29.0,
+      "price": 9.5,
+      "leg": null,
+      "n": 1
+    },
+    {
+      "seq": 319,
+      "ts_utc": "2026-12-29T15:24:58.048018+00:00",
+      "client_order_id": "dt-2026-12-29-1-71be899e-fbc2-4349-aca6-3a77c5f6341e",
+      "symbol": "QBTS",
+      "side": "sell",
+      "qty": 29.0,
+      "price": 9.17,
+      "leg": "stop_loss",
+      "n": 2
+    }
+  ],
+  "fill_count": 2,
+  "refusals": [],
+  "refusals_by_code": {},
+  "by_half_hour": {
+    "slots": [
+      "09:30",
+      "10:00",
+      "10:30",
+      "11:00",
+      "11:30",
+      "12:00",
+      "12:30",
+      "13:00",
+      "13:30",
+      "14:00",
+      "14:30",
+      "15:00",
+      "15:30"
+    ],
+    "rows": [
+      {
+        "slot": "09:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "10:00",
+        "decisions": 1,
+        "dry_runs": 0,
+        "orders": 1,
+        "trades": 1,
+        "fills": 2,
+        "refusals": 0,
+        "account_fills": 2
+      },
+      {
+        "slot": "10:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "11:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "12:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "13:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "14:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:00",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "15:30",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      },
+      {
+        "slot": "outside_session",
+        "decisions": 0,
+        "dry_runs": 0,
+        "orders": 0,
+        "trades": 0,
+        "fills": 0,
+        "refusals": 0,
+        "account_fills": 0
+      }
+    ],
+    "totals": {
+      "decisions": 1,
+      "dry_runs": 0,
+      "orders": 1,
+      "trades": 1,
+      "fills": 2,
+      "refusals": 0,
+      "account_fills": 2
+    },
+    "account_fills_available": true,
+    "note": "Times are New York wall clock. A ledger record is stamped when it was written, so a fill found by a refresh counts when the refresh ran; account_fills uses the broker's own fill time."
+  },
+  "reconcile": {
+    "account_read": true,
+    "error_type": null,
+    "account_positions": {},
+    "daily_ledger": {
+      "read": false,
+      "path": "results/paper/ledger.jsonl",
+      "orders": 0
+    },
+    "checked": {
+      "orders_in_ledger": 1,
+      "orders_in_account": 1,
+      "foreign_candidates": 2,
+      "crypto_pot_orders": 0,
+      "coids_compared": 1
+    },
+    "ok": false,
+    "mismatches": [
+      {
+        "code": "daily_ledger_unreadable",
+        "client_order_id": null,
+        "symbol": null,
+        "detail": "the account holds orders that are not dt- orders and the daily ledger cannot be read to say whose they are: osp-2026-12-29-1-110b1f41, osp-2026-12-29-2-5b5fb646",
+        "ledger": null,
+        "account": null
+      }
+    ]
+  },
+  "warnings": [],
+  "ok": false
+}
