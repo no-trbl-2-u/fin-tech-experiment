@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-29",
+  "day": {
+    "benchmark_return_pct": -0.8503,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2026-12-29",
+    "pot_return_pct": 0.0,
+    "trades": 0,
+    "window_end_utc": "2026-12-29T21:00:00Z",
+    "window_start_utc": "2026-12-29T13:00:00Z"
+  },
+  "departures": [],
+  "estimates": {
+    "best_named": 51,
+    "checks": 51,
+    "coins": 0,
+    "held": [],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 0.0
+  },
+  "missing": [],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.9702,
+      "result_r": -2.0505,
+      "seen_utc": "2026-12-29T13:02:16Z",
+      "symbol": "LTC/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -0.867,
+      "result_r": -2.3465,
+      "seen_utc": "2026-12-29T13:02:16Z",
+      "symbol": "DOT/USD"
+    },
+    {
+      "exit_kind": "stop",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "spread",
+      "refusal_code": null,
+      "result_pct": -1.1408,
+      "result_r": -1.7697,
+      "seen_utc": "2026-12-29T18:49:38Z",
+      "symbol": "HYPE/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.5334,
+      "result_r": -1.0669,
+      "seen_utc": "2026-12-29T20:24:28Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.4439,
+      "result_r": -0.7196,
+      "seen_utc": "2026-12-29T20:24:28Z",
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "flatten",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": -0.5322,
+      "result_r": -0.9234,
+      "seen_utc": "2026-12-29T20:24:28Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.0,
+    "actual_result_usd": 0.0,
+    "difference_usd": -2.0,
+    "end_equity_usd": 1899.45,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.1052,
+    "shadow_result_usd": -2.0,
+    "start_at": "2026-12-29T13:00:13Z",
+    "start_equity_usd": 1901.45,
+    "trades": [
+      {
+        "at_utc": "2026-12-29T18:49:38Z",
+        "fee_usd": 1.0,
+        "kind": "buy",
+        "price": 64.18,
+        "qty": 6.232471175,
+        "reason": "own judgment: 6% flush at 17:40-17:45, then an hour holding 63.8-64.0 on five tests with 64,000 USD traded at the low; small bounce trade toward 65.3, out under 63.7; the real pot skips it on a 46 bp spread",
+        "symbol": "HYPE/USD"
+      },
+      {
+        "at_utc": "2026-12-29T19:27:26Z",
+        "fee_usd": 1.0,
+        "kind": "sell",
+        "price": 64.18,
+        "qty": 6.232471175,
+        "reason": "own exit: the 19:25 bar closed 63.675, under the 63.7 line, with BTC at new session lows; the bounce did not come. The fill uses the last trade 64.18, 42 minutes old; the bid was 63.49",
+        "symbol": "HYPE/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
