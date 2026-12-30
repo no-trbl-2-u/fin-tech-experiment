@@ -76,3 +76,10 @@ Plain meanings, added the first time a term comes up.
 | Debit spread | A spread that costs money to open. The most it can lose is the money paid. |
 | Credit spread | A spread that pays money to open. The most it can lose is the gap between the strikes less the money received. |
 | Assignment | The holder of an option we sold uses it, and we must sell or buy 100 shares at the strike. It can happen before expiry. |
+| Mistake | In the daily retro (ADR-0072): a broken rule or a skipped step (process), a reviewer's finding that a rule-following call was poor (judgment), or a missed winner. A losing trade is not a mistake by itself. |
+| Judgment mistake | A reviewer's opinion that a call was poor on what was known when it was made, though no rule was broken. Marked as opinion and counted apart from process mistakes. |
+| Missed winner | A passed-over candidate whose hypothetical record ends at its target. Hindsight: it carries no dollars and is added to no result. |
+| Passed-over | A candidate the trader looked at and did not take. The records keep what the same entry, stop and target would have made, marked hypothetical (plan 40). |
+| Departure | Anything a trading session does other than what a step of its skill says. It must be logged at that moment with its reason (ADR-0062 item 6). |
+| Operations error | A system failure, not a trader's choice: a script crash, a missed run, stale data. Logged apart from mistakes (ADR-0072). |
+| Retro | A look back at what happened to find what to do differently. The weekly review has one for the week (ADR-0059); the daily retro has one for each track each day (ADR-0072). |
