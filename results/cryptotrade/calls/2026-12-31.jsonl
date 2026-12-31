@@ -368,3 +368,4 @@
 {"args": ["status"], "command": "crypto_shadow", "end_utc": "2026-12-31T21:00:21Z", "exit": 0, "fetched_at": "2026-12-31T21:00:19Z", "ms": 1233, "outcome": "status", "start_utc": "2026-12-31T21:00:19Z"}
 {"args": ["--date"], "command": "crypto_analytics", "end_utc": "2026-12-31T21:00:23Z", "exit": 0, "fetched_at": null, "ms": 1862, "outcome": "written", "start_utc": "2026-12-31T21:00:21Z"}
 {"args": ["push"], "command": "crypto_ledger", "end_utc": "2026-12-31T21:00:26Z", "exit": 0, "fetched_at": "2026-12-31T21:00:23Z", "ms": 2670, "outcome": "pushed", "start_utc": "2026-12-31T21:00:23Z"}
+{"args": ["status"], "command": "crypto_order", "end_utc": "2026-12-31T21:02:16Z", "exit": 0, "fetched_at": "2026-12-31T21:02:15Z", "ms": 1560, "outcome": null, "start_utc": "2026-12-31T21:02:15Z"}
