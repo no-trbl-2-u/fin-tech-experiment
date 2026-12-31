@@ -1,0 +1,284 @@
+{
+  "schema": 1,
+  "label": "PAPER: a virtual $2,000 pot at Alpaca's paper endpoint. Nothing here is a claim about real money.",
+  "day": "2026-12-31",
+  "start_date": "2026-12-21",
+  "broker": "alpaca_paper_osp",
+  "decisions": [
+    {
+      "at": "2026-12-31T15:21:26.624053+00:00",
+      "client_order_id": "osp-2026-12-31-2-6012b275",
+      "unit": "XOM|2027-01-15|call|165|167.5",
+      "kind": "debit",
+      "qty": 1,
+      "limit_net": 0.97,
+      "target_net": 1.6,
+      "stop_net": 0.5,
+      "exit_by": "2027-01-08",
+      "max_loss_usd": 97.0,
+      "reason": "View: up. XOM daily bars rose from a 146.63 close on 2026-12-15 to 162.84 on 2026-12-29, ten higher closes in eleven sessions, and it trades about 163 today, up about 0.7% while SPY, QQQ and IWM are down 0.4% to 0.8%: strength against the market. Counter: the early December highs of 163.5 to 166 are overhead and the run is already 11%. Floor: price about 163; 20-day median dollar volume about 1.8 billion USD on SIP daily bars (median volume about 11.1 million shares), above the 500 million floor. Expiry 2027-01-15 from the chain, 15 calendar days out, the nearest listed expiry inside 14 to 42 days and the one with deep open interest (165 call 9310, 167.5 call 3189, read 2026-12-29). Legs quoted 2.74/2.78 and 1.81/1.85, both under 0.10 wide; net mid 0.93, crossing price 0.97, against a 2.50 width, so the legs agree. Limit 0.97 is the crossing price, because orders at the mid did not fill on earlier days. Target 1.60 is roughly the spread's value with XOM near 167 a week out; stop 0.50 gives up about half the debit; exit_by 2027-01-08 keeps it a one-week hold and a week clear of expiry. The pot holds an AAPL put spread and an AMZN call spread; this adds an energy name that has moved apart from them. No news or filings were read, so an earnings or dividend date before expiry is not known."
+    }
+  ],
+  "orders": [
+    {
+      "at": "2026-12-31T15:20:18.008655+00:00",
+      "client_order_id": "osp-2026-12-31-1-356a592c",
+      "intent": "close",
+      "unit": "IWM|2027-01-15|put|259|260",
+      "qty": 1,
+      "net_side": "credit",
+      "limit_net": 0.41,
+      "max_loss_usd": 82.0,
+      "status": "filled"
+    },
+    {
+      "at": "2026-12-31T15:21:26.627083+00:00",
+      "client_order_id": "osp-2026-12-31-2-6012b275",
+      "intent": "open",
+      "unit": "XOM|2027-01-15|call|165|167.5",
+      "qty": 1,
+      "net_side": "debit",
+      "limit_net": 0.97,
+      "max_loss_usd": 97.0,
+      "status": "filled"
+    },
+    {
+      "at": "2026-12-31T15:30:15.627147+00:00",
+      "client_order_id": "osp-2026-12-31-3-6ad29fc4",
+      "intent": "close",
+      "unit": "AAPL|2027-01-15|put|335|330",
+      "qty": 1,
+      "net_side": "debit",
+      "limit_net": 1.35,
+      "max_loss_usd": 95.0,
+      "status": "filled"
+    },
+    {
+      "at": "2026-12-31T15:57:06.165186+00:00",
+      "client_order_id": "osp-2026-12-31-4-50c7a831",
+      "intent": "close",
+      "unit": "AMZN|2027-01-15|call|290|295",
+      "qty": 1,
+      "net_side": "debit",
+      "limit_net": 0.25,
+      "max_loss_usd": 62.0,
+      "status": "filled"
+    }
+  ],
+  "fills": [
+    {
+      "at": "2026-12-31T15:20:18.409072+00:00",
+      "client_order_id": "osp-2026-12-31-1-356a592c",
+      "intent": "close",
+      "unit": "IWM|2027-01-15|put|259|260",
+      "qty": 1,
+      "net_side": "credit",
+      "net_price": 0.4,
+      "long_price": 2.77,
+      "short_price": 3.17,
+      "fees_usd": 0.0
+    },
+    {
+      "at": "2026-12-31T15:21:27.137702+00:00",
+      "client_order_id": "osp-2026-12-31-2-6012b275",
+      "intent": "open",
+      "unit": "XOM|2027-01-15|call|165|167.5",
+      "qty": 1,
+      "net_side": "debit",
+      "net_price": 0.95,
+      "long_price": 2.76,
+      "short_price": 1.81,
+      "fees_usd": 0.0
+    },
+    {
+      "at": "2026-12-31T15:30:15.808098+00:00",
+      "client_order_id": "osp-2026-12-31-3-6ad29fc4",
+      "intent": "close",
+      "unit": "AAPL|2027-01-15|put|335|330",
+      "qty": 1,
+      "net_side": "debit",
+      "net_price": 1.35,
+      "long_price": 4.4,
+      "short_price": 3.05,
+      "fees_usd": 0.0
+    },
+    {
+      "at": "2026-12-31T15:57:06.410612+00:00",
+      "client_order_id": "osp-2026-12-31-4-50c7a831",
+      "intent": "close",
+      "unit": "AMZN|2027-01-15|call|290|295",
+      "qty": 1,
+      "net_side": "debit",
+      "net_price": 0.32,
+      "long_price": 0.71,
+      "short_price": 0.39,
+      "fees_usd": 0.0
+    }
+  ],
+  "fills_count": 4,
+  "fees_usd": 0.0,
+  "refusals": [],
+  "refusals_by_code": {},
+  "refusals_total": 0,
+  "dry_runs": [],
+  "notes": {
+    "close_request": 3,
+    "guard_run": 1
+  },
+  "units": [
+    {
+      "unit": "XOM|2027-01-15|call|165|167.5",
+      "underlying": "XOM",
+      "kind": "debit",
+      "right": "call",
+      "expiry": "2027-01-15",
+      "long_symbol": "XOM270115C00165000",
+      "short_symbol": "XOM270115C00167500",
+      "qty": 1,
+      "width": 2.5,
+      "entry_net": 0.95,
+      "mark": 0.87,
+      "mark_basis": "quote",
+      "mark_at": "2026-12-31T20:19:05Z",
+      "long_mid": 2.785,
+      "short_mid": 1.915,
+      "value_usd": 87.0,
+      "max_loss_usd": 95.0,
+      "target_net": 1.6,
+      "stop_net": 0.5,
+      "exit_by": "2027-01-08",
+      "due": []
+    }
+  ],
+  "shadow_units": 0,
+  "pot": {
+    "ok": true,
+    "reason": null,
+    "equity": 1942.0,
+    "equity_basis": "marked",
+    "cash": 1855.0,
+    "free_cash": 1855.0,
+    "open_spread_risk_usd": 95.0,
+    "since_start_usd": -58.0,
+    "since_start_pct": -2.9,
+    "day_start_equity": 1988.5,
+    "loss_today_usd": 46.5,
+    "peak_equity": 2032.5,
+    "drawdown_pct": 4.4526,
+    "latches": {
+      "daily_loss_stop": false,
+      "derisk": false,
+      "halt": false
+    },
+    "halt_reason": null,
+    "orders_today": 4,
+    "pending": [],
+    "stale": false,
+    "warnings": []
+  },
+  "reconcile": {
+    "checked": true,
+    "reconciled": true,
+    "differences": [],
+    "legs": [
+      {
+        "symbol": "XOM270115C00165000",
+        "ledger": "1",
+        "account": "1",
+        "agree": true
+      },
+      {
+        "symbol": "XOM270115C00167500",
+        "ledger": "-1",
+        "account": "-1",
+        "agree": true
+      }
+    ],
+    "ledger_orders": 17,
+    "account_orders": 17
+  },
+  "reconciled": true,
+  "spy": {
+    "available": true,
+    "dates": [
+      {
+        "date": "2026-12-21",
+        "pot_equity": 2000.0,
+        "pot_basis": "flat",
+        "spy_close": 731.55,
+        "spy_held_usd": 2000.0
+      },
+      {
+        "date": "2026-12-22",
+        "pot_equity": 1996.0,
+        "pot_basis": "marked",
+        "spy_close": 728.62,
+        "spy_held_usd": 1991.99
+      },
+      {
+        "date": "2026-12-23",
+        "pot_equity": 1997.5,
+        "pot_basis": "marked",
+        "spy_close": 734.48,
+        "spy_held_usd": 2008.01
+      },
+      {
+        "date": "2026-12-24",
+        "pot_equity": 1999.0,
+        "pot_basis": "marked",
+        "spy_close": 740.08,
+        "spy_held_usd": 2023.32
+      },
+      {
+        "date": "2026-12-28",
+        "pot_equity": 2004.5,
+        "pot_basis": "marked",
+        "spy_close": 738.63,
+        "spy_held_usd": 2019.36
+      },
+      {
+        "date": "2026-12-29",
+        "pot_equity": 1969.5,
+        "pot_basis": "marked",
+        "spy_close": 736.21,
+        "spy_held_usd": 2012.74
+      },
+      {
+        "date": "2026-12-30",
+        "pot_equity": 1988.5,
+        "pot_basis": "marked",
+        "spy_close": 729.58,
+        "spy_held_usd": 1994.61
+      },
+      {
+        "date": "2026-12-31",
+        "pot_equity": 1942.0,
+        "pot_basis": "marked",
+        "spy_close": 722.115,
+        "spy_held_usd": 1974.21
+      }
+    ],
+    "pot_max_drawdown_pct": 3.118,
+    "pot_return_pct": -2.9,
+    "start_date": "2026-12-21",
+    "end_date": "2026-12-31",
+    "spy_final_usd": 1974.21,
+    "spy_return_pct": -1.2895,
+    "spy_max_drawdown_pct": 2.4272
+  },
+  "stage_3": {
+    "days_since_start": 10,
+    "one_month_met": false,
+    "filled_orders_so_far": 9,
+    "filled_orders_needed": 30,
+    "filled_orders_met": false,
+    "pot_max_drawdown_pct": 3.118,
+    "spy_max_drawdown_pct": 2.4272,
+    "drawdown_limit_ratio": 0.75,
+    "drawdown_pass": false,
+    "return_at_least_spy": false,
+    "note": "Plumbing and gross-failure check, not an edge test (charter stage 3, ADR-0069 item 13)."
+  },
+  "warnings": [],
+  "generated_at": "2026-12-31T20:50:12.990414+00:00"
+}
