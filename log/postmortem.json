@@ -1,7 +1,7 @@
 {
  "schema": 1,
- "date": "2026-12-30",
- "forward_days": 19,
+ "date": "2026-12-31",
+ "forward_days": 20,
  "rule": {
   "symbol": "QQQ",
   "strategy": "buyhold",
@@ -86,6 +86,10 @@
   [
    "2026-12-30",
    "unknown"
+  ],
+  [
+   "2026-12-31",
+   "unknown"
   ]
  ],
  "worst_days": [
@@ -93,6 +97,12 @@
    "date": "2026-12-10",
    "return": -0.00786,
    "benchmark_return": -0.028847,
+   "regime": "unknown"
+  },
+  {
+   "date": "2026-12-31",
+   "return": -0.004975,
+   "benchmark_return": -0.008818,
    "regime": "unknown"
   },
   {
@@ -112,12 +122,6 @@
    "return": -0.00316,
    "benchmark_return": -0.003957,
    "regime": "unknown"
-  },
-  {
-   "date": "2026-12-14",
-   "return": -0.003057,
-   "benchmark_return": -0.011145,
-   "regime": "unknown"
   }
  ],
  "episodes": [
@@ -128,14 +132,22 @@
    "depth": 0.01213,
    "sessions_down": 8,
    "regime_at_trough": "unknown"
+  },
+  {
+   "peak": "2026-12-28",
+   "trough": "2026-12-31",
+   "recovered": null,
+   "depth": 0.01149,
+   "sessions_down": 3,
+   "regime_at_trough": "unknown"
   }
  ],
  "since_last": {
-  "previous_date": "2026-12-29",
+  "previous_date": "2026-12-30",
   "new_worst_days": [
-   "2026-12-30"
+   "2026-12-31"
   ],
-  "new_episodes": 0,
+  "new_episodes": 1,
   "deepest_now": 0.01213,
   "deepest_before": 0.01213,
   "deeper": false
