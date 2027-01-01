@@ -1,0 +1,154 @@
+{
+  "date": "2027-01-01",
+  "day": {
+    "benchmark_return_pct": -1.0591,
+    "benchmark_symbol": "BTC/USD",
+    "date": "2027-01-01",
+    "pot_return_pct": 0.0,
+    "trades": 0,
+    "window_end_utc": "2027-01-01T21:00:00Z",
+    "window_start_utc": "2027-01-01T13:00:00Z"
+  },
+  "departures": [],
+  "estimates": {
+    "best_named": 50,
+    "checks": 50,
+    "coins": 0,
+    "held": [],
+    "note": "A record only: the session's own estimate on the latest trade price, after the sell fee. It feeds no rule and no limit, and the session acts on none of it.",
+    "recorded": true,
+    "why": null
+  },
+  "fees": {
+    "taker_bps": 25.0,
+    "usd": 0.0
+  },
+  "missing": [
+    {
+      "field": "result_r",
+      "where": "passed_over BTC/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over BTC/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over ETH/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over ETH/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_r",
+      "where": "passed_over SOL/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    },
+    {
+      "field": "result_pct",
+      "where": "passed_over SOL/USD",
+      "why": "the rule would not have entered: the stop is not below the entry by enough"
+    }
+  ],
+  "notes": [
+    "pot_return_pct is the report's realized profit and loss of the UTC day, after fees, over the config's pot; benchmark_return_pct is BTC/USD from the first one-minute open to the last close inside the session window. They sit beside each other, not like for like.",
+    "mfe_r and mae_r are on bar prices, before fees. A passed_over figure is hypothetical, after the config's taker fee on both legs, and is in no pot, profit, R average or trade count."
+  ],
+  "paper_only": true,
+  "passed_over": [
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2027-01-01T20:22:57Z",
+      "symbol": "BTC/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2027-01-01T20:22:57Z",
+      "symbol": "ETH/USD"
+    },
+    {
+      "exit_kind": "other",
+      "hypothetical": true,
+      "outcome": "skipped",
+      "reason": "no_setup",
+      "refusal_code": null,
+      "result_pct": null,
+      "result_r": null,
+      "seen_utc": "2027-01-01T20:22:57Z",
+      "symbol": "SOL/USD"
+    }
+  ],
+  "schema": 1,
+  "shadow": {
+    "actual_result_pct": 0.0,
+    "actual_result_usd": 0.0,
+    "difference_usd": -4.67,
+    "end_equity_usd": 1890.02,
+    "holdings": [],
+    "hypothetical": true,
+    "note": "paper-on-paper: shadow fills at the last price with the taker fee, no spread or slippage; one day shows nothing about skill",
+    "recorded": true,
+    "shadow_result_pct": -0.2466,
+    "shadow_result_usd": -4.67,
+    "start_at": "2027-01-01T13:00:12Z",
+    "start_equity_usd": 1894.7,
+    "trades": [
+      {
+        "at_utc": "2027-01-01T13:52:02Z",
+        "fee_usd": 1.25,
+        "kind": "buy",
+        "price": 49535.1,
+        "qty": 0.010093853,
+        "reason": "own judgment: 45,000 USD absorbed at 49500 in three bars with rising lows since 12:45, anticipating a test of the 49664 range top; out if it loses 49380",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2027-01-01T14:11:03Z",
+        "fee_usd": 1.246,
+        "kind": "sell",
+        "price": 49374.924,
+        "qty": 0.010093853,
+        "reason": "own exit line hit: BTC lost 49380 (49356 close of the 14:05 bar); the volume at 49500 was supply, not demand",
+        "symbol": "BTC/USD"
+      },
+      {
+        "at_utc": "2027-01-01T15:36:00Z",
+        "fee_usd": 1.25,
+        "kind": "buy",
+        "price": 1614.65,
+        "qty": 0.309664633,
+        "reason": "own judgment: ETH shows relative strength, back at 1614 (its pre-drop level) while BTC sits 0.9% under its own; out if it loses 1603, looking for 1635 to 1648",
+        "symbol": "ETH/USD"
+      },
+      {
+        "at_utc": "2027-01-01T18:19:27Z",
+        "fee_usd": 1.2549,
+        "kind": "sell",
+        "price": 1620.935,
+        "qty": 0.309664633,
+        "reason": "own judgment: the 17:10 break failed across the board (ETH rejected at 1625.7, BTC back under 49187), the relative-strength idea is spent; out near flat rather than waiting for 1603",
+        "symbol": "ETH/USD"
+      }
+    ],
+    "valuation": "open shadow holdings are valued at the last one-minute bar close of the UTC day this script reads (price_source last_bar_close), else at the last price the book recorded (last_recorded)"
+  },
+  "sold_early": [],
+  "trades": []
+}
